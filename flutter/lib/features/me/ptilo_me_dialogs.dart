@@ -19,6 +19,7 @@ Future<void> showPtiloAuthManageDialog(
 ) {
   return showVenireOverlay<void>(
     context: context,
+    energyFamily: VenireEnergyAccentFamily.blue,
     builder: (_) => _PtiloAuthManageDialog(controller: controller),
   );
 }
@@ -30,6 +31,7 @@ Future<void> showPtiloFollowingUsersDialog(
 ) {
   return showVenireOverlay<void>(
     context: context,
+    energyFamily: VenireEnergyAccentFamily.cyan,
     builder: (_) => _PtiloFollowingUsersDialog(controller: controller),
   );
 }

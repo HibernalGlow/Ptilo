@@ -38,27 +38,33 @@ String _groupLabelForTab(PtiloTab tab) {
   return t.ptilo.tools;
 }
 
-/// 构造 Ptilo 全部可配置导航条目规格（11 个页面 + 3 个侧栏动作）。
+/// 构造 Ptilo 全部可配置导航条目规格（11 个页面 + 2 个侧栏动作），
+/// 全量接入共享 FlClash Glyph 双态图标（未选中描边 / 选中填充）。
 List<VenireNavigationEntrySpec> buildPtiloNavigationEntrySpecs() => [
   for (final tab in PtiloTab.values)
     VenireNavigationEntrySpec(
       id: tab.name,
       label: tab.labelT,
-      icon: PtiloVectorIcon(tab.icon, size: 22),
-      selectedIcon: PtiloVectorIcon(tab.selectedIcon, size: 22),
+      glyph: tab.glyph,
+      icon: PtiloVectorIcon(tab.icon, size: 22, filled: false),
+      selectedIcon: PtiloVectorIcon(tab.selectedIcon, size: 22, filled: true),
       group: _groupLabelForTab(tab),
       kind: VenireNavigationEntryKind.page,
     ),
   VenireNavigationEntrySpec(
     id: PtiloSidebarActionIds.quickHub,
     label: t.ptilo.nav_action_quick_hub,
-    icon: const Icon(Icons.hub_outlined, size: 20),
+    glyph: AppGlyphs.connections,
+    icon: const GlyphIcon(AppGlyphs.connections, fill: 0, size: 20),
+    selectedIcon: const GlyphIcon(AppGlyphs.connections, fill: 1, size: 20),
     kind: VenireNavigationEntryKind.action,
   ),
   VenireNavigationEntrySpec(
     id: PtiloSidebarActionIds.customizeNavigation,
     label: t.ptilo.nav_action_customize,
-    icon: const Icon(Icons.tune_rounded, size: 20),
+    glyph: AppGlyphs.sliders,
+    icon: const GlyphIcon(AppGlyphs.sliders, fill: 0, size: 20),
+    selectedIcon: const GlyphIcon(AppGlyphs.sliders, fill: 1, size: 20),
     kind: VenireNavigationEntryKind.action,
   ),
 ];

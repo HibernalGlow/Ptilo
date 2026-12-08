@@ -37,6 +37,8 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
       sidebarSide: widget.sidebarSide,
       onChangeStyle: widget.onChangeStyle,
       onPinToBubble: widget.onPinToBubble,
+      onCollapseSide: () => _animateAxes(x: 1),
+      moreMenuItemsBuilder: widget.moreMenuItemsBuilder,
       onClose: widget.onClose,
     );
 
@@ -119,22 +121,8 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
             onSearchPoolTag: widget.onOpenTagSearch,
           );
 
-    return Column(
-      children: [
-        if (isSidePanel || isDome)
-          PtiloDetailPaneHeaderBar(
-            title: context.t.ptilo.detail_title,
-            presentationStyle: widget.presentationStyle,
-            sidebarSide: widget.sidebarSide,
-            sidebarPinned: widget.sidebarPinned,
-            onChangeStyle: widget.onChangeStyle,
-            onTogglePinned: isSidePanel ? widget.onTogglePinned : null,
-            onPinToBubble: widget.onPinToBubble,
-            onClose: widget.onClose,
-          ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => ListenableBuilder(
+    final detailBody = LayoutBuilder(
+      builder: (context, box) => ListenableBuilder(
               listenable: _spatialFrame,
               builder: (context, _) {
                 _viewportWidth = box.maxWidth;
@@ -357,12 +345,32 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                       ),
                   ],
                 );
-              },
-            ),
-          ),
-        ),
-      ],
+        },
+      ),
     );
+
+    if (isSidePanel || isDome) {
+      return VenireHoverRevealOverlay(
+        overlayKey: const ValueKey('ptilo_detail_pane_header_hover_overlay'),
+        triggerHeight: 88,
+        alwaysVisible: widget.isPhone,
+        alignment: Alignment.topCenter,
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+        hiddenOffset: const Offset(0, -0.22),
+        overlay: PtiloDetailPaneHeaderBar(
+          title: context.t.ptilo.detail_title,
+          presentationStyle: widget.presentationStyle,
+          sidebarSide: widget.sidebarSide,
+          sidebarPinned: widget.sidebarPinned,
+          onChangeStyle: widget.onChangeStyle,
+          onTogglePinned: isSidePanel ? widget.onTogglePinned : null,
+          onPinToBubble: widget.onPinToBubble,
+          onClose: widget.onClose,
+        ),
+        child: detailBody,
+      );
+    }
+    return detailBody;
   }
 
   Widget _buildSideFirstLayout(
@@ -424,7 +432,17 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: buildCanvas(null),
+                  child: VenireHoverRevealOverlay(
+                    alignment: Alignment.topLeft,
+                    padding: const EdgeInsets.all(12),
+                    hiddenOffset: const Offset(-0.12, 0),
+                    overlay: VenireHoverBackPill(
+                      key: const ValueKey('ptilo_detail_canvas_hover_back_btn'),
+                      label: context.t.ptilo.back,
+                      onTap: widget.onClose,
+                    ),
+                    child: buildCanvas(null),
+                  ),
                 ),
               ),
               if (rightWidth >= 208)
@@ -433,27 +451,8 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                   child: Column(
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 6, 8, 2),
-                        child: Row(
-                          children: [
-                            Expanded(child: controls()),
-                            if (widget.moreMenuItemsBuilder
-                                case final items?) ...[
-                              const SizedBox(width: 4),
-                              VenireMoreMenuButton(
-                                key: const ValueKey('ptilo_detail_more_menu'),
-                                tooltip: context.t.ptilo.more_actions,
-                                itemsBuilder: items,
-                              ),
-                            ],
-                            const SizedBox(width: 4),
-                            IconButton.filledTonal(
-                              onPressed: () => _animateAxes(x: 1),
-                              icon: const Icon(Icons.chevron_right_rounded),
-                              tooltip: context.t.ptilo.collapse,
-                            ),
-                          ],
-                        ),
+                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+                        child: controls(),
                       ),
                       if (thumbDock != null)
                         Padding(
@@ -585,8 +584,20 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
       compactTeaser: !ample && !foldCommentsFirst,
       maxListHeight: 200,
     );
+    final overlayConfig = PtiloDetailOverlayConfig.fromStore(
+      widget.settingsStore,
+    );
+    final hasTopLeftOverlayActions =
+        !isSidePanel &&
+        !isDome &&
+        geometry.thumbnailDockAlpha < 0.35 &&
+        overlayConfig.showOnCanvas &&
+        overlayConfig.placement == 'TOP_LEFT' &&
+        ((overlayConfig.showBubbleButton && widget.onPinToBubble != null) ||
+            overlayConfig.showStyleButton ||
+            overlayConfig.showCloseButton);
 
-    return Stack(
+    final stackedContent = Stack(
       fit: StackFit.expand,
       children: [
         // Keep the canvas mounted as it fades, so the drag can reverse
@@ -756,21 +767,18 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
         if (!isSidePanel && !isDome && geometry.thumbnailDockAlpha < 0.35)
           Builder(
             builder: (context) {
-              final overlay = PtiloDetailOverlayConfig.fromStore(
-                widget.settingsStore,
-              );
-              if (!overlay.showOnCanvas) return const SizedBox.shrink();
+              if (!overlayConfig.showOnCanvas) return const SizedBox.shrink();
               final actions = _buildCustomizableOverlayActionWidgets(
                 context,
-                overlay: overlay,
+                overlay: overlayConfig,
               );
               if (actions.isEmpty) return const SizedBox.shrink();
               return Positioned(
                 top: 8,
-                right: overlay.placement == 'TOP_RIGHT' ? 8 : null,
-                left: overlay.placement == 'TOP_LEFT' ? 8 : null,
+                right: overlayConfig.placement == 'TOP_RIGHT' ? 8 : null,
+                left: overlayConfig.placement == 'TOP_LEFT' ? 8 : null,
                 child: Opacity(
-                  opacity: overlay.buttonOpacity,
+                  opacity: overlayConfig.buttonOpacity,
                   child: Row(
                     key: const ValueKey('ptilo_detail_canvas_overlay_actions'),
                     mainAxisSize: MainAxisSize.min,
@@ -887,6 +895,23 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
             ),
           ),
       ],
+    );
+
+    if (isSidePanel || isDome) return stackedContent;
+    return VenireHoverRevealOverlay(
+      overlayKey: const ValueKey('ptilo_detail_stacked_hover_back_overlay'),
+      triggerHeight: 88,
+      alignment: hasTopLeftOverlayActions
+          ? Alignment.topRight
+          : Alignment.topLeft,
+      padding: const EdgeInsets.all(12),
+      hiddenOffset: Offset(hasTopLeftOverlayActions ? 0.12 : -0.12, 0),
+      overlay: VenireHoverBackPill(
+        key: const ValueKey('ptilo_detail_canvas_hover_back_btn'),
+        label: context.t.ptilo.back,
+        onTap: widget.onClose,
+      ),
+      child: stackedContent,
     );
   }
 }

@@ -9,20 +9,20 @@ Translations$ptilo$zh_CN _strings(BuildContext context) =>
         .ptilo;
 
 class PtiloDetailTranslateAction extends StatelessWidget {
-  const PtiloDetailTranslateAction({super.key});
+  const PtiloDetailTranslateAction({super.key, this.height});
+
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
     final view = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
     if (view == null || !view.enabled) return const SizedBox.shrink();
     final strings = _strings(context);
-    // The retained inspector can be docked at a width narrower than both
-    // icon targets together. Keep both actions reachable in that layout.
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        M3EIconButton(
-          variant: M3EIconButtonVariant.tonal,
+    return ConnectedButtonGroup(
+      size: ConnectedButtonSize.s,
+      height: height,
+      items: [
+        ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_translate'),
           tooltip: view.busy
               ? strings.translating
@@ -31,11 +31,11 @@ class PtiloDetailTranslateAction extends StatelessWidget {
               : view.failed
               ? strings.retry
               : strings.translate,
-          isSelected: view.showTranslated,
-          selectedIcon: const Icon(Icons.translate_rounded),
+          selected: view.showTranslated,
+          enabled: !view.busy,
           icon: view.busy
               ? const SizedBox.square(
-                  dimension: 18,
+                  dimension: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Icon(
@@ -43,28 +43,27 @@ class PtiloDetailTranslateAction extends StatelessWidget {
                 ),
           onPressed: view.busy ? null : view.controller._toggle,
         ),
-        PopupMenuButton<_Engine>(
+        ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_translation_engine'),
           tooltip: strings.engine,
           enabled: !view.busy,
           icon: const Icon(Icons.expand_more_rounded),
-          onSelected: view.controller._choose,
-          itemBuilder: (context) => [
-            CheckedPopupMenuItem(
-              value: _Engine.google,
+          menuItemsBuilder: (_) => [
+            VenireMoreMenuItem(
+              label: strings.google,
               checked: view.engine == _Engine.google,
-              child: Text(strings.google),
+              onPressed: () => view.controller._choose(_Engine.google),
             ),
             if (AppleSystemTranslator.isHostSupported)
-              CheckedPopupMenuItem(
-                value: _Engine.apple,
+              VenireMoreMenuItem(
+                label: strings.apple,
                 checked: view.engine == _Engine.apple,
-                child: Text(strings.apple),
+                onPressed: () => view.controller._choose(_Engine.apple),
               ),
-            CheckedPopupMenuItem(
-              value: _Engine.local,
+            VenireMoreMenuItem(
+              label: strings.local,
               checked: view.engine == _Engine.local,
-              child: Text(strings.local),
+              onPressed: () => view.controller._choose(_Engine.local),
             ),
           ],
         ),

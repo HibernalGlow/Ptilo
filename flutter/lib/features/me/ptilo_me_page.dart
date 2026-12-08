@@ -53,16 +53,39 @@ class _PtiloMePageState extends State<PtiloMePage> {
         final width = VenireViewportScope.widthOf(context);
         final isPhone = width < 600;
         final columns = isPhone ? 2 : 4;
-        final cellHeight = isPhone ? 156.0 : 158.0;
+        final cellHeight = isPhone ? 156.0 : 148.0;
         final spacing = isPhone ? 10.0 : 12.0;
         final horizontalPad = isPhone ? 14.0 : 24.0;
+
+        final accountHeader = _MeCompactAccountHeader(
+          controller: widget.controller,
+          isPhone: isPhone,
+          onOpenAuth: () =>
+              showPtiloAuthManageDialog(context, widget.controller),
+          onOpenProfile: () => showPtiloPersonalProfileDialog(
+            context,
+            widget.controller,
+            onOpenLibrary: () => widget.onNavigateTab(PtiloTab.library),
+            onOpenFollowing: () => widget.onNavigateTab(PtiloTab.following),
+          ),
+        );
+        final recommendHistoryTile = _MeRecommendHistoryBentoTile(
+          isPhone: isPhone,
+          onTap: () => openPtiloRecommendationHistory(
+            context,
+            widget.controller,
+            widget.onOpenDetail,
+            settingsStore: widget.settingsStore,
+          ),
+        );
 
         return Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1080),
+            constraints: const BoxConstraints(maxWidth: 1160),
             child: ListView(
               key: const ValueKey('ptilo_me_page'),
+              restorationId: 'me_scroll',
               padding: EdgeInsets.fromLTRB(
                 horizontalPad,
                 16,
@@ -70,30 +93,22 @@ class _PtiloMePageState extends State<PtiloMePage> {
                 isPhone ? 110 : 40,
               ),
               children: [
-                _MeCompactAccountHeader(
-                  controller: widget.controller,
-                  isPhone: isPhone,
-                  onOpenAuth: () =>
-                      showPtiloAuthManageDialog(context, widget.controller),
-                  onOpenProfile: () => showPtiloPersonalProfileDialog(
-                    context,
-                    widget.controller,
-                    onOpenLibrary: () => widget.onNavigateTab(PtiloTab.library),
-                    onOpenFollowing: () =>
-                        widget.onNavigateTab(PtiloTab.following),
+                if (isPhone) ...[
+                  accountHeader,
+                  const SizedBox(height: 10),
+                  recommendHistoryTile,
+                ] else
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(flex: 3, child: accountHeader),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 1, child: recommendHistoryTile),
+                      ],
+                    ),
                   ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.history),
-                  title: Text(t.ptilo.recommend_history),
-                  onTap: () => openPtiloRecommendationHistory(
-                    context,
-                    widget.controller,
-                    widget.onOpenDetail,
-                    settingsStore: widget.settingsStore,
-                  ),
-                ),
-                SizedBox(height: isPhone ? 16 : 20),
+                SizedBox(height: isPhone ? 16 : 18),
                 VenireWidgetBoardHeader(
                   title: '我的工作台',
                   isEditing: _isEditing,
@@ -436,6 +451,106 @@ class _MeCompactAccountHeader extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _MeRecommendHistoryBentoTile extends StatelessWidget {
+  const _MeRecommendHistoryBentoTile({
+    required this.isPhone,
+    required this.onTap,
+  });
+
+  final bool isPhone;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Material(
+      key: const ValueKey('me_recommend_history_bento_tile'),
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.28)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isPhone ? 14 : 18,
+            vertical: isPhone ? 12 : 16,
+          ),
+          child: isPhone
+              ? Row(
+                  children: [
+                    M3EShapeContainer(
+                      kind: M3EShapeKind.clover4Leaf,
+                      width: 34,
+                      height: 34,
+                      color: scheme.secondaryContainer,
+                      child: Icon(
+                        Icons.history_rounded,
+                        size: 18,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        t.ptilo.recommend_history,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        M3EShapeContainer(
+                          kind: M3EShapeKind.clover4Leaf,
+                          width: 36,
+                          height: 36,
+                          color: scheme.secondaryContainer,
+                          child: Icon(
+                            Icons.history_rounded,
+                            size: 18,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      t.ptilo.recommend_history,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

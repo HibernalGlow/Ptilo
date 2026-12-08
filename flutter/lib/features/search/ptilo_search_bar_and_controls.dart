@@ -61,7 +61,8 @@ class PtiloSearchBar extends StatelessWidget {
     final energy = Theme.of(context).extension<VenireEnergyTheme>();
     final textTheme = Theme.of(context).textTheme;
     final hasText =
-        queryTextController.text.isNotEmpty || controller.searchQuery.isNotEmpty;
+        queryTextController.text.isNotEmpty ||
+        controller.searchQuery.isNotEmpty;
     final visibleChips = searchType.supportsTagChips ? chips : const <String>[];
     final shouldShowChipTray =
         showChipTray && (visibleChips.isNotEmpty || onSavePreset != null);
@@ -81,11 +82,15 @@ class PtiloSearchBar extends StatelessWidget {
                 child: Material(
                   color: energy != null
                       ? (energy.brightness == Brightness.light
-                          ? Colors.white
-                          : const Color(0xFF121419))
+                            ? Colors.white
+                            : const Color(0xFF121419))
                       : scheme.surfaceContainerHigh,
-                  elevation: energy != null && energy.brightness == Brightness.light ? 0.5 : 1,
-                  shadowColor: energy != null && energy.brightness == Brightness.light
+                  elevation:
+                      energy != null && energy.brightness == Brightness.light
+                      ? 0.5
+                      : 1,
+                  shadowColor:
+                      energy != null && energy.brightness == Brightness.light
                       ? const Color(0x14000000)
                       : Colors.transparent,
                   shape: StadiumBorder(
@@ -99,103 +104,127 @@ class PtiloSearchBar extends StatelessWidget {
                         : BorderSide.none,
                   ),
                   clipBehavior: Clip.antiAlias,
-                child: SizedBox(
-                  key: const ValueKey('ptilo_search_bar_face'),
-                  height: isCompact ? 46 : 48,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 8, right: 6),
-                    child: Row(
-                      children: [
-                        PtiloSearchTypeSwitcher(
-                          selectedType: searchType,
-                          onSelectType: onSearchTypeChange,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: TextField(
-                            key: const ValueKey('ptilo_search_input'),
-                            controller: queryTextController,
-                            style: textTheme.bodyMedium,
-                            maxLines: 1,
-                            textInputAction: TextInputAction.search,
-                            decoration: InputDecoration(
-                              isDense: true,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              filled: false,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 10,
-                              ),
-                              hintText: searchType.placeholderForMode(
-                                searchMode,
-                              ),
-                              hintStyle: textTheme.bodyMedium?.copyWith(
-                                color: scheme.onSurfaceVariant.withValues(
-                                  alpha: 0.78,
+                  child: SizedBox(
+                    key: const ValueKey('ptilo_search_bar_face'),
+                    height: isCompact ? 46 : 48,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8, right: 6),
+                      child: Row(
+                        children: [
+                          PtiloSearchTypeSwitcher(
+                            selectedType: searchType,
+                            onSelectType: onSearchTypeChange,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('ptilo_search_input'),
+                              controller: queryTextController,
+                              style: textTheme.bodyMedium,
+                              maxLines: 1,
+                              textInputAction: TextInputAction.search,
+                              decoration: InputDecoration(
+                                isDense: true,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                filled: false,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 10,
+                                ),
+                                hintText: searchType.placeholderForMode(
+                                  searchMode,
+                                ),
+                                hintStyle: textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant.withValues(
+                                    alpha: 0.78,
+                                  ),
                                 ),
                               ),
+                              onChanged: onDraftChanged,
+                              onSubmitted: (_) => onSubmit(),
                             ),
-                            onChanged: onDraftChanged,
-                            onSubmitted: (_) => onSubmit(),
                           ),
-                        ),
-                        if (hasText)
-                          IconButton(
-                            key: const ValueKey('ptilo_search_clear_btn'),
-                            tooltip: t.ptilo.clear_search_text,
-                            style: IconButton.styleFrom(
-                              fixedSize: const Size.square(28),
-                              minimumSize: Size.zero,
-                              padding: EdgeInsets.zero,
-                              visualDensity: VisualDensity.standard,
-                              tapTargetSize: MaterialTapTargetSize.padded,
+                          if (hasText)
+                            IconButton(
+                              key: const ValueKey('ptilo_search_clear_btn'),
+                              tooltip: t.ptilo.clear_search_text,
+                              style: IconButton.styleFrom(
+                                fixedSize: const Size.square(28),
+                                minimumSize: Size.zero,
+                                padding: EdgeInsets.zero,
+                                visualDensity: VisualDensity.standard,
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                              ),
+                              icon: const Icon(Icons.close_rounded, size: 15),
+                              onPressed: onClear,
                             ),
-                            icon: const Icon(Icons.close_rounded, size: 15),
-                            onPressed: onClear,
-                          ),
-                        const SizedBox(width: 4),
-                        if (energy != null)
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(999),
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  energy.primaryAccent,
-                                  energy.primaryHighlight,
+                          const SizedBox(width: 4),
+                          if (energy != null)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    energy.primaryAccent,
+                                    energy.primaryHighlight,
+                                  ],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: energy.primaryAccent.withValues(
+                                      alpha: 0.36,
+                                    ),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 2),
+                                  ),
                                 ],
                               ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: energy.primaryAccent.withValues(
-                                    alpha: 0.36,
+                              child: FilledButton(
+                                key: const ValueKey('ptilo_search_submit_btn'),
+                                onPressed: isLoading ? null : onSubmit,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.transparent,
+                                  shadowColor: Colors.transparent,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: const StadiumBorder(),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isCompact ? 15 : 17,
                                   ),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
+                                  minimumSize: Size.zero,
+                                  fixedSize: const Size.fromHeight(34),
+                                  visualDensity: VisualDensity.standard,
+                                  tapTargetSize: MaterialTapTargetSize.padded,
+                                  textStyle: textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ],
-                            ),
-                            child: FilledButton(
+                                child: Text(
+                                  searchType == PtiloSearchType.urlJump
+                                      ? t.ptilo.search_go_to
+                                      : t.ptilo.search,
+                                ),
+                              ),
+                            )
+                          else
+                            FilledButton(
                               key: const ValueKey('ptilo_search_submit_btn'),
                               onPressed: isLoading ? null : onSubmit,
                               style: FilledButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                shadowColor: Colors.transparent,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
                                 shape: const StadiumBorder(),
                                 padding: EdgeInsets.symmetric(
-                                  horizontal: isCompact ? 15 : 17,
+                                  horizontal: isCompact ? 14 : 16,
                                 ),
                                 minimumSize: Size.zero,
                                 fixedSize: const Size.fromHeight(34),
                                 visualDensity: VisualDensity.standard,
                                 tapTargetSize: MaterialTapTargetSize.padded,
                                 textStyle: textTheme.labelLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               child: Text(
@@ -204,36 +233,13 @@ class PtiloSearchBar extends StatelessWidget {
                                     : t.ptilo.search,
                               ),
                             ),
-                          )
-                        else
-                          FilledButton(
-                            key: const ValueKey('ptilo_search_submit_btn'),
-                            onPressed: isLoading ? null : onSubmit,
-                            style: FilledButton.styleFrom(
-                              shape: const StadiumBorder(),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: isCompact ? 14 : 16,
-                              ),
-                              minimumSize: Size.zero,
-                              fixedSize: const Size.fromHeight(34),
-                              visualDensity: VisualDensity.standard,
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                              textStyle: textTheme.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            child: Text(
-                              searchType == PtiloSearchType.urlJump
-                                  ? t.ptilo.search_go_to
-                                  : t.ptilo.search,
-                            ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),),
+            ),
             if (trailingAccessory != null) ...[
               const SizedBox(width: 8),
               trailingAccessory!,
@@ -256,7 +262,10 @@ class PtiloSearchBar extends StatelessWidget {
               child: ListView.separated(
                 shrinkWrap: true,
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                itemCount: controller.autocompleteSuggestions.length.clamp(0, 8),
+                itemCount: controller.autocompleteSuggestions.length.clamp(
+                  0,
+                  8,
+                ),
                 separatorBuilder: (_, _) => Divider(
                   height: 1,
                   color: scheme.outlineVariant.withValues(alpha: 0.18),
@@ -315,38 +324,27 @@ class PtiloSearchBar extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (onSavePreset != null)
-                ActionChip(
+                VenireSelectablePill(
                   key: const ValueKey('ptilo_search_save_preset_chip'),
-                  avatar: Icon(
-                    Icons.bookmark_add_outlined,
-                    size: 15,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                  label: Text(
-                    '存为预设',
-                    style: textTheme.labelMedium?.copyWith(
-                      color: scheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  backgroundColor: scheme.primaryContainer,
-                  side: BorderSide(
-                    color: scheme.primary.withValues(alpha: 0.28),
-                  ),
-                  shape: const StadiumBorder(),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onSavePreset,
+                  selected: true,
+                  icon: Icons.bookmark_add_outlined,
+                  label: '存为预设',
+                  selectedColor: scheme.primaryContainer,
+                  selectedForegroundColor: scheme.onPrimaryContainer,
+                  onTap: onSavePreset!,
                 ),
               for (final chip in visibleChips)
-                InputChip(
-                  label: Text(chip, style: textTheme.labelMedium),
-                  backgroundColor: scheme.secondaryContainer,
-                  labelStyle: TextStyle(color: scheme.onSecondaryContainer),
-                  deleteIconColor: scheme.onSecondaryContainer,
-                  side: BorderSide.none,
-                  shape: const StadiumBorder(),
-                  visualDensity: VisualDensity.compact,
-                  onDeleted: () => onRemoveChip(chip),
+                VenireSelectablePill(
+                  selected: false,
+                  label: chip,
+                  unselectedColor: scheme.secondaryContainer,
+                  unselectedForegroundColor: scheme.onSecondaryContainer,
+                  trailing: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                  onTap: () => onRemoveChip(chip),
                 ),
             ],
           ),
@@ -487,16 +485,8 @@ class PtiloSearchModeTabs extends StatelessWidget {
         selected: selectedMode,
         onSelected: onSelectMode,
         items: const [
-          VenireSegmentItem(
-            value: 0,
-            label: '插画',
-            icon: Icons.palette_rounded,
-          ),
-          VenireSegmentItem(
-            value: 1,
-            label: '画师',
-            icon: Icons.person_rounded,
-          ),
+          VenireSegmentItem(value: 0, label: '插画', icon: Icons.palette_rounded),
+          VenireSegmentItem(value: 1, label: '画师', icon: Icons.person_rounded),
           VenireSegmentItem(
             value: 2,
             label: '小说',
@@ -600,9 +590,11 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                       onPressed: () =>
                           controller.selectSearchSource('all_prisma'),
                     ),
-                    for (var i = 0;
-                        i < controller.enabledExternalSources.length;
-                        i++)
+                    for (
+                      var i = 0;
+                      i < controller.enabledExternalSources.length;
+                      i++
+                    )
                       VenireMoreMenuItem(
                         key: ValueKey(
                           'ptilo_src_${controller.enabledExternalSources[i].descriptor.id}',
@@ -612,7 +604,8 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                             .enabledExternalSources[i]
                             .descriptor
                             .displayName,
-                        checked: controller.activeSearchSourceId ==
+                        checked:
+                            controller.activeSearchSourceId ==
                             controller.enabledExternalSources[i].descriptor.id,
                         dividerBefore: i == 0,
                         onPressed: () => controller.selectSearchSource(
@@ -654,46 +647,50 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
               if (hasExternal &&
                   controller.activeSearchSourceId == 'all_prisma') ...[
                 const SizedBox(width: 8),
-                FilterChip(
+                VenireSelectablePill(
                   key: const ValueKey('ptilo_search_md5_dedupe_chip'),
-                  label: Text(t.ptilo.md5_dedupe),
+                  label: t.ptilo.md5_dedupe,
                   selected: controller.prismaDeduplicateByMd5,
-                  shape: const StadiumBorder(),
-                  visualDensity: VisualDensity.compact,
-                  onSelected: controller.togglePrismaMd5Deduplication,
+                  onTap: () => controller.togglePrismaMd5Deduplication(
+                    !controller.prismaDeduplicateByMd5,
+                  ),
                 ),
               ],
               if (onOpenLocalPools != null) ...[
                 const SizedBox(width: 8),
-                ActionChip(
+                VenireSelectablePill(
                   key: const ValueKey('ptilo_search_pools_sheet_btn'),
-                  label: const Text('本地采集池'),
-                  shape: const StadiumBorder(),
-                  onPressed: onOpenLocalPools,
+                  selected: false,
+                  icon: Icons.inventory_outlined,
+                  label: '本地采集池',
+                  onTap: onOpenLocalPools!,
                 ),
               ],
               if (onOpenVisibilitySettings != null) ...[
                 const SizedBox(width: 8),
-                ActionChip(
+                VenireSelectablePill(
                   key: const ValueKey('ptilo_search_provider_visibility_btn'),
-                  label: const Text('图源显隐'),
-                  shape: const StadiumBorder(),
-                  onPressed: onOpenVisibilitySettings,
+                  selected: false,
+                  icon: Icons.visibility_outlined,
+                  label: '图源显隐',
+                  onTap: onOpenVisibilitySettings!,
                 ),
               ],
               const SizedBox(width: 8),
-              ActionChip(
+              VenireSelectablePill(
                 key: const ValueKey('ptilo_search_tag_workspace_btn'),
-                label: const Text('标签工作台'),
-                shape: const StadiumBorder(),
-                onPressed: onOpenTagWorkspace,
+                selected: false,
+                icon: Icons.sell_outlined,
+                label: '标签工作台',
+                onTap: onOpenTagWorkspace,
               ),
               const SizedBox(width: 8),
-              ActionChip(
+              VenireSelectablePill(
                 key: const ValueKey('ptilo_search_subscriptions_btn'),
-                label: const Text('关注与订阅'),
-                shape: const StadiumBorder(),
-                onPressed: onOpenSubscriptions,
+                selected: false,
+                icon: Icons.notifications_outlined,
+                label: '关注与订阅',
+                onTap: onOpenSubscriptions,
               ),
             ],
           ),
@@ -704,7 +701,8 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final (lensIdx, lens) in PtiloMediaLens.values.indexed) ...[
+                for (final (lensIdx, lens)
+                    in PtiloMediaLens.values.indexed) ...[
                   Builder(
                     builder: (context) {
                       final energy = Theme.of(context)
@@ -713,40 +711,21 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                           ? VenireEnergyAccentFamily.forIndex(lensIdx)
                           : null;
                       final isSelected = controller.searchMediaType == lens;
-                      return FilterChip(
+                      return VenireSelectablePill(
                         key: ValueKey('ptilo_search_media_${lens.apiValue}'),
-                        label: Text(
-                          switch (lens) {
-                            PtiloMediaLens.all => t.ptilo.all,
-                            PtiloMediaLens.illust => t.ptilo.search_media_illust,
-                            PtiloMediaLens.manga => t.ptilo.manga,
-                            PtiloMediaLens.ugoira => t.ptilo.search_media_ugoira,
-                            PtiloMediaLens.novel => t.ptilo.novel,
-                          },
-                          maxLines: 1,
-                        ),
-                        labelStyle: textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: (family != null && isSelected)
-                              ? family.onPillForeground
-                              : null,
-                        ),
+                        label: switch (lens) {
+                          PtiloMediaLens.all => t.ptilo.all,
+                          PtiloMediaLens.illust => t.ptilo.search_media_illust,
+                          PtiloMediaLens.manga => t.ptilo.manga,
+                          PtiloMediaLens.ugoira => t.ptilo.search_media_ugoira,
+                          PtiloMediaLens.novel => t.ptilo.novel,
+                        },
                         selected: isSelected,
                         selectedColor: family?.topColor,
-                        showCheckmark: false,
-                        shape: const StadiumBorder(),
-                        // Ink would otherwise add the inside stroke as padding.
-                        side: isSelected
-                            ? BorderSide.none
-                            : BorderSide(
-                                color: scheme.outlineVariant,
-                                strokeAlign: BorderSide.strokeAlignOutside,
-                              ),
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        // Keep the CMP's 32 dp face and a separate tap target.
-                        visualDensity: VisualDensity.standard,
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        onSelected: (_) => controller.setSearchMediaType(lens),
+                        selectedForegroundColor: family?.onPillForeground,
+                        // Keep the CMP's 32 dp face.
+                        minHeight: 32,
+                        onTap: () => controller.setSearchMediaType(lens),
                       );
                     },
                   ),
@@ -818,10 +797,7 @@ Future<void> showSaveOrUpdatePresetDialog(
       existing.firstOrNull?.id;
   final nameCtrl = TextEditingController(
     text: updateExisting
-        ? (existing
-                  .where((p) => p.id == selectedTargetId)
-                  .firstOrNull
-                  ?.name ??
+        ? (existing.where((p) => p.id == selectedTargetId).firstOrNull?.name ??
               currentQuery.trim())
         : currentQuery.trim(),
   );
@@ -869,11 +845,10 @@ Future<void> showSaveOrUpdatePresetDialog(
                     runSpacing: 6,
                     children: [
                       for (final p in existing)
-                        FilterChip(
-                          label: Text(p.name),
+                        VenireSelectablePill(
+                          label: p.name,
                           selected: p.id == selectedTargetId,
-                          shape: const StadiumBorder(),
-                          onSelected: (_) => setState(() {
+                          onTap: () => setState(() {
                             selectedTargetId = p.id;
                             nameCtrl.text = p.name;
                           }),

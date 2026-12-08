@@ -5,7 +5,9 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/core/ptilo_glyph_icons.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
+import 'package:ptilo_flutter/features/library/ptilo_following_filter_sheet.dart';
 import 'package:ptilo_flutter/features/library/ptilo_following_user_rail.dart';
 import 'package:ptilo_flutter/features/library/ptilo_recommended_artists_widget.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
@@ -15,8 +17,8 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 /// 1:1 复刻原版 `PtiloFollowingPage.kt`（严格对齐 `07_following.png` 横竖屏双基线）：
 /// - 顶栏：四叶草异形点 + `关注动态` 标题 + Connected 媒体透镜组（全部/插画·漫画/小说）+ 快速回顾 `▶` + 刷新 `↻`；
 ///   窄屏（`< 600dp`）自动将媒体透镜组换至第二行全宽铺排；
-/// - 筛选与布局切换栏：左侧 Connected 关注范围组（`全部` / `公开关注` / `悄悄关注`），右侧一键切换 `信息流` / `瀑布流`；
-/// - 关注画师横向轨道（`PtiloFollowingUserRail`）与按画师分组社交信息流（`PtiloGroupedArtistSocialCard`）；
+/// - 筛选与布局切换栏：左侧合并筛选按钮（`PtiloFollowingFilterButton`，抽屉内含关注范围 / 按画师分组 / 可搜索画师列表），右侧一键切换 `信息流` / `瀑布流`；
+/// - 按画师分组社交信息流（`PtiloGroupedArtistSocialCard`）；
 /// - 双模式作品流（瀑布流 4 列/2 列 + 社交信息流双列/单列帖子卡）与底部居中 `加载更多插画` 胶囊按钮。
 class PtiloFollowingView extends StatefulWidget {
   const PtiloFollowingView({
@@ -42,17 +44,31 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
   String _restrict = 'all'; // all | public | private
   String? _selectedArtistId;
   bool _groupByArtist = false;
+  bool _hideBookmarked = false;
+  bool _hideAi = false;
+  PtiloFollowingQuickBarMode _quickBarMode =
+      PtiloFollowingQuickBarMode.groupAndArtists;
 
-  static final _restrictTabs = [
-    ('all', t.ptilo.all),
-    ('public', t.ptilo.public_follow),
-    ('private', t.ptilo.private_follow),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    loadFollowingQuickBarMode().then((saved) {
+      if (mounted && saved != _quickBarMode) {
+        setState(() => _quickBarMode = saved);
+      }
+    });
+  }
 
   void _selectRestrict(String next) {
     if (_restrict == next) return;
     setState(() => _restrict = next);
     widget.controller.loadFollowingFeed(refresh: true, restrict: next);
+  }
+
+  void _selectQuickBarMode(PtiloFollowingQuickBarMode next) {
+    if (_quickBarMode == next) return;
+    setState(() => _quickBarMode = next);
+    saveFollowingQuickBarMode(next);
   }
 
   @override
@@ -71,11 +87,16 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
       PtiloMediaLens.novel => novelItems,
       _ => illustItems,
     };
-    final items = _selectedArtistId == null
-        ? lensItems
-        : lensItems
-              .where((a) => a.artistId == _selectedArtistId)
-              .toList(growable: false);
+    final items = lensItems
+        .where((a) {
+          if (_selectedArtistId != null && a.artistId != _selectedArtistId) {
+            return false;
+          }
+          if (_hideBookmarked && c.bookmarkedIds.contains(a.id)) return false;
+          if (_hideAi && a.isAi) return false;
+          return true;
+        })
+        .toList(growable: false);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -111,20 +132,65 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                       onRefresh: () => c.loadFollowingFeed(refresh: true),
                     ),
                     const SizedBox(height: 10),
-                    // 筛选与布局模式切换行（1:1 对齐原版 PtiloFeedLayoutFilterBar）
+                    // 筛选与布局模式切换行：左侧合并筛选按钮 + 中间可自定义快捷条 + 右侧布局切换
                     Row(
                       children: [
-                        Expanded(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: _PtiloConnectedTabGroup<String>(
-                              items: _restrictTabs.map((e) => e.$1).toList(),
-                              selected: _restrict,
-                              keyPrefix: 'following_restrict_',
-                              labelOf: (v) =>
-                                  _restrictTabs.firstWhere((e) => e.$1 == v).$2,
-                              onSelect: _selectRestrict,
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: isCompact ? 136 : 220,
+                          ),
+                          child: PtiloFollowingFilterButton(
+                            controller: c,
+                            items: lensItems,
+                            restrict: _restrict,
+                            selectedArtistId: _selectedArtistId,
+                            groupByArtist: _groupByArtist,
+                            hideBookmarked: _hideBookmarked,
+                            hideAi: _hideAi,
+                            quickBarMode: _quickBarMode,
+                            onSelectRestrict: _selectRestrict,
+                            onSelectArtistFilter: (artistId) => setState(
+                              () => _selectedArtistId = artistId,
                             ),
+                            onToggleGroupByArtist: () => setState(
+                              () => _groupByArtist = !_groupByArtist,
+                            ),
+                            onToggleHideBookmarked: () => setState(
+                              () => _hideBookmarked = !_hideBookmarked,
+                            ),
+                            onToggleHideAi: () => setState(
+                              () => _hideAi = !_hideAi,
+                            ),
+                            onSelectQuickBarMode: _selectQuickBarMode,
+                            onOpenArtistBubble: widget.onOpenArtist,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: PtiloFollowingQuickFilterStrip(
+                            controller: c,
+                            items: lensItems,
+                            mode: _quickBarMode,
+                            restrict: _restrict,
+                            selectedArtistId: _selectedArtistId,
+                            groupByArtist: _groupByArtist,
+                            hideBookmarked: _hideBookmarked,
+                            hideAi: _hideAi,
+                            onSelectRestrict: _selectRestrict,
+                            onSelectArtistFilter: (artistId) => setState(
+                              () => _selectedArtistId = artistId,
+                            ),
+                            onToggleGroupByArtist: () => setState(
+                              () => _groupByArtist = !_groupByArtist,
+                            ),
+                            onToggleHideBookmarked: () => setState(
+                              () => _hideBookmarked = !_hideBookmarked,
+                            ),
+                            onToggleHideAi: () => setState(
+                              () => _hideAi = !_hideAi,
+                            ),
+                            onOpenArtistBubble: widget.onOpenArtist,
+                            onSelectMode: _selectQuickBarMode,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -141,20 +207,6 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                         ),
                       ],
                     ),
-                    if (lensItems.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      PtiloFollowingUserRail(
-                        controller: c,
-                        items: lensItems,
-                        selectedArtistId: _selectedArtistId,
-                        groupByArtist: _groupByArtist,
-                        onSelectArtistFilter: (artistId) =>
-                            setState(() => _selectedArtistId = artistId),
-                        onToggleGroupByArtist: () =>
-                            setState(() => _groupByArtist = !_groupByArtist),
-                        onOpenArtistBubble: widget.onOpenArtist,
-                      ),
-                    ],
                     PtiloResumeProgressBanner(
                       controller: c,
                       streamKey: 'following:$_restrict',
@@ -200,8 +252,8 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                           width: 48,
                           height: 48,
                           color: scheme.primaryContainer,
-                          child: Icon(
-                            Icons.people_outline_rounded,
+                          child: GlyphIcon(
+                            AppGlyphs.account,
                             color: scheme.onPrimaryContainer,
                           ),
                         ),
@@ -315,9 +367,11 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
             controller: widget.controller,
             artistId: first.artistId,
             artistName: first.artistName,
-            artistAvatarUrl:
-                widget.controller.artistProfileCache[first.artistId]?.avatarUrl ??
-                '',
+            artistAvatarUrl: resolveFollowingArtistAvatarUrl(
+              widget.controller,
+              first.artistId,
+              fallback: first.authorAvatarUrl,
+            ),
             works: works,
             onOpenDetail: widget.onOpenDetail,
             onOpenArtist: widget.onOpenArtist,
@@ -518,10 +572,9 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                 ),
                 IconButton.filledTonal(
                   onPressed: () => c.toggleBookmark(art),
-                  icon: Icon(
-                    bookmarked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
+                  icon: AnimatedGlyphIcon(
+                    AppGlyphs.heart,
+                    filled: bookmarked,
                     size: 18,
                     color: bookmarked ? scheme.primary : null,
                   ),
@@ -726,7 +779,14 @@ class _PtiloConnectedTabGroup<T> extends StatelessWidget {
           ConnectedButtonOption<T>(
             key: ValueKey('$keyPrefix$i'),
             value: items[i],
-            icon: iconOf == null ? null : Icon(iconOf!(items[i]), size: 16),
+            icon: iconOf == null
+                ? null
+                : PtiloGlyphIcon.fromIconData(
+                    iconOf!(items[i]),
+                    filled: items[i] == selected,
+                    animated: true,
+                    size: 16,
+                  ),
             label: Text(labelOf(items[i]), maxLines: 1),
           ),
       ],
@@ -791,9 +851,11 @@ class _LayoutModeSwitchButton extends StatelessWidget {
         borderRadius: 13,
         tapTargetSize: venireCompactM3ETapTarget,
       ),
-      icon: compact ? null : Icon(icon, size: 18),
+      icon: compact ? null : PtiloGlyphIcon.fromIconData(icon, size: 18),
       label: compact ? null : Text(label, maxLines: 1),
-      child: compact ? Icon(icon, size: kPtiloActionIconSize) : null,
+      child: compact
+          ? PtiloGlyphIcon.fromIconData(icon, size: kPtiloActionIconSize)
+          : null,
     );
   }
 }
@@ -837,7 +899,7 @@ class _SquircleActionButton extends StatelessWidget {
               height: 16,
               child: FittedBox(child: M3EProgressIndicator.circular()),
             )
-          : Icon(icon, size: 20),
+          : PtiloGlyphIcon.fromIconData(icon, size: 20),
     );
   }
 }

@@ -165,7 +165,12 @@ final class _RefreshTransport implements PtiloCoreTransport {
     String method, [
     Map<String, Object?> params = const {},
   ]) async {
-    if (method == 'system.capabilities') refreshRequests++;
+    if (method == 'system.capabilities') {
+      throw StateError(
+        'Discover refresh cannot bootstrap the entire workspace',
+      );
+    }
+    if (method == 'search.trending_tags') refreshRequests++;
     return PtiloBridgeResponse(id: method, ok: false);
   }
 }

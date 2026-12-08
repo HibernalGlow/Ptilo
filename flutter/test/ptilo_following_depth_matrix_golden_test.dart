@@ -130,7 +130,16 @@ void main() {
           );
 
           // Depth 0b：动态首页 · 公开关注 + 社交信息流
-          await tester.tap(find.byKey(const ValueKey('following_restrict_1')));
+          await tester.tap(
+            find.byKey(const ValueKey('following_filter_button')),
+          );
+          await _settle(tester);
+          final restrictPublic = find.byKey(
+            const ValueKey('following_restrict_public'),
+          );
+          await tester.tap(restrictPublic);
+          await _settle(tester);
+          Navigator.of(tester.element(restrictPublic)).pop();
           await _settle(tester);
           await tester.tap(
             find.byKey(const ValueKey('following_layout_mode_toggle')),

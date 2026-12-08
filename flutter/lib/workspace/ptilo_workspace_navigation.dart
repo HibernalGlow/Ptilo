@@ -7,15 +7,16 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     setState(() {
       if (asRoot) {
         _tabHistory.clear();
-        _showRecommendR18 = false;
       } else if (isChangingTab) {
         _tabHistory.add(_activeTab);
       }
       _activeTab = tab;
-      _selectedDetail = null;
     });
     _persistActiveTab();
-    if (!isChangingTab) return;
+    if (isChangingTab) _prepareTab(tab);
+  }
+
+  void _prepareTab(PtiloTab tab) {
     switch (tab) {
       case PtiloTab.following:
         _controller.loadAuxiliaryRecommendations(
@@ -26,7 +27,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
           _controller.loadFollowingFeed(refresh: true);
         }
       case PtiloTab.library:
-        _controller.loadBookmarksAndHistory();
+        _controller.loadBookmarksAndHistory(refresh: false);
       case PtiloTab.ranking:
         if (_controller.rankingItems.isEmpty) {
           _controller.loadRankingFeed(_controller.activeRanking, refresh: true);
@@ -129,26 +130,12 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     _persistActiveTab();
   }
 
-  void _openRecommendR18() => setState(() => _showRecommendR18 = true);
+  void _openRecommendR18() => setState(() {
+    _visitedRecommendR18 = true;
+    _showRecommendR18 = true;
+  });
 
   void _closeRecommendR18() => setState(() => _showRecommendR18 = false);
-
-  Widget _buildRecommendBranch(Widget feed) => IndexedStack(
-    index: _showRecommendR18 ? 1 : 0,
-    sizing: StackFit.expand,
-    children: [
-      TickerMode(enabled: !_showRecommendR18, child: feed),
-      if (_showRecommendR18)
-        PtiloR18View(
-          controller: _controller,
-          settingsStore: _settingsStore,
-          onOpenDetail: _openDetail,
-          onOpenArtist: _controller.openArtistBubble,
-          onBack: _closeRecommendR18,
-          ignoreHiddenGate: true,
-        ),
-    ],
-  );
 
   PtiloStructuralBackAction? _currentBackAction() =>
       resolvePtiloStructuralBackAction(
@@ -186,7 +173,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
         case PtiloStructuralBackAction.navigateBackInWorkspace:
           _controller.bubbles.navigateBackInWorkspace();
         case PtiloStructuralBackAction.closeModalDetail:
-          setState(() => _selectedDetail = null);
+          _closeTabDetail(_activeTab);
         case PtiloStructuralBackAction.closeRecommendR18:
           _closeRecommendR18();
         case PtiloStructuralBackAction.popTab:

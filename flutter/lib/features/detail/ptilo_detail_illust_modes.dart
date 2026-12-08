@@ -825,48 +825,36 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     bool forceCompact = false,
   }) {
     final compact = forceCompact || overlay.compactButtons;
-    final iconSize = compact ? 15.0 : 18.0;
-    final constraints = compact
-        ? const BoxConstraints.tightFor(width: 30, height: 30)
-        : null;
-    final padding = compact ? EdgeInsets.zero : null;
-    final items = <Widget>[];
-    if (overlay.showBubbleButton && widget.onPinToBubble != null) {
-      items.add(
-        IconButton.filledTonal(
+    final items = <ConnectedButtonItem>[
+      if (overlay.showBubbleButton && widget.onPinToBubble != null)
+        ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
           onPressed: widget.onPinToBubble,
           tooltip: '转为悬浮气泡',
-          constraints: constraints,
-          padding: padding,
-          icon: Icon(Icons.picture_in_picture_alt_rounded, size: iconSize),
+          icon: const Icon(Icons.picture_in_picture_alt_rounded),
         ),
-      );
-    }
-    if (overlay.showStyleButton) {
-      if (items.isNotEmpty) items.add(const SizedBox(width: 4));
-      items.add(
-        PtiloDetailStyleSwitcher(
+      if (overlay.showStyleButton)
+        PtiloDetailStyleSwitcher.buildConnectedItem(
           presentationStyle: widget.presentationStyle,
           sidebarSide: widget.sidebarSide,
           onChangeStyle: widget.onChangeStyle,
         ),
-      );
-    }
-    if (overlay.showCloseButton) {
-      if (items.isNotEmpty) items.add(const SizedBox(width: 4));
-      items.add(
-        IconButton.filledTonal(
+      if (overlay.showCloseButton)
+        ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_top_close_btn'),
           onPressed: widget.onClose,
           tooltip: context.t.ptilo.close,
-          constraints: constraints,
-          padding: padding,
-          icon: Icon(Icons.close, size: iconSize),
+          icon: const Icon(Icons.close),
         ),
-      );
-    }
-    return items;
+    ];
+    if (items.isEmpty) return const <Widget>[];
+    return [
+      ConnectedButtonGroup(
+        size: ConnectedButtonSize.xs,
+        height: compact ? 30 : 34,
+        items: items,
+      ),
+    ];
   }
 
   Widget _wrapDetailDanmaku(

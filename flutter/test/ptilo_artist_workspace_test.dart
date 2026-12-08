@@ -153,10 +153,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.bubbles.activeWorkspace?.activeLocalDetailId, isNull);
       expect(find.bySemanticsLabel('Drawing'), findsOneWidget);
-      final batchBookmark = tester.widget<FilledButton>(
-        _key('artist_batch_bookmark_btn'),
+      final batchBookmark = tester.widget<Semantics>(
+        find
+            .descendant(
+              of: _key('artist_batch_bookmark_btn'),
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.button == true,
+              ),
+            )
+            .first,
       );
-      expect(batchBookmark.onPressed, isNotNull);
+      expect(batchBookmark.properties.enabled, isTrue);
       await tester.tap(
         find.byTooltip(t.ptilo.artist_workspace_finish_selection),
       );

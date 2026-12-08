@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import 'translation/ptilo_detail_translation_scope.dart';
 
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
@@ -362,79 +364,102 @@ class PtiloNovelInspectorPane extends StatelessWidget {
     final isPhoneDome =
         isPhone && presentationStyle == PtiloDetailPresentationStyle.domeSheet;
 
-    return Column(
-      key: const ValueKey('ptilo_novel_inspector_pane'),
-      children: [
-        if (!isPhoneDome)
-          PtiloDetailPaneHeaderBar(
-            title: '小说详情',
-            presentationStyle: presentationStyle,
-            sidebarSide: sidebarSide,
-            sidebarPinned: false,
-            onChangeStyle: onChangeStyle,
-            onPinToBubble: onPinToBubble,
-            onClose: onClose,
-            isNovel: true,
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 2),
-            child: Center(
-              child: Container(
-                width: 34,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.outlineVariant.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(999),
+    final scrollBody = SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
+      child: isPhone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PtiloDetailQuickStripRow(
+                  showDragHandle: false,
+                  onOpenArtist: onOpenArtist,
+                  onOpenReader: onStartReading,
                 ),
-              ),
-            ),
-          ),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 20),
-            child: isPhone
-                ? Column(
+                const SizedBox(height: 10),
+                heroCard,
+                const SizedBox(height: 10),
+                tagsCard,
+                const SizedBox(height: 10),
+                commentsCard,
+                const SizedBox(height: 10),
+                captionCard,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 56,
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      PtiloDetailQuickStripRow(
-                        showDragHandle: false,
-                        onOpenArtist: onOpenArtist,
-                        onOpenReader: onStartReading,
-                      ),
-                      const SizedBox(height: 10),
                       heroCard,
                       const SizedBox(height: 10),
                       tagsCard,
                       const SizedBox(height: 10),
-                      commentsCard,
-                      const SizedBox(height: 10),
                       captionCard,
                     ],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 56,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            heroCard,
-                            const SizedBox(height: 10),
-                            tagsCard,
-                            const SizedBox(height: 10),
-                            captionCard,
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(flex: 44, child: commentsCard),
-                    ],
                   ),
-          ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(flex: 44, child: commentsCard),
+              ],
+            ),
+    );
+
+    if (isPhoneDome) {
+      return VenireHoverRevealOverlay(
+        key: const ValueKey('ptilo_novel_inspector_pane'),
+        overlayKey: const ValueKey('ptilo_detail_stacked_hover_back_overlay'),
+        triggerHeight: 88,
+        alignment: Alignment.topLeft,
+        padding: const EdgeInsets.all(12),
+        hiddenOffset: const Offset(-0.12, 0),
+        overlay: VenireHoverBackPill(
+          key: const ValueKey('ptilo_detail_canvas_hover_back_btn'),
+          label: context.t.ptilo.back,
+          onTap: onClose,
         ),
-      ],
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              child: Center(
+                child: Container(
+                  width: 34,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: scheme.outlineVariant.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: scrollBody),
+          ],
+        ),
+      );
+    }
+
+    return VenireHoverRevealOverlay(
+      key: const ValueKey('ptilo_novel_inspector_pane'),
+      overlayKey: const ValueKey('ptilo_detail_pane_header_hover_overlay'),
+      triggerHeight: 88,
+      alwaysVisible: isPhone,
+      alignment: Alignment.topCenter,
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+      hiddenOffset: const Offset(0, -0.22),
+      overlay: PtiloDetailPaneHeaderBar(
+        title: '小说详情',
+        presentationStyle: presentationStyle,
+        sidebarSide: sidebarSide,
+        sidebarPinned: false,
+        onChangeStyle: onChangeStyle,
+        onPinToBubble: onPinToBubble,
+        onClose: onClose,
+        isNovel: true,
+      ),
+      child: scrollBody,
     );
   }
 }

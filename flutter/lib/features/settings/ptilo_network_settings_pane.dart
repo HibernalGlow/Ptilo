@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_network_probe_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_proxy_bypass_tile.dart';
 import 'package:ptilo_flutter/features/library/ptilo_offline_and_cache_panel.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -48,7 +49,6 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
   late final TextEditingController _proxyPortCtrl;
 
   bool _showDirectTest = false;
-  int _activeJumpSection = 0;
   String? _appApiProxyError;
   String? _githubProxyError;
   String? _desktopProxyError;
@@ -141,17 +141,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
     );
   }
 
-  void _jumpToSection(int index, List<PtiloSettingJumpSection> sections) {
-    setState(() => _activeJumpSection = index);
-    final ctx = sections[index].key.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: VenireMotion.defaultEffects,
-        curve: VenireMotion.standardSpatialCurve,
-      );
-    }
-  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -200,67 +190,59 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
         )
         .length;
 
-    final jumpSections = [
-      PtiloSettingJumpSection(
-        title: t.ptilo.connection_direct,
-        icon: Icons.bolt_rounded,
-        key: _secTransportsKey,
-      ),
-      PtiloSettingJumpSection(
-        title: t.ptilo.direct_doh_timeout,
-        icon: Icons.public_rounded,
-        key: _secDirectDohKey,
-      ),
-      PtiloSettingJumpSection(
-        title: t.ptilo.image_host_mirror,
-        icon: Icons.grid_view_rounded,
-        key: _secImageHostKey,
-      ),
-      PtiloSettingJumpSection(
-        title: t.ptilo.proxy_network_diagnostics,
-        icon: Icons.query_stats_rounded,
-        key: _secProxyDiagKey,
-      ),
-    ];
+    final declaredSections = ptiloSettingSubsectionsFor(
+      context,
+      PtiloSettingSection.network,
+    );
 
     return VenireExpressiveThemeBridge(
-      child: Material(
-        color: ptiloSettingsPaneBackground(scheme),
-        child: ListView(
-          key: const ValueKey('settings_pane_network'),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
-          children: [
-        if (widget.onBack != null) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton.filledTonal(
-              key: const ValueKey('ptilo_settings_detail_back'),
-              onPressed: widget.onBack,
-              icon: const Icon(Icons.arrow_back_rounded, size: 20),
-              tooltip: t.ptilo.back_to_category,
-            ),
-          ),
-          const SizedBox(height: 12),
+      child: PtiloSettingsDetailScrollScaffold(
+        section: PtiloSettingSection.network,
+        scrollViewKey: const ValueKey('settings_pane_network'),
+        backgroundColor: ptiloSettingsPaneBackground(scheme),
+        horizontalPadding: 20,
+        topPadding: 16,
+        itemSpacing: 0,
+        anchorKeys: [
+          _secTransportsKey,
+          _secDirectDohKey,
+          _secImageHostKey,
+          _secProxyDiagKey,
         ],
-        Text(
-          t.ptilo.network_direct,
-          style: textTheme.headlineLarge?.copyWith(
-            fontWeight: FontWeight.w500,
-            color: scheme.onSurface,
-          ),
+        declaredSections: declaredSections,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.onBack != null) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton.filledTonal(
+                  key: const ValueKey('ptilo_settings_detail_back'),
+                  onPressed: widget.onBack,
+                  icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                  tooltip: t.ptilo.back_to_category,
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Text(
+              t.ptilo.network_direct,
+              style: textTheme.headlineLarge?.copyWith(
+                fontWeight: FontWeight.w500,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              t.ptilo.pixiv_transfer_policy_proxy_diagnostics,
+              style: textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          t.ptilo.pixiv_transfer_policy_proxy_diagnostics,
-          style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 16),
-        PtiloSettingSectionJumpPill(
-          sections: jumpSections,
-          activeIndex: _activeJumpSection,
-          onSelect: (idx) => _jumpToSection(idx, jumpSections),
-        ),
-        const SizedBox(height: 14),
+        children: [
 
         KeyedSubtree(
           key: _secTransportsKey,
@@ -951,7 +933,6 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
           ),
         ],
         ],
-        ),
       ),
     );
   }

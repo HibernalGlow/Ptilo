@@ -211,21 +211,22 @@ class PtiloActiveFilterChipsBar extends StatelessWidget {
       runSpacing: 6,
       children: [
         for (final (dimKey, label) in items)
-          InputChip(
-            label: Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          VenireSelectablePill(
+            selected: true,
+            icon: Icons.tune_rounded,
+            label: label,
+            selectedColor: scheme.tertiaryContainer,
+            selectedForegroundColor: scheme.onTertiaryContainer,
+            trailing: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => controller.clearSearchFilterDimension(dimKey),
+              child: Icon(
+                Icons.close_rounded,
+                size: 16,
                 color: scheme.onTertiaryContainer,
-                fontWeight: FontWeight.w600,
               ),
             ),
-            backgroundColor: scheme.tertiaryContainer,
-            deleteIconColor: scheme.onTertiaryContainer,
-            side: BorderSide.none,
-            shape: const StadiumBorder(),
-            visualDensity: VisualDensity.compact,
-            onPressed: onOpenFilter,
-            onDeleted: () => controller.clearSearchFilterDimension(dimKey),
+            onTap: onOpenFilter,
           ),
       ],
     );
@@ -272,9 +273,8 @@ class PtiloSearchPresetWidgetCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 '暂无搜索预设。在上方输入关键词后点击「存为预设」即可保存条件并追踪更新。',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             )
           : Wrap(
@@ -376,9 +376,8 @@ class _ExpressivePresetChip extends StatelessWidget {
                   const SizedBox(width: 5),
                   Text(
                     '${preset.collectedCount}篇',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: fg.withValues(alpha: 0.76),
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: fg.withValues(alpha: 0.76)),
                   ),
                 ],
                 if (hasUpdate) ...[
@@ -519,9 +518,8 @@ class PtiloSearchHistoryWidgetCard extends StatelessWidget {
           if (pinned.isEmpty && recent.isEmpty)
             Text(
               '暂无历史记录，搜索过的标签或关键词会自动保存在这里。',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             )
           else
             Wrap(
@@ -583,10 +581,8 @@ class _MiniDockPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           child: Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: fg,
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: fg, fontWeight: FontWeight.w600),
           ),
         ),
       ),
@@ -649,10 +645,8 @@ class _ExpressiveHistoryPill extends StatelessWidget {
               ],
               Text(
                 term,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w500,
-                ),
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: fg, fontWeight: FontWeight.w500),
               ),
               const SizedBox(width: 5),
               GestureDetector(
@@ -708,40 +702,26 @@ class PtiloSearchFavoriteTagsWidgetCard extends StatelessWidget {
       child: tags.isEmpty
           ? Text(
               '可从作品标签的菜单选择「收藏此标签」，加入快捷搜索。',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             )
           : Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final tag in tags)
-                  ActionChip(
-                    avatar: Icon(
-                      Icons.tag_rounded,
-                      size: 14,
-                      color: scheme.onTertiaryContainer,
-                    ),
-                    label: Text(
-                      tag.startsWith('#') ? tag.substring(1) : tag,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: scheme.onTertiaryContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    backgroundColor: scheme.tertiaryContainer.withValues(
+                  VenireSelectablePill(
+                    selected: false,
+                    icon: Icons.tag_rounded,
+                    label: tag.startsWith('#') ? tag.substring(1) : tag,
+                    unselectedColor: scheme.tertiaryContainer.withValues(
                       alpha: 0.78,
                     ),
-                    side: BorderSide.none,
-                    shape: const StadiumBorder(),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => onSearchTag(tag),
+                    unselectedForegroundColor: scheme.onTertiaryContainer,
+                    onTap: () => onSearchTag(tag),
                   ),
               ],
             ),
     );
   }
 }
-
-

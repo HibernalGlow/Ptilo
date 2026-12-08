@@ -281,7 +281,8 @@ void main() {
         ).hitTestable().first;
         expect(
           DefaultTextStyle.of(tester.element(recLabel)).style.fontSize,
-          14.0,
+          // 跟随设计系统 ConnectedButtonSize.s 档字号（dcbdc9a 起为 13）。
+          ConnectedButtonSize.s.fontSize,
         );
         final segIcon = tester.widget<PtiloVectorIcon>(
           find
@@ -356,7 +357,9 @@ void main() {
           width: width,
         );
         expect(tester.getSize(_key('following_lens_0')).height, 40.0);
-        expect(tester.getSize(_key('following_restrict_0')).height, 40.0);
+        // 关注范围 tab 已合并进筛选抽屉，页面上只保留单个筛选按钮。
+        expect(_key('following_filter_button'), findsOneWidget);
+        expect(_key('following_restrict_all'), findsNothing);
         final layoutSize = tester.getSize(_key('following_layout_mode_toggle'));
         if (expectCompactSquare) {
           expect(layoutSize, const Size.square(44));

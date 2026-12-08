@@ -32,12 +32,17 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
     'search_favorite_tags',
     'search_trending_tags',
   ];
+
+  /// 桌面 4 列非对称 Bento 拼合：
+  /// - Row 0-1: `search_bar` (2×2) + `search_preset_bar` (2×1) + `search_history_pinned` (2×1)
+  /// - Row 2-3: `search_favorite_tags` (1×2) + `search_trending_tags` (3×2)
+  /// 避免宽屏整行拉伸与右侧大面积留白。
   static const Map<String, ({int cols, int rows})> _defaultSpans = {
-    'search_bar': (cols: 4, rows: 2),
+    'search_bar': (cols: 2, rows: 2),
     'search_preset_bar': (cols: 2, rows: 1),
     'search_history_pinned': (cols: 2, rows: 1),
-    'search_favorite_tags': (cols: 4, rows: 1),
-    'search_trending_tags': (cols: 4, rows: 2),
+    'search_favorite_tags': (cols: 1, rows: 2),
+    'search_trending_tags': (cols: 3, rows: 2),
   };
 
   late List<String> _order = List<String>.of(_defaultOrder);
@@ -51,11 +56,31 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
     });
   }
 
+  GridItem _buildGridItem(String widgetId, int columns) {
+    final raw = _spans[widgetId] ?? (cols: 2, rows: 1);
+    final ({int cols, int rows}) span;
+    if (widget.isCompact &&
+        widgetId == 'search_favorite_tags' &&
+        raw.cols == 1 &&
+        raw.rows >= 2) {
+      span = (cols: 2, rows: 1);
+    } else {
+      span = (cols: raw.cols.clamp(1, columns), rows: raw.rows);
+    }
+    return GridItem(
+      key: ValueKey<String>(widgetId),
+      crossAxisCellCount: span.cols,
+      mainAxisCellCount: span.rows.toDouble(),
+      logicalWidthSpan: span.cols.clamp(1, 4),
+      child: widget.buildCard(widgetId),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final columns = widget.isCompact ? 2 : 4;
-    return Column(
+    final board = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
@@ -71,9 +96,8 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
             const SizedBox(width: 8),
             Text(
               '搜索小组件看板',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
             ),
             const Spacer(),
             if (widget.isEditing) ...[
@@ -107,9 +131,9 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
           key: const ValueKey('ptilo_search_super_grid'),
           editing: widget.isEditing,
           crossAxisCount: columns,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          mainAxisExtent: 124,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          mainAxisExtent: widget.isCompact ? 124 : 132,
           maxHeightSpan: (_) => 3,
           onChanged: (reordered) {
             setState(() {
@@ -123,28 +147,23 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
           onResizeCard: (key, w, h) {
             if (key is! ValueKey<String>) return;
             setState(() {
-              _spans[key.value] = (
-                cols: w.clamp(1, 4),
-                rows: h.clamp(1, 3),
-              );
+              _spans[key.value] = (cols: w.clamp(1, 4), rows: h.clamp(1, 3));
             });
           },
           onToggleEditing: widget.onToggleEditing,
           children: [
-            for (final widgetId in _order)
-              GridItem(
-                key: ValueKey<String>(widgetId),
-                crossAxisCellCount: (_spans[widgetId]?.cols ?? 2).clamp(
-                  1,
-                  columns,
-                ),
-                mainAxisCellCount: (_spans[widgetId]?.rows ?? 1).toDouble(),
-                logicalWidthSpan: (_spans[widgetId]?.cols ?? 2).clamp(1, 4),
-                child: widget.buildCard(widgetId),
-              ),
+            for (final widgetId in _order) _buildGridItem(widgetId, columns),
           ],
         ),
       ],
+    );
+    if (widget.isCompact) return board;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1240),
+        child: board,
+      ),
     );
   }
 }

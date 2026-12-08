@@ -32,16 +32,67 @@ class PtiloBubbleWorkspaceHost extends StatefulWidget {
 
 class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
   final _artistTabs = <String, _ArtistWorkspaceTab>{};
+  final _detailStackKeys = <String, GlobalKey>{};
+  final _backgroundKeys = <String, GlobalKey>{};
+  final _visited = <String>{};
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.controller;
-    _artistTabs.removeWhere(
-      (id, _) => !c.bubbles.workspaces.any((item) => item.workspaceId == id),
+    final bubbles = widget.controller.bubbles;
+    final workspaces = bubbles.workspaces;
+    final ids = workspaces.map((item) => item.workspaceId).toSet();
+    final activeId = bubbles.isWorkspaceFocused
+        ? bubbles.selectedWorkspaceId
+        : null;
+    if (activeId != null && ids.contains(activeId)) _visited.add(activeId);
+    _visited.retainAll(ids);
+    _artistTabs.removeWhere((id, _) => !ids.contains(id));
+    _backgroundKeys.removeWhere((id, _) => !ids.contains(id));
+    _detailStackKeys.removeWhere((id, _) => !ids.contains(id));
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final workspace in workspaces)
+          if (_visited.contains(workspace.workspaceId))
+            PtiloRetainedSurface(
+              key: ValueKey(workspace.workspaceId),
+              visible: activeId == workspace.workspaceId,
+              child: RestorationScope(
+                restorationId: workspace.workspaceId,
+                child: VenireEnergyScope(
+                  family: _energyFamilyForBubble(workspace),
+                  child: Builder(
+                    builder: (context) => _buildWorkspace(context, workspace),
+                  ),
+                ),
+              ),
+            ),
+      ],
     );
-    final current = c.bubbles.activeWorkspace;
-    if (current == null) return const SizedBox.shrink();
+  }
 
+  VenireEnergyAccentFamily _energyFamilyForBubble(WorkspaceBubbleItem item) {
+    if (item.kind == WorkspaceBubbleKind.novel) {
+      return VenireEnergyAccentFamily.blue;
+    }
+    if (item.kind == WorkspaceBubbleKind.specialPanel) {
+      return switch (item.specialPanelKind) {
+        SpecialPanelKind.quickReview => PtiloTab.quickReview.energyFamily,
+        SpecialPanelKind.search ||
+        SpecialPanelKind.localRanking => PtiloTab.search.energyFamily,
+        SpecialPanelKind.settings => PtiloTab.settings.energyFamily,
+        SpecialPanelKind.recommendedArtists => PtiloTab.following.energyFamily,
+        _ => VenireEnergyAccentFamily.blue,
+      };
+    }
+    if (item.kind == WorkspaceBubbleKind.artist) {
+      return VenireEnergyAccentFamily.violet;
+    }
+    return VenireEnergyAccentFamily.red;
+  }
+
+  Widget _buildWorkspace(BuildContext context, WorkspaceBubbleItem current) {
+    final c = widget.controller;
     if (current.kind == WorkspaceBubbleKind.novel) {
       return PtiloNovelWorkspaceView(
         controller: c,
@@ -175,11 +226,15 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
   Widget _withLocalDetail(
     BuildContext context,
     WorkspaceBubbleItem current,
-    Widget background,
+    Widget body,
     Iterable<PtiloArtworkItem> knownWorks,
   ) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
+    final background = KeyedSubtree(
+      key: _backgroundKeys.putIfAbsent(current.workspaceId, GlobalKey.new),
+      child: body,
+    );
     final localDetailId = current.activeLocalDetailId;
     if (localDetailId != null) {
       final worksById = {
@@ -188,64 +243,83 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
           if (c.bubbleDetail(current.workspaceId, id) case final entry?)
             id: entry.artwork,
       };
-      final detailArt = worksById[localDetailId];
-      if (detailArt == null) return background;
+      if (!worksById.containsKey(localDetailId)) return background;
       final isPhone = VenireViewportScope.widthOf(context) < 600;
-      final detail = PtiloLiveDetailHost(
-        artwork: detailArt,
-        controller: c,
-        settingsStore: widget.settingsStore,
-        isPhone: isPhone,
-        initialPage:
-            c.bubbleDetail(current.workspaceId, localDetailId)?.page ?? 0,
-        background: background,
-        onClose: c.bubbles.popOneLevel,
-        onPinToBubble: c.bubbles.collapseToFeed,
-        onOpenArtwork: (nextArt, {int page = 0}) =>
-            c.openBubbleDetail(current.workspaceId, nextArt, page: page),
-        onOpenTagSearch: (tag) {
-          c.setSearchQuery(tag);
-          c.executeRemoteSearch(refresh: true);
-          c.bubbles.openSpecialPanel(
-            SpecialPanelKind.search,
-            initialWindowMode: WorkspaceWindowMode.floating,
-          );
-        },
-        onSearchTagFromMenu: (tag) {
-          c.setSearchQuery(tag);
-          c.executeRemoteSearch(refresh: true);
-          c.bubbles.openSpecialPanel(
-            SpecialPanelKind.search,
-            initialWindowMode: WorkspaceWindowMode.floating,
-          );
-        },
-        onHandoffToRossi: widget.onHandoffToRossi,
-        onHandoffWorks: widget.onHandoffWorks,
-        onHandoffNovel:
-            ({
-              required String novelId,
-              required String title,
-              required String contentText,
-              String? authorName,
-              String? seriesId,
-              String? seriesTitle,
-            }) async {
-              if (widget.onHandoffNovelToFushi != null) {
-                await widget.onHandoffNovelToFushi!(
-                  novelId: novelId,
-                  title: title,
-                  contentText: contentText,
-                  authorName: authorName,
-                  seriesId: seriesId,
-                  seriesTitle: seriesTitle,
-                );
-              }
-            },
-      );
       final localWorks = [
         for (final id in current.localDetailStack)
           if (worksById[id] case final art?) art,
       ];
+      final detail = KeyedSubtree(
+        key: _detailStackKeys.putIfAbsent(current.workspaceId, GlobalKey.new),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            for (final detailArt in localWorks)
+              PtiloRetainedSurface(
+                key: ValueKey(detailArt.id),
+                visible: detailArt.id == localDetailId,
+                child: PtiloLiveDetailHost(
+                  artwork: detailArt,
+                  controller: c,
+                  settingsStore: widget.settingsStore,
+                  isPhone: isPhone,
+                  initialPage:
+                      c.bubbleDetail(current.workspaceId, detailArt.id)?.page ??
+                      0,
+                  background: detailArt.id == localDetailId
+                      ? background
+                      : const SizedBox.expand(),
+                  onClose: c.bubbles.popOneLevel,
+                  onPinToBubble: c.bubbles.collapseToFeed,
+                  onOpenArtwork: (nextArt, {int page = 0}) =>
+                      c.openBubbleDetail(
+                        current.workspaceId,
+                        nextArt,
+                        page: page,
+                      ),
+                  onOpenTagSearch: (tag) {
+                    c.setSearchQuery(tag);
+                    c.executeRemoteSearch(refresh: true);
+                    c.bubbles.openSpecialPanel(
+                      SpecialPanelKind.search,
+                      initialWindowMode: WorkspaceWindowMode.floating,
+                    );
+                  },
+                  onSearchTagFromMenu: (tag) {
+                    c.setSearchQuery(tag);
+                    c.executeRemoteSearch(refresh: true);
+                    c.bubbles.openSpecialPanel(
+                      SpecialPanelKind.search,
+                      initialWindowMode: WorkspaceWindowMode.floating,
+                    );
+                  },
+                  onHandoffToRossi: widget.onHandoffToRossi,
+                  onHandoffWorks: widget.onHandoffWorks,
+                  onHandoffNovel:
+                      ({
+                        required String novelId,
+                        required String title,
+                        required String contentText,
+                        String? authorName,
+                        String? seriesId,
+                        String? seriesTitle,
+                      }) async {
+                        if (widget.onHandoffNovelToFushi != null) {
+                          await widget.onHandoffNovelToFushi!(
+                            novelId: novelId,
+                            title: title,
+                            contentText: contentText,
+                            authorName: authorName,
+                            seriesId: seriesId,
+                            seriesTitle: seriesTitle,
+                          );
+                        }
+                      },
+                ),
+              ),
+          ],
+        ),
+      );
       if (!isPhone) {
         if (localWorks.length <= 1) return detail;
         return Column(

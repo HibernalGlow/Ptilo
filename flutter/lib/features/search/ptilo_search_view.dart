@@ -717,29 +717,20 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (c.lastSearchError != null) ...[
-                      Card(
+                      VenireStatusBanner(
                         key: const ValueKey('ptilo_pixiv_search_error_card'),
-                        color: scheme.errorContainer,
-                        child: ListTile(
-                          leading: Icon(
-                            Icons.error_outline_rounded,
-                            color: scheme.error,
-                          ),
-                          title: Text(
-                            c.lastSearchError!,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: FilledButton.tonal(
-                            key: const ValueKey('ptilo_pixiv_search_retry_btn'),
-                            onPressed: c.loadingSearch
-                                ? null
-                                : () => c.executeRemoteSearch(
-                                    refresh: true,
-                                    mode: _searchMode,
-                                  ),
-                            child: Text(t.ptilo.retry),
-                          ),
+                        tone: VenireTone.error,
+                        icon: Icons.error_outline_rounded,
+                        title: c.lastSearchError!,
+                        action: FilledButton.tonal(
+                          key: const ValueKey('ptilo_pixiv_search_retry_btn'),
+                          onPressed: c.loadingSearch
+                              ? null
+                              : () => c.executeRemoteSearch(
+                                  refresh: true,
+                                  mode: _searchMode,
+                                ),
+                          child: Text(t.ptilo.retry),
                         ),
                       ),
                       const SizedBox(height: 8),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
@@ -64,6 +65,9 @@ enum PtiloTab {
   final PtiloVectorIconData icon;
   final PtiloVectorIconData selectedIcon;
 
+  /// 对应的共享 FlClash Glyph（原生支持未选中描边 / 选中填充双态）。
+  Glyph get glyph => icon.glyph!;
+
   /// 本地化标签（运行时解析，供 UI 显示；enum 常量本身不能是翻译）。
   String get labelT => switch (this) {
     PtiloTab.recommend => t.ptilo.tab_recommend,
@@ -101,6 +105,21 @@ enum PtiloTab {
       this == me;
 
   bool get isUtilityGroup => this == downloads || this == settings;
+
+  /// EnergyUI 主题下各功能区默认认领的多色能量家族（同应用内按功能语义多色共存）。
+  VenireEnergyAccentFamily get energyFamily => switch (this) {
+    PtiloTab.recommend => VenireEnergyAccentFamily.blue,
+    PtiloTab.discover => VenireEnergyAccentFamily.red,
+    PtiloTab.ranking => VenireEnergyAccentFamily.yellow,
+    PtiloTab.following => VenireEnergyAccentFamily.cyan,
+    PtiloTab.search => VenireEnergyAccentFamily.yellow,
+    PtiloTab.library => VenireEnergyAccentFamily.violet,
+    PtiloTab.quickReview => VenireEnergyAccentFamily.red,
+    PtiloTab.stats => VenireEnergyAccentFamily.cyan,
+    PtiloTab.me => VenireEnergyAccentFamily.violet,
+    PtiloTab.downloads => VenireEnergyAccentFamily.green,
+    PtiloTab.settings => VenireEnergyAccentFamily.blue,
+  };
 }
 
 /// 1:1 对齐原版 `DockStyle`（`core/domain/.../Models.kt`）。
@@ -355,24 +374,37 @@ class PtiloNavigationShell extends StatelessWidget {
 
     // 唯一形态：Rossi 自定义侧栏（单栏 + 圆角内容面板），不再提供形态切换。
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: scheme.surfaceContainer,
-      body: Row(
-        children: [
-          sidebar,
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
-              child: Material(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(24),
-                clipBehavior: Clip.antiAlias,
-                child: body,
-              ),
+    // 内嵌标题栏（fused）下内容顶到窗口最上方，macOS 红绿灯会浮在内容之上：
+    // 把整块内容下移一个红绿灯高度，让出来的那条保持外壳底色，
+    // 红绿灯就落在它上面（与 FlClash 的 windowControlsOverSidebar 同一做法）。
+    final chromeTopInset = VenireWindowChromeScope.topInsetOf(context);
+    final content = Row(
+      children: [
+        sidebar,
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
+            child: Material(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(24),
+              clipBehavior: Clip.antiAlias,
+              child: body,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+    return Scaffold(
+      backgroundColor: scheme.surfaceContainer,
+      body: chromeTopInset <= 0
+          ? content
+          : Column(
+              children: [
+                // 红绿灯让位条：同时是拖拽区，双击遵循系统偏好。
+                VenireTrafficLightsSpacer(height: chromeTopInset),
+                Expanded(child: content),
+              ],
+            ),
     );
   }
 
@@ -496,6 +528,7 @@ class PtiloNavigationShell extends StatelessWidget {
       label: spec.label,
       icon: spec.icon,
       selectedIcon: spec.selectedIcon,
+      glyph: spec.glyph,
       group: showGroup ? spec.group : null,
       tooltip: spec.effectiveTooltip,
       isAction: spec.isAction,
@@ -735,8 +768,13 @@ class _PtiloFloatingBottomDock extends StatelessWidget {
         for (final tab in finalTabs)
           VenireFloatingDestination(
             label: tab.labelT,
-            icon: PtiloVectorIcon(tab.icon, size: 24),
-            selectedIcon: PtiloVectorIcon(tab.selectedIcon, size: 24),
+            glyph: tab.glyph,
+            icon: PtiloVectorIcon(tab.icon, size: 24, filled: false),
+            selectedIcon: PtiloVectorIcon(
+              tab.selectedIcon,
+              size: 24,
+              filled: true,
+            ),
           ),
       ],
     );

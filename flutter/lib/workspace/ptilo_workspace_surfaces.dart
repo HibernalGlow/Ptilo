@@ -1,0 +1,197 @@
+part of 'ptilo_interactive_workspace.dart';
+
+extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
+  String? get _discoverShelfCheckpointId {
+    if (!_viewportIdentityReady) return null;
+    final host = widget.embedded ? 'panel' : 'root';
+    final workspaceId = Uri.encodeComponent(
+      _workspaceRegistry.activeWorkspaceId,
+    );
+    return 'flutter.viewport.v1:$host:$workspaceId:${_controller.activeAccountId}:discover.shelf';
+  }
+
+  Widget _buildMainTabs({
+    required bool reduceMotion,
+    required List<Widget> children,
+  }) => VenireRetainedTabSwitcher(
+    key: _mainTabsKey,
+    index: _activeTab.index,
+    reduceMotion: reduceMotion,
+    children: [
+      for (final (index, page) in children.indexed)
+        RestorationScope(
+          restorationId: PtiloTab.values[index].name,
+          child: VenireEnergyScope(
+            family: PtiloTab.values[index].energyFamily,
+            child: ExcludeFocus(
+              excluding: index != _activeTab.index,
+              child: page,
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _buildRecommendSurface(bool isPhone) {
+    _recommendLayouts.add(isPhone);
+    _visitedRecommendR18 |= _showRecommendR18;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final phone in [false, true])
+          if (_recommendLayouts.contains(phone))
+            PtiloRetainedSurface(
+              key: ValueKey(phone),
+              visible: phone == isPhone && !_showRecommendR18,
+              child: phone
+                  ? _buildMobileRecommendFeed()
+                  : PtiloRecommendView(
+                      controller: _controller,
+                      onOpenDetail: _openDetail,
+                      onOpenArtist: _controller.openArtistBubble,
+                      onOpenTagSearch: _openTagSearch,
+                      onOpenRanking: () => _onSelectTab(PtiloTab.ranking),
+                      onOpenQuickReview: () => _openSpecialPanelOrTab(
+                        PtiloTab.quickReview,
+                        SpecialPanelKind.quickReview,
+                        'navigation.quickReviewInBubble',
+                      ),
+                      onOpenSearch: () => _openSpecialPanelOrTab(
+                        PtiloTab.search,
+                        SpecialPanelKind.search,
+                        'navigation.searchInBubble',
+                      ),
+                      onOpenSettings: () => _openSpecialPanelOrTab(
+                        PtiloTab.settings,
+                        SpecialPanelKind.settings,
+                        'navigation.settingsInBubble',
+                      ),
+                      onOpenLayoutPopover: _showLayoutDensityPopover,
+                      desktopMoreMenu: _buildDesktopMoreMenu(),
+                      onOpenR18: _openRecommendR18,
+                    ),
+            ),
+        if (_visitedRecommendR18)
+          PtiloRetainedSurface(
+            key: const ValueKey('recommend_r18'),
+            visible: _showRecommendR18,
+            child: PtiloR18View(
+              controller: _controller,
+              settingsStore: _settingsStore,
+              onOpenDetail: _openDetail,
+              onOpenArtist: _controller.openArtistBubble,
+              onBack: _closeRecommendR18,
+              ignoreHiddenGate: true,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildRetainedSurfaces({
+    required Widget baseContent,
+    required bool isPhone,
+    required bool reduceMotion,
+    required bool predictiveBackEnabled,
+    required bool effectiveSidebarExpanded,
+    required PtiloStructuralBackAction? backAction,
+  }) {
+    final focused = _controller.bubbles.isWorkspaceFocused;
+    final activeTab = _activeTab;
+    final canPredictQuickTabBack =
+        !_quickHubOpen &&
+        _controller.bubbles.barState != BubbleBarVisualState.expanded &&
+        backAction == PtiloStructuralBackAction.popTab &&
+        activeTab != PtiloTab.search &&
+        activeTab != PtiloTab.settings;
+    final main = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!_tabDetails.containsKey(activeTab))
+          VenirePredictiveBackContainer(
+            key: const ValueKey('main_feed'),
+            enabled: canPredictQuickTabBack,
+            predictiveEnabled: predictiveBackEnabled,
+            onBack: _backToPreviousTab,
+            child: baseContent,
+          ),
+        for (final entry in _tabDetails.entries)
+          PtiloRetainedSurface(
+            key: ValueKey(entry.key),
+            visible: entry.key == activeTab,
+            child: VenireEnergyScope(
+              family: entry.key.energyFamily,
+              child: VenirePredictiveBackContainer(
+                enabled: !focused && entry.key == activeTab,
+                predictiveEnabled: predictiveBackEnabled,
+                onBack: () => _closeTabDetail(entry.key),
+                child: PtiloLiveDetailHost(
+                  artwork: entry.value.artwork,
+                  controller: _controller,
+                  settingsStore: _settingsStore,
+                  isPhone: isPhone,
+                  initialPage: entry.value.page,
+                  background: entry.key == activeTab
+                      ? baseContent
+                      : const SizedBox.expand(),
+                  onClose: () => _closeTabDetail(entry.key),
+                  onPinToBubble: () {
+                    _closeTabDetail(entry.key);
+                    _controller.pinArtworkToBubble(
+                      entry.value.artwork,
+                      page: entry.value.page,
+                    );
+                  },
+                  onOpenArtwork: _openDetail,
+                  onOpenTagSearch: _openTagSearch,
+                  onSearchTagFromMenu: _openTagSearchInBubble,
+                  onHandoffToRossi: _handoffToRossiReader,
+                  onHandoffWorks: _handoffWorks,
+                  onHandoffNovel: handoffNovelForTest,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    final stageStyle =
+        _settingsStore.stringValue(
+              'navigation.floatingStageStyle',
+              'floating',
+            ) ==
+            'fused'
+        ? FloatingStageStyle.fused
+        : FloatingStageStyle.floating;
+    final bubble = WorkspaceFloatingStage(
+      controller: _controller.bubbles,
+      isPhone: isPhone,
+      stageStyle: stageStyle,
+      predictiveBackEnabled: predictiveBackEnabled,
+      imageBuilder: _buildBubbleAvatarImage,
+      child: PtiloBubbleWorkspaceHost(
+        key: _bubbleHostKey,
+        controller: _controller,
+        settingsStore: _settingsStore,
+        onOpenDetail: _openDetail,
+        onHandoffNovelToFushi: handoffNovelForTest,
+        onHandoffToRossi: _handoffToRossiReader,
+        onHandoffWorks: _handoffWorks,
+        onSelectMainTab: _onSelectTab,
+        sidebarExpanded: effectiveSidebarExpanded,
+        onToggleSidebarExpanded: () =>
+            _toggleSidebarExpanded(effectiveSidebarExpanded),
+      ),
+    );
+    return VenireRetainedTabSwitcher(
+      index: focused ? 1 : 0,
+      reduceMotion: reduceMotion,
+      children: [
+        ExcludeFocus(excluding: focused, child: main),
+        ExcludeFocus(
+          excluding: !focused,
+          child: RestorationScope(restorationId: 'bubbles', child: bubble),
+        ),
+      ],
+    );
+  }
+}

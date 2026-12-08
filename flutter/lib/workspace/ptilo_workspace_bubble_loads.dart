@@ -343,11 +343,12 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     String artistId,
     List<PtiloArtworkItem> works,
   ) {
-    final activeTag = artistActiveTagFilter[artistId]?.trim().toLowerCase();
-    if (activeTag == null || activeTag.isEmpty) return works;
-    return works
-        .where((w) => w.tags.any((t) => t.trim().toLowerCase() == activeTag))
-        .toList(growable: false);
+    return filterCollectionCached(
+      scope: "artist",
+      key: "artist:$artistId:${works.length}",
+      items: works,
+      tag: artistActiveTagFilter[artistId],
+    );
   }
 
   Future<void> loadNovelContent(String workspaceId) async {
