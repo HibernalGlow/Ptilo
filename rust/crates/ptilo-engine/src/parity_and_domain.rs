@@ -30,6 +30,8 @@ pub fn try_dispatch_parity(
                 "kotlinFallbackRequired": false,
             }
         }),
+        "system.logs" => crate::diag_log::query_logs_json(params),
+        "system.logs_clear" => crate::diag_log::clear_logs_json(),
         "tasks.status" => {
             let task_id = params.get("taskId").and_then(Value::as_str).unwrap_or("");
             json!({

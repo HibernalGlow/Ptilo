@@ -1,4 +1,5 @@
 mod media_and_tools;
+mod local_download_pages;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -411,23 +412,39 @@ impl VendorPixivService {
                 })))
             }
             "search.autocomplete" => {
-                let word = params.get("word").and_then(Value::as_str).unwrap_or("");
-                let tok = self
+                let word = params.get("word").and_then(Value::as_str).unwrap_or("").trim();
+                if word.is_empty() {
+                    return Ok(envelope(Value::Array(Vec::new())));
+                }
+                let raw: Value = self
                     .session
-                    .inspect(&self.local, async |api| api.access_token().await)
+                    .call_authenticated(&self.local, async |api| {
+                        self.web
+                            .read_json(
+                                &self.local,
+                                api.access_token().await.as_deref(),
+                                "/v2/search/autocomplete",
+                                &[("word", word), ("merge_plain_keyword_results", "true")],
+                            )
+                            .await
+                    })
                     .await?;
-                let (client, base) = self
-                    .web
-                    .client_and_base(&self.local, PixivNetworkTarget::AppApi)
-                    .await?;
-                let list = crate::pixiv_extras::search_autocomplete(
-                    &client,
-                    &base,
-                    tok.as_deref(),
-                    word,
-                )
-                .await?;
-                Ok(envelope(list))
+                let tags: Vec<Value> = raw
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| {
+                                let name = item.get("name")?.as_str()?;
+                                Some(json!({
+                                    "name": name,
+                                    "translatedName": item.get("translated_name").and_then(Value::as_str),
+                                }))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Ok(envelope(Value::Array(tags)))
             }
             "local_ranking.collect" => {
                 let preset_id = required_str(params, "presetId")?;
@@ -554,23 +571,52 @@ impl VendorPixivService {
             "illustration.comment.add" => {
                 let illust_id = required_u64(params, "illustId")?;
                 let comment = required_str(params, "comment")?;
-                let tok = self
-                    .session
-                    .inspect(&self.local, async |api| api.access_token().await)
+                if ptilo_network::is_spam_comment(comment) {
+                    return Err(PtiloError::InvalidArgument {
+                        message: "评论为空或触发反垃圾拦截规则".into(),
+                    });
+                }
+                let trimmed_comment = comment.trim().to_string();
+                self.session
+                    .call_authenticated(&self.local, async |api| {
+                        let (client, base) = self
+                            .web
+                            .client_and_base(&self.local, PixivNetworkTarget::AppApi)
+                            .await
+                            .map_err(|e| PixivError::Other(e.to_string()))?;
+                        let tok = api
+                            .access_token()
+                            .await
+                            .ok_or_else(|| PixivError::Status(reqwest::StatusCode::UNAUTHORIZED))?;
+                        let resp = client
+                            .post(format!("{}/v1/illust/comment/add", base.trim_end_matches('/')))
+                            .bearer_auth(tok)
+                            .header("Referer", "https://app-api.pixiv.net/")
+                            .form(&[
+                                ("illust_id", illust_id.to_string()),
+                                ("comment", trimmed_comment.clone()),
+                            ])
+                            .send()
+                            .await?;
+                        let status = resp.status();
+                        if !status.is_success() {
+                            if status == reqwest::StatusCode::BAD_REQUEST
+                                && let Ok(body) = resp.json::<Value>().await
+                                && body
+                                    .pointer("/error/message")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|m| {
+                                        m.contains("OAuth process") && m.contains("Access Token")
+                                    })
+                            {
+                                return Err(PixivError::Status(reqwest::StatusCode::UNAUTHORIZED));
+                            }
+                            return Err(PixivError::Status(status));
+                        }
+                        Ok(())
+                    })
                     .await?;
-                let (client, base) = self
-                    .web
-                    .client_and_base(&self.local, PixivNetworkTarget::AppApi)
-                    .await?;
-                let data = crate::pixiv_extras::post_illust_comment(
-                    &client,
-                    &base,
-                    tok.as_deref(),
-                    illust_id,
-                    comment,
-                )
-                .await?;
-                Ok(envelope(data))
+                Ok(envelope(json!({ "illustId": illust_id, "posted": true })))
             }
             "illustration.detail" => {
                 let illust_id = required_u64(params, "illustId")?;
@@ -636,9 +682,14 @@ impl VendorPixivService {
             }
             "bookmark.add" => {
                 let illust_id = required_u64(params, "illustId")?;
-                let restrict = params.get("restrict").and_then(Value::as_str);
+                let restrict = params
+                    .get("restrict")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("public");
                 self.call_with_refresh(async |api| {
-                    api.illust_bookmark_add(illust_id, restrict, None).await
+                    api.illust_bookmark_add(illust_id, Some(restrict), None).await
                 })
                 .await?;
                 self.cache.invalidate_prefix(&format!("illust:{illust_id}:")).await;
@@ -876,8 +927,13 @@ impl VendorPixivService {
             }
             "user.follow" => {
                 let user_id = required_u64(params, "userId")?;
-                let restrict = params.get("restrict").and_then(Value::as_str);
-                self.call_with_refresh(async |api| api.user_follow_add(user_id, restrict).await)
+                let restrict = params
+                    .get("restrict")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("public");
+                self.call_with_refresh(async |api| api.user_follow_add(user_id, Some(restrict)).await)
                     .await?;
                 self.cache.invalidate_prefix(&format!("user:{user_id}:")).await;
                 Ok(envelope(json!({ "userId": user_id, "followed": true })))
@@ -888,6 +944,13 @@ impl VendorPixivService {
                     .await?;
                 self.cache.invalidate_prefix(&format!("user:{user_id}:")).await;
                 Ok(envelope(json!({ "userId": user_id, "followed": false })))
+            }
+            "download.local_pages" | "download.shared_paths" | "download.shared_page"
+            | "download.find_shared_page" | "download.register_shared_page"
+            | "download.find_shared_asset" | "download.register_shared_asset"
+            | "download.list_shared_assets"
+            | "download.illust" | "booru_download.execute_one" => {
+                self.dispatch_file_download(method, params).await
             }
             _ => self.dispatch_media_and_tools(method, params).await,
         }
