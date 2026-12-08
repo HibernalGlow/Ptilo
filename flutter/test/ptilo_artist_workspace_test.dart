@@ -1,0 +1,288 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
+
+const _artist = 'artist:42';
+const _bio =
+    'Line one\nLine two\nLine three\nLine four\nLine five\n'
+    'Line six\nLine seven\nLine eight';
+
+Finder _key(String key) => find.byKey(ValueKey(key));
+Finder _tab(String name) => _key('ptilo_artist_tab_$name');
+
+Future<void> _tapTab(WidgetTester tester, String name) async {
+  // The Expressive button group also builds an invisible measuring label.
+  final tab = _tab(name).first;
+  await tester.ensureVisible(tab);
+  await tester.pumpAndSettle();
+  await tester.tap(tab);
+  await tester.pumpAndSettle();
+}
+
+PtiloWorkspaceController _controller(_ArtistTransport transport) {
+  final controller = PtiloWorkspaceController(
+    client: PtiloCoreClient(transport: transport),
+  );
+  addTearDown(controller.dispose);
+  controller.openArtistBubble(_artist, 'Fallback artist');
+  return controller;
+}
+
+Future<void> _mount(
+  WidgetTester tester,
+  PtiloWorkspaceController c, {
+  required Size size,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    TranslationProvider(
+      child: MaterialApp(
+        theme: VenireTheme.build(brightness: Brightness.light),
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: Listenable.merge([c, c.bubbles]),
+            builder: (_, _) =>
+                PtiloBubbleWorkspaceHost(controller: c, onOpenDetail: (_) {}),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('narrow workspace: profile fields, expandable bio and mute RPC', (
+    tester,
+  ) async {
+    final transport = _ArtistTransport();
+    final c = _controller(transport);
+    await _mount(tester, c, size: const Size(390, 844));
+
+    expect(c.bubbles.activeWorkspace?.displayTitle, 'River Artist');
+    await _tapTab(tester, 'info');
+    expect(find.text('UID 42 · @river'), findsOneWidget);
+    expect(find.text('https://example.test/river'), findsOneWidget);
+    final bioText = find.text(_bio);
+    expect(tester.widget<Text>(bioText).maxLines, 6);
+    await tester.tap(find.text(t.ptilo.artist_workspace_bio_expand));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(bioText).maxLines, isNull);
+
+    final mute = _key('ptilo_artist_mute_switch');
+    await tester.ensureVisible(mute);
+    await tester.pumpAndSettle();
+    await tester.tap(mute);
+    await tester.pumpAndSettle();
+    expect(c.mutedUserIds, contains(42));
+    expect(transport.paramsFor('mute.user.add').single['userId'], 42);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'desktop tabs reuse loaded sections, refresh and return from novel',
+    (tester) async {
+      final transport = _ArtistTransport();
+      final c = _controller(transport);
+      await _mount(tester, c, size: const Size(1280, 800));
+
+      final works = c.artistIllustsCache[_artist]!;
+      final manga = c.artistMangaCache[_artist]!;
+      expect(works.single.id, '101');
+      expect(manga.single.id, '102');
+      expect(_key('ptilo_artist_work_101'), findsOneWidget);
+      expect(_key('ptilo_artist_work_102'), findsOneWidget);
+      expect(transport.paramsFor('user.bookmarks'), isEmpty);
+
+      await _tapTab(tester, 'illustrations');
+      expect(_key('ptilo_artist_work_101'), findsOneWidget);
+      expect(_key('ptilo_artist_work_102'), findsNothing);
+      await _tapTab(tester, 'manga');
+      expect(_key('ptilo_artist_work_102'), findsOneWidget);
+      expect(transport.paramsFor('user.manga'), hasLength(1));
+      await _tapTab(tester, 'bookmarks');
+      expect(_key('ptilo_artist_work_103'), findsOneWidget);
+      await tester.tap(find.byTooltip(t.ptilo.refresh_artist_artworks));
+      await tester.pumpAndSettle();
+      expect(
+        transport.paramsFor('user.bookmarks').last['forceRefresh'],
+        isTrue,
+      );
+      expect(
+        transport.paramsFor('user.workspace_bundle').last['forceRefresh'],
+        isTrue,
+      );
+
+      await _tapTab(tester, 'novels');
+      final novel = _key('ptilo_artist_novel_novel:201');
+      expect(novel, findsOneWidget);
+      await tester.tap(novel);
+      await tester.pumpAndSettle();
+      expect(c.bubbles.activeWorkspace?.kind, WorkspaceBubbleKind.novel);
+      expect(transport.paramsFor('novel.read').single['novelId'], 201);
+      c.bubbles.selectWorkspace(_artist);
+      await tester.pumpAndSettle();
+      expect(novel, findsOneWidget);
+      expect(transport.paramsFor('user.novels'), hasLength(1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'selection cannot open detail; layout and scoped search are wired',
+    (tester) async {
+      final transport = _ArtistTransport();
+      final c = _controller(transport);
+      await _mount(tester, c, size: const Size(390, 844));
+      await _tapTab(tester, 'illustrations');
+
+      await tester.tap(_key('ptilo_artist_select_mode_btn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Drawing'));
+      await tester.pumpAndSettle();
+      expect(c.bubbles.activeWorkspace?.activeLocalDetailId, isNull);
+      expect(find.bySemanticsLabel('Drawing'), findsOneWidget);
+      final batchBookmark = tester.widget<FilledButton>(
+        _key('artist_batch_bookmark_btn'),
+      );
+      expect(batchBookmark.onPressed, isNotNull);
+      await tester.tap(
+        find.byTooltip(t.ptilo.artist_workspace_finish_selection),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(_key('ptilo_artist_layout_btn'));
+      await tester.pumpAndSettle();
+      expect(c.layoutModeFor('artist'), PtiloFeedLayoutMode.grid);
+      expect(c.layoutModeFor('discover'), PtiloFeedLayoutMode.masonry);
+      expect(transport.paramsFor('feed.layout.set').single, {
+        'destination': 'artist',
+        'layoutMode': 'grid',
+      });
+
+      c.addSearchArtistFilter('artist:99', 'Other artist');
+      await tester.tap(_key('ptilo_artist_scoped_search_btn'));
+      await tester.pumpAndSettle();
+      expect(
+        c.bubbles.activeWorkspace?.specialPanelKind,
+        SpecialPanelKind.search,
+      );
+      expect(c.searchArtistFilters, [(id: _artist, name: 'River Artist')]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'late supplemental content cannot publish into a closed artist bubble',
+    () async {
+      final transport = _ArtistTransport()..delayedNovels = Completer();
+      final c = _controller(transport);
+      final pending = c.loadArtistContent(_artist, PtiloArtistContent.novels);
+      expect(c.isArtistLoading(_artist, PtiloArtistContent.novels), isTrue);
+      c.bubbles.dismissWorkspace(_artist);
+      transport.delayedNovels!.complete(
+        _ArtistTransport.ok({
+          'items': [_ArtistTransport.novelSummary],
+        }),
+      );
+      await pending;
+      expect(c.artistNovelsCache, isEmpty);
+    },
+  );
+}
+
+class _ArtistTransport implements PtiloCoreTransport {
+  final calls = <(String, Map<String, Object?>)>[];
+  Completer<PtiloBridgeResponse>? delayedNovels;
+
+  @override
+  String get transportName => 'rust-frb-artist-fixture';
+
+  @override
+  bool get isConnected => true;
+
+  @override
+  Future<void> connect() async {}
+
+  @override
+  Future<void> disconnect() async {}
+
+  Iterable<Map<String, Object?>> paramsFor(String method) =>
+      calls.where((call) => call.$1 == method).map((call) => call.$2);
+
+  static PtiloBridgeResponse ok(Map<String, Object?> data) =>
+      PtiloBridgeResponse(
+        id: '1',
+        ok: true,
+        result: {'ok': true, 'data': data},
+      );
+
+  static const novelSummary = {
+    'id': 201,
+    'authorId': 42,
+    'authorName': 'River Artist',
+    'title': 'A short story',
+  };
+
+  @override
+  Future<PtiloBridgeResponse> invoke(
+    String method, [
+    Map<String, Object?> params = const {},
+  ]) async {
+    calls.add((method, params));
+    if (method == 'user.novels' && delayedNovels != null) {
+      return delayedNovels!.future;
+    }
+    return ok(switch (method) {
+      'user.workspace_bundle' => {
+        'profile': {
+          'id': 42,
+          'name': 'River Artist',
+          'account': 'river',
+          'comment': _bio,
+          'totalIllusts': 1,
+          'totalManga': 1,
+          'totalNovels': 1,
+          'totalFollowUsers': 7,
+          'totalIllustBookmarksPublic': 1,
+          'webpage': 'https://example.test/river',
+        },
+        'illusts': {
+          'items': [_work(101, 'Drawing')],
+        },
+      },
+      'user.manga' => {
+        'items': [_work(102, 'Manga sample', type: 'manga')],
+      },
+      'user.bookmarks' => {
+        'items': [_work(103, 'Public bookmark')],
+      },
+      'user.novels' => {
+        'items': [novelSummary],
+      },
+      'novel.read' => {...novelSummary, 'text': 'This is the story text.'},
+      _ => {},
+    });
+  }
+
+  Map<String, Object?> _work(int id, String title, {String type = 'illust'}) =>
+      {
+        'id': id,
+        'title': title,
+        'type': type,
+        'authorId': 42,
+        'authorName': 'River Artist',
+        'tags': ['Tag'],
+      };
+}

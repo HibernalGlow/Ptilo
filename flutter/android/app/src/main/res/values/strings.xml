@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_rossi_short">Rossi</string>
+    <string name="shortcut_rossi_long">打开 Rossi 漫画独立窗口</string>
+    <string name="shortcut_ptilo_short">Ptilo</string>
+    <string name="shortcut_ptilo_long">打开 Ptilo 浏览独立窗口</string>
+</resources>

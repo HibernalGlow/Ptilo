@@ -1,0 +1,629 @@
+import 'package:flutter/material.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+
+/// CMP 原版 `FeatureId` 完整枚举常量（与 `vendor/ptilo` Kotlin & Rust `workspace_registry.rs` 1:1 对齐）。
+abstract final class PtiloWorkspaceFeatureIds {
+  static const gallery = 'GALLERY';
+  static const detail = 'DETAIL';
+  static const search = 'SEARCH';
+  static const tagExplorer = 'TAG_EXPLORER';
+  static const collection = 'COLLECTION';
+  static const download = 'DOWNLOAD';
+  static const history = 'HISTORY';
+  static const pixivFollowing = 'PIXIV_FOLLOWING';
+  static const pixivRanking = 'PIXIV_RANKING';
+  static const pixivNovel = 'PIXIV_NOVEL';
+  static const booruSiteManager = 'BOORU_SITE_MANAGER';
+  static const booruPools = 'BOORU_POOLS';
+
+  static const List<String> all = [
+    gallery,
+    detail,
+    search,
+    tagExplorer,
+    collection,
+    download,
+    history,
+    pixivFollowing,
+    pixivRanking,
+    pixivNovel,
+    booruSiteManager,
+    booruPools,
+  ];
+
+  static const List<String> defaultCustom = [
+    gallery,
+    detail,
+    search,
+    collection,
+    download,
+    history,
+  ];
+
+  static String labelOf(String id) => switch (id) {
+    gallery => '图库浏览',
+    detail => '作品详情',
+    search => '搜索',
+    tagExplorer => '标签探索',
+    collection => '收藏与留存',
+    download => '下载中心',
+    history => '浏览历史',
+    pixivFollowing => '画师关注',
+    pixivRanking => 'Pixiv 榜单',
+    pixivNovel => '轻小说',
+    booruSiteManager => 'Booru 站点管理',
+    booruPools => 'Booru 图集池',
+    _ => id,
+  };
+}
+
+/// CMP 原版 `SourceScope` 枚举（`SINGLE` / `MULTIPLE` / `ALL_ENABLED`）。
+abstract final class PtiloWorkspaceGalleryScopes {
+  static const single = 'SINGLE';
+  static const multiple = 'MULTIPLE';
+  static const allEnabled = 'ALL_ENABLED';
+
+  static const List<String> all = [single, multiple, allEnabled];
+
+  static String labelOf(String scope) => switch (scope.toUpperCase()) {
+    single => '单图源（Single）',
+    multiple => '多图源（Multiple）',
+    _ => '全部已启用（AllEnabled）',
+  };
+}
+
+/// Immutable Dart view model mirroring Rust `workspace_registry::WorkspaceDefinition`
+/// (1:1 with CMP `org.ptilo.core.domain.workspace.WorkspaceDefinition`).
+@immutable
+final class PtiloWorkspaceDef {
+  const PtiloWorkspaceDef({
+    required this.id,
+    required this.name,
+    this.icon = 'PT',
+    this.subtitle = '',
+    this.providers = const [],
+    this.features = const [],
+    this.visibleTabNames = const [],
+    this.homeTabName = 'RECOMMEND',
+    this.defaultGalleryScope = PtiloWorkspaceGalleryScopes.allEnabled,
+    this.defaultSearchInstanceId,
+    this.accentColorArgb = 0,
+    this.builtIn = false,
+    this.pinned = false,
+    this.lastUsedAt = 0,
+  });
+
+  final String id;
+  final String name;
+  final String icon;
+  final String subtitle;
+  final List<Map<String, Object?>> providers;
+  final List<String> features;
+  final List<String> visibleTabNames;
+  final String homeTabName;
+  final String defaultGalleryScope;
+  final String? defaultSearchInstanceId;
+  final int accentColorArgb;
+  final bool builtIn;
+  final bool pinned;
+  final int lastUsedAt;
+
+  Color? get resolvedAccentColor =>
+      accentColorArgb != 0 ? Color(accentColorArgb) : null;
+
+  bool hasFeature(String featureId) =>
+      features.isEmpty ||
+      features.any((f) => f.toUpperCase() == featureId.toUpperCase());
+
+  bool hasProviderInstance(String instanceId) =>
+      enabledInstanceIds.any((id) => id.toLowerCase() == instanceId.toLowerCase());
+
+  bool get hasPixiv => hasProviderInstance('pixiv');
+
+  String? resolveDefaultSearchInstanceId() {
+    final enabled = enabledInstanceIds;
+    final pref = defaultSearchInstanceId?.trim();
+    if (pref != null && pref.isNotEmpty && enabled.contains(pref)) {
+      return pref;
+    }
+    return enabled.isEmpty ? null : enabled.first;
+  }
+
+  /// 判断当前工作空间是否启用某导航 Tab（1:1 对齐 CMP `WorkspaceNavigationConfig` 与 `FeatureId`）：
+  /// - 若 `visibleTabNames` 非空，按显式白名单过滤；
+  /// - 否则按 `features`（`PIXIV_FOLLOWING` / `PIXIV_RANKING` / `SEARCH` / `COLLECTION` / `DOWNLOAD`）门控。
+  bool allowsTabName(String tabName) {
+    final upper = tabName.toUpperCase();
+    if (visibleTabNames.isNotEmpty) {
+      return visibleTabNames.any((t) => t.toUpperCase() == upper);
+    }
+    if (features.isEmpty) return true;
+    return switch (upper) {
+      'FOLLOWING' => hasFeature(PtiloWorkspaceFeatureIds.pixivFollowing),
+      'RANKING' => hasFeature(PtiloWorkspaceFeatureIds.pixivRanking),
+      'SEARCH' => hasFeature(PtiloWorkspaceFeatureIds.search),
+      'LIBRARY' => hasFeature(PtiloWorkspaceFeatureIds.collection),
+      'DOWNLOADS' => hasFeature(PtiloWorkspaceFeatureIds.download),
+      _ => true,
+    };
+  }
+
+  List<String> get enabledInstanceIds {
+    final out = <String>[];
+    final seen = <String>{};
+    for (final p in providers) {
+      if (p['enabled'] == false) continue;
+      final id = p['instanceId']?.toString().trim() ?? '';
+      if (id.isNotEmpty && seen.add(id)) out.add(id);
+    }
+    return out;
+  }
+
+  PtiloWorkspaceDef copyWith({
+    String? id,
+    String? name,
+    String? icon,
+    String? subtitle,
+    List<Map<String, Object?>>? providers,
+    List<String>? features,
+    List<String>? visibleTabNames,
+    String? homeTabName,
+    String? defaultGalleryScope,
+    String? defaultSearchInstanceId,
+    int? accentColorArgb,
+    bool? builtIn,
+    bool? pinned,
+    int? lastUsedAt,
+  }) {
+    return PtiloWorkspaceDef(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      icon: icon ?? this.icon,
+      subtitle: subtitle ?? this.subtitle,
+      providers: providers ?? this.providers,
+      features: features ?? this.features,
+      visibleTabNames: visibleTabNames ?? this.visibleTabNames,
+      homeTabName: homeTabName ?? this.homeTabName,
+      defaultGalleryScope: defaultGalleryScope ?? this.defaultGalleryScope,
+      defaultSearchInstanceId:
+          defaultSearchInstanceId ?? this.defaultSearchInstanceId,
+      accentColorArgb: accentColorArgb ?? this.accentColorArgb,
+      builtIn: builtIn ?? this.builtIn,
+      pinned: pinned ?? this.pinned,
+      lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+    );
+  }
+
+  /// 移除指定图源实例并自动修复 `defaultSearchInstanceId`（对齐 CMP `withRemovedInstance`）。
+  PtiloWorkspaceDef withRemovedInstance(String instanceId) {
+    final remaining = [
+      for (final p in providers)
+        if (p['instanceId']?.toString() != instanceId) p,
+    ];
+    final nextDefault = (defaultSearchInstanceId != null &&
+            defaultSearchInstanceId != instanceId)
+        ? defaultSearchInstanceId
+        : remaining
+              .where((p) => p['enabled'] != false)
+              .map((p) => p['instanceId']?.toString())
+              .whereType<String>()
+              .firstOrNull;
+    return copyWith(
+      providers: remaining,
+      defaultSearchInstanceId: nextDefault,
+    );
+  }
+
+  /// 复制当前空间为新的自定义空间（保留全部绑定、特性与导航配置）。
+  PtiloWorkspaceDef duplicateAsCustom({String? newId}) {
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    return copyWith(
+      id: newId ?? 'ws_copy_$ts',
+      name: '$name 副本',
+      builtIn: false,
+      pinned: false,
+      lastUsedAt: ts,
+    );
+  }
+
+  factory PtiloWorkspaceDef.fromJson(Map<String, Object?> json) {
+    final nav = json['navigation'] is Map
+        ? Map<String, Object?>.from(json['navigation'] as Map)
+        : const <String, Object?>{};
+    final prefs = json['preferences'] is Map
+        ? Map<String, Object?>.from(json['preferences'] as Map)
+        : const <String, Object?>{};
+    final rawProviders = json['providers'] is List
+        ? (json['providers'] as List)
+              .whereType<Map>()
+              .map(Map<String, Object?>.from)
+              .toList(growable: false)
+        : const <Map<String, Object?>>[];
+    final rawFeatures = json['features'] is List
+        ? (json['features'] as List).map((e) => e.toString()).toList()
+        : const <String>[];
+    final rawVisibleTabs = nav['visibleTabNames'] is List
+        ? (nav['visibleTabNames'] as List).map((e) => e.toString()).toList()
+        : const <String>[];
+    return PtiloWorkspaceDef(
+      id: json['id']?.toString() ?? 'ptilo',
+      name: json['name']?.toString() ?? 'Ptilo',
+      icon: json['icon']?.toString() ?? 'PT',
+      subtitle: json['subtitle']?.toString() ?? '',
+      providers: rawProviders,
+      features: rawFeatures,
+      visibleTabNames: rawVisibleTabs,
+      homeTabName: nav['homeTabName']?.toString() ?? 'RECOMMEND',
+      defaultGalleryScope:
+          prefs['defaultGalleryScope']?.toString() ??
+          PtiloWorkspaceGalleryScopes.allEnabled,
+      defaultSearchInstanceId: prefs['defaultSearchInstanceId']?.toString(),
+      accentColorArgb: (prefs['accentColorArgb'] as num?)?.toInt() ?? 0,
+      builtIn: json['builtIn'] == true,
+      pinned: json['pinned'] == true,
+      lastUsedAt: (json['lastUsedAt'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'icon': icon,
+    'subtitle': subtitle,
+    'providers': providers,
+    'features': features,
+    'navigation': {
+      'visibleTabNames': visibleTabNames,
+      'homeTabName': homeTabName,
+    },
+    'preferences': {
+      'defaultGalleryScope': defaultGalleryScope,
+      if (defaultSearchInstanceId != null)
+        'defaultSearchInstanceId': defaultSearchInstanceId,
+      'accentColorArgb': accentColorArgb,
+    },
+    'builtIn': builtIn,
+    'pinned': pinned,
+    'lastUsedAt': lastUsedAt,
+  };
+
+  /// 1:1 对齐 CMP `WorkspacePresets.defaults()` 与 Rust `default_preset_workspaces()`。
+  static List<PtiloWorkspaceDef> defaultPresets() => const [
+    PtiloWorkspaceDef(
+      id: 'ptilo',
+      name: 'Ptilo',
+      icon: 'PT',
+      subtitle: 'Pixiv 独立空间',
+      providers: [
+        {'providerId': 'pixiv', 'instanceId': 'pixiv', 'enabled': true},
+      ],
+      features: [
+        PtiloWorkspaceFeatureIds.gallery,
+        PtiloWorkspaceFeatureIds.detail,
+        PtiloWorkspaceFeatureIds.search,
+        PtiloWorkspaceFeatureIds.tagExplorer,
+        PtiloWorkspaceFeatureIds.collection,
+        PtiloWorkspaceFeatureIds.download,
+        PtiloWorkspaceFeatureIds.history,
+        PtiloWorkspaceFeatureIds.pixivFollowing,
+        PtiloWorkspaceFeatureIds.pixivRanking,
+        PtiloWorkspaceFeatureIds.pixivNovel,
+      ],
+      homeTabName: 'RECOMMEND',
+      defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
+      defaultSearchInstanceId: 'pixiv',
+      builtIn: true,
+      pinned: true,
+    ),
+    PtiloWorkspaceDef(
+      id: 'booruflow',
+      name: 'BooruFlow',
+      icon: 'BF',
+      subtitle: 'Booru 多图源空间',
+      providers: [
+        {'providerId': 'danbooru_v2', 'instanceId': 'danbooru', 'enabled': true},
+        {'providerId': 'moebooru', 'instanceId': 'yandere', 'enabled': true},
+        {'providerId': 'gelbooru_dapi', 'instanceId': 'gelbooru', 'enabled': true},
+        {'providerId': 'e621', 'instanceId': 'e621', 'enabled': true},
+      ],
+      features: [
+        PtiloWorkspaceFeatureIds.gallery,
+        PtiloWorkspaceFeatureIds.detail,
+        PtiloWorkspaceFeatureIds.search,
+        PtiloWorkspaceFeatureIds.tagExplorer,
+        PtiloWorkspaceFeatureIds.collection,
+        PtiloWorkspaceFeatureIds.download,
+        PtiloWorkspaceFeatureIds.history,
+        PtiloWorkspaceFeatureIds.booruSiteManager,
+        PtiloWorkspaceFeatureIds.booruPools,
+      ],
+      homeTabName: 'DISCOVER',
+      defaultGalleryScope: PtiloWorkspaceGalleryScopes.allEnabled,
+      defaultSearchInstanceId: 'danbooru',
+      builtIn: true,
+    ),
+    PtiloWorkspaceDef(
+      id: 'unified',
+      name: 'Unified',
+      icon: 'UN',
+      subtitle: 'Pixiv + Booru 混合空间',
+      providers: [
+        {'providerId': 'pixiv', 'instanceId': 'pixiv', 'enabled': true},
+        {'providerId': 'danbooru_v2', 'instanceId': 'danbooru', 'enabled': true},
+        {'providerId': 'moebooru', 'instanceId': 'yandere', 'enabled': true},
+        {'providerId': 'gelbooru_dapi', 'instanceId': 'gelbooru', 'enabled': true},
+      ],
+      features: PtiloWorkspaceFeatureIds.all,
+      homeTabName: 'DISCOVER',
+      defaultGalleryScope: PtiloWorkspaceGalleryScopes.allEnabled,
+      defaultSearchInstanceId: 'pixiv',
+      builtIn: true,
+    ),
+  ];
+}
+
+/// FRB-backed controller mirroring CMP `WorkspaceSettings` + `WorkspaceStateStore`.
+/// All mutations go through Rust `workspace.*` RPCs over FRB (single source of truth),
+/// with seamless offline preset fallback so desktop/mobile/tests always stay functional.
+final class PtiloWorkspaceRegistryController extends ChangeNotifier {
+  PtiloWorkspaceRegistryController({required this.client}) {
+    workspaces = PtiloWorkspaceDef.defaultPresets();
+    orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+  }
+
+  final PtiloCoreClient client;
+
+  String activeWorkspaceId = 'ptilo';
+  List<PtiloWorkspaceDef> workspaces = const [];
+  List<PtiloWorkspaceDef> orderedWorkspaces = const [];
+  final Map<String, Map<String, Object?>> _localSessions = {};
+  bool loading = false;
+
+  PtiloWorkspaceDef? get activeWorkspace {
+    for (final w in workspaces) {
+      if (w.id == activeWorkspaceId) return w;
+    }
+    return workspaces.isEmpty ? null : workspaces.first;
+  }
+
+  static List<PtiloWorkspaceDef> _sortOrdered(
+    List<PtiloWorkspaceDef> list,
+    String activeId,
+  ) {
+    final copy = List<PtiloWorkspaceDef>.from(list);
+    copy.sort((a, b) {
+      final pinCmp = (b.pinned ? 1 : 0).compareTo(a.pinned ? 1 : 0);
+      if (pinCmp != 0) return pinCmp;
+      final activeCmp = (b.id == activeId ? 1 : 0).compareTo(
+        a.id == activeId ? 1 : 0,
+      );
+      if (activeCmp != 0) return activeCmp;
+      return b.lastUsedAt.compareTo(a.lastUsedAt);
+    });
+    return List.unmodifiable(copy);
+  }
+
+  void _applyPayload(Map<String, Object?> data) {
+    final nextActive = data['activeWorkspaceId']?.toString();
+    if (nextActive != null && nextActive.isNotEmpty) {
+      activeWorkspaceId = nextActive;
+    }
+    final rawAll = data['workspaces'];
+    if (rawAll is List && rawAll.isNotEmpty) {
+      workspaces = rawAll
+          .whereType<Map>()
+          .map((m) => PtiloWorkspaceDef.fromJson(Map<String, Object?>.from(m)))
+          .toList(growable: false);
+    }
+    final rawOrdered = data['orderedWorkspaces'];
+    if (rawOrdered is List && rawOrdered.isNotEmpty) {
+      orderedWorkspaces = rawOrdered
+          .whereType<Map>()
+          .map((m) => PtiloWorkspaceDef.fromJson(Map<String, Object?>.from(m)))
+          .toList(growable: false);
+    } else {
+      orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    }
+    notifyListeners();
+  }
+
+  Future<void> refresh() async {
+    loading = true;
+    notifyListeners();
+    try {
+      final data = await client.listWorkspaces();
+      if (data.isNotEmpty) {
+        _applyPayload(data);
+      }
+    } catch (_) {
+      if (workspaces.isEmpty) {
+        workspaces = PtiloWorkspaceDef.defaultPresets();
+      }
+      orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> saveSession(
+    String workspaceId,
+    Map<String, Object?> snapshot,
+  ) async {
+    if (workspaceId.isEmpty) return;
+    _localSessions[workspaceId] = Map<String, Object?>.from(snapshot);
+    try {
+      await client.saveWorkspaceSession(
+        workspaceId: workspaceId,
+        snapshot: snapshot,
+      );
+    } catch (_) {}
+  }
+
+  Future<Map<String, Object?>> getSession(String workspaceId) async {
+    try {
+      final remote = await client.getWorkspaceSession(workspaceId);
+      if (remote.isNotEmpty && remote.length > 1) {
+        _localSessions[workspaceId] = remote;
+        return remote;
+      }
+    } catch (_) {}
+    return _localSessions[workspaceId] ?? const {};
+  }
+
+  Future<Map<String, Object?>?> switchTo(
+    String workspaceId, {
+    Map<String, Object?>? currentSessionSnapshot,
+  }) async {
+    final prevId = activeWorkspaceId;
+    if (currentSessionSnapshot != null && prevId.isNotEmpty) {
+      await saveSession(prevId, currentSessionSnapshot);
+    }
+    try {
+      final data = await client.switchWorkspace(workspaceId);
+      if (data.isNotEmpty) {
+        _applyPayload(data);
+        return await getSession(workspaceId);
+      }
+    } catch (_) {}
+    if (workspaces.any((w) => w.id == workspaceId)) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      activeWorkspaceId = workspaceId;
+      workspaces = [
+        for (final w in workspaces)
+          w.id == workspaceId ? w.copyWith(lastUsedAt: now) : w,
+      ];
+      orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+      notifyListeners();
+      return await getSession(workspaceId);
+    }
+    return null;
+  }
+
+  Future<void> upsert(PtiloWorkspaceDef def) async {
+    try {
+      final data = await client.upsertWorkspace(def.toJson());
+      if (data.isNotEmpty) {
+        _applyPayload(data);
+        return;
+      }
+    } catch (_) {}
+    final exists = workspaces.any((w) => w.id == def.id);
+    workspaces = exists
+        ? [for (final w in workspaces) w.id == def.id ? def : w]
+        : [...workspaces, def];
+    orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    notifyListeners();
+  }
+
+  Future<void> duplicateWorkspace(String workspaceId) async {
+    final target = workspaces.where((w) => w.id == workspaceId).firstOrNull;
+    if (target == null) return;
+    await upsert(target.duplicateAsCustom());
+  }
+
+  Future<void> delete(String workspaceId) async {
+    if (workspaces.length <= 1) return;
+    try {
+      final data = await client.deleteWorkspace(workspaceId);
+      if (data.isNotEmpty) {
+        _applyPayload(data);
+        return;
+      }
+    } catch (_) {}
+    final remaining = workspaces
+        .where((w) => w.id != workspaceId)
+        .toList(growable: false);
+    if (remaining.isEmpty) return;
+    workspaces = remaining;
+    if (activeWorkspaceId == workspaceId) {
+      activeWorkspaceId = remaining.first.id;
+    }
+    orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    notifyListeners();
+  }
+
+  Future<void> move(int fromIndex, int toIndex) async {
+    if (fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= workspaces.length ||
+        toIndex >= workspaces.length ||
+        fromIndex == toIndex) {
+      return;
+    }
+    try {
+      final data = await client.moveWorkspace(
+        fromIndex: fromIndex,
+        toIndex: toIndex,
+      );
+      if (data.isNotEmpty) {
+        _applyPayload(data);
+        return;
+      }
+    } catch (_) {}
+    final mutable = List<PtiloWorkspaceDef>.from(workspaces);
+    final item = mutable.removeAt(fromIndex);
+    mutable.insert(toIndex, item);
+    workspaces = List.unmodifiable(mutable);
+    orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    notifyListeners();
+  }
+
+  Future<void> togglePin(String workspaceId) async {
+    try {
+      final data = await client.toggleWorkspacePin(workspaceId);
+      if (data.isNotEmpty) {
+        _applyPayload(data);
+        return;
+      }
+    } catch (_) {}
+    workspaces = [
+      for (final w in workspaces)
+        w.id == workspaceId ? w.copyWith(pinned: !w.pinned) : w,
+    ];
+    orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    notifyListeners();
+  }
+
+  Future<void> removeProviderInstanceEverywhere(String instanceId) async {
+    final trimmed = instanceId.trim();
+    if (trimmed.isEmpty) return;
+    try {
+      final resp = await client.transport.invoke('workspace.remove_instance', {
+        'instanceId': trimmed,
+      });
+      if (resp.ok && resp.result is Map) {
+        final data = (resp.result as Map)['data'];
+        if (data is Map) {
+          _applyPayload(data.cast<String, Object?>());
+          return;
+        }
+      }
+    } catch (_) {}
+    workspaces = [
+      for (final w in workspaces) w.withRemovedInstance(trimmed),
+    ];
+    orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    notifyListeners();
+  }
+
+  Future<void> resetPresets() async {
+    try {
+      final resp = await client.transport.invoke('workspace.reset_presets');
+      if (resp.ok && resp.result is Map) {
+        final data = (resp.result as Map)['data'];
+        if (data is Map) {
+          _applyPayload(data.cast<String, Object?>());
+          return;
+        }
+      }
+    } catch (_) {}
+    final byId = {for (final w in workspaces) w.id: w};
+    for (final preset in PtiloWorkspaceDef.defaultPresets()) {
+      byId[preset.id] = preset;
+    }
+    workspaces = byId.values.toList(growable: false);
+    orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    notifyListeners();
+  }
+}

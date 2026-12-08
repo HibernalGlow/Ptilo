@@ -1,0 +1,238 @@
+part of 'ptilo_library_and_following_views.dart';
+
+extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
+  Future<void> _syncRustLibraryFilter(
+    List<PtiloArtworkItem> sourceItems,
+    String section,
+    String sort,
+  ) async {
+    final c = widget.controller;
+    final sig = Object.hash(
+      section,
+      sort,
+      _searchQuery,
+      _selectedTag,
+      sourceItems.length,
+      c.mutedTags.length,
+    );
+    if (sig == _lastFilterSig) return;
+    _lastFilterSig = sig;
+    try {
+      final res = await c.client.filterLibraryItemsRust(
+        section: section,
+        query: _searchQuery,
+        tag: _selectedTag,
+        sort: sort,
+        mutedTags: c.mutedTags,
+        keptIds: c.keptIds.toList(growable: false),
+        items: [
+          for (final a in sourceItems)
+            {
+              'id': a.id,
+              'numericId': a.numericId,
+              'title': a.title,
+              'authorId': a.artistId,
+              'authorName': a.artistName,
+              'workType': a.mediaType.apiValue,
+              'tags': a.tags,
+              'bookmarks': a.bookmarkCount,
+              'isR18': a.isR18,
+              'isAi': a.isAi,
+              'isBookmarked': c.bookmarkedIds.contains(a.id),
+            },
+        ],
+      );
+      final ids = (res['matchedIds'] as List<Object?>? ?? const [])
+          .whereType<String>()
+          .toList(growable: false);
+      final tags = (res['topTags'] as List<Object?>? ?? const [])
+          .whereType<Map<String, Object?>>()
+          .map((e) => e['tag'])
+          .whereType<String>()
+          .toList(growable: false);
+      if (!mounted) return;
+      setState(() {
+        _rustMatchedIds = ids;
+        _rustTopTags = tags;
+      });
+    } catch (_) {
+      // Loopback fallback handled synchronously in _applyFilterAndSort.
+    }
+  }
+
+  List<PtiloArtworkItem> _applyFilterAndSort(
+    List<PtiloArtworkItem> source,
+    String sort,
+  ) {
+    final byId = {for (final a in source) a.id: a};
+    if (_rustMatchedIds != null) {
+      final out = <PtiloArtworkItem>[
+        for (final id in _rustMatchedIds!)
+          if (byId.containsKey(id)) byId[id]!,
+      ];
+      if (out.isNotEmpty || _searchQuery.isNotEmpty || _selectedTag != null) {
+        return out;
+      }
+    }
+    final q = _searchQuery.trim().toLowerCase();
+    var list = source.where((a) {
+      if (_selectedTag != null &&
+          !a.tags.any((t) => t.toLowerCase() == _selectedTag!.toLowerCase())) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return a.title.toLowerCase().contains(q) ||
+          a.artistName.toLowerCase().contains(q) ||
+          a.id.toLowerCase().contains(q) ||
+          a.tags.any((t) => t.toLowerCase().contains(q));
+    }).toList();
+    if (sort == 'oldest') {
+      list = list.reversed.toList();
+    } else if (sort == 'bookmarks') {
+      list.sort((a, b) => b.bookmarkCount.compareTo(a.bookmarkCount));
+    } else if (sort == 'title') {
+      list.sort((a, b) => a.title.compareTo(b.title));
+    }
+    return list;
+  }
+
+  List<PtiloArtworkItem> _watchLaterAsArtworks(PtiloWorkspaceController c) {
+    return [
+      for (final item in c.watchLaterItems)
+        c.knownArtworksPool.firstWhere(
+          (a) => a.numericId == item.workId,
+          orElse: () => PtiloArtworkItem(
+            id: item.workId.toString(),
+            title: item.title,
+            translatedTitle: item.title,
+            artistId: 'artist:${item.authorName}',
+            artistName: item.authorName,
+            translatedArtistName: item.authorName,
+            width: 900,
+            height: 1200,
+            pageCount: 1,
+            bookmarkCount: 0,
+            tags: const [],
+            topColor: const Color(0xFFB4E3EA),
+            bottomColor: const Color(0xFF6DA6B0),
+            artistStatus: const ArtistStatusSnapshot(
+              state: ArtistRelationshipState.neutral,
+            ),
+            previewUrl: item.coverUrl,
+          ),
+        ),
+    ];
+  }
+
+  Widget _buildMasonrySliverSection(
+    BuildContext context,
+    List<PtiloArtworkItem> items,
+    String prefix,
+    String emptyTitle,
+    String emptySubtitle, {
+    void Function(PtiloArtworkItem art)? onRemoveBadgeTap,
+    String? removeTooltip,
+    IconData emptyIcon = Icons.refresh_rounded,
+    Color? emptyIconBg,
+    Color? emptyIconFg,
+    bool centerEmpty = false,
+  }) {
+    final c = widget.controller;
+    if (items.isEmpty) {
+      final card = PtiloExpressiveEmptyCard(
+        title: emptyTitle,
+        subtitle: emptySubtitle,
+        icon: emptyIcon,
+        iconBackgroundColor: emptyIconBg,
+        iconForegroundColor: emptyIconFg,
+        actionLabel: _searchQuery.isNotEmpty || _selectedTag != null
+            ? t.ptilo.reset
+            : null,
+        onAction: () {
+          setState(() {
+            _searchQuery = '';
+            _searchController.clear();
+            _selectedTag = null;
+            _rustMatchedIds = null;
+          });
+        },
+      );
+      if (centerEmpty) {
+        return SliverFillRemaining(hasScrollBody: false, child: card);
+      }
+      return SliverToBoxAdapter(child: card);
+    }
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final cols = computeAdaptiveColumnCount(
+          viewportWidth: constraints.crossAxisExtent,
+          layoutMode: c.layoutMode,
+          densityOffset: c.densityOffset,
+        );
+        return PtiloSliverMasonryGrid<PtiloArtworkItem>(
+          items: items,
+          columnCount: cols,
+          itemBuilder: (context, art, _) {
+            final card = PtiloOverlayArtworkCard(
+              artwork: art,
+              client: c.client,
+              sourcePrefix: prefix,
+              bookmarkCue: c.bookmarkCue,
+              bookmarked: c.bookmarkedIds.contains(art.id),
+              isKept: c.keptIds.contains(art.numericId),
+              infoStyle: c.cardInfoStyle,
+              enableMultiCarousel: c.masonryMultiImageCarousel,
+              aspectRatio: computePtiloAspectRatio(
+                width: art.width,
+                height: art.height,
+                mode: c.cardAspectMode,
+              ),
+              favoriteTags: c.favoriteTags,
+              blockedTags: c.mutedTags.toSet(),
+              onOpenDetail: () => widget.onOpenDetail(art),
+              onToggleBookmark: () => c.toggleBookmark(art),
+              onOpenArtist: () {
+                if (widget.onOpenArtist != null) {
+                  widget.onOpenArtist!(art.artistId, art.artistName);
+                } else {
+                  c.openArtistBubble(art.artistId, art.artistName);
+                }
+              },
+              onQuickDownload: () => c.enqueueDownload(art),
+            );
+            if (onRemoveBadgeTap == null) return card;
+            return Stack(
+              children: [
+                card,
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Material(
+                    color: Colors.black.withValues(alpha: 0.56),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => onRemoveBadgeTap(art),
+                      child: Tooltip(
+                        message: removeTooltip ?? t.ptilo.cancel,
+                        child: const SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
