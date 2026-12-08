@@ -96,7 +96,12 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadTab();
+      if (!mounted) return;
+      _loadTab();
+      _controller.resolveArtistIdentity(
+        _artistId,
+        name: widget.workspace.displayTitle,
+      );
     });
   }
 
@@ -480,6 +485,17 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                 slivers: [
                   if (loading && (works.isNotEmpty || novels.isNotEmpty))
                     const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                  if (tab.showsArtwork &&
+                      c.artistMix(_artistId).handles.length > 1)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                      sliver: SliverToBoxAdapter(
+                        child: _PtiloArtistMixSourceBar(
+                          controller: c,
+                          artistId: _artistId,
+                        ),
+                      ),
+                    ),
                   if (facets?.isNotEmpty == true)
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),

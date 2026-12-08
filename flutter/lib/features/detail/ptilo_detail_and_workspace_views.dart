@@ -39,6 +39,7 @@ export 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart' s
 part 'ptilo_bubble_workspace_host.dart';
 part 'ptilo_artist_workspace.dart';
 part 'ptilo_artist_workspace_profile.dart';
+part 'ptilo_artist_mix_source_bar.dart';
 
 
 
