@@ -717,15 +717,8 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                 label: '关注与订阅',
                 onTap: onOpenSubscriptions,
               ),
-            ],
-          ),
-        ),
-        if (showMediaFilter) ...[
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
+              if (showMediaFilter) ...[
+                const SizedBox(width: 12),
                 for (final (lensIdx, lens)
                     in PtiloMediaLens.values.indexed) ...[
                   Builder(
@@ -757,9 +750,9 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                   const SizedBox(width: 6),
                 ],
               ],
-            ),
+            ],
           ),
-        ],
+        ),
       ],
     );
   }
