@@ -169,10 +169,28 @@ class DownloadAndTaskUseCases(
                                 val path = destination.path
                                 if (destination.skip) {
                                     val bytes = onDownloadPathIo { fileSystem.fileSize(path) }
+                                    if (outputDir == null && !illust.isUgoira && bytes > 0L) {
+                                        runCatching { downloadGateway.registerSharedIllustrationPage(illustId, index, path) }
+                                    }
                                     PageDownloadResult(index, path, page.extension, bytes)
                                 } else {
-                                    val download = downloadGateway.downloadFile(url, path, settings) { downloaded, total ->
+                                    val progress: (Long, Long) -> Unit = { downloaded, total ->
                                         progressChannel.trySend(index to (downloaded to total))
+                                    }
+                                    val reusableShared = if (!illust.isUgoira) {
+                                        runCatching { downloadGateway.findSharedIllustrationPage(illustId, index, url) }.getOrNull()
+                                            ?.takeIf { candidate ->
+                                                candidate.isNotBlank() && candidate != path && onDownloadPathIo {
+                                                    fileSystem.exists(candidate) && fileSystem.fileSize(candidate) > 0L
+                                                }
+                                            }
+                                    } else null
+                                    val download = if (reusableShared != null) {
+                                        runCatching {
+                                            onDownloadPathIo { fileSystem.copyFile(reusableShared, path) }
+                                        }.onSuccess { copied -> progress(copied, copied) }
+                                    } else {
+                                        downloadGateway.downloadFile(url, path, settings, progress)
                                     }
                                     val bytes = if (download.isSuccess && settings.writeTagsToImageExif &&
                                         writeImageKeywords(path, illust.tags.map { it.name })
@@ -182,6 +200,9 @@ class DownloadAndTaskUseCases(
                                         download.getOrDefault(0L)
                                     }
                                     if (download.isSuccess) {
+                                        if (outputDir == null && !illust.isUgoira) {
+                                            runCatching { downloadGateway.registerSharedIllustrationPage(illustId, index, path) }
+                                        }
                                         onDownloadPathIo {
                                             val mime = when (page.extension.lowercase()) {
                                                 "jpg", "jpeg" -> "image/jpeg"
