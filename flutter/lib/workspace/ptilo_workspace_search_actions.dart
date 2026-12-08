@@ -384,6 +384,19 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     }
   }
 
+  /// 整条写回预设（编辑对话框使用），保留筛选/日期等全部字段。
+  Future<void> updateSearchPreset(PtiloSearchPreset updated) async {
+    final idx = searchPresets.indexWhere((p) => p.id == updated.id);
+    if (idx < 0 || updated.query.trim().isEmpty) return;
+    searchPresets[idx] = updated;
+    _notifyWorkspaceListeners();
+    if (isLiveBackend) {
+      await _safeCall(
+        () => client.saveSearchPresetRust(_presetToJson(updated)),
+      );
+    }
+  }
+
   Future<void> deleteSearchPreset(String presetId) async {
     searchPresets.removeWhere((p) => p.id == presetId);
     if (activeSearchPresetId == presetId) {
@@ -525,6 +538,11 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       hideAi: (raw['hideAi'] as bool?) ?? false,
       hideR18: (raw['hideR18'] as bool?) ?? true,
       sort: (raw['sort'] as String?) ?? 'popular_desc',
+      minBookmarks: (raw['minBookmarks'] as num?)?.toInt() ?? 0,
+      startDate: raw['startDate'] as String?,
+      endDate: raw['endDate'] as String?,
+      lastCheckedAt: (raw['lastCheckedAt'] as num?)?.toInt() ?? 0,
+      lastKnownCount: (raw['lastKnownCount'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -538,6 +556,11 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     'hideAi': preset.hideAi,
     'hideR18': preset.hideR18,
     'sort': preset.sort,
+    'minBookmarks': preset.minBookmarks,
+    if (preset.startDate != null) 'startDate': preset.startDate,
+    if (preset.endDate != null) 'endDate': preset.endDate,
+    'lastCheckedAt': preset.lastCheckedAt,
+    'lastKnownCount': preset.lastKnownCount,
   };
 
   void setActiveRanking(PtiloRankingDimension dim) {

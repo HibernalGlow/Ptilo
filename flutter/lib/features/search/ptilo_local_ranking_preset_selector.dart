@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'package:ptilo_flutter/features/search/ptilo_search_preset_edit_dialog.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 本地热度榜「先选预设」列表（对齐 CMP `PtiloLocalRankingPresetSelector`）：
@@ -32,8 +33,30 @@ class _PtiloLocalRankingPresetSelectorState
     super.dispose();
   }
 
-  String _subtitle(PtiloSearchPreset p) =>
-      '上次 ${p.collectedCount ?? 0} 项 · ${p.autoCheckEnabled ? '自动监测' : '已暂停'}';
+  /// 对齐 CMP `formatSearchPresetSubtitle`。
+  String _subtitle(PtiloSearchPreset p) {
+    final parts = <String>[];
+    final collected = p.collectedCount ?? 0;
+    if (collected > 0) {
+      final updated = p.lastCheckedAt > 0
+          ? DateTime.fromMillisecondsSinceEpoch(p.lastCheckedAt)
+          : null;
+      parts.add(
+        updated == null
+            ? '已采集 $collected 篇'
+            : '已采集 $collected 篇 · ${updated.month}/${updated.day} 更新',
+      );
+    } else {
+      parts.add('上次 ${p.lastKnownCount} 项');
+    }
+    if (p.minBookmarks > 0) parts.add('≥${p.minBookmarks}收藏');
+    final start = p.startDate;
+    if (start != null && start.isNotEmpty) {
+      parts.add('$start~${p.endDate ?? '今'}');
+    }
+    parts.add(p.autoCheckEnabled ? '自动监测' : '已暂停');
+    return parts.join(' · ');
+  }
 
   Widget _pill(BuildContext context, String text, Color bg, Color fg) {
     return Container(
@@ -44,10 +67,8 @@ class _PtiloLocalRankingPresetSelectorState
       ),
       child: Text(
         text,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: fg,
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: fg, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -278,18 +299,18 @@ class _PtiloLocalRankingPresetSelectorState
                           ],
                         ),
                       ),
-                      if (canOverwrite)
-                        VenireMoreMenuButton(
-                          tooltip: '预设操作',
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Icon(
-                              Icons.more_vert_rounded,
-                              size: 17,
-                              color: scheme.onSurfaceVariant,
-                            ),
+                      VenireMoreMenuButton(
+                        tooltip: '预设操作',
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.more_vert_rounded,
+                            size: 17,
+                            color: scheme.onSurfaceVariant,
                           ),
-                          itemsBuilder: (context) => [
+                        ),
+                        itemsBuilder: (menuContext) => [
+                          if (canOverwrite)
                             VenireMoreMenuItem(
                               icon: Icons.sync_rounded,
                               label: '用当前搜索条件更新',
@@ -300,8 +321,17 @@ class _PtiloLocalRankingPresetSelectorState
                                 updatePresetId: preset.id,
                               ),
                             ),
-                          ],
-                        ),
+                          VenireMoreMenuItem(
+                            icon: Icons.edit_rounded,
+                            label: '编辑预设',
+                            onPressed: () => showPtiloSearchPresetEditDialog(
+                              context,
+                              controller,
+                              preset,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
