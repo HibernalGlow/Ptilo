@@ -4,7 +4,10 @@ use std::time::Duration;
 
 use ptilo_contracts::{BridgeEvent, PtiloError};
 use ptilo_domain::{CollectedWorkSummary, LocalRankingSecondaryFilter};
-use ptilo_gesture::{GestureCommandEngine, GestureDispatchResult, GestureStroke};
+use ptilo_gesture::{
+    GestureCommandBinding, GestureCommandEngine, GestureDispatchResult, GestureEngineConfig,
+    GestureRecognitionResult, GestureStroke, GestureTemplate,
+};
 use ptilo_network::{
     BooruEngineKind, BooruQueryPlan, DownloadControlHandle, DownloadScheduler,
     ProgressThrottlePolicy, RangeDownloadSpec, plan_booru_query,
@@ -39,6 +42,39 @@ impl PtiloCoreFacade {
 
     pub fn subscribe_events(&self) -> broadcast::Receiver<BridgeEvent> {
         self.downloader.subscribe()
+    }
+
+    pub fn get_gesture_config(&self) -> Result<GestureEngineConfig, PtiloError> {
+        let engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
+            message: "gesture engine lock poisoned".into(),
+        })?;
+        Ok(engine.current_config().clone())
+    }
+
+    pub fn update_gesture_config(&self, config: GestureEngineConfig) -> Result<(), PtiloError> {
+        let mut engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
+            message: "gesture engine lock poisoned".into(),
+        })?;
+        engine.update_config(config);
+        Ok(())
+    }
+
+    pub fn list_gesture_templates(&self) -> Result<Vec<GestureTemplate>, PtiloError> {
+        let engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
+            message: "gesture engine lock poisoned".into(),
+        })?;
+        Ok(engine.all_templates())
+    }
+
+    pub fn preview_gesture(
+        &self,
+        stroke: &GestureStroke,
+        active_scopes: &[String],
+    ) -> Result<(GestureRecognitionResult, Option<GestureCommandBinding>), PtiloError> {
+        let engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
+            message: "gesture engine lock poisoned".into(),
+        })?;
+        Ok(engine.preview(stroke, active_scopes))
     }
 
     pub fn recognize_gesture(
@@ -100,7 +136,8 @@ impl PtiloCoreFacade {
                 "core": self.ping(),
             })),
             "gesture.templates" => {
-                let list: Vec<serde_json::Value> = ptilo_gesture::built_in_templates()
+                let list: Vec<serde_json::Value> = self
+                    .list_gesture_templates()?
                     .into_iter()
                     .map(|t| {
                         json!({
@@ -108,10 +145,52 @@ impl PtiloCoreFacade {
                             "displayName": t.display_name,
                             "symbol": t.symbol,
                             "isBuiltIn": t.is_built_in,
+                            "orientationMode": t.orientation_mode,
+                            "closureRequirement": t.closure_requirement,
                         })
                     })
                     .collect();
                 Ok(serde_json::Value::Array(list))
+            }
+            "gesture.config.get" => {
+                let cfg = self.get_gesture_config()?;
+                serde_json::to_value(cfg).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })
+            }
+            "gesture.config.set" => {
+                let raw_cfg = params.get("config").cloned().unwrap_or_else(|| params.clone());
+                let cfg: GestureEngineConfig =
+                    serde_json::from_value(raw_cfg).map_err(|e| PtiloError::InvalidArgument {
+                        message: e.to_string(),
+                    })?;
+                self.update_gesture_config(cfg.clone())?;
+                serde_json::to_value(cfg).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })
+            }
+            "gesture.preview" => {
+                let stroke: GestureStroke = serde_json::from_value(json!({
+                    "points": params.get("points").cloned().unwrap_or_else(|| json!([]))
+                }))
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: e.to_string(),
+                })?;
+                let scopes: Vec<String> = params
+                    .get("activeScopes")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(serde_json::Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_else(|| vec!["global".to_string()]);
+                let (recognition, binding) = self.preview_gesture(&stroke, &scopes)?;
+                Ok(json!({
+                    "recognition": recognition,
+                    "binding": binding,
+                }))
             }
             "gesture.recognize" => {
                 let stroke: GestureStroke = serde_json::from_value(json!({
