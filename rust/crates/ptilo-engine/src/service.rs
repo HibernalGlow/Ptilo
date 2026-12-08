@@ -1,12 +1,14 @@
 mod media_and_tools;
 mod local_download_pages;
+mod helpers;
+pub(crate) use helpers::*;
 
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use futures_util::stream::{self, StreamExt};
-use pixiv_client::{ApiResponse, ClientConfig, Config, PixivApi, PixivError};
+use pixiv_client::{ClientConfig, Config, PixivApi, PixivError};
 use ptilo_contracts::PtiloError;
 use serde_json::{Value, json};
 
@@ -952,57 +954,9 @@ impl VendorPixivService {
             | "download.illust" | "booru_download.execute_one" => {
                 self.dispatch_file_download(method, params).await
             }
+            "artist.resolve" => Ok(envelope(crate::artist_identity::rpc_resolve(params)?)),
+            "artist.works" => Ok(envelope(crate::artist_works_rpc::rpc_works(params).await?)),
             _ => self.dispatch_media_and_tools(method, params).await,
         }
-    }
-}
-
-pub(crate) fn current_unix_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-fn unwrap_api_data<T>(resp: ApiResponse<T>, ctx: &str) -> Result<T, PtiloError> {
-    resp.data.ok_or_else(|| PtiloError::Internal {
-        message: format!("unexpected pixiv response payload for {ctx}"),
-    })
-}
-
-pub(crate) fn envelope(data: Value) -> Value {
-    json!({
-        "ok": true,
-        "data": data,
-    })
-}
-
-fn required_str<'a>(params: &'a Value, key: &str) -> Result<&'a str, PtiloError> {
-    params
-        .get(key)
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-        .ok_or_else(|| PtiloError::InvalidArgument {
-            message: format!("missing required string parameter: {key}"),
-        })
-}
-
-fn required_u64(params: &Value, key: &str) -> Result<u64, PtiloError> {
-    params
-        .get(key)
-        .and_then(Value::as_u64)
-        .ok_or_else(|| PtiloError::InvalidArgument {
-            message: format!("missing required integer parameter: {key}"),
-        })
-}
-
-pub(crate) fn map_pixiv_error(err: PixivError) -> PtiloError {
-    if err.is_auth_error() {
-        return PtiloError::Internal {
-            message: format!("AUTH_REQUIRED: {err}"),
-        };
-    }
-    PtiloError::Internal {
-        message: format!("PIXIV_NETWORK_ERROR: {err}"),
     }
 }
