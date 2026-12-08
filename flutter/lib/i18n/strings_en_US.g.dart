@@ -1180,6 +1180,25 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get artist_mix_load_more => 'Load more works';
 	@override String artist_mix_page({required Object page, required Object total}) => 'Page ${page} / ${total}';
 	@override String artist_mix_also_on({required Object sites}) => 'Also on ${sites}';
+	@override String get pawchive_account_title => 'Pawchive account';
+	@override String get pawchive_logged_out => 'Not signed in. Sign in to import or push favorite creators.';
+	@override String pawchive_logged_in({required Object user, required Object count}) => 'Signed in as ${user} · ${count} local creators';
+	@override String get pawchive_mode_cookie => 'Paste cookie';
+	@override String get pawchive_mode_password => 'Password';
+	@override String get pawchive_username => 'Username';
+	@override String get pawchive_cookie => 'Session cookie';
+	@override String get pawchive_password => 'Password';
+	@override String get pawchive_login => 'Sign in';
+	@override String get pawchive_logout => 'Sign out';
+	@override String get pawchive_import => 'Import favorites from Pawchive';
+	@override String get pawchive_push => 'Push local favorites';
+	@override String pawchive_imported({required Object count}) => 'Imported ${count} new creators';
+	@override String pawchive_pushed({required Object count}) => 'Pushed ${count} creators';
+	@override String get pawchive_err_empty => 'Fill in all fields';
+	@override String get pawchive_err_credentials => 'Wrong username or password';
+	@override String get pawchive_err_expired => 'Session expired, sign in again';
+	@override String get pawchive_err_server => 'Pawchive server error';
+	@override String get pawchive_err_network => 'Network error';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -2325,6 +2344,25 @@ extension on TranslationsEnUs {
 			'ptilo.artist_mix_load_more' => 'Load more works',
 			'ptilo.artist_mix_page' => ({required Object page, required Object total}) => 'Page ${page} / ${total}',
 			'ptilo.artist_mix_also_on' => ({required Object sites}) => 'Also on ${sites}',
+			'ptilo.pawchive_account_title' => 'Pawchive account',
+			'ptilo.pawchive_logged_out' => 'Not signed in. Sign in to import or push favorite creators.',
+			'ptilo.pawchive_logged_in' => ({required Object user, required Object count}) => 'Signed in as ${user} · ${count} local creators',
+			'ptilo.pawchive_mode_cookie' => 'Paste cookie',
+			'ptilo.pawchive_mode_password' => 'Password',
+			'ptilo.pawchive_username' => 'Username',
+			'ptilo.pawchive_cookie' => 'Session cookie',
+			'ptilo.pawchive_password' => 'Password',
+			'ptilo.pawchive_login' => 'Sign in',
+			'ptilo.pawchive_logout' => 'Sign out',
+			'ptilo.pawchive_import' => 'Import favorites from Pawchive',
+			'ptilo.pawchive_push' => 'Push local favorites',
+			'ptilo.pawchive_imported' => ({required Object count}) => 'Imported ${count} new creators',
+			'ptilo.pawchive_pushed' => ({required Object count}) => 'Pushed ${count} creators',
+			'ptilo.pawchive_err_empty' => 'Fill in all fields',
+			'ptilo.pawchive_err_credentials' => 'Wrong username or password',
+			'ptilo.pawchive_err_expired' => 'Session expired, sign in again',
+			'ptilo.pawchive_err_server' => 'Pawchive server error',
+			'ptilo.pawchive_err_network' => 'Network error',
 			_ => null,
 		};
 	}

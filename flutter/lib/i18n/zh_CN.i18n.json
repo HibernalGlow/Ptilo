@@ -1131,6 +1131,25 @@
     "artist_mix_favorites_only": "仅收藏",
     "artist_mix_load_more": "加载更多作品",
     "artist_mix_page": "第 ${page} / ${total} 页",
-    "artist_mix_also_on": "也见于 ${sites}"
+    "artist_mix_also_on": "也见于 ${sites}",
+    "pawchive_account_title": "Pawchive 账号",
+    "pawchive_logged_out": "未登录。登录后可导入或推送收藏的创作者。",
+    "pawchive_logged_in": "已登录 ${user} · 本地 ${count} 位创作者",
+    "pawchive_mode_cookie": "粘贴 Cookie",
+    "pawchive_mode_password": "账号密码",
+    "pawchive_username": "用户名",
+    "pawchive_cookie": "session Cookie",
+    "pawchive_password": "密码",
+    "pawchive_login": "登录",
+    "pawchive_logout": "退出登录",
+    "pawchive_import": "从 Pawchive 导入收藏",
+    "pawchive_push": "推送本地收藏",
+    "pawchive_imported": "新导入 ${count} 位创作者",
+    "pawchive_pushed": "已推送 ${count} 位创作者",
+    "pawchive_err_empty": "请填写完整",
+    "pawchive_err_credentials": "用户名或密码错误",
+    "pawchive_err_expired": "会话已过期，请重新登录",
+    "pawchive_err_server": "Pawchive 服务器错误",
+    "pawchive_err_network": "网络错误"
   }
 }

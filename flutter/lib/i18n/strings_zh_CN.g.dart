@@ -3444,6 +3444,63 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '也见于 ${sites}'
 	String artist_mix_also_on({required Object sites}) => '也见于 ${sites}';
+
+	/// zh-CN: 'Pawchive 账号'
+	String get pawchive_account_title => 'Pawchive 账号';
+
+	/// zh-CN: '未登录。登录后可导入或推送收藏的创作者。'
+	String get pawchive_logged_out => '未登录。登录后可导入或推送收藏的创作者。';
+
+	/// zh-CN: '已登录 ${user} · 本地 ${count} 位创作者'
+	String pawchive_logged_in({required Object user, required Object count}) => '已登录 ${user} · 本地 ${count} 位创作者';
+
+	/// zh-CN: '粘贴 Cookie'
+	String get pawchive_mode_cookie => '粘贴 Cookie';
+
+	/// zh-CN: '账号密码'
+	String get pawchive_mode_password => '账号密码';
+
+	/// zh-CN: '用户名'
+	String get pawchive_username => '用户名';
+
+	/// zh-CN: 'session Cookie'
+	String get pawchive_cookie => 'session Cookie';
+
+	/// zh-CN: '密码'
+	String get pawchive_password => '密码';
+
+	/// zh-CN: '登录'
+	String get pawchive_login => '登录';
+
+	/// zh-CN: '退出登录'
+	String get pawchive_logout => '退出登录';
+
+	/// zh-CN: '从 Pawchive 导入收藏'
+	String get pawchive_import => '从 Pawchive 导入收藏';
+
+	/// zh-CN: '推送本地收藏'
+	String get pawchive_push => '推送本地收藏';
+
+	/// zh-CN: '新导入 ${count} 位创作者'
+	String pawchive_imported({required Object count}) => '新导入 ${count} 位创作者';
+
+	/// zh-CN: '已推送 ${count} 位创作者'
+	String pawchive_pushed({required Object count}) => '已推送 ${count} 位创作者';
+
+	/// zh-CN: '请填写完整'
+	String get pawchive_err_empty => '请填写完整';
+
+	/// zh-CN: '用户名或密码错误'
+	String get pawchive_err_credentials => '用户名或密码错误';
+
+	/// zh-CN: '会话已过期，请重新登录'
+	String get pawchive_err_expired => '会话已过期，请重新登录';
+
+	/// zh-CN: 'Pawchive 服务器错误'
+	String get pawchive_err_server => 'Pawchive 服务器错误';
+
+	/// zh-CN: '网络错误'
+	String get pawchive_err_network => '网络错误';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -4589,6 +4646,25 @@ extension on Translations {
 			'ptilo.artist_mix_load_more' => '加载更多作品',
 			'ptilo.artist_mix_page' => ({required Object page, required Object total}) => '第 ${page} / ${total} 页',
 			'ptilo.artist_mix_also_on' => ({required Object sites}) => '也见于 ${sites}',
+			'ptilo.pawchive_account_title' => 'Pawchive 账号',
+			'ptilo.pawchive_logged_out' => '未登录。登录后可导入或推送收藏的创作者。',
+			'ptilo.pawchive_logged_in' => ({required Object user, required Object count}) => '已登录 ${user} · 本地 ${count} 位创作者',
+			'ptilo.pawchive_mode_cookie' => '粘贴 Cookie',
+			'ptilo.pawchive_mode_password' => '账号密码',
+			'ptilo.pawchive_username' => '用户名',
+			'ptilo.pawchive_cookie' => 'session Cookie',
+			'ptilo.pawchive_password' => '密码',
+			'ptilo.pawchive_login' => '登录',
+			'ptilo.pawchive_logout' => '退出登录',
+			'ptilo.pawchive_import' => '从 Pawchive 导入收藏',
+			'ptilo.pawchive_push' => '推送本地收藏',
+			'ptilo.pawchive_imported' => ({required Object count}) => '新导入 ${count} 位创作者',
+			'ptilo.pawchive_pushed' => ({required Object count}) => '已推送 ${count} 位创作者',
+			'ptilo.pawchive_err_empty' => '请填写完整',
+			'ptilo.pawchive_err_credentials' => '用户名或密码错误',
+			'ptilo.pawchive_err_expired' => '会话已过期，请重新登录',
+			'ptilo.pawchive_err_server' => 'Pawchive 服务器错误',
+			'ptilo.pawchive_err_network' => '网络错误',
 			_ => null,
 		};
 	}
