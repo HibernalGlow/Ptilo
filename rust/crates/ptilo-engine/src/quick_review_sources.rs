@@ -1,187 +1,303 @@
-//! QuickReview candidate sourcing (port of Ptilo `startReview` / `advanceToNextReviewBatch`
-//! / `loadFreshReviewBatch` / `collectReviewBookmarks`). Fetches real works asynchronously,
-//! then hands candidates to the synchronous `quick_review_store` state machine.
+//! Quick Review scans source pages until the *accepted* quota is filled, like CMP Recall.
 
 use std::collections::HashSet;
 
 use ptilo_contracts::PtiloError;
 use serde_json::{Value, json};
 
+use crate::quick_review_store::{batch_limit, candidate_accepted, candidate_id, offered_ids};
 use crate::service::VendorPixivService;
 
 pub const QUICK_REVIEW_SOURCE_METHODS: &[&str] = &["quick_review.start", "quick_review.advance"];
-const MAX_FEED_PAGES: usize = 5;
-const UNBOUNDED_CAP: usize = 500;
 pub const NOVELS_UNSUPPORTED: &str = "小说回顾暂不支持，请在回顾设置中切换为图片。";
+const END_OF_SOURCE: &str = "没有更多可回顾的新批次了，可调整来源或已读过滤。";
 
 fn data_of(v: Value) -> Value {
     v.get("data").cloned().unwrap_or(v)
 }
 
-fn work_id(v: &Value) -> Option<String> {
-    let raw = v.get("id").or_else(|| v.get("workId"))?;
-    let s = match raw {
-        Value::String(s) => s.trim().to_string(),
-        Value::Number(n) => n.to_string(),
-        _ => return None,
-    };
-    (!s.is_empty()).then_some(s)
+fn bookmark_cursor(next: &str) -> Option<u64> {
+    url::Url::parse(next)
+        .ok()?
+        .query_pairs()
+        .find_map(|(k, v)| {
+            if k == "max_bookmark_id" {
+                v.parse().ok()
+            } else {
+                None
+            }
+        })
 }
 
-fn bookmark_cursor(next: &str) -> Option<u64> {
-    let tail = next.split("max_bookmark_id=").nth(1)?;
-    let digits: String = tail.chars().take_while(char::is_ascii_digit).collect();
-    digits.parse().ok()
+fn interleave(mut bookmarks: Vec<Value>, mut history: Vec<Value>) -> Vec<Value> {
+    let by_id: std::collections::HashMap<_, _> = bookmarks
+        .iter()
+        .filter_map(|work| candidate_id(work).map(|id| (id, work)))
+        .collect();
+    for work in &mut history {
+        if let Some(bookmarked) = candidate_id(work).and_then(|id| by_id.get(&id)) {
+            *work = (*bookmarked).clone();
+        }
+    }
+    let mut items = Vec::with_capacity(bookmarks.len() + history.len());
+    let mut history = history.into_iter();
+    for item in bookmarks.drain(..) {
+        items.push(item);
+        items.extend(history.next());
+    }
+    items.extend(history);
+    items
+}
+
+struct Candidates<'a> {
+    state: &'a serde_json::Map<String, Value>,
+    limit: usize,
+    seen: HashSet<String>,
+    works: Vec<Value>,
+}
+
+impl Candidates<'_> {
+    fn add_page(&mut self, items: &Value, bookmarked: bool) {
+        for item in items.as_array().into_iter().flatten() {
+            if self.full() {
+                break;
+            }
+            let Some(id) = candidate_id(item) else {
+                continue;
+            };
+            if self.seen.contains(&id) {
+                continue;
+            }
+            let mut work = item.clone();
+            if bookmarked {
+                work["isBookmarked"] = json!(true);
+            }
+            if candidate_accepted(self.state, &work, &id) && self.seen.insert(id) {
+                self.works.push(work);
+            }
+        }
+    }
+
+    fn full(&self) -> bool {
+        self.works.len() >= self.limit
+    }
 }
 
 impl VendorPixivService {
     fn qr_local(&self, method: &str, params: Value) -> Result<Value, PtiloError> {
-        let out = self.local.try_dispatch(method, &params)?.ok_or_else(|| PtiloError::Internal {
-            message: format!("missing local handler for {method}"),
-        })?;
+        let out =
+            self.local
+                .try_dispatch(method, &params)?
+                .ok_or_else(|| PtiloError::Internal {
+                    message: format!("missing local handler for {method}"),
+                })?;
         Ok(data_of(out))
     }
 
-    async fn qr_remote(&self, method: &str, params: Value) -> Result<Value, PtiloError> {
-        Ok(data_of(Box::pin(self.dispatch_json(method, &params)).await?))
-    }
-
-    async fn qr_collect(&self, source: &str, limit: usize, exclude: &HashSet<String>) -> Result<Vec<Value>, PtiloError> {
-        let mut out: Vec<Value> = Vec::new();
-        let mut seen: HashSet<String> = HashSet::new();
-        let mut push = |item: Value, out: &mut Vec<Value>| {
-            if let Some(id) = work_id(&item)
-                && !exclude.contains(&id)
-                && seen.insert(id)
+    async fn qr_remote(
+        &self,
+        method: &str,
+        params: Value,
+        account_id: i64,
+    ) -> Result<Value, PtiloError> {
+        let ensure_account = || {
+            if self
+                .local
+                .load_active_account()?
+                .is_some_and(|a| i64::try_from(a.user_id) == Ok(account_id))
             {
-                out.push(item);
+                Ok(())
+            } else {
+                Err(PtiloError::InvalidArgument {
+                    message: "Quick Review account is no longer active".into(),
+                })
             }
         };
-        let want_bookmarks = matches!(source, "bookmarks" | "both");
-        let want_history = matches!(source, "history" | "both");
-        if source == "following" {
-            let mut cursor: Option<String> = None;
-            for _ in 0..MAX_FEED_PAGES {
-                let mut p = json!({});
-                if let Some(c) = &cursor {
-                    p["cursor"] = json!(c);
-                }
-                let page = self.qr_remote("feed.following", p).await?;
-                for it in page["items"].as_array().cloned().unwrap_or_default() {
-                    push(it, &mut out);
-                }
-                cursor = page["nextCursor"].as_str().map(ToOwned::to_owned);
-                if out.len() >= limit || cursor.is_none() {
-                    break;
-                }
-            }
-        }
-        if want_bookmarks {
-            let mut cursor: Option<u64> = None;
-            let mut cursors = HashSet::new();
-            loop {
-                let mut p = json!({});
-                if let Some(c) = cursor {
-                    p["maxBookmarkId"] = json!(c);
-                }
-                let page = self.qr_remote("bookmark.list", p).await?;
-                for it in page["items"].as_array().cloned().unwrap_or_default() {
-                    push(it, &mut out);
-                }
-                if out.len() >= limit {
-                    break;
-                }
-                match page["nextCursor"].as_str().and_then(bookmark_cursor) {
-                    Some(next) if cursors.insert(next) => cursor = Some(next),
-                    _ => break,
-                }
-            }
-        }
-        if want_history {
-            let hist = self.qr_local("history.list", json!({ "limit": UNBOUNDED_CAP }))?;
-            for it in hist.as_array().cloned().unwrap_or_default() {
-                push(it, &mut out);
-            }
-        }
-        Ok(out)
+        ensure_account()?;
+        let page = Box::pin(self.dispatch_json(method, &params)).await?;
+        ensure_account()?;
+        Ok(data_of(page))
     }
 
-    /// `quick_review.start` / `quick_review.advance`.
-    pub(crate) async fn quick_review_fetch(&self, method: &str, params: &Value) -> Result<Value, PtiloError> {
-        let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-        let refresh = params.get("refresh").and_then(Value::as_bool).unwrap_or(false);
-        let state = self.qr_local("quick_review.page_state", json!({ "accountId": aid }))?;
-        let current_ids: HashSet<String> = state["currentBatch"]["workIds"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(ToOwned::to_owned)).collect())
-            .unwrap_or_default();
-
-        if method == "quick_review.start" && !refresh && !state["currentBatch"].is_null() {
-            return Ok(json!({ "ok": true, "data": state }));
+    async fn qr_collect(
+        &self,
+        source: &str,
+        account_id: i64,
+        candidates: &mut Candidates<'_>,
+    ) -> Result<(), PtiloError> {
+        if source == "both" {
+            // CMP alternates between accepted bookmark and history results even when one
+            // source could fill the entire batch by itself.
+            let mut bookmarks = Candidates {
+                state: candidates.state,
+                limit: candidates.limit,
+                seen: candidates.seen.clone(),
+                works: Vec::new(),
+            };
+            self.qr_collect_remote(true, account_id, &mut bookmarks)
+                .await?;
+            let mut history = Candidates {
+                state: candidates.state,
+                limit: candidates.limit,
+                seen: candidates.seen.clone(),
+                works: Vec::new(),
+            };
+            self.qr_collect_history(&mut history)?;
+            candidates.add_page(
+                &Value::Array(interleave(bookmarks.works, history.works)),
+                false,
+            );
+        } else if source == "history" {
+            self.qr_collect_history(candidates)?;
+        } else if matches!(source, "bookmarks" | "following") {
+            self.qr_collect_remote(source == "bookmarks", account_id, candidates)
+                .await?;
         }
-        if method == "quick_review.advance" {
-            let stepped = self.qr_local("quick_review.next_saved_batch", json!({ "accountId": aid }))?;
+        Ok(())
+    }
+
+    async fn qr_collect_remote(
+        &self,
+        bookmarks: bool,
+        account_id: i64,
+        candidates: &mut Candidates<'_>,
+    ) -> Result<(), PtiloError> {
+        let skip_bookmarks = bookmarks
+            && candidates.state["preferences"]["filterRead"]
+                .as_bool()
+                .unwrap_or(true)
+            && !candidates.state["preferences"]["includePartialImages"]
+                .as_bool()
+                .unwrap_or(true)
+            && !candidates.state["ignoreBookmarkRead"]
+                .as_object()
+                .is_some_and(|marks| marks.values().any(|v| v.as_bool() == Some(true)));
+        if !skip_bookmarks {
+            let method = if bookmarks {
+                "bookmark.list"
+            } else {
+                "feed.following"
+            };
+            let mut params = json!({});
+            let mut cursors = HashSet::new();
+            while !candidates.full() {
+                let page = self.qr_remote(method, params, account_id).await?;
+                candidates.add_page(&page["items"], bookmarks);
+                let Some(next) = page["nextCursor"].as_str().filter(|s| !s.trim().is_empty())
+                else {
+                    break;
+                };
+                if bookmarks {
+                    let Some(next) = bookmark_cursor(next) else {
+                        break;
+                    };
+                    if !cursors.insert(next.to_string()) {
+                        break;
+                    }
+                    params = json!({ "maxBookmarkId": next });
+                } else {
+                    if !cursors.insert(next.to_owned()) {
+                        break;
+                    }
+                    params = json!({ "cursor": next });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn qr_collect_history(&self, candidates: &mut Candidates<'_>) -> Result<(), PtiloError> {
+        let mut cursor = Value::Null;
+        while !candidates.full() {
+            let page = self.qr_local("quick_review.history_page", json!({ "cursor": cursor }))?;
+            candidates.add_page(&page["items"], false);
+            cursor = page["nextCursor"].clone();
+            if cursor.is_null() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn quick_review_fetch(
+        &self,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value, PtiloError> {
+        let aid = params["accountId"].as_i64().unwrap_or(0);
+        let refresh = params["refresh"].as_bool().unwrap_or(false);
+        let advance = method == "quick_review.advance";
+        if advance {
+            let stepped =
+                self.qr_local("quick_review.next_saved_batch", json!({ "accountId": aid }))?;
             if stepped["advanced"] == json!(true) {
                 return Ok(json!({ "ok": true, "data": stepped }));
             }
         }
-
+        let mut state = self.qr_local(
+            "quick_review.page_state",
+            json!({ "accountId": aid, "includeState": true }),
+        )?;
+        let raw = state
+            .as_object_mut()
+            .and_then(|obj| obj.remove("state"))
+            .expect("review snapshot");
+        if !advance && !refresh && !state["currentBatch"].is_null() {
+            return Ok(json!({ "ok": true, "data": state }));
+        }
         let prefs = &state["preferences"];
         if prefs["media"].as_str() == Some("novels") {
-            let mut d = state.clone();
-            d["error"] = json!(NOVELS_UNSUPPORTED);
-            return Ok(json!({ "ok": true, "data": d }));
+            state["error"] = json!(NOVELS_UNSUPPORTED);
+            return Ok(json!({ "ok": true, "data": state }));
         }
-        // Guests have no remote feed/bookmarks: fall back to local history like Ptilo.
-        let source = if aid == 0 { "history" } else { prefs["source"].as_str().unwrap_or("following") };
-        let limit = match prefs["batchSize"].as_i64().unwrap_or(100) {
-            0 => UNBOUNDED_CAP,
-            n => (n.max(1) as usize).min(UNBOUNDED_CAP),
+        let source = if aid == 0 {
+            "history"
+        } else {
+            prefs["source"].as_str().unwrap_or("following")
         };
-        let exclude = if method == "quick_review.advance" { current_ids } else { HashSet::new() };
-
-        let works = match self.qr_collect(source, limit, &exclude).await {
-            Ok(w) => w,
-            Err(e) => {
-                let mut d = state.clone();
-                d["error"] = json!(format!("{e}"));
-                return Ok(json!({ "ok": true, "data": d }));
-            }
+        let raw = raw.as_object().expect("review snapshot object");
+        let seen = if advance {
+            offered_ids(raw, source)
+        } else {
+            HashSet::new()
         };
-        let candidates: Vec<Value> = works
-            .iter()
-            .filter_map(|w| {
-                let id = work_id(w)?;
-                let page_count = w
-                    .get("pageCount")
-                    .or_else(|| w.get("page_count"))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(1);
-                let is_bookmarked = w
-                    .get("isBookmarked")
-                    .or_else(|| w.get("is_bookmarked"))
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                Some(json!({
-                    "id": id,
-                    "pageCount": page_count,
-                    "isBookmarked": is_bookmarked,
-                }))
-            })
-            .collect();
-        let mut d = self.qr_local(
+        let mut candidates = Candidates {
+            state: raw,
+            limit: batch_limit(raw),
+            seen,
+            works: Vec::new(),
+        };
+        if let Err(e) = self.qr_collect(source, aid, &mut candidates).await {
+            state["error"] = json!(e.to_string());
+            return Ok(json!({ "ok": true, "data": state }));
+        }
+        let works = candidates.works;
+        let mut data = self.qr_local(
             "quick_review.start_batch",
-            json!({ "accountId": aid, "candidates": candidates }),
+            json!({
+                "accountId": aid, "candidates": works, "source": source, "trackSource": true,
+                "continueSource": advance, "expectedPreferences": prefs,
+                "expectedBatchSeq": raw["batchSeq"], "expectedBatchIndex": raw["batchHistoryIndex"],
+            }),
         )?;
-        let batch: HashSet<String> = d["currentBatch"]["workIds"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(ToOwned::to_owned)).collect())
-            .unwrap_or_default();
-        d["works"] = Value::Array(
-            works.into_iter().filter(|w| work_id(w).is_some_and(|id| batch.contains(&id))).collect(),
-        );
-        d["source"] = json!(source);
-        Ok(json!({ "ok": true, "data": d }))
+        if data["changed"] == json!(true) {
+            let ids: HashSet<_> = data["currentBatch"]["workIds"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(candidate_id)
+                .collect();
+            data["works"] = json!(
+                works
+                    .into_iter()
+                    .filter(|w| candidate_id(w).is_some_and(|id| ids.contains(&id)))
+                    .collect::<Vec<_>>()
+            );
+        } else if advance && data["error"].is_string() {
+            data["error"] = json!(END_OF_SOURCE);
+        }
+        data["source"] = json!(source);
+        Ok(json!({ "ok": true, "data": data }))
     }
 }
 
@@ -190,18 +306,55 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_bookmark_cursor() {
-        assert_eq!(
-            bookmark_cursor("https://app-api.pixiv.net/v1/user/bookmarks/illust?user_id=1&restrict=public&max_bookmark_id=12345"),
-            Some(12345)
+    fn quick_review_mixed_source_alternates_and_keeps_bookmark_metadata() {
+        let mixed = interleave(
+            vec![
+                json!({"id": 1, "isBookmarked": true}),
+                json!({"id": 2, "isBookmarked": true}),
+            ],
+            vec![json!({"id": 3}), json!({"id": 1}), json!({"id": 4})],
         );
-        assert_eq!(bookmark_cursor("https://x/?offset=30"), None);
-    }
-
-    #[test]
-    fn work_id_accepts_numeric_and_string() {
-        assert_eq!(work_id(&json!({"id": 84})), Some("84".into()));
-        assert_eq!(work_id(&json!({"workId": "9"})), Some("9".into()));
-        assert_eq!(work_id(&json!({"title": "x"})), None);
+        let state = serde_json::Map::new();
+        let mut selected = Candidates {
+            state: &state,
+            limit: 4,
+            seen: HashSet::new(),
+            works: vec![],
+        };
+        selected.add_page(&Value::Array(mixed), false);
+        assert_eq!(
+            selected
+                .works
+                .iter()
+                .map(|v| v["id"].as_i64().unwrap())
+                .collect::<Vec<_>>(),
+            [3, 4]
+        );
+        let state = json!({"preferences":{"filterRead":false}})
+            .as_object()
+            .unwrap()
+            .clone();
+        let mut selected = Candidates {
+            state: &state,
+            limit: 4,
+            seen: HashSet::new(),
+            works: vec![],
+        };
+        selected.add_page(
+            &Value::Array(interleave(
+                vec![json!({"id":1}), json!({"id":2, "isBookmarked":true})],
+                vec![json!({"id":2}), json!({"id":3}), json!({"id":4})],
+            )),
+            false,
+        );
+        assert_eq!(
+            selected
+                .works
+                .iter()
+                .map(|v| v["id"].as_i64().unwrap())
+                .collect::<Vec<_>>(),
+            [1, 2, 3, 4]
+        );
+        assert_eq!(selected.works[1]["isBookmarked"], true);
     }
 }
