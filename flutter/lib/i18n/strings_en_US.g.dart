@@ -657,6 +657,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get one_click_save_as_a_pure_kotlin_local_tag_pool => 'One-click save as a pure Kotlin local tag pool';
 	@override String get only_check_dns_api_and_handshake_connectivity => 'Only check DNS, API and handshake connectivity';
 	@override String get open_artist_workspace => 'Open artist workspace';
+	@override String get open_in_bubble => 'Open in bubble';
 	@override String get open_bookmark_library => 'Open bookmark library';
 	@override String get open_context_menu => 'Open context menu';
 	@override String get open_homepage => 'Open homepage';
@@ -1169,6 +1170,16 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get ws_edit => 'Edit';
 	@override String get ws_delete => 'Delete';
 	@override String get ws_save => 'Save';
+	@override String get artist_mix_sort_date_desc => 'Newest';
+	@override String get artist_mix_sort_date_asc => 'Oldest';
+	@override String get artist_mix_sort_popular => 'Popular';
+	@override String get artist_mix_sort_score => 'Score';
+	@override String get artist_mix_sort_title => 'Title';
+	@override String get artist_mix_search_hint => 'Search works';
+	@override String get artist_mix_favorites_only => 'Bookmarked only';
+	@override String get artist_mix_load_more => 'Load more works';
+	@override String artist_mix_page({required Object page, required Object total}) => 'Page ${page} / ${total}';
+	@override String artist_mix_also_on({required Object sites}) => 'Also on ${sites}';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -1689,10 +1700,10 @@ extension on TranslationsEnUs {
 			'ptilo.kotlin_backend_link_diagnostics_system_diagnostics' => 'Kotlin backend link diagnostics (system.diagnostics)',
 			'ptilo.kotlin_daemon' => 'Kotlin daemon',
 			'ptilo.kotlin_realtime_engine' => 'Kotlin realtime engine',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.landscape' => 'Landscape',
 			'ptilo.landscape_2' => '#Landscape',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.last_card_release_to_rebound' => 'Last card · release to rebound',
 			'ptilo.last_sync_formattimestamp_lasttimestamp_lastsummary' => ({required Object ph1, required Object ph2}) => 'Last sync: ${ph1} · ${ph2}',
 			'ptilo.later_watchlater_length' => ({required Object ph1}) => 'Later ${ph1}',
@@ -1789,6 +1800,7 @@ extension on TranslationsEnUs {
 			'ptilo.one_click_save_as_a_pure_kotlin_local_tag_pool' => 'One-click save as a pure Kotlin local tag pool',
 			'ptilo.only_check_dns_api_and_handshake_connectivity' => 'Only check DNS, API and handshake connectivity',
 			'ptilo.open_artist_workspace' => 'Open artist workspace',
+			'ptilo.open_in_bubble' => 'Open in bubble',
 			'ptilo.open_bookmark_library' => 'Open bookmark library',
 			'ptilo.open_context_menu' => 'Open context menu',
 			'ptilo.open_homepage' => 'Open homepage',
@@ -2203,9 +2215,9 @@ extension on TranslationsEnUs {
 			'ptilo.browse_stage_followed' => 'Artist followed',
 			'ptilo.browse_stage_related_inserted' => 'Related artworks inserted',
 			'ptilo.browse_stage_unbookmark_blocked' => 'Unbookmark is disabled by current settings',
+			'ptilo.browse_stage_filtered_out' => ({required Object ph1}) => 'Hid ${ph1} bookmarked artworks per settings',
 			_ => null,
 		} ?? switch (path) {
-			'ptilo.browse_stage_filtered_out' => ({required Object ph1}) => 'Hid ${ph1} bookmarked artworks per settings',
 			'ptilo.browse_stage_empty' => 'No artworks to show in this scene',
 			'ptilo.browse_stage_bookmark_action' => 'Bookmark',
 			'ptilo.browse_stage_unbookmark_action' => 'Remove bookmark',
@@ -2303,6 +2315,16 @@ extension on TranslationsEnUs {
 			'ptilo.ws_edit' => 'Edit',
 			'ptilo.ws_delete' => 'Delete',
 			'ptilo.ws_save' => 'Save',
+			'ptilo.artist_mix_sort_date_desc' => 'Newest',
+			'ptilo.artist_mix_sort_date_asc' => 'Oldest',
+			'ptilo.artist_mix_sort_popular' => 'Popular',
+			'ptilo.artist_mix_sort_score' => 'Score',
+			'ptilo.artist_mix_sort_title' => 'Title',
+			'ptilo.artist_mix_search_hint' => 'Search works',
+			'ptilo.artist_mix_favorites_only' => 'Bookmarked only',
+			'ptilo.artist_mix_load_more' => 'Load more works',
+			'ptilo.artist_mix_page' => ({required Object page, required Object total}) => 'Page ${page} / ${total}',
+			'ptilo.artist_mix_also_on' => ({required Object sites}) => 'Also on ${sites}',
 			_ => null,
 		};
 	}

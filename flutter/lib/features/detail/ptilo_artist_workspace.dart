@@ -500,6 +500,17 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                         ),
                       ),
                     ),
+                  if (mixed)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      sliver: SliverToBoxAdapter(
+                        child: _PtiloArtistMixToolbar(
+                          key: ValueKey('ptilo_artist_mix_toolbar_$_artistId'),
+                          controller: c,
+                          artistId: _artistId,
+                        ),
+                      ),
+                    ),
                   if (facets?.isNotEmpty == true)
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
@@ -533,6 +544,16 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       sliver: _workGrid(works),
+                    ),
+                  if (mixed)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+                      sliver: SliverToBoxAdapter(
+                        child: _PtiloArtistMixFooter(
+                          controller: c,
+                          artistId: _artistId,
+                        ),
+                      ),
                     ),
                   if (sectionItems.isNotEmpty)
                     SliverPadding(
@@ -697,6 +718,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       final card = PtiloOverlayArtworkCard(
         key: ValueKey('ptilo_artist_work_${art.id}'),
         artwork: art,
+        onOpenInBubble: () => c.pinArtworkToBubble(art),
         client: c.client,
         sourcePrefix: 'artist_ws',
         bookmarkCue: c.bookmarkCue,
@@ -716,6 +738,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
           PtiloFeedLayoutMode.grid => 1,
           PtiloFeedLayoutMode.stream => 1.35,
         },
+        metaBadge: ptiloArtistMixAlsoOnBadge(context, c, _artistId, art),
         favoriteTags: c.favoriteTags,
         blockedTags: blockedTags,
         onOpenDetail: () => c.openBubbleDetail(_id, art),

@@ -609,6 +609,7 @@
     "one_click_save_as_a_pure_kotlin_local_tag_pool": "One-click save as a pure Kotlin local tag pool",
     "only_check_dns_api_and_handshake_connectivity": "Only check DNS, API and handshake connectivity",
     "open_artist_workspace": "Open artist workspace",
+    "open_in_bubble": "Open in bubble",
     "open_bookmark_library": "Open bookmark library",
     "open_context_menu": "Open context menu",
     "open_homepage": "Open homepage",
@@ -1120,6 +1121,16 @@
     "ws_provider_count": "$ph1 provider instances bound",
     "ws_edit": "Edit",
     "ws_delete": "Delete",
-    "ws_save": "Save"
+    "ws_save": "Save",
+    "artist_mix_sort_date_desc": "Newest",
+    "artist_mix_sort_date_asc": "Oldest",
+    "artist_mix_sort_popular": "Popular",
+    "artist_mix_sort_score": "Score",
+    "artist_mix_sort_title": "Title",
+    "artist_mix_search_hint": "Search works",
+    "artist_mix_favorites_only": "Bookmarked only",
+    "artist_mix_load_more": "Load more works",
+    "artist_mix_page": "Page ${page} / ${total}",
+    "artist_mix_also_on": "Also on ${sites}"
   }
 }

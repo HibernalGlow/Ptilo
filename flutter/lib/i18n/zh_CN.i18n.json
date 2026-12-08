@@ -609,6 +609,7 @@
     "one_click_save_as_a_pure_kotlin_local_tag_pool": "一键转存为纯血 Kotlin 本地标签池",
     "only_check_dns_api_and_handshake_connectivity": "仅检查 DNS、API 与握手连通性",
     "open_artist_workspace": "打开画师工作区",
+    "open_in_bubble": "在气泡中打开",
     "open_bookmark_library": "打开收藏库",
     "open_context_menu": "打开上下文菜单",
     "open_homepage": "打开主页",
@@ -1120,6 +1121,16 @@
     "ws_provider_count": "已绑定 $ph1 个图源实例",
     "ws_edit": "编辑",
     "ws_delete": "删除",
-    "ws_save": "保存"
+    "ws_save": "保存",
+    "artist_mix_sort_date_desc": "最新",
+    "artist_mix_sort_date_asc": "最早",
+    "artist_mix_sort_popular": "热门",
+    "artist_mix_sort_score": "评分",
+    "artist_mix_sort_title": "标题",
+    "artist_mix_search_hint": "在作品中搜索",
+    "artist_mix_favorites_only": "仅收藏",
+    "artist_mix_load_more": "加载更多作品",
+    "artist_mix_page": "第 ${page} / ${total} 页",
+    "artist_mix_also_on": "也见于 ${sites}"
   }
 }
