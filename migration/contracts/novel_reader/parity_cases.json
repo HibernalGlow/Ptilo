@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "capability": "novel_reader",
   "sourceBaseline": "core/domain/src/jvmTest/kotlin/org/ptilo/core/domain/reader/ReaderDocumentTest.kt",
+  "ruleReferences": {
+    "freepiv": "vendor/freepiv/lib/features/novel/domain/novel_text.dart (GPL-3.0; rules only, no code reused)"
+  },
   "cases": [
     {
       "kind": "document",
@@ -27,10 +30,25 @@
       "expected_outline": ["第一章 开篇"],
       "expected_pages": 1
     },
+    {
+      "kind": "document",
+      "name": "freepiv_blank_chapter_title_stays_literal",
+      "source": "[chapter: ]\n正文",
+      "local": false,
+      "expected_outline": ["开篇"],
+      "expected_pages": 1
+    },
     { "kind": "search", "name": "literal_dot", "source": "a.a Axa", "local": true, "query": "a.a", "regex": false, "match_case": false, "expected_hits": 1 },
     { "kind": "search", "name": "regex_dot_ignore_case", "source": "a.a Axa", "local": true, "query": "a.a", "regex": true, "match_case": false, "expected_hits": 2 },
     { "kind": "search", "name": "regex_dot_match_case", "source": "a.a Axa", "local": true, "query": "a.a", "regex": true, "match_case": true, "expected_hits": 1 },
     { "kind": "search", "name": "ruby_markup_hit", "source": "[chapter:第一章]\r\n题[[rb:漢字>かんじ]]尾[newpage][jump:1]\n第二页正文", "local": false, "query": "漢字尾", "regex": false, "match_case": false, "expected_hits": 1 },
+    { "kind": "search", "name": "freepiv_blank_chapter_literal_searchable", "source": "[chapter: ]\n正文", "local": false, "query": "[chapter: ]", "regex": false, "match_case": false, "expected_hits": 1 },
+    { "kind": "search", "name": "freepiv_non_numeric_jump_stays_literal", "source": "前[jump:abc]后", "local": false, "query": "[jump:abc]", "regex": false, "match_case": false, "expected_hits": 1 },
+    { "kind": "search", "name": "freepiv_zero_jump_stays_literal", "source": "前[jump:0]后", "local": false, "query": "[jump:0]", "regex": false, "match_case": false, "expected_hits": 1 },
+    { "kind": "search", "name": "freepiv_invalid_pixivimage_stays_literal", "source": "前[pixivimage:abc]后", "local": false, "query": "[pixivimage:abc]", "regex": false, "match_case": false, "expected_hits": 1 },
+    { "kind": "search", "name": "freepiv_zero_page_pixivimage_stays_literal", "source": "前[pixivimage:123-0]后", "local": false, "query": "[pixivimage:123-0]", "regex": false, "match_case": false, "expected_hits": 1 },
+    { "kind": "search", "name": "freepiv_non_http_jumpuri_keeps_label", "source": "[[jumpuri:链接>javascript:alert(1)]]", "local": false, "query": "链接", "regex": false, "match_case": false, "expected_hits": 1 },
+    { "kind": "search", "name": "freepiv_empty_ruby_reading_stays_literal", "source": "[[rb:漢字> ]]", "local": false, "query": "[[rb:漢字> ]]", "regex": false, "match_case": false, "expected_hits": 1 },
     { "kind": "search_error", "name": "invalid_regex", "source": "a.a Axa", "local": true, "query": "[", "regex": true, "match_case": false },
     { "kind": "search_error", "name": "nested_repeat_rejected", "source": "aaaa", "local": true, "query": "(a+)+", "regex": true, "match_case": false }
   ]
