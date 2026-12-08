@@ -571,6 +571,15 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '基础资料'
 	String get artist_workspace_basics => '基础资料';
 
+	/// zh-CN: '帖子'
+	String get artist_workspace_posts => '帖子';
+
+	/// zh-CN: '链接'
+	String get artist_workspace_links => '链接';
+
+	/// zh-CN: '公告'
+	String get artist_workspace_announcements => '公告';
+
 	/// zh-CN: '账号'
 	String get artist_workspace_account => '账号';
 
@@ -3591,6 +3600,9 @@ extension on Translations {
 			'ptilo.artist_workspace_bio_expand' => '展开全部简介',
 			'ptilo.artist_workspace_bio_collapse' => '收起简介',
 			'ptilo.artist_workspace_basics' => '基础资料',
+			'ptilo.artist_workspace_posts' => '帖子',
+			'ptilo.artist_workspace_links' => '链接',
+			'ptilo.artist_workspace_announcements' => '公告',
 			'ptilo.artist_workspace_account' => '账号',
 			'ptilo.artist_workspace_region' => '地区',
 			'ptilo.artist_workspace_website' => '个人网站',
@@ -3927,11 +3939,11 @@ extension on Translations {
 			'ptilo.kotlin_backend_link_diagnostics_system_diagnostics' => 'Kotlin 后端链路诊断 (system.diagnostics)',
 			'ptilo.kotlin_daemon' => 'Kotlin 守护进程',
 			'ptilo.kotlin_realtime_engine' => 'Kotlin 实时内核',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.landscape' => '风景',
 			'ptilo.landscape_2' => '#風景',
 			'ptilo.last_card_release_to_rebound' => '已是最后一张 · 松手回弹',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.last_sync_formattimestamp_lasttimestamp_lastsummary' => ({required Object ph1, required Object ph2}) => '上次同步：${ph1} · ${ph2}',
 			'ptilo.later_watchlater_length' => ({required Object ph1}) => '稍后 ${ph1}',
 			'ptilo.latest_artworks' => '最新作品',
@@ -4441,11 +4453,11 @@ extension on Translations {
 			'ptilo.browse_stage_followed' => '已关注画师',
 			'ptilo.browse_stage_related_inserted' => '已插入相关推荐',
 			'ptilo.browse_stage_unbookmark_blocked' => '当前设置禁止取消收藏',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.browse_stage_filtered_out' => ({required Object ph1}) => '已按设置隐藏 ${ph1} 张已收藏作品',
 			'ptilo.browse_stage_empty' => '当前场景下没有可展示的作品',
 			'ptilo.browse_stage_bookmark_action' => '收藏',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.browse_stage_unbookmark_action' => '取消收藏',
 			'ptilo.pulse_stage_title' => '通知试弹舞台',
 			'ptilo.pulse_stage_subtitle' => '点「试弹一条」按当前方位与停留时长真实弹出',

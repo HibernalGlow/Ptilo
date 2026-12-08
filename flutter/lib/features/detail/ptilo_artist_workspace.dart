@@ -6,16 +6,33 @@ enum _ArtistWorkspaceTab {
   manga,
   novels,
   bookmarks,
-  info;
+  info,
+  // Pawchive-family creator sections (ADR-0026 M1).
+  tags,
+  links,
+  announcements;
 
-  bool get showsArtwork => this != novels && this != info;
+  static const pixivTabs = [all, illustrations, manga, novels, bookmarks, info];
+  static const creatorTabs = [illustrations, tags, links, announcements];
+
+  bool get showsArtwork => this == all ||
+      this == illustrations ||
+      this == manga ||
+      this == bookmarks;
+
+  PtiloExternalArtistSection? get externalSection => switch (this) {
+    tags => PtiloExternalArtistSection.tags,
+    links => PtiloExternalArtistSection.links,
+    announcements => PtiloExternalArtistSection.announcements,
+    _ => null,
+  };
 
   List<PtiloArtistContent> get requests => switch (this) {
     all => const [PtiloArtistContent.manga, PtiloArtistContent.novels],
     manga => const [PtiloArtistContent.manga],
     novels => const [PtiloArtistContent.novels],
     bookmarks => const [PtiloArtistContent.bookmarks],
-    illustrations || info => const [],
+    _ => const [],
   };
 }
 
@@ -62,8 +79,18 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         ?.sourceId;
   }
 
-  _ArtistWorkspaceTab get _activeTab =>
-      _externalSource != null ? _ArtistWorkspaceTab.illustrations : _tab;
+  bool get _isCreator => _controller.externalCreatorHandle(_artistId) != null;
+
+  List<_ArtistWorkspaceTab> get _availableTabs => _externalSource == null
+      ? _ArtistWorkspaceTab.pixivTabs
+      : _isCreator
+      ? _ArtistWorkspaceTab.creatorTabs
+      : const [_ArtistWorkspaceTab.illustrations];
+
+  _ArtistWorkspaceTab get _activeTab {
+    final tabs = _availableTabs;
+    return tabs.contains(_tab) ? _tab : tabs.first;
+  }
 
   @override
   void initState() {
@@ -74,6 +101,15 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   }
 
   void _loadTab({bool refresh = false}) {
+    final section = _activeTab.externalSection;
+    if (section != null) {
+      _controller.loadExternalArtistSection(
+        _artistId,
+        section,
+        forceRefresh: refresh,
+      );
+      return;
+    }
     // ALL uses the same manga and novel caches as their dedicated tabs.
     for (final section in _activeTab.requests) {
       // A server-confirmed zero needs no request on initial load. Explicit
@@ -145,9 +181,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       size: 32,
     );
     final followed = c.followedArtistIds.contains(_artistId);
-    final tabs = externalSource != null
-        ? const [_ArtistWorkspaceTab.illustrations]
-        : _ArtistWorkspaceTab.values;
+    final tabs = _availableTabs;
     final handoffItems = widget.illustrations.isNotEmpty
         ? widget.illustrations
         : c.artistMangaCache[_artistId] ?? const <PtiloArtworkItem>[];
@@ -337,8 +371,14 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final (label, count) = switch (tab) {
       _ArtistWorkspaceTab.all => (labels.all, 0),
       _ArtistWorkspaceTab.illustrations => (
-        labels.illustrations,
+        _isCreator ? labels.artist_workspace_posts : labels.illustrations,
         profile?.totalIllusts,
+      ),
+      _ArtistWorkspaceTab.tags => (labels.tags, 0),
+      _ArtistWorkspaceTab.links => (labels.artist_workspace_links, 0),
+      _ArtistWorkspaceTab.announcements => (
+        labels.artist_workspace_announcements,
+        0,
       ),
       _ArtistWorkspaceTab.manga => (labels.manga, profile?.totalManga),
       _ArtistWorkspaceTab.novels => (labels.novels, profile?.totalNovels),
@@ -377,9 +417,12 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       _ArtistWorkspaceTab.manga => manga,
       _ArtistWorkspaceTab.bookmarks =>
         c.artistBookmarksCache[_artistId] ?? const <PtiloArtworkItem>[],
-      _ArtistWorkspaceTab.novels ||
-      _ArtistWorkspaceTab.info => const <PtiloArtworkItem>[],
+      _ => const <PtiloArtworkItem>[],
     };
+    final section = tab.externalSection;
+    final sectionItems = section == null
+        ? const <Map<String, Object?>>[]
+        : c.externalArtistSection(_artistId, section);
     final canFilter = tab.showsArtwork && tab != _ArtistWorkspaceTab.bookmarks;
     final facets = !canFilter
         ? null
@@ -400,7 +443,8 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                 tab == _ArtistWorkspaceTab.illustrations ||
                 tab == _ArtistWorkspaceTab.info) &&
             basicLoading ||
-        tab.requests.any((section) => c.isArtistLoading(_artistId, section));
+        tab.requests.any((s) => c.isArtistLoading(_artistId, s)) ||
+        (section != null && c.isExternalArtistLoading(_artistId, section));
     final failedSections = tab.requests.where(
       (section) => switch (section) {
         PtiloArtistContent.manga =>
@@ -420,7 +464,9 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         (failedSections.isNotEmpty ||
             ((isAll || tab == _ArtistWorkspaceTab.illustrations) &&
                 !c.artistIllustsCache.containsKey(_artistId)) ||
-            (tab == _ArtistWorkspaceTab.info && _profile == null));
+            (tab == _ArtistWorkspaceTab.info && _profile == null) ||
+            (section != null &&
+                c.hasExternalArtistFailed(_artistId, section)));
 
     return Stack(
       children: [
@@ -468,6 +514,16 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       sliver: _workGrid(works),
                     ),
+                  if (sectionItems.isNotEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      sliver: SliverList.separated(
+                        itemCount: sectionItems.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
+                        itemBuilder: (_, index) =>
+                            _sectionTile(tab, sectionItems[index], index),
+                      ),
+                    ),
                   if (novels.isNotEmpty) ...[
                     if (isAll)
                       SliverPadding(
@@ -490,6 +546,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                   if (failed ||
                       (works.isEmpty &&
                           novels.isEmpty &&
+                          sectionItems.isEmpty &&
                           (tab != _ArtistWorkspaceTab.info ||
                               _profile == null)))
                     SliverToBoxAdapter(
@@ -699,6 +756,46 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       items: works,
       densityOffset: c.densityOffset,
       itemBuilder: (context, artwork, _) => buildCard(context, artwork),
+    );
+  }
+
+  /// Pawchive creator tag / link / announcement row (ADR-0026 M1).
+  Widget _sectionTile(
+    _ArtistWorkspaceTab tab,
+    Map<String, Object?> item,
+    int index,
+  ) {
+    String? pick(List<String> keys) {
+      for (final k in keys) {
+        final v = item[k];
+        if (v != null && '$v'.trim().isNotEmpty) return '$v'.trim();
+      }
+      return null;
+    }
+
+    final title =
+        pick(const ['name', 'tag', 'title', 'content', 'url']) ?? '#$index';
+    final subtitle = switch (tab) {
+      _ArtistWorkspaceTab.tags => pick(const ['post_count', 'count']),
+      _ArtistWorkspaceTab.links => pick(const ['url', 'service']),
+      _ => pick(const ['published', 'added', 'date']),
+    };
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        key: ValueKey('ptilo_artist_${tab.name}_$index'),
+        dense: true,
+        title: Text(title, maxLines: 3, overflow: TextOverflow.ellipsis),
+        subtitle: subtitle == null || subtitle == title
+            ? null
+            : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        onTap: tab == _ArtistWorkspaceTab.tags
+            ? () {
+                _controller.setArtistTagFilter(_id, title);
+                _selectTab(_ArtistWorkspaceTab.illustrations);
+              }
+            : null,
+      ),
     );
   }
 

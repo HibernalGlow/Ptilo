@@ -222,6 +222,9 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get artist_workspace_bio_expand => 'Read full bio';
 	@override String get artist_workspace_bio_collapse => 'Collapse bio';
 	@override String get artist_workspace_basics => 'Basic information';
+	@override String get artist_workspace_posts => 'Posts';
+	@override String get artist_workspace_links => 'Links';
+	@override String get artist_workspace_announcements => 'Announcements';
 	@override String get artist_workspace_account => 'Account';
 	@override String get artist_workspace_region => 'Region';
 	@override String get artist_workspace_website => 'Website';
@@ -1351,6 +1354,9 @@ extension on TranslationsEnUs {
 			'ptilo.artist_workspace_bio_expand' => 'Read full bio',
 			'ptilo.artist_workspace_bio_collapse' => 'Collapse bio',
 			'ptilo.artist_workspace_basics' => 'Basic information',
+			'ptilo.artist_workspace_posts' => 'Posts',
+			'ptilo.artist_workspace_links' => 'Links',
+			'ptilo.artist_workspace_announcements' => 'Announcements',
 			'ptilo.artist_workspace_account' => 'Account',
 			'ptilo.artist_workspace_region' => 'Region',
 			'ptilo.artist_workspace_website' => 'Website',
@@ -1687,11 +1693,11 @@ extension on TranslationsEnUs {
 			'ptilo.kotlin_backend_link_diagnostics_system_diagnostics' => 'Kotlin backend link diagnostics (system.diagnostics)',
 			'ptilo.kotlin_daemon' => 'Kotlin daemon',
 			'ptilo.kotlin_realtime_engine' => 'Kotlin realtime engine',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.landscape' => 'Landscape',
 			'ptilo.landscape_2' => '#Landscape',
 			'ptilo.last_card_release_to_rebound' => 'Last card · release to rebound',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.last_sync_formattimestamp_lasttimestamp_lastsummary' => ({required Object ph1, required Object ph2}) => 'Last sync: ${ph1} · ${ph2}',
 			'ptilo.later_watchlater_length' => ({required Object ph1}) => 'Later ${ph1}',
 			'ptilo.latest_artworks' => 'Latest artworks',
@@ -2201,11 +2207,11 @@ extension on TranslationsEnUs {
 			'ptilo.browse_stage_followed' => 'Artist followed',
 			'ptilo.browse_stage_related_inserted' => 'Related artworks inserted',
 			'ptilo.browse_stage_unbookmark_blocked' => 'Unbookmark is disabled by current settings',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.browse_stage_filtered_out' => ({required Object ph1}) => 'Hid ${ph1} bookmarked artworks per settings',
 			'ptilo.browse_stage_empty' => 'No artworks to show in this scene',
 			'ptilo.browse_stage_bookmark_action' => 'Bookmark',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.browse_stage_unbookmark_action' => 'Remove bookmark',
 			'ptilo.pulse_stage_title' => 'Notification Test Stage',
 			'ptilo.pulse_stage_subtitle' => 'Tap fire to pop a real notification at the current position and duration',
