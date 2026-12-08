@@ -414,7 +414,11 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final novels = (isAll || tab == _ArtistWorkspaceTab.novels)
         ? c.artistNovelsCache[_artistId] ?? const <PtiloArtworkItem>[]
         : const <PtiloArtworkItem>[];
-    final rawWorks = switch (tab) {
+    final mixed = c.artistMix(_artistId).handles.length > 1 &&
+        (isAll || tab == _ArtistWorkspaceTab.illustrations);
+    final rawWorks = mixed
+        ? c.artistMixVisible(_artistId)
+        : switch (tab) {
       _ArtistWorkspaceTab.all => {
         for (final art in [...widget.illustrations, ...manga]) art.id: art,
       }.values.toList(),
