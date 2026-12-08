@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ptilo_contracts::PtiloError;
 use ptilo_core::PtiloCoreFacade;
 use ptilo_domain::{CollectedWorkSummary, LocalRankingSecondaryFilter};
-use ptilo_gesture::{GestureStroke, built_in_templates};
+use ptilo_gesture::{GestureEngineConfig, GestureStroke, built_in_templates};
 use ptilo_network::BooruEngineKind;
 use ptilo_storage::{
     LocalCollectionPoolRow, ROOM_V14_BASELINE_SQL, SqliteKeepRepository, SqliteLocalPoolRepository,
@@ -44,7 +44,7 @@ const SUPPORTED_METHODS: &[&str] = &[
     "bookmark.list", "bookmark.add", "bookmark.remove",
     "user.detail", "user.illustrations", "user.manga", "user.novels",
     "user.bookmarks", "user.follow", "user.unfollow",
-    "user.workspace_bundle", "user.related", "user.following", "user.filter_works",
+    "user.workspace_bundle", "user.related", "user.following", "user.filter_works", "collection.filter",
     "novel.recommended", "novel.following", "novel.read", "novel.export_txt", "novel.import_txt",
     "media.fetch_image", "media.prefetch_images", "media.cache_stats", "media.cache_clear", "media.cache_prune",
     "download.illust", "download.local_pages",
@@ -56,7 +56,7 @@ const SUPPORTED_METHODS: &[&str] = &[
     "mute.list", "mute.tag.add", "mute.tag.remove",
     "mute.context.get", "mute.context.set", "mute.filter_works",
     "pool.list", "pool.create", "pool.delete", "pool.query", "pool.stats",
-    "gesture.templates", "gesture.recognize",
+    "gesture.templates", "gesture.config.get", "gesture.config.set", "gesture.preview", "gesture.recognize",
     "booru.plan_query", "storage.inspect", "storage.import_room_legacy",
     "reader.wheel.step",
     "novel.merge.sort", "novel.merge",
@@ -158,8 +158,17 @@ impl LocalEngine {
                 );
             }
         }
+        let facade = PtiloCoreFacade::new();
+        if let Ok(raw_cfg) = conn.query_row(
+            "SELECT value FROM ptilo_settings_kv WHERE key = 'gesture.engineConfigJson' LIMIT 1;",
+            [],
+            |r| r.get::<_, String>(0),
+        ) && let Ok(cfg) = serde_json::from_str::<GestureEngineConfig>(&raw_cfg)
+        {
+            let _ = facade.update_gesture_config(cfg);
+        }
         Ok(Self {
-            facade: PtiloCoreFacade::new(),
+            facade,
             conn: Mutex::new(conn),
             network_settings_version: AtomicU64::new(1),
         })
@@ -784,7 +793,9 @@ impl LocalEngine {
                 json!({ "poolId": pool_id, "artworkCount": count })
             }
             "gesture.templates" => {
-                let list: Vec<Value> = built_in_templates()
+                let list: Vec<Value> = self
+                    .facade
+                    .list_gesture_templates()?
                     .into_iter()
                     .map(|t| {
                         json!({
@@ -792,10 +803,48 @@ impl LocalEngine {
                             "displayName": t.display_name,
                             "symbol": t.symbol,
                             "isBuiltIn": t.is_built_in,
+                            "orientationMode": t.orientation_mode,
+                            "closureRequirement": t.closure_requirement,
                         })
                     })
                     .collect();
                 Value::Array(list)
+            }
+            "gesture.config.get" => {
+                let cfg = self.facade.get_gesture_config()?;
+                serde_json::to_value(cfg).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+            }
+            "gesture.config.set" => {
+                let raw_cfg = params.get("config").cloned().unwrap_or_else(|| params.clone());
+                let cfg: GestureEngineConfig = serde_json::from_value(raw_cfg)
+                    .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                self.facade.update_gesture_config(cfg.clone())?;
+                let serialized = serde_json::to_string(&cfg)
+                    .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+                let conn = self.lock_conn()?;
+                let _ = conn.execute(
+                    "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES (?1, ?2, ?3);",
+                    params!["gesture.engineConfigJson", serialized, now_ms()],
+                );
+                serde_json::to_value(cfg).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+            }
+            "gesture.preview" => {
+                let stroke: GestureStroke = serde_json::from_value(json!({
+                    "points": params.get("points").cloned().unwrap_or_else(|| json!([]))
+                }))
+                .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                let scopes: Vec<String> = params
+                    .get("activeScopes")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_else(|| vec!["global".to_string()]);
+                let (recognition, binding) = self.facade.preview_gesture(&stroke, &scopes)?;
+                json!({ "recognition": recognition, "binding": binding })
             }
             "gesture.recognize" => {
                 let stroke: GestureStroke = serde_json::from_value(json!({
@@ -879,6 +928,7 @@ impl LocalEngine {
                 envelope(report.to_json())
             }
             "user.filter_works" => envelope(crate::artist_tools::filter_artist_works(params)),
+            "collection.filter" => envelope(crate::collection_filter::filter_collection(params)),
             "offline_queue.enqueue" => {
                 let m = params
                     .get("method")
