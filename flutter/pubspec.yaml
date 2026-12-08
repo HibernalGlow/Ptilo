@@ -37,6 +37,7 @@ dependencies:
   module_rossi: any
   module_fushi: any
   module_prisma: any
+  venire_secure_store: any
 
 dev_dependencies:
   flutter_test:
