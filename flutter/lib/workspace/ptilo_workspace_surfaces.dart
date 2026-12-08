@@ -194,4 +194,29 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
       ],
     );
   }
+
+  /// 「动态」Tab：绑定 Pawchive 且未绑定 Pixiv 的空间显示 Pawchive 关注创作者列表。
+  Widget _buildFollowingSurface() {
+    final active = _workspaceRegistry.activeWorkspace;
+    final pawchiveOnly =
+        active != null &&
+        !active.hasPixiv &&
+        active.hasProviderInstance('pawchive');
+    if (pawchiveOnly) {
+      return PtiloPawchiveCreatorsView(
+        followedArtistIds: _controller.followedArtistIds,
+        onOpenArtist: _controller.openArtistBubble,
+        title: t.ptilo.followed_artists,
+        emptyLabel: t.ptilo.no_followed_artists_yet,
+      );
+    }
+    return PtiloFollowingView(
+      controller: _controller,
+      onOpenDetail: _openDetail,
+      onOpenArtist: _controller.openArtistBubble,
+      onOpenQuickReview: () => _onSelectTab(PtiloTab.quickReview),
+      onOpenRecommendedArtists: () =>
+          showPtiloArtistRecommendations(context, _controller, _openDetail),
+    );
+  }
 }

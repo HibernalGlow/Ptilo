@@ -137,11 +137,11 @@ final class PtiloWorkspaceDef {
   /// - 否则按 `features`（`PIXIV_FOLLOWING` / `PIXIV_RANKING` / `SEARCH` / `COLLECTION` / `DOWNLOAD`）门控。
   bool allowsTabName(String tabName) {
     final upper = tabName.toUpperCase();
-    // 未绑定 Pixiv 的空间隐藏 Pixiv 专属页（推荐/榜单/动态），首页回落到其余 Tab。
-    if (providers.isNotEmpty &&
-        !hasPixiv &&
-        (upper == 'RECOMMEND' || upper == 'RANKING' || upper == 'FOLLOWING')) {
-      return false;
+    // 未绑定 Pixiv 的空间隐藏 Pixiv 专属页（推荐/榜单/动态），首页回落到其余 Tab；
+    // 绑定 Pawchive 时保留「动态」，改为显示 Pawchive 关注创作者列表。
+    if (providers.isNotEmpty && !hasPixiv) {
+      if (upper == 'RECOMMEND' || upper == 'RANKING') return false;
+      if (upper == 'FOLLOWING') return hasProviderInstance('pawchive');
     }
     if (visibleTabNames.isNotEmpty) {
       return visibleTabNames.any((t) => t.toUpperCase() == upper);
