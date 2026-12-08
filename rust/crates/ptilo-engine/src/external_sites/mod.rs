@@ -1,10 +1,14 @@
 pub mod blacklist_and_dtext;
 pub mod booruflow_adapters;
 pub mod boorusama_adapters;
+pub mod bulk_and_challenge;
 pub mod capabilities_and_discovery;
 pub mod commentary_and_wiki;
 pub mod fanout;
+pub mod hybooru_adapter;
+pub mod longtail_adapters;
 pub mod pawchive;
+pub mod web_links;
 
 use std::collections::BTreeMap;
 
@@ -37,6 +41,10 @@ pub enum ExternalSiteEngine {
     Philomena,
     Szurubooru,
     Hydrus,
+    Shimmie2,
+    Eshuushuu,
+    Nozomi,
+    Hybooru,
 }
 
 impl ExternalSiteEngine {
@@ -63,6 +71,10 @@ impl ExternalSiteEngine {
             }
             "szurubooru" | "booru.szurubooru" => Ok(Self::Szurubooru),
             "hydrus" | "booru.hydrus" => Ok(Self::Hydrus),
+            "shimmie2" | "shimmie" | "booru.shimmie2" => Ok(Self::Shimmie2),
+            "eshuushuu" | "e-shuushuu" | "e_shuushuu" | "booru.eshuushuu" => Ok(Self::Eshuushuu),
+            "nozomi" | "booru.nozomi" => Ok(Self::Nozomi),
+            "hybooru" | "booru.hybooru" => Ok(Self::Hybooru),
             other => Err(PtiloError::InvalidArgument {
                 message: format!("unsupported external site engine: {other}"),
             }),
@@ -95,6 +107,9 @@ impl ExternalSiteEngine {
             }
             "furbooru" => https_host(&["furbooru", "org"]),
             "hydrus" | "booru.hydrus" => "http://localhost:45869".to_string(),
+            "eshuushuu" | "e-shuushuu" | "booru.eshuushuu" => https_host(&["e-shuushuu", "net"]),
+            "nozomi" | "booru.nozomi" => https_host(&["nozomi", "la"]),
+            "shimmie2" | "booru.shimmie2" | "hybooru" | "booru.hybooru" => "http://localhost:8080".to_string(),
             _ => match self {
                 Self::Danbooru => https_host(&["danbooru", "donmai", "us"]),
                 Self::Moebooru => https_host(&["yande", "re"]),
@@ -109,6 +124,10 @@ impl ExternalSiteEngine {
                 Self::Philomena => https_host(&["derpibooru", "org"]),
                 Self::Szurubooru => "http://localhost:8080".to_string(),
                 Self::Hydrus => "http://localhost:45869".to_string(),
+                Self::Shimmie2 => "http://localhost:8080".to_string(),
+                Self::Eshuushuu => https_host(&["e-shuushuu", "net"]),
+                Self::Nozomi => https_host(&["nozomi", "la"]),
+                Self::Hybooru => "http://localhost:8080".to_string(),
             },
         }
     }
@@ -126,6 +145,8 @@ pub struct ExternalSiteCredentials {
     #[serde(default)]
     pub cookie: String,
     #[serde(default)]
+    pub user_agent: String,
+    #[serde(default)]
     pub custom_base_url: String,
     #[serde(default)]
     pub proxy_url: String,
@@ -141,6 +162,7 @@ impl ExternalSiteCredentials {
             api_key: str_field(cred, &["apiKey", "api_key"]),
             user_id: str_field(cred, &["userId", "user_id"]),
             cookie: str_field(cred, &["cookie", "cookieHeader"]),
+            user_agent: str_field(cred, &["userAgent", "user_agent"]),
             custom_base_url: str_field(cred, &["customBaseUrl", "baseUrl"]),
             proxy_url: str_field(cred, &["proxyUrl", "proxy_url"]),
             allow_nsfw: cred
@@ -338,13 +360,17 @@ pub async fn search_external_site(
         ExternalSiteEngine::Philomena => boorusama_adapters::search_philomena(req).await,
         ExternalSiteEngine::Szurubooru => boorusama_adapters::search_szurubooru(req).await,
         ExternalSiteEngine::Hydrus => boorusama_adapters::search_hydrus(req).await,
+        ExternalSiteEngine::Shimmie2 => longtail_adapters::search_shimmie2(req).await,
+        ExternalSiteEngine::Eshuushuu => longtail_adapters::search_eshuushuu(req).await,
+        ExternalSiteEngine::Nozomi => longtail_adapters::search_nozomi(req).await,
+        ExternalSiteEngine::Hybooru => hybooru_adapter::search_hybooru(req).await,
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
         | ExternalSiteEngine::Gelbooru => booruflow_adapters::search_classic_booru(req).await,
     }
 }
 
-/// Unified async single-post detail across all 13 Prisma + BooruFlow + Boorusama engines.
+/// Unified async single-post detail across all 17 Prisma + BooruFlow + Boorusama engines.
 pub async fn fetch_external_post_detail(
     engine: ExternalSiteEngine,
     source_id: &str,
@@ -381,6 +407,18 @@ pub async fn fetch_external_post_detail(
         }
         ExternalSiteEngine::Hydrus => {
             boorusama_adapters::fetch_hydrus_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Shimmie2 => {
+            longtail_adapters::fetch_shimmie2_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Eshuushuu => {
+            longtail_adapters::fetch_eshuushuu_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Nozomi => {
+            longtail_adapters::fetch_nozomi_post(source_id, post_id, credentials).await
+        }
+        ExternalSiteEngine::Hybooru => {
+            hybooru_adapter::fetch_hybooru_post(source_id, &base, post_id, credentials).await
         }
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
