@@ -80,10 +80,14 @@ class PtiloArtistIdentityRow extends StatelessWidget {
     this.compact = false,
     this.onDarkOverlay = false,
     this.onTap,
+    this.showAvatar = true,
+    this.showName = true,
   });
 
   final String authorName;
   final ArtistStatusSnapshot status;
+  final bool showAvatar;
+  final bool showName;
   final double avatarSize;
   final bool compact;
   final bool onDarkOverlay;
@@ -145,65 +149,66 @@ class PtiloArtistIdentityRow extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: avatarSize,
-            height: avatarSize,
-            child: Stack(
-              children: [
-                Opacity(
-                  opacity: status.isArtistMuted ? 0.42 : 1.0,
-                  child: Container(
-                    width: avatarSize,
-                    height: avatarSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: scheme.secondaryContainer,
-                      border: Border.all(color: borderColor, width: 1.2),
-                    ),
-                    alignment: Alignment.center,
-                    child: ExcludeSemantics(
-                      child: Text(
-                        initial,
-                        style: TextStyle(
-                          fontSize: avatarSize * 0.46,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSecondaryContainer,
+          if (showAvatar)
+            SizedBox(
+              width: avatarSize,
+              height: avatarSize,
+              child: Stack(
+                children: [
+                  Opacity(
+                    opacity: status.isArtistMuted ? 0.42 : 1.0,
+                    child: Container(
+                      width: avatarSize,
+                      height: avatarSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.secondaryContainer,
+                        border: Border.all(color: borderColor, width: 1.2),
+                      ),
+                      alignment: Alignment.center,
+                      child: ExcludeSemantics(
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            fontSize: avatarSize * 0.46,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSecondaryContainer,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                if (status.state != ArtistRelationshipState.neutral)
-                  Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: _ArtistStateMicroBadge(state: status.state),
-                  ),
-              ],
-            ),
-          ),
-          SizedBox(width: compact ? 4 : 6),
-          Flexible(
-            child: Text(
-              authorName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: fgColor,
-                fontWeight:
-                    status.state == ArtistRelationshipState.followed ||
-                        status.state ==
-                            ArtistRelationshipState.hasBookmarkedWorks
-                    ? FontWeight.w600
-                    : FontWeight.normal,
-                decoration: status.isArtistMuted
-                    ? TextDecoration.lineThrough
-                    : null,
+                  if (status.state != ArtistRelationshipState.neutral)
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: _ArtistStateMicroBadge(state: status.state),
+                    ),
+                ],
               ),
             ),
-          ),
-          if (status.state ==
-              ArtistRelationshipState.hasBookmarkedWorks) ...[
+          if (showAvatar && showName) SizedBox(width: compact ? 4 : 6),
+          if (showName)
+            Flexible(
+              child: Text(
+                authorName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: fgColor,
+                  fontWeight:
+                      status.state == ArtistRelationshipState.followed ||
+                          status.state ==
+                              ArtistRelationshipState.hasBookmarkedWorks
+                      ? FontWeight.w600
+                      : FontWeight.normal,
+                  decoration: status.isArtistMuted
+                      ? TextDecoration.lineThrough
+                      : null,
+                ),
+              ),
+            ),
+          if (status.state == ArtistRelationshipState.hasBookmarkedWorks) ...[
             const SizedBox(width: 3),
             Icon(Icons.favorite, size: 11, color: scheme.tertiary),
           ],

@@ -263,13 +263,15 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                     child: Wrap(
                       spacing: isTightCard ? 3 : 4,
                       children: [
-                        if (widget.rankBadge != null)
+                        if (widget.rankBadge != null &&
+                            PtiloCardSettingsScope.of(context).showRankBadge)
                           _CornerBadge(
                             label: '#${widget.rankBadge}',
                             background: scheme.primary,
                             foreground: scheme.onPrimary,
                           ),
-                        if (art.pageCount > 1 || mediaUrls.length > 1)
+                        if ((art.pageCount > 1 || mediaUrls.length > 1) &&
+                            PtiloCardSettingsScope.of(context).showPageBadge)
                           _CornerBadge(
                             label: useCarousel
                                 ? '${(_activePage + 1).clamp(1, mediaUrls.length)}/${mediaUrls.length}P'
@@ -283,13 +285,15 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                             background: scheme.secondaryContainer,
                             foreground: scheme.onSecondaryContainer,
                           ),
-                        if (art.isAi)
+                        if (art.isAi &&
+                            PtiloCardSettingsScope.of(context).showAiBadge)
                           _CornerBadge(
                             label: 'AI',
                             background: scheme.tertiaryContainer,
                             foreground: scheme.onTertiaryContainer,
                           ),
-                        if (art.isR18)
+                        if (art.isR18 &&
+                            PtiloCardSettingsScope.of(context).showR18Badge)
                           _CornerBadge(
                             label: 'R-18',
                             background: scheme.errorContainer,
@@ -441,7 +445,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
       variant: M3ECardVariant.filled,
       color: scheme.surfaceContainerLow,
       borderRadius: tokens.cardRadius,
-      elevation: 0,
+      elevation: PtiloCardSettingsScope.of(context).elevation,
       padding: EdgeInsets.zero,
       onPressed: widget.onOpenDetail,
       child: widget.infoStyle == PtiloCardInfoStyle.below
@@ -472,7 +476,22 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
       onToggleKeep: widget.onToggleKeep,
       onOpenArtist: widget.onOpenArtist,
       onQuickDownload: widget.onQuickDownload,
-      child: VenireElasticPress(enabled: widget.enableDragFollow, child: card),
+      child: VenireElasticPress(
+        enabled: widget.enableDragFollow,
+        child: PtiloCardSettingsScope.of(context).borderWidth <= 0
+            ? card
+            : DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: tokens.cardRadius,
+                  border: Border.all(
+                    color: scheme.outlineVariant,
+                    width: PtiloCardSettingsScope.of(context).borderWidth,
+                  ),
+                ),
+                child: card,
+              ),
+      ),
     );
   }
 
@@ -495,7 +514,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         : scheme.surfaceContainerHighest;
     final tagFg = onDarkOverlay ? Colors.white70 : scheme.onSurfaceVariant;
     // 紧致横卡下将可见标签收敛为 1 个、标题限制 1 行，避免浮层撑高侵入画面中央净空。
-    final maxVisibleTags = compact ? 1 : 3;
+    final maxVisibleTags = compact ? 1 : info.maxVisibleTags;
 
     final tags = Wrap(
       clipBehavior: onDarkOverlay ? Clip.hardEdge : Clip.none,
@@ -605,9 +624,11 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             Expanded(
               child: Row(
                 children: [
-                  if (info.showAuthor)
+                  if (info.showAuthor || info.showAuthorAvatar)
                     Flexible(
                       child: PtiloArtistIdentityRow(
+                        showName: info.showAuthor,
+                        showAvatar: info.showAuthorAvatar,
                         authorName: art.artistName,
                         status: art.artistStatus,
                         avatarSize: 18,
@@ -625,7 +646,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                     ),
                     const SizedBox(width: 2),
                     Text(
-                      '${art.bookmarkCount}',
+                      info.formatCount(art.bookmarkCount),
                       style: const TextStyle(
                         color: Color(0xFFFF8A80),
                         fontSize: 10,
