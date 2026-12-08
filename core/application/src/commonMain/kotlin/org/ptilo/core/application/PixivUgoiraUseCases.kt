@@ -152,25 +152,68 @@ suspend fun PixivUseCases.exportUgoira(
         }
     )
 
-    val tempZipPath = fs.createTempFilePath("ugoira_${illustId}_tmp_", ".zip")
-    try {
-        val dlRes = gateway.downloadFile(meta.zipUrl, tempZipPath, settings) { _, _ -> }
-        if (dlRes.isFailure) {
-            throw dlRes.exceptionOrNull() ?: IllegalStateException("动图 zip 下载失败")
-        }
+    val destPath = fs.joinPath(targetDir, "ugoira_${illustId}.$fmt")
+    val mediaKind = when (fmt) {
+        "mp4" -> "video"
+        "zip" -> "archive"
+        else -> "animation"
+    }
+    val mimeType = when (fmt) {
+        "zip" -> "application/zip"
+        "gif" -> "image/gif"
+        "mp4" -> "video/mp4"
+        else -> "image/webp"
+    }
 
-        when (fmt) {
-            "zip" -> {
-                val destPath = fs.joinPath(targetDir, "ugoira_${illustId}.zip")
-                val size = fs.copyFile(tempZipPath, destPath)
-                fs.notifyMediaScan(destPath, "application/zip")
-                PtiloResponse.success(
-                    data = FileOutputInfo(path = destPath, format = "zip", sizeBytes = size),
-                    meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
+    // Reuse an already-published shared Ugoira artifact of the same format
+    // without re-downloading or re-encoding, while still placing it at Ptilo's
+    // configured custom path.
+    val existingSharedTarget = runCatching {
+        gateway.findSharedAsset("pixiv", illustId.toString(), "ugoira", listOf(fmt))
+    }.getOrNull()?.takeIf { it.isNotBlank() && fs.exists(it) && fs.fileSize(it) > 0L }
+    if (existingSharedTarget != null) {
+        val size = if (existingSharedTarget == destPath) {
+            fs.fileSize(destPath)
+        } else {
+            fs.copyFile(existingSharedTarget, destPath)
+        }
+        if (outputDir.isNullOrBlank()) {
+            runCatching {
+                gateway.registerSharedAsset(
+                    source = "pixiv",
+                    workId = illustId.toString(),
+                    slot = "ugoira",
+                    variant = fmt,
+                    kind = mediaKind,
+                    format = fmt,
+                    path = destPath,
                 )
             }
+        }
+        fs.notifyMediaScan(destPath, mimeType)
+        return@withContext PtiloResponse.success(
+            data = FileOutputInfo(path = destPath, format = fmt, sizeBytes = size),
+            meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
+        )
+    }
+
+    val tempZipPath = fs.createTempFilePath("ugoira_${illustId}_tmp_", ".zip")
+    try {
+        val existingSharedZip = runCatching {
+            gateway.findSharedAsset("pixiv", illustId.toString(), "ugoira", listOf("zip"))
+        }.getOrNull()?.takeIf { it.isNotBlank() && fs.exists(it) && fs.fileSize(it) > 0L }
+        if (existingSharedZip != null) {
+            fs.copyFile(existingSharedZip, tempZipPath)
+        } else {
+            val dlRes = gateway.downloadFile(meta.zipUrl, tempZipPath, settings) { _, _ -> }
+            if (dlRes.isFailure) {
+                throw dlRes.exceptionOrNull() ?: IllegalStateException("动图 zip 下载失败")
+            }
+        }
+
+        val finalSize = when (fmt) {
+            "zip" -> fs.copyFile(tempZipPath, destPath)
             "gif" -> {
-                val destPath = fs.joinPath(targetDir, "ugoira_${illustId}.gif")
                 val framesDirPath = fs.createTempDirPath("ugoira_frames_${illustId}_")
                 try {
                     fs.extractZipSafely(tempZipPath, framesDirPath)
@@ -183,21 +226,12 @@ suspend fun PixivUseCases.exportUgoira(
                     if (encoded.isFailure) {
                         throw encoded.exceptionOrNull() ?: IllegalStateException("GIF 编码失败")
                     }
-                    fs.notifyMediaScan(destPath, "image/gif")
-                    PtiloResponse.success(
-                        data = FileOutputInfo(
-                            path = destPath,
-                            format = "gif",
-                            sizeBytes = encoded.getOrDefault(fs.fileSize(destPath))
-                        ),
-                        meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
-                    )
+                    encoded.getOrDefault(fs.fileSize(destPath))
                 } finally {
                     fs.deleteRecursively(framesDirPath)
                 }
             }
             "mp4" -> {
-                val destPath = fs.joinPath(targetDir, "ugoira_${illustId}.mp4")
                 val framesDirPath = fs.createTempDirPath("ugoira_frames_${illustId}_")
                 try {
                     fs.extractZipSafely(tempZipPath, framesDirPath)
@@ -206,21 +240,12 @@ suspend fun PixivUseCases.exportUgoira(
                     if (encoded.isFailure) {
                         throw encoded.exceptionOrNull() ?: IllegalStateException("MP4 编码失败")
                     }
-                    fs.notifyMediaScan(destPath, "video/mp4")
-                    PtiloResponse.success(
-                        data = FileOutputInfo(
-                            path = destPath,
-                            format = "mp4",
-                            sizeBytes = encoded.getOrDefault(fs.fileSize(destPath))
-                        ),
-                        meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
-                    )
+                    encoded.getOrDefault(fs.fileSize(destPath))
                 } finally {
                     fs.deleteRecursively(framesDirPath)
                 }
             }
             "webp" -> {
-                val destPath = fs.joinPath(targetDir, "ugoira_${illustId}.webp")
                 val framesDirPath = fs.createTempDirPath("ugoira_frames_${illustId}_")
                 try {
                     fs.extractZipSafely(tempZipPath, framesDirPath)
@@ -229,27 +254,32 @@ suspend fun PixivUseCases.exportUgoira(
                     if (encoded.isFailure) {
                         throw encoded.exceptionOrNull() ?: IllegalStateException("WebP 编码失败")
                     }
-                    fs.notifyMediaScan(destPath, "image/webp")
-                    PtiloResponse.success(
-                        data = FileOutputInfo(
-                            path = destPath,
-                            format = "webp",
-                            sizeBytes = encoded.getOrDefault(fs.fileSize(destPath))
-                        ),
-                        meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
-                    )
+                    encoded.getOrDefault(fs.fileSize(destPath))
                 } finally {
                     fs.deleteRecursively(framesDirPath)
                 }
             }
-            else -> {
-                PtiloResponse.failure(
-                    code = ErrorCode.INVALID_ARGUMENT,
-                    message = "动图导出格式仅支持 gif、zip 或 webp，当前传入: $format",
-                    meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
+            else -> throw IllegalArgumentException("动图导出格式仅支持 gif、zip、mp4 或 webp，当前传入: $format")
+        }
+
+        if (outputDir.isNullOrBlank()) {
+            runCatching {
+                gateway.registerSharedAsset(
+                    source = "pixiv",
+                    workId = illustId.toString(),
+                    slot = "ugoira",
+                    variant = fmt,
+                    kind = mediaKind,
+                    format = fmt,
+                    path = destPath,
                 )
             }
         }
+        fs.notifyMediaScan(destPath, mimeType)
+        PtiloResponse.success(
+            data = FileOutputInfo(path = destPath, format = fmt, sizeBytes = finalSize),
+            meta = PtiloMeta(command = "ugoira.export", durationMs = currentTimeMillis() - start)
+        )
     } catch (e: Exception) {
         PtiloResponse.failure(
             code = ErrorCode.IO_ERROR,

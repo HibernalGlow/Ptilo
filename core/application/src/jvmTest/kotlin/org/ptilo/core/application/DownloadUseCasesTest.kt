@@ -87,7 +87,11 @@ class DownloadUseCasesTest {
         override fun writeText(path: String, content: String): Long = content.length.toLong()
         override fun readBytes(path: String): ByteArray = ByteArray(0)
         override fun writeBytes(path: String, bytes: ByteArray): Long = bytes.size.toLong()
-        override fun copyFile(sourcePath: String, destPath: String): Long = 0L
+        override fun copyFile(sourcePath: String, destPath: String): Long {
+            val size = files[sourcePath] ?: 0L
+            files[destPath] = size
+            return size
+        }
         override fun deleteFile(path: String): Boolean = files.remove(path) != null
         override fun deleteRecursively(path: String): Boolean = true
         override fun createTempFilePath(prefix: String, suffix: String): String = "/mock/tmp/$prefix$suffix"
@@ -175,6 +179,64 @@ class DownloadUseCasesTest {
     }
 
     @Test
+    fun sharedFreyaReusePreservesCustomPathCategorizationAndRegistersIndex() = runBlocking {
+        val fs = TestFileSystem()
+        val pixiv = TestPixivGateway()
+        val urls = listOf("https://i.pximg.net/42_p0.jpg", "https://i.pximg.net/42_p1.png")
+        val rossiSharedPage0 = "/mock/.freya/shared/downloads/pixiv/42/42_p0.jpg"
+        fs.files[rossiSharedPage0] = 17L
+        pixiv.illusts[42L] = PixivIllust(
+            id = 42L,
+            title = "Shared",
+            xRestrict = 1,
+            user = PixivUser(id = 10L, name = "Artist"),
+            pageUrls = urls,
+        )
+        val delegate = ConcurrencyTrackingDownloadGateway(fs, perFileDelayMs = 0L)
+        val registered = mutableMapOf<Int, String>()
+        val gateway = object : DownloadGateway by delegate {
+            override suspend fun findSharedIllustrationPage(illustId: Long, pageIndex: Int, url: String): String? {
+                assertEquals(42L, illustId)
+                return if (pageIndex == 0) rossiSharedPage0 else null
+            }
+
+            override suspend fun registerSharedIllustrationPage(illustId: Long, pageIndex: Int, path: String) {
+                assertEquals(42L, illustId)
+                registered[pageIndex] = path
+            }
+        }
+        val settingsRepo = TestSettingsRepo(
+            PtiloSettings(
+                download = DownloadSettings(
+                    desktopDownloadDir = "/custom/ptilo",
+                    r18DivideSave = true,
+                    saveForSeparateAuthorStatus = 1,
+                ),
+            ),
+        )
+        val useCases = DownloadAndTaskUseCases(pixiv, gateway, TestTaskRepo(), settingsRepo, fs)
+        val result = useCases.downloadIllustration(42L)
+        assertTrue(result.ok)
+        val expectedPaths = listOf(
+            "/custom/ptilo/Artist_10/R-18/42_Shared_p1.jpg",
+            "/custom/ptilo/Artist_10/R-18/42_Shared_p2.png",
+        )
+        assertEquals(expectedPaths, result.data?.files?.map { it.path })
+        // Page 0 was reused locally from Rossi's shared download without hitting the network.
+        assertEquals(listOf(urls.last()), delegate.downloadedUrls)
+        assertEquals(17L, fs.files[expectedPaths[0]])
+        // Both custom categorized paths are registered in the Freya shared index for Rossi.
+        assertEquals(mapOf(0 to expectedPaths[0], 1 to expectedPaths[1]), registered)
+
+        // Explicit export directory stays separate and does not overwrite the shared index.
+        registered.clear()
+        val exported = useCases.downloadIllustration(42L, outputDir = "/mock/export")
+        assertTrue(exported.ok)
+        assertTrue(exported.data!!.files.all { it.path.startsWith("/mock/export/") })
+        assertTrue(registered.isEmpty())
+    }
+
+    @Test
     fun testConcurrentDownloadsMultiPageThrottling() = runBlocking {
         val fs = TestFileSystem()
         val pixiv = TestPixivGateway()
@@ -254,7 +316,7 @@ class DownloadUseCasesTest {
 
         // 1. With r18DivideSave = false -> base dir only
         val settingsRepo1 = TestSettingsRepo(PtiloSettings(
-            download = DownloadSettings(r18DivideSave = false, desktopDownloadDir = "/base/downloads"),
+            download = DownloadSettings(r18DivideSave = false, saveForSeparateAuthorStatus = 0, desktopDownloadDir = "/base/downloads"),
         ))
         val useCases1 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo1, fs)
         val resp1 = useCases1.downloadIllustration(3001L)
@@ -265,7 +327,7 @@ class DownloadUseCasesTest {
 
         // 2. With r18DivideSave = true -> subfolder R-18
         val settingsRepo2 = TestSettingsRepo(PtiloSettings(
-            download = DownloadSettings(r18DivideSave = true, desktopDownloadDir = "/base/downloads"),
+            download = DownloadSettings(r18DivideSave = true, saveForSeparateAuthorStatus = 0, desktopDownloadDir = "/base/downloads"),
         ))
         val useCases2 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo2, fs)
         val resp2 = useCases2.downloadIllustration(3001L)
@@ -292,7 +354,7 @@ class DownloadUseCasesTest {
 
         // 1. With AIDivideSave = false -> no AI subfolder
         val settingsRepo1 = TestSettingsRepo(PtiloSettings(
-            download = DownloadSettings(AIDivideSave = false, desktopDownloadDir = "/base/downloads"),
+            download = DownloadSettings(AIDivideSave = false, saveForSeparateAuthorStatus = 0, desktopDownloadDir = "/base/downloads"),
         ))
         val useCases1 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo1, fs)
         val resp1 = useCases1.downloadIllustration(4001L)
@@ -302,7 +364,7 @@ class DownloadUseCasesTest {
 
         // 2. With AIDivideSave = true -> subfolder AI
         val settingsRepo2 = TestSettingsRepo(PtiloSettings(
-            download = DownloadSettings(AIDivideSave = true, desktopDownloadDir = "/base/downloads"),
+            download = DownloadSettings(AIDivideSave = true, saveForSeparateAuthorStatus = 0, desktopDownloadDir = "/base/downloads"),
         ))
         val useCases2 = DownloadAndTaskUseCases(pixiv, dlGateway, taskRepo, settingsRepo2, fs)
         val resp2 = useCases2.downloadIllustration(4001L)
@@ -483,7 +545,7 @@ class DownloadUseCasesTest {
         val fs = TestFileSystem()
         val pixiv = TestPixivGateway()
         val gateway = ConcurrencyTrackingDownloadGateway(fs)
-        val settings = TestSettingsRepo(PtiloSettings(download = DownloadSettings(downloadOverwritePolicy = OverwritePolicy.Skip)))
+        val settings = TestSettingsRepo(PtiloSettings(download = DownloadSettings(saveForSeparateAuthorStatus = 0, downloadOverwritePolicy = OverwritePolicy.Skip)))
         val tasks = TestTaskRepo()
         val path = "/mock/downloads/123_Test_p1.jpg"
         fs.files[path] = 200L
@@ -506,7 +568,7 @@ class DownloadUseCasesTest {
         val gateway = ConcurrencyTrackingDownloadGateway(fs)
         val tasks = TestTaskRepo()
         val settings = TestSettingsRepo(PtiloSettings(
-            download = DownloadSettings(fileNameTemplate = "{id}", downloadOverwritePolicy = OverwritePolicy.Rename),
+            download = DownloadSettings(saveForSeparateAuthorStatus = 0, fileNameTemplate = "{id}", downloadOverwritePolicy = OverwritePolicy.Rename),
         ))
         val path = "/mock/downloads/123.jpg"
         fs.files[path] = 200L
@@ -547,14 +609,14 @@ class DownloadUseCasesTest {
                     return Result.success(bytes.size.toLong())
                 }
             }
-            val settings = TestSettingsRepo(PtiloSettings(download = DownloadSettings(writeTagsToImageExif = true)))
+            val settings = TestSettingsRepo(PtiloSettings(download = DownloadSettings(writeTagsToImageExif = true, downloadOverwritePolicy = OverwritePolicy.Replace)))
             val useCases = DownloadAndTaskUseCases(pixiv, gateway, TestTaskRepo(), settings)
             val enabled = useCases.downloadIllustration(9100L, outputDir = directory.path)
             assertTrue(enabled.ok)
             val file = java.io.File(enabled.data!!.files.single().path)
             assertTrue(file.readBytes().decodeToString().contains("cat &amp; dog"))
             assertEquals(file.length(), enabled.data!!.files.single().sizeBytes)
-            settings.save(PtiloSettings(download = DownloadSettings(writeTagsToImageExif = false)))
+            settings.save(PtiloSettings(download = DownloadSettings(writeTagsToImageExif = false, downloadOverwritePolicy = OverwritePolicy.Replace)))
             val disabled = useCases.downloadIllustration(9100L, outputDir = directory.path)
             assertTrue(disabled.ok)
             assertEquals(4L, file.length())

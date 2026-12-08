@@ -8,7 +8,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -396,6 +398,74 @@ class RustFirstAuthGateway(private val fallback: AuthGateway) : AuthGateway {
 }
 
 class RustFirstDownloadGateway(private val fallback: DownloadGateway) : DownloadGateway {
+    override suspend fun findSharedAsset(
+        source: String,
+        workId: String,
+        slot: String,
+        preferredFormats: List<String>,
+    ): String? {
+        if (!PtiloRustEngineBridge.isAvailable) return null
+        return withContext(Dispatchers.IO) {
+            val data = PtiloRustEngineBridge.dispatchData("download.find_shared_asset", buildJsonObject {
+                put("source", source)
+                put("workId", workId)
+                put("slot", slot)
+                if (preferredFormats.isNotEmpty()) {
+                    putJsonArray("preferredFormats") { preferredFormats.forEach { add(it) } }
+                }
+            })?.jsonObject
+            data?.get("path")?.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    override suspend fun registerSharedAsset(
+        source: String,
+        workId: String,
+        slot: String,
+        variant: String,
+        kind: String,
+        format: String,
+        path: String,
+        sourceUrl: String?,
+    ) {
+        if (!PtiloRustEngineBridge.isAvailable || path.isBlank()) return
+        withContext(Dispatchers.IO) {
+            PtiloRustEngineBridge.dispatchData("download.register_shared_asset", buildJsonObject {
+                put("source", source)
+                put("workId", workId)
+                put("slot", slot)
+                put("variant", variant)
+                put("kind", kind)
+                put("format", format)
+                put("path", path)
+                if (!sourceUrl.isNullOrBlank()) put("sourceUrl", sourceUrl)
+            })
+        }
+    }
+
+    override suspend fun findSharedIllustrationPage(illustId: Long, pageIndex: Int, url: String): String? {
+        if (!PtiloRustEngineBridge.isAvailable) return null
+        return withContext(Dispatchers.IO) {
+            val data = PtiloRustEngineBridge.dispatchData("download.find_shared_page", buildJsonObject {
+                put("illustId", illustId)
+                put("pageIndex", pageIndex)
+                put("mediaUrl", url)
+            })?.jsonObject
+            data?.get("path")?.takeUnless { it is JsonNull }?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    override suspend fun registerSharedIllustrationPage(illustId: Long, pageIndex: Int, path: String) {
+        if (!PtiloRustEngineBridge.isAvailable || path.isBlank()) return
+        withContext(Dispatchers.IO) {
+            PtiloRustEngineBridge.dispatchData("download.register_shared_page", buildJsonObject {
+                put("illustId", illustId)
+                put("pageIndex", pageIndex)
+                put("path", path)
+            })
+        }
+    }
+
     override suspend fun downloadFile(
         url: String,
         destPath: String,

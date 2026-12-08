@@ -243,6 +243,44 @@ interface WatchLaterRepository {
 }
 
 interface DownloadGateway {
+    suspend fun findSharedAsset(
+        source: String,
+        workId: String,
+        slot: String,
+        preferredFormats: List<String> = emptyList(),
+    ): String? = null
+
+    suspend fun registerSharedAsset(
+        source: String,
+        workId: String,
+        slot: String,
+        variant: String,
+        kind: String,
+        format: String,
+        path: String,
+        sourceUrl: String? = null,
+    ) = Unit
+
+    suspend fun findSharedIllustrationPage(illustId: Long, pageIndex: Int, url: String): String? =
+        findSharedAsset(
+            source = "pixiv",
+            workId = illustId.toString(),
+            slot = "p$pageIndex",
+        )
+
+    suspend fun registerSharedIllustrationPage(illustId: Long, pageIndex: Int, path: String) {
+        val ext = path.substringAfterLast('.', "jpg").lowercase()
+        registerSharedAsset(
+            source = "pixiv",
+            workId = illustId.toString(),
+            slot = "p$pageIndex",
+            variant = "original",
+            kind = "image",
+            format = ext,
+            path = path,
+        )
+    }
+
     suspend fun downloadFile(
         url: String,
         destPath: String,
