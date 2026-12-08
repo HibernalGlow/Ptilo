@@ -2,12 +2,12 @@
 //
 // TODO(ADR-0018, 可选): 后续可迁移到 `vendor/ptilo/rust` pawchive crate 经 FRB 暴露，
 // 届时本文件只保留 UI 状态与安全存储桥接。
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:module_prisma/module_prisma.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
 const ptiloPawchiveCookieKey = 'ptilo.pawchive.cookie';
@@ -38,15 +38,13 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
 
   String get username => settingsStore.stringValue(ptiloPawchiveUserKey, '');
 
-  /// 已保存的 handle 列表（去重、保序）。
-  List<String> get creatorHandles {
-    final raw = settingsStore.stringValue(ptiloPawchiveCreatorsKey, '[]');
-    try {
-      final v = jsonDecode(raw);
-      if (v is List) return [for (final e in v) '$e'];
-    } catch (_) {}
-    return const [];
-  }
+  /// 已保存的创作者（handle + 名字，去重、保序）。
+  List<({String handle, String name})> get creators =>
+      ptiloParsePawchiveCreators(
+        settingsStore.stringValue(ptiloPawchiveCreatorsKey, '[]'),
+      );
+
+  List<String> get creatorHandles => [for (final c in creators) c.handle];
 
   Future<void> restore() async {
     loggedIn =
@@ -130,17 +128,27 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
   }
 
   Future<void> _merge(List<PawchiveFavoriteCreator> remote) async {
-    final list = List.of(creatorHandles);
-    final seen = {for (final h in list) h.toLowerCase()};
+    final list = List.of(creators);
+    final index = {
+      for (var i = 0; i < list.length; i++) list[i].handle.toLowerCase(): i,
+    };
     var added = 0;
     for (final r in remote) {
       final h = ptiloPawchiveHandle(r.service, r.id);
-      if (seen.add(h.toLowerCase())) {
-        list.add(h);
+      final i = index[h.toLowerCase()];
+      if (i == null) {
+        index[h.toLowerCase()] = list.length;
+        list.add((handle: h, name: r.name));
         added++;
+      } else if (list[i].name.isEmpty && r.name.isNotEmpty) {
+        list[i] = (handle: list[i].handle, name: r.name); // backfill legacy
       }
     }
     lastImported = added;
-    await settingsStore.setValue(ptiloPawchiveCreatorsKey, jsonEncode(list));
+    await settingsStore.setValue(
+      ptiloPawchiveCreatorsKey,
+      ptiloEncodePawchiveCreators(list),
+    );
+    ptiloParsePawchiveCreators(ptiloEncodePawchiveCreators(list));
   }
 }

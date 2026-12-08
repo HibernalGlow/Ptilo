@@ -8,6 +8,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/me/ptilo_me_profile_dialogs.dart'
@@ -566,7 +567,9 @@ class _PtiloFollowingUsersDialogState
       for (final h in followedSet)
         if (h.startsWith('booru:pawchive:') &&
             !listed.contains(h) &&
-            (q.isEmpty || h.toLowerCase().contains(q)))
+            (q.isEmpty ||
+                h.toLowerCase().contains(q) ||
+                (ptiloPawchiveCreatorNames[h] ?? '').toLowerCase().contains(q)))
           ptiloPawchiveFollowEntry(h),
     ].whereType<({String id, String name, int worksCount, String cover})>();
     if (imported.isNotEmpty) filtered = [...filtered, ...imported];
@@ -899,7 +902,7 @@ ptiloPawchiveFollowEntry(String handle) {
   if (id.isEmpty) return null;
   return (
     id: handle,
-    name: id,
+    name: ptiloPawchiveCreatorNames[handle] ?? id,
     worksCount: 0,
     cover: 'https://pawchive.pw/icons/${p[2]}/$id',
   );
