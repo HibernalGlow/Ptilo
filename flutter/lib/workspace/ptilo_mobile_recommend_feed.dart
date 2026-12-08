@@ -30,12 +30,37 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                   children: [
                     Row(
                       children: [
-                        const PtiloBrandLogo(size: 30),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Ptilo',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                        // 左上角品牌区即工作区切换入口（与桌面侧栏品牌区一致）：
+                        // 点击弹出切换菜单，长按 / 右键打开工作区管理。
+                        Flexible(
+                          child: PtiloWorkspaceSwitcherAnchor(
+                            key: const ValueKey(
+                              'ptilo_mobile_top_bar_workspace_anchor',
+                            ),
+                            registry: _workspaceRegistry,
+                            workspaceController: _controller,
+                            onWorkspaceSwitched: (active) =>
+                                _applySwitchedWorkspace(active),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const PtiloBrandLogo(size: 30),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    _workspaceRegistry.activeWorkspace?.name ??
+                                        'Ptilo',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                         const Spacer(),
                         if (_shouldShowMobileTopBarBubble()) ...[
