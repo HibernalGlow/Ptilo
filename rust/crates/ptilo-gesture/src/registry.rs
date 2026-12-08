@@ -107,9 +107,30 @@ impl GestureCommandEngine {
         &self.config
     }
 
+    pub fn all_templates(&self) -> Vec<GestureTemplate> {
+        let mut all = self.built_ins.clone();
+        all.extend(self.config.custom_templates.iter().cloned());
+        all
+    }
+
     pub fn update_config(&mut self, new_config: GestureEngineConfig) {
         self.recognizer = build_recognizer(&self.built_ins, &new_config);
         self.config = new_config;
+    }
+
+    pub fn preview(
+        &self,
+        stroke: &GestureStroke,
+        active_scopes: &[String],
+    ) -> (GestureRecognitionResult, Option<GestureCommandBinding>) {
+        let result = self.recognizer.preview(stroke);
+        let binding = match &result {
+            GestureRecognitionResult::Matched { template_id, .. } => {
+                self.resolve_binding(template_id, active_scopes)
+            }
+            GestureRecognitionResult::NoMatch { .. } => None,
+        };
+        (result, binding)
     }
 
     pub fn encode_config_json(&self) -> Result<String, serde_json::Error> {
