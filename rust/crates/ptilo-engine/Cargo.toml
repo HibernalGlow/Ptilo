@@ -11,6 +11,7 @@ crate-type = ["rlib", "cdylib"]
 [dependencies]
 pixiv-client = { path = "../../../upstream/pixiv-api", features = ["gfw-bypass"] }
 freya_core.workspace = true
+freya_download_core.workspace = true
 ptilo-contracts.workspace = true
 ptilo-core.workspace = true
 ptilo-domain.workspace = true

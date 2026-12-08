@@ -17,10 +17,56 @@ pub fn init_ptilo_frb() {
     flutter_rust_bridge::setup_default_user_utils();
 }
 
-/// FRB schedules this normal (non-sync) binding on a worker thread. The
-/// engine owns its Tokio runtime and the same dispatch contract used by CMP.
+/// Direct typed image cache result returned by `ptilo_frb_fetch_image_direct`.
+#[derive(Debug, Clone)]
+pub struct PtiloDirectImageResult {
+    pub url: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub cached: bool,
+}
+
+/// Initializes writable SQLite / Freya storage spec before the first RPC or direct call.
+/// Allows pure-Rust Flutter hosts (Android/Desktop) to skip Kotlin/Gobley database bootstrap.
+#[flutter_rust_bridge::frb(sync)]
+pub fn ptilo_frb_init_storage_spec(spec_or_path: String) -> Result<(), String> {
+    ptilo_engine::ffi::initialize_service_at(Path::new(&spec_or_path))
+}
+
+/// Mode 1 (Generic JSON-RPC): runs on FRB's worker pool backed by `ptilo-engine`'s
+/// multi-threaded Tokio runtime (4–8 workers) across all 41 domains.
 pub fn ptilo_frb_dispatch_json(method: String, params_json: String) -> String {
     ptilo_engine::ffi::dispatch_json_string(&method, &params_json)
+}
+
+/// Mode 2 (Direct Fast-Path): zero-JSON typed async image fetch with Rust singleflight
+/// deduplication, 12-way foreground concurrency, and HTTP/2 ECH/DirectTLS routing.
+pub async fn ptilo_frb_fetch_image_direct(
+    url: String,
+    cache_dir: Option<String>,
+) -> Result<PtiloDirectImageResult, String> {
+    let entry = ptilo_engine::ffi::fetch_image_direct_async(&url, cache_dir.as_deref()).await?;
+    Ok(PtiloDirectImageResult {
+        url: entry.url,
+        path: entry.path,
+        size_bytes: entry.size_bytes,
+        cached: entry.cached,
+    })
+}
+
+/// Mode 2 (Direct Fast-Path): zero-JSON batch thumbnail prefetch for Discover/Feed scrolling.
+pub async fn ptilo_frb_prefetch_images_direct(
+    urls: Vec<String>,
+    cache_dir: Option<String>,
+    max_count: u32,
+) -> Result<u32, String> {
+    let scheduled = ptilo_engine::ffi::prefetch_images_direct_async(
+        urls,
+        cache_dir.as_deref(),
+        max_count as usize,
+    )
+    .await?;
+    Ok(scheduled as u32)
 }
 
 #[flutter_rust_bridge::frb(sync)]
