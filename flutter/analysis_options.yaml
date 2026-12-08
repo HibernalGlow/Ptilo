@@ -1,0 +1,10 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - macos/**
+  errors:
+    todo: ignore
+    deprecated_member_use: ignore

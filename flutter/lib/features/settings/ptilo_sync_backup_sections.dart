@@ -1,0 +1,439 @@
+import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+
+import 'package:flutter/services.dart';
+
+import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
+
+/// 同步设置页分区标题。
+class PtiloSyncSectionHeading extends StatelessWidget {
+  const PtiloSyncSectionHeading({
+    super.key,
+    required this.icon,
+    required this.title,
+  });
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: scheme.primary),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w800),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 1/4 导出分区（ZIP 打包导出 + 单独导出小组件布局）。
+class PtiloSyncExportSection extends StatelessWidget {
+  const PtiloSyncExportSection({
+    super.key,
+    required this.sectionKey,
+    required this.busy,
+    required this.includeDownloads,
+    required this.includeAccount,
+    required this.includeWidgets,
+    required this.onIncludeDownloadsChanged,
+    required this.onIncludeAccountChanged,
+    required this.onIncludeWidgetsChanged,
+    required this.onExportZip,
+    required this.onExportWidgetBoards,
+  });
+
+  final GlobalKey sectionKey;
+  final bool busy;
+  final bool includeDownloads;
+  final bool includeAccount;
+  final bool includeWidgets;
+  final ValueChanged<bool> onIncludeDownloadsChanged;
+  final ValueChanged<bool> onIncludeAccountChanged;
+  final ValueChanged<bool> onIncludeWidgetsChanged;
+  final VoidCallback onExportZip;
+  final VoidCallback onExportWidgetBoards;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PtiloSyncSectionHeading(
+          key: sectionKey,
+          icon: Icons.backup_rounded,
+          title: t.ptilo.s_export,
+        ),
+        PtiloSegmentedTile(
+          index: 0,
+          count: 5,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: VenireSwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.folder_rounded),
+            title: Text(t.ptilo.include_downloaded_artwork_files),
+            subtitle: Text(
+              t.ptilo.package_downloaded_illustration_and_manga_files_on_export,
+            ),
+            value: includeDownloads,
+            onChanged: onIncludeDownloadsChanged,
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 1,
+          count: 5,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: VenireSwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.account_circle_rounded),
+            title: Text(t.ptilo.include_the_current_pixiv_account),
+            subtitle: Text(
+              t
+                  .ptilo
+                  .write_the_current_account_token_into_the_backup_so_it_can_be_restored_on_another_device_without_sign_in,
+            ),
+            value: includeAccount,
+            onChanged: onIncludeAccountChanged,
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 2,
+          count: 5,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: VenireSwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.grid_view_rounded),
+            title: Text(t.ptilo.include_widget_layout),
+            subtitle: Text(
+              t
+                  .ptilo
+                  .include_the_me_discover_data_center_recommended_artists_widget_arrangement_on_sync_and_export,
+            ),
+            value: includeWidgets,
+            onChanged: onIncludeWidgetsChanged,
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 3,
+          count: 5,
+          onTap: busy ? null : onExportZip,
+          child: Row(
+            children: [
+              const Icon(Icons.archive_rounded),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.ptilo.export_data_zip,
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      t
+                          .ptilo
+                          .package_settings_widget_layout_presets_history_and_data_into_a_zip,
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 4,
+          count: 5,
+          onTap: busy ? null : onExportWidgetBoards,
+          child: Row(
+            children: [
+              const Icon(Icons.dashboard_customize_rounded),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.ptilo.export_widget_layout_only,
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      t
+                          .ptilo
+                          .export_only_the_me_discover_data_center_recommended_artists_arrangement_json,
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 2/4 导入分区（ZIP 恢复 + 本地 JSON 文件导入 + 单独恢复小组件布局）。
+class PtiloSyncImportSection extends StatelessWidget {
+  const PtiloSyncImportSection({
+    super.key,
+    required this.sectionKey,
+    required this.busy,
+    required this.onImportZip,
+    required this.onImportJsonFile,
+    required this.onImportWidgetBoards,
+  });
+
+  final GlobalKey sectionKey;
+  final bool busy;
+  final VoidCallback onImportZip;
+  final VoidCallback onImportJsonFile;
+  final VoidCallback onImportWidgetBoards;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PtiloSyncSectionHeading(
+          key: sectionKey,
+          icon: Icons.restore_rounded,
+          title: t.ptilo.s_import,
+        ),
+        PtiloSegmentedTile(
+          index: 0,
+          count: 3,
+          onTap: busy ? null : onImportZip,
+          child: Row(
+            key: const ValueKey('ptilo_sync_import_zip_tile'),
+            children: [
+              const Icon(Icons.unarchive_rounded),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.ptilo.import_data_zip,
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      t
+                          .ptilo
+                          .restore_all_settings_and_data_from_a_zip_backup_exported_by_original_ptilo_or_venire,
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 1,
+          count: 3,
+          onTap: busy ? null : onImportJsonFile,
+          child: Row(
+            key: const ValueKey('ptilo_sync_import_json_file_tile'),
+            children: [
+              const Icon(Icons.file_open_rounded),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.ptilo.import_from_local_json_file,
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      t
+                          .ptilo
+                          .read_a_local_ptilo_shaft_settings_json_file_directly_and_write_it_to_the_kotlin_backend,
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 2,
+          count: 3,
+          onTap: busy ? null : onImportWidgetBoards,
+          child: Row(
+            key: const ValueKey('ptilo_sync_import_widget_tile'),
+            children: [
+              const Icon(Icons.grid_view_rounded),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.ptilo.restore_widget_layout_only,
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      t
+                          .ptilo
+                          .extract_and_restore_the_arrangement_from_a_standalone_widget_json_or_a_full_ptilo_settings_json,
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 4/4 JSON 剪贴板互导分区（兼容 Ptilo / Shaft JSON）。
+class PtiloSyncJsonSection extends StatelessWidget {
+  const PtiloSyncJsonSection({
+    super.key,
+    required this.sectionKey,
+    required this.busy,
+    required this.controller,
+    required this.onChanged,
+    required this.onImportJson,
+    required this.onExportJson,
+    required this.onCopied,
+    required this.onImportWidgetsOnly,
+  });
+
+  final GlobalKey sectionKey;
+  final bool busy;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onImportJson;
+  final VoidCallback onExportJson;
+  final VoidCallback onCopied;
+  final VoidCallback onImportWidgetsOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PtiloSyncSectionHeading(
+          key: sectionKey,
+          icon: Icons.data_object_rounded,
+          title: t.ptilo.json_clipboard_interop_ptilo_shaft_compatible,
+        ),
+        PtiloSegmentedTile(
+          index: 0,
+          count: 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t
+                    .ptilo
+                    .supports_full_two_way_interop_with_original_ptilo_ptilo_settings_v2_and_shaft_json,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const ValueKey('ptilo_settings_json_input'),
+                controller: controller,
+                maxLines: 5,
+                onChanged: onChanged,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                decoration: InputDecoration(
+                  labelText: 'Ptilo / Shaft Settings JSON',
+                  hintText: t
+                      .ptilo
+                      .click_export_json_to_view_or_paste_a_config_json_and_click_import_restore,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton(
+                    key: const ValueKey('ptilo_settings_import_json_btn'),
+                    onPressed: busy || controller.text.trim().isEmpty
+                        ? null
+                        : onImportJson,
+                    child: Text(t.ptilo.import_restore),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('ptilo_settings_paste_json_btn'),
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            final data = await Clipboard.getData(
+                              Clipboard.kTextPlain,
+                            );
+                            final text = data?.text?.trim() ?? '';
+                            if (text.isEmpty) return;
+                            controller.text = text;
+                            onChanged(text);
+                          },
+                    icon: const Icon(Icons.content_paste_rounded, size: 16),
+                    label: Text(t.ptilo.paste_from_clipboard),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('ptilo_settings_export_json_btn'),
+                    onPressed: busy ? null : onExportJson,
+                    icon: const Icon(Icons.upload_file_rounded, size: 16),
+                    label: Text(t.ptilo.export_json),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: controller.text.isEmpty
+                        ? null
+                        : () {
+                            Clipboard.setData(
+                              ClipboardData(text: controller.text),
+                            );
+                            onCopied();
+                          },
+                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    label: Text(t.ptilo.copy),
+                  ),
+                  OutlinedButton(
+                    key: const ValueKey(
+                      'ptilo_settings_import_widgets_only_btn',
+                    ),
+                    onPressed: busy || controller.text.trim().isEmpty
+                        ? null
+                        : onImportWidgetsOnly,
+                    child: Text(t.ptilo.restore_widgets_only),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

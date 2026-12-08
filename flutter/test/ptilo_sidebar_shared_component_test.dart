@@ -1,0 +1,284 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
+import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
+
+class _RecordingTransport implements PtiloCoreTransport {
+  _RecordingTransport(this.kv);
+
+  final Map<String, String> kv;
+
+  @override
+  String get transportName => 'recording';
+
+  @override
+  bool get isConnected => true;
+
+  @override
+  Future<void> connect() async {}
+
+  @override
+  Future<void> disconnect() async {}
+
+  @override
+  Future<PtiloBridgeResponse> invoke(
+    String method, [
+    Map<String, Object?> params = const {},
+  ]) async {
+    if (method == 'settings.set') {
+      kv[params['key'] as String] = params['value'].toString();
+      return const PtiloBridgeResponse(
+        id: '1',
+        ok: true,
+        result: {'ok': true},
+      );
+    }
+    if (method == 'settings.export') {
+      return PtiloBridgeResponse(
+        id: '1',
+        ok: true,
+        result: {
+          'data': {'json': jsonEncode(kv)},
+        },
+      );
+    }
+    return const PtiloBridgeResponse(id: '1', ok: true, result: {});
+  }
+}
+
+Widget _wrapShellApp({
+  required Widget child,
+  Size size = const Size(1280, 840),
+  bool embedded = false,
+}) {
+  return MediaQuery(
+    data: MediaQueryData(size: size),
+    child: MaterialApp(
+      theme: VenireTheme.build(
+        brightness: Brightness.dark,
+        preset: VenirePalettePreset.ptiloSage,
+      ),
+      home: VenireExpressiveThemeBridge(
+        child: VenireResponsiveContainer(inSwimlane: embedded, child: child),
+      ),
+    ),
+  );
+}
+
+void main() {
+  setUpAll(() => LocaleSettings.setLocale(AppLocale.zhCn));
+
+  group('Ptilo 共享侧栏与双平台双分段定制集成', () {
+    testWidgets('PtiloNavigationShell 以唯一 Rossi 侧栏渲染分组、气泡、快捷动作与自定义导航入口', (
+      tester,
+    ) async {
+      final bubbles = WorkspaceBubbleController()
+        ..openArtist(artistId: '11', artistName: '街子まき');
+      addTearDown(bubbles.dispose);
+
+      var expanded = true;
+      var activeTab = PtiloTab.discover;
+      var longPressed = false;
+      String? invokedAction;
+
+      await tester.pumpWidget(
+        _wrapShellApp(
+          child: StatefulBuilder(
+            builder: (context, setState) => PtiloNavigationShell(
+              activeTab: activeTab,
+              sidebarExpanded: expanded,
+              bubbleController: bubbles,
+              mainEntryIds: [for (final t in PtiloTab.values) t.name],
+              bottomActionIds: kDefaultPtiloDesktopActionIds,
+              onTabSelect: (t) => setState(() => activeTab = t),
+              onToggleSidebarExpand: () => setState(() => expanded = !expanded),
+              onCustomizeNavigation: () => longPressed = true,
+              onInvokeAction: (id) => invokedAction = id,
+              onSelectBubble: (_) {},
+              onDismissBubble: (_) {},
+              body: Center(child: Text('ACTIVE:${activeTab.name}')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(VenireSidebar), findsOneWidget);
+      expect(find.byType(VenireActionGroup), findsOneWidget);
+      expect(find.byType(SidebarWorkspaceBubbles), findsOneWidget);
+      expect(find.text('探索'), findsOneWidget);
+      expect(find.text('个人资产'), findsOneWidget);
+      expect(find.text('收起'), findsOneWidget);
+      expect(find.text('ACTIVE:discover'), findsOneWidget);
+
+      // 触发底部快捷动作
+      await tester.tap(
+        find.byKey(
+          const ValueKey('venire_sidebar_action_${PtiloSidebarActionIds.quickHub}'),
+        ),
+      );
+      expect(invokedAction, PtiloSidebarActionIds.quickHub);
+
+      // 折叠（64dp 窄栏下气泡零溢出）
+      await tester.tap(find.byKey(const ValueKey('ptilo_sidebar_toggle')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(VenireSidebar)).width, 64.0);
+
+      // 再次展开；长按切换按钮不再切换形态
+      await tester.tap(find.byKey(const ValueKey('ptilo_sidebar_toggle')));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.byKey(const ValueKey('ptilo_sidebar_toggle')));
+      await tester.pumpAndSettle();
+      expect(longPressed, isFalse);
+
+      // Rossi 底部「自定义导航」行打开定制弹窗
+      await tester.tap(find.text(t.ptilo.nav_customize_title));
+      await tester.pumpAndSettle();
+      expect(longPressed, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('embedded 平板视口走 FlClash 浮层展开并在选页后自动收起', (tester) async {
+      final bubbles = WorkspaceBubbleController();
+      addTearDown(bubbles.dispose);
+      var activeTab = PtiloTab.discover;
+
+      await tester.pumpWidget(
+        _wrapShellApp(
+          size: const Size(820, 800),
+          embedded: true,
+          child: StatefulBuilder(
+            builder: (context, setState) => PtiloNavigationShell(
+              activeTab: activeTab,
+              sidebarExpanded: true,
+              embedded: true,
+              bubbleController: bubbles,
+              onTabSelect: (t) => setState(() => activeTab = t),
+              onToggleSidebarExpand: () {},
+              onCustomizeNavigation: () {},
+              onSelectBubble: (_) {},
+              onDismissBubble: (_) {},
+              body: Center(child: Text('TAB:${activeTab.name}')),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(find.byType(VenireSidebar)).width, 64.0);
+      await tester.tap(find.byKey(const ValueKey('ptilo_sidebar_toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('榜单'), findsNWidgets(2));
+
+      await tester.tap(find.text('榜单').last);
+      await tester.pumpAndSettle();
+      expect(find.text('TAB:ranking'), findsOneWidget);
+      expect(find.text('榜单'), findsOneWidget);
+    });
+
+    testWidgets('showPtiloDockCustomizationDialog 复用共享弹窗并双向持久化桌面与移动端设置', (
+      tester,
+    ) async {
+      final kv = <String, String>{};
+      final store = PtiloSettingsStore(
+        client: PtiloCoreClient(transport: _RecordingTransport(kv)),
+      );
+      addTearDown(store.dispose);
+      await store.hydrate();
+
+      // 未设置 desktopActionIds 返回默认两条；写入空数组 '[]' 返回空
+      expect(resolvePtiloDesktopActionIds(store), kDefaultPtiloDesktopActionIds);
+      await store.setValue('navigation.desktopActionIds', '[]');
+      expect(resolvePtiloDesktopActionIds(store), isEmpty);
+
+      await tester.pumpWidget(
+        _wrapShellApp(
+          child: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () => showPtiloDockCustomizationDialog(
+                  context,
+                  settingsStore: store,
+                ),
+                child: const Text('打开定制弹窗'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('打开定制弹窗'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('ptilo_dock_customization_dialog')),
+        findsOneWidget,
+      );
+      expect(
+        find.byType(VenireNavigationCustomizationDialog),
+        findsOneWidget,
+      );
+      expect(find.text('桌面侧栏'), findsOneWidget);
+      expect(find.text('移动端 Dock'), findsOneWidget);
+      expect(find.text('主导航区'), findsOneWidget);
+      // 弹窗内容是懒加载的 CustomScrollView，主区条目较多时底部快捷区在视口外，需先滚动。
+      await tester.scrollUntilVisible(
+        find.text('底部快捷区'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(VenireNavigationCustomizationDialog),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('底部快捷区'), findsOneWidget);
+
+      // 取消不写入
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(kv.containsKey('navigation.dockTabOrder'), isFalse);
+
+      // 重开后重置并保存
+      await tester.tap(find.text('打开定制弹窗'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('重置默认'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      expect(
+        jsonDecode(kv['navigation.dockTabOrder']!),
+        [for (final t in PtiloTab.values) t.name],
+      );
+      expect(jsonDecode(kv['navigation.dockHiddenTabs']!), isEmpty);
+      expect(
+        jsonDecode(kv['navigation.desktopActionIds']!),
+        kDefaultPtiloDesktopActionIds,
+      );
+      expect(
+        jsonDecode(kv['navigation.mobileDockTabOrder']!),
+        const ['recommend', 'discover', 'following', 'me'],
+      );
+      expect(jsonDecode(kv['navigation.mobileActionIds']!), isEmpty);
+
+      final cfg = PtiloDockConfig.fromSettings(store);
+      expect(cfg.mainEntryIds, [for (final t in PtiloTab.values) t.name]);
+      expect(cfg.desktopActionIds, kDefaultPtiloDesktopActionIds);
+      expect(cfg.mobileVisibleTabs, const [
+        PtiloTab.recommend,
+        PtiloTab.discover,
+        PtiloTab.following,
+        PtiloTab.me,
+      ]);
+    });
+  });
+}

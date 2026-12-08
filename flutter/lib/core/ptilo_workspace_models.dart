@@ -1,0 +1,517 @@
+import 'package:flutter/material.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+
+import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+
+enum PtiloMediaLens {
+  all('全部', 'all'),
+  illust('插画', 'illust'),
+  manga('漫画', 'manga'),
+  ugoira('动图', 'ugoira'),
+  novel('小说', 'novel');
+
+  const PtiloMediaLens(this.label, this.apiValue);
+  final String label;
+  final String apiValue;
+}
+
+/// 19 档 Pixiv 榜单（14 插画 + 5 漫画，与 Rust `RankingDimension::ALL` 及 CMP 1:1 对齐）+ 本地热度榜。
+enum PtiloRankingDimension {
+  day('今日综合', 'day'),
+  week('本周综合', 'week'),
+  month('本月综合', 'month'),
+  dayMale('男性向', 'day_male'),
+  dayFemale('女性向', 'day_female'),
+  weekOriginal('本周原创', 'week_original'),
+  weekRookie('新人榜', 'week_rookie'),
+  dayAi('AI 榜', 'day_ai'),
+  dayR18('R-18 日榜', 'day_r18', isR18: true),
+  dayMaleR18('男性向 R-18', 'day_male_r18', isR18: true),
+  dayFemaleR18('女性向 R-18', 'day_female_r18', isR18: true),
+  weekR18('R-18 周榜', 'week_r18', isR18: true),
+  dayR18Ai('AI R-18 榜', 'day_r18_ai', isR18: true),
+  weekR18g('R-18G 周榜', 'week_r18g', isR18: true),
+  dayManga('今日漫画', 'day_manga', isManga: true),
+  weekManga('本周漫画', 'week_manga', isManga: true),
+  monthManga('本月漫画', 'month_manga', isManga: true),
+  weekRookieManga('漫画新人榜', 'week_rookie_manga', isManga: true),
+  dayR18Manga('漫画 R-18', 'day_r18_manga', isR18: true, isManga: true),
+  localPopularity('本地热度榜', 'day', isLocal: true);
+
+  const PtiloRankingDimension(
+    this.label,
+    this.apiMode, {
+    this.isR18 = false,
+    this.isManga = false,
+    this.isLocal = false,
+  });
+
+  final String label;
+  final String apiMode;
+  final bool isR18;
+  final bool isManga;
+  final bool isLocal;
+
+  static List<PtiloRankingDimension> forCategory({
+    bool? manga,
+    bool includeR18 = true,
+    bool includeLocal = true,
+  }) => [
+    for (final dim in values)
+      if ((includeLocal || !dim.isLocal) &&
+          (includeR18 || !dim.isR18) &&
+          (manga == null || dim.isLocal || dim.isManga == manga))
+        dim,
+  ];
+}
+
+enum PtiloSearchProviderOverride {
+  autoFollowWorkspace('自动跟随工作空间'),
+  forceShow('强制显示'),
+  forceHide('强制隐藏');
+
+  const PtiloSearchProviderOverride(this.label);
+  final String label;
+}
+
+enum PtiloTranslationDisplayStyle {
+  directReplace('直接替换'),
+  sideBySide('双语对照');
+
+  const PtiloTranslationDisplayStyle(this.label);
+  final String label;
+}
+
+/// 1:1 对齐原版 `SearchPreset`：保存关键词、筛选条件与更新计数。
+final class PtiloSearchPreset {
+  const PtiloSearchPreset({
+    required this.id,
+    required this.name,
+    required this.query,
+    this.autoCheckEnabled = true,
+    this.unreadNewCount = 0,
+    this.collectedCount,
+    this.hideAi = false,
+    this.hideR18 = true,
+    this.sort = 'popular_desc',
+  });
+
+  final String id;
+  final String name;
+  final String query;
+  final bool autoCheckEnabled;
+  final int unreadNewCount;
+  final int? collectedCount;
+  final bool hideAi;
+  final bool hideR18;
+  final String sort;
+
+  PtiloSearchPreset copyWith({
+    String? name,
+    String? query,
+    bool? autoCheckEnabled,
+    int? unreadNewCount,
+    int? collectedCount,
+    bool? hideAi,
+    bool? hideR18,
+    String? sort,
+  }) => PtiloSearchPreset(
+    id: id,
+    name: name ?? this.name,
+    query: query ?? this.query,
+    autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
+    unreadNewCount: unreadNewCount ?? this.unreadNewCount,
+    collectedCount: collectedCount ?? this.collectedCount,
+    hideAi: hideAi ?? this.hideAi,
+    hideR18: hideR18 ?? this.hideR18,
+    sort: sort ?? this.sort,
+  );
+}
+
+final class PtiloArtworkItem {
+  const PtiloArtworkItem({
+    required this.id,
+    required this.title,
+    required this.translatedTitle,
+    required this.artistId,
+    required this.artistName,
+    required this.translatedArtistName,
+    required this.width,
+    required this.height,
+    required this.pageCount,
+    required this.bookmarkCount,
+    required this.tags,
+    required this.topColor,
+    required this.bottomColor,
+    required this.artistStatus,
+    this.previewUrl = '',
+    this.pageUrls = const [],
+    this.authorAvatarUrl = '',
+    this.totalViews = 0,
+    this.createDate = '',
+    this.caption = '',
+    this.seriesId,
+    this.seriesTitle,
+    this.mediaType = PtiloMediaLens.illust,
+    this.isAi = false,
+    this.isR18 = false,
+    this.initialBookmarked = false,
+    this.sourceId = 'pixiv',
+    this.mediaHeaders = const {},
+  });
+
+  factory PtiloArtworkItem.fromSummary(
+    PtiloIllustSummary dto, {
+    required Set<String> followedArtistIds,
+    required Set<String> bookmarkedIds,
+    required Set<String> mutedTags,
+  }) {
+    final artistKey = 'artist:${dto.authorId}';
+    final isFollowed = followedArtistIds.contains(artistKey);
+    final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
+    final isMuted = dto.tags.any((t) => lowerMuted.contains(t.trim().toLowerCase()));
+    final isBookmarked =
+        dto.isBookmarked || bookmarkedIds.contains(dto.id.toString());
+    final status = isMuted
+        ? const ArtistStatusSnapshot(
+            state: ArtistRelationshipState.blockedOrHasBlockedWorks,
+            isArtistMuted: true,
+          )
+        : isFollowed
+        ? const ArtistStatusSnapshot(
+            state: ArtistRelationshipState.followed,
+            isFollowed: true,
+          )
+        : isBookmarked
+        ? const ArtistStatusSnapshot(
+            state: ArtistRelationshipState.hasBookmarkedWorks,
+            hasBookmarkedWorks: true,
+          )
+        : const ArtistStatusSnapshot(state: ArtistRelationshipState.neutral);
+
+    final palette = _paletteForId(dto.id);
+    final lens = switch (dto.type.toLowerCase()) {
+      'manga' => PtiloMediaLens.manga,
+      'ugoira' => PtiloMediaLens.ugoira,
+      'novel' => PtiloMediaLens.novel,
+      _ => PtiloMediaLens.illust,
+    };
+    final urls = dto.pageUrls.where((u) => u.isNotEmpty).toList(growable: false);
+    return PtiloArtworkItem(
+      id: dto.id.toString(),
+      title: dto.title,
+      translatedTitle: dto.title,
+      artistId: artistKey,
+      artistName: dto.authorName,
+      translatedArtistName: dto.authorName,
+      width: dto.width > 0 ? dto.width : 900,
+      height: dto.height > 0 ? dto.height : 1200,
+      pageCount: dto.pageCount > 0 ? dto.pageCount : 1,
+      bookmarkCount: dto.totalBookmarks,
+      tags: dto.tags,
+      topColor: palette.$1,
+      bottomColor: palette.$2,
+      artistStatus: status,
+      previewUrl: dto.previewUrl,
+      pageUrls: urls.isNotEmpty
+          ? urls
+          : (dto.previewUrl.isNotEmpty ? [dto.previewUrl] : const []),
+      authorAvatarUrl: dto.authorAvatarUrl,
+      totalViews: dto.totalViews,
+      createDate: dto.createDate,
+      seriesId: dto.seriesId,
+      seriesTitle: dto.seriesTitle,
+      mediaType: lens,
+      isAi: dto.isAi,
+      isR18: dto.isR18,
+      initialBookmarked: isBookmarked,
+    );
+  }
+
+  factory PtiloArtworkItem.fromNovelSummary(
+    PtiloNovelSummary dto, {
+    required Set<String> followedArtistIds,
+    required Set<String> bookmarkedIds,
+    required Set<String> mutedTags,
+  }) {
+    final artistKey = 'artist:${dto.authorId}';
+    final itemKey = 'novel:${dto.id}';
+    final isFollowed = followedArtistIds.contains(artistKey);
+    final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
+    final isMuted = dto.tags.any((t) => lowerMuted.contains(t.trim().toLowerCase()));
+    final isBookmarked =
+        dto.isBookmarked || bookmarkedIds.contains(itemKey);
+    final status = isMuted
+        ? const ArtistStatusSnapshot(
+            state: ArtistRelationshipState.blockedOrHasBlockedWorks,
+            isArtistMuted: true,
+          )
+        : isFollowed
+        ? const ArtistStatusSnapshot(
+            state: ArtistRelationshipState.followed,
+            isFollowed: true,
+          )
+        : isBookmarked
+        ? const ArtistStatusSnapshot(
+            state: ArtistRelationshipState.hasBookmarkedWorks,
+            hasBookmarkedWorks: true,
+          )
+        : const ArtistStatusSnapshot(state: ArtistRelationshipState.neutral);
+    final palette = _paletteForId(dto.id);
+    return PtiloArtworkItem(
+      id: itemKey,
+      title: dto.title,
+      translatedTitle: dto.title,
+      artistId: artistKey,
+      artistName: dto.authorName,
+      translatedArtistName: dto.authorName,
+      width: 900,
+      height: 1200,
+      pageCount: 1,
+      bookmarkCount: dto.totalBookmarks,
+      tags: dto.tags,
+      topColor: palette.$1,
+      bottomColor: palette.$2,
+      artistStatus: status,
+      previewUrl: dto.coverUrl,
+      pageUrls: dto.coverUrl.isNotEmpty ? [dto.coverUrl] : const [],
+      authorAvatarUrl: dto.authorAvatarUrl,
+      caption: dto.caption,
+      seriesId: dto.seriesId,
+      seriesTitle: dto.seriesTitle,
+      mediaType: PtiloMediaLens.novel,
+      initialBookmarked: isBookmarked,
+    );
+  }
+
+  static (Color, Color) _paletteForId(int id) {
+    const pairs = [
+      (Color(0xFF4A6648), Color(0xFF222E21)),
+      (Color(0xFF1F6366), Color(0xFF102E31)),
+      (Color(0xFF4A6B1A), Color(0xFF1E2D0F)),
+      (Color(0xFF566B36), Color(0xFF232C18)),
+      (Color(0xFF2D6C70), Color(0xFF143235)),
+      (Color(0xFF4F5D75), Color(0xFF212836)),
+    ];
+    return pairs[id.abs() % pairs.length];
+  }
+
+  final String id;
+  final String title;
+  final String translatedTitle;
+  final String artistId;
+  final String artistName;
+  final String translatedArtistName;
+  final int width;
+  final int height;
+  final int pageCount;
+  final int bookmarkCount;
+  final List<String> tags;
+  final Color topColor;
+  final Color bottomColor;
+  final ArtistStatusSnapshot artistStatus;
+  final String previewUrl;
+  final List<String> pageUrls;
+  final String authorAvatarUrl;
+  final int totalViews;
+  final String createDate;
+  final String caption;
+  final int? seriesId;
+  final String? seriesTitle;
+  final PtiloMediaLens mediaType;
+  final bool isAi;
+  final bool isR18;
+  final bool initialBookmarked;
+  final String sourceId;
+  final Map<String, String> mediaHeaders;
+
+  int get numericId {
+    final raw = id.startsWith('novel:') ? id.substring('novel:'.length) : id;
+    return int.tryParse(raw) ?? 0;
+  }
+
+  int get numericArtistId {
+    final raw = artistId.startsWith('artist:')
+        ? artistId.substring('artist:'.length)
+        : artistId;
+    return int.tryParse(raw) ?? 0;
+  }
+
+  double get aspectRatio => height > 0 ? width / height : 0.78;
+
+  /// 卡片缩略图 URL：优先使用轻量 `previewUrl`，缺失时再回退 `resolvedMediaUrls` 首图。
+  ///
+  /// 瀑布流/推荐卡片应优先走缩略图以减少网络与解码开销；多图详情页与阅读器继续使用
+  /// [resolvedMediaUrls]。
+  String get cardThumbnailUrl {
+    final preview = previewUrl.trim();
+    if (preview.isNotEmpty) return preview;
+    final media = resolvedMediaUrls;
+    return media.isNotEmpty ? media.first : '';
+  }
+
+  /// 卡片多图轮播用的 URL 列表：首张封面优先使用 [cardThumbnailUrl]，其余分页沿用 [resolvedMediaUrls]。
+  List<String> get cardCarouselUrls {
+    final media = resolvedMediaUrls;
+    final thumb = cardThumbnailUrl;
+    if (media.isEmpty) {
+      return thumb.isNotEmpty ? [thumb] : const [];
+    }
+    if (thumb.isEmpty || media.first == thumb) return media;
+    return [thumb, ...media.skip(1)];
+  }
+
+  /// 多图详情页与阅读器使用的完整媒体 URL 列表（优先 `pageUrls`，缺失时回退 `previewUrl`）。
+  List<String> get resolvedMediaUrls {
+    final valid = pageUrls
+        .map((u) => u.trim())
+        .where((u) => u.isNotEmpty)
+        .toList(growable: false);
+    if (valid.isNotEmpty) return valid;
+    final preview = previewUrl.trim();
+    if (preview.isNotEmpty) return [preview];
+    return const [];
+  }
+
+  String displayTitle(PtiloTranslationDisplayStyle style, bool enabled) {
+    if (!enabled || translatedTitle == title) return title;
+    return style == PtiloTranslationDisplayStyle.directReplace
+        ? translatedTitle
+        : '$title / $translatedTitle';
+  }
+
+  String displayArtist(PtiloTranslationDisplayStyle style, bool enabled) {
+    if (!enabled || translatedArtistName == artistName) return artistName;
+    return style == PtiloTranslationDisplayStyle.directReplace
+        ? translatedArtistName
+        : '$artistName ($translatedArtistName)';
+  }
+}
+
+/// 仅供无 JVM 离线测试/回环预览使用；桌面端连接 Kotlin 守护进程后主列表 100% 来自后端。
+const List<PtiloArtworkItem> ptiloOfflineFallbackCatalog = [
+  PtiloArtworkItem(
+    id: '120001',
+    title: '抚云间 · 晨雾中的白面鸮',
+    translatedTitle: 'Fuyunjian · Ptilopsis in Morning Mist',
+    artistId: 'artist:ptilopsis',
+    artistName: '白面鸮画师',
+    translatedArtistName: 'Ptilopsis Atelier',
+    width: 900,
+    height: 1250,
+    pageCount: 3,
+    bookmarkCount: 4180,
+    tags: ['白面鸮', '抚云间', '明日方舟', '厚涂'],
+    topColor: Color(0xFF4A6648),
+    bottomColor: Color(0xFF222E21),
+    artistStatus: ArtistStatusSnapshot(
+      state: ArtistRelationshipState.followed,
+      isFollowed: true,
+    ),
+    mediaType: PtiloMediaLens.illust,
+    initialBookmarked: false,
+  ),
+  PtiloArtworkItem(
+    id: '120002',
+    title: '小游戏与雨夜霓虹站台',
+    translatedTitle: 'Mini-Game & Rainy Neon Platform',
+    artistId: 'artist:night_rail',
+    artistName: '夜轨',
+    translatedArtistName: 'Night Rail',
+    width: 1140,
+    height: 1500,
+    pageCount: 4,
+    bookmarkCount: 3300,
+    tags: ['风景', '赛博', '雨夜', '霓虹'],
+    topColor: Color(0xFF4A6B1A),
+    bottomColor: Color(0xFF1E2D0F),
+    artistStatus: ArtistStatusSnapshot(
+      state: ArtistRelationshipState.hasBookmarkedWorks,
+      hasBookmarkedWorks: true,
+    ),
+    mediaType: PtiloMediaLens.ugoira,
+    initialBookmarked: true,
+  ),
+  PtiloArtworkItem(
+    id: '120003',
+    title: '海岸物语 第4话 漫画特辑',
+    translatedTitle: 'Seaside Story Ch.4 Manga Special',
+    artistId: 'artist:ink_leaf',
+    artistName: '墨叶',
+    translatedArtistName: 'Ink Leaf',
+    width: 980,
+    height: 1260,
+    pageCount: 12,
+    bookmarkCount: 5120,
+    tags: ['漫画', '日常', '海岸'],
+    topColor: Color(0xFF1F6366),
+    bottomColor: Color(0xFF102E31),
+    artistStatus: ArtistStatusSnapshot(
+      state: ArtistRelationshipState.followed,
+      isFollowed: true,
+    ),
+    mediaType: PtiloMediaLens.manga,
+    initialBookmarked: true,
+  ),
+  PtiloArtworkItem(
+    id: '120004',
+    title: '玻璃花房里的微风与白昼',
+    translatedTitle: 'Breeze & Daylight in the Glass Conservatory',
+    artistId: 'artist:sakura',
+    artistName: '汐月',
+    translatedArtistName: 'Shizuki',
+    width: 1600,
+    height: 1100,
+    pageCount: 2,
+    bookmarkCount: 1850,
+    tags: ['原创', '厚涂', '花房'],
+    topColor: Color(0xFF566B36),
+    bottomColor: Color(0xFF232C18),
+    artistStatus: ArtistStatusSnapshot(
+      state: ArtistRelationshipState.neutral,
+    ),
+    mediaType: PtiloMediaLens.illust,
+    initialBookmarked: false,
+  ),
+  PtiloArtworkItem(
+    id: '120005',
+    title: '夏きあちゃん · 海风中的白色草帽',
+    translatedTitle: '夏希亚 · 海风中的白色草帽',
+    artistId: 'artist:maki',
+    artistName: '街子まき',
+    translatedArtistName: '街子真希',
+    width: 920,
+    height: 1240,
+    pageCount: 3,
+    bookmarkCount: 2400,
+    tags: ['水着', '海边', '青髪'],
+    topColor: Color(0xFF2D6C70),
+    bottomColor: Color(0xFF143235),
+    artistStatus: ArtistStatusSnapshot(
+      state: ArtistRelationshipState.followed,
+      isFollowed: true,
+    ),
+    mediaType: PtiloMediaLens.illust,
+    initialBookmarked: true,
+  ),
+  PtiloArtworkItem(
+    id: '120006',
+    title: 'たまご寿司と朝ごはん',
+    translatedTitle: '玉子寿司与清晨早餐',
+    artistId: 'artist:chai',
+    artistName: 'チャイ',
+    translatedArtistName: 'Chai',
+    width: 1000,
+    height: 1250,
+    pageCount: 1,
+    bookmarkCount: 940,
+    tags: ['オリジナル', '日常'],
+    topColor: Color(0xFF5B634E),
+    bottomColor: Color(0xFF272B21),
+    artistStatus: ArtistStatusSnapshot(
+      state: ArtistRelationshipState.neutral,
+    ),
+    mediaType: PtiloMediaLens.novel,
+    initialBookmarked: false,
+  ),
+];

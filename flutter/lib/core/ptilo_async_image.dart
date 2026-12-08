@@ -1,0 +1,611 @@
+import 'dart:collection';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+import 'package:ptilo_flutter/core/ptilo_performance.dart';
+
+/// 全局图片缓存协调器：
+/// - 在连接纯血 Kotlin 守护进程时，通过 `media.fetch_image` 复用 Ptilo 的
+///   `PixivNetworkFactory.createImageClient`（含 ECH / DirectSocket / Referer / 磁盘缓存），
+///   落盘后用 `Image.file` 直接渲染；
+/// - 具备内存路径映射与并发请求去重，避免瀑布流重复拉取同一 URL。
+final class PtiloImageCacheCoordinator {
+  PtiloImageCacheCoordinator._();
+
+  static final PtiloImageCacheCoordinator instance =
+      PtiloImageCacheCoordinator._();
+
+  static const Duration _failureCooldown = Duration(seconds: 60);
+  static const _maxMetadataEntries = 4096;
+  final _pathByUrl = LinkedHashMap<String, String>();
+  final Map<String, Future<String?>> _inFlight = {};
+  final _failedAtByUrl = LinkedHashMap<String, DateTime>();
+
+  void _remember<T>(LinkedHashMap<String, T> cache, String url, T value) {
+    cache.remove(url);
+    cache[url] = value;
+    if (cache.length > _maxMetadataEntries) cache.remove(cache.keys.first);
+  }
+
+  String? peekCachedPath(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return null;
+    // Trust in-memory map on UI thread to avoid synchronous stat() jank during
+    // masonry scrolling; missing files are evicted lazily in Image.file errorBuilder.
+    final path = _pathByUrl.remove(trimmed);
+    if (path != null) _pathByUrl[trimmed] = path;
+    return path;
+  }
+
+  bool hasRecentFailure(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return false;
+    final failedAt = _failedAtByUrl[trimmed];
+    if (failedAt == null) return false;
+    if (DateTime.now().difference(failedAt) >= _failureCooldown) {
+      _failedAtByUrl.remove(trimmed);
+      return false;
+    }
+    return true;
+  }
+
+  Future<String?> resolveToLocalPath(PtiloCoreClient client, String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return Future.value(null);
+    final existing = peekCachedPath(trimmed);
+    if (existing != null) return Future.value(existing);
+    if (hasRecentFailure(trimmed)) return Future.value(null);
+
+    final active = _inFlight[trimmed];
+    if (active != null) return active;
+
+    late final Future<String?> future;
+    future = () async {
+      try {
+        final cached = await client.fetchImageToCache(trimmed);
+        if (cached.path.isNotEmpty && await File(cached.path).exists()) {
+          _failedAtByUrl.remove(trimmed);
+          _remember(_pathByUrl, trimmed, cached.path);
+          return cached.path;
+        }
+        _remember(_failedAtByUrl, trimmed, DateTime.now());
+        return null;
+      } catch (_) {
+        _remember(_failedAtByUrl, trimmed, DateTime.now());
+        return null;
+      } finally {
+        if (identical(_inFlight[trimmed], future)) {
+          _inFlight.remove(trimmed);
+        }
+      }
+    }();
+    _inFlight[trimmed] = future;
+    return future;
+  }
+
+  void evictUrl(String url) {
+    final trimmed = url.trim();
+    _pathByUrl.remove(trimmed);
+    _failedAtByUrl.remove(trimmed);
+  }
+
+  void clearFailures() {
+    _failedAtByUrl.clear();
+  }
+
+  @visibleForTesting
+  void resetForTest() {
+    _pathByUrl.clear();
+    _inFlight.clear();
+    _failedAtByUrl.clear();
+  }
+}
+
+/// 1:1 对齐原版 `PtiloAsyncImage`：
+/// 支持纯血 Kotlin ECH 磁盘缓存代理、Pixiv Referer 直连回退、淡入动画与失败重试。
+class PtiloAsyncImage extends StatefulWidget {
+  const PtiloAsyncImage({
+    super.key,
+    required this.url,
+    required this.client,
+    this.thumbnailUrl,
+    this.fit = BoxFit.cover,
+    this.fallbackTopColor,
+    this.fallbackBottomColor,
+    this.fallbackIcon,
+    this.allowRetry = false,
+    this.headers,
+    this.isThumbnail = false,
+    this.decodeLogicalWidth,
+  });
+
+  final String url;
+  final PtiloCoreClient? client;
+  /// 可选缩略图 URL：原图尚未下载或首帧未解码前先显示已缓存缩略图，
+  /// 原图就绪后在其上方平滑交叉淡入，消除黑屏与闪屏。
+  final String? thumbnailUrl;
+  final BoxFit fit;
+  final Color? fallbackTopColor;
+  final Color? fallbackBottomColor;
+  final IconData? fallbackIcon;
+  final bool allowRetry;
+  final Map<String, String>? headers;
+
+  /// Feed previews and avatars may trade decode resolution for memory.
+  /// Detail and reading surfaces retain their existing decode policy.
+  final bool isThumbnail;
+
+  /// Stable decode size for a canvas that changes its paint bounds mid-gesture.
+  /// Other images continue to use their layout width.
+  final double? decodeLogicalWidth;
+
+  static const Map<String, String> pixivHeaders = {
+    'Referer': 'https://app-api.pixiv.net/',
+    'User-Agent': 'PixivAndroidApp/5.0.234 (Android 11; Pixel 5)',
+  };
+
+  static const Map<String, String> pawchiveHeaders = {
+    'Referer': 'https://pawchive.pw/',
+    'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
+  };
+
+  static bool isPawchiveUrl(String url) {
+    final host = Uri.tryParse(url.trim())?.host.toLowerCase() ?? '';
+    return host == 'pawchive.pw' || host.endsWith('.pawchive.pw');
+  }
+
+  /// 是否应先走 Pixiv Kotlin `media.fetch_image` 缓存代理（Pawchive 与自定义请求头直走 Flutter 网络路径）。
+  static bool shouldUseKotlinImageCache(
+    String url, {
+    Map<String, String>? headers,
+  }) {
+    final lower = url.trim().toLowerCase();
+    final isRemote =
+        lower.startsWith('http://') || lower.startsWith('https://');
+    if (!isRemote) return false;
+    if (headers != null && headers.isNotEmpty) return false;
+    return !isPawchiveUrl(url);
+  }
+
+  /// 返回给定 URL 与自定义请求头下实际生效的 HTTP 请求头（用于 Flutter 直连或失败回退）。
+  static Map<String, String> effectiveNetworkHeadersFor(
+    String url, {
+    Map<String, String>? headers,
+  }) {
+    if (headers != null && headers.isNotEmpty) return headers;
+    if (isPawchiveUrl(url)) return pawchiveHeaders;
+    return pixivHeaders;
+  }
+
+  /// 根据 `LayoutBuilder` 约束宽度与设备像素比计算物理像素 `cacheWidth`，
+  /// 避免在卡片或头像容器中按原图尺寸解码。
+  static int? computeCacheWidth(double logicalWidth, double devicePixelRatio) {
+    if (!logicalWidth.isFinite ||
+        logicalWidth <= 0 ||
+        !devicePixelRatio.isFinite ||
+        devicePixelRatio <= 0) {
+      return null;
+    }
+    return (logicalWidth * devicePixelRatio).ceil();
+  }
+
+  @override
+  State<PtiloAsyncImage> createState() => _PtiloAsyncImageState();
+}
+
+class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
+  String? _localPath;
+  String? _thumbnailLocalPath;
+  bool _loading = false;
+  bool _kotlinCacheFailed = false;
+  int _loadGeneration = 0;
+  int _retryAttempt = 0;
+  ImageProvider? _lastProvider;
+
+  String get _normalizedUrl => widget.url.trim();
+  String get _normalizedThumbUrl => (widget.thumbnailUrl ?? '').trim();
+  bool get _hasDistinctThumbnail =>
+      _normalizedThumbUrl.isNotEmpty && _normalizedThumbUrl != _normalizedUrl;
+
+  bool get _hasRemoteUrl {
+    final lower = _normalizedUrl.toLowerCase();
+    return lower.startsWith('http://') || lower.startsWith('https://');
+  }
+
+  bool get _shouldUseKotlinCache =>
+      widget.client?.isLiveKotlinDaemon == true &&
+      PtiloAsyncImage.shouldUseKotlinImageCache(
+        _normalizedUrl,
+        headers: widget.headers,
+      );
+
+  Map<String, String> get _effectiveNetworkHeaders =>
+      PtiloAsyncImage.effectiveNetworkHeadersFor(
+        _normalizedUrl,
+        headers: widget.headers,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveThumbnailPreview(fromBuildLifecycle: true);
+    _kickoffLoad(fromBuildLifecycle: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant PtiloAsyncImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldHeaders = oldWidget.headers;
+    final newHeaders = widget.headers;
+    final headersChanged = !mapEquals(
+      (oldHeaders == null || oldHeaders.isEmpty) ? null : oldHeaders,
+      (newHeaders == null || newHeaders.isEmpty) ? null : newHeaders,
+    );
+    if (oldWidget.url.trim() != _normalizedUrl ||
+        (oldWidget.thumbnailUrl ?? '').trim() != _normalizedThumbUrl ||
+        oldWidget.client != widget.client ||
+        headersChanged) {
+      _loadGeneration++;
+      _localPath = null;
+      _thumbnailLocalPath = null;
+      _loading = false;
+      _kotlinCacheFailed = false;
+      _retryAttempt = 0;
+      _lastProvider = null;
+      _resolveThumbnailPreview(fromBuildLifecycle: true);
+      _kickoffLoad(fromBuildLifecycle: true);
+    }
+  }
+
+  void _resolveThumbnailPreview({bool fromBuildLifecycle = false}) {
+    if (!_hasDistinctThumbnail) return;
+    final thumbUrl = _normalizedThumbUrl;
+    final cached = PtiloImageCacheCoordinator.instance.peekCachedPath(thumbUrl);
+    if (cached != null) {
+      if (fromBuildLifecycle) {
+        _thumbnailLocalPath = cached;
+      } else if (mounted) {
+        setState(() => _thumbnailLocalPath = cached);
+      }
+      return;
+    }
+    final client = widget.client;
+    if (client == null || !client.isLiveKotlinDaemon) return;
+    if (!PtiloAsyncImage.shouldUseKotlinImageCache(thumbUrl, headers: widget.headers)) {
+      return;
+    }
+    final gen = _loadGeneration;
+    PtiloImageCacheCoordinator.instance.resolveToLocalPath(client, thumbUrl).then((path) {
+      if (!mounted || gen != _loadGeneration || path == null) return;
+      if (_localPath != null) return;
+      setState(() => _thumbnailLocalPath = path);
+    });
+  }
+
+  Future<void> _kickoffLoad({bool fromBuildLifecycle = false}) async {
+    if (!_shouldUseKotlinCache) return;
+    final client = widget.client!;
+    final url = _normalizedUrl;
+
+    final cached = PtiloImageCacheCoordinator.instance.peekCachedPath(url);
+    if (cached != null) {
+      if (fromBuildLifecycle) {
+        _localPath = cached;
+        _loading = false;
+        _kotlinCacheFailed = false;
+      } else if (mounted) {
+        setState(() {
+          _localPath = cached;
+          _loading = false;
+          _kotlinCacheFailed = false;
+        });
+      }
+      return;
+    }
+
+    if (PtiloImageCacheCoordinator.instance.hasRecentFailure(url)) {
+      if (fromBuildLifecycle) {
+        _localPath = null;
+        _loading = false;
+        _kotlinCacheFailed = true;
+      } else if (mounted) {
+        setState(() {
+          _localPath = null;
+          _loading = false;
+          _kotlinCacheFailed = true;
+        });
+      }
+      return;
+    }
+
+    final generation = ++_loadGeneration;
+    if (fromBuildLifecycle) {
+      _loading = true;
+      _kotlinCacheFailed = false;
+    } else if (mounted) {
+      setState(() {
+        _loading = true;
+        _kotlinCacheFailed = false;
+      });
+    }
+
+    final path = await PtiloImageCacheCoordinator.instance.resolveToLocalPath(
+      client,
+      url,
+    );
+    if (!mounted || generation != _loadGeneration) return;
+    setState(() {
+      _localPath = path;
+      _loading = false;
+      _kotlinCacheFailed = path == null;
+    });
+  }
+
+  void _handleRetry() {
+    final url = _normalizedUrl;
+    PtiloImageCacheCoordinator.instance.evictUrl(url);
+    _lastProvider?.evict();
+    setState(() {
+      _loadGeneration++;
+      _localPath = null;
+      _loading = false;
+      _kotlinCacheFailed = false;
+      _retryAttempt++;
+    });
+    _kickoffLoad();
+  }
+
+  ImageProvider _decodeProvider(
+    BuildContext context,
+    double logicalWidth,
+    ImageProvider source, {
+    required bool efficient,
+  }) {
+    final dpr =
+        MediaQuery.maybeDevicePixelRatioOf(context) ??
+        View.maybeOf(context)?.devicePixelRatio ??
+        1.0;
+    final width = PtiloAsyncImage.computeCacheWidth(
+      logicalWidth,
+      efficient ? math.min(dpr, 1.5) : dpr,
+    );
+    if (!efficient) return ResizeImage.resizeIfNeeded(width, null, source);
+    // Bound both dimensions: a narrow but very tall source can otherwise
+    // still decode to a large bitmap. 'fit' preserves the source aspect ratio.
+    const maxEdge = 768;
+    return ResizeImage(
+      source,
+      width: math.min(width ?? maxEdge, maxEdge),
+      height: maxEdge,
+      policy: ResizeImagePolicy.fit,
+    );
+  }
+
+  Widget _buildFallback(BuildContext context, {bool showRetry = false}) {
+    final scheme = Theme.of(context).colorScheme;
+    final top = widget.fallbackTopColor ?? scheme.surfaceContainerHigh;
+    final bottom = widget.fallbackBottomColor ?? scheme.surfaceContainerHighest;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [top, bottom],
+        ),
+      ),
+      child: Center(
+        child: showRetry && widget.allowRetry
+            ? IconButton.filledTonal(
+                tooltip: t.ptilo.retry_loading_images,
+                onPressed: _handleRetry,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+              )
+            : _loading
+            ? SizedBox(
+                width: 24,
+                height: 24,
+                child: LoadingIndicatorM3E(
+                  color: scheme.primary.withValues(alpha: 0.85),
+                ),
+              )
+            : widget.fallbackIcon != null
+            ? Icon(
+                widget.fallbackIcon,
+                size: 20,
+                color: scheme.onSurfaceVariant.withValues(alpha: 0.42),
+              )
+            : const SizedBox.shrink(),
+      ),
+    );
+  }
+
+  Widget? _buildThumbnailUnderlay(BuildContext context, {bool showBadge = false}) {
+    if (!_hasDistinctThumbnail) return null;
+    final thumbPath = _thumbnailLocalPath;
+    final ImageProvider<Object>? thumbProvider = thumbPath != null
+        ? FileImage(File(thumbPath))
+        : (!_shouldUseKotlinCache
+            ? NetworkImage(
+                _normalizedThumbUrl,
+                headers: PtiloAsyncImage.effectiveNetworkHeadersFor(
+                  _normalizedThumbUrl,
+                  headers: widget.headers,
+                ),
+              )
+            : null);
+    if (thumbProvider == null) return null;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image(
+          image: thumbProvider,
+          key: const ValueKey('ptilo_async_image_thumbnail_underlay'),
+          fit: widget.fit,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => _buildFallback(context),
+        ),
+        if (showBadge)
+          Positioned(
+            right: 12,
+            bottom: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.52),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final localPath = _localPath;
+    if (!_hasRemoteUrl ||
+        (localPath == null && _shouldUseKotlinCache && !_kotlinCacheFailed)) {
+      final thumb = _buildThumbnailUnderlay(context, showBadge: _loading);
+      return thumb ?? _buildFallback(context);
+    }
+
+    final efficient =
+        widget.isThumbnail && PtiloPerformanceHost.efficientOf(context);
+    final ImageProvider<Object> source = localPath != null
+        ? FileImage(File(localPath))
+        : NetworkImage(_normalizedUrl, headers: _effectiveNetworkHeaders);
+    final thumbUnderlay = _buildThumbnailUnderlay(context, showBadge: false);
+    Widget imageForWidth(BuildContext context, double logicalWidth) {
+      final provider = _lastProvider = _decodeProvider(
+        context,
+        logicalWidth,
+        source,
+        efficient: efficient,
+      );
+      return Image(
+        image: provider,
+        key: _retryAttempt == 0
+            ? null
+            : ValueKey((_normalizedUrl, _retryAttempt)),
+        fit: widget.fit,
+        gaplessPlayback: true,
+        // A placeholder needs the first decoded frame, not every network
+        // chunk progress event (which would rebuild each scrolling tile).
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (wasSynchronouslyLoaded) return child;
+          final motion = VenireMotionTheme.of(context);
+          if (thumbUnderlay != null) {
+            final loaded = frame != null;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                thumbUnderlay,
+                AnimatedOpacity(
+                  opacity: loaded ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: child,
+                ),
+              ],
+            );
+          }
+          if (localPath == null || efficient) {
+            return frame == null ? _buildFallback(context) : child;
+          }
+          return AnimatedOpacity(
+            opacity: frame == null ? 0.0 : 1.0,
+            duration: motion.effectiveEffects(context),
+            curve: motion.effectsCurve,
+            child: child,
+          );
+        },
+        errorBuilder: (_, _, _) =>
+            thumbUnderlay ?? _buildFallback(context, showRetry: true),
+      );
+    }
+
+    final decodeWidth = widget.decodeLogicalWidth;
+    return decodeWidth != null
+        ? imageForWidth(context, decodeWidth)
+        : LayoutBuilder(
+            builder: (context, constraints) =>
+                imageForWidth(context, constraints.maxWidth),
+          );
+  }
+}
+
+/// 圆形画师头像：优先加载真实头像，缺失时回退首字徽标。
+class PtiloAvatarImage extends StatelessWidget {
+  const PtiloAvatarImage({
+    super.key,
+    required this.url,
+    required this.name,
+    required this.client,
+    this.size = 24,
+    this.backgroundColor,
+    this.foregroundColor,
+  });
+
+  final String url;
+  final String name;
+  final PtiloCoreClient? client;
+  final double size;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bg = backgroundColor ?? scheme.primaryContainer;
+    final fg = foregroundColor ?? scheme.onPrimaryContainer;
+    final initial = name.trim().isEmpty ? '?' : name.trim().characters.first;
+    final trimmedUrl = url.trim();
+    final lowerUrl = trimmedUrl.toLowerCase();
+
+    if (lowerUrl.startsWith('http://') || lowerUrl.startsWith('https://')) {
+      return ClipOval(
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: PtiloAsyncImage(
+            url: trimmedUrl,
+            isThumbnail: true,
+            client: client,
+            fit: BoxFit.cover,
+            fallbackTopColor: bg,
+            fallbackBottomColor: bg,
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: TextStyle(
+          color: fg,
+          fontSize: (size * 0.48).clamp(8.5, 16.0),
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}

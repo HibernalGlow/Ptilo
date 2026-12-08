@@ -1,0 +1,223 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/ptilo_app.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+
+import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
+import 'package:venire_contracts/venire_contracts.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
+
+const _pages = [
+  'https://i.pximg.net/img-original/9001_p0.jpg',
+  'https://i.pximg.net/img-original/9001_p1.jpg',
+];
+const _art = PtiloArtworkItem(
+  id: '9001',
+  title: 'Reader handoff fixture',
+  translatedTitle: '',
+  artistId: '1234',
+  artistName: 'Artist',
+  translatedArtistName: '',
+  width: 800,
+  height: 1200,
+  pageCount: 2,
+  bookmarkCount: 0,
+  tags: ['test'],
+  topColor: Colors.black,
+  bottomColor: Colors.black,
+  artistStatus: ArtistStatusSnapshot(state: ArtistRelationshipState.neutral),
+  pageUrls: _pages,
+);
+
+final class _ReaderProvider implements VenireEmbeddedImageReaderProvider {
+  @override
+  ModuleDescriptor get descriptor => const ModuleDescriptor(
+    id: 'rossi',
+    displayName: 'Rossi',
+    summary: '',
+    capabilities: {ModuleCapability.mangaReader},
+  );
+
+  OpenMediaRequest? receivedRequest;
+
+  @override
+  Widget buildImageReader(
+    BuildContext context,
+    OpenMediaRequest request, {
+    ColorScheme? colorScheme,
+  }) {
+    receivedRequest = request;
+    return const Scaffold(body: Text('Inline reader'));
+  }
+
+  @override
+  void cacheImageReaderPalette({
+    ColorScheme? colorScheme,
+    ColorScheme? lightScheme,
+    ColorScheme? darkScheme,
+    ThemeMode? themeMode,
+  }) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _LaneDispatcher implements CapabilityDispatcher {
+  final requests = <OpenMediaRequest>[];
+  final downloads = <DownloadMediaRequest>[];
+
+  @override
+  Future<CapabilityResult> dispatch(CapabilityRequest request) async {
+    if (request is DownloadMediaRequest) {
+      downloads.add(request);
+    } else {
+      requests.add(request as OpenMediaRequest);
+    }
+    return const CapabilityResult.ok(handledByModuleId: 'rossi');
+  }
+}
+
+void main() {
+  for (final embedded in [true, false]) {
+    testWidgets(
+      embedded ? '点详情图片移交中央阅读器泳道，保留 Ptilo 详情' : '独立 Ptilo 点详情图片仍原地复用 Rossi 阅读器',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(550, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final provider = _ReaderProvider();
+        final dispatcher = _LaneDispatcher();
+        final shell = VenireShellController(
+          modules: [provider],
+          activeModuleId: embedded ? 'rossi' : 'ptilo',
+          statusOf: (_) => ModuleStatus.ready,
+          switchToModule: (_) async {},
+          themeMode: ThemeMode.light,
+          preset: VenirePalettePreset.ptiloSage,
+          setThemeMode: (_) {},
+          setPreset: (_) {},
+        );
+        addTearDown(shell.dispose);
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          VenireShellScope(
+            controller: shell,
+            child: TranslationProvider(
+              child: MaterialApp(
+                navigatorKey: navigator,
+                home: PtiloInteractiveWorkspace(
+                  dispatcher: dispatcher,
+                  embedded: embedded,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open the fixture through the same callback as the feed cards,
+        // then tap the real detail preview on the second page.
+        tester
+            .widget<PtiloDiscoverView>(find.byType(PtiloDiscoverView))
+            .onOpenDetail(_art, page: 1);
+        await tester.pumpAndSettle();
+        final detail = find.byType(PtiloIllustInspectorPane);
+        final preview = find.descendant(
+          of: detail,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is PtiloAsyncImage &&
+                widget.url == _pages[1] &&
+                widget.fit == BoxFit.contain,
+          ),
+        );
+        final download = find.descendant(
+          of: detail,
+          matching: find.byTooltip(t.ptilo.download_original),
+        );
+        await tester.tap(download.hitTestable().first);
+        await tester.pumpAndSettle();
+        expect(dispatcher.downloads.single.media.pageUrls, _pages);
+        expect(dispatcher.downloads.single.media.uri, 'ptilo://illust/9001');
+        expect(dispatcher.requests, isEmpty);
+        expect(provider.receivedRequest, isNull);
+        expect(navigator.currentState!.canPop(), isFalse);
+        expect(preview.hitTestable(), findsOneWidget);
+        await tester.tap(preview);
+        await tester.pumpAndSettle();
+
+        final OpenMediaRequest request;
+        if (embedded) {
+          expect(dispatcher.requests, hasLength(1));
+          request = dispatcher.requests.single;
+          expect(provider.receivedRequest, isNull);
+          expect(find.byType(VenireImageReaderHost), findsNothing);
+          expect(navigator.currentState!.canPop(), isFalse);
+          expect(detail, findsOneWidget);
+          expect(preview.hitTestable(), findsOneWidget);
+        } else {
+          expect(dispatcher.requests, isEmpty);
+          expect(find.byType(VenireImageReaderHost), findsOneWidget);
+          expect(navigator.currentState!.canPop(), isTrue);
+          request = provider.receivedRequest!;
+          navigator.currentState!.pop();
+          await tester.pumpAndSettle();
+          expect(detail, findsOneWidget);
+        }
+        await tester.tap(
+          find
+              .byKey(const ValueKey('ptilo_detail_more_menu'))
+              .hitTestable()
+              .first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(
+            t
+                .ptilo
+                .hand_off_to_the_rossi_reader_for_lossless_full_screen_viewing,
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (embedded) {
+          expect(dispatcher.requests, hasLength(2));
+          expect(dispatcher.requests.last.initialPage, 1);
+          expect(navigator.currentState!.canPop(), isFalse);
+        } else {
+          expect(dispatcher.requests, isEmpty);
+          expect(navigator.currentState!.canPop(), isTrue);
+          expect(provider.receivedRequest!.initialPage, 1);
+          navigator.currentState!.pop();
+          await tester.pumpAndSettle();
+        }
+        if (embedded) {
+          final controller = tester
+              .widget<PtiloIllustInspectorPane>(detail)
+              .controller;
+          final bubble = controller.bubbles.openSpecialPanel(
+            SpecialPanelKind.quickReview,
+          );
+          controller.openBubbleDetail(bubble.workspaceId, _art, page: 1);
+          await tester.pumpAndSettle();
+          await tester.tap(preview.hitTestable());
+          await tester.pumpAndSettle();
+          expect(dispatcher.requests, hasLength(3));
+          expect(dispatcher.requests.last.initialPage, 1);
+          expect(
+            controller.bubbles.activeWorkspace?.activeLocalDetailId,
+            _art.id,
+          );
+        }
+        expect(request.uri, 'ptilo://illust/9001');
+        expect(request.pageUrls, _pages);
+        expect(request.initialPage, 1);
+        expect(request.sessionDelegate?.persistInHostHistory, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

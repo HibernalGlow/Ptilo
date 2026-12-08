@@ -1,0 +1,925 @@
+import 'dart:io';
+
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+
+import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
+
+import 'package:ptilo_flutter/features/library/ptilo_offline_and_cache_panel.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_sync_actions_helper.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_sync_backup_sections.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+part 'ptilo_sync_settings_actions.dart';
+
+/// 1:1 复刻原版 `PtiloSyncSettingsPane.kt`：
+/// - 顶部分区快速跳转胶囊（`1/4 · 导出` / `2/4 · 导入` / `3/4 · 同步配置` / `4/4 · JSON 互导`）
+/// - 导出：ZIP 完整打包导出（可选包含已下载作品/当前账号/小组件布局）+ 单独导出小组件布局 JSON
+/// - 导入：ZIP 一键恢复 + 从本地 JSON 文件导入 + 单独恢复小组件布局
+/// - 同步配置：WebDAV（坚果云 / Nextcloud / Alist）与 GitHub 私有仓库切换、加密凭据保存、连接测试、
+///   新建私有仓库、立即双向三路合并同步、冲突合并策略、自动后台同步与周期滑块
+/// - JSON 互导：与原版 Ptilo / Shaft `ptilo_settings_v2` 100% 兼容的 JSON 导入/导出/仅恢复小组件
+class PtiloSyncSettingsPane extends StatefulWidget {
+  const PtiloSyncSettingsPane({
+    super.key,
+    required this.controller,
+    required this.settingsStore,
+    this.onBack,
+  });
+
+  final PtiloWorkspaceController controller;
+  final PtiloSettingsStore settingsStore;
+  final VoidCallback? onBack;
+
+  @override
+  State<PtiloSyncSettingsPane> createState() => _PtiloSyncSettingsPaneState();
+}
+
+class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
+  final _exportKey = GlobalKey();
+  final _importKey = GlobalKey();
+  final _syncKey = GlobalKey();
+  final _jsonKey = GlobalKey();
+
+  /// 同步服务提供方标签（enum/const 列表存 code，显示时查翻译）。
+  static String _providerLabel(String code) => switch (code) {
+    'NONE' => t.ptilo.not_enabled,
+    'GITHUB' => t.ptilo.github_repository,
+    _ => 'WebDAV',
+  };
+
+  /// 冲突合并策略标签。
+  static String _conflictPolicyLabel(String code) => switch (code) {
+    'MERGE_THREE_WAY' => t.ptilo.smart_three_way_merge,
+    'PREFER_LOCAL' => t.ptilo.prefer_local,
+    'PREFER_REMOTE' => t.ptilo.prefer_cloud,
+    _ => code,
+  };
+
+  final _webDavUrlCtrl = TextEditingController();
+  final _webDavPathCtrl = TextEditingController(text: '/Ptilo/ptilo-sync.json');
+  final _webDavUserCtrl = TextEditingController();
+  final _webDavPassCtrl = TextEditingController();
+
+  final _githubRepoCtrl = TextEditingController();
+  final _githubBranchCtrl = TextEditingController(text: 'main');
+  final _githubPathCtrl = TextEditingController(text: 'ptilo-sync.json');
+  final _githubTokenCtrl = TextEditingController();
+  final _jsonBackupCtrl = TextEditingController();
+
+  int _activeJumpIdx = 0;
+  String _provider = 'NONE';
+  String _conflictPolicy = 'MERGE_THREE_WAY';
+  bool _autoEnabled = false;
+  int _intervalMinutes = 60;
+  bool _includeDownloads = false;
+  bool _includeAccount = false;
+  bool _includeWidgets = true;
+  bool _syncIncludeSettings = true;
+  bool _syncIncludeSearchPresets = true;
+  bool _syncIncludeHistory = true;
+  bool _syncIncludeWatchLater = true;
+  bool _syncIncludeMutes = true;
+  bool _syncIncludeCollections = true;
+  bool _hasWebDavPass = false;
+  bool _hasGithubToken = false;
+  int _lastTimestamp = 0;
+  String _lastSummary = '';
+
+  bool _busy = false;
+  String? _statusMessage;
+  bool _statusIsError = false;
+
+  void _updateState(VoidCallback update) => setState(update);
+
+  static const _providers = ['NONE', 'WEBDAV', 'GITHUB'];
+
+  static const _conflictPolicies = [
+    'MERGE_THREE_WAY',
+    'PREFER_LOCAL',
+    'PREFER_REMOTE',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadSyncStatus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _webDavUrlCtrl.dispose();
+    _webDavPathCtrl.dispose();
+    _webDavUserCtrl.dispose();
+    _webDavPassCtrl.dispose();
+    _githubRepoCtrl.dispose();
+    _githubBranchCtrl.dispose();
+    _githubPathCtrl.dispose();
+    _githubTokenCtrl.dispose();
+    _jsonBackupCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSyncStatus() async {
+    try {
+      final data = await widget.controller.client.getSyncStatus();
+      if (!mounted) return;
+      _applyStatusMap(data);
+    } catch (_) {
+      // 回落到 settingsStore 中已有字段
+    }
+  }
+
+  void _applyStatusMap(Map<String, Object?> data) {
+    setState(() {
+      _provider = (data['provider'] as String?) ?? _provider;
+      _webDavUrlCtrl.text = (data['webDavUrl'] as String?) ?? '';
+      final remotePath = (data['webDavRemotePath'] as String?) ?? '';
+      _webDavPathCtrl.text = remotePath.isEmpty
+          ? '/Ptilo/ptilo-sync.json'
+          : remotePath;
+      _webDavUserCtrl.text = (data['webDavUsername'] as String?) ?? '';
+      _hasWebDavPass = (data['hasWebDavPassword'] as bool?) ?? false;
+
+      _githubRepoCtrl.text = (data['githubRepo'] as String?) ?? '';
+      final branch = (data['githubBranch'] as String?) ?? '';
+      _githubBranchCtrl.text = branch.isEmpty ? 'main' : branch;
+      final filePath = (data['githubFilePath'] as String?) ?? '';
+      _githubPathCtrl.text = filePath.isEmpty ? 'ptilo-sync.json' : filePath;
+      _hasGithubToken = (data['hasGithubToken'] as bool?) ?? false;
+
+      _conflictPolicy = (data['conflictPolicy'] as String?) ?? _conflictPolicy;
+      _autoEnabled = (data['autoEnabled'] as bool?) ?? _autoEnabled;
+      _intervalMinutes =
+          (data['intervalMinutes'] as num?)?.toInt().clamp(15, 360) ??
+          _intervalMinutes;
+      _includeDownloads =
+          (data['includeDownloadsInZip'] as bool?) ?? _includeDownloads;
+      _includeAccount = (data['includeAccount'] as bool?) ?? _includeAccount;
+      _includeWidgets =
+          (data['includeWidgetLayouts'] as bool?) ?? _includeWidgets;
+      _syncIncludeSettings =
+          (data['syncIncludeSettings'] as bool?) ?? _syncIncludeSettings;
+      _syncIncludeSearchPresets =
+          (data['syncIncludeSearchPresets'] as bool?) ??
+          _syncIncludeSearchPresets;
+      _syncIncludeHistory =
+          (data['syncIncludeHistory'] as bool?) ?? _syncIncludeHistory;
+      _syncIncludeWatchLater =
+          (data['syncIncludeWatchLater'] as bool?) ?? _syncIncludeWatchLater;
+      _syncIncludeMutes =
+          (data['syncIncludeMutes'] as bool?) ?? _syncIncludeMutes;
+      _syncIncludeCollections =
+          (data['syncIncludeCollections'] as bool?) ?? _syncIncludeCollections;
+      _lastTimestamp = (data['lastTimestamp'] as num?)?.toInt() ?? 0;
+      _lastSummary = (data['lastSummary'] as String?) ?? '';
+    });
+  }
+
+  Future<void> _persistConfig({String? overrideProvider}) async {
+    final nextProvider = overrideProvider ?? _provider;
+    final payload = <String, Object?>{
+      'provider': nextProvider,
+      'webDavUrl': _webDavUrlCtrl.text.trim(),
+      'webDavRemotePath': _webDavPathCtrl.text.trim().isEmpty
+          ? '/Ptilo/ptilo-sync.json'
+          : _webDavPathCtrl.text.trim(),
+      'webDavUsername': _webDavUserCtrl.text.trim(),
+      if (_webDavPassCtrl.text.isNotEmpty)
+        'webDavPassword': _webDavPassCtrl.text,
+      'githubRepo': _githubRepoCtrl.text.trim(),
+      'githubBranch': _githubBranchCtrl.text.trim().isEmpty
+          ? 'main'
+          : _githubBranchCtrl.text.trim(),
+      'githubFilePath': _githubPathCtrl.text.trim().isEmpty
+          ? 'ptilo-sync.json'
+          : _githubPathCtrl.text.trim(),
+      if (_githubTokenCtrl.text.trim().isNotEmpty)
+        'githubToken': _githubTokenCtrl.text.trim(),
+      'conflictPolicy': _conflictPolicy,
+      'autoEnabled': _autoEnabled,
+      'intervalMinutes': _intervalMinutes,
+      'includeDownloadsInZip': _includeDownloads,
+      'includeAccount': _includeAccount,
+      'includeWidgetLayouts': _includeWidgets,
+      'syncIncludeSettings': _syncIncludeSettings,
+      'syncIncludeSearchPresets': _syncIncludeSearchPresets,
+      'syncIncludeHistory': _syncIncludeHistory,
+      'syncIncludeWatchLater': _syncIncludeWatchLater,
+      'syncIncludeMutes': _syncIncludeMutes,
+      'syncIncludeCollections': _syncIncludeCollections,
+    };
+    final saved = await widget.controller.client.saveSyncConfig(payload);
+    if (!mounted) return;
+    setState(() {
+      _provider = (saved['provider'] as String?) ?? nextProvider;
+      _hasWebDavPass = (saved['hasWebDavPassword'] as bool?) ?? _hasWebDavPass;
+      _hasGithubToken = (saved['hasGithubToken'] as bool?) ?? _hasGithubToken;
+    });
+  }
+
+  String _defaultDownloadsDir() {
+    final home =
+        Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+    if (home == null || home.isEmpty) return '/tmp';
+    return '$home/Downloads';
+  }
+
+  void _scrollToJump(int index, List<PtiloSettingJumpSection> sections) {
+    setState(() => _activeJumpIdx = index);
+    final ctx = sections[index].key.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: VenireMotion.navMorphTransition,
+        curve: VenireMotion.standardSpatialCurve,
+      );
+    }
+  }
+
+  Future<void> _showPathDialog({
+    required String title,
+    required String label,
+    required String confirmLabel,
+    required Future<void> Function(String path) onConfirm,
+  }) async {
+    final submitted = await showVenireOverlay<String>(
+      context: context,
+      builder: (ctx) => _PtiloSyncPathDialog(
+        title: title,
+        label: label,
+        confirmLabel: confirmLabel,
+        initialPath: _defaultDownloadsDir(),
+      ),
+    );
+    if (submitted != null && submitted.isNotEmpty) {
+      await onConfirm(submitted);
+    }
+  }
+
+  String _formatTimestamp(int epochMs) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(epochMs).toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final sections = [
+      PtiloSettingJumpSection(
+        title: t.ptilo.s_export,
+        icon: Icons.backup_rounded,
+        key: _exportKey,
+      ),
+      PtiloSettingJumpSection(
+        title: t.ptilo.s_import,
+        icon: Icons.restore_rounded,
+        key: _importKey,
+      ),
+      PtiloSettingJumpSection(
+        title: t.ptilo.sync_config,
+        icon: Icons.public_rounded,
+        key: _syncKey,
+      ),
+      PtiloSettingJumpSection(
+        title: t.ptilo.json_interop,
+        icon: Icons.data_object_rounded,
+        key: _jsonKey,
+      ),
+    ];
+
+    return VenireExpressiveThemeBridge(
+      child: Material(
+        color: ptiloSettingsPaneBackground(scheme),
+        child: ListView(
+          key: const ValueKey('settings_pane_backup'),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
+          children: [
+        PtiloSettingsPaneHeader(
+          section: PtiloSettingSection.backup,
+          onBack: widget.onBack,
+        ),
+        PtiloSettingSectionJumpPill(
+          sections: sections,
+          activeIndex: _activeJumpIdx,
+          onSelect: (idx) => _scrollToJump(idx, sections),
+        ),
+        const SizedBox(height: 14),
+        PtiloReadingSyncCard(controller: widget.controller),
+        const SizedBox(height: 16),
+
+        PtiloSyncExportSection(
+          sectionKey: _exportKey,
+          busy: _busy,
+          includeDownloads: _includeDownloads,
+          includeAccount: _includeAccount,
+          includeWidgets: _includeWidgets,
+          onIncludeDownloadsChanged: (v) async {
+            setState(() => _includeDownloads = v);
+            await _persistConfig();
+          },
+          onIncludeAccountChanged: (v) async {
+            setState(() => _includeAccount = v);
+            await _persistConfig();
+          },
+          onIncludeWidgetsChanged: (v) async {
+            setState(() => _includeWidgets = v);
+            await _persistConfig();
+          },
+          onExportZip: _handleExportZip,
+          onExportWidgetBoards: _handleExportWidgetBoards,
+        ),
+        const SizedBox(height: 18),
+        PtiloSyncImportSection(
+          sectionKey: _importKey,
+          busy: _busy,
+          onImportZip: _handleImportZipDialog,
+          onImportJsonFile: _handleImportJsonFileDialog,
+          onImportWidgetBoards: _handleImportWidgetBoardsDialog,
+        ),
+        const SizedBox(height: 18),
+        PtiloSyncSectionHeading(
+          key: _syncKey,
+          icon: Icons.public_rounded,
+          title: t.ptilo.sync_config,
+        ),
+        PtiloSegmentedTile(
+          index: 0,
+          count: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    _provider == 'GITHUB'
+                        ? Icons.code_rounded
+                        : Icons.cloud_sync_rounded,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t.ptilo.sync_service,
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          t
+                              .ptilo
+                              .choose_webdav_or_your_own_github_repo_data_never_passes_through_a_third_party,
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final p in _providers)
+                    ChoiceChip(
+                      key: ValueKey('sync_provider_${p}'),
+                      label: Text(_providerLabel(p)),
+                      selected: _provider == p,
+                      onSelected: (_) async {
+                        setState(() => _provider = p);
+                        await _persistConfig(overrideProvider: p);
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 1,
+          count: 4,
+          child: Builder(
+            builder: (context) {
+              final sharedWebDav = _resolveSharedWebDavAccount(context);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 经由 VenireShellScope + VenireWebDavAccountProvider 零耦合读取 Rossi 的 WebDAV 账户：
+                  // 共用服务器地址、用户名与应用密码，但强制保留 Ptilo 自己的远端路径 `/Ptilo/ptilo-sync.json`，
+                  // 防止覆盖 Rossi 自身的漫画同步目录。
+                  if (sharedWebDav != null &&
+                      (_provider == 'NONE' || _provider == 'WEBDAV')) ...[
+                    Container(
+                      key: const ValueKey('sync_reuse_rossi_webdav_banner'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.secondaryContainer.withValues(
+                          alpha: 0.55,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.link_rounded,
+                            size: 18,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  t.ptilo
+                                      .detected_a_webdav_account_configured_for_sharedwebdav_sourcedisplayname(
+                                        ph1: sharedWebDav.sourceDisplayName,
+                                      ),
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: scheme.onSecondaryContainer,
+                                      ),
+                                ),
+                                Text(
+                                  t.ptilo
+                                      .sharedwebdav_host_shared_credentials_with_isolated_remote_path_ptilo_ptilo_sync_json(
+                                        ph1: sharedWebDav.host,
+                                      ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: scheme.onSecondaryContainer
+                                            .withValues(alpha: 0.85),
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonal(
+                            key: const ValueKey('sync_reuse_rossi_webdav_btn'),
+                            onPressed: _busy
+                                ? null
+                                : () => _applySharedWebDavAccount(sharedWebDav),
+                            child: Text(
+                              t.ptilo
+                                  .reuse_the_sharedwebdav_sourcedisplayname_account(
+                                    ph1: sharedWebDav.sourceDisplayName,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_provider == 'NONE')
+                    Text(
+                      t
+                          .ptilo
+                          .cloud_sync_is_not_enabled_choose_webdav_jianguoyun_nextcloud_alist_compatible_or_a_github_private_repo_above,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  if (_provider == 'WEBDAV') ...[
+                    TextField(
+                      key: const ValueKey('sync_webdav_url'),
+                      controller: _webDavUrlCtrl,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: t
+                            .ptilo
+                            .webdav_server_address_e_g_https_dav_jianguoyun_com_dav,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    if (_webDavUrlCtrl.text.trim().startsWith('http://')) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        t
+                            .ptilo
+                            .a_plaintext_http_address_was_detected_credentials_could_leak_https_is_strongly_recommended,
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: scheme.error),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    TextField(
+                      key: const ValueKey('sync_webdav_path'),
+                      controller: _webDavPathCtrl,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: t.ptilo.remote_file_path,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('sync_webdav_user'),
+                            controller: _webDavUserCtrl,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: t.ptilo.username,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('sync_webdav_pass'),
+                            controller: _webDavPassCtrl,
+                            obscureText: true,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: _hasWebDavPass
+                                  ? t
+                                        .ptilo
+                                        .password_app_password_saved_leave_blank_to_keep
+                                  : t.ptilo.password_app_password,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      t
+                          .ptilo
+                          .credentials_are_stored_only_in_local_restricted_storage_and_never_exported_with_config_jianguoyun_enables_manifest_fingerprint_protection_automatically,
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                  if (_provider == 'GITHUB') ...[
+                    TextField(
+                      key: const ValueKey('sync_github_token'),
+                      controller: _githubTokenCtrl,
+                      obscureText: true,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: _hasGithubToken
+                            ? t
+                                  .ptilo
+                                  .github_personal_access_token_saved_leave_blank_to_keep
+                            : t
+                                  .ptilo
+                                  .github_personal_access_token_repo_scope_required,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 14,
+                          child: TextField(
+                            key: const ValueKey('sync_github_repo'),
+                            controller: _githubRepoCtrl,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: t.ptilo.repository_owner_repo,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 6,
+                          child: TextField(
+                            key: const ValueKey('sync_github_branch'),
+                            controller: _githubBranchCtrl,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              labelText: t.ptilo.branch,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      key: const ValueKey('sync_github_path'),
+                      controller: _githubPathCtrl,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        labelText: t.ptilo.sync_file_path,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.tonal(
+                      key: const ValueKey('sync_github_create_repo_btn'),
+                      onPressed:
+                          (_busy ||
+                              (_githubTokenCtrl.text.trim().isEmpty &&
+                                  !_hasGithubToken))
+                          ? null
+                          : _handleCreateGithubRepo,
+                      child: Text(t.ptilo.create_default_private_repo),
+                    ),
+                  ],
+                  if (_provider != 'NONE') ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          key: const ValueKey('sync_test_connection_btn'),
+                          onPressed: _busy ? null : _handleTestConnection,
+                          child: Text(t.ptilo.save_test),
+                        ),
+                        FilledButton.icon(
+                          key: const ValueKey('sync_now_btn'),
+                          onPressed: _busy ? null : _handleSyncNow,
+                          icon: const Icon(Icons.sync_rounded, size: 16),
+                          label: Text(
+                            _busy ? t.ptilo.syncing : t.ptilo.sync_now,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (_statusMessage case final String message) ...[
+                    const SizedBox(height: 10),
+                    // SelectableText is a read-only text field. Updating its
+                    // value can crash the Flutter macOS accessibility bridge.
+                    Semantics(
+                      key: const ValueKey('sync_status_message'),
+                      container: true,
+                      liveRegion: true,
+                      child: SelectionArea(
+                        child: Text(
+                          message,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: _statusIsError
+                                    ? scheme.error
+                                    : scheme.primary,
+                              ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_lastTimestamp > 0) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      t.ptilo
+                          .last_sync_formattimestamp_lasttimestamp_lastsummary(
+                            ph1: _formatTimestamp(_lastTimestamp),
+                            ph2: _lastSummary,
+                          ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 2,
+          count: 5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t.ptilo.conflict_merge_strategy,
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final pol in _conflictPolicies)
+                    ChoiceChip(
+                      key: ValueKey('sync_conflict_${pol}'),
+                      label: Text(_conflictPolicyLabel(pol)),
+                      selected: _conflictPolicy == pol,
+                      onSelected: (_) async {
+                        setState(() => _conflictPolicy = pol);
+                        await _persistConfig();
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 3,
+          count: 5,
+          child: Column(
+            children: [
+              VenireSwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.schedule_rounded),
+                title: Text(t.ptilo.enable_automatic_background_sync),
+                subtitle: Text(
+                  t
+                      .ptilo
+                      .supports_scheduled_two_way_sync_debounced_auto_push_on_change,
+                ),
+                value: _autoEnabled,
+                onChanged: (v) async {
+                  setState(() => _autoEnabled = v);
+                  await _persistConfig();
+                },
+              ),
+              Row(
+                children: [
+                  Text(t.ptilo.periodic_sync_interval),
+                  Expanded(
+                    child: VenireSlider(
+                      value: _intervalMinutes.toDouble().clamp(15, 360),
+                      min: 15,
+                      max: 360,
+                      divisions: 23,
+                      onChanged: _autoEnabled
+                          ? (v) {
+                              setState(() => _intervalMinutes = v.round());
+                              _persistConfig();
+                            }
+                          : null,
+                    ),
+                  ),
+                  Text(t.ptilo.intervalminutes_min(ph1: _intervalMinutes)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        PtiloSegmentedTile(
+          index: 4,
+          count: 5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ptiloL10n(context, '同步与备份包含的数据域', 'Synced & Backed-up Domains'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              VenireSwitchListTile(
+                key: const ValueKey('sync_include_settings_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(ptiloL10n(context, '包含应用设置', 'Include Settings')),
+                value: _syncIncludeSettings,
+                onChanged: (v) async {
+                  setState(() => _syncIncludeSettings = v);
+                  await _persistConfig();
+                },
+              ),
+              VenireSwitchListTile(
+                key: const ValueKey('sync_include_search_presets_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(ptiloL10n(context, '包含搜索预设与置顶词', 'Include Search Presets')),
+                value: _syncIncludeSearchPresets,
+                onChanged: (v) async {
+                  setState(() => _syncIncludeSearchPresets = v);
+                  await _persistConfig();
+                },
+              ),
+              VenireSwitchListTile(
+                key: const ValueKey('sync_include_history_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(ptiloL10n(context, '包含浏览历史', 'Include Browse History')),
+                value: _syncIncludeHistory,
+                onChanged: (v) async {
+                  setState(() => _syncIncludeHistory = v);
+                  await _persistConfig();
+                },
+              ),
+              VenireSwitchListTile(
+                key: const ValueKey('sync_include_watch_later_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(ptiloL10n(context, '包含稍后再看', 'Include Watch Later')),
+                value: _syncIncludeWatchLater,
+                onChanged: (v) async {
+                  setState(() => _syncIncludeWatchLater = v);
+                  await _persistConfig();
+                },
+              ),
+              VenireSwitchListTile(
+                key: const ValueKey('sync_include_mutes_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(ptiloL10n(context, '包含屏蔽规则', 'Include Mute Rules')),
+                value: _syncIncludeMutes,
+                onChanged: (v) async {
+                  setState(() => _syncIncludeMutes = v);
+                  await _persistConfig();
+                },
+              ),
+              VenireSwitchListTile(
+                key: const ValueKey('sync_include_collections_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(ptiloL10n(context, '包含标签池与本地收藏集', 'Include Collections & Pools')),
+                value: _syncIncludeCollections,
+                onChanged: (v) async {
+                  setState(() => _syncIncludeCollections = v);
+                  await _persistConfig();
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        PtiloSyncJsonSection(
+          sectionKey: _jsonKey,
+          busy: _busy,
+          controller: _jsonBackupCtrl,
+          onChanged: (_) => setState(() {}),
+          onImportJson: _handleImportJsonText,
+          onExportJson: _handleExportJsonText,
+          onCopied: () => setState(() {
+            _statusMessage = t.ptilo.config_json_copied_to_clipboard;
+            _statusIsError = false;
+          }),
+          onImportWidgetsOnly: _handleImportWidgetsOnlyFromJson,
+        ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PtiloSyncPathDialog extends StatefulWidget {
+  const _PtiloSyncPathDialog({
+    required this.title,
+    required this.label,
+    required this.confirmLabel,
+    required this.initialPath,
+  });
+
+  final String title;
+  final String label;
+  final String confirmLabel;
+  final String initialPath;
+
+  @override
+  State<_PtiloSyncPathDialog> createState() => _PtiloSyncPathDialogState();
+}
+
+class _PtiloSyncPathDialogState extends State<_PtiloSyncPathDialog> {
+  late final TextEditingController _ctrl = TextEditingController(
+    text: widget.initialPath,
+  );
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      title: Text(widget.title),
+      content: TextField(
+        key: const ValueKey('ptilo_sync_path_dialog_input'),
+        controller: _ctrl,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(t.ptilo.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('ptilo_sync_path_dialog_confirm'),
+          onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
+}

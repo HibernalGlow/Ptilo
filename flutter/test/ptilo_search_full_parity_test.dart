@@ -1,0 +1,374 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/ptilo_app.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_view.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+class _FakeLiveSearchTransport implements PtiloCoreTransport {
+  final List<({String method, Map<String, Object?> params})> calls = [];
+  bool _connected = false;
+  int _seq = 0;
+
+  @override
+  String get transportName => 'rust-frb-test';
+
+  @override
+  bool get isConnected => _connected;
+
+  @override
+  Future<void> connect() async => _connected = true;
+
+  @override
+  Future<void> disconnect() async => _connected = false;
+
+  @override
+  Future<PtiloBridgeResponse> invoke(
+    String method, [
+    Map<String, Object?> params = const {},
+  ]) async {
+    _connected = true;
+    calls.add((method: method, params: Map<String, Object?>.from(params)));
+    final id = 'fake_${++_seq}';
+    switch (method) {
+      case 'search.illustrations':
+        return PtiloBridgeResponse(
+          id: id,
+          ok: true,
+          result: {
+            'ok': true,
+            'data': {
+              'items': [
+                {
+                  'id': 90001,
+                  'title': '白面鸮夜曲',
+                  'authorId': 7001,
+                  'authorName': '画师A',
+                  'width': 1600,
+                  'height': 1000,
+                  'pageCount': 1,
+                  'totalBookmarks': 1520,
+                  'tags': ['白面鸮', '明日方舟'],
+                },
+                {
+                  'id': 90002,
+                  'title': '深海微光',
+                  'authorId': 7002,
+                  'authorName': '画师B',
+                  'width': 1000,
+                  'height': 1600,
+                  'pageCount': 1,
+                  'totalBookmarks': 640,
+                  'tags': ['白面鸮', '风景'],
+                },
+              ],
+              'nextCursor': 'cursor_illust_2',
+            },
+          },
+        );
+      case 'search.users':
+        return PtiloBridgeResponse(
+          id: id,
+          ok: true,
+          result: {
+            'ok': true,
+            'data': {
+              'items': [
+                {
+                  'id': 7001,
+                  'name': '画师A',
+                  'account': 'artist_a',
+                  'avatarUrl': '',
+                },
+                {
+                  'id': 7002,
+                  'name': '画师B',
+                  'account': 'artist_b',
+                  'avatarUrl': '',
+                },
+              ],
+              'nextCursor': 'cursor_user_2',
+            },
+          },
+        );
+      case 'search.novels':
+        return PtiloBridgeResponse(
+          id: id,
+          ok: true,
+          result: {
+            'ok': true,
+            'data': {
+              'items': [
+                {
+                  'id': 88001,
+                  'title': '莱茵生命夜谈',
+                  'authorId': 7001,
+                  'authorName': '画师A',
+                  'bookmarkCount': 430,
+                  'tags': ['白面鸮', '小说'],
+                },
+              ],
+              'nextCursor': null,
+            },
+          },
+        );
+      case 'search.smart_route':
+        return PtiloBridgeResponse(
+          id: id,
+          ok: true,
+          result: {
+            'ok': true,
+            'data': {'kind': '', 'id': ''},
+          },
+        );
+      case 'search.provider_history.record':
+        return PtiloBridgeResponse(id: id, ok: true, result: {'ok': true});
+      default:
+        return PtiloBridgeResponse(id: id, ok: true, result: {'ok': true});
+    }
+  }
+}
+
+Future<void> _sendBackGesture(
+  WidgetTester tester,
+  String method, [
+  Map<String, Object?>? arguments,
+]) async {
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.backGesture.name,
+    const StandardMethodCodec().encodeMethodCall(MethodCall(method, arguments)),
+    (ByteData? _) {},
+  );
+}
+
+Widget _wrapSearchApp(
+  PtiloWorkspaceController controller, {
+  Size size = const Size(390, 844),
+}) {
+  return MediaQuery(
+    data: MediaQueryData(size: size),
+    child: MaterialApp(
+      theme: VenireTheme.build(brightness: Brightness.light),
+      home: Scaffold(
+        body: AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) =>
+              PtiloSearchView(controller: controller, onOpenDetail: (_) {}),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  test(
+    'reader continuation uses the original Pixiv query and filters',
+    () async {
+      final transport = _FakeLiveSearchTransport();
+      final c = PtiloWorkspaceController(
+        client: PtiloCoreClient(transport: transport),
+      );
+      addTearDown(c.dispose);
+      c.setSearchQuery('first');
+      c.searchSort = 'date_asc';
+      c.searchMinBookmarks = 1000;
+      await c.executeRemoteSearch();
+      final load = c.captureReaderSearchPages()!;
+      final cursor = c.searchNextCursor!;
+      c.setSearchQuery('second');
+      c.searchSort = 'date_desc';
+      c.searchMinBookmarks = 0;
+      final page = await load(cursor);
+      final request = transport.calls.lastWhere(
+        (call) => call.method == 'search.illustrations',
+      );
+      expect(request.params, containsPair('query', 'first'));
+      expect(request.params, containsPair('sort', 'date_asc'));
+      expect(request.params, containsPair('cursor', cursor));
+      expect(page.items.map((work) => work.id), ['90001']);
+    },
+  );
+
+  testWidgets('手机端搜索结果态收拢为单行紧凑上下文条并隐藏两行图源作用域条', (tester) async {
+    final transport = _FakeLiveSearchTransport();
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: transport),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _wrapSearchApp(controller, size: const Size(390, 844)),
+    );
+    await tester.pumpAndSettle();
+
+    // 初始看板态可见两行图源条，不可见结果态单行紧凑上下文条
+    expect(find.byType(PtiloSearchSourceScopeStrip), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_search_compact_context_strip')),
+      findsNothing,
+    );
+
+    // 输入带 # 前缀的标签关键词并提交搜索
+    await tester.enterText(
+      find.byKey(const ValueKey('ptilo_search_input')),
+      '#白面鸮 风景',
+    );
+    await tester.tap(find.byKey(const ValueKey('ptilo_search_submit_btn')));
+    await tester.pumpAndSettle();
+
+    // 验证 # 前缀已剥离并调用了真实的 search.illustrations
+    final illustCall = transport.calls.lastWhere(
+      (c) => c.method == 'search.illustrations',
+    );
+    expect(illustCall.params['query'], '白面鸮 风景');
+
+    // 手机端结果态：隐藏两行图源条，展示单行紧凑上下文条
+    expect(find.byType(PtiloSearchSourceScopeStrip), findsNothing);
+    expect(
+      find.byKey(const ValueKey('ptilo_search_compact_context_strip')),
+      findsOneWidget,
+    );
+    expect(find.text('白面鸮夜曲'), findsOneWidget);
+  });
+
+  testWidgets('画师搜索、限定画师筛选与小说搜索真实对接对应 RPC', (tester) async {
+    final transport = _FakeLiveSearchTransport();
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: transport),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _wrapSearchApp(controller, size: const Size(1024, 800)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('ptilo_search_input')),
+      '白面鸮',
+    );
+    await tester.tap(find.byKey(const ValueKey('ptilo_search_submit_btn')));
+    await tester.pumpAndSettle();
+
+    // 切换到「画师」模式 -> 触发 search.users
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(PtiloSearchModeTabs),
+            matching: find.text('画师'),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(transport.calls.any((c) => c.method == 'search.users'), isTrue);
+    expect(find.text('画师A'), findsOneWidget);
+    expect(find.text('画师B'), findsOneWidget);
+
+    // 点击「限定作品」-> 添加画师限定并切回插画模式，仅保留画师A的作品
+    await tester.tap(find.text('限定作品').first);
+    await tester.pumpAndSettle();
+    expect(controller.searchArtistFilters.length, 1);
+    expect(controller.searchArtistFilters.first.name, '画师A');
+    expect(find.text('白面鸮夜曲'), findsOneWidget);
+    expect(find.text('深海微光'), findsNothing);
+
+    // 切换到「小说」模式 -> 触发 search.novels 并渲染小说卡片
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(PtiloSearchModeTabs),
+            matching: find.text('小说'),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(transport.calls.any((c) => c.method == 'search.novels'), isTrue);
+    expect(find.text('莱茵生命夜谈'), findsOneWidget);
+  });
+
+  testWidgets('V3 全维度筛选摘要胶囊与单项清除生效', (tester) async {
+    final transport = _FakeLiveSearchTransport();
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: transport),
+    );
+    addTearDown(controller.dispose);
+
+    controller.searchUsersThreshold = '1000';
+    controller.searchMinBookmarks = 500;
+    controller.searchTimeRange = '7d';
+    controller.searchRatioPattern = 'landscape';
+    controller.searchHideBookmarked = true;
+    controller.setSearchQuery('白面鸮');
+    await controller.executeRemoteSearch(refresh: true);
+
+    final illustCall = transport.calls.lastWhere(
+      (c) => c.method == 'search.illustrations',
+    );
+    expect(illustCall.params['query'], '白面鸮 1000users入り');
+    expect(illustCall.params['minBookmarks'], 500);
+    expect(illustCall.params['ratioPattern'], 'landscape');
+    expect(illustCall.params['hideBookmarked'], isTrue);
+    expect(illustCall.params['startDate'], isNotNull);
+
+    expect(
+      controller.activeSearchFilterSummaryChips.map((e) => e.$2),
+      containsAll(['1000users入り', '收藏≥500', '1周内', '横图', '隐藏已收藏']),
+    );
+
+    controller.clearSearchFilterDimension('users');
+    expect(controller.searchUsersThreshold, 'none');
+    controller.clearSearchFilterDimension('bookmarks');
+    expect(controller.searchMinBookmarks, isNull);
+  });
+
+  testWidgets('预测性返回在搜索结果态可将页面平滑退回至搜索小组件看板', (tester) async {
+    final transport = _FakeLiveSearchTransport();
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: transport),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _wrapSearchApp(controller, size: const Size(390, 844)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('ptilo_search_input')),
+      '白面鸮',
+    );
+    await tester.tap(find.byKey(const ValueKey('ptilo_search_submit_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('搜索小组件看板'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('ptilo_search_back_to_board_btn')),
+      findsOneWidget,
+    );
+
+    // 派发 Android 预测性返回手势（start -> progress -> commit）
+    await _sendBackGesture(tester, 'startBackGesture', {
+      'touchOffset': <Object?>[12.0, 420.0],
+      'progress': 0.15,
+      'swipeEdge': 0,
+    });
+    await tester.pump();
+    await _sendBackGesture(tester, 'updateBackGestureProgress', {
+      'touchOffset': <Object?>[96.0, 420.0],
+      'progress': 0.55,
+      'swipeEdge': 0,
+    });
+    await tester.pump();
+    await _sendBackGesture(tester, 'commitBackGesture');
+    await tester.pumpAndSettle();
+
+    // 已平滑退回小组件看板
+    expect(find.text('搜索小组件看板'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_search_back_to_board_btn')),
+      findsNothing,
+    );
+  });
+}

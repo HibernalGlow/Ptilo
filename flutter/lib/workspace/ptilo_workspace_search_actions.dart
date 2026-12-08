@@ -1,0 +1,817 @@
+part of 'ptilo_workspace_controller.dart';
+
+extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
+  /// 从真实 Rust/Kotlin 后端拉取搜索历史、置顶词、搜索预设、收藏标签与上次本地榜采集数据。
+  Future<void> hydrateSearchAndPresetsFromBackend() async {
+    if (!isLiveBackend) return;
+    final providerId = activeSearchSourceId;
+    final results = await Future.wait([
+      _safeCall(() => client.getProviderSearchHistory(providerId: providerId)),
+      _safeCall(() => client.listSearchPresetsRust()),
+      _safeCall(() => client.listFavoriteTagsRust()),
+    ]);
+
+    final histMap = results[0];
+    if (histMap != null) {
+      final hist = histMap['history'];
+      if (hist is List) {
+        searchHistory
+          ..clear()
+          ..addAll(hist.whereType<String>());
+      }
+      final pinned = histMap['pinned'];
+      if (pinned is List) {
+        pinnedKeywords
+          ..clear()
+          ..addAll(pinned.whereType<String>());
+      }
+    }
+
+    final presetMap = results[1];
+    if (presetMap != null) {
+      final items = presetMap['items'];
+      if (items is List) {
+        searchPresets
+          ..clear()
+          ..addAll([
+            for (final raw in items)
+              if (raw is Map) _parseSearchPreset(raw),
+          ]);
+      }
+      final lastId = presetMap['lastLocalRankingPresetId'] as String?;
+      if (lastId != null &&
+          lastId.isNotEmpty &&
+          searchPresets.any((p) => p.id == lastId)) {
+        activeSearchPresetId = lastId;
+      } else if ((activeSearchPresetId == null ||
+              !searchPresets.any((p) => p.id == activeSearchPresetId)) &&
+          searchPresets.isNotEmpty) {
+        activeSearchPresetId = searchPresets.first.id;
+      } else if (searchPresets.isEmpty) {
+        activeSearchPresetId = null;
+        localRankingItems = [];
+        localRankingTotalCount = 0;
+      }
+    }
+
+    final favMap = results[2];
+    if (favMap != null) {
+      final tags = favMap['tags'];
+      if (tags is List) {
+        favoriteTags
+          ..clear()
+          ..addAll(tags.whereType<String>());
+      }
+    }
+
+    _notifyWorkspaceListeners();
+    if (activeSearchPresetId != null && activeSearchPresetId!.isNotEmpty) {
+      await loadLocalRankingForPreset(activeSearchPresetId!);
+    }
+  }
+
+  /// 切换图源时刷新该图源隔离的搜索历史与置顶词。
+  Future<void> reloadSearchHistoryForActiveSource() async {
+    if (!isLiveBackend) return;
+    final histMap = await _safeCall(
+      () => client.getProviderSearchHistory(providerId: activeSearchSourceId),
+    );
+    if (histMap == null) return;
+    final hist = histMap['history'];
+    if (hist is List) {
+      searchHistory
+        ..clear()
+        ..addAll(hist.whereType<String>());
+    }
+    final pinned = histMap['pinned'];
+    if (pinned is List) {
+      pinnedKeywords
+        ..clear()
+        ..addAll(pinned.whereType<String>());
+    }
+    _notifyWorkspaceListeners();
+  }
+
+  /// 仅更新输入草稿，不将未提交的中间前缀写入搜索历史。
+  void setSearchDraft(String query) {
+    searchQuery = query;
+    _notifyWorkspaceListeners();
+  }
+
+  void setSearchQuery(
+    String query, {
+    bool recordHistory = true,
+    bool triggerExternal = true,
+  }) {
+    final normalized = query.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    searchQuery = normalized.isEmpty ? query.trim() : normalized;
+    final trimmed = searchQuery.trim();
+    if (recordHistory && trimmed.isNotEmpty) {
+      searchHistory.remove(trimmed);
+      searchHistory.insert(0, trimmed);
+      if (isLiveBackend) {
+        _safeCall(
+          () => client.recordProviderSearchHistory(
+            term: trimmed,
+            providerId: activeSearchSourceId,
+          ),
+        );
+      }
+    }
+    _notifyWorkspaceListeners();
+    if (triggerExternal && activeSearchSourceId != 'pixiv') {
+      refreshExternalSearch();
+    }
+  }
+
+  void setSearchMediaType(PtiloMediaLens lens) {
+    searchMediaType = lens;
+    _notifyWorkspaceListeners();
+    if (searchQuery.trim().isNotEmpty) executeRemoteSearch(refresh: true);
+  }
+
+  void setSearchSort(String sort) {
+    searchSort = sort;
+    _notifyWorkspaceListeners();
+    if (searchQuery.trim().isNotEmpty) executeRemoteSearch(refresh: true);
+  }
+
+  void setSearchFilters({bool? hideAi, bool? hideR18}) {
+    if (hideAi != null) searchHideAi = hideAi;
+    if (hideR18 != null) searchHideR18 = hideR18;
+    _notifyWorkspaceListeners();
+    if (searchQuery.trim().isNotEmpty) executeRemoteSearch(refresh: true);
+  }
+
+  /// 计算当前激活的搜索筛选维度数量（对齐原版 `PtiloSearchFilterSheet.kt`）。
+  int get activeSearchFilterCount => activeSearchFilterSummaryChips.length;
+
+  /// 返回已激活筛选项的 `(key, label)` 列表，供结果页与手机端紧凑条直接展示及一键清除。
+  List<(String, String)> get activeSearchFilterSummaryChips {
+    final chips = <(String, String)>[];
+    if (searchSort != 'popular_desc') {
+      final label = switch (searchSort) {
+        'date_desc' => '最新排序',
+        'date_asc' => '最早排序',
+        'popular_male_desc' => '男性向热度',
+        'popular_female_desc' => '女性向热度',
+        'popular_preview' => '热门预览',
+        _ => searchSort,
+      };
+      chips.add(('sort', label));
+    }
+    if (searchTarget != 'partial') {
+      chips.add(('target', searchTarget == 'exact' ? '标签完全匹配' : '标题与简介'));
+    }
+    if (searchUsersThreshold != 'none' && searchUsersThreshold.isNotEmpty) {
+      chips.add(('users', '${searchUsersThreshold}users入り'));
+    }
+    if (searchMinBookmarks != null && searchMinBookmarks! > 0) {
+      chips.add(('bookmarks', '收藏≥$searchMinBookmarks'));
+    }
+    if (searchTimeRange != 'all' && searchTimeRange.isNotEmpty) {
+      final label = switch (searchTimeRange) {
+        '24h' => '24小时内',
+        '7d' => '1周内',
+        '1m' => '1月内',
+        '6m' => '半年内',
+        '1y' => '1年内',
+        _ => searchTimeRange,
+      };
+      chips.add(('time', label));
+    }
+    if (searchRatioPattern != 'all' && searchRatioPattern.isNotEmpty) {
+      final label = switch (searchRatioPattern) {
+        'landscape' => '横图',
+        'portrait' => '竖图',
+        'square' => '方图',
+        _ => searchRatioPattern,
+      };
+      chips.add(('ratio', label));
+    }
+    if (searchResolutionBucket != 'all' && searchResolutionBucket.isNotEmpty) {
+      final label = switch (searchResolutionBucket) {
+        'gt3000' => '> 3000px',
+        '1k_3k' => '1k~3k',
+        'le999' => '≤ 999px',
+        _ => searchResolutionBucket,
+      };
+      chips.add(('resolution', label));
+    }
+    if (searchHideAi) chips.add(('ai', t.ptilo.hide_ai));
+    if (searchHideR18) chips.add(('r18', t.ptilo.all_ages_only));
+    if (searchHideBookmarked) chips.add(('bookmarked', '隐藏已收藏'));
+    return chips;
+  }
+
+  /// 单项清除已激活筛选并立即刷新结果。
+  void clearSearchFilterDimension(String dimKey) {
+    switch (dimKey) {
+      case 'sort':
+        searchSort = 'popular_desc';
+      case 'target':
+        searchTarget = 'partial';
+      case 'users':
+        searchUsersThreshold = 'none';
+      case 'bookmarks':
+        searchMinBookmarks = null;
+      case 'time':
+        searchTimeRange = 'all';
+      case 'ratio':
+        searchRatioPattern = 'all';
+      case 'resolution':
+        searchResolutionBucket = 'all';
+      case 'ai':
+        searchHideAi = false;
+      case 'r18':
+        searchHideR18 = false;
+      case 'bookmarked':
+        searchHideBookmarked = false;
+    }
+    _notifyWorkspaceListeners();
+    if (searchQuery.trim().isNotEmpty) {
+      executeRemoteSearch(refresh: true);
+    }
+  }
+
+  void addSearchArtistFilter(String artistId, String artistName) {
+    if (searchArtistFilters.any((a) => a.id == artistId)) return;
+    searchArtistFilters.add((id: artistId, name: artistName));
+    _notifyWorkspaceListeners();
+  }
+
+  void removeSearchArtistFilter(String artistId) {
+    searchArtistFilters.removeWhere((a) => a.id == artistId);
+    _notifyWorkspaceListeners();
+  }
+
+  void clearSearchArtistFilters() {
+    if (searchArtistFilters.isEmpty) return;
+    searchArtistFilters.clear();
+    _notifyWorkspaceListeners();
+  }
+
+  void setSearchProviderOverrides({
+    PtiloSearchProviderOverride? entry,
+    PtiloSearchProviderOverride? history,
+  }) {
+    if (entry != null) searchEntryOverride = entry;
+    if (history != null) searchHistoryOverride = history;
+    _notifyWorkspaceListeners();
+  }
+
+  Future<void> togglePinKeyword(String term) async {
+    final trimmed = term.trim();
+    if (trimmed.isEmpty) return;
+    if (pinnedKeywords.contains(trimmed)) {
+      pinnedKeywords.remove(trimmed);
+    } else {
+      pinnedKeywords.insert(0, trimmed);
+    }
+    _notifyWorkspaceListeners();
+    if (isLiveBackend) {
+      await _safeCall(
+        () => client.toggleProviderPinnedSearch(
+          term: trimmed,
+          providerId: activeSearchSourceId,
+        ),
+      );
+    }
+  }
+
+  Future<void> removeSearchHistoryItem(String term) async {
+    searchHistory.remove(term);
+    _notifyWorkspaceListeners();
+    if (isLiveBackend) {
+      await _safeCall(
+        () => client.removeProviderSearchHistory(
+          term: term,
+          providerId: activeSearchSourceId,
+        ),
+      );
+    }
+  }
+
+  Future<void> clearSearchHistory() async {
+    searchHistory.clear();
+    _notifyWorkspaceListeners();
+    if (isLiveBackend) {
+      await _safeCall(
+        () =>
+            client.clearProviderSearchHistory(providerId: activeSearchSourceId),
+      );
+    }
+  }
+
+  Future<void> saveSearchPreset({
+    required String name,
+    required String query,
+    bool autoCheck = true,
+    String? updatePresetId,
+  }) async {
+    final trimmedQuery = query.trim();
+    if (trimmedQuery.isEmpty) return;
+    final finalName = name.trim().isEmpty ? trimmedQuery : name.trim();
+    PtiloSearchPreset saved;
+    if (updatePresetId != null) {
+      final idx = searchPresets.indexWhere((p) => p.id == updatePresetId);
+      if (idx >= 0) {
+        saved = searchPresets[idx].copyWith(
+          name: finalName,
+          query: trimmedQuery,
+          autoCheckEnabled: autoCheck,
+          hideAi: searchHideAi,
+          hideR18: searchHideR18,
+          sort: searchSort,
+        );
+        searchPresets[idx] = saved;
+        activeSearchPresetId = updatePresetId;
+        _notifyWorkspaceListeners();
+        if (isLiveBackend) {
+          await _safeCall(
+            () => client.saveSearchPresetRust(_presetToJson(saved)),
+          );
+        }
+        return;
+      }
+    }
+    final id = 'preset_${DateTime.now().microsecondsSinceEpoch}';
+    saved = PtiloSearchPreset(
+      id: id,
+      name: finalName,
+      query: trimmedQuery,
+      autoCheckEnabled: autoCheck,
+      hideAi: searchHideAi,
+      hideR18: searchHideR18,
+      sort: searchSort,
+    );
+    searchPresets.insert(0, saved);
+    activeSearchPresetId = id;
+    _notifyWorkspaceListeners();
+    if (isLiveBackend) {
+      await _safeCall(() => client.saveSearchPresetRust(_presetToJson(saved)));
+    }
+  }
+
+  void applySearchPreset(PtiloSearchPreset preset) {
+    activeSearchPresetId = preset.id;
+    searchHideAi = preset.hideAi;
+    searchHideR18 = preset.hideR18;
+    searchSort = preset.sort;
+    final idx = searchPresets.indexWhere((p) => p.id == preset.id);
+    if (idx >= 0 && searchPresets[idx].unreadNewCount > 0) {
+      searchPresets[idx] = searchPresets[idx].copyWith(unreadNewCount: 0);
+    }
+    if (isLiveBackend) {
+      _safeCall(() => client.markSearchPresetReadRust(preset.id));
+    }
+    setSearchQuery(preset.query);
+    executeRemoteSearch(refresh: true);
+  }
+
+  Future<void> toggleSearchPresetAutoCheck(String presetId) async {
+    final idx = searchPresets.indexWhere((p) => p.id == presetId);
+    if (idx < 0) return;
+    final updated = searchPresets[idx].copyWith(
+      autoCheckEnabled: !searchPresets[idx].autoCheckEnabled,
+    );
+    searchPresets[idx] = updated;
+    _notifyWorkspaceListeners();
+    if (isLiveBackend) {
+      await _safeCall(
+        () => client.saveSearchPresetRust(_presetToJson(updated)),
+      );
+    }
+  }
+
+  Future<void> deleteSearchPreset(String presetId) async {
+    searchPresets.removeWhere((p) => p.id == presetId);
+    if (activeSearchPresetId == presetId) {
+      activeSearchPresetId = searchPresets.isNotEmpty
+          ? searchPresets.first.id
+          : null;
+      localRankingItems = [];
+      localRankingTotalCount = 0;
+    }
+    _notifyWorkspaceListeners();
+    if (isLiveBackend) {
+      await _safeCall(() => client.deleteSearchPresetRust(presetId));
+    }
+  }
+
+  /// 加载指定搜索预设已采集的本地热度榜作品列表。
+  Future<void> loadLocalRankingForPreset(
+    String presetId, {
+    String? sort,
+    String? keyword,
+  }) async {
+    activeSearchPresetId = presetId;
+    if (sort != null) localRankingSort = sort;
+    if (keyword != null) localRankingKeyword = keyword;
+    lastLocalRankingError = null;
+
+    if (!isLiveBackend) {
+      final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
+      final q = (preset?.query ?? '').trim().toLowerCase();
+      final kw = localRankingKeyword.trim().toLowerCase();
+      localRankingItems = PtiloWorkspaceController.catalog
+          .where((art) {
+            final hay = '${art.title} ${art.artistName} ${art.tags.join(' ')}'
+                .toLowerCase();
+            if (q.isNotEmpty && !hay.contains(q.split(' ').first)) return false;
+            if (kw.isNotEmpty && !hay.contains(kw)) return false;
+            return true;
+          })
+          .toList(growable: false);
+      localRankingTotalCount = localRankingItems.length;
+      _notifyWorkspaceListeners();
+      return;
+    }
+
+    loadingLocalRanking = true;
+    _notifyWorkspaceListeners();
+    try {
+      await _safeCall(() => client.markSearchPresetReadRust(presetId));
+      final res = await client.listLocalRankingWorksRust(
+        presetId: presetId,
+        sort: localRankingSort,
+        keyword: localRankingKeyword,
+        limit: 80,
+      );
+      localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
+      localRankingItems = _mapLocalRankingItems(res['items']);
+    } catch (e) {
+      lastLocalRankingError = '$e';
+    } finally {
+      loadingLocalRanking = false;
+      _notifyWorkspaceListeners();
+    }
+  }
+
+  /// 立即从 Pixiv 采集指定搜索预设的作品并持久化至本地热度榜库。
+  Future<void> collectLocalRankingForPreset(
+    String presetId, {
+    int maxPages = 3,
+  }) async {
+    if (collectingLocalRanking) return;
+    activeSearchPresetId = presetId;
+    lastLocalRankingError = null;
+    if (!isLiveBackend) {
+      await loadLocalRankingForPreset(presetId);
+      return;
+    }
+    collectingLocalRanking = true;
+    _notifyWorkspaceListeners();
+    try {
+      final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
+      final res = await client.collectLocalRankingPresetRust(
+        presetId: presetId,
+        query: preset?.query,
+        maxPages: maxPages,
+      );
+      localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
+      localRankingItems = _mapLocalRankingItems(res['items']);
+      final idx = searchPresets.indexWhere((p) => p.id == presetId);
+      if (idx >= 0) {
+        searchPresets[idx] = searchPresets[idx].copyWith(
+          collectedCount: localRankingTotalCount,
+          unreadNewCount: 0,
+        );
+      }
+    } catch (e) {
+      lastLocalRankingError = '$e';
+    } finally {
+      collectingLocalRanking = false;
+      _notifyWorkspaceListeners();
+    }
+  }
+
+  Future<void> clearLocalRankingForPreset(String presetId) async {
+    if (isLiveBackend) {
+      await _safeCall(() => client.clearLocalRankingPresetRust(presetId));
+    }
+    if (activeSearchPresetId == presetId) {
+      localRankingItems = [];
+      localRankingTotalCount = 0;
+    }
+    final idx = searchPresets.indexWhere((p) => p.id == presetId);
+    if (idx >= 0) {
+      searchPresets[idx] = searchPresets[idx].copyWith(collectedCount: 0);
+    }
+    _notifyWorkspaceListeners();
+  }
+
+  List<PtiloArtworkItem> _mapLocalRankingItems(Object? rawList) {
+    if (rawList is! List) return const [];
+    final summaries = <PtiloIllustSummary>[];
+    for (final entry in rawList) {
+      if (entry is Map) {
+        summaries.add(
+          PtiloIllustSummary.fromJson(entry.cast<String, Object?>()),
+        );
+      }
+    }
+    return _mapSummaries(summaries);
+  }
+
+  PtiloSearchPreset _parseSearchPreset(Map<dynamic, dynamic> raw) {
+    return PtiloSearchPreset(
+      id: (raw['id'] as String?) ?? '',
+      name: (raw['name'] as String?) ?? (raw['query'] as String?) ?? '',
+      query: (raw['query'] as String?) ?? '',
+      autoCheckEnabled: (raw['autoCheckEnabled'] as bool?) ?? true,
+      unreadNewCount: (raw['unreadNewCount'] as num?)?.toInt() ?? 0,
+      collectedCount: (raw['collectedCount'] as num?)?.toInt(),
+      hideAi: (raw['hideAi'] as bool?) ?? false,
+      hideR18: (raw['hideR18'] as bool?) ?? true,
+      sort: (raw['sort'] as String?) ?? 'popular_desc',
+    );
+  }
+
+  Map<String, Object?> _presetToJson(PtiloSearchPreset preset) => {
+    'id': preset.id,
+    'name': preset.name,
+    'query': preset.query,
+    'autoCheckEnabled': preset.autoCheckEnabled,
+    'unreadNewCount': preset.unreadNewCount,
+    'collectedCount': preset.collectedCount ?? 0,
+    'hideAi': preset.hideAi,
+    'hideR18': preset.hideR18,
+    'sort': preset.sort,
+  };
+
+  void setActiveRanking(PtiloRankingDimension dim) {
+    loadRankingFeed(dim, refresh: true);
+  }
+
+  void setRankingDate(String? date) {
+    rankingDate = date;
+    loadRankingFeed(activeRanking, refresh: true);
+  }
+
+  void updateSecondaryFilter({
+    String? keyword,
+    PtiloMediaLens? mediaType,
+    bool? hideAi,
+    bool? hideBookmarked,
+    int? minBookmarks,
+    bool clearMinBookmarks = false,
+  }) {
+    if (keyword != null) secondaryKeyword = keyword;
+    if (mediaType != null) secondaryMediaType = mediaType;
+    if (hideAi != null) secondaryHideAi = hideAi;
+    if (hideBookmarked != null) secondaryHideBookmarked = hideBookmarked;
+    if (clearMinBookmarks) {
+      secondaryMinBookmarks = null;
+    } else if (minBookmarks != null) {
+      secondaryMinBookmarks = minBookmarks;
+    }
+    _notifyWorkspaceListeners();
+  }
+
+  Future<void> executeRemoteSearch({bool refresh = true, int? mode}) async {
+    if (mode != null) searchMode = mode;
+    if (!refresh && loadingSearch) return;
+    final gen = ++_searchGeneration;
+    if (activeSearchSourceId != 'pixiv') {
+      loadingSearch = true;
+      lastSearchError = null;
+      _notifyWorkspaceListeners();
+      try {
+        await refreshExternalSearch(loadMore: !refresh);
+      } finally {
+        if (!_disposed && gen == _searchGeneration) {
+          loadingSearch = false;
+          _notifyWorkspaceListeners();
+        }
+      }
+      return;
+    }
+    final baseKw = searchQuery.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    if (!isLiveBackend || baseKw.isEmpty) return;
+    loadingSearch = true;
+    lastSearchError = null;
+    if (refresh) {
+      if (searchMode == 1) {
+        searchUsersNextCursor = null;
+      } else if (searchMode == 2) {
+        searchNovelsNextCursor = null;
+      } else {
+        searchNextCursor = null;
+      }
+    }
+    _notifyWorkspaceListeners();
+    try {
+      if (searchMode == 1) {
+        final page = await client.searchUsers(
+          query: baseKw,
+          limit: 20,
+          offset: refresh ? 0 : remoteSearchUsers.length,
+          cursor: refresh ? null : searchUsersNextCursor,
+        );
+        if (_disposed || gen != _searchGeneration) return;
+        if (refresh) {
+          remoteSearchUsers = page.items;
+        } else {
+          final seen = {for (final u in remoteSearchUsers) u.id};
+          remoteSearchUsers = [
+            ...remoteSearchUsers,
+            for (final u in page.items)
+              if (seen.add(u.id)) u,
+          ];
+        }
+        final prev = refresh ? null : searchUsersNextCursor;
+        searchUsersNextCursor = (prev != null && page.nextCursor == prev)
+            ? null
+            : page.nextCursor;
+      } else if (searchMode == 2) {
+        final page = await client.searchNovels(
+          query: baseKw,
+          sort: searchSort,
+          searchTarget: searchTarget,
+          limit: 20,
+          offset: refresh ? 0 : remoteSearchNovels.length,
+          cursor: refresh ? null : searchNovelsNextCursor,
+        );
+        if (_disposed || gen != _searchGeneration) return;
+        final mapped = _mapNovelSummaries(page.items);
+        if (refresh) {
+          remoteSearchNovels = mapped;
+        } else {
+          final seen = {for (final n in remoteSearchNovels) n.id};
+          remoteSearchNovels = [
+            ...remoteSearchNovels,
+            for (final n in mapped)
+              if (seen.add(n.id)) n,
+          ];
+        }
+        final prev = refresh ? null : searchNovelsNextCursor;
+        searchNovelsNextCursor = (prev != null && page.nextCursor == prev)
+            ? null
+            : page.nextCursor;
+      } else {
+        final page = await _captureIllustrationSearch(baseKw)(
+          refresh ? null : searchNextCursor,
+        );
+        if (_disposed || gen != _searchGeneration) return;
+        final mapped = _mapSummaries(page.items);
+        if (refresh) {
+          final seen = <String>{};
+          remoteSearchItems = [
+            for (final item in mapped)
+              if (seen.add('${item.sourceId}:${item.id}')) item,
+          ];
+        } else {
+          final existingKeys = {
+            for (final e in remoteSearchItems) '${e.sourceId}:${e.id}',
+          };
+          remoteSearchItems = [
+            ...remoteSearchItems,
+            for (final item in mapped)
+              if (existingKeys.add('${item.sourceId}:${item.id}')) item,
+          ];
+        }
+        final prevCursor = refresh ? null : searchNextCursor;
+        final nextCursor = page.nextCursor;
+        searchNextCursor =
+            (prevCursor != null &&
+                prevCursor.isNotEmpty &&
+                nextCursor == prevCursor)
+            ? null
+            : nextCursor;
+      }
+      lastSearchError = null;
+    } catch (e) {
+      if (_disposed || gen != _searchGeneration) return;
+      lastSearchError = '$e';
+      lastBackendError = '$e';
+    } finally {
+      if (!_disposed && gen == _searchGeneration) {
+        loadingSearch = false;
+        _notifyWorkspaceListeners();
+      }
+    }
+  }
+
+  String _buildEffectiveIllustQuery(String baseKw) {
+    if (searchUsersThreshold == 'none' || searchUsersThreshold.isEmpty) {
+      return baseKw;
+    }
+    final suffix = '${searchUsersThreshold}users入り';
+    if (baseKw.contains('users入り')) return baseKw;
+    return '$baseKw $suffix';
+  }
+
+  (String?, String?) _resolveSearchDateRange(String range) {
+    if (range == 'all' || range.isEmpty || range == 'custom') {
+      return (null, null);
+    }
+    final now = DateTime.now();
+    final start = switch (range) {
+      '24h' => now.subtract(const Duration(days: 1)),
+      '7d' => now.subtract(const Duration(days: 7)),
+      '1m' => now.subtract(const Duration(days: 30)),
+      '6m' => now.subtract(const Duration(days: 180)),
+      '1y' => now.subtract(const Duration(days: 365)),
+      _ => null,
+    };
+    if (start == null) return (null, null);
+    String fmt(DateTime d) =>
+        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    return (fmt(start), fmt(now));
+  }
+
+  Future<void> fetchAutocomplete(String word) async {
+    if (activeSearchSourceId != 'pixiv') {
+      autocompleteSuggestions = await autocompleteExternalTags(word);
+      _notifyWorkspaceListeners();
+      return;
+    }
+    if (!isLiveBackend || word.trim().isEmpty) {
+      autocompleteSuggestions = [];
+      _notifyWorkspaceListeners();
+      return;
+    }
+    final list = await _safeCall(() => client.searchAutocomplete(word));
+    autocompleteSuggestions = list ?? [];
+    _notifyWorkspaceListeners();
+  }
+
+  List<PtiloArtworkItem> get searchResultArtworks {
+    final passesLocalFilters = _captureArtSearchFilter();
+    bool passesGlobalPolicies(PtiloArtworkItem art) {
+      if (isBlockedByAiShield(art)) return false;
+      if ((searchHideBookmarked || hideBookmarkedInSearch) &&
+          bookmarkedIds.contains(art.id)) {
+        return false;
+      }
+      return true;
+    }
+
+    if (isLiveBackend && searchQuery.trim().isNotEmpty) {
+      return remoteSearchItems
+          .where((art) => passesLocalFilters(art) && passesGlobalPolicies(art))
+          .toList(growable: false);
+    }
+    final kw = searchQuery.trim().toLowerCase();
+    final base = recommendItems.isNotEmpty
+        ? recommendItems
+        : PtiloWorkspaceController.catalog;
+    final filtered = base.where((art) {
+      if (!passesLocalFilters(art) || !passesGlobalPolicies(art)) return false;
+      if (searchHideAi && art.isAi) return false;
+      if (searchHideR18 && art.isR18) return false;
+      if (searchMediaType != PtiloMediaLens.all &&
+          art.mediaType != searchMediaType) {
+        return false;
+      }
+      if (kw.isEmpty) return true;
+      return art.title.toLowerCase().contains(kw) ||
+          art.translatedTitle.toLowerCase().contains(kw) ||
+          art.artistName.toLowerCase().contains(kw) ||
+          art.tags.any((t) => t.toLowerCase().contains(kw));
+    }).toList();
+    if (searchSort == 'popular_desc') {
+      filtered.sort((a, b) => b.bookmarkCount.compareTo(a.bookmarkCount));
+    }
+    return filtered;
+  }
+
+  List<PtiloArtworkItem> get searchResultNovels {
+    bool passesNovelConstraints(PtiloArtworkItem n) {
+      final textLen = n.caption.isNotEmpty ? n.caption.length : n.title.length;
+      if (novelFilterMinTextLength > 0 && textLen < novelFilterMinTextLength) {
+        return false;
+      }
+      if (novelFilterMaxTextLength > 0 && textLen > novelFilterMaxTextLength) {
+        return false;
+      }
+      if (novelFilterMaxTagNameLength > 0 &&
+          n.tags.any((t) => t.length > novelFilterMaxTagNameLength)) {
+        return false;
+      }
+      return true;
+    }
+
+    if (isLiveBackend && searchQuery.trim().isNotEmpty) {
+      return remoteSearchNovels
+          .where(passesNovelConstraints)
+          .toList(growable: false);
+    }
+    final kw = searchQuery.trim().toLowerCase();
+    final base = PtiloWorkspaceController.catalog
+        .where(
+          (a) => a.mediaType == PtiloMediaLens.novel && passesNovelConstraints(a),
+        )
+        .toList();
+    if (kw.isEmpty) return base;
+    return base
+        .where(
+          (a) =>
+              a.title.toLowerCase().contains(kw) ||
+              a.artistName.toLowerCase().contains(kw) ||
+              a.tags.any((t) => t.toLowerCase().contains(kw)),
+        )
+        .toList(growable: false);
+  }
+}

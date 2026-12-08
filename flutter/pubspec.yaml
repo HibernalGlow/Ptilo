@@ -1,0 +1,68 @@
+name: ptilo_flutter
+description: Ptilo Flutter UI 与独立版应用（位于 vendor/ptilo/flutter，完整接入 Rossi 阅读器、Fushi 小说阅读器、Prisma 站点与 Venire 组件）
+publish_to: none
+resolution: workspace
+version: 1.0.0+10000
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_staggered_grid_view: ^0.7.0
+  file_selector: ^1.1.0
+  flutter_svg: ^2.3.0
+  shared_preferences: ^2.5.0
+  slang: ^4.6.0
+  slang_flutter: ^4.6.0
+  venire_contracts: any
+  venire_diagnostics: any
+  venire_design_system: any
+  venire_shell_ui: any
+  venire_workspace_bubbles: any
+  venire_bento_detail: any
+  venire_quick_review: any
+  venire_network_direct: any
+  venire_source_contracts: any
+  venire_widget_board: any
+  venire_widget_grid: any
+  ptilo_bridge: any
+  module_rossi: any
+  module_fushi: any
+  module_prisma: any
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  venire_ui_parity: any
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Pacifico-Regular
+      fonts:
+        - asset: asset/fonts/Pacifico-Regular.ttf
+    - family: JetBrainsMonoNL-Regular
+      fonts:
+        - asset: asset/fonts/JetBrainsMonoNL-Regular.ttf
+  assets:
+    - path: asset/image/app_icon.ico
+      platforms: [windows, linux, macos]
+    - path: asset/image/app-icon.png
+    - path: asset/image/menu_bar_icon.png
+    - path: asset/image/error_image/404.png
+    - path: asset/image/bika_image/cat_forum.jpg
+    - path: asset/image/bika_image/cat_latest.jpg
+    - path: asset/image/bika_image/cat_leaderboard.jpg
+    - path: asset/image/bika_image/cat_random.jpg
+    - path: asset/image/assets/default_cover.png
+    - path: asset/image/processing_examples/trim_before.png
+    - path: asset/image/processing_examples/trim_after.png
+    - path: asset/image/processing_examples/denoise_before.png
+    - path: asset/image/processing_examples/denoise_after.png
+    - path: asset/tag_translation/etht.json.gz
+    - asset/fonts/LXGWWenKaiLite-Regular.ttf
+    - asset/fonts/LXGWWenKaiLite-OFL.txt

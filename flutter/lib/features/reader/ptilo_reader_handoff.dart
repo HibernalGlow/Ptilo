@@ -1,0 +1,550 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_contracts/venire_contracts.dart';
+import 'package:venire_diagnostics/venire_diagnostics.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
+
+import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+/// Virtual URL prefix passed to RossiReader for Pixiv ugoira works so the
+/// reader resolves the Rust-encoded animated GIF on demand.
+const String kPtiloUgoiraSchemePrefix = 'ptilo-ugoira://';
+
+/// Builds a canonical virtual ugoira page URL for RossiReader handoff.
+String ptiloUgoiraPageUrl(int illustId) => '$kPtiloUgoiraSchemePrefix$illustId';
+
+/// Coordinates in-flight deduplication and disk cache lookup for Pixiv ugoira GIFs.
+final class PtiloUgoiraGifCoordinator {
+  PtiloUgoiraGifCoordinator._();
+
+  static final PtiloUgoiraGifCoordinator instance =
+      PtiloUgoiraGifCoordinator._();
+
+  final Map<int, String> _gifPathByIllustId = {};
+  final Map<int, Future<String?>> _inFlight = {};
+
+  String? peekCachedGifPath(int illustId) {
+    final path = _gifPathByIllustId[illustId];
+    if (path != null && File(path).existsSync()) return path;
+    if (path != null) _gifPathByIllustId.remove(illustId);
+    return null;
+  }
+
+  Future<String?> resolveToLocalGifPath(PtiloCoreClient client, int illustId) {
+    if (illustId <= 0) return Future.value(null);
+    final existing = peekCachedGifPath(illustId);
+    if (existing != null) return Future.value(existing);
+    final active = _inFlight[illustId];
+    if (active != null) return active;
+
+    late final Future<String?> future;
+    future = () async {
+      try {
+        final data = await client.resolveUgoiraGif(illustId);
+        final gifPath = (data['gifPath'] as String?)?.trim() ?? '';
+        if (gifPath.isNotEmpty && File(gifPath).existsSync()) {
+          _gifPathByIllustId[illustId] = gifPath;
+          return gifPath;
+        }
+        return null;
+      } catch (error, stackTrace) {
+        VenireLogHub.instance.recordError(
+          error,
+          stackTrace,
+          message: 'Ugoira GIF 解析失败 (#$illustId)',
+          tag: 'ugoira.resolve',
+        );
+        return null;
+      } finally {
+        if (identical(_inFlight[illustId], future)) {
+          _inFlight.remove(illustId);
+        }
+      }
+    }();
+    _inFlight[illustId] = future;
+    return future;
+  }
+
+  @visibleForTesting
+  void resetForTest() {
+    _gifPathByIllustId.clear();
+    _inFlight.clear();
+  }
+}
+
+/// 构造 Ptilo → Rossi 阅读器会话委托（ADR-0015）：
+/// 默认不写入 Rossi 本地漫画历史，将收藏 / Keep / 稍后再看 / 下载原图 / 打开画师 / 标签搜图回传 Ptilo 纯血 Kotlin Core。
+ReaderSessionDelegate buildPtiloReaderSessionDelegate(
+  PtiloWorkspaceController controller,
+  PtiloArtworkItem art, {
+  ValueChanged<String>? onOpenTag,
+}) {
+  return ReaderSessionDelegate(
+    persistInHostHistory: false,
+    initialBookmarked: controller.bookmarkedIds.contains(art.id),
+    initialKept: controller.keptIds.contains(art.numericId),
+    initialWatchLater: controller.watchLaterItems.any(
+      (e) => e.workId == art.numericId,
+    ),
+    onToggleBookmark: () async {
+      await controller.toggleBookmark(art);
+      return controller.bookmarkedIds.contains(art.id);
+    },
+    onToggleKeep: () async {
+      await controller.toggleKeep(art);
+      return controller.keptIds.contains(art.numericId);
+    },
+    onToggleWatchLater: () async {
+      await controller.toggleWatchLater(art);
+      return controller.watchLaterItems.any((e) => e.workId == art.numericId);
+    },
+    onDownload: () async {
+      await controller.enqueueDownload(art);
+      return true;
+    },
+    onOpenAuthor: () =>
+        controller.openArtistBubble(art.artistId, art.artistName),
+    onOpenTag: onOpenTag,
+  );
+}
+
+OpenMediaRequest? buildPtiloMediaRequest({
+  required PtiloArtworkItem art,
+  PtiloIllustDetail? detail,
+  PtiloCoreClient? client,
+  int page = 0,
+  ReaderSessionDelegate? sessionDelegate,
+  MediaReaderCollection? collection,
+}) {
+  final isUgoira =
+      art.mediaType == PtiloMediaLens.ugoira ||
+      (detail?.summary.isUgoira ?? false);
+  final rawPageUrls = (detail != null && detail.pageUrls.isNotEmpty)
+      ? detail.pageUrls
+      : art.resolvedMediaUrls;
+  final fallbackCoverUrl = rawPageUrls.isNotEmpty
+      ? rawPageUrls.first
+      : art.previewUrl;
+  final canResolveUgoiraViaRust =
+      isUgoira &&
+      art.numericId > 0 &&
+      client != null &&
+      client.isLiveKotlinDaemon;
+  final pageUrls = canResolveUgoiraViaRust
+      ? <String>[ptiloUgoiraPageUrl(art.numericId)]
+      : rawPageUrls;
+
+  if (pageUrls.isEmpty) return null;
+
+  final customHeaders = art.mediaHeaders.isEmpty ? null : art.mediaHeaders;
+  final headerProbeUrl = fallbackCoverUrl.isNotEmpty
+      ? fallbackCoverUrl
+      : pageUrls.first;
+  final effectiveHeaders = PtiloAsyncImage.effectiveNetworkHeadersFor(
+    headerProbeUrl,
+    headers: customHeaders,
+  );
+  Future<List<String?>>? downloadedPages;
+  Future<List<String?>> loadDownloadedPages(PtiloCoreClient client) async {
+    try {
+      return await client.findDownloadedIllustrationPages(
+        art.numericId,
+        pageUrls,
+      );
+    } catch (_) {
+      // A missing/older source index must not block normal reading.
+      downloadedPages = null;
+      return const [];
+    }
+  }
+
+  return OpenMediaRequest(
+    sourceId: art.sourceId,
+    uri: 'ptilo://illust/${art.id}',
+    title: art.title,
+    initialPage: page.clamp(0, pageUrls.length - 1),
+    pageUrls: pageUrls,
+    headers: effectiveHeaders,
+    imageFileResolver: client == null || !client.isLiveKotlinDaemon
+        ? null
+        : (url) async {
+            if (!isUgoira && art.sourceId == 'pixiv' && art.numericId > 0) {
+              final index = pageUrls.indexOf(url);
+              if (index >= 0) {
+                final paths = await (downloadedPages ??= loadDownloadedPages(
+                  client,
+                ));
+                if ((index < paths.length ? paths[index] : null)
+                    case final String path) {
+                  final file = File(path);
+                  if (await file.exists() && await file.length() > 0)
+                    return path;
+                }
+              }
+            }
+            if (url.startsWith(kPtiloUgoiraSchemePrefix)) {
+              final id = int.tryParse(
+                url.substring(kPtiloUgoiraSchemePrefix.length),
+              );
+              if (id != null && id > 0) {
+                final gifPath = await PtiloUgoiraGifCoordinator.instance
+                    .resolveToLocalGifPath(client, id);
+                if (gifPath != null) return gifPath;
+              }
+              if (fallbackCoverUrl.isNotEmpty &&
+                  PtiloAsyncImage.shouldUseKotlinImageCache(
+                    fallbackCoverUrl,
+                    headers: customHeaders,
+                  )) {
+                return PtiloImageCacheCoordinator.instance.resolveToLocalPath(
+                  client,
+                  fallbackCoverUrl,
+                );
+              }
+              return null;
+            }
+            if (!PtiloAsyncImage.shouldUseKotlinImageCache(
+              url,
+              headers: customHeaders,
+            )) {
+              return null;
+            }
+            return PtiloImageCacheCoordinator.instance.resolveToLocalPath(
+              client,
+              url,
+            );
+          },
+    artistName: art.artistName,
+    coverUrl: art.cardThumbnailUrl,
+    tags: art.tags,
+    collection: collection,
+    sessionDelegate: sessionDelegate ?? const ReaderSessionDelegate(),
+  );
+}
+
+/// Standalone opens the Rossi component locally. An embedded Ptilo panel
+/// dispatches directly to the Rossi workspace reader lane.
+Future<CapabilityResult?> handoffIllustToRossi({
+  required BuildContext context,
+  required CapabilityDispatcher dispatcher,
+  required PtiloArtworkItem art,
+  bool inSwimlane = false,
+  PtiloIllustDetail? detail,
+  PtiloCoreClient? client,
+  int page = 0,
+  ReaderSessionDelegate? sessionDelegate,
+  MediaReaderCollection? collection,
+}) async {
+  final request = buildPtiloMediaRequest(
+    art: art,
+    detail: detail,
+    client: client,
+    page: page,
+    sessionDelegate: sessionDelegate,
+    collection: collection,
+  );
+  if (request == null) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context
+                .t
+                .ptilo
+                .this_artwork_has_no_original_image_url_yet_the_reader_cannot_be_opened,
+          ),
+        ),
+      );
+    }
+    return null;
+  }
+
+  // 双模式呈现（ADR-0015）：
+  // 1. 泳道模式（Ptilo 嵌在 Rossi 泳道面板内）：经 dispatcher 触发 Rossi 的
+  //    openReaderInLane，直接在旁边的中央阅读器泳道打开，不遮挡 Ptilo 面板；
+  // 2. 独立全屏/手机模式：在 Ptilo 当前路由栈内原地直接渲染 VenireImageReaderHost
+  //    （即 Rossi ComicReadPage 组件，携带完整操作绑定与阅读设置），不离开 Ptilo。
+  final shell = inSwimlane ? null : VenireShellScope.maybeOf(context);
+  final hasEmbeddedImageReader =
+      shell != null &&
+      shell.registeredModules.any(
+        (m) => m is VenireEmbeddedImageReaderProvider,
+      );
+
+  if (hasEmbeddedImageReader && context.mounted) {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (routeContext) {
+          final host = VenireImageReaderHost(request: request);
+          return VenireShellScope.maybeOf(routeContext) != null
+              ? host
+              : VenireShellScope(controller: shell, child: host);
+        },
+      ),
+    );
+    return const CapabilityResult.ok(handledByModuleId: 'rossi');
+  }
+
+  final res = await dispatcher.dispatch(request);
+  if (context.mounted && (!inSwimlane || !res.success)) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.success
+              ? t.ptilo
+                    .handed_off_to_res_handledbymoduleid_reader_opened_art_title_page_page_1_losslessly(
+                      ph1: res.handledByModuleId ?? '',
+                      ph2: art.title,
+                      ph3: request.initialPage + 1,
+                    )
+              : t.ptilo.reader_module_not_loaded_res_errormessage(
+                  ph1: res.errorMessage ?? '',
+                ),
+        ),
+      ),
+    );
+  }
+  return res;
+}
+
+/// 构造 Ptilo → Fushi 小说阅读器会话委托（ADR-0015）：
+/// 收藏 / Keep / 稍后再看 / 作者主页 / 标签搜索 / 阅读进度自动持久化到 Rust `reader_progress.save`。
+ReaderSessionDelegate buildPtiloNovelSessionDelegate(
+  PtiloWorkspaceController controller, {
+  required String novelId,
+  required String title,
+  String authorId = '',
+  String authorName = '',
+  PtiloArtworkItem? artwork,
+  bool initialBookmarked = false,
+  ValueChanged<String>? onOpenTag,
+}) {
+  final numericId = int.tryParse(novelId) ?? 0;
+  final effectiveArt =
+      artwork ??
+      PtiloArtworkItem(
+        id: novelId,
+        title: title,
+        translatedTitle: title,
+        artistId: authorId.isNotEmpty ? authorId : 'artist:0',
+        artistName: authorName,
+        translatedArtistName: authorName,
+        artistStatus: const ArtistStatusSnapshot(
+          state: ArtistRelationshipState.neutral,
+        ),
+        mediaType: PtiloMediaLens.novel,
+        tags: const [],
+        width: 600,
+        height: 800,
+        pageCount: 1,
+        bookmarkCount: 0,
+        topColor: const Color(0xFF3E4A61),
+        bottomColor: const Color(0xFF1F2430),
+      );
+  final accountId = controller.activeAccountId;
+  return ReaderSessionDelegate(
+    persistInHostHistory: false,
+    initialBookmarked:
+        initialBookmarked || controller.bookmarkedIds.contains(novelId),
+    initialKept: numericId > 0 && controller.keptIds.contains(numericId),
+    initialWatchLater:
+        numericId > 0 &&
+        controller.watchLaterItems.any((e) => e.workId == numericId),
+    onProgressChanged: (pageIndex, totalPages) {
+      if (!controller.isLiveBackend) return;
+      final ratio = totalPages > 1
+          ? (pageIndex / (totalPages - 1)).clamp(0.0, 1.0)
+          : 1.0;
+      controller.client
+          .saveReaderProgress(
+            accountId: accountId,
+            workKey: 'novel:$novelId',
+            workType: 'novel',
+            position: pageIndex,
+            total: totalPages,
+            scrollRatio: ratio,
+          )
+          .catchError((_) {});
+    },
+    onToggleBookmark: () async {
+      await controller.toggleBookmark(effectiveArt);
+      return controller.bookmarkedIds.contains(novelId);
+    },
+    onToggleKeep: numericId > 0
+        ? () async {
+            await controller.toggleKeep(effectiveArt);
+            return controller.keptIds.contains(numericId);
+          }
+        : null,
+    onToggleWatchLater: numericId > 0
+        ? () async {
+            await controller.toggleWatchLater(effectiveArt);
+            return controller.watchLaterItems.any((e) => e.workId == numericId);
+          }
+        : null,
+    onOpenAuthor: authorId.isNotEmpty
+        ? () => controller.openArtistBubble(authorId, authorName)
+        : null,
+    onOpenTag: onOpenTag,
+  );
+}
+
+/// 构造 Fushi 小说内嵌插图的 Rust 缓存解析器（优先走 `media.fetch_image` 直连磁盘缓存）。
+ExternalImageFileResolver? buildPtiloNovelImageResolver(
+  PtiloCoreClient? client,
+) {
+  if (client == null || !client.isLiveKotlinDaemon) return null;
+  return (url) {
+    if (!PtiloAsyncImage.shouldUseKotlinImageCache(url)) {
+      return Future.value(null);
+    }
+    return PtiloImageCacheCoordinator.instance.resolveToLocalPath(client, url);
+  };
+}
+
+/// Resolve a zero-based page before mounting the reader. A failed lookup
+/// falls back to the first page and does not itself trigger a write.
+Future<int> loadPtiloNovelInitialPage(
+  PtiloCoreClient client,
+  String workKey, {
+  required int accountId,
+}) async {
+  try {
+    final saved = await client
+        .getReaderProgress(accountId: accountId, workKey: workKey)
+        .timeout(const Duration(seconds: 2));
+    return (saved?['position'] as num?)?.toInt() ?? 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
+/// 小说阅读器委派（ADR-0004 / ADR-0015）：
+/// 经 `OpenNovelRequest` 移交 Fushi 小说阅读器，正文字段由 Rust `novel.read` 提供，
+/// 并自动传递 Rust 缓存图片解析器、Pixiv Referer、阅读进度回传与会话委托，消除双重 AppBar。
+Future<CapabilityResult?> handoffNovelToFushi({
+  required BuildContext context,
+  required CapabilityDispatcher dispatcher,
+  required String novelId,
+  required String title,
+  required String contentText,
+  String? authorName,
+  String? description,
+  String? seriesId,
+  String? seriesTitle,
+  int? initialPage,
+  int accountId = 0,
+  List<String> tags = const [],
+  Map<String, String> embeddedImageUrls = const {},
+  PtiloCoreClient? client,
+  ReaderSessionDelegate? sessionDelegate,
+  String? prevChapterTitle,
+  String? nextChapterTitle,
+  VoidCallback? onOpenPrevChapter,
+  VoidCallback? onOpenNextChapter,
+  VoidCallback? onOpenSeriesToc,
+  Future<void> Function()? onExportTxt,
+  VoidCallback? onOpenMergeStudio,
+}) async {
+  final trimmed = contentText.trim();
+  if (trimmed.isEmpty) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t
+                .ptilo
+                .this_novel_has_not_loaded_its_body_text_the_novel_reader_cannot_be_handed_off_yet,
+          ),
+        ),
+      );
+    }
+    return null;
+  }
+
+  final page =
+      initialPage ??
+      (client != null && client.isLiveKotlinDaemon
+          ? await loadPtiloNovelInitialPage(
+              client,
+              'novel:$novelId',
+              accountId: accountId,
+            )
+          : 0);
+  if (!context.mounted) return null;
+
+  final request = OpenNovelRequest(
+    sourceId: 'pixiv',
+    uri: 'ptilo://novel/$novelId',
+    title: title,
+    contentText: trimmed,
+    authorName: authorName,
+    description: description,
+    seriesId: seriesId,
+    seriesTitle: seriesTitle,
+    initialPage: page,
+    tags: tags,
+    headers: const {'Referer': 'https://www.pixiv.net/'},
+    embeddedImageUrls: embeddedImageUrls,
+    imageFileResolver: buildPtiloNovelImageResolver(client),
+    prevChapterTitle: prevChapterTitle,
+    nextChapterTitle: nextChapterTitle,
+    onOpenPrevChapter: onOpenPrevChapter,
+    onOpenNextChapter: onOpenNextChapter,
+    onOpenSeriesToc: onOpenSeriesToc,
+    onExportTxt: onExportTxt,
+    onOpenMergeStudio: onOpenMergeStudio,
+    sessionDelegate:
+        sessionDelegate ??
+        const ReaderSessionDelegate(persistInHostHistory: false),
+  );
+
+  final shell = VenireShellScope.maybeOf(context);
+  final hasEmbeddedNovelReader =
+      shell != null &&
+      shell.registeredModules.any(
+        (m) => m is VenireEmbeddedNovelReaderProvider,
+      );
+  if (hasEmbeddedNovelReader && context.mounted) {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (routeContext) {
+          final page = Scaffold(
+            body: SafeArea(child: VenireNovelReaderHost(request: request)),
+          );
+          return VenireShellScope.maybeOf(routeContext) != null
+              ? page
+              : VenireShellScope(controller: shell, child: page);
+        },
+      ),
+    );
+    return const CapabilityResult.ok(handledByModuleId: 'fushi');
+  }
+
+  final res = await dispatcher.dispatch(request);
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.success
+              ? t.ptilo
+                    .handed_off_to_res_handledbymoduleid_novel_reader_opened_title(
+                      ph1: res.handledByModuleId ?? '',
+                      ph2: title,
+                    )
+              : t.ptilo.novel_reader_module_not_loaded_res_errormessage(
+                  ph1: res.errorMessage ?? '',
+                ),
+        ),
+      ),
+    );
+  }
+  return res;
+}
