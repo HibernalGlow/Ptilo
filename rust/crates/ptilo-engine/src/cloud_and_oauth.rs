@@ -165,21 +165,11 @@ pub async fn test_cloud_sync(cfg: &Value, secrets: &SyncSecrets) -> Result<(bool
     let client = Client::new();
     match provider {
         "WEBDAV" => {
-            let base = cfg.get("webDavUrl").and_then(Value::as_str).unwrap_or("").trim();
-            if base.is_empty() {
+            let Some((dav, _)) = shared_webdav(cfg, secrets)? else {
                 return Ok((false, "请先填写 WebDAV 服务器地址".into()));
-            }
-            let user = cfg.get("webDavUsername").and_then(Value::as_str).unwrap_or("");
-            let resp = client
-                .request(reqwest::Method::OPTIONS, base)
-                .basic_auth(user, Some(&secrets.webdav_password))
-                .send()
-                .await;
-            match resp {
-                Ok(r) if r.status().is_success() || r.status().as_u16() == 207 => {
-                    Ok((true, format!("WebDAV 连接测试通过（HTTP {}）", r.status().as_u16())))
-                }
-                Ok(r) => Ok((false, format!("WebDAV 返回 HTTP {}", r.status().as_u16()))),
+            };
+            match dav.test_connection().await {
+                Ok(()) => Ok((true, "WebDAV 连接测试通过".into())),
                 Err(e) => Ok((false, format!("WebDAV 连接失败: {e}"))),
             }
         }
@@ -204,54 +194,29 @@ pub async fn test_cloud_sync(cfg: &Value, secrets: &SyncSecrets) -> Result<(bool
     }
 }
 
-async fn ensure_webdav_parent_dirs(
-    client: &Client,
-    base: &str,
-    remote: &str,
-    user: &str,
-    pass: &str,
-) {
-    let mut segments: Vec<&str> = remote
-        .trim_matches('/')
-        .split('/')
-        .filter(|s| !s.is_empty())
-        .collect();
-    if segments.len() <= 1 {
-        return;
+/// 由同步配置构造共用 WebDAV 客户端；返回 (client, 远端路径)。未配置地址返回 None。
+fn shared_webdav(
+    cfg: &Value,
+    secrets: &SyncSecrets,
+) -> Result<Option<(venire_sync_core::WebDavClient, String)>, PtiloError> {
+    let base = cfg.get("webDavUrl").and_then(Value::as_str).unwrap_or("").trim();
+    if base.is_empty() {
+        return Ok(None);
     }
-    segments.pop();
-    let mut cur = base.trim_end_matches('/').to_string();
-    let mkcol = reqwest::Method::from_bytes(b"MKCOL").unwrap_or(reqwest::Method::PUT);
-    for seg in segments {
-        cur.push('/');
-        cur.push_str(seg);
-        let _ = client
-            .request(mkcol.clone(), format!("{cur}/"))
-            .basic_auth(user, Some(pass))
-            .send()
-            .await;
-    }
+    let user = cfg.get("webDavUsername").and_then(Value::as_str).unwrap_or("");
+    let remote = cfg
+        .get("webDavRemotePath")
+        .and_then(Value::as_str)
+        .unwrap_or("/Ptilo/ptilo-sync.json")
+        .to_string();
+    let agent = reqwest_middleware::ClientBuilder::new(Client::new()).build();
+    let client = venire_sync_core::WebDavClient::new(agent, base, user, &secrets.webdav_password)
+        .map_err(|e| PtiloError::InvalidArgument { message: format!("WebDAV 配置不完整: {e}") })?;
+    Ok(Some((client, remote)))
 }
 
-async fn webdav_entry_exists(
-    client: &Client,
-    target: &str,
-    user: &str,
-    pass: &str,
-) -> bool {
-    let Ok(propfind) = reqwest::Method::from_bytes(b"PROPFIND") else {
-        return true;
-    };
-    match client
-        .request(propfind, target)
-        .basic_auth(user, Some(pass))
-        .header("Depth", "0")
-        .send()
-        .await
-    {
-        Ok(r) => r.status().as_u16() == 207,
-        Err(_) => false,
-    }
+fn sync_err(prefix: &str, e: venire_sync_core::SyncError) -> PtiloError {
+    PtiloError::Internal { message: format!("{prefix}: {e}") }
 }
 
 /// Pushes current settings & widget boards snapshot to WebDAV or GitHub natively in Rust.
@@ -274,41 +239,20 @@ pub async fn push_cloud_sync_bytes(
     let client = Client::new();
     match provider {
         "WEBDAV" => {
-            let base = cfg
-                .get("webDavUrl")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim_end_matches('/');
-            let remote = cfg
-                .get("webDavRemotePath")
-                .and_then(Value::as_str)
-                .unwrap_or("/Ptilo/ptilo-sync.json")
-                .trim_start_matches('/');
-            if base.is_empty() {
+            let Some((dav, remote)) = shared_webdav(cfg, secrets)? else {
                 return Ok((false, "NO_OP".into(), "未配置 WebDAV 服务器地址".into()));
-            }
-            let target = format!("{base}/{remote}");
-            let user = cfg.get("webDavUsername").and_then(Value::as_str).unwrap_or("");
-            ensure_webdav_parent_dirs(&client, base, remote, user, &secrets.webdav_password).await;
+            };
             let ctype = if is_gzip {
                 "application/gzip"
             } else {
                 "application/json; charset=utf-8"
             };
-            let resp = client
-                .put(&target)
-                .basic_auth(user, Some(&secrets.webdav_password))
-                .header("Content-Type", ctype)
-                .body(payload_bytes.to_vec())
-                .send()
-                .await
-                .map_err(|e| PtiloError::Internal {
-                    message: format!("WebDAV 上传失败: {e}"),
-                })?;
-            if resp.status().is_success() {
-                Ok((true, "PUSH".into(), format!("已同步至 WebDAV（{remote}）")))
-            } else {
-                Ok((false, "ERROR".into(), format!("WebDAV 写入失败: HTTP {}", resp.status().as_u16())))
+            match dav.upload(&remote, payload_bytes.to_vec(), ctype).await {
+                Ok(()) => Ok((true, "PUSH".into(), format!("已同步至 WebDAV（{remote}）"))),
+                Err(venire_sync_core::SyncError::Status(code)) => {
+                    Ok((false, "ERROR".into(), format!("WebDAV 写入失败: HTTP {code}")))
+                }
+                Err(e) => Err(sync_err("WebDAV 上传失败", e)),
             }
         }
         "GITHUB" => {
@@ -705,49 +649,18 @@ pub async fn fetch_remote_sync_snapshot(
     let now_ms = Utc::now().timestamp_millis();
     match provider {
         "WEBDAV" => {
-            let base = cfg
-                .get("webDavUrl")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim_end_matches('/');
-            let remote = cfg
-                .get("webDavRemotePath")
-                .and_then(Value::as_str)
-                .unwrap_or("/Ptilo/ptilo-sync.json")
-                .trim_start_matches('/');
-            if base.is_empty() {
+            let Some((dav, remote)) = shared_webdav(cfg, secrets)? else {
                 return Ok(None);
+            };
+            // 父目录不存在时部分服务器回 409：与 404 同视为“远端尚无快照”。
+            match dav.head_etag(&remote).await {
+                Ok(None) | Err(venire_sync_core::SyncError::Status(409)) => return Ok(None),
+                Ok(Some(_)) | Err(venire_sync_core::SyncError::Status(405)) => {}
+                Err(e) => return Err(sync_err("WebDAV 拉取失败", e)),
             }
-            let target = format!("{base}/{remote}");
-            let user = cfg.get("webDavUsername").and_then(Value::as_str).unwrap_or("");
-            let resp = client
-                .get(&target)
-                .basic_auth(user, Some(&secrets.webdav_password))
-                .send()
-                .await
-                .map_err(|e| PtiloError::Internal {
-                    message: format!("WebDAV 拉取失败: {e}"),
-                })?;
-            let status = resp.status().as_u16();
-            if status == 404 {
+            let Some(bytes) = dav.download(&remote).await.map_err(|e| sync_err("WebDAV 拉取失败", e))? else {
                 return Ok(None);
-            }
-            if status == 409 {
-                if webdav_entry_exists(&client, &target, user, &secrets.webdav_password).await {
-                    return Err(PtiloError::Internal {
-                        message: "WebDAV 拉取返回 HTTP 409".into(),
-                    });
-                }
-                return Ok(None);
-            }
-            if !resp.status().is_success() {
-                return Err(PtiloError::Internal {
-                    message: format!("WebDAV 拉取返回 HTTP {status}"),
-                });
-            }
-            let bytes = resp.bytes().await.map_err(|e| PtiloError::Internal {
-                message: format!("WebDAV 响应读取失败: {e}"),
-            })?;
+            };
             if bytes.is_empty() {
                 return Ok(None);
             }
