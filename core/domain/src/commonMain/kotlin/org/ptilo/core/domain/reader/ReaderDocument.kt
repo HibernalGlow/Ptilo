@@ -83,7 +83,7 @@ object ReaderParser {
                 appendText(blocks, clean, start, if (heading) ReaderBlockKind.CHAPTER else ReaderBlockKind.TEXT)
             } else {
                 var cursor = 0
-                tags.findAll(clean).forEach { match ->
+                tags.findAll(clean).filter(::valid).forEach { match ->
                     if (match.range.first > cursor) appendText(blocks, clean.substring(cursor, match.range.first), start + cursor)
                     val tagStart = start + match.range.first
                     val tagEnd = start + match.range.last + 1
@@ -123,6 +123,18 @@ object ReaderParser {
             } else merged.add(next)
         }
         return ReaderDocument(source, merged)
+    }
+    /** freepiv rule reference (rules only, no code reused): malformed markers stay literal. */
+    private fun positive(s: String) = s.isNotEmpty() && s.all { it in '0'..'9' } && (s.toLongOrNull() ?: 0L) > 0L
+    private fun valid(match: MatchResult): Boolean {
+        val g = match.groupValues
+        if (g[1].isNotEmpty()) return g[2].isNotBlank() && g[3].isNotBlank()
+        return when (g[4]) {
+            "jump" -> positive(g[5])
+            "pixivimage" -> g[5].split('-').let { p -> p.size in 1..2 && p.all(::positive) }
+            "chapter", "uploadedimage" -> g[5].isNotBlank()
+            else -> true
+        }
     }
     private fun appendText(out: MutableList<ReaderBlock>, text: String, start: Int, kind: ReaderBlockKind = ReaderBlockKind.TEXT) {
         if (text.isEmpty()) {
