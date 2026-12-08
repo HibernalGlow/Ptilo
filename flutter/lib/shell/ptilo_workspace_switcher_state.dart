@@ -1,3 +1,5 @@
+import 'dart:developer' as developer;
+
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 
@@ -115,8 +117,9 @@ final class PtiloWorkspaceDef {
       features.isEmpty ||
       features.any((f) => f.toUpperCase() == featureId.toUpperCase());
 
-  bool hasProviderInstance(String instanceId) =>
-      enabledInstanceIds.any((id) => id.toLowerCase() == instanceId.toLowerCase());
+  bool hasProviderInstance(String instanceId) => enabledInstanceIds.any(
+    (id) => id.toLowerCase() == instanceId.toLowerCase(),
+  );
 
   bool get hasPixiv => hasProviderInstance('pixiv');
 
@@ -134,6 +137,12 @@ final class PtiloWorkspaceDef {
   /// - 否则按 `features`（`PIXIV_FOLLOWING` / `PIXIV_RANKING` / `SEARCH` / `COLLECTION` / `DOWNLOAD`）门控。
   bool allowsTabName(String tabName) {
     final upper = tabName.toUpperCase();
+    // 未绑定 Pixiv 的空间隐藏 Pixiv 专属页（推荐/榜单/动态），首页回落到其余 Tab。
+    if (providers.isNotEmpty &&
+        !hasPixiv &&
+        (upper == 'RECOMMEND' || upper == 'RANKING' || upper == 'FOLLOWING')) {
+      return false;
+    }
     if (visibleTabNames.isNotEmpty) {
       return visibleTabNames.any((t) => t.toUpperCase() == upper);
     }
@@ -200,7 +209,8 @@ final class PtiloWorkspaceDef {
       for (final p in providers)
         if (p['instanceId']?.toString() != instanceId) p,
     ];
-    final nextDefault = (defaultSearchInstanceId != null &&
+    final nextDefault =
+        (defaultSearchInstanceId != null &&
             defaultSearchInstanceId != instanceId)
         ? defaultSearchInstanceId
         : remaining
@@ -208,10 +218,7 @@ final class PtiloWorkspaceDef {
               .map((p) => p['instanceId']?.toString())
               .whereType<String>()
               .firstOrNull;
-    return copyWith(
-      providers: remaining,
-      defaultSearchInstanceId: nextDefault,
-    );
+    return copyWith(providers: remaining, defaultSearchInstanceId: nextDefault);
   }
 
   /// 复制当前空间为新的自定义空间（保留全部绑定、特性与导航配置）。
@@ -321,9 +328,17 @@ final class PtiloWorkspaceDef {
       icon: 'BF',
       subtitle: 'Booru 多图源空间',
       providers: [
-        {'providerId': 'danbooru_v2', 'instanceId': 'danbooru', 'enabled': true},
+        {
+          'providerId': 'danbooru_v2',
+          'instanceId': 'danbooru',
+          'enabled': true,
+        },
         {'providerId': 'moebooru', 'instanceId': 'yandere', 'enabled': true},
-        {'providerId': 'gelbooru_dapi', 'instanceId': 'gelbooru', 'enabled': true},
+        {
+          'providerId': 'gelbooru_dapi',
+          'instanceId': 'gelbooru',
+          'enabled': true,
+        },
         {'providerId': 'e621', 'instanceId': 'e621', 'enabled': true},
       ],
       features: [
@@ -349,9 +364,17 @@ final class PtiloWorkspaceDef {
       subtitle: 'Pixiv + Booru 混合空间',
       providers: [
         {'providerId': 'pixiv', 'instanceId': 'pixiv', 'enabled': true},
-        {'providerId': 'danbooru_v2', 'instanceId': 'danbooru', 'enabled': true},
+        {
+          'providerId': 'danbooru_v2',
+          'instanceId': 'danbooru',
+          'enabled': true,
+        },
         {'providerId': 'moebooru', 'instanceId': 'yandere', 'enabled': true},
-        {'providerId': 'gelbooru_dapi', 'instanceId': 'gelbooru', 'enabled': true},
+        {
+          'providerId': 'gelbooru_dapi',
+          'instanceId': 'gelbooru',
+          'enabled': true,
+        },
       ],
       features: PtiloWorkspaceFeatureIds.all,
       homeTabName: 'DISCOVER',
@@ -485,7 +508,14 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
         _applyPayload(data);
         return await getSession(workspaceId);
       }
-    } catch (_) {}
+    } catch (error, stack) {
+      developer.log(
+        'switchWorkspace failed, falling back to local switch',
+        name: 'PtiloWorkspaceRegistry',
+        error: error,
+        stackTrace: stack,
+      );
+    }
     if (workspaces.any((w) => w.id == workspaceId)) {
       final now = DateTime.now().millisecondsSinceEpoch;
       activeWorkspaceId = workspaceId;
@@ -600,9 +630,7 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
         }
       }
     } catch (_) {}
-    workspaces = [
-      for (final w in workspaces) w.withRemovedInstance(trimmed),
-    ];
+    workspaces = [for (final w in workspaces) w.withRemovedInstance(trimmed)];
     orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
     notifyListeners();
   }

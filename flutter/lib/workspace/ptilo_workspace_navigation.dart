@@ -77,14 +77,20 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     }
     final savedSrc = session['activeSearchSourceId']?.toString();
     final enabledIds = active.enabledInstanceIds;
+    // SourceScope：AllEnabled/Multiple 且绑定多于一个实例时默认走跨源，Single 用默认源。
+    final scope = active.defaultGalleryScope.toUpperCase();
+    final scopeDefault =
+        (scope != PtiloWorkspaceGalleryScopes.single && enabledIds.length > 1)
+        ? 'all_prisma'
+        : active.resolveDefaultSearchInstanceId();
     final targetSrc =
         (savedSrc != null &&
             savedSrc.isNotEmpty &&
             (enabledIds.isEmpty ||
                 enabledIds.contains(savedSrc) ||
-                savedSrc == 'all_prisma'))
+                (savedSrc == 'all_prisma' && enabledIds.length > 1)))
         ? savedSrc
-        : active.resolveDefaultSearchInstanceId();
+        : scopeDefault;
     if (targetSrc != null &&
         targetSrc.isNotEmpty &&
         targetSrc != _controller.activeSearchSourceId) {
@@ -117,6 +123,22 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
         );
     if (targetTab != _activeTab) {
       _onSelectTab(targetTab, asRoot: true);
+    }
+
+    // 3. 按新空间重载当前 Tab 数据，避免切换后画面停留在旧空间内容。
+    switch (_activeTab) {
+      case PtiloTab.recommend:
+        if (active.hasPixiv) {
+          unawaited(_controller.loadRecommendFeed(refresh: true));
+        }
+      case PtiloTab.discover:
+        if (active.hasPixiv) unawaited(_controller.refreshDiscoverShelves());
+      case PtiloTab.ranking:
+        unawaited(
+          _controller.loadRankingFeed(_controller.activeRanking, refresh: true),
+        );
+      default:
+        _prepareTab(_activeTab);
     }
   }
 
