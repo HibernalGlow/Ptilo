@@ -94,6 +94,11 @@ final class PtiloSearchPreset {
     this.hideAi = false,
     this.hideR18 = true,
     this.sort = 'popular_desc',
+    this.minBookmarks = 0,
+    this.startDate,
+    this.endDate,
+    this.lastCheckedAt = 0,
+    this.lastKnownCount = 0,
   });
 
   final String id;
@@ -105,6 +110,12 @@ final class PtiloSearchPreset {
   final bool hideAi;
   final bool hideR18;
   final String sort;
+  final int minBookmarks;
+  final String? startDate;
+  final String? endDate;
+  /// 最近一次采集/检查时间（毫秒时间戳），0 表示未知。
+  final int lastCheckedAt;
+  final int lastKnownCount;
 
   PtiloSearchPreset copyWith({
     String? name,
@@ -115,6 +126,12 @@ final class PtiloSearchPreset {
     bool? hideAi,
     bool? hideR18,
     String? sort,
+    int? minBookmarks,
+    String? startDate,
+    String? endDate,
+    bool clearDateRange = false,
+    int? lastCheckedAt,
+    int? lastKnownCount,
   }) => PtiloSearchPreset(
     id: id,
     name: name ?? this.name,
@@ -125,6 +142,11 @@ final class PtiloSearchPreset {
     hideAi: hideAi ?? this.hideAi,
     hideR18: hideR18 ?? this.hideR18,
     sort: sort ?? this.sort,
+    minBookmarks: minBookmarks ?? this.minBookmarks,
+    startDate: clearDateRange ? null : (startDate ?? this.startDate),
+    endDate: clearDateRange ? null : (endDate ?? this.endDate),
+    lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
+    lastKnownCount: lastKnownCount ?? this.lastKnownCount,
   );
 }
 
