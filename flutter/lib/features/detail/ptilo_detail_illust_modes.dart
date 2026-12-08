@@ -107,10 +107,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
 
 class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     with TickerProviderStateMixin {
-  static const double _kLightSwipeNudgeDp = 22.0;
-
   late int _activePage;
-  late PageController _pageController;
   late final AnimationController _settle;
   late final AnimationController _boostController;
   late final _bottomScrollController = DetailEdgeDragScrollController(
@@ -140,19 +137,6 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   double _viewportHeight = 820;
   double _viewportWidth = 420;
 
-  // 22dp 轻拨助推状态（多图轮播手感优化）
-  int? _carouselPointer;
-  Offset? _carouselDownPos;
-  int _carouselDownPage = 0;
-
-  bool get _isMultiPage => widget.artwork.pageCount > 1;
-
-  PageController _createPageController(int page, bool multiPage) =>
-      PageController(
-        initialPage: page,
-        viewportFraction: multiPage ? 0.86 : 1.0,
-      );
-
   @override
   void initState() {
     super.initState();
@@ -171,7 +155,6 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       0,
       math.max(0, widget.artwork.pageCount - 1),
     );
-    _pageController = _createPageController(_activePage, _isMultiPage);
     if (widget.controller.isLiveBackend && widget.artwork.artistId.isNotEmpty) {
       widget.controller.loadArtistRelated(widget.artwork.artistId);
     }
@@ -196,9 +179,6 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       _expandY = 0.0;
       _flipProgress = 0.0;
       _viewerSwipeProgress = 0.0;
-      final previous = _pageController;
-      _pageController = _createPageController(_activePage, _isMultiPage);
-      WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
       if (widget.controller.isLiveBackend && widget.artwork.artistId.isNotEmpty) {
         widget.controller.loadArtistRelated(widget.artwork.artistId);
       }
@@ -209,7 +189,6 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   void dispose() {
     _settle.dispose();
     _boostController.dispose();
-    _pageController.dispose();
     _spatialFrame.dispose();
     _bottomScrollController.dispose();
     super.dispose();
@@ -232,13 +211,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     if (index == _activePage) return;
     setState(() => _activePage = index);
     widget.onPageChanged?.call(index);
-    if (_pageController.hasClients) {
-      _pageController.animateToPage(
-        index,
-        duration: VenireMotion.defaultEffects,
-        curve: VenireMotion.standardSpatialCurve,
-      );
-    }
+    // 轮播经 CenteredMediaCarousel.activePage 受控同步，无需手动驱动控制器。
   }
 
   void _animateAxes({double? x, double? y, double? flip}) {
@@ -499,7 +472,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     bool? lastSideFirst;
     Widget buildCanvas(double? fullWidth) {
       final decodeWidth = fullWidth != null && totalPages > 1
-          ? math.max(1.0, fullWidth * _pageController.viewportFraction - 10)
+          // CarouselView.weighted [1, 8, 1] 主视口约占 0.8
+          ? math.max(1.0, fullWidth * 0.8 - 10)
           : fullWidth;
       if (decodeWidth == lastDecodeWidth && _sideFirst == lastSideFirst) {
         return mediaStage!;
@@ -568,55 +542,21 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       }
 
       final Widget mainStage = totalPages > 1
-          ? Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (e) {
-                if (_carouselPointer != null) return;
-                _carouselPointer = e.pointer;
-                _carouselDownPos = e.position;
-                _carouselDownPage = _activePage;
-              },
-              onPointerUp: (e) {
-                if (e.pointer != _carouselPointer) return;
-                final start = _carouselDownPos;
-                final startPage = _carouselDownPage;
-                _carouselPointer = null;
-                _carouselDownPos = null;
-                if (start == null) return;
-                final delta = e.position - start;
-                if (delta.dx.abs() >= _kLightSwipeNudgeDp &&
-                    delta.dx.abs() > delta.dy.abs() * 1.1 &&
-                    _activePage == startPage) {
-                  final next = delta.dx < 0
-                      ? (startPage + 1).clamp(0, totalPages - 1)
-                      : (startPage - 1).clamp(0, totalPages - 1);
-                  if (next != startPage) _selectPage(next);
+          ? CenteredMediaCarousel(
+              key: const ValueKey('ptilo_detail_media_pager'),
+              pageCount: totalPages,
+              initialPage: _activePage,
+              activePage: _activePage,
+              showThumbnailStrip: false,
+              focusBeforeOpen: true,
+              onPageChanged: (idx) {
+                if (idx != _activePage && mounted) {
+                  setState(() => _activePage = idx);
+                  widget.onPageChanged?.call(idx);
                 }
               },
-              onPointerCancel: (e) {
-                if (e.pointer != _carouselPointer) return;
-                _carouselPointer = null;
-                _carouselDownPos = null;
-              },
-              child: PageView.builder(
-                scrollBehavior: ScrollConfiguration.of(context).copyWith(
-                  dragDevices: {
-                    ...ScrollConfiguration.of(context).dragDevices,
-                    PointerDeviceKind.mouse,
-                    PointerDeviceKind.trackpad,
-                  },
-                ),
-                key: const ValueKey('ptilo_detail_media_pager'),
-                controller: _pageController,
-                itemCount: totalPages,
-                onPageChanged: (idx) {
-                  if (idx != _activePage && mounted) {
-                    setState(() => _activePage = idx);
-                    widget.onPageChanged?.call(idx);
-                  }
-                },
-                itemBuilder: (context, idx) => pageTile(idx),
-              ),
+              onPageTap: widget.onOpenReader,
+              pageBuilder: (context, idx, _) => pageTile(idx),
             )
           : pageTile(0);
 
