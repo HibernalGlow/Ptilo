@@ -86,9 +86,15 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
   @override
   void didUpdateWidget(covariant PtiloSearchView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.controller.searchQuery != _queryController.text &&
-        widget.controller.searchQuery.isNotEmpty) {
-      _queryController.text = widget.controller.searchQuery;
+    // 输入法组合态（拼音未上屏）期间不回写，否则会清掉 composing 区间与光标。
+    final current = _queryController.value;
+    final external = widget.controller.searchQuery;
+    if (current.composing.isValid) return;
+    if (external != current.text && external.isNotEmpty) {
+      _queryController.value = TextEditingValue(
+        text: external,
+        selection: TextSelection.collapsed(offset: external.length),
+      );
       _showSearchResults = true;
     }
   }
