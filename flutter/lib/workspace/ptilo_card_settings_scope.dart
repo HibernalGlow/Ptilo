@@ -16,22 +16,45 @@ class PtiloCardInformation {
     this.showBookmarks = true,
     this.showBadges = true,
     this.showQuickDownload = false,
+    this.maxVisibleTags = 3,
+    this.compactBookmarkCount = false,
+    this.showRankBadge = true,
+    this.showPageBadge = true,
+    this.showAiBadge = true,
+    this.showR18Badge = true,
+    this.borderWidth = 0,
+    this.elevation = 1,
   });
 
-  factory PtiloCardInformation.fromStore(PtiloSettingsStore store) =>
-      PtiloCardInformation(
-        showTitle: store.boolValue('cards.cardShowTitle', true),
-        titleMaxLines: store.intValue('cards.cardTitleMaxLines', 1).clamp(1, 3),
-        showTags: store.boolValue('cards.cardShowTags', false),
-        showAuthor: store.boolValue('cards.cardShowAuthor', true),
-        showAuthorAvatar: store.boolValue('cards.cardShowAuthorAvatar', true),
-        showBookmarks: store.boolValue('cards.cardShowBookmarks', true),
-        showBadges: store.boolValue('cards.cardShowBadges', true),
-        showQuickDownload: store.boolValue(
-          'cards.cardShowQuickDownload',
-          false,
-        ),
-      );
+  factory PtiloCardInformation.fromStore(
+    PtiloSettingsStore store,
+  ) => PtiloCardInformation(
+    showTitle: store.boolValue('cards.cardShowTitle', true),
+    titleMaxLines: store.intValue('cards.cardTitleMaxLines', 1).clamp(1, 3),
+    showTags: store.boolValue('cards.cardShowTags', false),
+    showAuthor: store.boolValue('cards.cardShowAuthor', true),
+    showAuthorAvatar: store.boolValue('cards.cardShowAuthorAvatar', true),
+    showBookmarks: store.boolValue('cards.cardShowBookmarks', true),
+    showBadges: store.boolValue('cards.cardShowBadges', true),
+    showQuickDownload: store.boolValue('cards.cardShowQuickDownload', false),
+    maxVisibleTags: store.intValue('cards.cardMaxVisibleTags', 3).clamp(1, 8),
+    compactBookmarkCount: store.boolValue(
+      'cards.cardCompactBookmarkCount',
+      false,
+    ),
+    showRankBadge: store.boolValue('cards.cardShowRankBadge', true),
+    showPageBadge: store.boolValue('cards.cardShowPageBadge', true),
+    showAiBadge: store.boolValue('cards.cardShowAiBadge', true),
+    showR18Badge: store.boolValue('cards.cardShowR18Badge', true),
+    borderWidth: store
+        .intValue('cards.cardBorderWidthDp', 0)
+        .clamp(0, 4)
+        .toDouble(),
+    elevation: store
+        .intValue('cards.cardElevationDp', 1)
+        .clamp(0, 12)
+        .toDouble(),
+  );
 
   final bool showTitle;
   final int titleMaxLines;
@@ -41,6 +64,25 @@ class PtiloCardInformation {
   final bool showBookmarks;
   final bool showBadges;
   final bool showQuickDownload;
+  final int maxVisibleTags;
+  final bool compactBookmarkCount;
+  final bool showRankBadge;
+  final bool showPageBadge;
+  final bool showAiBadge;
+  final bool showR18Badge;
+  final double borderWidth;
+  final double elevation;
+
+  /// 收藏数显示：开启缩写时 1234 → 1.2k，12345 → 12k，1234567 → 1.2M。
+  String formatCount(int count) {
+    if (!compactBookmarkCount || count < 1000) return '$count';
+    String trim(double v) => v >= 10
+        ? v.round().toString()
+        : v.toStringAsFixed(1).replaceAll('.0', '');
+    return count >= 1000000
+        ? '${trim(count / 1000000)}M'
+        : '${trim(count / 1000)}k';
+  }
 
   bool get showIdentityRow => showAuthor || showAuthorAvatar || showBookmarks;
 }

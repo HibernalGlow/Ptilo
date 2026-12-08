@@ -250,8 +250,7 @@ class _PtiloVisualSettingsDetailPaneState
         navTabIndex: _navTabIndex,
         onNavTabChanged: (v) => setState(() => _navTabIndex = v),
         targetPlatform: _navTargetPlatform,
-        onTargetPlatformChanged: (v) =>
-            setState(() => _navTargetPlatform = v),
+        onTargetPlatformChanged: (v) => setState(() => _navTargetPlatform = v),
       ),
       PtiloSettingSection.pulseHub => _buildPulseHubPane(context),
       PtiloSettingSection.reader => _buildReaderPane(context),
@@ -319,16 +318,67 @@ class _PtiloVisualSettingsDetailPaneState
       'cards.recommendedArtistPreviewCount',
       6,
     );
+    bool flag(String k, bool d) => settingsStore.boolValue('cards.$k', d);
+    final maxTags = settingsStore.intValue('cards.cardMaxVisibleTags', 3);
+    final borderDp = settingsStore.intValue('cards.cardBorderWidthDp', 0);
+    final elevationDp = settingsStore.intValue('cards.cardElevationDp', 1);
+    final extraToggles = <(String, IconData, String, String, bool)>[
+      (
+        'cardShowAuthorAvatar',
+        Icons.account_circle_outlined,
+        '显示画师头像',
+        'Show Artist Avatar',
+        true,
+      ),
+      (
+        'cardShowBookmarks',
+        Icons.favorite_border_rounded,
+        '显示收藏数',
+        'Show Bookmark Count',
+        true,
+      ),
+      (
+        'cardCompactBookmarkCount',
+        Icons.short_text_rounded,
+        '收藏数缩写（1.2k）',
+        'Compact Bookmark Count (1.2k)',
+        false,
+      ),
+      (
+        'cardShowRankBadge',
+        Icons.emoji_events_outlined,
+        '排名角标',
+        'Rank Badge',
+        true,
+      ),
+      (
+        'cardShowPageBadge',
+        Icons.collections_outlined,
+        '页数角标',
+        'Page Count Badge',
+        true,
+      ),
+      (
+        'cardShowAiBadge',
+        Icons.auto_awesome_outlined,
+        'AI 角标',
+        'AI Badge',
+        true,
+      ),
+      (
+        'cardShowR18Badge',
+        Icons.no_adult_content_outlined,
+        'R-18 角标',
+        'R-18 Badge',
+        true,
+      ),
+    ];
 
     return [
       KeyedSubtree(
         key: _jumpKeys[0],
         child: PtiloSettingsSectionHeading(
-          title: ptiloL10n(
-            context,
-            '插画卡片显示自定义',
-            'Illustration Card Display',
-          ),
+          title: ptiloL10n(context, '插画卡片显示自定义', 'Illustration Card Display'),
           trailing: TextButton(
             key: const ValueKey('settings_open_card_customize_dialog'),
             onPressed: () => showPtiloCardCustomizeDialog(
@@ -355,7 +405,11 @@ class _PtiloVisualSettingsDetailPaneState
             children: [
               Row(
                 children: [
-                  Icon(Icons.grid_view_rounded, size: 16, color: scheme.primary),
+                  Icon(
+                    Icons.grid_view_rounded,
+                    size: 16,
+                    color: scheme.primary,
+                  ),
                   const SizedBox(width: 6),
                   Text(
                     ptiloL10n(context, '图片裁剪比例', 'Image Aspect Ratio'),
@@ -522,11 +576,7 @@ class _PtiloVisualSettingsDetailPaneState
             index: 1,
             count: 5,
             icon: Icons.touch_app_rounded,
-            title: ptiloL10n(
-              context,
-              '卡片拖动跟随动效',
-              'Card Drag Follow Motion',
-            ),
+            title: ptiloL10n(context, '卡片拖动跟随动效', 'Card Drag Follow Motion'),
             subtitle: ptiloL10n(
               context,
               '关闭后卡片不再随指针拖动缩放位移，点击进详情不受影响',
@@ -564,6 +614,61 @@ class _PtiloVisualSettingsDetailPaneState
                 settingsStore.setValue('cards.cardShowQuickDownload', v),
           ),
         ],
+      ),
+      PtiloSettingsSectionHeading(
+        title: ptiloL10n(context, '信息与角标细项', 'Info & Badge Details'),
+      ),
+      Column(
+        children: [
+          for (final (i, e) in extraToggles.indexed)
+            PtiloSegmentedSwitchTile(
+              index: i,
+              count: extraToggles.length,
+              icon: e.$2,
+              title: ptiloL10n(context, e.$3, e.$4),
+              value: flag(e.$1, e.$5),
+              onChanged: (v) => settingsStore.setValue('cards.${e.$1}', v),
+            ),
+        ],
+      ),
+      PtiloSettingsGroupCard(
+        title: ptiloL10n(context, '标签数量与卡片质感', 'Tags & Card Surface'),
+        child: Column(
+          children: [
+            PtiloLabeledSliderRow(
+              label: ptiloL10n(context, '最多显示标签数', 'Max Visible Tags'),
+              valueText: '$maxTags',
+              value: maxTags.clamp(1, 8).toDouble(),
+              min: 1,
+              max: 8,
+              divisions: 7,
+              onChanged: (v) =>
+                  settingsStore.setValue('cards.cardMaxVisibleTags', v.round()),
+            ),
+            const SizedBox(height: 8),
+            PtiloLabeledSliderRow(
+              label: ptiloL10n(context, '边框宽度', 'Border Width'),
+              valueText: '$borderDp dp',
+              value: borderDp.clamp(0, 4).toDouble(),
+              min: 0,
+              max: 4,
+              divisions: 4,
+              onChanged: (v) =>
+                  settingsStore.setValue('cards.cardBorderWidthDp', v.round()),
+            ),
+            const SizedBox(height: 8),
+            PtiloLabeledSliderRow(
+              label: ptiloL10n(context, '阴影高度', 'Elevation'),
+              valueText: '$elevationDp dp',
+              value: elevationDp.clamp(0, 12).toDouble(),
+              min: 0,
+              max: 12,
+              divisions: 12,
+              onChanged: (v) =>
+                  settingsStore.setValue('cards.cardElevationDp', v.round()),
+            ),
+          ],
+        ),
       ),
       KeyedSubtree(
         key: _jumpKeys[2],
@@ -611,5 +716,4 @@ class _PtiloVisualSettingsDetailPaneState
       PtiloSpotlightPreviewStage(settingsStore: settingsStore),
     ];
   }
-
 }
