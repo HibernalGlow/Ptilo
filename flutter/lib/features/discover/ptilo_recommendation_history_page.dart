@@ -244,47 +244,10 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
     });
   }
 
-  Future<void> _sync() async {
-    final account = _account;
-    var key = '';
-    final confirmed = await showVenireOverlay<bool>(
-      context: context,
-      builder: (dialog) {
-        final texts = dialog.t.ptilo;
-        return AlertDialog(
-          title: Text(texts.recommend_history_sync),
-          content: TextField(
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: texts.recommend_history_sync_key,
-              helperText: texts.recommend_history_sync_hint,
-              helperMaxLines: 3,
-            ),
-            onChanged: (value) => key = value.trim(),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: Text(texts.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(texts.apply),
-            ),
-          ],
-        );
-      },
-    );
-    if (!mounted || confirmed != true || _account != account || key.isEmpty)
-      return;
-    await _action((account) async {
-      await _controller.client.recommendationHistory(account, 'sync_webdav', {
-        'recoveryKey': key,
-      });
-    });
-  }
+  /// 推荐历史同步不再需要恢复密钥：点击即直接与 WebDAV 合并。
+  Future<void> _sync() => _action((account) async {
+    await _controller.client.recommendationHistory(account, 'sync_webdav');
+  });
 
   Future<void> _import() async => _action((account) async {
     final file = await openFile();

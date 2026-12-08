@@ -103,12 +103,6 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '同步推荐历史（WebDAV）'
 	String get recommend_history_sync => '同步推荐历史（WebDAV）';
 
-	/// zh-CN: '阅读同步恢复密钥'
-	String get recommend_history_sync_key => '阅读同步恢复密钥';
-
-	/// zh-CN: '使用同步设置中的 WebDAV 地址，并输入 CMP 的恢复密钥。'
-	String get recommend_history_sync_hint => '使用同步设置中的 WebDAV 地址，并输入 CMP 的恢复密钥。';
-
 	/// zh-CN: '推荐历史'
 	String get recommend_history => '推荐历史';
 
@@ -3444,8 +3438,6 @@ extension on Translations {
 			'ptilo.detail_reader_swipe' => '继续左滑进入阅读器',
 			'ptilo.detail_comment_next' => '下一条评论',
 			'ptilo.recommend_history_sync' => '同步推荐历史（WebDAV）',
-			'ptilo.recommend_history_sync_key' => '阅读同步恢复密钥',
-			'ptilo.recommend_history_sync_hint' => '使用同步设置中的 WebDAV 地址，并输入 CMP 的恢复密钥。',
 			'ptilo.recommend_history' => '推荐历史',
 			'ptilo.recommend_history_artist_type' => '画师推荐',
 			'ptilo.recommend_history_novel_type' => '小说推荐',

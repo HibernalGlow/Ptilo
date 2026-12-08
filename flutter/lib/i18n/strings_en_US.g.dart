@@ -66,8 +66,6 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get detail_reader_swipe => 'Keep swiping left to open the reader';
 	@override String get detail_comment_next => 'Next comment';
 	@override String get recommend_history_sync => 'Sync recommendation history (WebDAV)';
-	@override String get recommend_history_sync_key => 'Reading sync recovery key';
-	@override String get recommend_history_sync_hint => 'Uses the WebDAV settings. Enter the recovery key from Ptilo CMP.';
 	@override String get recommend_history => 'Recommendation history';
 	@override String get recommend_history_artist_type => 'Artist recommendations';
 	@override String get recommend_history_novel_type => 'Novel recommendations';
@@ -1198,8 +1196,6 @@ extension on TranslationsEnUs {
 			'ptilo.detail_reader_swipe' => 'Keep swiping left to open the reader',
 			'ptilo.detail_comment_next' => 'Next comment',
 			'ptilo.recommend_history_sync' => 'Sync recommendation history (WebDAV)',
-			'ptilo.recommend_history_sync_key' => 'Reading sync recovery key',
-			'ptilo.recommend_history_sync_hint' => 'Uses the WebDAV settings. Enter the recovery key from Ptilo CMP.',
 			'ptilo.recommend_history' => 'Recommendation history',
 			'ptilo.recommend_history_artist_type' => 'Artist recommendations',
 			'ptilo.recommend_history_novel_type' => 'Novel recommendations',
