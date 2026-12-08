@@ -86,6 +86,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
         final contentWidth = constraints.maxWidth - hPad * 2;
         return CustomScrollView(
           key: const ValueKey('ptilo_following_page'),
+          restorationId: 'following_scroll',
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
@@ -349,6 +350,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
         isKept: c.isArtworkKept(art),
         infoStyle: c.cardInfoStyle,
         enableMultiCarousel: c.masonryMultiImageCarousel,
+        enableDragFollow: c.cardDragFollow,
         aspectRatio: computePtiloAspectRatio(
           width: art.width,
           height: art.height,

@@ -173,6 +173,7 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
                       infoStyle: controller.cardInfoStyle,
                       enableMultiCarousel:
                           controller.masonryMultiImageCarousel,
+                      enableDragFollow: controller.cardDragFollow,
                       aspectRatio: computePtiloAspectRatio(
                         width: art.width,
                         height: art.height,

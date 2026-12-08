@@ -64,6 +64,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         artworks: reviewPool,
         ready: !live || c.quickReviewReady,
         settingsStore: live ? widget.settingsStore : null,
+        enableDragFollow: c.cardDragFollow,
         onRetryRestore: live ? c.syncQuickReviewForActiveAccount : null,
         onRestoreBatch: live ? c.restoreQuickReviewWorks : null,
         onSavePreferences: live ? c.saveQuickReviewPreferences : null,

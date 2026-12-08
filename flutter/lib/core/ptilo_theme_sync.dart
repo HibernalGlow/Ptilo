@@ -373,6 +373,11 @@ void applyHydratedSettingsToController({
       }
     }
   }
+  if (settingsStore.hasKey('cards.cardDragFollow')) {
+    controller.setCardDragFollow(
+      settingsStore.boolValue('cards.cardDragFollow', true),
+    );
+  }
   if (settingsStore.hasKey('danmaku.filterSpamComments') ||
       settingsStore.hasKey('danmaku.spamFilterEnabled')) {
     controller.toggleDanmakuSpamFilter(

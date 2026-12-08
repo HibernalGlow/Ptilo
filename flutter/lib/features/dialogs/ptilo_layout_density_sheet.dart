@@ -4,6 +4,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻原版长按布局切换按钮弹出的密度、信息栏风格与多图轮播设置面板，
@@ -114,6 +115,25 @@ Future<void> showPtiloLayoutDensitySheet(
               ),
               value: controller.masonryMultiImageCarousel,
               onChanged: controller.setMasonryMultiImageCarousel,
+            ),
+            VenireSwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                ptiloL10n(
+                  context,
+                  '卡片拖动跟随动效',
+                  'Card Drag Follow Motion',
+                ),
+              ),
+              subtitle: Text(
+                ptiloL10n(
+                  context,
+                  '关闭后卡片不再随指针拖动缩放位移',
+                  'Off: cards stop swelling and following the pointer',
+                ),
+              ),
+              value: controller.cardDragFollow,
+              onChanged: controller.setCardDragFollow,
             ),
           ],
         ),

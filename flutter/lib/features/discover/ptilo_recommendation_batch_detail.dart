@@ -231,6 +231,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
         isKept: c.keptIds.contains(art.numericId),
         infoStyle: c.cardInfoStyle,
         enableMultiCarousel: c.masonryMultiImageCarousel,
+        enableDragFollow: c.cardDragFollow,
         aspectRatio: computePtiloAspectRatio(
           width: art.width,
           height: art.height,
@@ -568,6 +569,7 @@ class _BatchReviewState extends State<_BatchReview> {
     currentIndex: _index,
     onAdvanceIndex: (index) => setState(() => _index = index),
     client: widget.controller.client,
+    enableDragFollow: widget.controller.cardDragFollow,
     onOpenDetail: widget.onOpenDetail,
     onClose: () => Navigator.of(context).pop(),
   );

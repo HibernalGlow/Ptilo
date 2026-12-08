@@ -20,6 +20,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
       child: VenireTopEdgeRefresh(
         onRefresh: () => _controller.loadRecommendFeed(refresh: true),
         child: CustomScrollView(
+          restorationId: 'mobile_scroll',
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
@@ -310,6 +311,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                         infoStyle: _controller.cardInfoStyle,
                         enableMultiCarousel:
                             _controller.masonryMultiImageCarousel,
+                        enableDragFollow: _controller.cardDragFollow,
                         aspectRatio: computePtiloAspectRatio(
                           width: art.width,
                           height: art.height,

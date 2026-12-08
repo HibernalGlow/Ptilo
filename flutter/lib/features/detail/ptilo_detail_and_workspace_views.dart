@@ -16,6 +16,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_related_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_selection_bar.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
@@ -707,6 +708,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                               bookmarked: c.bookmarkedIds.contains(item.id),
                               isKept: c.keptIds.contains(item.numericId),
                               infoStyle: PtiloCardInfoStyle.minimal,
+                              enableDragFollow: c.cardDragFollow,
                               aspectRatio: computePtiloAspectRatio(
                                 width: item.width,
                                 height: item.height,

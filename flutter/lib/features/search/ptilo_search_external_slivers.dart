@@ -283,6 +283,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
                 isKept: c.keptIds.contains(art.numericId),
                 infoStyle: c.cardInfoStyle,
                 enableMultiCarousel: c.masonryMultiImageCarousel,
+                enableDragFollow: c.cardDragFollow,
                 aspectRatio: computePtiloAspectRatio(
                   width: art.width,
                   height: art.height,
