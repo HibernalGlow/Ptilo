@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:module_fushi/module_fushi.dart';
+import 'package:module_novel/module_novel.dart';
 import 'package:module_prisma/module_prisma.dart';
 import 'package:module_rossi/module_rossi.dart';
 import 'package:ptilo_flutter/core/ptilo_window_chrome.dart';
@@ -120,6 +121,7 @@ Widget buildStandalonePtiloApp({
             modules: [ptiloModule],
             embeddedModules: [
               rossiModule ?? RossiModule(),
+              NovelModule(),
               fushiModule ?? FushiModule(),
             ],
             initialPreset: savedAppearance.preset,
