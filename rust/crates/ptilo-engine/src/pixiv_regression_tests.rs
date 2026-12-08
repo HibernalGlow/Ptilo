@@ -447,3 +447,72 @@ async fn recommendation_history_drains_saved_pages_before_remote_and_reopens_sam
     assert_eq!(restored["batchId"],*batch_id);
     assert_eq!(restored["items"].as_array().unwrap().len(),3);
 }
+
+#[tokio::test]
+async fn quick_review_following_scans_past_five_filtered_pages_and_advances_without_recycling() {
+    fn following_page(page: usize, ids: &[u64], next: Option<usize>) -> Reply {
+        let path = if page == 0 { "/v2/illust/follow?restrict=all".to_owned() } else {
+            format!("/v2/illust/follow?restrict=all&offset={}", page * 30)
+        };
+        let body = json!({
+            "illusts": ids.iter().map(|id| json!({"id": id, "title": "Fixture work", "page_count": 1})).collect::<Vec<_>>(),
+            "next_url": next.map(|n| format!("https://app-api.pixiv.net/v2/illust/follow?restrict=all&offset={}", n * 30)),
+        });
+        ok(Box::leak(path.into_boxed_str()), Some("Bearer saved"), Box::leak(body.to_string().into_boxed_str()))
+    }
+
+    let mut script = Vec::new();
+    for _ in 0..3 {
+        for i in 0..6 {
+            script.push(following_page(i, &[i as u64 + 1], Some(i + 1)));
+        }
+        script.push(following_page(6, &[71, 72], Some(7)));
+    }
+    // A repeated next cursor must not loop when no unseen items remain.
+    script.push(following_page(7, &[72], Some(7)));
+    let mut fixture = Fixture::launch(script).await;
+    let service = fixture.service();
+    save(&service, 5, "saved").await;
+    data(&service, "quick_review.save", json!({"accountId":5,"state":{
+        "preferences":{"source":"following","batchSize":1,"filterRead":true},
+        "statuses": {"1":"read","2":"read","3":"read","4":"read","5":"read","6":"read"},
+        "seenPages": {"6":[0]},
+    }})).await;
+    let first = data(&service, "quick_review.start", json!({"accountId":5})).await;
+    assert_eq!(first["currentBatch"]["workIds"], json!(["71"]), "{first}");
+    let mut state = data(&service, "quick_review.load", json!({"accountId":5})).await["state"].clone();
+    for key in ["sourceOfferedIds", "seenPages"] { state.as_object_mut().unwrap().remove(key); }
+    data(&service, "quick_review.save", json!({"accountId":5, "state":state})).await;
+    let reopened = fixture.service();
+    let state = data(&reopened, "quick_review.load", json!({"accountId":5})).await["state"].clone();
+    assert_eq!(state["seenPages"]["6"], json!([0]));
+    assert_eq!(state["sourceOfferedIds"], json!(["71"]));
+    assert_eq!(data(&reopened, "quick_review.advance", json!({"accountId":5})).await["currentBatch"]["workIds"], json!(["72"]));
+    assert_eq!(data(&reopened, "quick_review.previous_batch", json!({"accountId":5})).await["currentBatch"]["workIds"], json!(["71"]));
+    assert_eq!(data(&reopened, "quick_review.advance", json!({"accountId":5})).await["currentBatch"]["workIds"], json!(["72"]));
+    let end = data(&reopened, "quick_review.advance", json!({"accountId":5})).await;
+    assert_eq!(end["currentBatch"]["workIds"], json!(["72"]));
+    assert!(end["error"].is_string());
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn quick_review_history_reaches_past_500_with_tied_timestamps() {
+    let mut fixture = Fixture::launch(vec![]).await;
+    let service = fixture.service();
+    let db = rusqlite::Connection::open(fixture.path.join("test.db")).unwrap();
+    db.execute_batch("WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<540)
+        INSERT INTO ptilo_browse_history(workId, workType, visitedAt) SELECT n, 'illust', 1000 FROM ids;
+        INSERT INTO ptilo_browse_history(workId, workType, visitedAt) VALUES (999, 'novel', 1001);").unwrap();
+    let statuses: serde_json::Map<String, Value> = (3..=540).map(|id| (id.to_string(), json!("read"))).collect();
+    data(&service, "quick_review.save", json!({"accountId":0,"state":{
+        "preferences":{"batchSize":1}, "statuses":statuses,
+    }})).await;
+    let first = data(&service, "quick_review.start", json!({"accountId":0})).await;
+    assert_eq!(first["currentBatch"]["source"], "history");
+    assert_eq!(first["currentBatch"]["workIds"], json!(["2"]));
+    assert_eq!(first["works"][0]["workId"], 2);
+    let next = data(&service, "quick_review.advance", json!({"accountId":0})).await;
+    assert_eq!(next["currentBatch"]["workIds"], json!(["1"]));
+    fixture.verify().await;
+}

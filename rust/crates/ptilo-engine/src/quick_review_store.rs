@@ -5,6 +5,11 @@
 //! namespaces `quick_review_primary` / `quick_review_backup`). The snapshot is edited as
 //! JSON in place so unknown fields survive and no user data migration is required.
 
+mod quick_review_history;
+mod quick_review_import;
+
+pub use quick_review_import::import_read_marks;
+
 use ptilo_contracts::PtiloError;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
@@ -18,6 +23,7 @@ const STATES: &[&str] = &["unread", "viewed", "read", "skipped"];
 
 pub const QUICK_REVIEW_STORE_METHODS: &[&str] = &[
     "quick_review.page_state",
+    "quick_review.history_page",
     "quick_review.start_batch",
     "quick_review.previous_batch",
     "quick_review.next_saved_batch",
@@ -132,7 +138,7 @@ fn pref_bool(m: &Map<String, Value>, k: &str, d: bool) -> bool {
     pref(m, k).and_then(Value::as_bool).unwrap_or(d)
 }
 
-fn limit(m: &Map<String, Value>) -> usize {
+pub(crate) fn batch_limit(m: &Map<String, Value>) -> usize {
     match pref(m, "batchSize").and_then(Value::as_i64).unwrap_or(100) {
         0 => usize::MAX,
         n if n < 1 => 1,
@@ -144,18 +150,18 @@ fn status_of<'a>(m: &'a Map<String, Value>, key: &str) -> &'a str {
     m.get("statuses").and_then(|s| s.get(key)).and_then(Value::as_str).unwrap_or("unread")
 }
 
-fn id_of(v: &Value) -> Option<String> {
+pub(crate) fn candidate_id(v: &Value) -> Option<String> {
     let raw = match v {
         Value::String(s) => s.trim().to_string(),
         Value::Number(n) => n.to_string(),
-        Value::Object(o) => return o.get("workId").or_else(|| o.get("id")).and_then(id_of),
+        Value::Object(o) => return o.get("workId").or_else(|| o.get("id")).and_then(candidate_id),
         _ => return None,
     };
     (!raw.is_empty()).then_some(raw)
 }
 
 fn batch_ids(batch: &Value) -> Vec<String> {
-    batch.get("workIds").and_then(Value::as_array).map(|a| a.iter().filter_map(id_of).collect()).unwrap_or_default()
+    batch.get("workIds").and_then(Value::as_array).map(|a| a.iter().filter_map(candidate_id).collect()).unwrap_or_default()
 }
 
 fn candidate_meta(v: &Value) -> (usize, bool) {
@@ -192,6 +198,10 @@ fn is_filtered_read(
         .and_then(|v| v.get(id))
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    // Explicit unread decisions override legacy seen pages and bookmark inference.
+    if st == "unread" && m.get("resetTombstones").and_then(|v| v.get(id)).is_some() {
+        return false;
+    }
     let mut effective_seen: std::collections::HashSet<usize> = m
         .get("seenPages")
         .and_then(|v| v.get(id))
@@ -216,19 +226,32 @@ fn is_filtered_read(
     (0..total).all(|p| effective_seen.contains(&p))
 }
 
-fn start_batch(m: &mut Map<String, Value>, candidates: &[Value]) -> bool {
-    let filter_read = pref_bool(m, "filterRead", true);
-    let include_partial = pref_bool(m, "includePartialImages", true);
-    let lim = limit(m);
+pub(crate) fn candidate_accepted(m: &Map<String, Value>, candidate: &Value, id: &str) -> bool {
+    let (page_count, bookmarked) = candidate_meta(candidate);
+    status_of(m, id) != "skipped" && (!pref_bool(m, "filterRead", true)
+        || !is_filtered_read(m, id, page_count, bookmarked, pref_bool(m, "includePartialImages", true)))
+}
+
+pub(crate) fn offered_ids(m: &Map<String, Value>, source: &str) -> std::collections::HashSet<String> {
+    if let Some(ids) = m.get("sourceOfferedIds").and_then(Value::as_array) {
+        return ids.iter().filter_map(candidate_id).collect();
+    }
+    // Snapshots created before tracking used saved batches only.
+    history(m).iter()
+        .filter(|b| b["source"].as_str().is_none_or(|s| s == source))
+        .flat_map(batch_ids).collect()
+}
+
+fn start_batch(m: &mut Map<String, Value>, candidates: &[Value], params: &Value) -> bool {
+    let lim = batch_limit(m);
     let mut seen = std::collections::HashSet::new();
     let mut ids = Vec::new();
     for c in candidates {
-        let Some(id) = id_of(c) else { continue };
+        let Some(id) = candidate_id(c) else { continue };
         if !seen.insert(id.clone()) {
             continue;
         }
-        let (page_count, is_bookmarked) = candidate_meta(c);
-        if filter_read && is_filtered_read(m, &id, page_count, is_bookmarked, include_partial) {
+        if !candidate_accepted(m, c, &id) {
             continue;
         }
         ids.push(id);
@@ -240,7 +263,16 @@ fn start_batch(m: &mut Map<String, Value>, candidates: &[Value]) -> bool {
         return false;
     }
     let seq = m.get("batchSeq").and_then(Value::as_i64).unwrap_or(0) + 1;
-    let source = pref(m, "source").cloned().unwrap_or_else(|| json!("following"));
+    let source = params.get("source").or_else(|| pref(m, "source"))
+        .cloned().unwrap_or_else(|| json!("following"));
+    if params["trackSource"].as_bool() == Some(true) {
+        let mut offered = std::collections::BTreeSet::new();
+        if params["continueSource"].as_bool() == Some(true) {
+            offered.extend(offered_ids(m, source.as_str().unwrap_or("following")));
+        }
+        offered.extend(ids.iter().cloned());
+        m.insert("sourceOfferedIds".into(), json!(offered));
+    }
     let media = pref(m, "media").cloned().unwrap_or_else(|| json!("illustrations"));
     let idx = index(m);
     let hist = m.get_mut("batchHistory").and_then(Value::as_array_mut).expect("shape");
@@ -311,6 +343,9 @@ pub fn try_dispatch_quick_review_store(
     if !QUICK_REVIEW_STORE_METHODS.contains(&method) {
         return Ok(None);
     }
+    if method == "quick_review.history_page" {
+        return quick_review_history::page(conn, &params["cursor"]).map(Some);
+    }
     let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
     let mut m = load_state(conn, aid)?;
     let mut changed = false;
@@ -321,10 +356,13 @@ pub fn try_dispatch_quick_review_store(
         "quick_review.page_state" => {}
         "quick_review.start_batch" => {
             let cands = params.get("candidates").and_then(Value::as_array).cloned().unwrap_or_default();
-            if start_batch(&mut m, &cands) {
-                changed = true;
-            } else {
-                error = Some(EMPTY_SOURCE_MESSAGE);
+            let stale = [("expectedPreferences", "preferences"), ("expectedBatchSeq", "batchSeq"),
+                ("expectedBatchIndex", "batchHistoryIndex")].iter().any(|(input, key)| {
+                    params.get(input).is_some_and(|expected| m.get(*key) != Some(expected))
+                });
+            if !stale {
+                changed = start_batch(&mut m, &cands, params);
+                if !changed { error = Some(EMPTY_SOURCE_MESSAGE); }
             }
         }
         "quick_review.previous_batch" => {
@@ -348,7 +386,7 @@ pub fn try_dispatch_quick_review_store(
             changed = true;
         }
         "quick_review.mark" => {
-            let wid = params.get("workId").and_then(id_of).ok_or_else(|| PtiloError::InvalidArgument { message: "missing workId".into() })?;
+            let wid = params.get("workId").and_then(candidate_id).ok_or_else(|| PtiloError::InvalidArgument { message: "missing workId".into() })?;
             let st = params.get("status").and_then(Value::as_str).unwrap_or("");
             if !STATES.contains(&st) {
                 return Err(PtiloError::InvalidArgument { message: format!("invalid status: {st}") });
@@ -376,7 +414,7 @@ pub fn try_dispatch_quick_review_store(
         "quick_review.undo" => {
             let last = m.get_mut("undoStack").and_then(Value::as_array_mut).and_then(Vec::pop);
             let undone = match last {
-                Some(u) => match (u.get("workId").and_then(id_of), u.get("prev").and_then(Value::as_str)) {
+                Some(u) => match (u.get("workId").and_then(candidate_id), u.get("prev").and_then(Value::as_str)) {
                     (Some(wid), Some(prev)) if STATES.contains(&prev) => {
                         set_status(&mut m, &wid, prev);
                         true
@@ -422,6 +460,7 @@ pub fn try_dispatch_quick_review_store(
             }
             if m.get("preferences") != Some(&Value::Object(merged.clone())) {
                 m.insert("preferences".into(), Value::Object(merged));
+                m.remove("sourceOfferedIds");
                 m.insert("batchHistory".into(), json!([]));
                 m.insert("batchHistoryIndex".into(), json!(-1));
                 changed = true;

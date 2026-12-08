@@ -1,4 +1,5 @@
 mod preset_commands;
+mod review_commands;
 pub mod preset_store;
 
 use std::sync::Arc;
@@ -360,6 +361,7 @@ impl CliModule for PtiloCliModule {
             Box::new(PtiloPresetImportHandler),
             Box::new(PtiloStorageStatusHandler),
             Box::new(PtiloStorageImportRoomHandler),
+            Box::new(review_commands::PtiloImportReadMarksHandler),
             Box::new(PtiloBackupExportHandler),
             Box::new(PtiloBackupImportHandler),
             Box::new(PtiloSyncStatusHandler),

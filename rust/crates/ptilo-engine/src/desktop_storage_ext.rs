@@ -507,25 +507,36 @@ pub fn try_dispatch_desktop_storage_ext(
         "quick_review.save" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let key = aid.to_string();
-            let raw = if let Some(s) = params.get("stateJson").and_then(Value::as_str) {
+            let mut state = if let Some(s) = params.get("stateJson").and_then(Value::as_str) {
                 serde_json::from_str::<Value>(s).map_err(|e| PtiloError::InvalidArgument {
                     message: format!("invalid quick_review stateJson: {e}"),
-                })?;
-                s.to_string()
-            } else if let Some(v) = params.get("state") {
-                serde_json::to_string(v).map_err(|e| PtiloError::Internal {
-                    message: e.to_string(),
                 })?
             } else {
-                return Err(PtiloError::InvalidArgument {
+                params.get("state").cloned().ok_or_else(|| PtiloError::InvalidArgument {
                     message: "missing state or stateJson".into(),
-                });
+                })?
             };
             if let Some(prev) = get_blob(conn, "quick_review_primary", &key)?
-                && serde_json::from_str::<Value>(&prev).is_ok()
+                && let Ok(saved) = serde_json::from_str::<Value>(&prev)
             {
+                if let Some(obj) = state.as_object_mut() {
+                    // Flutter snapshots do not own engine-only progress (including imported pages).
+                    for field in ["seenPages", "ignoreBookmarkRead", "novelStatuses",
+                        "novelSeenPages", "novelIgnoreBookmarkRead"] {
+                        if let Some(value) = saved.get(field) {
+                            obj.entry(field).or_insert_with(|| value.clone());
+                        }
+                    }
+                    obj.remove("sourceOfferedIds");
+                    if obj.get("batchHistoryIndex").and_then(Value::as_i64).is_some_and(|idx| idx >= 0)
+                        && let Some(ids) = saved.get("sourceOfferedIds")
+                    {
+                        obj.insert("sourceOfferedIds".into(), ids.clone());
+                    }
+                }
                 upsert_blob(conn, "quick_review_backup", &key, &prev, now_ms)?;
             }
+            let raw = serde_json::to_string(&state).map_err(|e| PtiloError::Internal { message: e.to_string() })?;
             upsert_blob(conn, "quick_review_primary", &key, &raw, now_ms)?;
             json!({ "ok": true, "data": { "accountId": aid, "saved": true } })
         }
@@ -592,6 +603,7 @@ pub fn try_dispatch_desktop_storage_ext(
             }
 
             if let Some(obj) = state.as_object_mut() {
+                obj.remove("sourceOfferedIds");
                 obj.insert("undoStack".into(), json!([]));
                 obj.insert("lastPage".into(), Value::Null);
                 obj.insert("resetWatermarkMs".into(), json!(now_ms));
