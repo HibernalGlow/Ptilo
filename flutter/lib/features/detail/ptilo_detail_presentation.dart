@@ -64,12 +64,71 @@ class PtiloDetailStyleSwitcher extends StatelessWidget {
   )
   onChangeStyle;
 
-  int get _activeIndex => switch (presentationStyle) {
+  static int activeIndexFor(
+    PtiloDetailPresentationStyle presentationStyle,
+    PtiloDetailSidebarSide sidebarSide,
+  ) => switch (presentationStyle) {
     PtiloDetailPresentationStyle.sidePanel =>
       sidebarSide == PtiloDetailSidebarSide.left ? 0 : 1,
     PtiloDetailPresentationStyle.floatingCenter => 2,
     PtiloDetailPresentationStyle.domeSheet => 3,
   };
+
+  static IconData activeIconFor(
+    PtiloDetailPresentationStyle presentationStyle,
+    PtiloDetailSidebarSide sidebarSide,
+  ) => _options[activeIndexFor(presentationStyle, sidebarSide)].$5;
+
+  static String activeLabelFor(
+    PtiloDetailPresentationStyle presentationStyle,
+    PtiloDetailSidebarSide sidebarSide,
+  ) => _options[activeIndexFor(presentationStyle, sidebarSide)].$1;
+
+  static List<VenireMoreMenuItem> buildMenuItems({
+    required PtiloDetailPresentationStyle presentationStyle,
+    required PtiloDetailSidebarSide sidebarSide,
+    required void Function(
+      PtiloDetailPresentationStyle style,
+      PtiloDetailSidebarSide side,
+    )
+    onChangeStyle,
+  }) {
+    final activeIdx = activeIndexFor(presentationStyle, sidebarSide);
+    return [
+      for (var i = 0; i < _options.length; i++)
+        VenireMoreMenuItem(
+          icon: _options[i].$5,
+          label: _options[i].$1,
+          subtitle: _options[i].$2,
+          checked: i == activeIdx,
+          onPressed: () => onChangeStyle(_options[i].$3, _options[i].$4),
+        ),
+    ];
+  }
+
+  static ConnectedButtonItem buildConnectedItem({
+    required PtiloDetailPresentationStyle presentationStyle,
+    required PtiloDetailSidebarSide sidebarSide,
+    required void Function(
+      PtiloDetailPresentationStyle style,
+      PtiloDetailSidebarSide side,
+    )
+    onChangeStyle,
+  }) {
+    final activeIcon = activeIconFor(presentationStyle, sidebarSide);
+    final activeLabel = activeLabelFor(presentationStyle, sidebarSide);
+    return ConnectedButtonItem(
+      key: const ValueKey('ptilo_detail_style_switcher'),
+      icon: Icon(activeIcon),
+      tooltip: '详情面板布局：$activeLabel',
+      overflowLabel: '详情面板布局',
+      menuItemsBuilder: (_) => buildMenuItems(
+        presentationStyle: presentationStyle,
+        sidebarSide: sidebarSide,
+        onChangeStyle: onChangeStyle,
+      ),
+    );
+  }
 
   static const _options = [
     (
@@ -105,22 +164,17 @@ class PtiloDetailStyleSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final activeIdx = _activeIndex;
-    final activeIcon = _options[activeIdx].$5;
+    final activeIcon = activeIconFor(presentationStyle, sidebarSide);
+    final activeLabel = activeLabelFor(presentationStyle, sidebarSide);
 
     return VenireMoreMenuButton(
       key: const ValueKey('ptilo_detail_style_switcher'),
-      tooltip: '详情面板布局：${_options[activeIdx].$1}',
-      itemsBuilder: (context) => [
-        for (var i = 0; i < _options.length; i++)
-          VenireMoreMenuItem(
-            icon: _options[i].$5,
-            label: _options[i].$1,
-            subtitle: _options[i].$2,
-            checked: i == activeIdx,
-            onPressed: () => onChangeStyle(_options[i].$3, _options[i].$4),
-          ),
-      ],
+      tooltip: '详情面板布局：$activeLabel',
+      itemsBuilder: (_) => buildMenuItems(
+        presentationStyle: presentationStyle,
+        sidebarSide: sidebarSide,
+        onChangeStyle: onChangeStyle,
+      ),
       child: Material(
         color: scheme.secondaryContainer,
         shape: const CircleBorder(),

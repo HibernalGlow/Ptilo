@@ -30,10 +30,14 @@ class PtiloArtistSelectionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final labels = context.t.ptilo;
     final scheme = Theme.of(context).colorScheme;
+    // 与气泡底栏同一胶囊语言：surfaceContainerHigh + outlineVariant 描边。
     return Material(
       key: const ValueKey('ptilo_artist_selection_bar'),
-      color: scheme.primaryContainer,
-      borderRadius: BorderRadius.circular(20),
+      color: scheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(VenireShapes.full),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Wrap(
@@ -46,7 +50,7 @@ class PtiloArtistSelectionBar extends StatelessWidget {
                   .replaceAll('{selected}', '$selectedCount')
                   .replaceAll('{total}', '$totalCount'),
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: scheme.onPrimaryContainer,
+                color: scheme.onSurface,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -84,10 +88,17 @@ class PtiloArtistSelectionBar extends StatelessWidget {
                 ),
               ],
             ),
-            IconButton(
+            IconButton.filledTonal(
               tooltip: labels.artist_workspace_finish_selection,
+              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+              padding: EdgeInsets.zero,
+              iconSize: 18,
+              style: IconButton.styleFrom(
+                backgroundColor: scheme.errorContainer,
+                foregroundColor: scheme.onErrorContainer,
+              ),
               onPressed: onExitSelection,
-              icon: const Icon(Icons.close_rounded, size: 18),
+              icon: const Icon(Icons.close_rounded),
             ),
           ],
         ),

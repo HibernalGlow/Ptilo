@@ -124,7 +124,7 @@ class _PtiloSpringStackReviewStageState
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.auto_stories_rounded, color: scheme.primary),
+                      GlyphIcon(AppGlyphs.openBook, color: scheme.primary),
                       const SizedBox(width: 8),
                       // 标题必须能收缩：这行在 350px 窄视口里还有「已回顾」胶囊与
                       // 状态 Chip，固定宽度会溢出（RenderFlex overflowed by 16px）。
@@ -462,7 +462,7 @@ class _PtiloSpringStackReviewStageState
                           padding: EdgeInsets.zero,
                           iconSize: 18,
                           onPressed: _canUndo ? _undoLast : null,
-                          icon: const Icon(Icons.undo_rounded),
+                          icon: const GlyphIcon(AppGlyphs.undo, size: 18),
                         ),
                         IconButton(
                           tooltip: isBookmarked
@@ -476,10 +476,10 @@ class _PtiloSpringStackReviewStageState
                           iconSize: 18,
                           onPressed: () =>
                               widget.onToggleBookmark?.call(currentArt),
-                          icon: Icon(
-                            isBookmarked
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
+                          icon: AnimatedGlyphIcon(
+                            AppGlyphs.heart,
+                            filled: isBookmarked,
+                            size: 18,
                             color: isBookmarked ? scheme.error : null,
                           ),
                         ),
@@ -495,10 +495,10 @@ class _PtiloSpringStackReviewStageState
                           iconSize: 18,
                           onPressed: () =>
                               widget.onToggleKeep?.call(currentArt),
-                          icon: Icon(
-                            isKept
-                                ? Icons.bookmark_added_rounded
-                                : Icons.bookmark_add_outlined,
+                          icon: AnimatedGlyphIcon(
+                            AppGlyphs.bookmark,
+                            filled: isKept,
+                            size: 18,
                             color: isKept ? scheme.primary : null,
                           ),
                         ),
@@ -514,7 +514,7 @@ class _PtiloSpringStackReviewStageState
                             currentArt.artistId,
                             currentArt.artistName,
                           ),
-                          icon: const Icon(Icons.person_outline_rounded),
+                          icon: const GlyphIcon(AppGlyphs.account, size: 18),
                         ),
                         const SizedBox(width: 4),
                         FilledButton.tonal(
@@ -542,7 +542,7 @@ class _PtiloSpringStackReviewStageState
                             safeIdx,
                             (safeIdx + 1) % widget.artworks.length,
                           ),
-                          icon: const Icon(Icons.skip_next_rounded),
+                          icon: const GlyphIcon(AppGlyphs.skipNext, size: 18),
                         ),
                       ],
                     ),

@@ -8,6 +8,7 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/library/ptilo_offline_and_cache_panel.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_sync_actions_helper.dart';
@@ -71,7 +72,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
   final _githubTokenCtrl = TextEditingController();
   final _jsonBackupCtrl = TextEditingController();
 
-  int _activeJumpIdx = 0;
   String _provider = 'NONE';
   String _conflictPolicy = 'MERGE_THREE_WAY';
   bool _autoEnabled = false;
@@ -231,17 +231,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
     return '$home/Downloads';
   }
 
-  void _scrollToJump(int index, List<PtiloSettingJumpSection> sections) {
-    setState(() => _activeJumpIdx = index);
-    final ctx = sections[index].key.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: VenireMotion.navMorphTransition,
-        curve: VenireMotion.standardSpatialCurve,
-      );
-    }
-  }
+
 
   Future<void> _showPathDialog({
     required String title,
@@ -272,77 +262,63 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final sections = [
-      PtiloSettingJumpSection(
-        title: t.ptilo.s_export,
-        icon: Icons.backup_rounded,
-        key: _exportKey,
-      ),
-      PtiloSettingJumpSection(
-        title: t.ptilo.s_import,
-        icon: Icons.restore_rounded,
-        key: _importKey,
-      ),
-      PtiloSettingJumpSection(
-        title: t.ptilo.sync_config,
-        icon: Icons.public_rounded,
-        key: _syncKey,
-      ),
-      PtiloSettingJumpSection(
-        title: t.ptilo.json_interop,
-        icon: Icons.data_object_rounded,
-        key: _jsonKey,
-      ),
-    ];
+    final declaredSections = ptiloSettingSubsectionsFor(
+      context,
+      PtiloSettingSection.backup,
+    );
 
     return VenireExpressiveThemeBridge(
-      child: Material(
-        color: ptiloSettingsPaneBackground(scheme),
-        child: ListView(
-          key: const ValueKey('settings_pane_backup'),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
-          children: [
-        PtiloSettingsPaneHeader(
+      child: PtiloSettingsDetailScrollScaffold(
+        section: PtiloSettingSection.backup,
+        scrollViewKey: const ValueKey('settings_pane_backup'),
+        backgroundColor: ptiloSettingsPaneBackground(scheme),
+        horizontalPadding: 20,
+        topPadding: 20,
+        itemSpacing: 0,
+        anchorKeys: [_exportKey, _importKey, _syncKey, _jsonKey],
+        declaredSections: declaredSections,
+        header: PtiloSettingsPaneHeader(
           section: PtiloSettingSection.backup,
           onBack: widget.onBack,
         ),
-        PtiloSettingSectionJumpPill(
-          sections: sections,
-          activeIndex: _activeJumpIdx,
-          onSelect: (idx) => _scrollToJump(idx, sections),
-        ),
-        const SizedBox(height: 14),
+        children: [
         PtiloReadingSyncCard(controller: widget.controller),
         const SizedBox(height: 16),
 
-        PtiloSyncExportSection(
-          sectionKey: _exportKey,
-          busy: _busy,
-          includeDownloads: _includeDownloads,
-          includeAccount: _includeAccount,
-          includeWidgets: _includeWidgets,
-          onIncludeDownloadsChanged: (v) async {
-            setState(() => _includeDownloads = v);
-            await _persistConfig();
-          },
-          onIncludeAccountChanged: (v) async {
-            setState(() => _includeAccount = v);
-            await _persistConfig();
-          },
-          onIncludeWidgetsChanged: (v) async {
-            setState(() => _includeWidgets = v);
-            await _persistConfig();
-          },
-          onExportZip: _handleExportZip,
-          onExportWidgetBoards: _handleExportWidgetBoards,
+        KeyedSubtree(
+          key: _exportKey,
+          child: PtiloSyncExportSection(
+            sectionKey: GlobalKey(),
+            busy: _busy,
+            includeDownloads: _includeDownloads,
+            includeAccount: _includeAccount,
+            includeWidgets: _includeWidgets,
+            onIncludeDownloadsChanged: (v) async {
+              setState(() => _includeDownloads = v);
+              await _persistConfig();
+            },
+            onIncludeAccountChanged: (v) async {
+              setState(() => _includeAccount = v);
+              await _persistConfig();
+            },
+            onIncludeWidgetsChanged: (v) async {
+              setState(() => _includeWidgets = v);
+              await _persistConfig();
+            },
+            onExportZip: _handleExportZip,
+            onExportWidgetBoards: _handleExportWidgetBoards,
+          ),
         ),
         const SizedBox(height: 18),
-        PtiloSyncImportSection(
-          sectionKey: _importKey,
-          busy: _busy,
-          onImportZip: _handleImportZipDialog,
-          onImportJsonFile: _handleImportJsonFileDialog,
-          onImportWidgetBoards: _handleImportWidgetBoardsDialog,
+        KeyedSubtree(
+          key: _importKey,
+          child: PtiloSyncImportSection(
+            sectionKey: GlobalKey(),
+            busy: _busy,
+            onImportZip: _handleImportZipDialog,
+            onImportJsonFile: _handleImportJsonFileDialog,
+            onImportWidgetBoards: _handleImportWidgetBoardsDialog,
+          ),
         ),
         const SizedBox(height: 18),
         PtiloSyncSectionHeading(
@@ -848,21 +824,23 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
         ),
         const SizedBox(height: 18),
 
-        PtiloSyncJsonSection(
-          sectionKey: _jsonKey,
-          busy: _busy,
-          controller: _jsonBackupCtrl,
-          onChanged: (_) => setState(() {}),
-          onImportJson: _handleImportJsonText,
-          onExportJson: _handleExportJsonText,
-          onCopied: () => setState(() {
-            _statusMessage = t.ptilo.config_json_copied_to_clipboard;
-            _statusIsError = false;
-          }),
-          onImportWidgetsOnly: _handleImportWidgetsOnlyFromJson,
+        KeyedSubtree(
+          key: _jsonKey,
+          child: PtiloSyncJsonSection(
+            sectionKey: GlobalKey(),
+            busy: _busy,
+            controller: _jsonBackupCtrl,
+            onChanged: (_) => setState(() {}),
+            onImportJson: _handleImportJsonText,
+            onExportJson: _handleExportJsonText,
+            onCopied: () => setState(() {
+              _statusMessage = t.ptilo.config_json_copied_to_clipboard;
+              _statusIsError = false;
+            }),
+            onImportWidgetsOnly: _handleImportWidgetsOnlyFromJson,
+          ),
         ),
-          ],
-        ),
+        ],
       ),
     );
   }

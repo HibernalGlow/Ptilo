@@ -141,6 +141,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
         constraints: const BoxConstraints(maxWidth: 1080),
         child: ListView(
           key: const ValueKey('ptilo_stats_page'),
+          restorationId: 'stats_scroll',
           padding: EdgeInsets.fromLTRB(padH, 16, padH, isPhone ? 110 : 40),
           children: [
             Row(
@@ -734,6 +735,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         constraints: const BoxConstraints(maxWidth: 1080),
         child: ListView(
           key: const ValueKey('ptilo_downloads_page'),
+          restorationId: 'downloads_scroll',
           padding: EdgeInsets.fromLTRB(padH, 16, padH, isPhone ? 110 : 40),
           children: [
             Row(

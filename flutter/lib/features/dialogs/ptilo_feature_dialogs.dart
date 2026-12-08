@@ -26,6 +26,7 @@ Future<void> showPtiloSeriesDialog(
 }) {
   return showVenireOverlay<void>(
     context: context,
+    energyFamily: VenireEnergyAccentFamily.blue,
     builder: (context) {
       final scheme = Theme.of(context).colorScheme;
       final tt = Theme.of(context).textTheme;
@@ -153,6 +154,7 @@ Future<void> showPtiloMuteDialog(
 
   return showVenireOverlay<void>(
     context: context,
+    energyFamily: VenireEnergyAccentFamily.red,
     builder: (ctx) => ListenableBuilder(
       listenable: controller,
       builder: (ctx, _) {
@@ -487,6 +489,7 @@ Future<void> showPtiloReverseSearchDialog(
 
   return showVenireOverlay<void>(
     context: context,
+    energyFamily: VenireEnergyAccentFamily.yellow,
     builder: (ctx) {
       final scheme = Theme.of(ctx).colorScheme;
       final tt = Theme.of(ctx).textTheme;
@@ -719,6 +722,7 @@ Future<void> showPtiloTagWorkspaceDialog(
 }) {
   return showVenireOverlay<void>(
     context: context,
+    energyFamily: VenireEnergyAccentFamily.violet,
     builder: (context) => PtiloExpressiveDialogShell(
       key: const ValueKey('ptilo_tag_workspace_dialog'),
       title: t.ptilo.tag_workbench_favorite_tags_mute_rules,
@@ -805,6 +809,7 @@ Future<void> showPtiloSubscriptionCenterDialog(
 ) {
   return showVenireOverlay<void>(
     context: context,
+    energyFamily: VenireEnergyAccentFamily.cyan,
     builder: (context) => PtiloExpressiveDialogShell(
       key: const ValueKey('ptilo_subscription_center_dialog'),
       title: t.ptilo.subscription_center_followed_artist_export,

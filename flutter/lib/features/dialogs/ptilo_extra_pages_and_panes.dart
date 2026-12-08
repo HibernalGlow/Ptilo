@@ -179,6 +179,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
 
         return CustomScrollView(
           key: const ValueKey('ptilo_r18_page'),
+          restorationId: 'r18_scroll',
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(padH, 16, padH, 12),

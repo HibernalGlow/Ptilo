@@ -111,7 +111,12 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
               sliver: SliverToBoxAdapter(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final compactActions = constraints.maxWidth < 880;
+                    final isNarrow = constraints.maxWidth < 600;
+                    final maxPrimaryActions = constraints.maxWidth >= 920
+                        ? 5
+                        : constraints.maxWidth >= 600
+                        ? 4
+                        : 3;
                     final tabStrip = ConnectedButtonGroup.singleSelect<int>(
                       key: const ValueKey('ptilo_recommend_segments'),
                       size: ConnectedButtonSize.s,
@@ -121,61 +126,129 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                       onChanged: (idx) => setState(() => _pageIndex = idx),
                     );
 
-                    final actionStrip = Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (effectivePage == 0 && !isNovelLens)
-                          PtiloStandaloneIconSquare(
-                            vectorIcon: c.layoutMode == PtiloFeedLayoutMode.grid
+                    void onRefreshTap() {
+                      if (isNovelLens) {
+                        c.loadAuxiliaryRecommendations(
+                          PtiloRecommendationType.novel,
+                          refresh: true,
+                        );
+                      } else {
+                        c.loadRecommendFeed(refresh: true);
+                      }
+                    }
+
+                    final actionItems = <ConnectedButtonItem>[
+                      if (effectivePage == 0 && !isNovelLens)
+                        ConnectedButtonItem(
+                          icon: PtiloVectorIcon(
+                            c.layoutMode == PtiloFeedLayoutMode.grid
                                 ? PtiloVectorIconData.gridView
                                 : PtiloVectorIconData.listView,
-                            onTap: c.cycleLayoutMode,
-                            onLongPress: widget.onOpenLayoutPopover,
+                            size: 18,
                           ),
-                        if (effectivePage == 0)
-                          _RecommendMediaLensButton(
-                            selected: c.mediaLens,
-                            onSelect: c.setMediaLens,
+                          tooltip: '切换布局（长按调整密度）',
+                          overflowLabel: '切换布局',
+                          onPressed: c.cycleLayoutMode,
+                          onLongPress: widget.onOpenLayoutPopover,
+                        ),
+                      if (effectivePage == 0)
+                        ConnectedButtonItem(
+                          icon: Icon(
+                            c.mediaLens == PtiloMediaLens.novel
+                                ? Icons.menu_book_rounded
+                                : Icons.grid_view_rounded,
                           ),
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.play,
-                          onTap: widget.onOpenQuickReview,
+                          tooltip: '媒体透镜',
+                          overflowLabel: '媒体透镜',
+                          selected: c.mediaLens != PtiloMediaLens.all,
+                          menuItemsBuilder: (_) => [
+                            for (final (lens, label, icon) in const [
+                              (PtiloMediaLens.all, '全部', Icons.apps_rounded),
+                              (
+                                PtiloMediaLens.illust,
+                                '插画·漫画',
+                                Icons.image_rounded,
+                              ),
+                              (
+                                PtiloMediaLens.novel,
+                                '小说',
+                                Icons.menu_book_rounded,
+                              ),
+                            ])
+                              VenireMoreMenuItem(
+                                icon: icon,
+                                label: label,
+                                checked: c.mediaLens == lens,
+                                onPressed: () => c.setMediaLens(lens),
+                              ),
+                          ],
                         ),
-                        PtiloStandaloneIconSquare(
-                          key: const ValueKey('ptilo_recommend_r18_toggle'),
-                          vectorIcon: PtiloVectorIconData.r18Badge,
-                          onTap: widget.onOpenR18,
+                      ConnectedButtonItem(
+                        icon: PtiloVectorIcon(
+                          PtiloVectorIconData.play,
+                          size: 18,
                         ),
-                        IconButton.filledTonal(
-                          icon: const Icon(Icons.history),
-                          tooltip: t.ptilo.recommend_history,
+                        tooltip: t.ptilo.quick_review,
+                        overflowLabel: t.ptilo.quick_review,
+                        onPressed: widget.onOpenQuickReview,
+                      ),
+                      ConnectedButtonItem(
+                        key: const ValueKey('ptilo_recommend_r18_toggle'),
+                        icon: PtiloVectorIcon(
+                          PtiloVectorIconData.r18Badge,
+                          size: 18,
+                        ),
+                        tooltip: t.ptilo.r18_channel,
+                        overflowLabel: t.ptilo.r18_channel,
+                        onPressed: widget.onOpenR18,
+                      ),
+                      ConnectedButtonItem(
+                        icon: PtiloVectorIcon(
+                          PtiloVectorIconData.refresh,
+                          size: 18,
+                        ),
+                        tooltip: t.ptilo.refresh,
+                        overflowLabel: t.ptilo.refresh,
+                        onPressed: onRefreshTap,
+                      ),
+                    ];
+
+                    final actionGroup = ConnectedButtonGroup(
+                      size: ConnectedButtonSize.s,
+                      height: kPtiloConnectedTabHeight,
+                      maxVisibleItems: maxPrimaryActions,
+                      items: actionItems,
+                      overflowTooltip: t.ptilo.more_actions,
+                      overflowMenuItems: [
+                        VenireMoreMenuItem(
+                          icon: Icons.history_rounded,
+                          label: t.ptilo.recommend_history,
                           onPressed: () => openPtiloRecommendationHistory(
                             context,
                             c,
                             (art) => widget.onOpenDetail(art),
                           ),
                         ),
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.refresh,
-                          onTap: () => isNovelLens
-                              ? c.loadAuxiliaryRecommendations(
-                                  PtiloRecommendationType.novel,
-                                  refresh: true,
-                                )
-                              : c.loadRecommendFeed(refresh: true),
+                        VenireMoreMenuItem(
+                          icon: Icons.settings_rounded,
+                          label: t.ptilo.settings,
+                          onPressed: widget.onOpenSettings,
                         ),
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.settings,
-                          onTap: widget.onOpenSettings,
-                        ),
-                        if (widget.desktopMoreMenu != null)
-                          widget.desktopMoreMenu!,
                       ],
                     );
 
-                    if (compactActions) {
+                    final trailingActions = Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        actionGroup,
+                        if (widget.desktopMoreMenu != null) ...[
+                          const SizedBox(width: 6),
+                          widget.desktopMoreMenu!,
+                        ],
+                      ],
+                    );
+
+                    if (isNarrow) {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -183,7 +256,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                           const SizedBox(height: 8),
                           Align(
                             alignment: Alignment.centerRight,
-                            child: actionStrip,
+                            child: trailingActions,
                           ),
                         ],
                       );
@@ -192,7 +265,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                       children: [
                         Expanded(child: tabStrip),
                         const SizedBox(width: 12),
-                        actionStrip,
+                        trailingActions,
                       ],
                     );
                   },
@@ -428,57 +501,6 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
   }
 }
 
-class _RecommendMediaLensButton extends StatelessWidget {
-  const _RecommendMediaLensButton({
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final PtiloMediaLens selected;
-  final ValueChanged<PtiloMediaLens> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    const options = [
-      (PtiloMediaLens.all, '全部', Icons.apps_rounded),
-      (PtiloMediaLens.illust, '插画·漫画', Icons.image_rounded),
-      (PtiloMediaLens.novel, '小说', Icons.menu_book_rounded),
-    ];
-    return VenireMoreMenuButton(
-      tooltip: '媒体透镜',
-      itemsBuilder: (context) => [
-        for (final (lens, label, icon) in options)
-          VenireMoreMenuItem(
-            icon: icon,
-            label: label,
-            checked: selected == lens,
-            onPressed: () => onSelect(lens),
-          ),
-      ],
-      child: Material(
-        color: selected != PtiloMediaLens.all
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: SizedBox(
-          width: kPtiloActionButtonSize,
-          height: kPtiloActionButtonSize,
-          child: Icon(
-            selected == PtiloMediaLens.novel
-                ? Icons.menu_book_rounded
-                : Icons.grid_view_rounded,
-            size: kPtiloActionIconSize,
-            color: selected != PtiloMediaLens.all
-                ? scheme.onPrimaryContainer
-                : scheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _RecommendRankingStrip extends StatelessWidget {
   const _RecommendRankingStrip({

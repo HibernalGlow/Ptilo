@@ -3,6 +3,9 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'translation/ptilo_detail_translation_scope.dart';
+
+import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
@@ -15,8 +18,6 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
-
-import 'translation/ptilo_detail_translation_scope.dart';
 
 class PtiloLiveDetailHost extends StatefulWidget {
   const PtiloLiveDetailHost({
@@ -65,6 +66,9 @@ class PtiloLiveDetailHost extends StatefulWidget {
 }
 
 class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
+  // The presentation chrome can move an unchanged inspector between layouts.
+  final _inspectorKey = GlobalKey();
+  bool _visitedFullComments = false;
   final TextEditingController _commentController = TextEditingController();
 
   late PtiloDetailPresentationStyle _presentationStyle;
@@ -114,6 +118,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     if (oldWidget.artwork.id != widget.artwork.id ||
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
       _showFullComments = false;
+      _visitedFullComments = false;
       _activePage = widget.initialPage;
       _commentController.clear();
       _loadDetail();
@@ -270,16 +275,16 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         label: context.t.ptilo.detail_danmaku,
         onPressed: () => _handleMoreAction('danmaku_control'),
       ),
-    VenireMoreMenuItem(
-      icon: Icons.compare_rounded,
-      label: context.t.ptilo.detail_ai_compare,
-      onPressed: () => _handleMoreAction('ai_compare'),
-    ),
-    VenireMoreMenuItem(
-      icon: Icons.image_search_rounded,
-      label: context.t.ptilo.detail_reverse_search,
-      onPressed: () => _handleMoreAction('reverse_search'),
-    ),
+      VenireMoreMenuItem(
+        icon: Icons.compare_rounded,
+        label: context.t.ptilo.detail_ai_compare,
+        onPressed: () => _handleMoreAction('ai_compare'),
+      ),
+      VenireMoreMenuItem(
+        icon: Icons.image_search_rounded,
+        label: context.t.ptilo.detail_reverse_search,
+        onPressed: () => _handleMoreAction('reverse_search'),
+      ),
       VenireMoreMenuItem(
         icon: Icons.close_rounded,
         label: context.t.ptilo.detail_close,
@@ -343,27 +348,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           tag.name: tag.translatedName!,
     };
     final Widget detailPane;
-    if (_showFullComments) {
-      detailPane = Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: PtiloDetailFullCommentsPane(
-            comments: comments,
-            localComments: localComments,
-            commentController: _commentController,
-            client: c.client,
-            onBack: () => setState(() => _showFullComments = false),
-            onSendComment: () {
-              final text = _commentController.text.trim();
-              if (text.isEmpty) return;
-              c.addComment(art.id, text);
-              _commentController.clear();
-            },
-          ),
-        ),
-      );
-    } else if (isNovel) {
+    if (isNovel) {
       detailPane = PtiloNovelInspectorPane(
         novel: art,
         controller: c,
@@ -379,7 +364,6 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           seriesTitle: art.seriesTitle,
         ),
         onOpenArtist: () {
-          widget.onClose();
           c.openArtistBubble(art.artistId, art.artistName);
         },
         onTapTag: widget.onOpenTagSearch,
@@ -405,13 +389,15 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         onClose: widget.onClose,
         onOpenArtwork: (item) => widget.onOpenArtwork(item),
         onOpenArtist: () {
-          widget.onClose();
           c.openArtistBubble(art.artistId, art.artistName);
         },
         onOpenTagSearch: widget.onOpenTagSearch,
         onSearchTagFromMenu: widget.onSearchTagFromMenu,
         onOpenReader: (page) => widget.onHandoffToRossi?.call(art, page: page),
-        onOpenFullComments: () => setState(() => _showFullComments = true),
+        onOpenFullComments: () => setState(() {
+          _visitedFullComments = true;
+          _showFullComments = true;
+        }),
         // The popup route lives above the Ptilo translations provider.
         moreMenuItemsBuilder: (_) => _buildMoreMenuItems(context),
       );
@@ -430,7 +416,41 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       ),
       onClose: widget.onClose,
       background: widget.background,
-      detail: detailPane,
+      detail: KeyedSubtree(
+        key: _inspectorKey,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PtiloRetainedSurface(
+              visible: !_showFullComments,
+              child: detailPane,
+            ),
+            if (_visitedFullComments)
+              PtiloRetainedSurface(
+                visible: _showFullComments,
+                child: Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: PtiloDetailFullCommentsPane(
+                      comments: comments,
+                      localComments: localComments,
+                      commentController: _commentController,
+                      client: c.client,
+                      onBack: () => setState(() => _showFullComments = false),
+                      onSendComment: () {
+                        final text = _commentController.text.trim();
+                        if (text.isEmpty) return;
+                        c.addComment(art.id, text);
+                        _commentController.clear();
+                      },
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
     return PtiloDetailTranslationScope(
       workKey: (art.sourceId, art.mediaType, art.id),

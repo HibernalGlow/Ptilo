@@ -97,6 +97,43 @@ void main() {
         await tester.pumpAndSettle();
         expect(transport.r18Calls.last, ('week_r18', 'next-week_r18'));
 
+        final channel = tester.element(_r18Page);
+        final viewport = find
+            .descendant(of: _r18Page, matching: find.byType(Scrollable))
+            .first;
+        final position = tester.state<ScrollableState>(viewport).position;
+        expect(position.maxScrollExtent, greaterThan(0));
+        final secondPageWork = find.text('Page two artwork 16');
+        await tester.scrollUntilVisible(
+          secondPageWork,
+          320,
+          scrollable: viewport,
+        );
+        await Scrollable.ensureVisible(
+          tester.element(secondPageWork),
+          alignment: .45,
+        );
+        await tester.pumpAndSettle();
+        final offset = position.pixels;
+        expect(offset, greaterThan(0));
+        expect(secondPageWork.hitTestable(), findsOneWidget);
+        final anchor = tester.getCenter(secondPageWork);
+        final calls = List.of(transport.r18Calls);
+        _shell(tester).onTabSelect(PtiloTab.discover);
+        await tester.pumpAndSettle();
+        expect(_r18Page, findsNothing);
+        _shell(tester).onTabSelect(PtiloTab.recommend);
+        await tester.pumpAndSettle();
+        expect(tester.element(_r18Page), same(channel));
+        expect(
+          tester.state<ScrollableState>(viewport).position,
+          same(position),
+        );
+        expect(position.pixels, closeTo(offset, .01));
+        expect(secondPageWork.hitTestable(), findsOneWidget);
+        expect(tester.getCenter(secondPageWork).dy, closeTo(anchor.dy, .01));
+        expect(transport.r18Calls, calls);
+
         await _back(tester);
         expect(_r18Page, findsNothing);
         expect(_r18Entry, findsOneWidget);
@@ -104,6 +141,9 @@ void main() {
         expect(_exitDialog, findsNothing);
         expect(exitCount, 0);
         await tester.tap(_r18Entry);
+        await tester.pumpAndSettle();
+        final reopened = tester.state<ScrollableState>(viewport).position;
+        reopened.jumpTo(reopened.minScrollExtent);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('ptilo_r18_back')));
         await tester.pumpAndSettle();
@@ -258,12 +298,12 @@ final class _NavigationTransport implements PtiloCoreTransport {
         'ok': true,
         'data': {
           'items': [
-            {
-              'id': cursor == null ? 9000 : 9002,
-              'title': 'Test channel artwork',
-              'isR18': true,
-            },
-            {'id': 9001, 'title': 'Unrelated artwork', 'isR18': false},
+            if (cursor == null) ...[
+              {'id': 9000, 'title': 'Test channel artwork', 'isR18': true},
+              {'id': 9001, 'title': 'Unrelated artwork', 'isR18': false},
+            ] else
+              for (var i = 0; i < 30; i++)
+                {'id': 9100 + i, 'title': 'Page two artwork $i', 'isR18': true},
           ],
           'nextCursor': cursor == null ? 'next-$mode' : null,
         },

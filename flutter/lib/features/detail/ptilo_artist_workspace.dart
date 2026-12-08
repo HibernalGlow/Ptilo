@@ -199,113 +199,101 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             ),
           ],
         );
-        final actions = Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 2,
-          children: [
-            if (tab.showsArtwork) ...[
-              M3EIconButton(
-                key: const ValueKey('ptilo_artist_layout_btn'),
-                variant: M3EIconButtonVariant.tonal,
-                size: M3EIconButtonSize.xs,
-                semanticLabel: labels.artist_workspace_layout,
-                tooltip:
-                    '${labels.artist_workspace_layout}: ${_layoutLabel(layout)}',
-                icon: Icon(switch (layout) {
-                  PtiloFeedLayoutMode.masonry => Icons.dashboard_rounded,
-                  PtiloFeedLayoutMode.grid => Icons.grid_view_rounded,
-                  PtiloFeedLayoutMode.stream => Icons.view_stream_rounded,
-                }),
-                onPressed: () => c.setLayoutModeFor(_destination, layout.next),
-              ),
-              M3EIconButton(
-                key: const ValueKey('ptilo_artist_select_mode_btn'),
-                variant: M3EIconButtonVariant.tonal,
-                size: M3EIconButtonSize.xs,
-                semanticLabel: labels.artist_workspace_select,
-                tooltip: labels.artist_workspace_select,
-                isSelected: _selecting,
-                icon: const Icon(Icons.checklist_rounded),
-                onPressed: works.isEmpty && !_selecting
-                    ? null
-                    : () => setState(() {
-                        _selecting = !_selecting;
-                        _selected.clear();
-                      }),
-              ),
-            ],
-            if (widget.onHandoffWorks != null &&
-                (handoffItems.isNotEmpty || loadArtistPages != null))
-              M3EIconButton(
-                key: const ValueKey('ptilo_artist_handoff_rossi'),
-                variant: M3EIconButtonVariant.tonal,
-                size: M3EIconButtonSize.xs,
-                semanticLabel: labels.reader_handoff_artist,
-                tooltip: labels.reader_handoff_artist,
-                icon: const Icon(Icons.collections_bookmark_outlined),
-                onPressed: () => widget.onHandoffWorks!(
-                  PtiloReaderWorks(
-                    title: name,
-                    items: handoffItems,
-                    cursor: 'illust:',
-                    loadPage: loadArtistPages,
-                  ),
-                ),
-              ),
-            if (externalSource == null) ...[
-              M3EIconButton(
-                key: const ValueKey('ptilo_artist_scoped_search_btn'),
-                variant: M3EIconButtonVariant.tonal,
-                size: M3EIconButtonSize.xs,
-                semanticLabel: labels.artist_workspace_search,
-                tooltip: labels.artist_workspace_search,
-                icon: const Icon(Icons.search_rounded),
-                onPressed: () => _openSearch(artistName: name),
-              ),
-              M3EIconButton(
-                key: const ValueKey('ptilo_artist_related_btn'),
-                variant: M3EIconButtonVariant.tonal,
-                size: M3EIconButtonSize.xs,
-                semanticLabel: labels.artist_related_title,
-                tooltip: labels.artist_related_title,
-                icon: const Icon(Icons.group_rounded),
-                onPressed: () => showPtiloRelatedArtistsSheet(
-                  context,
-                  controller: c,
-                  artistId: _artistId,
-                  artistName: name,
-                ),
-              ),
-              M3EIconButton(
-                key: const ValueKey('ptilo_artist_follow_btn'),
-                variant: M3EIconButtonVariant.tonal,
-                size: M3EIconButtonSize.xs,
-                semanticLabel: followed
-                    ? labels.artist_workspace_unfollow
-                    : labels.artist_workspace_follow,
-                tooltip: followed
-                    ? labels.artist_workspace_unfollow
-                    : labels.artist_workspace_follow,
-                isSelected: followed,
-                icon: Icon(
-                  followed
-                      ? Icons.person_remove_rounded
-                      : Icons.person_add_rounded,
-                ),
-                onPressed: profile == null || _followBusy
-                    ? null
-                    : () async {
-                        setState(() => _followBusy = true);
-                        try {
-                          await c.toggleFollowArtist(_artistId);
-                        } finally {
-                          if (mounted) setState(() => _followBusy = false);
-                        }
-                      },
-              ),
-            ],
+        final selectEnabled = !(works.isEmpty && !_selecting);
+        final followEnabled = profile != null && !_followBusy;
+        final actionItems = <ConnectedButtonItem>[
+          if (tab.showsArtwork) ...[
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_artist_layout_btn'),
+              tooltip:
+                  '${labels.artist_workspace_layout}: ${_layoutLabel(layout)}',
+              icon: Icon(switch (layout) {
+                PtiloFeedLayoutMode.masonry => Icons.dashboard_rounded,
+                PtiloFeedLayoutMode.grid => Icons.grid_view_rounded,
+                PtiloFeedLayoutMode.stream => Icons.view_stream_rounded,
+              }),
+              onPressed: () => c.setLayoutModeFor(_destination, layout.next),
+            ),
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_artist_select_mode_btn'),
+              tooltip: labels.artist_workspace_select,
+              selected: _selecting,
+              enabled: selectEnabled,
+              icon: const Icon(Icons.checklist_rounded),
+              onPressed: selectEnabled
+                  ? () => setState(() {
+                      _selecting = !_selecting;
+                      _selected.clear();
+                    })
+                  : null,
+            ),
           ],
-        );
+          if (widget.onHandoffWorks != null &&
+              (handoffItems.isNotEmpty || loadArtistPages != null))
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_artist_handoff_rossi'),
+              tooltip: labels.reader_handoff_artist,
+              icon: const Icon(Icons.collections_bookmark_outlined),
+              onPressed: () => widget.onHandoffWorks!(
+                PtiloReaderWorks(
+                  title: name,
+                  items: handoffItems,
+                  cursor: 'illust:',
+                  loadPage: loadArtistPages,
+                ),
+              ),
+            ),
+          if (externalSource == null) ...[
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_artist_scoped_search_btn'),
+              tooltip: labels.artist_workspace_search,
+              icon: const Icon(Icons.search_rounded),
+              onPressed: () => _openSearch(artistName: name),
+            ),
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_artist_related_btn'),
+              tooltip: labels.artist_related_title,
+              icon: const Icon(Icons.group_rounded),
+              onPressed: () => showPtiloRelatedArtistsSheet(
+                context,
+                controller: c,
+                artistId: _artistId,
+                artistName: name,
+              ),
+            ),
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_artist_follow_btn'),
+              tooltip: followed
+                  ? labels.artist_workspace_unfollow
+                  : labels.artist_workspace_follow,
+              selected: followed,
+              enabled: followEnabled,
+              icon: Icon(
+                followed
+                    ? Icons.person_remove_rounded
+                    : Icons.person_add_rounded,
+              ),
+              onPressed: followEnabled
+                  ? () async {
+                      setState(() => _followBusy = true);
+                      try {
+                        await c.toggleFollowArtist(_artistId);
+                      } finally {
+                        if (mounted) setState(() => _followBusy = false);
+                      }
+                    }
+                  : null,
+            ),
+          ],
+        ];
+        final Widget actions = actionItems.isEmpty
+            ? const SizedBox.shrink()
+            : ConnectedButtonGroup(
+                key: const ValueKey('ptilo_artist_action_group'),
+                size: ConnectedButtonSize.xs,
+                height: kPtiloCompactConnectedTabHeight,
+                items: actionItems,
+              );
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 5),
           child: wide
@@ -325,7 +313,14 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                       spacing: 6,
                       children: [
                         Expanded(child: identity),
-                        actions,
+                        Flexible(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            primary: false,
+                            reverse: true,
+                            child: actions,
+                          ),
+                        ),
                       ],
                     ),
                     tabStrip,
@@ -435,6 +430,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             Expanded(
               child: CustomScrollView(
                 key: PageStorageKey('ptilo_artist_${_id}_${tab.name}'),
+                restorationId: 'artist_${tab.name}_scroll',
                 slivers: [
                   if (loading && (works.isNotEmpty || novels.isNotEmpty))
                     const SliverToBoxAdapter(child: LinearProgressIndicator()),
@@ -544,45 +540,39 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final labels = context.t.ptilo;
     final stage = WorkspaceStageScope.maybeOf(context);
     final showFloatingAction = stage?.hostsWindowActions != true;
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: showFloatingAction ? 240 : 188),
-      child: Material(
-        color: Colors.transparent,
-        clipBehavior: Clip.antiAlias,
-        shape: const StadiumBorder(),
-        child: ToolbarM3E(
-          variant: ToolbarM3EVariant.surface,
-          size: ToolbarM3ESize.medium,
-          density: ToolbarM3EDensity.compact,
-          shapeFamily: ToolbarM3EShapeFamily.round,
-          maxInlineActions: 3,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          leading: IconButton(
-            tooltip: labels.back_one_level,
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: c.bubbles.popOneLevel,
-          ),
-          actions: [
-            if (showFloatingAction)
-              ToolbarActionM3E(
-                icon: Icons.picture_in_picture_alt_rounded,
-                tooltip: labels.artist_workspace_float,
-                onPressed: c.bubbles.toggleFloatingMode,
-              ),
-            ToolbarActionM3E(
-              icon: Icons.refresh_rounded,
-              tooltip: labels.refresh_artist_artworks,
-              onPressed: _refresh,
-              enabled: !loading,
-            ),
-            ToolbarActionM3E(
-              icon: Icons.close_rounded,
-              tooltip: labels.close_this_bubble,
-              onPressed: () => c.bubbles.dismissWorkspace(_id),
-            ),
-          ],
+    // 与气泡体系统一：复用 WorkspaceContextBottomBar 的 Rhythm 胶囊底栏。
+    Widget tonal({
+      required String tooltip,
+      required IconData icon,
+      VoidCallback? onPressed,
+    }) => IconButton.filledTonal(
+      tooltip: tooltip,
+      constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+      padding: EdgeInsets.zero,
+      iconSize: 18,
+      onPressed: onPressed,
+      icon: Icon(icon),
+    );
+    return WorkspaceContextBottomBar(
+      barTestTag: 'ptilo_artist_workspace_dock',
+      closeTestTag: 'ptilo_artist_workspace_close',
+      onClose: () => c.bubbles.dismissWorkspace(_id),
+      onToggleFloating: showFloatingAction
+          ? c.bubbles.toggleFloatingMode
+          : null,
+      hasContextActions: true,
+      contextActions: [
+        tonal(
+          tooltip: labels.back_one_level,
+          icon: Icons.arrow_back_rounded,
+          onPressed: c.bubbles.popOneLevel,
         ),
-      ),
+        tonal(
+          tooltip: labels.refresh_artist_artworks,
+          icon: Icons.refresh_rounded,
+          onPressed: loading ? null : _refresh,
+        ),
+      ],
     );
   }
 

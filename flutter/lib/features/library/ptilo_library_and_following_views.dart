@@ -17,7 +17,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-export 'package:ptilo_flutter/features/library/ptilo_following_view.dart' show PtiloFollowingView;
+export 'package:ptilo_flutter/features/library/ptilo_following_view.dart'
+    show PtiloFollowingView;
 
 part 'ptilo_library_filter_and_grid.dart';
 
@@ -49,9 +50,27 @@ class PtiloLibraryView extends StatefulWidget {
   State<PtiloLibraryView> createState() => _PtiloLibraryViewState();
 }
 
-class _PtiloLibraryViewState extends State<PtiloLibraryView> {
-  late int _sectionIndex;
-  int _r18BackSection = 0;
+class _PtiloLibraryViewState extends State<PtiloLibraryView>
+    with RestorationMixin {
+  int get _initialSection =>
+      widget.initialMirrorOnly ? 9 : widget.initialSectionIndex;
+  late final _section = RestorableInt(_initialSection);
+  final _r18Back = RestorableInt(0);
+  int get _sectionIndex => _section.value;
+  set _sectionIndex(int value) => _section.value = value;
+  int get _r18BackSection => _r18Back.value;
+  set _r18BackSection(int value) => _r18Back.value = value;
+
+  @override
+  String get restorationId => 'library_navigation';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_section, 'section');
+    registerForRestoration(_r18Back, 'r18_back');
+  }
+
+  final _sectionScrollStorage = PageStorageBucket();
   final TextEditingController _muteTagController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
 
@@ -67,17 +86,11 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView> {
   int _lastFilterSig = -1;
 
   @override
-  void initState() {
-    super.initState();
-    _sectionIndex = widget.initialMirrorOnly ? 9 : widget.initialSectionIndex;
-  }
-
-  @override
   void didUpdateWidget(covariant PtiloLibraryView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialSectionIndex != widget.initialSectionIndex ||
         oldWidget.initialMirrorOnly != widget.initialMirrorOnly) {
-      _sectionIndex = widget.initialMirrorOnly ? 9 : widget.initialSectionIndex;
+      _sectionIndex = _initialSection;
       _rustMatchedIds = null;
       _lastFilterSig = -1;
     }
@@ -85,6 +98,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView> {
 
   @override
   void dispose() {
+    _section.dispose();
+    _r18Back.dispose();
     _muteTagController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -140,7 +155,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView> {
         : {for (final w in watchLaterWorks) ...w.tags}.take(10).toList();
 
     final library = CustomScrollView(
-      key: const ValueKey('ptilo_library_page'),
+      key: PageStorageKey<int>(_sectionIndex),
+      restorationId: 'collection_${_sectionIndex}_scroll',
       slivers: [
         if (!widget.hideSectionHeader)
           SliverPadding(
@@ -186,40 +202,41 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView> {
                           ),
                           const SizedBox(width: 6),
                         ],
-                        IconButton.filledTonal(
-                          key: const ValueKey(
-                            'ptilo_library_open_mirror_sheet_btn',
-                          ),
-                          onPressed: () => showPtiloBookmarkMirrorSheet(
-                            context,
-                            controller: c,
-                            onOpenDetail: widget.onOpenDetail,
-                          ),
-                          icon: const Icon(Icons.bookmarks_outlined, size: 17),
-                          tooltip: '本地书签镜像 & 跨源书签',
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton.filledTonal(
-                          onPressed: () =>
-                              showPtiloFollowingUsersDialog(context, c),
-                          icon: const Icon(Icons.favorite_rounded, size: 17),
-                          tooltip: t.ptilo.followed_artists,
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton.filledTonal(
-                          onPressed: () => showPtiloPersonalProfileDialog(
-                            context,
-                            c,
-                            onOpenLibrary: () =>
-                                setState(() => _sectionIndex = 0),
-                            onOpenFollowing: () =>
-                                showPtiloFollowingUsersDialog(context, c),
-                          ),
-                          icon: const Icon(
-                            Icons.person_outline_rounded,
-                            size: 17,
-                          ),
-                          tooltip: t.ptilo.homepage,
+                        ConnectedButtonGroup(
+                          size: ConnectedButtonSize.xs,
+                          height: 36,
+                          items: [
+                            ConnectedButtonItem(
+                              key: const ValueKey(
+                                'ptilo_library_open_mirror_sheet_btn',
+                              ),
+                              onPressed: () => showPtiloBookmarkMirrorSheet(
+                                context,
+                                controller: c,
+                                onOpenDetail: widget.onOpenDetail,
+                              ),
+                              icon: const Icon(Icons.bookmarks_outlined),
+                              tooltip: '本地书签镜像 & 跨源书签',
+                            ),
+                            ConnectedButtonItem(
+                              onPressed: () =>
+                                  showPtiloFollowingUsersDialog(context, c),
+                              icon: const Icon(Icons.favorite_rounded),
+                              tooltip: t.ptilo.followed_artists,
+                            ),
+                            ConnectedButtonItem(
+                              onPressed: () => showPtiloPersonalProfileDialog(
+                                context,
+                                c,
+                                onOpenLibrary: () =>
+                                    setState(() => _sectionIndex = 0),
+                                onOpenFollowing: () =>
+                                    showPtiloFollowingUsersDialog(context, c),
+                              ),
+                              icon: const Icon(Icons.person_outline_rounded),
+                              tooltip: t.ptilo.homepage,
+                            ),
+                          ],
                         ),
                       ],
                     ],
@@ -237,7 +254,10 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView> {
                             _r18BackSection = _sectionIndex;
                           }
                           _sectionIndex = next;
-                          if (next == 0 || next == 1 || next == 2 || next == 9) {
+                          if (next == 0 ||
+                              next == 1 ||
+                              next == 2 ||
+                              next == 9) {
                             _rustMatchedIds = null;
                           }
                         });
@@ -270,9 +290,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView> {
                         ),
                         ConnectedButtonOption<int>(
                           value: 2,
-                          key: const ValueKey(
-                            'ptilo_library_watch_later_chip',
-                          ),
+                          key: const ValueKey('ptilo_library_watch_later_chip'),
                           icon: const Icon(Icons.watch_later_rounded),
                           label: Text(
                             t.ptilo.watch_later_c_watchlateritems_length(
@@ -311,17 +329,13 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView> {
                         ),
                         ConnectedButtonOption<int>(
                           value: 6,
-                          key: const ValueKey(
-                            'ptilo_library_novel_rec_chip',
-                          ),
+                          key: const ValueKey('ptilo_library_novel_rec_chip'),
                           icon: const Icon(Icons.menu_book_rounded),
                           label: Text(t.ptilo.novels),
                         ),
                         ConnectedButtonOption<int>(
                           value: 7,
-                          key: const ValueKey(
-                            'ptilo_library_rec_history_chip',
-                          ),
+                          key: const ValueKey('ptilo_library_rec_history_chip'),
                           icon: const Icon(Icons.auto_awesome_rounded),
                           label: Text(t.ptilo.recommendation_pool),
                         ),
@@ -794,7 +808,11 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView> {
           _closeR18();
         }
       },
-      child: library,
+      child: PageStorage(
+        key: const ValueKey('ptilo_library_page'),
+        bucket: _sectionScrollStorage,
+        child: library,
+      ),
     );
   }
 

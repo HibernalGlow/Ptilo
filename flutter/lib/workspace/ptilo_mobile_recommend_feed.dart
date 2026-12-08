@@ -50,16 +50,27 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                           ),
                           const SizedBox(width: 6),
                         ],
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.backup,
-                          size: kPtiloTopBarActionSize,
-                          onTap: _controller.triggerCloudSync,
-                        ),
-                        const SizedBox(width: 6),
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.settings,
-                          size: kPtiloTopBarActionSize,
-                          onTap: () => _onSelectTab(PtiloTab.settings),
+                        ConnectedButtonGroup(
+                          size: ConnectedButtonSize.xs,
+                          height: kPtiloTopBarActionSize,
+                          items: [
+                            ConnectedButtonItem(
+                              icon: PtiloVectorIcon(
+                                PtiloVectorIconData.backup,
+                                size: 17,
+                              ),
+                              tooltip: t.ptilo.cloud_sync,
+                              onPressed: _controller.triggerCloudSync,
+                            ),
+                            ConnectedButtonItem(
+                              icon: PtiloVectorIcon(
+                                PtiloVectorIconData.settings,
+                                size: 17,
+                              ),
+                              tooltip: t.ptilo.settings,
+                              onPressed: () => _onSelectTab(PtiloTab.settings),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -69,45 +80,73 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                       onChanged: _selectMobileSegment,
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.listView,
-                          onTap: _controller.cycleLayoutMode,
-                          onLongPress: _showLayoutDensityPopover,
-                        ),
-                        const SizedBox(width: 6),
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.gridView,
-                          onTap: _showLayoutDensityPopover,
-                        ),
-                        const SizedBox(width: 6),
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.play,
-                          onTap: () => _onSelectTab(PtiloTab.quickReview),
-                        ),
-                        const SizedBox(width: 6),
-                        PtiloStandaloneIconSquare(
-                          key: const ValueKey('ptilo_recommend_r18_toggle'),
-                          vectorIcon: PtiloVectorIconData.r18Badge,
-                          onTap: _openRecommendR18,
-                        ),
-                        const SizedBox(width: 6),
-                        IconButton.filledTonal(
-                          tooltip: t.ptilo.recommend_history,
-                          icon: const Icon(Icons.history),
-                          onPressed: () => openPtiloRecommendationHistory(
-                            context,
-                            _controller,
-                            _openDetail,
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ConnectedButtonGroup(
+                        size: ConnectedButtonSize.s,
+                        height: kPtiloConnectedTabHeight,
+                        maxVisibleItems: 4,
+                        overflowTooltip: t.ptilo.more_actions,
+                        items: [
+                          ConnectedButtonItem(
+                            icon: PtiloVectorIcon(
+                              _controller.layoutMode == PtiloFeedLayoutMode.grid
+                                  ? PtiloVectorIconData.gridView
+                                  : PtiloVectorIconData.listView,
+                              size: 18,
+                            ),
+                            tooltip: '切换布局（长按调整密度）',
+                            overflowLabel: '切换布局',
+                            onPressed: _controller.cycleLayoutMode,
+                            onLongPress: _showLayoutDensityPopover,
                           ),
-                        ),
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.refresh,
-                          onTap: () =>
-                              _controller.loadRecommendFeed(refresh: true),
-                        ),
-                      ],
+                          ConnectedButtonItem(
+                            icon: PtiloVectorIcon(
+                              PtiloVectorIconData.play,
+                              size: 18,
+                            ),
+                            tooltip: t.ptilo.quick_review,
+                            overflowLabel: t.ptilo.quick_review,
+                            onPressed: () => _onSelectTab(PtiloTab.quickReview),
+                          ),
+                          ConnectedButtonItem(
+                            key: const ValueKey('ptilo_recommend_r18_toggle'),
+                            icon: PtiloVectorIcon(
+                              PtiloVectorIconData.r18Badge,
+                              size: 18,
+                            ),
+                            tooltip: t.ptilo.r18_channel,
+                            overflowLabel: t.ptilo.r18_channel,
+                            onPressed: _openRecommendR18,
+                          ),
+                          ConnectedButtonItem(
+                            icon: PtiloVectorIcon(
+                              PtiloVectorIconData.refresh,
+                              size: 18,
+                            ),
+                            tooltip: t.ptilo.refresh,
+                            overflowLabel: t.ptilo.refresh,
+                            onPressed: () =>
+                                _controller.loadRecommendFeed(refresh: true),
+                          ),
+                        ],
+                        overflowMenuItems: [
+                          VenireMoreMenuItem(
+                            icon: Icons.tune_rounded,
+                            label: '布局与密度',
+                            onPressed: _showLayoutDensityPopover,
+                          ),
+                          VenireMoreMenuItem(
+                            icon: Icons.history_rounded,
+                            label: t.ptilo.recommend_history,
+                            onPressed: () => openPtiloRecommendationHistory(
+                              context,
+                              _controller,
+                              _openDetail,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     if (_mobileSegmentIndex == 0) ...[
                       const SizedBox(height: 12),

@@ -6,6 +6,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/core/ptilo_glyph_icons.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -95,6 +96,8 @@ class PtiloStandaloneActionPill extends StatelessWidget {
     super.key,
     this.icon,
     this.vectorIcon,
+    this.glyph,
+    this.filled = false,
     required this.label,
     required this.onTap,
     this.onLongPress,
@@ -102,6 +105,8 @@ class PtiloStandaloneActionPill extends StatelessWidget {
 
   final IconData? icon;
   final PtiloVectorIconData? vectorIcon;
+  final Glyph? glyph;
+  final bool filled;
   final String label;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -112,9 +117,23 @@ class PtiloStandaloneActionPill extends StatelessWidget {
     decoration: ptiloConnectedTabDecoration(context),
     onPressed: onTap,
     onLongPress: onLongPress,
-    icon: vectorIcon != null
-        ? PtiloVectorIcon(vectorIcon!, size: 18)
-        : (icon == null ? null : Icon(icon, size: 18)),
+    icon: glyph != null
+        ? PtiloGlyphIcon(glyph!, filled: filled, animated: true, size: 18)
+        : (vectorIcon != null
+              ? PtiloVectorIcon(
+                  vectorIcon!,
+                  size: 18,
+                  filled: filled ? true : null,
+                  animated: true,
+                )
+              : (icon == null
+                    ? null
+                    : PtiloGlyphIcon.fromIconData(
+                        icon!,
+                        filled: filled ? true : null,
+                        animated: true,
+                        size: 18,
+                      ))),
     label: Text(label),
   );
 }
@@ -203,12 +222,22 @@ class PtiloDiscoverSegments extends StatelessWidget {
     options: [
       ConnectedButtonOption<int>(
         value: 0,
-        icon: PtiloVectorIcon(PtiloVectorIconData.recommend, size: 18),
+        icon: PtiloVectorIcon(
+          PtiloVectorIconData.recommend,
+          size: 18,
+          filled: selectedIndex == 0,
+          animated: true,
+        ),
         label: Text(t.ptilo.recommended),
       ),
       ConnectedButtonOption<int>(
         value: 1,
-        icon: PtiloVectorIcon(PtiloVectorIconData.label, size: 18),
+        icon: PtiloVectorIcon(
+          PtiloVectorIconData.label,
+          size: 18,
+          filled: selectedIndex == 1,
+          animated: true,
+        ),
         label: Text(t.ptilo.hot_tags),
       ),
     ],

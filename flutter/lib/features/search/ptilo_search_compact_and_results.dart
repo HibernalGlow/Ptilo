@@ -91,9 +91,11 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                   checked: controller.activeSearchSourceId == 'all_prisma',
                   onPressed: () => controller.selectSearchSource('all_prisma'),
                 ),
-                for (var i = 0;
-                    i < controller.enabledExternalSources.length;
-                    i++)
+                for (
+                  var i = 0;
+                  i < controller.enabledExternalSources.length;
+                  i++
+                )
                   VenireMoreMenuItem(
                     key: ValueKey(
                       'ptilo_src_${controller.enabledExternalSources[i].descriptor.id}',
@@ -103,7 +105,8 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                         .enabledExternalSources[i]
                         .descriptor
                         .displayName,
-                    checked: controller.activeSearchSourceId ==
+                    checked:
+                        controller.activeSearchSourceId ==
                         controller.enabledExternalSources[i].descriptor.id,
                     dividerBefore: i == 0,
                     onPressed: () => controller.selectSearchSource(
@@ -399,17 +402,18 @@ class PtiloSearchArtistScopeBar extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final artist in filters)
-          InputChip(
-            avatar: Icon(
-              Icons.person_rounded,
-              size: 14,
+          VenireSelectablePill(
+            selected: false,
+            icon: Icons.person_rounded,
+            label: artist.name,
+            unselectedColor: scheme.secondaryContainer,
+            unselectedForegroundColor: scheme.onSecondaryContainer,
+            trailing: Icon(
+              Icons.close_rounded,
+              size: 16,
               color: scheme.onSecondaryContainer,
             ),
-            label: Text(artist.name),
-            backgroundColor: scheme.secondaryContainer,
-            shape: const StadiumBorder(),
-            visualDensity: VisualDensity.compact,
-            onDeleted: () => controller.removeSearchArtistFilter(artist.id),
+            onTap: () => controller.removeSearchArtistFilter(artist.id),
           ),
         if (filters.length >= 2)
           TextButton(
@@ -685,14 +689,15 @@ class PtiloSearchNovelResultsSliver extends StatelessWidget {
                           runSpacing: 4,
                           children: [
                             for (final tag in novel.tags.take(4))
-                              ActionChip(
-                                label: Text(
-                                  '#$tag',
-                                  style: tt.labelSmall,
+                              VenireSelectablePill(
+                                selected: false,
+                                label: '#$tag',
+                                minHeight: 28,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
                                 ),
-                                visualDensity: VisualDensity.compact,
-                                shape: const StadiumBorder(),
-                                onPressed: () => onSearchTag(tag),
+                                onTap: () => onSearchTag(tag),
                               ),
                           ],
                         ),
@@ -711,10 +716,7 @@ class PtiloSearchNovelResultsSliver extends StatelessWidget {
 
 /// 空搜索结果态卡片（一键返回小组件看板）。
 class PtiloSearchEmptyStateCard extends StatelessWidget {
-  const PtiloSearchEmptyStateCard({
-    super.key,
-    required this.onBackToBoard,
-  });
+  const PtiloSearchEmptyStateCard({super.key, required this.onBackToBoard});
 
   final VoidCallback onBackToBoard;
 
@@ -786,8 +788,7 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isCompactResults =
-        isCompact && showResultsMode && !isExternalSource;
+    final isCompactResults = isCompact && showResultsMode && !isExternalSource;
     final topTabs = ConnectedButtonGroup.singleSelect<bool>(
       key: const ValueKey('ptilo_search_top_tabs'),
       equalWidth: true,
@@ -836,15 +837,13 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
         ],
         if (showResultsMode && !isExternalSource) ...[
           const SizedBox(width: 8),
-          ActionChip(
+          VenireSelectablePill(
             key: const ValueKey('ptilo_search_back_to_board_btn'),
-            avatar: const Icon(Icons.dashboard_outlined, size: 15),
-            label: const Text('小组件看板'),
-            visualDensity: isCompact
-                ? VisualDensity.compact
-                : VisualDensity.standard,
-            shape: const StadiumBorder(),
-            onPressed: onBackToBoard,
+            selected: false,
+            icon: Icons.dashboard_outlined,
+            label: '小组件看板',
+            minHeight: isCompact ? 32 : 40,
+            onTap: onBackToBoard,
           ),
         ],
         if (bubbleActions != null) ...[

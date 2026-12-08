@@ -618,15 +618,6 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
   final Widget? topBarTrailingSlot;
   final VoidCallback? onHandoff;
 
-  // QuickReviewPage.kt specifies a 48 dp face, not just a 48 dp target.
-  static final _actionStyle = IconButton.styleFrom(
-    fixedSize: const Size.square(48),
-    padding: EdgeInsets.zero,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-    visualDensity: VisualDensity.standard,
-    tapTargetSize: MaterialTapTargetSize.padded,
-  );
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -743,41 +734,39 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                     child: FittedBox(child: M3EProgressIndicator.circular()),
                   ),
                 ),
-              if (onHandoff != null)
-                IconButton.filledTonal(
-                  key: const ValueKey('quick_review_handoff_rossi'),
-                  style: _actionStyle,
-                  tooltip: t.ptilo.reader_handoff_review,
-                  onPressed: onHandoff,
-                  icon: const Icon(
-                    Icons.collections_bookmark_outlined,
-                    size: 18,
+              ConnectedButtonGroup(
+                size: ConnectedButtonSize.m,
+                height: 44,
+                items: [
+                  if (onHandoff != null)
+                    ConnectedButtonItem(
+                      key: const ValueKey('quick_review_handoff_rossi'),
+                      tooltip: t.ptilo.reader_handoff_review,
+                      onPressed: onHandoff,
+                      icon: const Icon(Icons.collections_bookmark_outlined),
+                    ),
+                  ConnectedButtonItem(
+                    key: const ValueKey('quick_review_settings'),
+                    tooltip: t.ptilo.review_settings,
+                    enabled: enabled,
+                    onPressed: enabled ? onOpenSettings : null,
+                    icon: const Icon(Icons.settings_rounded),
                   ),
-                ),
-              IconButton.filledTonal(
-                key: const ValueKey('quick_review_settings'),
-                style: _actionStyle,
-                tooltip: t.ptilo.review_settings,
-                onPressed: enabled ? onOpenSettings : null,
-                icon: const Icon(Icons.settings_rounded, size: 18),
+                  if (onTogglePresentation != null)
+                    ConnectedButtonItem(
+                      key: const ValueKey('quick_review_presentation_toggle'),
+                      tooltip: isBubble
+                          ? t.ptilo.open_review_in_place
+                          : t.ptilo.open_review_in_bubble,
+                      onPressed: onTogglePresentation,
+                      icon: Icon(
+                        isBubble
+                            ? Icons.open_in_full_rounded
+                            : Icons.picture_in_picture_alt_rounded,
+                      ),
+                    ),
+                ],
               ),
-              if (onTogglePresentation != null) ...[
-                const SizedBox(width: 8),
-                IconButton.filledTonal(
-                  key: const ValueKey('quick_review_presentation_toggle'),
-                  style: _actionStyle,
-                  tooltip: isBubble
-                      ? t.ptilo.open_review_in_place
-                      : t.ptilo.open_review_in_bubble,
-                  onPressed: onTogglePresentation,
-                  icon: Icon(
-                    isBubble
-                        ? Icons.open_in_full_rounded
-                        : Icons.picture_in_picture_alt_rounded,
-                    size: 20,
-                  ),
-                ),
-              ],
               if (topBarTrailingSlot != null) ...[
                 const SizedBox(width: 6),
                 topBarTrailingSlot!,

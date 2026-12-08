@@ -200,6 +200,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     keptKeys.clear();
     watchLaterItems = const [];
     remoteBookmarkItems = const [];
+    _invalidateBookmarkHistory();
     _notifyWorkspaceListeners();
   }
 
@@ -240,6 +241,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     // 切号前立即清空三个个人库本地缓存，防止串号（GAP-ME-005）
     bookmarkedIds.clear();
     remoteBookmarkItems = [];
+    _invalidateBookmarkHistory();
     keptIds.clear();
     keptKeys.clear();
     watchLaterItems = [];

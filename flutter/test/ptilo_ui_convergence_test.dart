@@ -253,20 +253,28 @@ void main() {
         await tester.pumpAndSettle();
 
         // Connected tabs use M3EButton with ValueKeys preserved.
+        // 媒体类型 tab 由 ConnectedButtonGroup 生成，key 挂在内部分段上。
         final lens1 = find.byKey(const ValueKey('following_lens_1'));
-        expect(tester.widget<M3EButton>(lens1).isGroupConnected, isTrue);
+        expect(lens1, findsOneWidget);
         await tester.tap(lens1);
         await tester.pumpAndSettle();
         expect(controller.mediaLens, PtiloMediaLens.illust);
 
-        final restrict1 = find.byKey(const ValueKey('following_restrict_1'));
-        expect(tester.widget<M3EButton>(restrict1).isGroupConnected, isTrue);
+        // 关注范围已收进合并筛选抽屉：先打开筛选按钮再切换。
+        await tester.tap(find.byKey(const ValueKey('following_filter_button')));
+        await tester.pumpAndSettle();
+        final restrict1 = find.byKey(
+          const ValueKey('following_restrict_public'),
+        );
+        expect(
+          find.byKey(const ValueKey('following_restrict_group')),
+          findsOneWidget,
+        );
         await tester.tap(restrict1);
         await tester.pumpAndSettle();
-        expect(
-          tester.widget<M3EButton>(restrict1).isSelected,
-          isTrue,
-        );
+        expect(controller.followingRestrict, 'public');
+        Navigator.of(tester.element(restrict1)).pop();
+        await tester.pumpAndSettle();
 
         // Quick review & refresh squircle buttons use M3EButton.
         await tester.tap(find.byKey(const ValueKey('following_open_recall_btn')));
@@ -280,7 +288,11 @@ void main() {
         expect(tester.widget<M3EButton>(layoutBtn).style, M3EButtonStyle.tonal);
         await tester.tap(layoutBtn);
         await tester.pumpAndSettle();
-        expect(controller.layoutMode, PtiloFeedLayoutMode.stream);
+        // 动态页布局按目的地持久化，不会同步全局 layoutMode。
+        expect(
+          controller.layoutModeFor('following'),
+          PtiloFeedLayoutMode.stream,
+        );
 
         final firstArt = controller.activeFollowingList.firstWhere(
           (a) => a.mediaType != PtiloMediaLens.novel,
@@ -576,12 +588,14 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: VenireTheme.build(
-              brightness: Brightness.dark,
-              preset: VenirePalettePreset.ptiloSage,
+          TranslationProvider(
+            child: MaterialApp(
+              theme: VenireTheme.build(
+                brightness: Brightness.dark,
+                preset: VenirePalettePreset.ptiloSage,
+              ),
+              home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
             ),
-            home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
           ),
         );
         await tester.pumpAndSettle();
@@ -640,12 +654,14 @@ void main() {
         const mobileSize = Size(390, 844);
         tester.view.physicalSize = mobileSize;
         await tester.pumpWidget(
-          MaterialApp(
-            theme: VenireTheme.build(
-              brightness: Brightness.light,
-              preset: VenirePalettePreset.ptiloSage,
+          TranslationProvider(
+            child: MaterialApp(
+              theme: VenireTheme.build(
+                brightness: Brightness.light,
+                preset: VenirePalettePreset.ptiloSage,
+              ),
+              home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
             ),
-            home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
           ),
         );
         await tester.pumpAndSettle();
@@ -684,12 +700,14 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: VenireTheme.build(
-              brightness: Brightness.dark,
-              preset: VenirePalettePreset.ptiloSage,
+          TranslationProvider(
+            child: MaterialApp(
+              theme: VenireTheme.build(
+                brightness: Brightness.dark,
+                preset: VenirePalettePreset.ptiloSage,
+              ),
+              home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
             ),
-            home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
           ),
         );
         await tester.pumpAndSettle();

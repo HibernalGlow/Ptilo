@@ -229,9 +229,8 @@ class PtiloSearchLocalTabContent extends StatelessWidget {
                     Expanded(
                       child: Text(
                         '暂无搜索预设。请先在「搜索」中保存预设，即可在此切换并生成本地热度榜。',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ),
                     FilledButton.tonal(
@@ -294,7 +293,8 @@ class PtiloSearchLocalTabContent extends StatelessWidget {
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                           ),
-                                          if (heroPreset.unreadNewCount > 0) ...[
+                                          if (heroPreset.unreadNewCount >
+                                              0) ...[
                                             const SizedBox(width: 6),
                                             Container(
                                               padding:
@@ -397,9 +397,8 @@ class PtiloSearchLocalTabContent extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
-                            onTap: () => controller.loadLocalRankingForPreset(
-                              preset.id,
-                            ),
+                            onTap: () =>
+                                controller.loadLocalRankingForPreset(preset.id),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
@@ -883,9 +882,7 @@ class PtiloSearchArtistResultsSliver extends StatelessWidget {
                                     fallbackTopColor: items[i].topColor,
                                     fallbackBottomColor: items[i].bottomColor,
                                   )
-                                : Container(
-                                    color: scheme.surfaceContainerHigh,
-                                  ),
+                                : Container(color: scheme.surfaceContainerHigh),
                           ),
                         ),
                       ],

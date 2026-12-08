@@ -10,24 +10,29 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_network_direct/venire_network_direct.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
+import 'package:venire_gesture_commands/venire_gesture_commands.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
+import 'package:ptilo_flutter/features/gesture/ptilo_gesture_commands.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_presentation_settings.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controller.dart';
-import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart' show buildPtiloMediaRequest;
+import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart'
+    show buildPtiloMediaRequest;
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 
 export 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 
 part 'ptilo_workspace_controller_actions.dart';
 part 'ptilo_workspace_sync_actions.dart';
+part 'ptilo_workspace_collection_loads.dart';
 part 'ptilo_workspace_quick_review_actions.dart';
 part 'ptilo_workspace_search_actions.dart';
 part 'ptilo_workspace_reader_sources.dart';
 part 'ptilo_workspace_bubble_loads.dart';
+part 'ptilo_workspace_collection_filter.dart';
 part 'ptilo_workspace_rust_review_bubbles.dart';
 part 'ptilo_workspace_recommend_actions.dart';
 
@@ -40,6 +45,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   }) : client = client ?? PtiloCoreClient(),
        sourceRegistry = sourceRegistry ?? ContentSourceRegistry.instance {
     attachExternalSourceListener();
+    gestureStore.addListener(_notifyWorkspaceListeners);
     bubbles.addListener(_discardClosedBubbleLoads);
     bubbles.addListener(() => this._scheduleBubbleSave());
     quickReview.onPersistError = (accountId, error) {
@@ -190,6 +196,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
   List<String> autocompleteSuggestions = [];
 
   List<PtiloArtworkItem> remoteBookmarkItems = [];
+  int? _loadedBookmarkHistoryAccount;
+  ({int accountId, Object token, Future<void> future})? _bookmarkHistoryRequest;
   List<PtiloBrowseHistoryItem> browseHistory = [];
 
   // ── 详情页与气泡工作区实时数据 ──
@@ -225,6 +233,14 @@ final class PtiloWorkspaceController extends ChangeNotifier
   final Set<int> mutedWorkIds = {};
   List<PtiloLocalPoolSummary> localPools = [];
   List<PtiloAccountSummary> accounts = [];
+  late final PtiloGestureBackend gestureBackend = PtiloGestureBackend(
+    client: client,
+  );
+  late final VenireGestureCommandStore gestureStore = VenireGestureCommandStore(
+    backend: gestureBackend,
+    actions: kPtiloGestureActionDefs,
+    defaultEngineConfig: defaultPtiloGestureEngineConfig(),
+  );
   List<PtiloGestureTemplate> gestureTemplates = [];
   PtiloGestureRecognition? lastGestureResult;
   final Set<String> followedArtistIds = {};
@@ -300,12 +316,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   DirectTransportConfig directNetworkConfig = const DirectTransportConfig();
   bool silentAutoRestoreProgress = true;
   String? lastSyncStatus;
-  final Map<String, String> gestureBindings = {
-    '○': t.ptilo.bookmark_this_artwork,
-    '>': t.ptilo.back_to_top,
-    'V': t.ptilo.add_to_watch_later,
-    '←': t.ptilo.back_one_level_2,
-  };
+  Map<String, String> get gestureBindings => gestureStore.bindingSummaryBySymbol;
 
   bool _cloudSyncing = false;
 
@@ -405,6 +416,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
       gestureTemplates =
           await _safeCall(() => client.listGestureTemplates()) ??
           gestureTemplates;
+      await _safeCall(() => gestureStore.hydrate());
       downloadTasks =
           await _safeCall(() => client.listDownloadTasks()) ?? downloadTasks;
       browseHistory =
@@ -440,7 +452,11 @@ final class PtiloWorkspaceController extends ChangeNotifier
     }
   }
 
+  /// A shelf refresh must not rehydrate other tabs and replace their pages.
+  Future<void> refreshDiscoverShelves() => _loadDiscoverShelves();
+
   Future<void> _loadDiscoverShelves() async {
+    final accountId = activeAccountId;
     final results = await Future.wait([
       _safeCall(() => client.getTrendingTags()),
       _safeCall(() => client.getRankingFeed(mode: 'day', limit: 24)),
@@ -449,6 +465,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
       _safeCall(() => client.getSpotlightArticles(limit: 10)),
     ]);
 
+    if (_disposed || activeAccountId != accountId) return;
     final tags = results[0] as List<PtiloTrendingTag>?;
     if (tags != null && tags.isNotEmpty) trendingTags = tags;
 
@@ -554,15 +571,6 @@ final class PtiloWorkspaceController extends ChangeNotifier
       loadingFollowing = false;
       notifyListeners();
     }
-  }
-
-  Future<void> loadBookmarksAndHistory() async {
-    if (!isLiveBackend) return;
-    final bm = await _safeCall(() => client.listBookmarks(limit: 40));
-    if (bm != null) remoteBookmarkItems = _mapSummaries(bm.items);
-    final hist = await _safeCall(() => client.listBrowseHistory(limit: 60));
-    if (hist != null) browseHistory = hist;
-    notifyListeners();
   }
 
   Future<void> loadArtworkDetailExtras(PtiloArtworkItem art) async {
@@ -977,6 +985,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
     _disposed = true;
     _bubbleSaveTimer?.cancel();
     detachExternalSourceListener();
+    gestureStore.removeListener(_notifyWorkspaceListeners);
+    gestureStore.dispose();
     bubbles.removeListener(_discardClosedBubbleLoads);
     bubbles.dispose();
     quickReview.dispose();

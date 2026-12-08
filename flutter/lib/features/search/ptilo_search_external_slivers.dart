@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
@@ -58,11 +59,10 @@ List<Widget> buildPtiloSearchExternalSlivers({
                       runSpacing: 6,
                       children: [
                         for (final svc in services)
-                          FilterChip(
-                            label: Text(svc.label),
+                          VenireSelectablePill(
+                            label: svc.label,
                             selected: c.activeCreatorService == svc,
-                            shape: const StadiumBorder(),
-                            onSelected: (_) => c.selectCreatorService(svc),
+                            onTap: () => c.selectCreatorService(svc),
                           ),
                       ],
                     ),
@@ -112,39 +112,36 @@ List<Widget> buildPtiloSearchExternalSlivers({
               const SizedBox(height: 10),
             ],
             if (c.activeExternalError != null) ...[
-              Card(
-                color: scheme.errorContainer,
-                child: ListTile(
-                  leading: Icon(
-                    Icons.error_outline_rounded,
-                    color: scheme.error,
-                  ),
-                  title: Text(c.activeExternalError!),
-                  trailing: Wrap(
-                    spacing: 6,
-                    children: [
-                      if (c.activeSearchSourceId != 'all_prisma')
-                        OutlinedButton(
-                          key: const ValueKey('ptilo_external_error_challenge_btn'),
-                          onPressed: () => showPtiloWebChallengeSheet(
-                            context,
-                            controller: c,
-                            sourceId: c.activeSearchSourceId,
-                            sourceDisplayName: activeSrc?.descriptor.displayName,
-                            onSessionSynced: () =>
-                                c.executeRemoteSearch(refresh: true),
-                          ),
-                          child: const Text('网页过盾'),
+              VenireStatusBanner(
+                tone: VenireTone.error,
+                icon: Icons.error_outline_rounded,
+                title: c.activeExternalError!,
+                action: Wrap(
+                  spacing: 6,
+                  children: [
+                    if (c.activeSearchSourceId != 'all_prisma')
+                      OutlinedButton(
+                        key: const ValueKey(
+                          'ptilo_external_error_challenge_btn',
                         ),
-                      FilledButton.tonal(
-                        key: const ValueKey('ptilo_external_retry_btn'),
-                        onPressed: c.loadingSearch
-                            ? null
-                            : () => c.executeRemoteSearch(refresh: true),
-                        child: Text(t.ptilo.retry),
+                        onPressed: () => showPtiloWebChallengeSheet(
+                          context,
+                          controller: c,
+                          sourceId: c.activeSearchSourceId,
+                          sourceDisplayName: activeSrc?.descriptor.displayName,
+                          onSessionSynced: () =>
+                              c.executeRemoteSearch(refresh: true),
+                        ),
+                        child: const Text('网页过盾'),
                       ),
-                    ],
-                  ),
+                    FilledButton.tonal(
+                      key: const ValueKey('ptilo_external_retry_btn'),
+                      onPressed: c.loadingSearch
+                          ? null
+                          : () => c.executeRemoteSearch(refresh: true),
+                      child: Text(t.ptilo.retry),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 10),
@@ -175,11 +172,12 @@ List<Widget> buildPtiloSearchExternalSlivers({
                   runSpacing: 6,
                   children: [
                     if (c.activeSearchSourceId != 'all_prisma')
-                      ActionChip(
+                      VenireSelectablePill(
                         key: const ValueKey('ptilo_external_web_challenge_btn'),
-                        avatar: const Icon(Icons.verified_user_outlined, size: 16),
-                        label: const Text('网页过盾'),
-                        onPressed: () => showPtiloWebChallengeSheet(
+                        selected: false,
+                        icon: Icons.verified_user_outlined,
+                        label: '网页过盾',
+                        onTap: () => showPtiloWebChallengeSheet(
                           context,
                           controller: c,
                           sourceId: c.activeSearchSourceId,
@@ -188,15 +186,14 @@ List<Widget> buildPtiloSearchExternalSlivers({
                               c.executeRemoteSearch(refresh: true),
                         ),
                       ),
-                    ActionChip(
+                    VenireSelectablePill(
                       key: const ValueKey('ptilo_external_bulk_download_btn'),
-                      avatar: const Icon(Icons.downloading_rounded, size: 16),
-                      label: Text(
-                        c.activeExternalWorks.isEmpty
-                            ? '下载队列'
-                            : '批量下载 (${c.activeExternalWorks.length})',
-                      ),
-                      onPressed: () => showPtiloBulkDownloadManager(
+                      selected: false,
+                      icon: Icons.downloading_rounded,
+                      label: c.activeExternalWorks.isEmpty
+                          ? '下载队列'
+                          : '批量下载 (${c.activeExternalWorks.length})',
+                      onTap: () => showPtiloBulkDownloadManager(
                         context,
                         controller: c,
                         initialSourceId: c.activeSearchSourceId == 'all_prisma'

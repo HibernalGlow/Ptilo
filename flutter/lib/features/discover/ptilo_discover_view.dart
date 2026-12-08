@@ -9,31 +9,11 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/core/ptilo_viewport_checkpoint.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 发现页子频道枚举（1:1 对齐原版 `DiscoverChannel`：`04_discover_channel.png`）。
-enum PtiloDiscoverChannel {
-  recommend('为你推荐'),
-  ranking('排行榜'),
-  following('关注动态'),
-  latest('最新作品');
-
-  const PtiloDiscoverChannel(this.label);
-  final String label;
-}
-
-/// 发现页榜单子维度（1:1 对齐原版 `04_discover_channel.png`）。
-enum PtiloDiscoverRankingPeriod {
-  day('今日榜', PtiloRankingDimension.day),
-  week('本周榜', PtiloRankingDimension.week),
-  month('本月榜', PtiloRankingDimension.month),
-  original('原创榜', PtiloRankingDimension.weekOriginal),
-  rookie('新人榜', PtiloRankingDimension.weekRookie);
-
-  const PtiloDiscoverRankingPeriod(this.label, this.dimension);
-  final String label;
-  final PtiloRankingDimension dimension;
-}
+part 'ptilo_discover_channels.dart';
+part 'ptilo_discover_shelf_list.dart';
 
 final List<(String, String, Color)> _discoverFallbackHotTags = [
   (t.ptilo.original, '#オリジナル', const Color(0xFF47573D)),
@@ -60,6 +40,8 @@ class PtiloDiscoverView extends StatefulWidget {
     this.onSync,
     this.desktopMoreMenu,
     this.initialSubChannel,
+    this.shelfCheckpointId,
+    this.active = true,
     this.settingsStore,
   });
 
@@ -76,16 +58,31 @@ class PtiloDiscoverView extends StatefulWidget {
   final VoidCallback? onSync;
   final Widget? desktopMoreMenu;
   final PtiloDiscoverChannel? initialSubChannel;
+  final String? shelfCheckpointId;
+  final bool active;
   final PtiloSettingsStore? settingsStore;
 
   @override
   State<PtiloDiscoverView> createState() => _PtiloDiscoverViewState();
 }
 
-class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
-  PtiloDiscoverChannel? _subChannel;
-  PtiloDiscoverRankingPeriod _rankingPeriod = PtiloDiscoverRankingPeriod.day;
+class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
+    with RestorationMixin {
+  late final _channelName = RestorableStringN(widget.initialSubChannel?.name);
+  final _rankingPeriodName = RestorableString(
+    PtiloDiscoverRankingPeriod.day.name,
+  );
+  PtiloDiscoverChannel? get _subChannel =>
+      PtiloDiscoverChannel.values.asNameMap()[_channelName.value];
+  set _subChannel(PtiloDiscoverChannel? channel) =>
+      _channelName.value = channel?.name;
+  PtiloDiscoverRankingPeriod get _rankingPeriod =>
+      PtiloDiscoverRankingPeriod.values.asNameMap()[_rankingPeriodName.value] ??
+      PtiloDiscoverRankingPeriod.day;
+  set _rankingPeriod(PtiloDiscoverRankingPeriod period) =>
+      _rankingPeriodName.value = period.name;
   bool _isReordering = false;
+  int _shelfResetGeneration = 0;
   List<PtiloMeWidgetPlacement> _fallbackPlacements = List.of(
     kDefaultDiscoverWidgetPlacements,
   );
@@ -98,9 +95,19 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
   ];
 
   @override
-  void initState() {
-    super.initState();
-    _subChannel = widget.initialSubChannel;
+  String get restorationId => 'discover_navigation';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_channelName, 'channel');
+    registerForRestoration(_rankingPeriodName, 'ranking_period');
+  }
+
+  @override
+  void dispose() {
+    _channelName.dispose();
+    _rankingPeriodName.dispose();
+    super.dispose();
   }
 
   List<PtiloMeWidgetPlacement> get _activePlacements =>
@@ -126,18 +133,45 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
     }
   }
 
+  /// 当可选货架（最新/特辑）为空隐藏时，在桌面 4 列下自动补齐非对称 Bento 跨度，避免出现孤立空洞。
+  List<PtiloMeWidgetPlacement> _resolveDesktopBentoPlacements(
+    List<PtiloMeWidgetPlacement> visible,
+  ) {
+    final ids = {for (final p in visible) p.id};
+    final hasLatest = ids.contains(PtiloDiscoverWidgetIds.latest);
+    final hasPixivision = ids.contains(PtiloDiscoverWidgetIds.pixivision);
+    return [
+      for (final p in visible)
+        if (p.id == PtiloDiscoverWidgetIds.hotTags &&
+            p.span == WidgetSpan.wide2x1 &&
+            !hasLatest)
+          p.copyWith(span: WidgetSpan.medium2x2)
+        else if (p.id == PtiloDiscoverWidgetIds.monthly &&
+            p.span == WidgetSpan.medium2x2 &&
+            !hasPixivision)
+          p.copyWith(span: WidgetSpan.expanded4x2)
+        else
+          p,
+    ];
+  }
+
+  final _visitedChannels = <PtiloDiscoverChannel?>{};
+
   @override
   Widget build(BuildContext context) {
-    final Widget page = _subChannel != null
-        ? KeyedSubtree(
-            key: ValueKey('discover_sub_${_subChannel!.name}'),
-            child: _buildSubChannelView(context),
-          )
-        : KeyedSubtree(
-            key: const ValueKey('discover_shelf_home'),
-            child: _buildShelfHomeView(context),
-          );
-    return VenireStateSwitcher(expand: true, child: page);
+    _visitedChannels.add(_subChannel);
+    return VenireRetainedTabSwitcher(
+      index: _visitedChannels.toList().indexOf(_subChannel),
+      children: [
+        for (final channel in _visitedChannels)
+          ExcludeFocus(
+            excluding: channel != _subChannel,
+            child: channel == null
+                ? _buildShelfHomeView(context)
+                : _buildSubChannelView(context, channel),
+          ),
+      ],
+    );
   }
 
   Widget _buildShelfHomeView(BuildContext context) {
@@ -178,6 +212,11 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
         })
         .toList(growable: false);
 
+    // 桌面端在可选货架（最新/特辑）为空被隐藏时，自动补齐非对称 Bento 跨度避免出现空洞或退回整行拉伸。
+    final effectivePlacements = (!isCompact && !_isReordering)
+        ? _resolveDesktopBentoPlacements(visiblePlacements)
+        : visiblePlacements;
+
     Widget buildMobileBrandBar() => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
@@ -186,22 +225,26 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
           const SizedBox(width: 8),
           Text(
             'Ptilo',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const Spacer(),
-          PtiloStandaloneIconSquare(
-            vectorIcon: PtiloVectorIconData.backup,
-            size: kPtiloTopBarActionSize,
-            onTap: widget.onSync ?? c.triggerCloudSync,
-          ),
-          const SizedBox(width: 6),
-          PtiloStandaloneIconSquare(
-            key: const ValueKey('ptilo_mobile_settings_button'),
-            vectorIcon: PtiloVectorIconData.settings,
-            size: kPtiloTopBarActionSize,
-            onTap: widget.onOpenSettings,
+          ConnectedButtonGroup(
+            size: ConnectedButtonSize.xs,
+            height: kPtiloTopBarActionSize,
+            items: [
+              ConnectedButtonItem(
+                icon: PtiloVectorIcon(PtiloVectorIconData.backup, size: 17),
+                tooltip: t.ptilo.cloud_sync,
+                onPressed: widget.onSync ?? c.triggerCloudSync,
+              ),
+              ConnectedButtonItem(
+                key: const ValueKey('ptilo_mobile_settings_button'),
+                icon: PtiloVectorIcon(PtiloVectorIconData.settings, size: 17),
+                tooltip: t.ptilo.settings,
+                onPressed: widget.onOpenSettings,
+              ),
+            ],
           ),
         ],
       ),
@@ -238,43 +281,63 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
             onOpenFullView: widget.onOpenSearch,
             openFullViewTooltip: t.ptilo.expand_full_page,
             editControls: editControls,
-            child: VenireExpressiveCarousel.uncontained(
-              itemExtent: 174,
-              shrinkExtent: 68,
-              borderRadius: BorderRadius.circular(16),
-              onTap: (index) {
+            child: () {
+              final tagCount = liveTags.isNotEmpty
+                  ? liveTags.length
+                  : _discoverFallbackHotTags.length;
+              Widget buildTagCard(int index) => liveTags.isNotEmpty
+                  ? PtiloHotTagClusterCard(
+                      zh: liveTags[index].displayName,
+                      jp: '#${liveTags[index].tag}',
+                      color: isEnergy
+                          ? energyTagColors[index % 4]
+                          : _discoverFallbackHotTags[index % 4].$3,
+                      previewUrl: liveTags[index].previewUrl,
+                      client: c.client,
+                    )
+                  : PtiloHotTagClusterCard(
+                      zh: _discoverFallbackHotTags[index].$1,
+                      jp: _discoverFallbackHotTags[index].$2,
+                      color: isEnergy
+                          ? energyTagColors[index % 4]
+                          : _discoverFallbackHotTags[index % 4].$3,
+                    );
+              void openTag(int index) {
                 if (liveTags.isNotEmpty) {
                   widget.onOpenTagSearch(liveTags[index].tag);
                 } else {
                   widget.onOpenTagSearch(_discoverFallbackHotTags[index].$1);
                 }
-              },
-              children: [
-                for (var index = 0;
-                    index <
-                        (liveTags.isNotEmpty
-                            ? liveTags.length
-                            : _discoverFallbackHotTags.length);
-                    index++)
-                  liveTags.isNotEmpty
-                      ? PtiloHotTagClusterCard(
-                          zh: liveTags[index].displayName,
-                          jp: '#${liveTags[index].tag}',
-                          color: isEnergy
-                              ? energyTagColors[index % 4]
-                              : _discoverFallbackHotTags[index % 4].$3,
-                          previewUrl: liveTags[index].previewUrl,
-                          client: c.client,
-                        )
-                      : PtiloHotTagClusterCard(
-                          zh: _discoverFallbackHotTags[index].$1,
-                          jp: _discoverFallbackHotTags[index].$2,
-                          color: isEnergy
-                              ? energyTagColors[index % 4]
-                              : _discoverFallbackHotTags[index % 4].$3,
-                        ),
-              ],
-            ),
+              }
+              if (scope.isMedium && tagCount >= 4) {
+                final displayCount = tagCount.clamp(0, 4);
+                return GridView.builder(
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 1.75,
+                  ),
+                  itemCount: displayCount,
+                  itemBuilder: (_, index) => InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => openTag(index),
+                    child: buildTagCard(index),
+                  ),
+                );
+              }
+              return VenireExpressiveCarousel.uncontained(
+                itemExtent: 124,
+                shrinkExtent: 56,
+                borderRadius: BorderRadius.circular(16),
+                onTap: openTag,
+                children: [
+                  for (var index = 0; index < tagCount; index++)
+                    buildTagCard(index),
+                ],
+              );
+            }(),
           );
         case PtiloDiscoverWidgetIds.hottest:
           return VenireWidgetCardShell(
@@ -354,9 +417,8 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
                 ? Center(
                     child: Text(
                       '暂无最新作品',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   )
                 : _DiscoverHorizontalShelfList(
@@ -384,9 +446,8 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
                 ? Center(
                     child: Text(
                       '暂无特辑内容',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   )
                 : VenireExpressiveCarousel.multiBrowse(
@@ -409,262 +470,282 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
       }
     }
 
-    return VenireTopEdgeRefresh(
-      onRefresh: c.hydrateFromBackend,
-      child: CustomScrollView(
-        key: const ValueKey('ptilo_discover_page'),
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPad,
-              isCompact ? 10 : 20,
-              horizontalPad,
-              14,
-            ),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    final slivers = <Widget>[
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPad,
+          isCompact ? 10 : 20,
+          horizontalPad,
+          14,
+        ),
+        sliver: SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isCompact) buildMobileBrandBar(),
+              Row(
                 children: [
-                  if (isCompact) buildMobileBrandBar(),
-                  Row(
-                    children: [
-                      if (Theme.of(context).extension<VenireEnergyTheme>() !=
-                          null)
-                        const VenireEnergyOverlapBadge(
-                          icon: Icons.auto_awesome_rounded,
-                          family: VenireEnergyAccentFamily.blue,
-                          size: 26,
-                        )
-                      else
-                        M3EShapeContainer(
-                          kind: M3EShapeKind.clover4Leaf,
-                          width: 10,
-                          height: 10,
-                          color: scheme.primary,
-                          child: const SizedBox.shrink(),
+                  if (Theme.of(context).extension<VenireEnergyTheme>() != null)
+                    const VenireEnergyOverlapBadge(
+                      icon: Icons.auto_awesome_rounded,
+                      family: VenireEnergyAccentFamily.blue,
+                      size: 26,
+                    )
+                  else
+                    M3EShapeContainer(
+                      kind: M3EShapeKind.clover4Leaf,
+                      width: 10,
+                      height: 10,
+                      color: scheme.primary,
+                      child: const SizedBox.shrink(),
+                    ),
+                  const SizedBox(width: 8),
+                  Text(
+                    PtiloTab.discover.label,
+                    style: Theme.of(context).textTheme.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  const Spacer(),
+                  ConnectedButtonGroup(
+                    size: ConnectedButtonSize.s,
+                    height: kPtiloActionButtonSize,
+                    maxVisibleItems: isCompact ? 3 : 5,
+                    overflowTooltip: t.ptilo.more_actions,
+                    items: [
+                      ConnectedButtonItem(
+                        icon: PtiloVectorIcon(
+                          PtiloVectorIconData.listView,
+                          size: kPtiloActionIconSize,
                         ),
-                      const SizedBox(width: 8),
-                      Text(
-                        PtiloTab.discover.label,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                        label: isCompact ? null : Text(t.ptilo.feed),
+                        tooltip: '${t.ptilo.feed}（长按调整密度）',
+                        overflowLabel: t.ptilo.feed,
+                        onPressed: () => setState(
+                          () => _subChannel = PtiloDiscoverChannel.recommend,
+                        ),
+                        onLongPress: widget.onOpenLayoutPopover,
                       ),
-                      const Spacer(),
-                      if (isCompact)
-                        PtiloStandaloneIconSquare(
-                          vectorIcon: PtiloVectorIconData.listView,
-                          onTap: () => setState(
-                            () => _subChannel = PtiloDiscoverChannel.recommend,
-                          ),
-                          onLongPress: widget.onOpenLayoutPopover,
-                        )
-                      else
-                        PtiloStandaloneActionPill(
-                          vectorIcon: PtiloVectorIconData.listView,
-                          label: t.ptilo.feed,
-                          onTap: () => setState(
-                            () => _subChannel = PtiloDiscoverChannel.recommend,
-                          ),
-                          onLongPress: widget.onOpenLayoutPopover,
+                      ConnectedButtonItem(
+                        key: const ValueKey('ptilo_discover_reorder_btn'),
+                        icon: Icon(
+                          _isReordering
+                              ? Icons.check_rounded
+                              : Icons.edit_outlined,
                         ),
-                      SizedBox(width: isCompact ? 6 : 8),
-                      Tooltip(
-                        message: '定制小组件布局',
-                        child: Material(
-                          key: const ValueKey('ptilo_discover_reorder_btn'),
-                          color: _isReordering
-                              ? scheme.primaryContainer
-                              : scheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(14),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () =>
-                                setState(() => _isReordering = !_isReordering),
-                            child: SizedBox(
-                              width: kPtiloActionButtonSize,
-                              height: kPtiloActionButtonSize,
-                              child: Icon(
-                                _isReordering
-                                    ? Icons.check_rounded
-                                    : Icons.edit_outlined,
-                                size: kPtiloActionIconSize,
-                                color: _isReordering
-                                    ? scheme.onPrimaryContainer
-                                    : scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
+                        tooltip: '定制小组件布局',
+                        overflowLabel: '定制小组件布局',
+                        selected: _isReordering,
+                        onPressed: () =>
+                            setState(() => _isReordering = !_isReordering),
                       ),
-                      SizedBox(width: isCompact ? 6 : 8),
-                      PtiloStandaloneIconSquare(
+                      ConnectedButtonItem(
                         key: const ValueKey('ptilo_discover_search_button'),
-                        vectorIcon: PtiloVectorIconData.search,
-                        onTap: widget.onOpenSearch,
-                      ),
-                      SizedBox(width: isCompact ? 6 : 8),
-                      PtiloStandaloneIconSquare(
-                        vectorIcon: PtiloVectorIconData.refresh,
-                        onTap: c.hydrateFromBackend,
-                      ),
-                      if (!isCompact) ...[
-                        const SizedBox(width: 8),
-                        PtiloStandaloneIconSquare(
-                          key: const ValueKey('ptilo_desktop_settings_button'),
-                          vectorIcon: PtiloVectorIconData.settings,
-                          onTap: widget.onOpenSettings,
+                        icon: PtiloVectorIcon(
+                          PtiloVectorIconData.search,
+                          size: kPtiloActionIconSize,
                         ),
-                      ],
-                      if (widget.desktopMoreMenu != null && !isCompact) ...[
-                        const SizedBox(width: 8),
-                        widget.desktopMoreMenu!,
-                      ],
+                        tooltip: t.ptilo.search,
+                        overflowLabel: t.ptilo.search,
+                        onPressed: widget.onOpenSearch,
+                      ),
+                      ConnectedButtonItem(
+                        icon: PtiloVectorIcon(
+                          PtiloVectorIconData.refresh,
+                          size: kPtiloActionIconSize,
+                        ),
+                        tooltip: t.ptilo.refresh,
+                        overflowLabel: t.ptilo.refresh,
+                        onPressed: c.hydrateFromBackend,
+                      ),
+                      if (!isCompact)
+                        ConnectedButtonItem(
+                          key: const ValueKey('ptilo_desktop_settings_button'),
+                          icon: PtiloVectorIcon(
+                            PtiloVectorIconData.settings,
+                            size: kPtiloActionIconSize,
+                          ),
+                          tooltip: t.ptilo.settings,
+                          overflowLabel: t.ptilo.settings,
+                          onPressed: widget.onOpenSettings,
+                        ),
                     ],
                   ),
-                  if (Theme.of(context).extension<VenireEnergyTheme>() !=
-                      null) ...[
-                    const SizedBox(height: 10),
-                    const VenireEnergyHeaderHorizon(
-                      scene: VenireEnergyScene.spectrumShiftRibbon,
-                      height: 3.5,
-                    ),
-                  ],
-                  if (_isReordering) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.secondaryContainer.withValues(
-                          alpha: 0.65,
-                        ),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.dashboard_customize_rounded,
-                            size: 16,
-                            color: scheme.onSecondaryContainer,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '小组件编辑模式（支持拖拽排序、右下角缩放与尺寸切换）',
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(
-                                    color: scheme.onSecondaryContainer,
-                                  ),
-                            ),
-                          ),
-                          TextButton(
-                            key: const ValueKey('ptilo_discover_reorder_reset'),
-                            onPressed: _resetPlacements,
-                            child: const Text('重置默认'),
-                          ),
-                          FilledButton.tonal(
-                            key: const ValueKey('ptilo_discover_reorder_done'),
-                            onPressed: () =>
-                                setState(() => _isReordering = false),
-                            child: const Text('完成'),
-                          ),
-                        ],
-                      ),
-                    ),
+                  if (widget.desktopMoreMenu != null && !isCompact) ...[
+                    const SizedBox(width: 8),
+                    widget.desktopMoreMenu!,
                   ],
                 ],
               ),
-            ),
-          ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPad,
-              0,
-              horizontalPad,
-              isCompact ? 96 : 24,
-            ),
-            sliver: SliverToBoxAdapter(
-              child: VenireWidgetBoard(
-                gridKey: const ValueKey('ptilo_discover_super_grid'),
-                slotKeyPrefix: 'discover_slot_',
-                placements: visiblePlacements,
-                isEditing: _isReordering,
-                columns: columns,
-                cellHeight: cellHeight,
-                spacing: spacing,
-                moveUpTooltip: t.ptilo.move_forward,
-                moveDownTooltip: t.ptilo.move_back,
-                cycleSpans: _discoverCycleSpans,
-                asyncPacker: (items, cols) async {
-                  final res = await c.client.packWidgetSlotsRust(
-                    items: [for (final p in items) p.toJson()],
-                    columns: cols,
-                  );
-                  final rawRects = res['rects'] as List<Object?>? ?? const [];
-                  final rects = <WidgetSlotRect>[
-                    for (final item in rawRects.whereType<Map<String, Object?>>())
-                      WidgetSlotRect(
-                        id: (item['id'] as String?) ?? '',
-                        index: (item['index'] as num?)?.toInt() ?? 0,
-                        col: (item['col'] as num?)?.toInt() ?? 0,
-                        row: (item['row'] as num?)?.toInt() ?? 0,
-                        colSpan: (item['colSpan'] as num?)?.toInt() ?? 1,
-                        rowSpan: (item['rowSpan'] as num?)?.toInt() ?? 1,
+              if (Theme.of(context).extension<VenireEnergyTheme>() != null) ...[
+                const SizedBox(height: 10),
+                const VenireEnergyHeaderHorizon(
+                  scene: VenireEnergyScene.spectrumShiftRibbon,
+                  height: 3.5,
+                ),
+              ],
+              if (_isReordering) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.dashboard_customize_rounded,
+                        size: 16,
+                        color: scheme.onSecondaryContainer,
                       ),
-                  ];
-                  if (rects.isEmpty) return null;
-                  return WidgetPackResult(
-                    rects: rects,
-                    totalRows: (res['totalRows'] as num?)?.toInt() ?? 0,
-                    columns: (res['columns'] as num?)?.toInt() ?? cols,
-                  );
-                },
-                onUpdatePlacements: (next) {
-                  final updatedById = {for (final p in next) p.id: p};
-                  final merged = <VenireWidgetPlacement>[
-                    for (final p in next) p,
-                    for (final p in _activePlacements)
-                      if (!updatedById.containsKey(p.id)) p,
-                  ];
-                  _updatePlacements(merged);
-                },
-                onToggleEditing: () =>
-                    setState(() => _isReordering = !_isReordering),
-                itemBuilder: buildDiscoverWidget,
-              ),
-            ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '小组件编辑模式（支持拖拽排序、右下角缩放与尺寸切换）',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(color: scheme.onSecondaryContainer),
+                        ),
+                      ),
+                      TextButton(
+                        key: const ValueKey('ptilo_discover_reorder_reset'),
+                        onPressed: _resetPlacements,
+                        child: const Text('重置默认'),
+                      ),
+                      FilledButton.tonal(
+                        key: const ValueKey('ptilo_discover_reorder_done'),
+                        onPressed: () => setState(() => _isReordering = false),
+                        child: const Text('完成'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
+      ),
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPad,
+          0,
+          horizontalPad,
+          isCompact ? 96 : 24,
+        ),
+        sliver: SliverToBoxAdapter(
+          child: VenireWidgetBoard(
+            gridKey: const ValueKey('ptilo_discover_super_grid'),
+            slotKeyPrefix: 'discover_slot_',
+            placements: effectivePlacements,
+            isEditing: _isReordering,
+            columns: columns,
+            cellHeight: cellHeight,
+            spacing: spacing,
+            moveUpTooltip: t.ptilo.move_forward,
+            moveDownTooltip: t.ptilo.move_back,
+            cycleSpans: _discoverCycleSpans,
+            asyncPacker: (items, cols) async {
+              final res = await c.client.packWidgetSlotsRust(
+                items: [for (final p in items) p.toJson()],
+                columns: cols,
+              );
+              final rawRects = res['rects'] as List<Object?>? ?? const [];
+              final rects = <WidgetSlotRect>[
+                for (final item in rawRects.whereType<Map<String, Object?>>())
+                  WidgetSlotRect(
+                    id: (item['id'] as String?) ?? '',
+                    index: (item['index'] as num?)?.toInt() ?? 0,
+                    col: (item['col'] as num?)?.toInt() ?? 0,
+                    row: (item['row'] as num?)?.toInt() ?? 0,
+                    colSpan: (item['colSpan'] as num?)?.toInt() ?? 1,
+                    rowSpan: (item['rowSpan'] as num?)?.toInt() ?? 1,
+                  ),
+              ];
+              if (rects.isEmpty) return null;
+              return WidgetPackResult(
+                rects: rects,
+                totalRows: (res['totalRows'] as num?)?.toInt() ?? 0,
+                columns: (res['columns'] as num?)?.toInt() ?? cols,
+              );
+            },
+            onUpdatePlacements: (next) {
+              final updatedById = {for (final p in next) p.id: p};
+              final merged = <VenireWidgetPlacement>[
+                for (final p in next) p,
+                for (final p in _activePlacements)
+                  if (!updatedById.containsKey(p.id)) p,
+              ];
+              _updatePlacements(merged);
+            },
+            onToggleEditing: () =>
+                setState(() => _isReordering = !_isReordering),
+            itemBuilder: buildDiscoverWidget,
+          ),
+        ),
+      ),
+    ];
+    Widget scrollView(ScrollController controller) => CustomScrollView(
+      controller: controller,
+      key: const ValueKey('ptilo_discover_page'),
+      restorationId: 'shelf_scroll',
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: slivers,
+    );
+    return PtiloViewportCheckpoint(
+      client: c.client,
+      storageId: widget.shelfCheckpointId,
+      visible: widget.active && _subChannel == null && !c.isBootstrapping,
+      resetGeneration: _shelfResetGeneration,
+      builder: (controller) => VenireTopEdgeRefresh(
+        pullDistance: 160,
+        onRefresh: () {
+          setState(() => _shelfResetGeneration++);
+          return c.refreshDiscoverShelves();
+        },
+        child: isCompact
+            ? scrollView(controller)
+            : Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1240),
+                  child: scrollView(controller),
+                ),
+              ),
       ),
     );
   }
 
-  Widget _buildSubChannelView(BuildContext context) {
+  Widget _buildSubChannelView(
+    BuildContext context,
+    PtiloDiscoverChannel channel,
+  ) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final isCompact = MediaQuery.sizeOf(context).width < 600;
     final horizontalPad = isCompact ? 14.0 : 20.0;
-    final channel = _subChannel!;
     final items = switch (channel) {
       PtiloDiscoverChannel.recommend => c.visibleFeedArtworks,
-      PtiloDiscoverChannel.ranking => c.rankingItems.isNotEmpty
-          ? c.rankingItems
-          : (_rankingPeriod == PtiloDiscoverRankingPeriod.month
-              ? c.activeMonthlyShelfList
-              : c.activeHotShelfList),
-      PtiloDiscoverChannel.following => c.activeFollowingList.isNotEmpty
-          ? c.activeFollowingList
-          : c.visibleFeedArtworks,
-      PtiloDiscoverChannel.latest => c.discoverNewItems.isNotEmpty
-          ? c.discoverNewItems
-          : c.visibleFeedArtworks,
+      PtiloDiscoverChannel.ranking =>
+        c.rankingItems.isNotEmpty
+            ? c.rankingItems
+            : (_rankingPeriod == PtiloDiscoverRankingPeriod.month
+                  ? c.activeMonthlyShelfList
+                  : c.activeHotShelfList),
+      PtiloDiscoverChannel.following =>
+        c.activeFollowingList.isNotEmpty
+            ? c.activeFollowingList
+            : c.visibleFeedArtworks,
+      PtiloDiscoverChannel.latest =>
+        c.discoverNewItems.isNotEmpty
+            ? c.discoverNewItems
+            : c.visibleFeedArtworks,
     };
 
     return CustomScrollView(
       key: const ValueKey('ptilo_discover_subchannel_page'),
+      restorationId: 'channel_${channel.name}_scroll',
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -684,21 +765,31 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
                       const SizedBox(width: 8),
                       Text(
                         'Ptilo',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       const Spacer(),
-                      PtiloStandaloneIconSquare(
-                        vectorIcon: PtiloVectorIconData.backup,
-                        size: kPtiloTopBarActionSize,
-                        onTap: widget.onSync ?? c.triggerCloudSync,
-                      ),
-                      const SizedBox(width: 6),
-                      PtiloStandaloneIconSquare(
-                        vectorIcon: PtiloVectorIconData.settings,
-                        size: kPtiloTopBarActionSize,
-                        onTap: widget.onOpenSettings,
+                      ConnectedButtonGroup(
+                        size: ConnectedButtonSize.xs,
+                        height: kPtiloTopBarActionSize,
+                        items: [
+                          ConnectedButtonItem(
+                            icon: PtiloVectorIcon(
+                              PtiloVectorIconData.backup,
+                              size: 17,
+                            ),
+                            tooltip: t.ptilo.cloud_sync,
+                            onPressed: widget.onSync ?? c.triggerCloudSync,
+                          ),
+                          ConnectedButtonItem(
+                            icon: PtiloVectorIcon(
+                              PtiloVectorIconData.settings,
+                              size: 17,
+                            ),
+                            tooltip: t.ptilo.settings,
+                            onPressed: widget.onOpenSettings,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -720,15 +811,16 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
                               ),
                               padding: EdgeInsets.zero,
                             ),
-                            onPressed: () =>
-                                setState(() => _subChannel = null),
+                            onPressed: () => setState(() => _subChannel = null),
                             icon: const Icon(
                               Icons.arrow_back_rounded,
                               size: 20,
                             ),
                           ),
                           const SizedBox(width: 8),
-                          ConnectedButtonGroup.singleSelect<PtiloDiscoverChannel>(
+                          ConnectedButtonGroup.singleSelect<
+                            PtiloDiscoverChannel
+                          >(
                             key: const ValueKey('ptilo_discover_channel_tabs'),
                             size: ConnectedButtonSize.s,
                             height: kPtiloConnectedTabHeight,
@@ -781,45 +873,56 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
                         onChanged: c.setMediaLens,
                       ),
                       const SizedBox(width: 6),
-                      PtiloStandaloneIconSquare(
-                        vectorIcon: PtiloVectorIconData.play,
-                        size: kPtiloConnectedTabHeight,
-                        onTap: widget.onOpenQuickReview,
-                      ),
-                      const SizedBox(width: 6),
-                      PtiloStandaloneIconSquare(
-                        vectorIcon: c.layoutMode == PtiloFeedLayoutMode.grid
-                            ? PtiloVectorIconData.gridView
-                            : PtiloVectorIconData.listView,
-                        onTap: c.cycleLayoutMode,
-                      ),
-                      const SizedBox(width: 6),
-                      PtiloStandaloneIconSquare(
-                        vectorIcon: PtiloVectorIconData.refresh,
-                        size: kPtiloConnectedTabHeight,
-                        onTap: () => switch (channel) {
-                          PtiloDiscoverChannel.ranking => c.loadRankingFeed(
-                            _rankingPeriod.dimension,
-                            refresh: true,
+                      ConnectedButtonGroup(
+                        size: ConnectedButtonSize.s,
+                        height: kPtiloConnectedTabHeight,
+                        items: [
+                          ConnectedButtonItem(
+                            icon: PtiloVectorIcon(
+                              PtiloVectorIconData.play,
+                              size: 18,
+                            ),
+                            tooltip: t.ptilo.quick_review,
+                            onPressed: widget.onOpenQuickReview,
                           ),
-                          PtiloDiscoverChannel.recommend =>
-                            c.loadRecommendFeed(refresh: true),
-                          PtiloDiscoverChannel.following =>
-                            c.loadFollowingFeed(refresh: true),
-                          PtiloDiscoverChannel.latest => c.hydrateFromBackend(),
-                        },
+                          ConnectedButtonItem(
+                            icon: PtiloVectorIcon(
+                              c.layoutMode == PtiloFeedLayoutMode.grid
+                                  ? PtiloVectorIconData.gridView
+                                  : PtiloVectorIconData.listView,
+                              size: 18,
+                            ),
+                            tooltip: '切换布局（长按调整密度）',
+                            onPressed: c.cycleLayoutMode,
+                            onLongPress: widget.onOpenLayoutPopover,
+                          ),
+                          ConnectedButtonItem(
+                            icon: PtiloVectorIcon(
+                              PtiloVectorIconData.refresh,
+                              size: 18,
+                            ),
+                            tooltip: t.ptilo.refresh,
+                            onPressed: () => switch (channel) {
+                              PtiloDiscoverChannel.ranking => c.loadRankingFeed(
+                                _rankingPeriod.dimension,
+                                refresh: true,
+                              ),
+                              PtiloDiscoverChannel.recommend =>
+                                c.loadRecommendFeed(refresh: true),
+                              PtiloDiscoverChannel.following =>
+                                c.loadFollowingFeed(refresh: true),
+                              PtiloDiscoverChannel.latest =>
+                                c.hydrateFromBackend(),
+                            },
+                          ),
+                        ],
                       ),
                     ];
                     final trailing = Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        trailingItems[0],
-                        trailingItems[2],
-                        trailingItems[4],
-                        trailingItems[6],
-                      ],
+                      children: [trailingItems[0], trailingItems[2]],
                     );
 
                     if (constraints.maxWidth < 600) {
@@ -861,23 +964,26 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
                   const SizedBox(height: 10),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    child: ConnectedButtonGroup.singleSelect<PtiloDiscoverRankingPeriod>(
-                      key: const ValueKey('ptilo_discover_ranking_periods'),
-                      size: ConnectedButtonSize.s,
-                      height: kPtiloConnectedTabHeight,
-                      selected: _rankingPeriod,
-                      options: [
-                        for (final p in PtiloDiscoverRankingPeriod.values)
-                          ConnectedButtonOption(
-                            value: p,
-                            label: Text(p.label),
-                          ),
-                      ],
-                      onChanged: (period) {
-                        setState(() => _rankingPeriod = period);
-                        c.setActiveRanking(period.dimension);
-                      },
-                    ),
+                    child:
+                        ConnectedButtonGroup.singleSelect<
+                          PtiloDiscoverRankingPeriod
+                        >(
+                          key: const ValueKey('ptilo_discover_ranking_periods'),
+                          size: ConnectedButtonSize.s,
+                          height: kPtiloConnectedTabHeight,
+                          selected: _rankingPeriod,
+                          options: [
+                            for (final p in PtiloDiscoverRankingPeriod.values)
+                              ConnectedButtonOption(
+                                value: p,
+                                label: Text(p.label),
+                              ),
+                          ],
+                          onChanged: (period) {
+                            setState(() => _rankingPeriod = period);
+                            c.setActiveRanking(period.dimension);
+                          },
+                        ),
                   ),
                 ],
               ],
@@ -905,6 +1011,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
                   isKept: c.keptIds.contains(art.numericId),
                   infoStyle: c.cardInfoStyle,
                   enableMultiCarousel: c.masonryMultiImageCarousel,
+                  enableDragFollow: c.cardDragFollow,
                   aspectRatio: computePtiloAspectRatio(
                     width: art.width,
                     height: art.height,
@@ -943,8 +1050,9 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
                   backgroundColor: scheme.surfaceContainerHigh,
                 ),
                 onPressed: () => switch (channel) {
-                  PtiloDiscoverChannel.ranking =>
-                    c.loadRankingFeed(_rankingPeriod.dimension),
+                  PtiloDiscoverChannel.ranking => c.loadRankingFeed(
+                    _rankingPeriod.dimension,
+                  ),
                   PtiloDiscoverChannel.recommend => c.loadRecommendFeed(),
                   PtiloDiscoverChannel.following => c.loadFollowingFeed(),
                   PtiloDiscoverChannel.latest => c.hydrateFromBackend(),
@@ -955,60 +1063,6 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _DiscoverHorizontalShelfList extends StatelessWidget {
-  const _DiscoverHorizontalShelfList({
-    required this.items,
-    required this.sourcePrefix,
-    required this.controller,
-    required this.onOpenDetail,
-    required this.onOpenArtist,
-  });
-
-  final List<PtiloArtworkItem> items;
-  final String sourcePrefix;
-  final PtiloWorkspaceController controller;
-  final ValueChanged<PtiloArtworkItem> onOpenDetail;
-  final void Function(String artistId, String artistName) onOpenArtist;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget buildCard(PtiloArtworkItem art) => PtiloOverlayArtworkCard(
-      artwork: art,
-      client: controller.client,
-      sourcePrefix: sourcePrefix,
-      bookmarkCue: controller.bookmarkCue,
-      bookmarked: controller.bookmarkedIds.contains(art.id),
-      isKept: controller.keptIds.contains(art.numericId),
-      favoriteTags: controller.favoriteTags,
-      blockedTags: controller.mutedTags.toSet(),
-      onOpenDetail: () => onOpenDetail(art),
-      onToggleBookmark: () => controller.toggleBookmark(art),
-      onToggleKeep: () => controller.toggleKeep(art),
-      onQuickDownload: () => controller.enqueueDownload(art),
-      onToggleFavoriteTag: controller.toggleFavoriteTag,
-      onToggleMuteTag: (tag) => controller.mutedTags.contains(tag)
-          ? controller.removeMuteTag(tag)
-          : controller.addMuteTag(tag),
-      onOpenArtist: () => onOpenArtist(art.artistId, art.artistName),
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final boundedH = constraints.hasBoundedHeight
-            ? constraints.maxHeight
-            : 230.0;
-        final cardWidth = (boundedH * 0.78).clamp(116.0, 192.0);
-        return VenireExpressiveCarousel.uncontained(
-          itemExtent: cardWidth + 8,
-          shrinkExtent: 64,
-          borderRadius: context.venireTokens.cardRadius,
-          children: [for (final art in items) buildCard(art)],
-        );
-      },
     );
   }
 }

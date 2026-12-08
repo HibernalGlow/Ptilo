@@ -7,6 +7,7 @@ import 'translation/ptilo_detail_translation_scope.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/core/ptilo_glyph_icons.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -41,111 +42,58 @@ class PtiloDetailPaneHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      color: scheme.surfaceContainerLow,
-      child: Row(
-        children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: isNovel
-                  ? scheme.tertiaryContainer
-                  : scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              isNovel ? Icons.menu_book_rounded : Icons.article_rounded,
-              size: 16,
-              color: isNovel
-                  ? scheme.onTertiaryContainer
-                  : scheme.onPrimaryContainer,
-            ),
+    final activeLayoutIcon = PtiloDetailStyleSwitcher.activeIconFor(
+      presentationStyle,
+      sidebarSide,
+    );
+    final activeLayoutLabel = PtiloDetailStyleSwitcher.activeLabelFor(
+      presentationStyle,
+      sidebarSide,
+    );
+    final actions = <ConnectedButtonItem>[
+      if (presentationStyle == PtiloDetailPresentationStyle.sidePanel &&
+          onTogglePinned != null)
+        ConnectedButtonItem(
+          key: const ValueKey('ptilo_detail_pin_toggle'),
+          icon: Icon(
+            sidebarPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
           ),
-          const SizedBox(width: 8),
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const Spacer(),
-          if (presentationStyle == PtiloDetailPresentationStyle.sidePanel &&
-              onTogglePinned != null) ...[
-            Material(
-              color: sidebarPinned
-                  ? scheme.primaryContainer
-                  : scheme.tertiaryContainer,
-              shape: const StadiumBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: const ValueKey('ptilo_detail_pin_toggle'),
-                onTap: onTogglePinned,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        sidebarPinned
-                            ? Icons.push_pin_rounded
-                            : Icons.push_pin_outlined,
-                        size: 14,
-                        color: sidebarPinned
-                            ? scheme.onPrimaryContainer
-                            : scheme.onTertiaryContainer,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        sidebarPinned ? '已固定' : '悬浮',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: sidebarPinned
-                                  ? scheme.onPrimaryContainer
-                                  : scheme.onTertiaryContainer,
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
-          if (onPinToBubble != null) ...[
-            IconButton.filledTonal(
-              key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-              tooltip: isNovel ? '挂入阅读气泡栏' : '转为悬浮气泡',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-              onPressed: onPinToBubble,
-              icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 17),
-            ),
-            const SizedBox(width: 6),
-          ],
-          PtiloDetailStyleSwitcher(
-            presentationStyle: presentationStyle,
-            sidebarSide: sidebarSide,
-            onChangeStyle: onChangeStyle,
-          ),
-          if (onClose != null &&
-              presentationStyle != PtiloDetailPresentationStyle.sidePanel) ...[
-            const SizedBox(width: 6),
-            IconButton.filledTonal(
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-              onPressed: onClose,
-              icon: const Icon(Icons.close_rounded, size: 17),
-            ),
-          ],
-        ],
+          label: Text(sidebarPinned ? '已固定' : '悬浮'),
+          tooltip: sidebarPinned ? '取消固定（切换为悬浮侧栏）' : '固定侧栏',
+          selected: sidebarPinned,
+          onPressed: onTogglePinned,
+        ),
+      if (onPinToBubble != null)
+        ConnectedButtonItem(
+          key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
+          icon: const Icon(Icons.picture_in_picture_alt_rounded),
+          tooltip: isNovel ? '挂入阅读气泡栏' : '转为悬浮气泡',
+          onPressed: onPinToBubble,
+        ),
+      ConnectedButtonItem(
+        key: const ValueKey('ptilo_detail_style_switcher'),
+        icon: Icon(activeLayoutIcon),
+        tooltip: '详情面板布局：$activeLayoutLabel',
+        menuItemsBuilder: (_) => PtiloDetailStyleSwitcher.buildMenuItems(
+          presentationStyle: presentationStyle,
+          sidebarSide: sidebarSide,
+          onChangeStyle: onChangeStyle,
+        ),
       ),
+      if (onClose != null &&
+          presentationStyle != PtiloDetailPresentationStyle.sidePanel)
+        ConnectedButtonItem(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: context.t.ptilo.close,
+          onPressed: onClose,
+        ),
+    ];
+
+    return VenireExpressiveFloatingHeader(
+      title: title,
+      icon: isNovel ? Icons.menu_book_rounded : Icons.article_rounded,
+      useTertiaryAccent: isNovel,
+      actions: actions,
     );
   }
 }
@@ -240,7 +188,7 @@ class PtiloDetailThumbnailDockPill extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(Icons.style_rounded, size: 16, color: scheme.onSurfaceVariant),
+            GlyphIcon(AppGlyphs.layers, size: 16, color: scheme.onSurfaceVariant),
           ],
         ),
       ),
@@ -343,51 +291,6 @@ class _PtiloDetailIdentityActionCardState
     );
     const target = MaterialTapTargetSize.shrinkWrap;
 
-    Widget action(
-      IconData icon,
-      String label,
-      VoidCallback onPressed, {
-      bool? selected,
-      required double size,
-      bool morphCircleWhenSelected = false,
-      Widget? customIcon,
-    }) {
-      final isSelected = selected == true;
-      final radius = morphCircleWhenSelected
-          ? (isSelected ? size / 2 : 14.0)
-          : 14.0;
-      return AnimatedContainer(
-        duration: VenireMotion.fastEffects,
-        curve: VenireMotion.standardSpatialCurve,
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: isSelected
-              ? scheme.tertiaryContainer
-              : scheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Tooltip(
-          message: label,
-          child: InkWell(
-            onTap: onPressed,
-            child: Center(
-              child:
-                  customIcon ??
-                  Icon(
-                    icon,
-                    size: size >= 46 ? 20 : 18,
-                    color: isSelected
-                        ? scheme.onTertiaryContainer
-                        : scheme.onSecondaryContainer,
-                  ),
-            ),
-          ),
-        ),
-      );
-    }
-
     return DetailBentoSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -410,7 +313,6 @@ class _PtiloDetailIdentityActionCardState
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const PtiloDetailTranslateAction(),
                   MouseRegion(
                     onEnter: (_) => setState(() => _authorHovered = true),
                     onExit: (_) => setState(() => _authorHovered = false),
@@ -450,8 +352,8 @@ class _PtiloDetailIdentityActionCardState
                             padding: EdgeInsets.only(
                               left: _authorHovered ? 3 : 0,
                             ),
-                            child: Icon(
-                              Icons.chevron_right_rounded,
+                            child: GlyphIcon(
+                              AppGlyphs.chevronForward,
                               size: 16,
                               color: _authorHovered
                                   ? scheme.primary
@@ -486,7 +388,7 @@ class _PtiloDetailIdentityActionCardState
                             children: [
                               Text(l10n.following),
                               const SizedBox(width: 4),
-                              const Icon(Icons.check_rounded, size: 15),
+                              const GlyphIcon(AppGlyphs.check, size: 15),
                             ],
                           )
                         : Text('+ ${l10n.detail_follow}'),
@@ -498,76 +400,99 @@ class _PtiloDetailIdentityActionCardState
           ],
           LayoutBuilder(
             builder: (context, constraints) {
-              // 按可用宽度连续分级缩放收藏/操作按钮（>=320 → 48, 260..320 → 44, <260 → 40）
-              final size = constraints.maxWidth >= 320
-                  ? 48.0
+              final height = constraints.maxWidth >= 320
+                  ? 42.0
                   : constraints.maxWidth >= 260
-                  ? 44.0
-                  : 40.0;
+                  ? 38.0
+                  : 36.0;
+              final sizeTier = constraints.maxWidth >= 320
+                  ? ConnectedButtonSize.m
+                  : ConnectedButtonSize.s;
+              final iconSize = height >= 42 ? 18.0 : 16.0;
               return Wrap(
                 spacing: 8,
                 runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  action(
-                    Icons.download_rounded,
-                    l10n.download_original,
-                    widget.onDownload,
-                    size: size,
-                  ),
-                  action(
-                    widget.isBookmarked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    widget.isBookmarked ? l10n.remove_bookmark : l10n.bookmark,
-                    () {
-                      if (!widget.isBookmarked) {
-                        _heartBounce.forward(from: 0);
-                      }
-                      widget.onToggleBookmark();
-                    },
-                    size: size,
-                    selected: widget.isBookmarked,
-                    morphCircleWhenSelected: true,
-                    customIcon: ScaleTransition(
-                      scale: _heartScale,
-                      child: Icon(
-                        widget.isBookmarked
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        size: size >= 46 ? 20 : 18,
-                        color: widget.isBookmarked
-                            ? scheme.onTertiaryContainer
-                            : scheme.onSecondaryContainer,
+                  ConnectedButtonGroup(
+                    size: sizeTier,
+                    height: height,
+                    autoOverflow: true,
+                    items: [
+                      ConnectedButtonItem(
+                        icon: PtiloGlyphIcon.fromIconData(
+                          Icons.download_rounded,
+                          size: iconSize,
+                        ),
+                        tooltip: l10n.download_original,
+                        overflowLabel: l10n.download_original,
+                        onPressed: widget.onDownload,
                       ),
-                    ),
+                      ConnectedButtonItem(
+                        icon: ScaleTransition(
+                          scale: _heartScale,
+                          child: AnimatedGlyphIcon(
+                            AppGlyphs.heart,
+                            filled: widget.isBookmarked,
+                            size: iconSize,
+                            color: widget.isBookmarked
+                                ? scheme.onSecondaryContainer
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        tooltip: widget.isBookmarked
+                            ? l10n.remove_bookmark
+                            : l10n.bookmark,
+                        overflowLabel: widget.isBookmarked
+                            ? l10n.remove_bookmark
+                            : l10n.bookmark,
+                        selected: widget.isBookmarked,
+                        onPressed: () {
+                          if (!widget.isBookmarked) {
+                            _heartBounce.forward(from: 0);
+                          }
+                          widget.onToggleBookmark();
+                        },
+                      ),
+                      if (widget.onToggleWatchLater != null)
+                        ConnectedButtonItem(
+                          icon: PtiloGlyphIcon.fromIconData(
+                            Icons.schedule_rounded,
+                            filled: widget.isWatchLater,
+                            animated: true,
+                            size: iconSize,
+                          ),
+                          tooltip: l10n.watch_later,
+                          overflowLabel: l10n.watch_later,
+                          selected: widget.isWatchLater,
+                          onPressed: widget.onToggleWatchLater,
+                        ),
+                      ConnectedButtonItem(
+                        icon: PtiloGlyphIcon.fromIconData(
+                          widget.isKept
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          filled: widget.isKept,
+                          animated: true,
+                          size: iconSize,
+                        ),
+                        tooltip: l10n.keep,
+                        overflowLabel: l10n.keep,
+                        selected: widget.isKept,
+                        onPressed: widget.onToggleKeep,
+                      ),
+                      ConnectedButtonItem(
+                        icon: PtiloGlyphIcon.fromIconData(
+                          Icons.menu_book_rounded,
+                          size: iconSize,
+                        ),
+                        tooltip: l10n.detail_read,
+                        overflowLabel: l10n.detail_read,
+                        onPressed: widget.onOpenReader,
+                      ),
+                    ],
                   ),
-                  if (widget.onToggleWatchLater != null)
-                    action(
-                      Icons.schedule_rounded,
-                      l10n.watch_later,
-                      widget.onToggleWatchLater!,
-                      size: size,
-                      selected: widget.isWatchLater,
-                      morphCircleWhenSelected: true,
-                    ),
-                  action(
-                    widget.isKept
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    l10n.keep,
-                    widget.onToggleKeep,
-                    size: size,
-                    selected: widget.isKept,
-                    morphCircleWhenSelected: true,
-                  ),
-                  action(
-                    Icons.menu_book_rounded,
-                    l10n.detail_read,
-                    widget.onOpenReader,
-                    size: size,
-                  ),
-                  if (!widget.showCompactHeader)
-                    const PtiloDetailTranslateAction(),
+                  PtiloDetailTranslateAction(height: height),
                 ],
               );
             },
@@ -586,6 +511,8 @@ class PtiloDetailFloatingTopMiniHeader extends StatelessWidget {
     required this.sidebarSide,
     required this.onChangeStyle,
     this.onPinToBubble,
+    this.onCollapseSide,
+    this.moreMenuItemsBuilder,
     required this.onClose,
   });
 
@@ -594,54 +521,88 @@ class PtiloDetailFloatingTopMiniHeader extends StatelessWidget {
   final void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)
   onChangeStyle;
   final VoidCallback? onPinToBubble;
+  final VoidCallback? onCollapseSide;
+  final List<VenireMoreMenuItem> Function(BuildContext context)?
+  moreMenuItemsBuilder;
   final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Flexible(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(999),
+    final l10n = context.t.ptilo;
+    final extraMenuItems = moreMenuItemsBuilder?.call(context) ?? const [];
+    final actions = <ConnectedButtonItem>[
+      if (onPinToBubble != null)
+        ConnectedButtonItem(
+          key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
+          icon: const Icon(Icons.picture_in_picture_alt_rounded),
+          tooltip: '转为悬浮气泡',
+          overflowLabel: '转为悬浮气泡',
+          onPressed: onPinToBubble,
+        ),
+      PtiloDetailStyleSwitcher.buildConnectedItem(
+        presentationStyle: presentationStyle,
+        sidebarSide: sidebarSide,
+        onChangeStyle: onChangeStyle,
+      ),
+      if (onCollapseSide != null)
+        ConnectedButtonItem(
+          icon: const Icon(Icons.chevron_right_rounded),
+          tooltip: l10n.collapse,
+          overflowLabel: l10n.collapse,
+          onPressed: onCollapseSide,
+        ),
+      ConnectedButtonItem(
+        icon: const Icon(Icons.arrow_forward_rounded),
+        tooltip: l10n.close,
+        overflowLabel: l10n.close,
+        onPressed: onClose,
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showTitlePill = constraints.maxWidth >= 310;
+        final maxVisible = constraints.maxWidth >= 350
+            ? 4
+            : constraints.maxWidth >= 230
+            ? 3
+            : 2;
+        return Row(
+          children: [
+            if (showTitlePill) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  l10n.detail_title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            const Spacer(),
+            ConnectedButtonGroup(
+              size: ConnectedButtonSize.xs,
+              height: 34,
+              maxVisibleItems: maxVisible,
+              overflowKey: const ValueKey('ptilo_detail_more_menu'),
+              overflowTooltip: l10n.more_actions,
+              overflowMenuItems: extraMenuItems,
+              items: actions,
             ),
-            child: Text(
-              context.t.ptilo.detail_title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-        const Spacer(),
-        if (onPinToBubble != null) ...[
-          IconButton.filledTonal(
-            key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-            tooltip: '转为悬浮气泡',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-            onPressed: onPinToBubble,
-            icon: const Icon(Icons.picture_in_picture_alt_rounded, size: 17),
-          ),
-          const SizedBox(width: 6),
-        ],
-        PtiloDetailStyleSwitcher(
-          presentationStyle: presentationStyle,
-          sidebarSide: sidebarSide,
-          onChangeStyle: onChangeStyle,
-        ),
-        const SizedBox(width: 6),
-        IconButton.filledTonal(
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-          onPressed: onClose,
-          icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }

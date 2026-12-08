@@ -749,9 +749,13 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     }
 
     if (isLiveBackend && searchQuery.trim().isNotEmpty) {
-      return remoteSearchItems
-          .where((art) => passesLocalFilters(art) && passesGlobalPolicies(art))
-          .toList(growable: false);
+      return refineSearchResults(
+        remoteSearchItems
+            .where(
+              (art) => passesLocalFilters(art) && passesGlobalPolicies(art),
+            )
+            .toList(growable: false),
+      );
     }
     final kw = searchQuery.trim().toLowerCase();
     final base = recommendItems.isNotEmpty
@@ -801,7 +805,8 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     final kw = searchQuery.trim().toLowerCase();
     final base = PtiloWorkspaceController.catalog
         .where(
-          (a) => a.mediaType == PtiloMediaLens.novel && passesNovelConstraints(a),
+          (a) =>
+              a.mediaType == PtiloMediaLens.novel && passesNovelConstraints(a),
         )
         .toList();
     if (kw.isEmpty) return base;

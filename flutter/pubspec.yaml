@@ -22,7 +22,10 @@ dependencies:
   venire_translation: any
   venire_diagnostics: any
   venire_design_system: any
+  venire_gesture_commands: any
+  venire_settings_kit: any
   venire_shell_ui: any
+  venire_window_chrome: any
   venire_workspace_bubbles: any
   venire_bento_detail: any
   venire_quick_review: any

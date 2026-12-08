@@ -1,6 +1,7 @@
 part of 'ptilo_feed_cards.dart';
 
-/// 原版 `PrimeTagCard`：优先显示趋势标签封面，缺失时回退色块。
+/// 原版 `PrimeTagCard`：优先显示趋势标签封面；仅当存在多张有效预览图时展示多图拼贴，
+/// 仅有单张封面或缺失时铺满整张卡片，避免渲染无意义的空色块占位。
 class PtiloHotTagClusterCard extends StatelessWidget {
   const PtiloHotTagClusterCard({
     super.key,
@@ -8,6 +9,7 @@ class PtiloHotTagClusterCard extends StatelessWidget {
     required this.jp,
     required this.color,
     this.previewUrl = '',
+    this.previewUrls = const [],
     this.client,
   });
 
@@ -15,6 +17,7 @@ class PtiloHotTagClusterCard extends StatelessWidget {
   final String jp;
   final Color color;
   final String previewUrl;
+  final List<String> previewUrls;
   final PtiloCoreClient? client;
 
   @override
@@ -31,110 +34,65 @@ class PtiloHotTagClusterCard extends StatelessWidget {
               ? VenireEnergyTokens.yellowHighlight
               : VenireEnergyTokens.greenHighlight)
         : scheme.primaryContainer;
-    return SizedBox(
-      width: 164,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Row(
-              children: [
+    final fallbackTop = isEnergy
+        ? color
+        : Color.lerp(color, scheme.primaryContainer, 0.45)!;
+    final fallbackBottom = isEnergy
+        ? hiColor
+        : Color.lerp(color, scheme.surfaceContainerHighest, 0.35)!;
+
+    final resolvedUrls = <String>[
+      if (previewUrl.trim().isNotEmpty) previewUrl.trim(),
+      for (final u in previewUrls)
+        if (u.trim().isNotEmpty && u.trim() != previewUrl.trim()) u.trim(),
+    ].take(3).toList(growable: false);
+
+    Widget buildTile(String url, double radius) => ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: PtiloAsyncImage(
+        isThumbnail: true,
+        url: url,
+        client: client,
+        fit: BoxFit.cover,
+        fallbackTopColor: fallbackTop,
+        fallbackBottomColor: fallbackBottom,
+      ),
+    );
+
+    final Widget media = resolvedUrls.length >= 2
+        ? Row(
+            children: [
+              for (var i = 0; i < resolvedUrls.length; i++) ...[
+                if (i > 0) const SizedBox(width: 4),
                 Expanded(
-                  flex: 2,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: PtiloAsyncImage(
-                      isThumbnail: true,
-                      url: previewUrl,
-                      client: client,
-                      fit: BoxFit.cover,
-                      fallbackTopColor: isEnergy
-                          ? color
-                          : Color.lerp(color, scheme.primaryContainer, 0.45)!,
-                      fallbackBottomColor: isEnergy
-                          ? hiColor
-                          : Color.lerp(
-                              color,
-                              scheme.surfaceContainerHighest,
-                              0.35,
-                            )!,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: isEnergy
-                            ? [color.withValues(alpha: 0.78), hiColor]
-                            : [
-                                Color.lerp(
-                                  color,
-                                  scheme.secondaryContainer,
-                                  0.58,
-                                )!,
-                                Color.lerp(
-                                  color,
-                                  scheme.surfaceContainerHigh,
-                                  0.45,
-                                )!,
-                              ],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: isEnergy
-                            ? [hiColor, color.withValues(alpha: 0.45)]
-                            : [
-                                Color.lerp(
-                                  color,
-                                  scheme.tertiaryContainer,
-                                  0.65,
-                                )!,
-                                Color.lerp(
-                                  color,
-                                  scheme.surfaceContainerHighest,
-                                  0.55,
-                                )!,
-                              ],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
+                  flex: i == 0 ? 2 : 1,
+                  child: buildTile(resolvedUrls[i], i == 0 ? 14 : 12),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            zh,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          Text(
-            jp,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 10),
-          ),
-        ],
-      ),
+            ],
+          )
+        : buildTile(resolvedUrls.isNotEmpty ? resolvedUrls.first : '', 14);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: media),
+        const SizedBox(height: 6),
+        Text(
+          zh,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        Text(
+          jp,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 10),
+        ),
+      ],
     );
   }
 }

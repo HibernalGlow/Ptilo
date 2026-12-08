@@ -22,6 +22,7 @@ class PtiloRecommendationPaging extends StatelessWidget {
       NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (enabled &&
+              TickerMode.valuesOf(context).enabled &&
               notification.depth == 0 &&
               notification is ScrollUpdateNotification &&
               (notification.scrollDelta ?? 0) > 0 &&

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -263,5 +264,85 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(opened, isNotNull);
+  });
+
+  testWidgets('桌面窄屏移动端视图悬停顶部触发区浮现返回胶囊并可点击关闭，且避让左上角控制按钮', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(() {
+      controller.dispose();
+      store.dispose();
+    });
+
+    await store.setValue('cards.detailOverlayActionsPlacement', 'HIDDEN');
+    var closed = false;
+    final art = PtiloWorkspaceController.catalog.first;
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          theme: VenireTheme.build(
+            brightness: Brightness.dark,
+            preset: VenirePalettePreset.ptiloSage,
+          ),
+          home: Scaffold(
+            body: PtiloLiveDetailHost(
+              artwork: art,
+              controller: controller,
+              settingsStore: store,
+              isPhone: true,
+              initialPage: 0,
+              background: const ColoredBox(color: Colors.black),
+              onClose: () => closed = true,
+              onPinToBubble: () {},
+              onOpenArtwork: (_, {page = 0}) {},
+              onOpenTagSearch: (_) {},
+              onHandoffNovel:
+                  ({
+                    required String novelId,
+                    required String title,
+                    required String contentText,
+                    String? authorName,
+                    String? seriesId,
+                    String? seriesTitle,
+                  }) async {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final backBtn = find.byKey(
+      const ValueKey('ptilo_detail_canvas_hover_back_btn'),
+    );
+    expect(backBtn, findsOneWidget);
+
+    // 悬停顶部触发带后，返回胶囊浮现并可点击关闭
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(180, 24));
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+
+    await tester.tap(backBtn);
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
+
+    // 当 3 枚画布按钮放在左上角时，悬停返回胶囊自动让位至右上角避免重叠
+    await store.setValue('cards.detailOverlayActionsPlacement', 'TOP_LEFT');
+    await tester.pumpAndSettle();
+
+    final overlayActionsRect = tester.getRect(
+      find.byKey(const ValueKey('ptilo_detail_canvas_overlay_actions')),
+    );
+    final backRect = tester.getRect(backBtn);
+    expect(backRect.left, greaterThan(overlayActionsRect.right));
   });
 }
