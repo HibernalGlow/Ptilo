@@ -71,8 +71,10 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
   static String? resolveRustEngineForSource(String sourceId) {
     final s = sourceId.trim().toLowerCase();
     return switch (s) {
-      'danbooru' || 'booru.danbooru' || 'aibooru' || 'booru.aibooru' =>
-        'danbooru',
+      'danbooru' ||
+      'booru.danbooru' ||
+      'aibooru' ||
+      'booru.aibooru' => 'danbooru',
       'yandere' ||
       'booru.yandere' ||
       'konachan' ||
@@ -92,8 +94,9 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       'booru.tbib' => 'gelbooru',
       'e621' || 'e926' || 'booru.e621' => 'e621',
       'wallhaven' || 'booru.wallhaven' => 'wallhaven',
-      'anime_pictures' || 'anime-pictures' || 'booru.anime_pictures' =>
-        'anime_pictures',
+      'anime_pictures' ||
+      'anime-pictures' ||
+      'booru.anime_pictures' => 'anime_pictures',
       'pawchive' || 'pawarchive' || 'prisma.pawchive' => 'pawchive',
       'kemono' ||
       'prisma.kemono' ||
@@ -110,8 +113,10 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       'szurubooru' || 'booru.szurubooru' => 'szurubooru',
       'hydrus' || 'booru.hydrus' => 'hydrus',
       'shimmie2' || 'shimmie' || 'booru.shimmie2' => 'shimmie2',
-      'eshuushuu' || 'e-shuushuu' || 'e_shuushuu' || 'booru.eshuushuu' =>
-        'eshuushuu',
+      'eshuushuu' ||
+      'e-shuushuu' ||
+      'e_shuushuu' ||
+      'booru.eshuushuu' => 'eshuushuu',
       'nozomi' || 'booru.nozomi' => 'nozomi',
       'hybooru' || 'booru.hybooru' => 'hybooru',
       _ => null,
@@ -195,6 +200,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           apiKey: creds.apiKey,
           userId: creds.userId,
           login: creds.username,
+          cookie: creds.cookie,
         );
         final rawItems = res['items'];
         if (rawItems is List && rawItems.isNotEmpty) {
@@ -270,6 +276,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           apiKey: creds.apiKey,
           userId: creds.userId,
           login: creds.username,
+          cookie: creds.cookie,
         );
         final mapped = _mapRustExternalItems(
           res['items'],
@@ -357,6 +364,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           if (creds.apiKey.isNotEmpty) 'apiKey': creds.apiKey,
           if (creds.userId.isNotEmpty) 'userId': creds.userId,
           if (creds.username.isNotEmpty) 'login': creds.username,
+          if (creds.cookie.isNotEmpty) 'cookie': creds.cookie,
           'allowNsfw': !searchHideR18 && creds.allowNsfw,
         });
       }
@@ -552,6 +560,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
             postId: art.id,
             apiKey: creds.apiKey,
             login: creds.username,
+            cookie: creds.cookie,
           ),
         ),
         safeMap(
@@ -565,6 +574,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
             apiKey: creds.apiKey,
             userId: creds.userId,
             login: creds.username,
+            cookie: creds.cookie,
           ),
         ),
         if ((commentsCache[art.id] ?? const []).isEmpty)
@@ -586,6 +596,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
             postId: art.id,
             apiKey: creds.apiKey,
             login: creds.username,
+            cookie: creds.cookie,
           ),
         ),
         if (captionText.trim().isNotEmpty ||
@@ -643,7 +654,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
                       ((rawComments[i] as Map)['markdownBody'] as String?) ??
                       ((rawComments[i] as Map)['body'] as String?) ??
                       '',
-                  date: ((rawComments[i] as Map)['publishedAt'] as String?) ?? '',
+                  date:
+                      ((rawComments[i] as Map)['publishedAt'] as String?) ?? '',
                   userId: 0,
                   userName:
                       ((rawComments[i] as Map)['authorName'] as String?) ??
@@ -656,14 +668,17 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       final commentaryMap = results[3];
       final rawCommentary = commentaryMap?['commentary'];
       final commentary = rawCommentary is Map
-          ? PtiloArtistCommentary.fromJson(rawCommentary.cast<String, Object?>())
+          ? PtiloArtistCommentary.fromJson(
+              rawCommentary.cast<String, Object?>(),
+            )
           : null;
 
       final cloudMap = results[4];
       final cloudLinks = <PtiloCloudLinkItem>[
         if (cloudMap?['items'] is List)
           for (final c in cloudMap!['items'] as List)
-            if (c is Map) PtiloCloudLinkItem.fromJson(c.cast<String, Object?>()),
+            if (c is Map)
+              PtiloCloudLinkItem.fromJson(c.cast<String, Object?>()),
       ];
       final cleanedCaption = cloudMap?['cleanedText'] as String?;
 

@@ -1,0 +1,267 @@
+import 'package:flutter/material.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
+
+/// Which credential fields a site needs (mirrors Rust `booruflow_adapters`).
+enum PtiloSiteAuthStyle { pawchive, loginApiKey, apiKeyUserId, cookieOnly }
+
+PtiloSiteAuthStyle ptiloSiteAuthStyle(String siteId) {
+  final id = siteId.toLowerCase();
+  if (id.contains('pawchive')) return PtiloSiteAuthStyle.pawchive;
+  if (id.startsWith('e621') ||
+      id.startsWith('e926') ||
+      id.contains('danbooru')) {
+    return PtiloSiteAuthStyle.loginApiKey;
+  }
+  if (id.contains('gelbooru') ||
+      id.contains('rule34') ||
+      id.contains('realbooru') ||
+      id.contains('safebooru')) {
+    return PtiloSiteAuthStyle.apiKeyUserId;
+  }
+  return PtiloSiteAuthStyle.cookieOnly;
+}
+
+/// Site login (aligned with Prisma `E621AuthDialog`): verify, then store in keychain.
+Future<void> showPtiloSiteLoginDialog(
+  BuildContext context, {
+  required String siteId,
+  required String siteName,
+  required PtiloWorkspaceController controller,
+  required PtiloSettingsStore settingsStore,
+}) {
+  if (ptiloSiteAuthStyle(siteId) == PtiloSiteAuthStyle.pawchive) {
+    return showVenireOverlay<void>(
+      context: context,
+      builder: (context) => PtiloExpressiveDialogShell(
+        key: const ValueKey('ptilo_site_login_pawchive'),
+        title: ptiloL10n(context, '登录 $siteName', 'Log in to $siteName'),
+        maxWidth: 520,
+        child: PtiloPawchiveAccountCard(settingsStore: settingsStore),
+      ),
+    );
+  }
+  return showVenireOverlay<void>(
+    context: context,
+    builder: (context) => _PtiloSiteLoginBody(
+      siteId: siteId,
+      siteName: siteName,
+      controller: controller,
+    ),
+  );
+}
+
+class _PtiloSiteLoginBody extends StatefulWidget {
+  const _PtiloSiteLoginBody({
+    required this.siteId,
+    required this.siteName,
+    required this.controller,
+  });
+
+  final String siteId;
+  final String siteName;
+  final PtiloWorkspaceController controller;
+
+  @override
+  State<_PtiloSiteLoginBody> createState() => _PtiloSiteLoginBodyState();
+}
+
+class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
+  final _login = TextEditingController();
+  final _key = TextEditingController();
+  final _uid = TextEditingController();
+  final _cookie = TextEditingController();
+  bool _busy = false;
+  bool _ok = false;
+  String? _status;
+
+  PtiloSiteAuthStyle get _style => ptiloSiteAuthStyle(widget.siteId);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.siteCredentialVault.read(widget.siteId).then((v) {
+      if (!mounted) return;
+      _login.text = v['username'] ?? '';
+      _key.text = v['apiKey'] ?? '';
+      _uid.text = v['userId'] ?? '';
+      _cookie.text = v['cookie'] ?? '';
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_login, _key, _uid, _cookie]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _verifyAndSave() async {
+    final l = _login.text.trim(), k = _key.text.trim(), u = _uid.text.trim();
+    final ck = _cookie.text.trim();
+    final missing = switch (_style) {
+      PtiloSiteAuthStyle.loginApiKey => l.isEmpty || k.isEmpty,
+      PtiloSiteAuthStyle.apiKeyUserId => k.isEmpty || u.isEmpty,
+      _ => ck.isEmpty,
+    };
+    if (missing) {
+      setState(() {
+        _ok = false;
+        _status = ptiloL10n(context, '请填写必填项', 'Fill in the required fields');
+      });
+      return;
+    }
+    setState(() => (_busy = true, _status = null));
+    final c = widget.controller;
+    final engine = PtiloExternalSourcesMixin.resolveRustEngineForSource(
+      widget.siteId,
+    );
+    final creds = c.sourceRegistry.credentialsFor(widget.siteId);
+    final source = c.sourceRegistry.byId(widget.siteId);
+    final base = creds.customBaseUrl.trim().isNotEmpty
+        ? creds.customBaseUrl.trim()
+        : source?.descriptor.baseUrl;
+    String? error;
+    if (engine != null && c.isLiveBackend) {
+      try {
+        await c.client.searchExternalSiteRust(
+          engine: engine,
+          sourceId: widget.siteId,
+          baseUrl: base,
+          limit: 1,
+          login: l,
+          apiKey: k,
+          userId: u,
+          cookie: ck,
+        );
+      } catch (e) {
+        error = '$e';
+      }
+    }
+    if (!mounted) return;
+    if (error != null) {
+      setState(() {
+        _busy = false;
+        _ok = false;
+        _status = error!.contains('401') || error.contains('403')
+            ? ptiloL10n(context, '凭据无效（$error）', 'Invalid credentials ($error)')
+            : ptiloL10n(context, '连接失败：$error', 'Connection failed: $error');
+      });
+      return;
+    }
+    await c.siteCredentialVault.save(
+      widget.siteId,
+      username: l,
+      apiKey: k,
+      userId: u,
+      cookie: ck,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _ok = true;
+      _status = ptiloL10n(
+        context,
+        '登录成功，已存入钥匙串',
+        'Logged in; saved to keychain',
+      );
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _logout() async {
+    await widget.controller.siteCredentialVault.clear(widget.siteId);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Widget _field(TextEditingController c, String label, {bool secret = false}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: c,
+          obscureText: secret,
+          maxLines: secret ? 1 : null,
+          decoration: InputDecoration(
+            isDense: true,
+            labelText: label,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final cookieOptional = _style != PtiloSiteAuthStyle.cookieOnly;
+    return PtiloExpressiveDialogShell(
+      key: const ValueKey('ptilo_site_login_dialog'),
+      title: ptiloL10n(
+        context,
+        '登录 ${widget.siteName}',
+        'Log in to ${widget.siteName}',
+      ),
+      maxWidth: 460,
+      footer: Row(
+        children: [
+          TextButton(
+            key: const ValueKey('ptilo_site_login_logout'),
+            onPressed: _busy ? null : _logout,
+            child: Text(ptiloL10n(context, '退出登录', 'Log out')),
+          ),
+          const Spacer(),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(ptiloL10n(context, '取消', 'Cancel')),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            key: const ValueKey('ptilo_site_login_submit'),
+            onPressed: _busy ? null : _verifyAndSave,
+            child: _busy
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(ptiloL10n(context, '验证并保存', 'Verify & Save')),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_style == PtiloSiteAuthStyle.loginApiKey) ...[
+            _field(_login, ptiloL10n(context, '用户名', 'Username')),
+            _field(_key, 'API Key', secret: true),
+          ],
+          if (_style == PtiloSiteAuthStyle.apiKeyUserId) ...[
+            _field(_key, 'API Key', secret: true),
+            _field(_uid, 'User ID'),
+          ],
+          _field(
+            _cookie,
+            cookieOptional
+                ? ptiloL10n(context, 'Cookie（可选，过盾用）', 'Cookie (optional)')
+                : 'Cookie',
+            secret: true,
+          ),
+          if (_status != null)
+            Text(
+              _status!,
+              style: TextStyle(
+                color: _ok ? Colors.green : Theme.of(context).colorScheme.error,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
