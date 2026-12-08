@@ -495,28 +495,33 @@ class PtiloSearchModeTabs extends StatelessWidget {
         ],
       );
     }
-    return ConnectedButtonGroup.singleSelect<int>(
-      size: ConnectedButtonSize.xs,
-      height: kPtiloConnectedTabHeight,
-      selected: selectedMode,
-      options: const [
-        ConnectedButtonOption<int>(
-          value: 0,
-          icon: Icon(Icons.palette_rounded, size: 16),
-          label: Text('插画'),
-        ),
-        ConnectedButtonOption<int>(
-          value: 1,
-          icon: Icon(Icons.person_rounded, size: 16),
-          label: Text('画师'),
-        ),
-        ConnectedButtonOption<int>(
-          value: 2,
-          icon: Icon(Icons.menu_book_rounded, size: 16),
-          label: Text('小说'),
-        ),
-      ],
-      onChanged: onSelectMode,
+    // 窄槽位（如与筛选按钮同行、约 200dp）下自然宽度可能略超，
+    // 横向可滚动以避免 RenderFlex 溢出，与 PtiloBooruFeedModeStrip 一致。
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: ConnectedButtonGroup.singleSelect<int>(
+        size: ConnectedButtonSize.xs,
+        height: kPtiloConnectedTabHeight,
+        selected: selectedMode,
+        options: const [
+          ConnectedButtonOption<int>(
+            value: 0,
+            icon: Icon(Icons.palette_rounded, size: 16),
+            label: Text('插画'),
+          ),
+          ConnectedButtonOption<int>(
+            value: 1,
+            icon: Icon(Icons.person_rounded, size: 16),
+            label: Text('画师'),
+          ),
+          ConnectedButtonOption<int>(
+            value: 2,
+            icon: Icon(Icons.menu_book_rounded, size: 16),
+            label: Text('小说'),
+          ),
+        ],
+        onChanged: onSelectMode,
+      ),
     );
   }
 }
