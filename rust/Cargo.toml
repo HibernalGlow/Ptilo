@@ -8,6 +8,7 @@ members = [
     "crates/ptilo-storage",
     "crates/ptilo-core",
     "crates/ptilo-engine",
+    "crates/ptilo-cli",
     "bindings/ptilo-frb",
     "bindings/ptilo-uniffi",
 ]
@@ -24,6 +25,8 @@ thiserror = "2.0"
 tokio = { version = "1.44", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 freya_core = { path = "../../../core/freya_core" }
+freya_download_core = { path = "../../../core/freya_download_core" }
+venire-cli-core = { path = "../../../core/venire_cli_core" }
 
 ptilo-contracts = { path = "crates/ptilo-contracts" }
 ptilo-gesture = { path = "crates/ptilo-gesture" }
