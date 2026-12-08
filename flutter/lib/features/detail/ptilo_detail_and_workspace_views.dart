@@ -24,6 +24,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
@@ -704,6 +705,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                         itemBuilder: (context, item, _) =>
                             PtiloOverlayArtworkCard(
                               artwork: item,
+                              onOpenInBubble: () => c.pinArtworkToBubble(item),
                               client: c.client,
                               sourcePrefix: 'related',
                               bookmarkCue: c.bookmarkCue,
