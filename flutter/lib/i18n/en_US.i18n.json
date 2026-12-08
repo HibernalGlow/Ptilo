@@ -18,8 +18,6 @@
     "detail_reader_swipe": "Keep swiping left to open the reader",
     "detail_comment_next": "Next comment",
     "recommend_history_sync": "Sync recommendation history (WebDAV)",
-    "recommend_history_sync_key": "Reading sync recovery key",
-    "recommend_history_sync_hint": "Uses the WebDAV settings. Enter the recovery key from Ptilo CMP.",
     "recommend_history": "Recommendation history",
     "recommend_history_artist_type": "Artist recommendations",
     "recommend_history_novel_type": "Novel recommendations",

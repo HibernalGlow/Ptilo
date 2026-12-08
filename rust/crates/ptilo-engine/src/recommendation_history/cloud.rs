@@ -1,7 +1,4 @@
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::{Client, Method, StatusCode, Url, header};
-use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
-use ring::rand::{SecureRandom, SystemRandom};
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -12,63 +9,24 @@ use crate::service::{VendorPixivService, current_unix_ms, envelope};
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const RESOURCE: &str = "recommendations";
 
-struct Codec(LessSafeKey);
+/// Plain gzip JSON archive; no recovery key. Transport security relies on HTTPS + WebDAV auth.
+struct Codec;
 impl Codec {
-    fn new(key: &str) -> Result<Self, PtiloError> {
-        let encoded = key
-            .trim()
-            .strip_prefix("pt1_")
-            .ok_or_else(|| invalid("invalid reading sync key"))?;
-        let bytes = URL_SAFE_NO_PAD
-            .decode(encoded)
-            .map_err(|_| invalid("invalid reading sync key"))?;
-        if URL_SAFE_NO_PAD.encode(&bytes) != encoded {
-            return Err(invalid("invalid reading sync key"));
-        }
-        Ok(Self(LessSafeKey::new(
-            UnboundKey::new(&AES_256_GCM, &bytes)
-                .map_err(|_| invalid("invalid reading sync key"))?,
-        )))
-    }
-
-    fn encode(&self, account: i64, value: &Value) -> Result<Vec<u8>, PtiloError> {
-        let mut data = encode_gzip_json(value)?;
-        let mut nonce = [0; 12];
-        SystemRandom::new()
-            .fill(&mut nonce)
-            .map_err(|_| invalid("cannot generate reading sync nonce"))?;
-        let aad = format!("ptilo-reading/1/{account}/{RESOURCE}");
-        self.0
-            .seal_in_place_append_tag(
-                Nonce::assume_unique_for_key(nonce),
-                Aad::from(aad),
-                &mut data,
-            )
-            .map_err(|_| invalid("cannot encrypt recommendation archive"))?;
-        let result = [&[1][..], &nonce, &data].concat();
-        if result.len() > MAX_BYTES {
+    fn encode(value: &Value) -> Result<Vec<u8>, PtiloError> {
+        let data = encode_gzip_json(value)?;
+        if data.len() > MAX_BYTES {
             return Err(invalid("recommendation archive exceeds sync limit"));
         }
-        Ok(result)
+        Ok(data)
     }
 
-    fn decode(&self, account: i64, mut bytes: Vec<u8>) -> Result<Value, PtiloError> {
-        if !(29..=MAX_BYTES).contains(&bytes.len()) || bytes[0] != 1 {
-            return Err(invalid("unsupported recommendation sync envelope"));
+    fn decode(bytes: &[u8]) -> Result<Value, PtiloError> {
+        if bytes.len() > MAX_BYTES || !is_gzip(bytes) {
+            return Err(invalid(
+                "unsupported recommendation sync archive; remote was not overwritten",
+            ));
         }
-        let nonce = Nonce::try_assume_unique_for_key(&bytes[1..13])
-            .map_err(|_| invalid("invalid reading sync nonce"))?;
-        let aad = format!("ptilo-reading/1/{account}/{RESOURCE}");
-        let clear = self
-            .0
-            .open_in_place(nonce, Aad::from(aad), &mut bytes[13..])
-            .map_err(|_| {
-                invalid("cannot decrypt recommendation archive; remote was not overwritten")
-            })?;
-        if !is_gzip(clear) {
-            return Err(invalid("invalid recommendation archive compression"));
-        }
-        decode_maybe_gzip_json(clear)
+        decode_maybe_gzip_json(bytes)
     }
 }
 
@@ -238,12 +196,11 @@ impl WebDav {
 }
 
 impl VendorPixivService {
-    /// Same independently encrypted recommendations resource as CMP. Never includes local cursors.
+    /// Plain (unencrypted) recommendations resource; no recovery key. Never includes local cursors.
     pub(crate) async fn recommendation_sync(&self, args: &Value) -> Result<Value, PtiloError> {
         let account = args["accountId"]
             .as_i64()
             .ok_or_else(|| invalid("missing accountId"))?;
-        let codec = Codec::new(required_str(args, "recoveryKey")?)?;
         let (config, password) = self.local.with_conn(|conn| {
             checked_account(conn, Some(account))?;
             Ok((
@@ -272,7 +229,7 @@ impl VendorPixivService {
             check()?;
             let remote = webdav.pull(&name).await?;
             let before = match &remote {
-                Some((bytes, _)) => codec.decode(account, bytes.clone())?,
+                Some((bytes, _)) => Codec::decode(bytes)?,
                 None => json!(RecommendationArchive::default()),
             };
             check()?;
@@ -294,7 +251,7 @@ impl VendorPixivService {
                 webdav.verify_writes().await?;
                 verified = true;
             }
-            let bytes = codec.encode(account, merged)?;
+            let bytes = Codec::encode(merged)?;
             check()?;
             let status = webdav
                 .put(&name, bytes, remote.as_ref().map(|(_, etag)| etag.as_str()))
@@ -314,7 +271,8 @@ impl VendorPixivService {
 
 fn resource_name(account: i64) -> String {
     let namespace = Sha256::digest(format!("ptilo-reading-v1/{account}"));
-    format!("{}-{RESOURCE}.bin", hex::encode(&namespace[..16]))
+    // v2: plain gzip JSON. Legacy encrypted `.bin` archives are intentionally left untouched.
+    format!("{}-{RESOURCE}-v2.json.gz", hex::encode(&namespace[..16]))
 }
 fn strong_etag(value: &str) -> bool {
     value.len() >= 2
@@ -344,15 +302,19 @@ fn network_error(error: reqwest::Error) -> PtiloError {
 mod tests {
     use super::*;
     #[test]
-    fn recommendation_history_cmp_envelope_authenticates_account_and_ciphertext() {
-        let codec = Codec::new(&format!("pt1_{}", URL_SAFE_NO_PAD.encode([0; 32]))).unwrap();
+    fn recommendation_history_plain_archive_round_trips_without_key() {
         let archive = json!({"batches":[],"deleted":["dead"],"clearedThrough":23});
-        let mut bytes = codec.encode(42, &archive).unwrap();
-        assert_eq!(bytes[0], 1);
-        assert_eq!(codec.decode(42, bytes.clone()).unwrap(), archive);
-        assert!(codec.decode(43, bytes.clone()).is_err());
-        bytes[15] ^= 1;
-        assert!(codec.decode(42, bytes).is_err());
+        let bytes = Codec::encode(&archive).unwrap();
+        assert!(is_gzip(&bytes));
+        assert_eq!(Codec::decode(&bytes).unwrap(), archive);
+        assert!(resource_name(42).ends_with("-recommendations-v2.json.gz"));
+    }
+
+    #[test]
+    fn recommendation_history_rejects_legacy_encrypted_envelope() {
+        // Legacy v1 envelope: version byte 1 + nonce + ciphertext, not gzip.
+        let legacy = [&[1u8][..], &[0u8; 40]].concat();
+        assert!(Codec::decode(&legacy).is_err());
         assert!(strong_etag("\"tag\""));
         assert!(!strong_etag("W/\"tag\""));
     }
