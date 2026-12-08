@@ -419,7 +419,7 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
       PtiloReaderTestStage(settingsStore: settingsStore),
       PtiloNovelTypographyStage(settingsStore: settingsStore),
       PtiloNovelCardAndFilterStage(settingsStore: settingsStore),
-      VenireImageReaderSettingsHost(fallback: (_) => const SizedBox.shrink()),
+      VenireImageReaderSettingsHost(consumerModuleId: 'ptilo'),
       VenireNovelReaderSettingsHost(fallback: (_) => const SizedBox.shrink()),
     ];
   }
