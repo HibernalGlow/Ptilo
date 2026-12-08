@@ -67,6 +67,7 @@ extension PtiloWorkspaceArtistMixLoads on PtiloWorkspaceController {
     mix.handleLabels = labels;
     if (mix.selected.isEmpty) mix.selected = ids.toSet();
     _notifyWorkspaceListeners();
+    if (ids.length > 1 && mix.items.isEmpty) loadArtistMix(artistId);
   }
 
   void setArtistMixSelection(String artistId, Set<String> next) {
