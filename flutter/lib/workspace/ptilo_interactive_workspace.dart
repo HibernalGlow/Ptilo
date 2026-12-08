@@ -26,6 +26,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_layout_density_sheet.dart';
 import 'package:ptilo_flutter/features/gesture/ptilo_gesture_commands.dart';
 import 'package:ptilo_flutter/features/library/ptilo_library_and_following_views.dart';
+import 'package:ptilo_flutter/features/library/ptilo_pawchive_creators_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
@@ -570,19 +571,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         onOpenDetail: _openDetail,
                         onOpenArtist: _controller.openArtistBubble,
                       ),
-                      PtiloFollowingView(
-                        controller: _controller,
-                        onOpenDetail: _openDetail,
-                        onOpenArtist: _controller.openArtistBubble,
-                        onOpenQuickReview: () =>
-                            _onSelectTab(PtiloTab.quickReview),
-                        onOpenRecommendedArtists: () =>
-                            showPtiloArtistRecommendations(
-                              context,
-                              _controller,
-                              _openDetail,
-                            ),
-                      ),
+                      _buildFollowingSurface(),
                       PtiloSearchView(
                         allowSystemBack:
                             childBackEnabled && _activeTab == PtiloTab.search,
