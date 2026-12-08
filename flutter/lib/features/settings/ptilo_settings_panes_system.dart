@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_site_login_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
@@ -199,6 +200,27 @@ class _PtiloSystemSettingsDetailPaneState
                                   sources[i].descriptor.id,
                                   v,
                                 ),
+                          ),
+                          IconButton(
+                            key: ValueKey(
+                              'booru_login_${sources[i].descriptor.id}',
+                            ),
+                            tooltip: ptiloL10n(context, '登录账号', 'Log In'),
+                            icon: Icon(
+                              widget.controller.sourceRegistry
+                                      .credentialsFor(sources[i].descriptor.id)
+                                      .hasCredentials
+                                  ? Icons.verified_user_outlined
+                                  : Icons.login_rounded,
+                              size: 18,
+                            ),
+                            onPressed: () => showPtiloSiteLoginDialog(
+                              context,
+                              siteId: sources[i].descriptor.id,
+                              siteName: sources[i].descriptor.displayName,
+                              controller: widget.controller,
+                              settingsStore: widget.settingsStore,
+                            ),
                           ),
                           IconButton(
                             key: ValueKey(

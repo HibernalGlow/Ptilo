@@ -1,8 +1,11 @@
+import 'package:venire_secure_store/venire_secure_store.dart';
+
 import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
 
+import 'package:ptilo_flutter/features/settings/ptilo_site_credential_vault.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -40,12 +43,22 @@ part 'ptilo_workspace_artist_mix_loads.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
     with PtiloExternalSourcesMixin, PtiloCardPresentationSettings {
+  /// 站点账号 / API Key / Cookie 的钥匙串保管库。
+  late final PtiloSiteCredentialVault siteCredentialVault;
+
   PtiloWorkspaceController({
     PtiloCoreClient? client,
     ContentSourceRegistry? sourceRegistry,
+    PtiloSiteCredentialVault? siteCredentialVault,
     this.dispatcher,
   }) : client = client ?? PtiloCoreClient(),
        sourceRegistry = sourceRegistry ?? ContentSourceRegistry.instance {
+    this.siteCredentialVault =
+        siteCredentialVault ??
+        PtiloSiteCredentialVault(
+          secureStore: FlutterVenireSecureStore(),
+          registry: this.sourceRegistry,
+        );
     attachExternalSourceListener();
     gestureStore.addListener(_notifyWorkspaceListeners);
     bubbles.addListener(_discardClosedBubbleLoads);
@@ -426,6 +439,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
       browseHistory =
           await _safeCall(() => client.listBrowseHistory()) ?? browseHistory;
       await hydrateSearchAndPresetsFromBackend();
+      // 站点登录凭据只存钥匙串，启动时回灌 registry（对齐 Prisma CredentialStore）。
+      await _safeCall(() => siteCredentialVault.hydrate());
 
       if (isLiveBackend) {
         await Future.wait([

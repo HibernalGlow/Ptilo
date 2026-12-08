@@ -193,6 +193,10 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       );
       unawaited(_controller.gestureStore.hydrate());
     });
+      // 旧版明文 booru.site.<id>.* 迁入钥匙串后清空，并回灌 registry。
+      unawaited(
+        _controller.siteCredentialVault.hydrate(legacyStore: _settingsStore),
+      );
     // 延迟优化：首帧后静默预热 Rossi 图片阅读器与 Fushi 小说阅读器引擎，消除首次打开冷启动等待。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
