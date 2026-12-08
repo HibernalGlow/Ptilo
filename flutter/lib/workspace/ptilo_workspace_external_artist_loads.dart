@@ -11,6 +11,7 @@ class PtiloExternalArtistCaches {
   final Map<String, List<Map<String, Object?>>> announcements = {};
   final Set<(String, PtiloExternalArtistSection)> loading = {};
   final Set<(String, PtiloExternalArtistSection)> failed = {};
+  final Map<String, PtiloArtistMixState> mix = {};
 
   Map<String, List<Map<String, Object?>>> cacheFor(
     PtiloExternalArtistSection section,
