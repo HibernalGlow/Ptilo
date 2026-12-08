@@ -1,0 +1,9 @@
+base_locale: zh_CN
+fallback_strategy: base_locale
+input_directory: i18n
+output_directory: i18n
+output_file_name: detail_strings.g.dart
+translate_var: detailTranslations
+enum_name: DetailTranslationLocale
+flutter_integration: false
+lazy: false

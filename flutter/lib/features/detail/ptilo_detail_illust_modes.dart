@@ -17,6 +17,8 @@ import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import 'translation/ptilo_detail_translation_scope.dart';
+
 part 'ptilo_detail_illust_layout.dart';
 part 'ptilo_detail_related_focus_layout.dart';
 
@@ -179,7 +181,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       _expandY = 0.0;
       _flipProgress = 0.0;
       _viewerSwipeProgress = 0.0;
-      if (widget.controller.isLiveBackend && widget.artwork.artistId.isNotEmpty) {
+      if (widget.controller.isLiveBackend &&
+          widget.artwork.artistId.isNotEmpty) {
         widget.controller.loadArtistRelated(widget.artwork.artistId);
       }
     }
@@ -455,11 +458,12 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         c.relatedCache[art.id] ??
         const <PtiloArtworkItem>[];
     final extExtras = c.externalExtrasCache[art.id];
-    final caption = (widget.captionOverride ??
-            extExtras?.cleanedCaption ??
-            detail?.caption ??
-            art.caption)
-        .replaceAll(RegExp(r'<[^>]+>'), '');
+    final caption = ptiloDetailPlainCaption(
+      widget.captionOverride ??
+          extExtras?.cleanedCaption ??
+          detail?.caption ??
+          art.caption,
+    );
 
     final isBookmarked = c.bookmarkedIds.contains(art.id);
     final isKept = c.keptIds.contains(art.numericId);
@@ -874,8 +878,10 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     final cfg = PtiloDanmakuConfig.fromStore(store);
     if (!cfg.enabled || !cfg.showInDetail) return stage;
     final items = <({String text, DanmakuSource source})>[
-      for (final cm in comments) (text: cm.comment, source: DanmakuSource.comments),
-      for (final tag in art.tags.take(8)) (text: '#$tag', source: DanmakuSource.tags),
+      for (final cm in comments)
+        (text: cm.comment, source: DanmakuSource.comments),
+      for (final tag in art.tags.take(8))
+        (text: '#$tag', source: DanmakuSource.tags),
     ];
     if (items.isEmpty) return stage;
     final bands = cfg.resolvedVerticalBands();

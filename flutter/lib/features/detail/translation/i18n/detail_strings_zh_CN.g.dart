@@ -1,0 +1,133 @@
+///
+/// Generated file. Do not edit.
+///
+// coverage:ignore-file
+// ignore_for_file: type=lint, unused_import
+// dart format off
+
+part of 'detail_strings.g.dart';
+
+// Path: <root>
+typedef TranslationsZhCn = Translations; // ignore: unused_element
+class Translations with BaseTranslations<DetailTranslationLocale, Translations> {
+	/// You can call this constructor and build your own translation instance of this locale.
+	/// Constructing via the enum [DetailTranslationLocale.build] is preferred.
+	Translations({Map<String, Node>? overrides, PluralResolver? cardinalResolver, PluralResolver? ordinalResolver, TranslationMetadata<DetailTranslationLocale, Translations>? meta})
+		: assert(overrides == null, 'Set "translation_overrides: true" in order to enable this feature.'),
+		  _meta = meta ?? TranslationMetadata(
+		    locale: DetailTranslationLocale.zhCn,
+		    overrides: overrides ?? {},
+		    cardinalResolver: cardinalResolver,
+		    ordinalResolver: ordinalResolver,
+		  ) {
+		_meta.setFlatMapFunction(_flatMapFunction);
+	}
+
+	/// Metadata for the translations of <zh-CN>.
+	final TranslationMetadata<DetailTranslationLocale, Translations> _meta;
+	@override TranslationMetadata<DetailTranslationLocale, Translations> get $meta => _meta;
+
+	/// Access flat map
+	dynamic operator[](String key) => _meta.getTranslation(key);
+
+	late final Translations _root = this; // ignore: unused_field
+
+	Translations $copyWith({TranslationMetadata<DetailTranslationLocale, Translations>? meta}) => Translations(meta: meta ?? this.$meta);
+
+	// Translations
+	late final Translations$ptilo$zh_CN ptilo = Translations$ptilo$zh_CN.internal(_root);
+}
+
+// Path: ptilo
+class Translations$ptilo$zh_CN {
+	Translations$ptilo$zh_CN.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh-CN: '翻译详情'
+	String get translate => '翻译详情';
+
+	/// zh-CN: '翻译中'
+	String get translating => '翻译中';
+
+	/// zh-CN: '显示原文'
+	String get original => '显示原文';
+
+	/// zh-CN: '重试翻译'
+	String get retry => '重试翻译';
+
+	/// zh-CN: '选择翻译引擎'
+	String get engine => '选择翻译引擎';
+
+	/// zh-CN: 'Google 网页翻译（免费，联网）'
+	String get google => 'Google 网页翻译（免费，联网）';
+
+	/// zh-CN: 'Apple 系统翻译（日语原文）'
+	String get apple => 'Apple 系统翻译（日语原文）';
+
+	/// zh-CN: '本地模型'
+	String get local => '本地模型';
+
+	/// zh-CN: '配置本地模型'
+	String get configureLocal => '配置本地模型';
+
+	/// zh-CN: '本机 OpenAI 兼容服务地址'
+	String get endpoint => '本机 OpenAI 兼容服务地址';
+
+	/// zh-CN: '模型名称'
+	String get model => '模型名称';
+
+	/// zh-CN: '请先启动本机推理服务。Ollama 可用 http://127.0.0.1:11434/v1。'
+	String get localHint => '请先启动本机推理服务。Ollama 可用 http://127.0.0.1:11434/v1。';
+
+	/// zh-CN: '取消'
+	String get cancel => '取消';
+
+	/// zh-CN: '翻译'
+	String get apply => '翻译';
+
+	/// zh-CN: '请先在 macOS 中下载日语和目标语言的翻译语言包。'
+	String get languagePack => '请先在 macOS 中下载日语和目标语言的翻译语言包。';
+
+	/// zh-CN: '当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。'
+	String get unavailable => '当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。';
+
+	/// zh-CN: 'Apple 系统翻译不支持当前语言组合。'
+	String get unsupported => 'Apple 系统翻译不支持当前语言组合。';
+
+	/// zh-CN: '翻译失败，仍显示原文。可重试或切换引擎。'
+	String get failed => '翻译失败，仍显示原文。可重试或切换引擎。';
+}
+
+/// The flat map containing all translations for locale <zh-CN>.
+/// Only for edge cases! For simple maps, use the map function of this library.
+///
+/// The Dart AOT compiler has issues with very large switch statements,
+/// so the map is split into smaller functions (512 entries each).
+extension on Translations {
+	dynamic _flatMapFunction(String path) {
+		return switch (path) {
+			'ptilo.translate' => '翻译详情',
+			'ptilo.translating' => '翻译中',
+			'ptilo.original' => '显示原文',
+			'ptilo.retry' => '重试翻译',
+			'ptilo.engine' => '选择翻译引擎',
+			'ptilo.google' => 'Google 网页翻译（免费，联网）',
+			'ptilo.apple' => 'Apple 系统翻译（日语原文）',
+			'ptilo.local' => '本地模型',
+			'ptilo.configureLocal' => '配置本地模型',
+			'ptilo.endpoint' => '本机 OpenAI 兼容服务地址',
+			'ptilo.model' => '模型名称',
+			'ptilo.localHint' => '请先启动本机推理服务。Ollama 可用 http://127.0.0.1:11434/v1。',
+			'ptilo.cancel' => '取消',
+			'ptilo.apply' => '翻译',
+			'ptilo.languagePack' => '请先在 macOS 中下载日语和目标语言的翻译语言包。',
+			'ptilo.unavailable' => '当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。',
+			'ptilo.unsupported' => 'Apple 系统翻译不支持当前语言组合。',
+			'ptilo.failed' => '翻译失败，仍显示原文。可重试或切换引擎。',
+			_ => null,
+		};
+	}
+}

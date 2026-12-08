@@ -1778,6 +1778,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "url",
+ "venire-translation-core",
  "webpki-root-certs",
  "zip",
 ]
@@ -2910,6 +2911,17 @@ dependencies = [
  "async-trait",
  "clap",
  "freya_core",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "venire-translation-core"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "reqwest",
  "serde",
  "serde_json",
  "thiserror",

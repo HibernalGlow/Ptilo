@@ -3,6 +3,8 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'translation/ptilo_detail_translation_scope.dart';
+
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
@@ -246,7 +248,6 @@ class PtiloDetailThumbnailDockPill extends StatelessWidget {
   }
 }
 
-
 /// 1:1 复刻 CMP `SpatialActionAndHeroBlock`：
 /// - 标题优先占自然宽度（最多 2 行），短标题时作者胶囊同行紧凑排布，长标题时作者自动让位换行；
 /// - 作者胶囊悬停时背景 tonal 加深且右箭头平滑右移 3dp；
@@ -330,11 +331,16 @@ class _PtiloDetailIdentityActionCardState
     final scheme = theme.colorScheme;
     final artwork = widget.artwork;
     final controller = widget.controller;
-    final title = artwork.displayTitle(
+    final originalTitle = artwork.displayTitle(
       controller.translationStyle,
       controller.translationEnabled,
     );
-    final author = artwork.artistName.trim();
+    final title = PtiloDetailTranslationScope.display(context, artwork.title);
+    final author = PtiloDetailTranslationScope.display(
+      context,
+      artwork.artistName.trim(),
+      separator: ' / ',
+    );
     const target = MaterialTapTargetSize.shrinkWrap;
 
     Widget action(
@@ -394,7 +400,9 @@ class _PtiloDetailIdentityActionCardState
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    title.trim().isEmpty ? l10n.detail_untitled : title,
+                    title.trim().isEmpty
+                        ? l10n.detail_untitled
+                        : (title == artwork.title ? originalTitle : title),
                     key: const ValueKey('ptilo_detail_artwork_title'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -402,6 +410,7 @@ class _PtiloDetailIdentityActionCardState
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+                  const PtiloDetailTranslateAction(),
                   MouseRegion(
                     onEnter: (_) => setState(() => _authorHovered = true),
                     onExit: (_) => setState(() => _authorHovered = false),
@@ -557,6 +566,8 @@ class _PtiloDetailIdentityActionCardState
                     widget.onOpenReader,
                     size: size,
                   ),
+                  if (!widget.showCompactHeader)
+                    const PtiloDetailTranslateAction(),
                 ],
               );
             },

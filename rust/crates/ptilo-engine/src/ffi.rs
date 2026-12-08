@@ -9,6 +9,8 @@ use crate::VendorPixivService;
 
 #[path = "freya_desktop_storage.rs"]
 pub(crate) mod freya_desktop_storage;
+#[path = "translation_rpc.rs"]
+mod translation_rpc;
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static SERVICE: OnceLock<Result<VendorPixivService, String>> = OnceLock::new();
@@ -162,6 +164,9 @@ async fn dispatch_payload_async(method: &str, params_raw: &str) -> Value {
             });
         }
     };
+    if method == "translation.translate" {
+        return translation_rpc::translate(params).await;
+    }
     let service = match service() {
         Ok(service) => service,
         Err(message) => {

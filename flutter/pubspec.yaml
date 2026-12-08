@@ -19,6 +19,7 @@ dependencies:
   slang: ^4.6.0
   slang_flutter: ^4.6.0
   venire_contracts: any
+  venire_translation: any
   venire_diagnostics: any
   venire_design_system: any
   venire_shell_ui: any
