@@ -1131,6 +1131,25 @@
     "artist_mix_favorites_only": "Bookmarked only",
     "artist_mix_load_more": "Load more works",
     "artist_mix_page": "Page ${page} / ${total}",
-    "artist_mix_also_on": "Also on ${sites}"
+    "artist_mix_also_on": "Also on ${sites}",
+    "pawchive_account_title": "Pawchive account",
+    "pawchive_logged_out": "Not signed in. Sign in to import or push favorite creators.",
+    "pawchive_logged_in": "Signed in as ${user} · ${count} local creators",
+    "pawchive_mode_cookie": "Paste cookie",
+    "pawchive_mode_password": "Password",
+    "pawchive_username": "Username",
+    "pawchive_cookie": "Session cookie",
+    "pawchive_password": "Password",
+    "pawchive_login": "Sign in",
+    "pawchive_logout": "Sign out",
+    "pawchive_import": "Import favorites from Pawchive",
+    "pawchive_push": "Push local favorites",
+    "pawchive_imported": "Imported ${count} new creators",
+    "pawchive_pushed": "Pushed ${count} creators",
+    "pawchive_err_empty": "Fill in all fields",
+    "pawchive_err_credentials": "Wrong username or password",
+    "pawchive_err_expired": "Session expired, sign in again",
+    "pawchive_err_server": "Pawchive server error",
+    "pawchive_err_network": "Network error"
   }
 }

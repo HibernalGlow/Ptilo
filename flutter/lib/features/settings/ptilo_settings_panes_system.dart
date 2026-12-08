@@ -10,6 +10,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
@@ -107,7 +108,10 @@ class _PtiloSystemSettingsDetailPaneState
     }
 
     final scheme = Theme.of(context).colorScheme;
-    final declaredSections = ptiloSettingSubsectionsFor(context, widget.section);
+    final declaredSections = ptiloSettingSubsectionsFor(
+      context,
+      widget.section,
+    );
     final children = switch (widget.section) {
       PtiloSettingSection.booruSources => _buildBooruPane(context),
       PtiloSettingSection.gestureCommands => _buildGesturePane(context),
@@ -190,8 +194,8 @@ class _PtiloSystemSettingsDetailPaneState
                                 .credentialsFor(sources[i].descriptor.id)
                                 .enabled,
                             semanticLabel: sources[i].descriptor.displayName,
-                            onChanged: (v) => widget.controller
-                                .toggleExternalSiteEnabled(
+                            onChanged: (v) =>
+                                widget.controller.toggleExternalSiteEnabled(
                                   sources[i].descriptor.id,
                                   v,
                                 ),
@@ -367,7 +371,9 @@ class _PtiloSystemSettingsDetailPaneState
                             'aiTranslate.cloudEngine',
                             cloudEngine,
                           ),
-                          child: Text(ptiloL10n(context, '保存配置', 'Save Config')),
+                          child: Text(
+                            ptiloL10n(context, '保存配置', 'Save Config'),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         FilledButton.tonal(
@@ -640,6 +646,8 @@ class _PtiloSystemSettingsDetailPaneState
     ];
 
     return [
+      PtiloPawchiveAccountCard(settingsStore: store),
+      const SizedBox(height: 12),
       // 3 段式屏蔽类别导航：标签屏蔽 / 画师屏蔽 / 作品屏蔽
       PtiloConnectedPillGroup<int>(
         keyPrefix: 'mute_cat_tab',
@@ -710,9 +718,8 @@ class _PtiloSystemSettingsDetailPaneState
             const SizedBox(height: 10),
             Text(
               ptiloL10n(context, '常见一键预设：', 'Quick Presets:'),
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 6),
             Wrap(
@@ -741,9 +748,8 @@ class _PtiloSystemSettingsDetailPaneState
                 ),
                 child: Text(
                   ptiloL10n(context, '尚未添加任何屏蔽标签', 'No muted tags yet'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               )
             else
@@ -762,11 +768,7 @@ class _PtiloSystemSettingsDetailPaneState
         ),
       ),
       PtiloSettingsGroupCard(
-        title: ptiloL10n(
-          context,
-          '按浏览上下文独立屏蔽过滤',
-          'Per-Context Mute Filtering',
-        ),
+        title: ptiloL10n(context, '按浏览上下文独立屏蔽过滤', 'Per-Context Mute Filtering'),
         subtitle: ptiloL10n(
           context,
           '分别控制 8 个页面上下文是否启用屏蔽规则过滤',
@@ -805,5 +807,4 @@ class _PtiloSystemSettingsDetailPaneState
       PtiloBookmarkInteractionStage(settingsStore: store),
     ];
   }
-
 }
