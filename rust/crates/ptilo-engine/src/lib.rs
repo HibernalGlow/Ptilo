@@ -5,6 +5,7 @@ pub mod booru_download_and_diag;
 pub mod cloud_and_oauth;
 pub mod dart_migrated;
 pub mod desktop_storage_ext;
+pub mod diag_log;
 pub mod direct_config;
 pub mod direct_dns;
 #[cfg(test)]
