@@ -50,6 +50,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_utility_views.dart'
     show PtiloDownloadsView, PtiloStatsView;
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/workspace/ptilo_novel_body_loader.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 
@@ -258,27 +259,28 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     String? seriesId,
     String? seriesTitle,
   }) async {
-    // 入口只拿到简介/标题时，先经 `novel.read` 取真实正文，避免把标题当正文。
-    final key = 'novel:$novelId';
-    var read = _controller.novelReadCache[key];
-    if (read == null || read.text.trim().isEmpty) {
-      await _controller.loadNovelContent(key);
-      if (!mounted) return;
-      read = _controller.novelReadCache[key];
+    // 入口只拿到简介/标题时经 `novel.read` 取真实正文；失败直接提示，不拿标题凑数。
+    final r = await ensurePtiloNovelBody(_controller, novelId);
+    if (!mounted) return;
+    final read = r.read;
+    if (read == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('novel.read 失败：${r.error}')),
+      );
+      return;
     }
-    final body = read?.text.trim() ?? '';
     await handoffNovelToFushi(
       context: context,
       dispatcher: widget.dispatcher,
       novelId: novelId,
       title: title,
-      contentText: body.isNotEmpty ? body : contentText,
+      contentText: read.text.trim(),
       authorName: authorName,
-      seriesId: seriesId ?? read?.seriesId?.toString(),
-      seriesTitle: seriesTitle ?? read?.seriesTitle,
+      seriesId: seriesId ?? read.seriesId?.toString(),
+      seriesTitle: seriesTitle ?? read.seriesTitle,
       client: _controller.client,
       accountId: _controller.activeAccountId,
-      embeddedImageUrls: read?.embeddedImageUrls ?? const {},
+      embeddedImageUrls: read.embeddedImageUrls,
       sessionDelegate: buildPtiloNovelSessionDelegate(
         _controller,
         novelId: novelId,
