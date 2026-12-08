@@ -2,6 +2,7 @@ pub mod artist_tools;
 pub mod bookmark_mirror;
 pub mod booru_client;
 pub mod booru_download_and_diag;
+pub mod collection_filter;
 pub mod cloud_and_oauth;
 pub mod dart_migrated;
 pub mod desktop_storage_ext;
