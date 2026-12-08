@@ -120,10 +120,8 @@ class PtiloMobileWorkspacePill extends StatelessWidget {
                 active.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: accent, fontWeight: FontWeight.w700),
               ),
               const SizedBox(width: 2),
               Icon(Icons.unfold_more_rounded, size: 14, color: accent),
@@ -158,7 +156,8 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
     }
     if (!context.mounted) return;
     final box = context.findRenderObject() as RenderBox?;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
     if (box == null || overlay == null) return;
     final pos = RelativeRect.fromRect(
       Rect.fromPoints(
@@ -367,8 +366,9 @@ Future<void> showPtiloWorkspaceManagerDialog(
                             : null,
                         onTogglePin: () =>
                             registry.togglePin(registry.workspaces[i].id),
-                        onDuplicate: () =>
-                            registry.duplicateWorkspace(registry.workspaces[i].id),
+                        onDuplicate: () => registry.duplicateWorkspace(
+                          registry.workspaces[i].id,
+                        ),
                         onEdit: () => showPtiloWorkspaceEditorDialog(
                           context,
                           registry: registry,
@@ -545,10 +545,11 @@ Future<void> showPtiloWorkspaceEditorDialog(
   final iconCtrl = TextEditingController(text: initial.icon);
   final subtitleCtrl = TextEditingController(text: initial.subtitle);
   final selectedIds = initial.enabledInstanceIds.toSet();
-  final selectedFeatures = (initial.features.isNotEmpty
-          ? initial.features
-          : PtiloWorkspaceFeatureIds.defaultCustom)
-      .toSet();
+  final selectedFeatures =
+      (initial.features.isNotEmpty
+              ? initial.features
+              : PtiloWorkspaceFeatureIds.defaultCustom)
+          .toSet();
   final selectedVisibleTabs = initial.visibleTabNames
       .map((e) => e.toUpperCase())
       .toSet();
@@ -645,87 +646,68 @@ Future<void> showPtiloWorkspaceEditorDialog(
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '空间强调色',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
+                    _ptiloWsSection(
+                      title: '空间强调色',
+                      icon: Icons.palette_outlined,
+                      child: _ptiloWsPills([
                         for (final sw in kPtiloWorkspaceAccentSwatches)
-                          ChoiceChip(
+                          VenireSelectablePill(
                             key: ValueKey('ptilo_ws_accent_${sw.argb}'),
                             selected: selectedAccentArgb == sw.argb,
-                            shape: const StadiumBorder(),
-                            avatar: CircleAvatar(
-                              radius: 8,
+                            label: sw.label,
+                            icon: selectedAccentArgb == sw.argb
+                                ? Icons.check_rounded
+                                : null,
+                            trailing: CircleAvatar(
+                              radius: 7,
                               backgroundColor: sw.argb == 0
                                   ? scheme.primary
                                   : Color(sw.argb),
                             ),
-                            label: Text(sw.label),
-                            onSelected: (_) =>
+                            onTap: () =>
                                 setState(() => selectedAccentArgb = sw.argb),
                           ),
-                      ],
+                      ]),
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      t.ptilo.ws_bind_providers,
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
+                    _ptiloWsSection(
+                      title: t.ptilo.ws_bind_providers,
+                      icon: Icons.hub_outlined,
+                      subtitle: '已选 ${selectedIds.length} 个',
+                      child: _ptiloWsPills([
                         for (final p in available)
-                          FilterChip(
-                            label: Text(p.label),
+                          _ptiloWsToggle(
+                            label: p.label,
                             selected: selectedIds.contains(p.instanceId),
-                            shape: const StadiumBorder(),
-                            onSelected: (checked) => setState(() {
-                              if (checked) {
+                            onTap: () => setState(() {
+                              if (!selectedIds.remove(p.instanceId)) {
                                 selectedIds.add(p.instanceId);
-                              } else {
-                                selectedIds.remove(p.instanceId);
                               }
                             }),
                           ),
-                      ],
+                      ]),
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '默认图库作用域（SourceScope）',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final scope in PtiloWorkspaceGalleryScopes.all)
-                          ChoiceChip(
-                            selected: selectedScope == scope,
-                            shape: const StadiumBorder(),
-                            label: Text(
-                              PtiloWorkspaceGalleryScopes.labelOf(scope),
+                    _ptiloWsSection(
+                      title: '默认图库作用域',
+                      icon: Icons.layers_outlined,
+                      child: VenireSegmentedTabs<String>(
+                        expand: true,
+                        compact: true,
+                        selected: selectedScope,
+                        items: [
+                          for (final scope in PtiloWorkspaceGalleryScopes.all)
+                            VenireSegmentItem(
+                              value: scope,
+                              label: PtiloWorkspaceGalleryScopes.labelOf(scope)
+                                  .split('（')
+                                  .first,
                             ),
-                            onSelected: (_) =>
-                                setState(() => selectedScope = scope),
-                          ),
-                      ],
+                        ],
+                        onSelected: (scope) =>
+                            setState(() => selectedScope = scope),
+                      ),
                     ),
                     if (enabledChoices.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        '默认搜索图源与首页入口',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 16),
                       Row(
                         children: [
                           Expanded(
@@ -750,7 +732,8 @@ Future<void> showPtiloWorkspaceEditorDialog(
                           const SizedBox(width: 8),
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              initialValue: PtiloTab.values.any(
+                              initialValue:
+                                  PtiloTab.values.any(
                                     (t) =>
                                         t.name.toUpperCase() == selectedHomeTab,
                                   )
@@ -785,58 +768,41 @@ Future<void> showPtiloWorkspaceEditorDialog(
                         ],
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    Text(
-                      '空间功能模块（FeatureId）',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
+                    _ptiloWsSection(
+                      title: '空间功能模块',
+                      icon: Icons.widgets_outlined,
+                      child: _ptiloWsPills([
                         for (final fid in PtiloWorkspaceFeatureIds.all)
-                          FilterChip(
-                            label: Text(PtiloWorkspaceFeatureIds.labelOf(fid)),
+                          _ptiloWsToggle(
+                            label: PtiloWorkspaceFeatureIds.labelOf(fid),
                             selected: selectedFeatures.contains(fid),
-                            shape: const StadiumBorder(),
-                            onSelected: (checked) => setState(() {
-                              if (checked) {
+                            onTap: () => setState(() {
+                              if (!selectedFeatures.remove(fid)) {
                                 selectedFeatures.add(fid);
-                              } else {
-                                selectedFeatures.remove(fid);
                               }
                             }),
                           ),
-                      ],
+                      ]),
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '专属导航 Tab 白名单（留空则沿用全局侧栏配置）',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
+                    _ptiloWsSection(
+                      title: '专属导航 Tab',
+                      subtitle: '留空则沿用全局侧栏配置',
+                      icon: Icons.view_week_outlined,
+                      child: _ptiloWsPills([
                         for (final tab in PtiloTab.values)
-                          FilterChip(
-                            label: Text(tab.labelT),
+                          _ptiloWsToggle(
+                            label: tab.labelT,
                             selected: selectedVisibleTabs.contains(
                               tab.name.toUpperCase(),
                             ),
-                            shape: const StadiumBorder(),
-                            onSelected: (checked) => setState(() {
+                            onTap: () => setState(() {
                               final key = tab.name.toUpperCase();
-                              if (checked) {
+                              if (!selectedVisibleTabs.remove(key)) {
                                 selectedVisibleTabs.add(key);
-                              } else {
-                                selectedVisibleTabs.remove(key);
                               }
                             }),
                           ),
-                      ],
+                      ]),
                     ),
                   ],
                 ),
@@ -916,4 +882,49 @@ Future<void> showPtiloWorkspaceEditorDialog(
   nameCtrl.dispose();
   iconCtrl.dispose();
   subtitleCtrl.dispose();
+}
+
+/// 编辑器分组：Venire 色调卡片 + 分组标题（ADR-0016 复用公共组件）。
+Widget _ptiloWsSection({
+  required String title,
+  required IconData icon,
+  String? subtitle,
+  required Widget child,
+}) {
+  return Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: VenireSurfaceCard(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          VenireSectionHeader(
+            title: title,
+            subtitle: subtitle,
+            icon: icon,
+            padding: const EdgeInsets.only(bottom: 8, top: 4),
+          ),
+          child,
+        ],
+      ),
+    ),
+  );
+}
+
+Widget _ptiloWsPills(List<Widget> children) =>
+    Wrap(spacing: 6, runSpacing: 6, children: children);
+
+/// 多选胶囊：选中时形变为大圆角并显示 ✓。
+Widget _ptiloWsToggle({
+  required String label,
+  required bool selected,
+  required VoidCallback onTap,
+}) {
+  return VenireSelectablePill(
+    selected: selected,
+    label: label,
+    icon: selected ? Icons.check_rounded : null,
+    onTap: onTap,
+  );
 }
