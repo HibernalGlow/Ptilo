@@ -1,0 +1,314 @@
+import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+/// 本地热度榜「先选预设」列表（对齐 CMP `PtiloLocalRankingPresetSelector`）：
+/// - 顶部「上次浏览」卡片整卡点击进入本地榜，右侧为「继续」胶囊；
+/// - 每行点击进入本地榜，右侧仅保留预设操作菜单（本地榜上下文只开放「用当前搜索条件更新」）；
+/// - 预设 ≥ 6 个时提供即时筛选框。
+class PtiloLocalRankingPresetSelector extends StatefulWidget {
+  const PtiloLocalRankingPresetSelector({
+    super.key,
+    required this.controller,
+    required this.heroPreset,
+  });
+
+  final PtiloWorkspaceController controller;
+  final PtiloSearchPreset heroPreset;
+
+  @override
+  State<PtiloLocalRankingPresetSelector> createState() =>
+      _PtiloLocalRankingPresetSelectorState();
+}
+
+class _PtiloLocalRankingPresetSelectorState
+    extends State<PtiloLocalRankingPresetSelector> {
+  final TextEditingController _filter = TextEditingController();
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  String _subtitle(PtiloSearchPreset p) =>
+      '上次 ${p.collectedCount ?? 0} 项 · ${p.autoCheckEnabled ? '自动监测' : '已暂停'}';
+
+  Widget _pill(BuildContext context, String text, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: fg,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final hero = widget.heroPreset;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final presets = controller.searchPresets;
+    final needle = _filter.text.trim().toLowerCase();
+    final filtered = needle.isEmpty
+        ? presets
+        : presets
+              .where(
+                (p) =>
+                    p.name.toLowerCase().contains(needle) ||
+                    p.query.toLowerCase().contains(needle),
+              )
+              .toList();
+    final canOverwrite = controller.searchQuery.trim().isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          key: const ValueKey('local_ranking_continue_last_card'),
+          color: scheme.primaryContainer,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => controller.loadLocalRankingForPreset(hero.id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.restore_rounded,
+                      size: 20,
+                      color: scheme.onPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              '上次浏览',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: scheme.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (hero.unreadNewCount > 0) ...[
+                              const SizedBox(width: 6),
+                              _pill(
+                                context,
+                                '+${hero.unreadNewCount}',
+                                scheme.primary,
+                                scheme.onPrimary,
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          hero.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleSmall?.copyWith(
+                            color: scheme.onSurface,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          _subtitle(hero),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '继续',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: scheme.onPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (presets.length >= 6) ...[
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('local_ranking_preset_filter_box'),
+            controller: _filter,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: '筛选预设名称或关键词…',
+              prefixIcon: const Icon(Icons.search_rounded, size: 18),
+              suffixIcon: _filter.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: '清除筛选',
+                      icon: const Icon(Icons.clear_rounded, size: 16),
+                      onPressed: () => setState(_filter.clear),
+                    ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Text(
+          '全部预设',
+          style: textTheme.labelMedium?.copyWith(
+            color: scheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        if (filtered.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Center(
+              child: Text(
+                '没有匹配的搜索预设',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        for (final preset in filtered)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Material(
+              key: ValueKey('local_ranking_preset_item_${preset.id}'),
+              color: scheme.surfaceContainerHigh.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => controller.loadLocalRankingForPreset(preset.id),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.bookmark_rounded,
+                        size: 16,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    preset.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                if (preset.id == hero.id) ...[
+                                  const SizedBox(width: 6),
+                                  _pill(
+                                    context,
+                                    '上次',
+                                    scheme.secondaryContainer,
+                                    scheme.onSecondaryContainer,
+                                  ),
+                                ],
+                                if (preset.unreadNewCount > 0) ...[
+                                  const SizedBox(width: 5),
+                                  _pill(
+                                    context,
+                                    '+${preset.unreadNewCount}',
+                                    scheme.primary,
+                                    scheme.onPrimary,
+                                  ),
+                                ],
+                              ],
+                            ),
+                            Text(
+                              _subtitle(preset),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (canOverwrite)
+                        VenireMoreMenuButton(
+                          tooltip: '预设操作',
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Icon(
+                              Icons.more_vert_rounded,
+                              size: 17,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          itemsBuilder: (context) => [
+                            VenireMoreMenuItem(
+                              icon: Icons.sync_rounded,
+                              label: '用当前搜索条件更新',
+                              onPressed: () => controller.saveSearchPreset(
+                                name: preset.name,
+                                query: controller.searchQuery,
+                                autoCheck: preset.autoCheckEnabled,
+                                updatePresetId: preset.id,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
