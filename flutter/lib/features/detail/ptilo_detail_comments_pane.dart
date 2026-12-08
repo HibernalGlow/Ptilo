@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'translation/ptilo_detail_translation_scope.dart';
+
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:flutter/services.dart';
@@ -90,8 +92,19 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
                                   client: client,
                                   size: 28,
                                 ),
-                                title: Text(cm.userName),
-                                subtitle: Text(cm.comment),
+                                title: Text(
+                                  PtiloDetailTranslationScope.display(
+                                    context,
+                                    cm.userName,
+                                    separator: ' / ',
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  PtiloDetailTranslationScope.display(
+                                    context,
+                                    cm.comment,
+                                  ),
+                                ),
                               ),
                           ],
                         ),

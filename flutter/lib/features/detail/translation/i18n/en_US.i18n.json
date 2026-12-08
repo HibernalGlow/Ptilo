@@ -1,0 +1,22 @@
+{
+  "ptilo": {
+    "translate": "Translate details",
+    "translating": "Translating",
+    "original": "Show original",
+    "retry": "Retry translation",
+    "engine": "Choose translation engine",
+    "google": "Google Web Translate (free, online)",
+    "apple": "Apple system translation (Japanese source)",
+    "local": "Local model",
+    "configureLocal": "Configure local model",
+    "endpoint": "Local OpenAI-compatible server URL",
+    "model": "Model name",
+    "localHint": "Start a local inference server first. For Ollama, use http://127.0.0.1:11434/v1.",
+    "cancel": "Cancel",
+    "apply": "Translate",
+    "languagePack": "Download Japanese and the target language for translation in macOS first.",
+    "unavailable": "Apple system translation is unavailable in this host (requires macOS 26 or later).",
+    "unsupported": "Apple system translation does not support this language pair.",
+    "failed": "Translation failed. Showing the original. Retry or switch engines."
+  }
+}

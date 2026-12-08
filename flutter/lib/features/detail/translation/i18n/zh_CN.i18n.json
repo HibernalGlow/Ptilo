@@ -1,0 +1,22 @@
+{
+  "ptilo": {
+    "translate": "翻译详情",
+    "translating": "翻译中",
+    "original": "显示原文",
+    "retry": "重试翻译",
+    "engine": "选择翻译引擎",
+    "google": "Google 网页翻译（免费，联网）",
+    "apple": "Apple 系统翻译（日语原文）",
+    "local": "本地模型",
+    "configureLocal": "配置本地模型",
+    "endpoint": "本机 OpenAI 兼容服务地址",
+    "model": "模型名称",
+    "localHint": "请先启动本机推理服务。Ollama 可用 http://127.0.0.1:11434/v1。",
+    "cancel": "取消",
+    "apply": "翻译",
+    "languagePack": "请先在 macOS 中下载日语和目标语言的翻译语言包。",
+    "unavailable": "当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。",
+    "unsupported": "Apple 系统翻译不支持当前语言组合。",
+    "failed": "翻译失败，仍显示原文。可重试或切换引擎。"
+  }
+}

@@ -4,6 +4,8 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'translation/ptilo_detail_translation_scope.dart';
+
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
@@ -179,6 +181,10 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                 for (final tag in widget.tags)
                   Builder(
                     builder: (context) {
+                      final label = PtiloDetailTranslationScope.displayTag(
+                        context,
+                        tag,
+                      );
                       final selected = _selectedTags.contains(tag);
                       final isFav = widget.favoriteTags.contains(tag);
                       final isMuted = widget.mutedTags.contains(tag);
@@ -223,7 +229,7 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                               vertical: 5,
                             ),
                             child: Text(
-                              tag.startsWith('#') ? tag : '# $tag',
+                              label.startsWith('#') ? label : '# $label',
                               style: Theme.of(context).textTheme.labelSmall
                                   ?.copyWith(
                                     color: fg,
@@ -264,7 +270,14 @@ class PtiloDetailStatsCaptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasDtext = dtextMarkdown != null && dtextMarkdown!.trim().isNotEmpty;
+    final translatedCaption = PtiloDetailTranslationScope.display(
+      context,
+      caption.trim(),
+    );
+    final hasDtext =
+        translatedCaption == caption.trim() &&
+        dtextMarkdown != null &&
+        dtextMarkdown!.trim().isNotEmpty;
     return DetailBentoSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,7 +314,7 @@ class PtiloDetailStatsCaptionCard extends StatelessWidget {
           ] else if (caption.trim().isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              caption.trim(),
+              translatedCaption,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall
@@ -405,9 +418,11 @@ class _PtiloDetailCommentsBentoCardState
                                         child: Text(
                                           comment.comment.trim().isEmpty
                                               ? '无文字内容 · 查看评论'
-                                              : comment.comment
-                                                    .replaceAll('\n', ' ')
-                                                    .trim(),
+                                              : PtiloDetailTranslationScope.display(
+                                                  context,
+                                                  comment.comment,
+                                                  separator: ' / ',
+                                                ).replaceAll('\n', ' ').trim(),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -522,7 +537,11 @@ class _PtiloDetailCommentsBentoCardState
                                   children: [
                                     PtiloAvatarImage(
                                       url: cm.userAvatarUrl,
-                                      name: cm.userName,
+                                      name: PtiloDetailTranslationScope.display(
+                                        context,
+                                        cm.userName,
+                                        separator: ' / ',
+                                      ),
                                       client: widget.client,
                                       size: 26,
                                     ),
@@ -576,14 +595,15 @@ class _PtiloDetailCommentsBentoCardState
                                           Text(
                                             cm.comment.trim().isEmpty
                                                 ? '无文字内容 · 查看评论'
-                                                : cm.comment
-                                                      .replaceAll('\n', ' ')
-                                                      .trim(),
+                                                : PtiloDetailTranslationScope.display(
+                                                    context,
+                                                    cm.comment,
+                                                  ),
                                             maxLines: 3,
                                             overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.bodySmall,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
                                           ),
                                         ],
                                       ),

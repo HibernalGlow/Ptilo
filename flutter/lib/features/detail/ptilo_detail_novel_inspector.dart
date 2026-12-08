@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 
+import 'translation/ptilo_detail_translation_scope.dart';
+
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
@@ -51,7 +53,7 @@ class PtiloNovelInspectorPane extends StatelessWidget {
     final isBookmarked = controller.bookmarkedIds.contains(novel.id);
     final isFollowed = controller.followedArtistIds.contains(novel.artistId);
     final caption = novel.caption.trim().isNotEmpty
-        ? novel.caption.trim()
+        ? ptiloDetailPlainCaption(novel.caption)
         : '傍晚六点的防波堤，风声穿过旧灯塔。';
 
     final heroCard = DetailBentoSurface(
@@ -66,10 +68,9 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      novel.title,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                      PtiloDetailTranslationScope.display(context, novel.title),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 8),
                     Wrap(
@@ -77,6 +78,7 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        const PtiloDetailTranslateAction(),
                         GestureDetector(
                           onTap: onOpenArtist,
                           child: Container(
@@ -112,7 +114,11 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
-                                    novel.artistName,
+                                    PtiloDetailTranslationScope.display(
+                                      context,
+                                      novel.artistName.trim(),
+                                      separator: ' / ',
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: Theme.of(context)
@@ -340,7 +346,10 @@ class PtiloNovelInspectorPane extends StatelessWidget {
             trailing: [DetailMiniPill(label: '${caption.length} 字')],
           ),
           const SizedBox(height: 8),
-          Text(caption, style: Theme.of(context).textTheme.bodyMedium),
+          Text(
+            PtiloDetailTranslationScope.display(context, caption),
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
         ],
       ),
     );

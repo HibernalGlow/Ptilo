@@ -16,6 +16,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 
+import 'translation/ptilo_detail_translation_scope.dart';
+
 class PtiloLiveDetailHost extends StatefulWidget {
   const PtiloLiveDetailHost({
     super.key,
@@ -329,6 +331,17 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final art = widget.artwork;
     final comments = c.commentsCache[art.id] ?? const <PtiloIllustComment>[];
     final localComments = c.customCommentsByWorkId[art.id] ?? const <String>[];
+    final isNovel = art.mediaType == PtiloMediaLens.novel;
+    final detail = isNovel ? null : c.detailCache[art.id];
+    final extras = isNovel ? null : c.externalExtrasCache[art.id];
+    final caption = ptiloDetailPlainCaption(
+      extras?.cleanedCaption ?? detail?.caption ?? art.caption,
+    );
+    final tagTranslations = <String, String>{
+      for (final tag in detail?.summary.tagDetails ?? const <PtiloWorkTag>[])
+        if (tag.translatedName?.trim().isNotEmpty == true)
+          tag.name: tag.translatedName!,
+    };
     final Widget detailPane;
     if (_showFullComments) {
       detailPane = Material(
@@ -350,7 +363,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           ),
         ),
       );
-    } else if (art.mediaType == PtiloMediaLens.novel) {
+    } else if (isNovel) {
       detailPane = PtiloNovelInspectorPane(
         novel: art,
         controller: c,
@@ -404,7 +417,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       );
     }
 
-    return PtiloDetailOverlayHost(
+    final overlay = PtiloDetailOverlayHost(
       placement: _effectivePlacement,
       isPhone: widget.isPhone,
       sidebarWidth: _sidebarWidth,
@@ -418,6 +431,33 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       onClose: widget.onClose,
       background: widget.background,
       detail: detailPane,
+    );
+    return PtiloDetailTranslationScope(
+      workKey: (art.sourceId, art.mediaType, art.id),
+      client: c.client,
+      settingsStore: widget.settingsStore,
+      target:
+          widget.settingsStore?.stringValue(
+            'novelReader.translateTargetLang',
+            'zh-CN',
+          ) ??
+          'zh-CN',
+      bilingual:
+          widget.settingsStore?.stringValue(
+            'novelReader.translateDisplayStyle',
+            'REPLACE',
+          ) ==
+          'BILINGUAL',
+      tagTranslations: tagTranslations,
+      texts: [
+        art.title,
+        art.artistName.trim(),
+        caption,
+        for (final tag in art.tags)
+          if (!tagTranslations.containsKey(tag)) tag,
+        for (final comment in comments) ...[comment.userName, comment.comment],
+      ],
+      child: overlay,
     );
   }
 }
