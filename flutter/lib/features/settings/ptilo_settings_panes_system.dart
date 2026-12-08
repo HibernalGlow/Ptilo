@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_gesture_commands/venire_gesture_commands.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
@@ -12,6 +13,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_model.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -54,7 +56,6 @@ class _PtiloSystemSettingsDetailPaneState
   final TextEditingController _dirCtrl = TextEditingController();
   final List<GlobalKey> _jumpKeys = List.generate(4, (_) => GlobalKey());
 
-  int _activeJumpIdx = 0;
   int _muteCategoryTab = 0; // 0: 标签屏蔽, 1: 画师屏蔽, 2: 作品屏蔽
 
   @override
@@ -68,81 +69,11 @@ class _PtiloSystemSettingsDetailPaneState
   }
 
   @override
-  void didUpdateWidget(covariant PtiloSystemSettingsDetailPane oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.section != widget.section) {
-      _activeJumpIdx = 0;
-    }
-  }
-
-  @override
   void dispose() {
     _muteTagCtrl.dispose();
     _templateCtrl.dispose();
     _dirCtrl.dispose();
     super.dispose();
-  }
-
-  void _jumpTo(int idx, List<PtiloSettingJumpSection> sections) {
-    setState(() => _activeJumpIdx = idx);
-    final ctx = sections[idx].key.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: VenireMotion.defaultEffects,
-        curve: VenireMotion.standardSpatialCurve,
-      );
-    }
-  }
-
-  List<PtiloSettingJumpSection> _jumpSectionsFor(BuildContext context) {
-    return switch (widget.section) {
-      PtiloSettingSection.aiTranslate => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '云端翻译引擎', 'Cloud Translation'),
-          icon: Icons.translate_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '端侧离线模型', 'On-Device Models'),
-          icon: Icons.memory_rounded,
-          key: _jumpKeys[1],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '双语对照与 AI 过滤', 'Bilingual & AI Filter'),
-          icon: Icons.auto_awesome_rounded,
-          key: _jumpKeys[2],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '分屏对比预览', 'Compare Preview'),
-          icon: Icons.compare_rounded,
-          key: _jumpKeys[3],
-        ),
-      ],
-      PtiloSettingSection.download => [
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '基础与命名模板', 'Basics & Naming'),
-          icon: Icons.bolt_rounded,
-          key: _jumpKeys[0],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '同名与页码', 'Conflict & Page Index'),
-          icon: Icons.tag_rounded,
-          key: _jumpKeys[1],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '动图与分类分流', 'Ugoira & Routing'),
-          icon: Icons.folder_rounded,
-          key: _jumpKeys[2],
-        ),
-        PtiloSettingJumpSection(
-          title: ptiloL10n(context, '模板回滚', 'Template Rollback'),
-          icon: Icons.restore_rounded,
-          key: _jumpKeys[3],
-        ),
-      ],
-      _ => const <PtiloSettingJumpSection>[],
-    };
   }
 
   @override
@@ -176,7 +107,7 @@ class _PtiloSystemSettingsDetailPaneState
     }
 
     final scheme = Theme.of(context).colorScheme;
-    final jumpSections = _jumpSectionsFor(context);
+    final declaredSections = ptiloSettingSubsectionsFor(context, widget.section);
     final children = switch (widget.section) {
       PtiloSettingSection.booruSources => _buildBooruPane(context),
       PtiloSettingSection.gestureCommands => _buildGesturePane(context),
@@ -188,34 +119,25 @@ class _PtiloSystemSettingsDetailPaneState
     };
 
     return VenireExpressiveThemeBridge(
-      child: Material(
-        color: ptiloSettingsPaneBackground(scheme),
-        child: ListView(
-          key: ValueKey('settings_pane_${widget.section.name}'),
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 110),
-          children: [
-            PtiloSettingsPaneHeader(
-              section: widget.section,
-              onBack: widget.onBack,
-            ),
-            if (jumpSections.isNotEmpty) ...[
-              PtiloSettingSectionJumpPill(
-                sections: jumpSections,
-                activeIndex: _activeJumpIdx.clamp(0, jumpSections.length - 1),
-                onSelect: (idx) => _jumpTo(idx, jumpSections),
-              ),
-              const SizedBox(height: 14),
-            ],
-            for (final w in children) ...[w, const SizedBox(height: 14)],
-            PtiloSchemaSettingsSection(
-              title: t.ptilo.widget_section_title_full_advanced_fields(
-                ph1: widget.section.titleT,
-              ),
-              fields: ptiloSettingFieldsForSection(widget.section.name),
-              settingsStore: widget.settingsStore,
-            ),
-          ],
+      child: PtiloSettingsDetailScrollScaffold(
+        section: widget.section,
+        scrollViewKey: ValueKey('settings_pane_${widget.section.name}'),
+        restorationId: 'section_${widget.section.name}_scroll',
+        backgroundColor: ptiloSettingsPaneBackground(scheme),
+        anchorKeys: _jumpKeys,
+        declaredSections: declaredSections,
+        header: PtiloSettingsPaneHeader(
+          section: widget.section,
+          onBack: widget.onBack,
         ),
+        schemaSection: PtiloSchemaSettingsSection(
+          title: t.ptilo.widget_section_title_full_advanced_fields(
+            ph1: widget.section.titleT,
+          ),
+          fields: ptiloSettingFieldsForSection(widget.section.name),
+          settingsStore: widget.settingsStore,
+        ),
+        children: children,
       ),
     );
   }
@@ -319,70 +241,32 @@ class _PtiloSystemSettingsDetailPaneState
 
   List<Widget> _buildGesturePane(BuildContext context) {
     final rec = widget.controller.lastGestureResult;
-    final enabled = widget.settingsStore.boolValue('gesture.enabled', true);
     return [
-      PtiloSettingsGroupCard(
-        title: t
-            .ptilo
-            .single_stroke_gesture_command_pure_kotlin_gesture_engine_core,
-        subtitle: t
-            .ptilo
-            .triggered_by_right_drag_on_desktop_short_press_passes_through_the_context_menu_single_double_finger_configurable_on_mobile,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      VenireGestureSettingsPane(
+        store: widget.controller.gestureStore,
+        trailingTestWidget: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            PtiloSegmentedSwitchTile(
-              index: 0,
-              count: 1,
-              title: t.ptilo.enable_global_single_stroke_gesture_command,
-              value: enabled,
-              onChanged: (v) =>
-                  widget.settingsStore.setValue('gesture.enabled', v),
+            FilledButton.tonal(
+              key: const ValueKey('ptilo_gesture_test_btn'),
+              onPressed: widget.controller.testSampleCircleGesture,
+              child: Text(t.ptilo.test_gesture_recognition),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final entry in widget.controller.gestureBindings.entries)
-                  Chip(label: Text('${entry.key} → ${entry.value}')),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (final entry in widget.controller.gestureBindings.entries)
-              PtiloBindingRecordWidget(
-                actionLabel: entry.value,
-                currentBinding: entry.key,
-                onSaveBinding: (val) => widget.settingsStore.setValue(
-                  'gesture.binding.${entry.value}',
-                  val,
-                ),
+            if (rec != null)
+              Text(
+                rec.matched
+                    ? t.ptilo
+                          .recognized_rec_symbol_rec_displayname_confidence_rec_score_100_tostringasfixed_0(
+                            ph1: rec.symbol ?? '',
+                            ph2: rec.displayName ?? '',
+                            ph3: (rec.score * 100).toStringAsFixed(0),
+                          )
+                    : t.ptilo.not_recognized_rec_rejectionreason(
+                        ph1: rec.rejectionReason ?? '',
+                      ),
               ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                FilledButton.tonal(
-                  key: const ValueKey('ptilo_gesture_test_btn'),
-                  onPressed: widget.controller.testSampleCircleGesture,
-                  child: Text(t.ptilo.test_gesture_recognition),
-                ),
-                if (rec != null)
-                  Text(
-                    rec.matched
-                        ? t.ptilo
-                              .recognized_rec_symbol_rec_displayname_confidence_rec_score_100_tostringasfixed_0(
-                                ph1: rec.symbol ?? '',
-                                ph2: rec.displayName ?? '',
-                                ph3: (rec.score * 100).toStringAsFixed(0),
-                              )
-                        : t.ptilo.not_recognized_rec_rejectionreason(
-                            ph1: rec.rejectionReason ?? '',
-                          ),
-                  ),
-              ],
-            ),
           ],
         ),
       ),

@@ -8,11 +8,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:module_fushi/module_fushi.dart';
 import 'package:module_prisma/module_prisma.dart';
 import 'package:module_rossi/module_rossi.dart';
+import 'package:ptilo_flutter/core/ptilo_window_chrome.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
 import 'package:ptilo_flutter/ptilo_locale_host.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 const MethodChannel _freyaStoreChannel = MethodChannel(
@@ -66,10 +68,24 @@ Future<void> main(List<String> args) async {
       debugPrint('Ptilo appearance load fallback: $error\n$stackTrace');
     }
 
+    // 桌面标题栏档位：与外观一起在首帧前读好，避免窗口先画原生栏再跳成透明。
+    var titleBarStyle = defaultPtiloTitleBarStyle;
+    try {
+      titleBarStyle = await loadPtiloTitleBarStyle(
+        client: ptiloModule.client,
+      ).timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => defaultPtiloTitleBarStyle,
+      );
+    } catch (error, stackTrace) {
+      debugPrint('Ptilo title bar load fallback: $error\n$stackTrace');
+    }
+
     runApp(
       buildStandalonePtiloApp(
         ptiloModule: ptiloModule,
         savedAppearance: savedAppearance,
+        titleBarStyle: titleBarStyle,
       ),
     );
   } catch (error, stackTrace) {
@@ -88,37 +104,45 @@ Widget buildStandalonePtiloApp({
   RossiModule? rossiModule,
   FushiModule? fushiModule,
   GlobalKey<NavigatorState>? navigatorKey,
+  VenireTitleBarStyle titleBarStyle = defaultPtiloTitleBarStyle,
 }) {
   final effectiveNavigatorKey = navigatorKey ?? _standaloneNavigatorKey;
-  return VenireScreenshotHost(
-    child: PtiloLocaleHost(
-      builder: (_, locale) => _FreyaAndroidPermissionPrompt(
-        navigatorKey: effectiveNavigatorKey,
-        child: VenireApp(
+  return VenireWindowChromeHost(
+    style: titleBarStyle,
+    child: VenireScreenshotHost(
+      child: PtiloLocaleHost(
+        builder: (_, locale) => _FreyaAndroidPermissionPrompt(
           navigatorKey: effectiveNavigatorKey,
-          title: 'Ptilo',
-          preferredEntryModuleId: 'ptilo',
-          modules: [ptiloModule],
-          embeddedModules: [
-            rossiModule ?? RossiModule(),
-            fushiModule ?? FushiModule(),
-          ],
-          initialPreset: savedAppearance.preset,
-          initialThemePackId: savedAppearance.themePackId,
-          initialThemeMode: savedAppearance.themeMode,
-          amoledBlack: savedAppearance.amoledBlack,
-          initialMotionTier: savedAppearance.motionTier,
-          onPresetChanged: ptiloModule.settingsStore.persistShellPreset,
-          onThemePackIdChanged:
-              ptiloModule.settingsStore.persistShellThemePackId,
-          onThemeModeChanged: ptiloModule.settingsStore.persistShellThemeMode,
-          onAmoledBlackChanged:
-              ptiloModule.settingsStore.persistShellAmoledBlack,
-          onMotionTierChanged: ptiloModule.settingsStore.persistShellMotionTier,
-          locale: locale,
-          supportedLocales: PtiloLocaleHost.supportedLocales,
-          // ignore: deprecated_member_use
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          child: VenireApp(
+            navigatorKey: effectiveNavigatorKey,
+            title: 'Ptilo',
+            preferredEntryModuleId: 'ptilo',
+            modules: [ptiloModule],
+            embeddedModules: [
+              rossiModule ?? RossiModule(),
+              fushiModule ?? FushiModule(),
+            ],
+            initialPreset: savedAppearance.preset,
+            initialThemePackId: savedAppearance.themePackId,
+            initialThemeMode: savedAppearance.themeMode,
+            amoledBlack: savedAppearance.amoledBlack,
+            initialUseDynamicColor: savedAppearance.useDynamicColor,
+            initialMotionTier: savedAppearance.motionTier,
+            onPresetChanged: ptiloModule.settingsStore.persistShellPreset,
+            onThemePackIdChanged:
+                ptiloModule.settingsStore.persistShellThemePackId,
+            onThemeModeChanged: ptiloModule.settingsStore.persistShellThemeMode,
+            onAmoledBlackChanged:
+                ptiloModule.settingsStore.persistShellAmoledBlack,
+            onUseDynamicColorChanged:
+                ptiloModule.settingsStore.persistShellUseDynamicColor,
+            onMotionTierChanged:
+                ptiloModule.settingsStore.persistShellMotionTier,
+            locale: locale,
+            supportedLocales: PtiloLocaleHost.supportedLocales,
+            // ignore: deprecated_member_use
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          ),
         ),
       ),
     ),
