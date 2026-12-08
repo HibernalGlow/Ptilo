@@ -1,3 +1,6 @@
+pub mod artist_identity;
+pub mod artist_works;
+pub mod artist_works_rpc;
 pub mod artist_tools;
 pub mod bookmark_mirror;
 pub mod booru_client;
