@@ -257,28 +257,37 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     String? authorName,
     String? seriesId,
     String? seriesTitle,
-  }) => handoffNovelToFushi(
-    context: context,
-    dispatcher: widget.dispatcher,
-    novelId: novelId,
-    title: title,
-    contentText: contentText,
-    authorName: authorName,
-    seriesId: seriesId,
-    seriesTitle: seriesTitle,
-    client: _controller.client,
-    accountId: _controller.activeAccountId,
-    embeddedImageUrls:
-        _controller.novelReadCache['novel:$novelId']?.embeddedImageUrls ??
-        const {},
-    sessionDelegate: buildPtiloNovelSessionDelegate(
-      _controller,
+  }) async {
+    // 入口只拿到简介/标题时，先经 `novel.read` 取真实正文，避免把标题当正文。
+    final key = 'novel:$novelId';
+    var read = _controller.novelReadCache[key];
+    if (read == null || read.text.trim().isEmpty) {
+      await _controller.loadNovelContent(key);
+      if (!mounted) return;
+      read = _controller.novelReadCache[key];
+    }
+    final body = read?.text.trim() ?? '';
+    await handoffNovelToFushi(
+      context: context,
+      dispatcher: widget.dispatcher,
       novelId: novelId,
       title: title,
-      authorName: authorName ?? '',
-      onOpenTag: _openTagSearch,
-    ),
-  );
+      contentText: body.isNotEmpty ? body : contentText,
+      authorName: authorName,
+      seriesId: seriesId ?? read?.seriesId?.toString(),
+      seriesTitle: seriesTitle ?? read?.seriesTitle,
+      client: _controller.client,
+      accountId: _controller.activeAccountId,
+      embeddedImageUrls: read?.embeddedImageUrls ?? const {},
+      sessionDelegate: buildPtiloNovelSessionDelegate(
+        _controller,
+        novelId: novelId,
+        title: title,
+        authorName: authorName ?? '',
+        onOpenTag: _openTagSearch,
+      ),
+    );
+  }
 
   void _openDetail(PtiloArtworkItem art, {int page = 0}) {
     if (art.mediaType == PtiloMediaLens.novel &&

@@ -35,6 +35,7 @@ dependencies:
   venire_widget_grid: any
   ptilo_bridge: any
   module_rossi: any
+  module_novel: any
   module_fushi: any
   module_prisma: any
   venire_secure_store: any
