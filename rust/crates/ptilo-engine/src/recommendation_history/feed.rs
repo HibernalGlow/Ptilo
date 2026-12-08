@@ -19,6 +19,8 @@ struct FeedRequest {
     refresh: bool,
     #[serde(default)]
     on_enter: bool,
+    #[serde(default)]
+    continue_history: bool,
 }
 
 enum FeedStep {
@@ -31,6 +33,24 @@ fn plan(conn: &Connection, request: &FeedRequest) -> Result<FeedStep, PtiloError
     let read = History::new(conn, account);
     let kind = request.recommendation_type;
     let offset = request.offset.unwrap_or(0).max(0);
+    if request.continue_history {
+        let batch = request
+            .batch_id
+            .as_deref()
+            .map(|id| read.batch(id))
+            .transpose()?
+            .flatten()
+            .filter(|batch| {
+                batch.recommendation_type == kind
+                    && kind != RecommendationType::Manga
+                    && batch.item_count == offset
+                    && batch.next_cursor.is_some()
+            })
+            .ok_or_else(|| {
+                invalid("the saved recommendation batch cannot be continued at this offset")
+            })?;
+        return Ok(FeedStep::Network(Some(batch)));
+    }
     if request.refresh
         || (request.on_enter
             && kind == RecommendationType::Artist
@@ -190,6 +210,12 @@ impl VendorPixivService {
             .as_u64()
             .filter(|id| *id > 0)
             .ok_or_else(|| invalid("missing anchorArtworkId"))?;
+        let restrict = args
+            .get("restrict")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("public");
         self.local
             .with_conn(|conn| checked_account(conn, Some(account)))?;
         self.session
@@ -197,7 +223,7 @@ impl VendorPixivService {
                 if api.user_id().await != Some(account as u64) {
                     return Err(account_changed());
                 }
-                api.illust_bookmark_add(work, None, None).await
+                api.illust_bookmark_add(work, Some(restrict), None).await
             })
             .await?;
         self.cache

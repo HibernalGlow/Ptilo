@@ -90,3 +90,117 @@ fn shaft_import_is_idempotent_even_after_clear() {
         "already_imported"
     );
 }
+
+#[test]
+fn open_applies_cmp_retention_defaults_and_respects_saved_policy() {
+    let mut conn = setup();
+    assert_eq!(
+        rpc(&conn, "retention", json!({"accountId":1})),
+        json!({"maxBatches":500,"maxAgeDays":0})
+    );
+    let day = 86_400_000;
+    let old = dispatch(
+        &conn,
+        "save_page",
+        &json!({"accountId":1,"recommendationType":"novel","items":[{"id":10,"title":"Old"}]}),
+        NOW - 90 * day,
+    )
+    .unwrap();
+    let recent = rpc(
+        &conn,
+        "save_page",
+        json!({"accountId":1,"recommendationType":"illust","items":[{"id":20}]}),
+    );
+    let other = {
+        let tx = conn.transaction().unwrap();
+        let other = HistoryWrite::new(&tx, 2)
+            .create(
+                NewBatch {
+                    id: "other-account",
+                    kind: RecommendationType::Illust,
+                    time: NOW - 90 * day,
+                    last_fetched: None,
+                    cursor: None,
+                    source: "pixiv",
+                    import_key: None,
+                },
+                &[json!({"id":30})],
+            )
+            .unwrap()
+            .unwrap();
+        tx.commit().unwrap();
+        other
+    };
+    assert_eq!(
+        rpc(&conn, "open", json!({"accountId":1}))["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    conn.execute(
+        "INSERT INTO ptilo_settings_kv VALUES ('browsing.recommendationHistoryMaxAgeDays','7')",
+        [],
+    )
+    .unwrap();
+    let opened = rpc(&conn, "open", json!({"accountId":1}));
+    assert_eq!(opened["entries"][0]["batch"]["id"], recent["id"]);
+    assert_eq!(opened["entries"].as_array().unwrap().len(), 1);
+    assert!(
+        History::new(&conn, 1)
+            .batch(old["data"]["id"].as_str().unwrap())
+            .unwrap()
+            .is_none()
+    );
+    assert!(History::new(&conn, 2).batch(&other.id).unwrap().is_some());
+}
+
+#[test]
+fn locator_crosses_media_lenses_but_clear_is_type_scoped() {
+    let conn = setup();
+    let novel = rpc(
+        &conn,
+        "save_page",
+        json!({"accountId":1,"recommendationType":"novel","items":[{"id":10,"textLength":88,"coverUrl":"cover"}]}),
+    );
+    let manga = rpc(
+        &conn,
+        "save_page",
+        json!({"accountId":1,"recommendationType":"manga","items":[{"id":20}],"nextCursor":"remote"}),
+    );
+    let args = json!({"accountId":1,"types":["illust","manga","artist"]});
+    assert_eq!(
+        rpc(&conn, "list", args.clone())["entries"][0]["batch"]["id"],
+        manga["id"]
+    );
+    let result = rpc(
+        &conn,
+        "list",
+        json!({"accountId":1,"types":["illust"],"query":novel["id"]}),
+    );
+    assert_eq!(result["entries"][0]["preview"][0]["width"], 88);
+    assert_eq!(result["entries"][0]["preview"][0]["previewUrl"], "cover");
+    assert_eq!(
+        rpc(
+            &conn,
+            "detail",
+            json!({"accountId":1,"batchId":manga["id"]})
+        )["canContinue"],
+        false
+    );
+    rpc(&conn, "clear", args);
+    assert!(
+        rpc(&conn, "list", json!({"accountId":1,"types":["manga"]}))["entries"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        rpc(
+            &conn,
+            "detail",
+            json!({"accountId":1,"batchId":novel["id"]})
+        )["batch"]["id"],
+        novel["id"]
+    );
+}
