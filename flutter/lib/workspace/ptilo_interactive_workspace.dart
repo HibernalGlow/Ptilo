@@ -3,6 +3,7 @@ import 'dart:ui' show AppExitType;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:flutter/services.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -306,11 +307,14 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace> {
   }
 
   @override
-  Widget build(BuildContext context) => PtiloPerformanceHost(
+  Widget build(BuildContext context) => PtiloCardSettingsScope(
     store: _settingsStore,
-    ownsWindow: !widget.embedded,
-    child: PtiloUiStringsScope(
-      child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+    child: PtiloPerformanceHost(
+      store: _settingsStore,
+      ownsWindow: !widget.embedded,
+      child: PtiloUiStringsScope(
+        child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+      ),
     ),
   );
 
