@@ -47,7 +47,7 @@ const SUPPORTED_METHODS: &[&str] = &[
     "user.workspace_bundle", "user.related", "user.following", "user.filter_works",
     "novel.recommended", "novel.following", "novel.read", "novel.export_txt", "novel.import_txt",
     "media.fetch_image", "media.prefetch_images", "media.cache_stats", "media.cache_clear", "media.cache_prune",
-    "download.illust",
+    "download.illust", "download.local_pages",
     "network.race_image_hosts", "network.image_host_stats", "network.layered_probe",
     "cache.stats", "cache.clear",
     "offline_queue.enqueue", "offline_queue.list", "offline_queue.remove", "offline_queue.clear", "offline_queue.flush",
@@ -80,7 +80,9 @@ const SUPPORTED_METHODS: &[&str] = &[
     "booru_download.list", "booru_download.restore_pending", "booru_download.enqueue",
     "booru_download.enqueue_batch", "booru_download.pause", "booru_download.resume",
     "booru_download.plan_range", "booru_download.cancel", "booru_download.clear_completed",
-    "booru_download.execute_one", "booru.probe_url", "booru.diagnose_site", "booru.verify_account",
+    "booru_download.execute_one", "booru_download.plan_bulk", "booru_download.execute_batch",
+    "booru.probe_url", "booru.diagnose_site", "booru.verify_account",
+    "booru.web_links", "booru.session.save", "booru.session.get", "booru.session.clear", "booru.session.list", "booru.challenge_plan",
     "task.save", "task.get", "task.list", "task.delete",
     "bookmark_state.get", "bookmark_state.list", "bookmark_state.set",
     "bookmark_state.remove", "bookmark_state.clear_account",
@@ -351,6 +353,9 @@ impl LocalEngine {
             }
             if let Some(bd) = crate::booru_download_and_diag::try_dispatch_booru_download_local(&conn, method, params, ts)? {
                 return Ok(Some(bd));
+            }
+            if let Some(w4) = crate::external_sites::bulk_and_challenge::try_dispatch_wave4_local(&conn, method, params, ts)? {
+                return Ok(Some(w4));
             }
             if let Some(ext) = local_extended::try_dispatch_extended(&conn, method, params, ts)? {
                 let is_network_write = method == "settings.import"

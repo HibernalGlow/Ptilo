@@ -15,9 +15,14 @@ impl VendorPixivService {
                 })))
             }
             "novel.following" => {
-                let restrict = params.get("restrict").and_then(Value::as_str);
+                let restrict = params
+                    .get("restrict")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("all");
                 let resp = self
-                    .call_with_refresh(async |api| api.novel_follow(restrict).await)
+                    .call_with_refresh(async |api| api.novel_follow(Some(restrict)).await)
                     .await?;
                 let data = unwrap_api_data(resp, method)?;
                 let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
@@ -157,46 +162,6 @@ impl VendorPixivService {
                     media_pipeline::prune_disk_cache_lru(&cache_dir, max_bytes).await?,
                 ))
             }
-            "download.illust" => {
-                let illust_id = required_u64(params, "illustId")?;
-                let output_dir = params
-                    .get("outputDir")
-                    .and_then(Value::as_str)
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|| std::env::temp_dir().join("ptilo_downloads"));
-                let size = params
-                    .get("size")
-                    .and_then(Value::as_str)
-                    .unwrap_or("original");
-                let resp = self
-                    .call_with_refresh(async |api| api.illust_detail(illust_id).await)
-                    .await?;
-                let detail = unwrap_api_data(resp, method)?;
-                let tasks =
-                    pixiv_client::downloader::resolve_download_tasks(&detail.illust, size, None);
-                let cfg = self.local.load_effective_network_config();
-                let transport = Arc::clone(&self.transport);
-                let results: Vec<Result<String, PtiloError>> = stream::iter(tasks.into_iter().map(|task| {
-                    let t = Arc::clone(&transport);
-                    let cfg_clone = cfg.clone();
-                    let dest = output_dir.join(&task.filename);
-                    async move {
-                        t.download_image_to_path(&task.url, &dest, &cfg_clone).await?;
-                        Ok(dest.to_string_lossy().into_owned())
-                    }
-                }))
-                .buffered(4)
-                .collect()
-                .await;
-                let mut saved_paths = Vec::with_capacity(results.len());
-                for r in results {
-                    saved_paths.push(r?);
-                }
-                Ok(envelope(json!({
-                    "illustId": illust_id,
-                    "files": saved_paths,
-                })))
-            }
             "illustration.ugoira_to_gif" => {
                 let zip_path = required_str(params, "zipPath")?;
                 let output_gif_path = required_str(params, "outputGifPath")?;
@@ -235,6 +200,34 @@ impl VendorPixivService {
             }
             "illustration.ugoira_resolve_gif" => {
                 let illust_id = required_u64(params, "illustId")?;
+                if let Some(shared_gif) = local_download_pages::find_shared_asset_async(
+                    "pixiv".into(),
+                    illust_id.to_string(),
+                    "ugoira".into(),
+                    vec!["gif".into()],
+                )
+                .await
+                {
+                    if let Ok(existing_bytes) = tokio::fs::read(&shared_gif.path).await
+                        && existing_bytes.starts_with(b"GIF8")
+                    {
+                        let _ = self.local.try_dispatch(
+                            "ugoira.cache_put",
+                            &json!({
+                                "illustId": illust_id,
+                                "filePath": shared_gif.path,
+                                "byteSize": existing_bytes.len(),
+                                "corrupt": false,
+                            }),
+                        );
+                        return Ok(envelope(json!({
+                            "illustId": illust_id,
+                            "gifPath": shared_gif.path,
+                            "sizeBytes": existing_bytes.len(),
+                            "cached": true,
+                        })));
+                    }
+                }
                 let cache_dir = params
                     .get("cacheDir")
                     .and_then(Value::as_str)
@@ -251,6 +244,17 @@ impl VendorPixivService {
                     && existing_bytes.starts_with(b"GIF8")
                 {
                     let gif_str = gif_path.to_string_lossy().into_owned();
+                    let _ = local_download_pages::register_shared_asset_async(
+                        "pixiv".into(),
+                        illust_id.to_string(),
+                        "ugoira".into(),
+                        "gif".into(),
+                        freya_download_core::SharedMediaKind::Animation,
+                        "gif".into(),
+                        gif_path.clone(),
+                        None,
+                    )
+                    .await;
                     let _ = self.local.try_dispatch(
                         "ugoira.cache_put",
                         &json!({
@@ -326,6 +330,17 @@ impl VendorPixivService {
                         message: format!("failed to commit ugoira gif: {e}"),
                     })?;
                 let gif_str = gif_path.to_string_lossy().into_owned();
+                let _ = local_download_pages::register_shared_asset_async(
+                    "pixiv".into(),
+                    illust_id.to_string(),
+                    "ugoira".into(),
+                    "gif".into(),
+                    freya_download_core::SharedMediaKind::Animation,
+                    "gif".into(),
+                    gif_path.clone(),
+                    None,
+                )
+                .await;
                 let _ = self.local.try_dispatch(
                     "ugoira.cache_put",
                     &json!({
@@ -353,25 +368,12 @@ impl VendorPixivService {
                 let data = crate::booru_download_and_diag::verify_booru_account(params).await?;
                 Ok(envelope(data))
             }
-            "booru_download.execute_one" => {
-                let media_url = required_str(params, "mediaUrl")?;
-                let dest = required_str(params, "destFilePath")?;
-                let referer = params.get("referer").and_then(Value::as_str);
-                let cookie = params.get("cookieHeader").and_then(Value::as_str);
-                let ua = params.get("userAgent").and_then(Value::as_str);
-                let proxy = params.get("proxyUrl").and_then(Value::as_str);
-                let (downloaded, total, resumed) =
-                    crate::booru_download_and_diag::execute_range_download(
-                        media_url, dest, referer, cookie, ua, proxy,
-                    )
-                    .await?;
-                Ok(envelope(json!({
-                    "destFilePath": dest,
-                    "downloadedBytes": downloaded,
-                    "totalBytes": total,
-                    "resumedFromPart": resumed,
-                    "state": "COMPLETED",
-                })))
+            "booru_download.execute_batch" => {
+                let out = crate::external_sites::bulk_and_challenge::execute_bulk_download_batch(
+                    &self.local, params,
+                )
+                .await?;
+                Ok(envelope(out))
             }
             "system.resolve_pixiv_ip" => {
                 let cfg = self.local.load_effective_network_config();
@@ -445,6 +447,13 @@ impl VendorPixivService {
                             .collect()
                     })
                     .unwrap_or_default();
+                let mut creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let _ = self.local.with_conn(|c| {
+                    crate::external_sites::bulk_and_challenge::merge_stored_session_into_credentials(
+                        c, source_id, &mut creds,
+                    );
+                    Ok(())
+                });
                 let req = crate::external_sites::ExternalSearchRequest {
                     engine,
                     source_id: source_id.to_string(),
@@ -457,7 +466,7 @@ impl VendorPixivService {
                     cursor,
                     creator_service,
                     ratings,
-                    credentials: crate::external_sites::ExternalSiteCredentials::from_params(params),
+                    credentials: creds,
                 };
                 let res = crate::external_sites::search_external_site(&req).await?;
                 let items: Vec<Value> = res
@@ -485,7 +494,13 @@ impl VendorPixivService {
                     .unwrap_or(engine_raw);
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 let post_id = required_str(params, "postId")?;
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let mut creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let _ = self.local.with_conn(|c| {
+                    crate::external_sites::bulk_and_challenge::merge_stored_session_into_credentials(
+                        c, source_id, &mut creds,
+                    );
+                    Ok(())
+                });
                 let post = crate::external_sites::fetch_external_post_detail(
                     engine, source_id, base_url, post_id, &creds,
                 )
