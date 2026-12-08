@@ -33,6 +33,7 @@ class PtiloSearchBar extends StatelessWidget {
     this.onSavePreset,
     this.showChipTray = true,
     this.trailingAccessory,
+    this.leadingTrayChips = const <Widget>[],
   });
 
   final PtiloWorkspaceController controller;
@@ -55,6 +56,9 @@ class PtiloSearchBar extends StatelessWidget {
   final bool showChipTray;
   final Widget? trailingAccessory;
 
+  /// 与「存为预设 / 标签」同排渲染的前置胶囊（如激活筛选摘要），避免单独占行。
+  final List<Widget> leadingTrayChips;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -65,7 +69,10 @@ class PtiloSearchBar extends StatelessWidget {
         controller.searchQuery.isNotEmpty;
     final visibleChips = searchType.supportsTagChips ? chips : const <String>[];
     final shouldShowChipTray =
-        showChipTray && (visibleChips.isNotEmpty || onSavePreset != null);
+        showChipTray &&
+        (visibleChips.isNotEmpty ||
+            onSavePreset != null ||
+            leadingTrayChips.isNotEmpty);
     final energyHaloActive =
         energy != null &&
         (searchType == PtiloSearchType.smart || isLoading || hasText);
@@ -323,6 +330,7 @@ class PtiloSearchBar extends StatelessWidget {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              ...leadingTrayChips,
               if (onSavePreset != null)
                 VenireSelectablePill(
                   key: const ValueKey('ptilo_search_save_preset_chip'),
@@ -480,19 +488,31 @@ class PtiloSearchModeTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (Theme.of(context).extension<VenireEnergyTheme>() != null) {
-      return VenireSegmentedTabs<int>(
-        expand: true,
-        selected: selectedMode,
-        onSelected: onSelectMode,
-        items: const [
-          VenireSegmentItem(value: 0, label: '插画', icon: Icons.palette_rounded),
-          VenireSegmentItem(value: 1, label: '画师', icon: Icons.person_rounded),
-          VenireSegmentItem(
-            value: 2,
-            label: '小说',
-            icon: Icons.menu_book_rounded,
-          ),
-        ],
+      // 宽屏结果行里本组件直接位于 Row 中（无界宽度），expand 会让内部 flex 子项
+      // 在无界约束下布局失败，连锁触发 semantics.parentDataDirty 并导致搜索结果页黑屏。
+      return LayoutBuilder(
+        builder: (context, constraints) => VenireSegmentedTabs<int>(
+          expand: constraints.hasBoundedWidth,
+          selected: selectedMode,
+          onSelected: onSelectMode,
+          items: const [
+            VenireSegmentItem(
+              value: 0,
+              label: '插画',
+              icon: Icons.palette_rounded,
+            ),
+            VenireSegmentItem(
+              value: 1,
+              label: '画师',
+              icon: Icons.person_rounded,
+            ),
+            VenireSegmentItem(
+              value: 2,
+              label: '小说',
+              icon: Icons.menu_book_rounded,
+            ),
+          ],
+        ),
       );
     }
     // 窄槽位（如与筛选按钮同行、约 200dp）下自然宽度可能略超，

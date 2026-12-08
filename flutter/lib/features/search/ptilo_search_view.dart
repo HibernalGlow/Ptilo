@@ -17,7 +17,6 @@ import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_compact_and_results.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_external_slivers.dart';
-import 'package:ptilo_flutter/features/search/ptilo_search_local_and_trending_widgets.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
@@ -369,6 +368,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
     Widget buildSearchBarWidget({
       Widget? trailingAccessory,
       bool showChipTray = true,
+      List<Widget> leadingTrayChips = const <Widget>[],
     }) => PtiloSearchBar(
       controller: c,
       queryTextController: _queryController,
@@ -404,6 +404,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       onSelectSmartSuggestion: handleSmartSuggestion,
       onSavePreset: savePresetCallback(),
       trailingAccessory: trailingAccessory,
+      leadingTrayChips: leadingTrayChips,
     );
 
     final activeResultCount = switch (_searchMode) {
@@ -561,7 +562,20 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                             onSelectMode: _selectSearchMode,
                           ),
                           const SizedBox(width: 10),
-                          Expanded(child: buildSearchBarWidget()),
+                          Expanded(
+                            child: buildSearchBarWidget(
+                              leadingTrayChips: [
+                                if (!isExternalSource &&
+                                    _searchMode == 0 &&
+                                    activeFilters > 0)
+                                  PtiloActiveFilterChipsBar(
+                                    controller: c,
+                                    onOpenFilter: () =>
+                                        _openFilterSheet(context, c),
+                                  ),
+                              ],
+                            ),
+                          ),
                           if (_searchMode == 0 && !isExternalSource) ...[
                             const SizedBox(width: 10),
                             SizedBox(
@@ -596,15 +610,6 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                           c.searchArtistFilters.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         PtiloSearchArtistScopeBar(controller: c),
-                      ],
-                      if (!isExternalSource &&
-                          _searchMode == 0 &&
-                          activeFilters > 0) ...[
-                        const SizedBox(height: 8),
-                        PtiloActiveFilterChipsBar(
-                          controller: c,
-                          onOpenFilter: () => _openFilterSheet(context, c),
-                        ),
                       ],
                     ],
                   ],
@@ -741,29 +746,44 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                       ),
                       const SizedBox(height: 8),
                     ],
-                    if (_searchMode == 0 &&
-                        results.isNotEmpty &&
-                        !c.loadingSearch &&
-                        widget.onHandoffWorks != null)
-                      TextButton.icon(
-                        key: const ValueKey('ptilo_search_handoff_rossi'),
-                        onPressed: () => widget.onHandoffWorks!(
-                          PtiloReaderWorks(
-                            title: c.searchQuery,
-                            items: results,
-                            cursor: c.searchNextCursor,
-                            loadPage: c.captureReaderSearchPages(),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            t.ptilo.search_results_results_length(
+                              ph1: activeResultCount,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ),
-                        icon: const Icon(Icons.collections_bookmark_outlined),
-                        label: Text(t.ptilo.reader_handoff_search),
-                      ),
-                    Text(
-                      t.ptilo.search_results_results_length(
-                        ph1: activeResultCount,
-                      ),
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                        if (_searchMode == 0 &&
+                            results.isNotEmpty &&
+                            !c.loadingSearch &&
+                            widget.onHandoffWorks != null)
+                          TextButton.icon(
+                            key: const ValueKey('ptilo_search_handoff_rossi'),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () => widget.onHandoffWorks!(
+                              PtiloReaderWorks(
+                                title: c.searchQuery,
+                                items: results,
+                                cursor: c.searchNextCursor,
+                                loadPage: c.captureReaderSearchPages(),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.collections_bookmark_outlined,
+                              size: 18,
+                            ),
+                            label: Text(t.ptilo.reader_handoff_search),
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -862,6 +882,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                       columnCount: cols,
                       itemBuilder: (context, art, _) => PtiloOverlayArtworkCard(
                         artwork: art,
+                        onOpenInBubble: () => c.pinArtworkToBubble(art),
                         client: c.client,
                         sourcePrefix: 'search',
                         bookmarkCue: c.bookmarkCue,
