@@ -683,6 +683,23 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     notifyListeners();
   }
 
+  /// Pawchive 系创作者需完整 handle `booru:<engine>:<service>:<id>`，
+  /// 否则画师气泡会把裸 ID 当作 Pixiv 画师加载。
+  String _externalArtistHandle(String sid, Map<String, Object?> m) {
+    final raw = '${m['authorNativeId'] ?? m['authorId'] ?? 'unknown'}';
+    final service = (m['creatorService'] as String?)?.trim() ?? '';
+    final engine = resolveRustEngineForSource(sid);
+    const pawchiveEngines = {'pawchive', 'pawarchive', 'kemono', 'coomer'};
+    if (engine != null &&
+        pawchiveEngines.contains(engine.toLowerCase()) &&
+        service.isNotEmpty &&
+        raw.isNotEmpty &&
+        raw != 'unknown') {
+      return 'booru:$engine:$service:$raw';
+    }
+    return raw;
+  }
+
   List<MediaWork> _mapRustExternalItems(
     Object? rawItems, {
     required String fallbackSourceId,
@@ -731,7 +748,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           title: ((m['title'] as String?) ?? '').isNotEmpty
               ? m['title'] as String
               : '$displayName #$nativeId',
-          artistId: '${m['authorNativeId'] ?? m['authorId'] ?? 'unknown'}',
+          artistId: _externalArtistHandle(sid, m),
           artistName: ((m['authorName'] as String?) ?? '').isNotEmpty
               ? m['authorName'] as String
               : displayName,
