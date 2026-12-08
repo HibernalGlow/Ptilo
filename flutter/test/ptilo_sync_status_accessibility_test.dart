@@ -74,6 +74,7 @@ void main() {
       expectStatus('WebDAV sync completed');
 
       await tester.ensureVisible(syncNow);
+      await tester.pumpAndSettle();
       await tester.tap(syncNow);
       await tester.pumpAndSettle();
       expectStatus(t.ptilo.running_two_way_sync);
