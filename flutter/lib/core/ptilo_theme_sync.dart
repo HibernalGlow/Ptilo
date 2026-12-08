@@ -31,10 +31,7 @@ const PtiloSavedAppearance defaultPtiloAppearance = (
 );
 
 /// 解析持久化的主题风格包 ID（默认 `material_3_expressive`，保留原版 Expressive UI）。
-String resolveVenireThemePackId(
-  String? rawId, {
-  VenirePalettePreset? preset,
-}) {
+String resolveVenireThemePackId(String? rawId, {VenirePalettePreset? preset}) {
   final normalized = rawId?.trim().toLowerCase() ?? '';
   if (normalized == EnergyThemePack.packId || normalized == 'energy') {
     return EnergyThemePack.packId;
@@ -229,8 +226,7 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
     final resolvedPackRaw =
         packRaw ?? fromSnapshot('themePackId') ?? local.themePackId;
     final resolvedBlackRaw = blackRaw ?? fromSnapshot('blackTheme');
-    final resolvedDynamicRaw =
-        dynamicRaw ?? fromSnapshot('useDynamicColor');
+    final resolvedDynamicRaw = dynamicRaw ?? fromSnapshot('useDynamicColor');
     return (
       preset: resolvedPreset,
       themePackId: resolveVenireThemePackId(
@@ -379,6 +375,19 @@ void applyHydratedSettingsToController({
   required PtiloSettingsStore settingsStore,
   required PtiloWorkspaceController controller,
 }) {
+  // Pawchive creators imported via the account card join followed artists.
+  final rawPawchive = settingsStore.stringValue(
+    'pawchive.favoriteCreators',
+    '',
+  );
+  if (rawPawchive.isNotEmpty) {
+    try {
+      final list = jsonDecode(rawPawchive);
+      if (list is List) {
+        controller.followedArtistIds.addAll([for (final h in list) '$h']);
+      }
+    } catch (_) {}
+  }
   if (settingsStore.hasKey('cards.cardAspectMode')) {
     final rawAspect = settingsStore
         .stringValue('cards.cardAspectMode', '')
