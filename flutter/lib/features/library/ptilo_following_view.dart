@@ -94,6 +94,15 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.settingsStore;
+    if (store == null) return _buildBody(context);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final allItems = c.activeFollowingList;

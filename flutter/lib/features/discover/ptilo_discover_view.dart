@@ -12,6 +12,7 @@ import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/core/ptilo_viewport_checkpoint.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -89,6 +90,18 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
       _rankingPeriodName.value = period.name;
   bool _isReordering = false;
   int _shelfResetGeneration = 0;
+  int _shapeShuffleSeed = 0;
+
+  void _shuffleShapes() {
+    final nextSeed = _shapeShuffleSeed + 1;
+    setState(() => _shapeShuffleSeed = nextSeed);
+    _updatePlacements(
+      VenireWidgetBoard.assignUniqueRandomShapes(
+        _activePlacements,
+        seed: nextSeed,
+      ),
+    );
+  }
   List<PtiloMeWidgetPlacement> _fallbackPlacements = List.of(
     kDefaultDiscoverWidgetPlacements,
   );
@@ -139,27 +152,10 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
     }
   }
 
-  /// 当可选货架（最新/特辑）为空隐藏时，在桌面 4 列下自动补齐非对称 Bento 跨度，避免出现孤立空洞。
+  /// 仅保留用户或默认声明的真实布局跨度，绝不在退出编辑模式时强制篡改跨度导致回弹。
   List<PtiloMeWidgetPlacement> _resolveDesktopBentoPlacements(
     List<PtiloMeWidgetPlacement> visible,
-  ) {
-    final ids = {for (final p in visible) p.id};
-    final hasLatest = ids.contains(PtiloDiscoverWidgetIds.latest);
-    final hasPixivision = ids.contains(PtiloDiscoverWidgetIds.pixivision);
-    return [
-      for (final p in visible)
-        if (p.id == PtiloDiscoverWidgetIds.hotTags &&
-            p.span == WidgetSpan.wide2x1 &&
-            !hasLatest)
-          p.copyWith(span: WidgetSpan.medium2x2)
-        else if (p.id == PtiloDiscoverWidgetIds.monthly &&
-            p.span == WidgetSpan.medium2x2 &&
-            !hasPixivision)
-          p.copyWith(span: WidgetSpan.expanded4x2)
-        else
-          p,
-    ];
-  }
+  ) => visible;
 
   final _visitedChannels = <PtiloDiscoverChannel?>{};
 
@@ -335,6 +331,11 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
       VenireWidgetScope scope,
       Widget editControls,
     ) {
+      final resolvedShape = VenireExpressiveShapes.resolve(
+        scope.shapeToken,
+        seedKey: scope.id,
+        shuffleSeed: _shapeShuffleSeed,
+      );
       switch (scope.id) {
         case PtiloDiscoverWidgetIds.hotTags:
           final isEnergy =
@@ -345,91 +346,151 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
             VenireEnergyTokens.redBase,
             VenireEnergyTokens.yellowBase,
           ];
+          final tagCount = liveTags.isNotEmpty
+              ? liveTags.length
+              : _discoverFallbackHotTags.length;
+          Widget buildTagCard(int index) => liveTags.isNotEmpty
+              ? PtiloHotTagClusterCard(
+                  zh: liveTags[index].displayName,
+                  jp: '#${liveTags[index].tag}',
+                  color: isEnergy
+                      ? energyTagColors[index % 4]
+                      : _discoverFallbackHotTags[index % 4].$3,
+                  previewUrl: liveTags[index].previewUrl,
+                  client: c.client,
+                )
+              : PtiloHotTagClusterCard(
+                  zh: _discoverFallbackHotTags[index].$1,
+                  jp: _discoverFallbackHotTags[index].$2,
+                  color: isEnergy
+                      ? energyTagColors[index % 4]
+                      : _discoverFallbackHotTags[index % 4].$3,
+                );
+          void openTag(int index) {
+            if (liveTags.isNotEmpty) {
+              widget.onOpenTagSearch(liveTags[index].tag);
+            } else {
+              widget.onOpenTagSearch(_discoverFallbackHotTags[index].$1);
+            }
+          }
           return VenireWidgetCardShell(
             cardKey: ValueKey('discover_widget_${scope.id}'),
             icon: Icons.local_offer_rounded,
             accentRole: WidgetAccentRole.tertiary,
+            iconShape: M3EShapeKind.gem,
             title: t.ptilo.trending_tags,
             subtitle: t.ptilo
                 .livetags_isnotempty_livetags_length_fallbackhottags_length_featured_hot_tags(
-                  ph1: liveTags.isNotEmpty
-                      ? liveTags.length
-                      : _discoverFallbackHotTags.length,
+                  ph1: tagCount,
                 ),
             isEditing: scope.isEditing,
             surfaceStyle: scope.surfaceStyle,
             chromeMode: scope.chromeMode,
-            surfaceShape: VenireWidgetCardShell.resolveShapeKind(
-              scope.shapeToken,
-            ),
+            shapeToken: scope.shapeToken,
+            seedKey: scope.id,
             useCardLayoutScope: true,
             onOpenFullView: widget.onOpenSearch,
             openFullViewTooltip: t.ptilo.expand_full_page,
             editControls: editControls,
-            child: () {
-              final tagCount = liveTags.isNotEmpty
-                  ? liveTags.length
-                  : _discoverFallbackHotTags.length;
-              Widget buildTagCard(int index) => liveTags.isNotEmpty
-                  ? PtiloHotTagClusterCard(
-                      zh: liveTags[index].displayName,
-                      jp: '#${liveTags[index].tag}',
-                      color: isEnergy
-                          ? energyTagColors[index % 4]
-                          : _discoverFallbackHotTags[index % 4].$3,
-                      previewUrl: liveTags[index].previewUrl,
-                      client: c.client,
-                    )
-                  : PtiloHotTagClusterCard(
-                      zh: _discoverFallbackHotTags[index].$1,
-                      jp: _discoverFallbackHotTags[index].$2,
-                      color: isEnergy
-                          ? energyTagColors[index % 4]
-                          : _discoverFallbackHotTags[index % 4].$3,
-                    );
-              void openTag(int index) {
-                if (liveTags.isNotEmpty) {
-                  widget.onOpenTagSearch(liveTags[index].tag);
-                } else {
-                  widget.onOpenTagSearch(_discoverFallbackHotTags[index].$1);
-                }
-              }
-
-              if (scope.isMedium && tagCount >= 4) {
-                final displayCount = tagCount.clamp(0, 4);
-                return GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 1.75,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (scope.isAmbient) ...[
+                  Row(
+                    children: [
+                      M3EShapeContainer(
+                        kind: resolvedShape ?? M3EShapeKind.gem,
+                        width: 26,
+                        height: 26,
+                        color: scheme.tertiary,
+                        child: Center(
+                          child: Icon(
+                            Icons.tag_rounded,
+                            size: 14,
+                            color: scheme.onTertiary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        t.ptilo.trending_tags,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          color: scheme.onTertiaryContainer,
+                        ),
+                      ),
+                      const Spacer(),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: widget.onOpenSearch,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: ShapeDecoration(
+                            color: scheme.surface.withValues(alpha: 0.72),
+                            shape: VenireShapes.pillShape,
+                          ),
+                          child: Text(
+                            '探索 $tagCount →',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: scheme.onTertiaryContainer,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  itemCount: displayCount,
-                  itemBuilder: (_, index) => InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => openTag(index),
-                    child: buildTagCard(index),
-                  ),
-                );
-              }
-              return VenireExpressiveCarousel.uncontained(
-                itemExtent: 124,
-                shrinkExtent: 56,
-                borderRadius: BorderRadius.circular(16),
-                onTap: openTag,
-                children: [
-                  for (var index = 0; index < tagCount; index++)
-                    buildTagCard(index),
+                  const SizedBox(height: 8),
                 ],
-              );
-            }(),
+                Expanded(
+                  child: (scope.isMedium && tagCount >= 4)
+                      ? GridView.builder(
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 8,
+                                crossAxisSpacing: 8,
+                                childAspectRatio: 1.75,
+                              ),
+                          itemCount: tagCount.clamp(0, 4),
+                          itemBuilder: (_, index) => InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => openTag(index),
+                            child: buildTagCard(index),
+                          ),
+                        )
+                      : VenireExpressiveCarousel.uncontained(
+                          itemExtent: 124,
+                          shrinkExtent: 56,
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: openTag,
+                          children: [
+                            for (var index = 0; index < tagCount; index++)
+                              buildTagCard(index),
+                          ],
+                        ),
+                ),
+              ],
+            ),
           );
         case PtiloDiscoverWidgetIds.hottest:
+          void openHotRanking() {
+            setState(() {
+              _rankingPeriod = PtiloDiscoverRankingPeriod.day;
+              _subChannel = PtiloDiscoverChannel.ranking;
+            });
+            c.setActiveRanking(PtiloRankingDimension.day);
+          }
           return VenireWidgetCardShell(
             cardKey: ValueKey('discover_widget_${scope.id}'),
             icon: Icons.favorite_rounded,
             accentRole: WidgetAccentRole.primary,
+            iconShape: M3EShapeKind.sunny,
             title: t.ptilo.hottest_now,
             subtitle: t.ptilo
                 .trending_artworks_bookmarked_in_real_time_hotworks_length(
@@ -438,32 +499,34 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
             isEditing: scope.isEditing,
             surfaceStyle: scope.surfaceStyle,
             chromeMode: scope.chromeMode,
-            surfaceShape: VenireWidgetCardShell.resolveShapeKind(
-              scope.shapeToken,
-            ),
+            shapeToken: scope.shapeToken,
+            seedKey: scope.id,
             useCardLayoutScope: true,
-            onOpenFullView: () {
-              setState(() {
-                _rankingPeriod = PtiloDiscoverRankingPeriod.day;
-                _subChannel = PtiloDiscoverChannel.ranking;
-              });
-              c.setActiveRanking(PtiloRankingDimension.day);
-            },
+            onOpenFullView: openHotRanking,
             openFullViewTooltip: t.ptilo.expand_full_page,
             editControls: editControls,
-            child: _DiscoverHorizontalShelfList(
+            child: _DiscoverHottestHeroBento(
               items: hotWorks,
-              sourcePrefix: 'hot',
               controller: c,
+              badgeShape: resolvedShape ?? M3EShapeKind.sunny,
               onOpenDetail: (art) => widget.onOpenDetail(art),
               onOpenArtist: widget.onOpenArtist,
+              onOpenFullRanking: openHotRanking,
             ),
           );
         case PtiloDiscoverWidgetIds.monthly:
+          void openMonthlyRanking() {
+            setState(() {
+              _rankingPeriod = PtiloDiscoverRankingPeriod.month;
+              _subChannel = PtiloDiscoverChannel.ranking;
+            });
+            c.setActiveRanking(PtiloRankingDimension.month);
+          }
           return VenireWidgetCardShell(
             cardKey: ValueKey('discover_widget_${scope.id}'),
             icon: Icons.auto_awesome_rounded,
             accentRole: WidgetAccentRole.secondary,
+            iconShape: M3EShapeKind.flower,
             title: t.ptilo.most_bookmarked_this_month,
             subtitle: t.ptilo
                 .curator_picks_monthly_high_quality_selection_monthlyworks_length(
@@ -472,32 +535,29 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
             isEditing: scope.isEditing,
             surfaceStyle: scope.surfaceStyle,
             chromeMode: scope.chromeMode,
-            surfaceShape: VenireWidgetCardShell.resolveShapeKind(
-              scope.shapeToken,
-            ),
+            shapeToken: scope.shapeToken,
+            seedKey: scope.id,
             useCardLayoutScope: true,
-            onOpenFullView: () {
-              setState(() {
-                _rankingPeriod = PtiloDiscoverRankingPeriod.month;
-                _subChannel = PtiloDiscoverChannel.ranking;
-              });
-              c.setActiveRanking(PtiloRankingDimension.month);
-            },
+            onOpenFullView: openMonthlyRanking,
             openFullViewTooltip: t.ptilo.expand_full_page,
             editControls: editControls,
-            child: _DiscoverHorizontalShelfList(
+            child: _DiscoverMonthlyCuratedBento(
               items: monthlyWorks,
-              sourcePrefix: 'monthly',
               controller: c,
+              badgeShape: resolvedShape ?? M3EShapeKind.flower,
               onOpenDetail: (art) => widget.onOpenDetail(art),
               onOpenArtist: widget.onOpenArtist,
+              onOpenFullMonthly: openMonthlyRanking,
             ),
           );
         case PtiloDiscoverWidgetIds.latest:
+          void openLatest() =>
+              setState(() => _subChannel = PtiloDiscoverChannel.latest);
           return VenireWidgetCardShell(
             cardKey: ValueKey('discover_widget_${scope.id}'),
             icon: Icons.bolt_rounded,
             accentRole: WidgetAccentRole.tertiary,
+            iconShape: M3EShapeKind.softBurst,
             title: t.ptilo.latest_artworks,
             subtitle: t.ptilo
                 .site_wide_realtime_submission_feed_newworks_length(
@@ -506,35 +566,27 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
             isEditing: scope.isEditing,
             surfaceStyle: scope.surfaceStyle,
             chromeMode: scope.chromeMode,
-            surfaceShape: VenireWidgetCardShell.resolveShapeKind(
-              scope.shapeToken,
-            ),
+            shapeToken: scope.shapeToken,
+            seedKey: scope.id,
             useCardLayoutScope: true,
-            onOpenFullView: () =>
-                setState(() => _subChannel = PtiloDiscoverChannel.latest),
+            onOpenFullView: openLatest,
             openFullViewTooltip: t.ptilo.expand_full_page,
             editControls: editControls,
-            child: newWorks.isEmpty
-                ? Center(
-                    child: Text(
-                      '暂无最新作品',
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  )
-                : _DiscoverHorizontalShelfList(
-                    items: newWorks,
-                    sourcePrefix: 'newest',
-                    controller: c,
-                    onOpenDetail: (art) => widget.onOpenDetail(art),
-                    onOpenArtist: widget.onOpenArtist,
-                  ),
+            child: _DiscoverLatestPulseStrip(
+              items: newWorks,
+              controller: c,
+              badgeShape: resolvedShape ?? M3EShapeKind.softBurst,
+              onOpenDetail: (art) => widget.onOpenDetail(art),
+              onOpenArtist: widget.onOpenArtist,
+              onOpenAllLatest: openLatest,
+            ),
           );
         case PtiloDiscoverWidgetIds.pixivision:
           return VenireWidgetCardShell(
             cardKey: ValueKey('discover_widget_${scope.id}'),
             icon: Icons.article_rounded,
-            accentRole: WidgetAccentRole.neutral,
+            accentRole: WidgetAccentRole.primary,
+            iconShape: M3EShapeKind.arch,
             title: t.ptilo.special_pixivision,
             subtitle: t.ptilo
                 .controller_spotlightarticles_length_featured_illustration_specials(
@@ -543,9 +595,8 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
             isEditing: scope.isEditing,
             surfaceStyle: scope.surfaceStyle,
             chromeMode: scope.chromeMode,
-            surfaceShape: VenireWidgetCardShell.resolveShapeKind(
-              scope.shapeToken,
-            ),
+            shapeToken: scope.shapeToken,
+            seedKey: scope.id,
             useCardLayoutScope: true,
             editControls: editControls,
             child: c.spotlightArticles.isEmpty
@@ -556,18 +607,70 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                   )
-                : VenireExpressiveCarousel.multiBrowse(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: (index) => widget.onOpenTagSearch(
-                      c.spotlightArticles[index].title,
-                    ),
+                : Stack(
+                    fit: StackFit.expand,
                     children: [
-                      for (final article in c.spotlightArticles)
-                        PtiloSpotlightArticleCard(
-                          article: article,
-                          client: c.client,
-                          onTap: () => widget.onOpenTagSearch(article.title),
+                      VenireExpressiveCarousel.multiBrowse(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: (index) => widget.onOpenTagSearch(
+                          c.spotlightArticles[index].title,
                         ),
+                        children: [
+                          for (final article in c.spotlightArticles)
+                            PtiloSpotlightArticleCard(
+                              article: article,
+                              client: c.client,
+                              onTap: () =>
+                                  widget.onOpenTagSearch(article.title),
+                            ),
+                        ],
+                      ),
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        child: IgnorePointer(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              M3EShapeContainer(
+                                kind: resolvedShape ?? M3EShapeKind.arch,
+                                width: 28,
+                                height: 28,
+                                color: scheme.primary,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.article_rounded,
+                                    size: 14,
+                                    color: scheme.onPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: ShapeDecoration(
+                                  color: scheme.primaryContainer.withValues(
+                                    alpha: 0.92,
+                                  ),
+                                  shape: VenireShapes.pillShape,
+                                ),
+                                child: Text(
+                                  'PIXIVISION 特辑',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: scheme.onPrimaryContainer,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.4,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
           );
@@ -665,6 +768,16 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                               ?.copyWith(color: scheme.onSecondaryContainer),
                         ),
                       ),
+                      FilledButton.tonalIcon(
+                        onPressed: _shuffleShapes,
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: const Icon(Icons.shuffle_rounded, size: 14),
+                        label: const Text('随机换形'),
+                      ),
+                      const SizedBox(width: 6),
                       TextButton(
                         key: const ValueKey('ptilo_discover_reorder_reset'),
                         onPressed: _resetPlacements,
@@ -699,6 +812,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
             columns: columns,
             cellHeight: cellHeight,
             spacing: spacing,
+            shapeShuffleSeed: _shapeShuffleSeed,
             moveUpTooltip: t.ptilo.move_forward,
             moveDownTooltip: t.ptilo.move_back,
             titleResolver: (id) => switch (id) {
@@ -782,6 +896,18 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
   }
 
   Widget _buildSubChannelView(
+    BuildContext context,
+    PtiloDiscoverChannel channel,
+  ) {
+    final store = widget.settingsStore;
+    if (store == null) return _buildSubChannelContent(context, channel);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _buildSubChannelContent(context, channel),
+    );
+  }
+
+  Widget _buildSubChannelContent(
     BuildContext context,
     PtiloDiscoverChannel channel,
   ) {

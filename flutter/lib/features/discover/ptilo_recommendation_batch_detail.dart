@@ -425,11 +425,44 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
   }
 
   Widget _feed() {
-    if (_isPictures && _layout != PtiloFeedLayoutMode.stream) {
+    if (_isPictures) {
       return SliverLayoutBuilder(
         builder: (context, constraints) {
-          final columns = computeAdaptiveColumnCount(
-            viewportWidth: constraints.crossAxisExtent,
+          final spacing = resolvePtiloGridSpacing(context);
+          if (_layout == PtiloFeedLayoutMode.stream) {
+            final c = widget.controller;
+            final artworks = [
+              for (final item in _items)
+                if (item['type'] != _cloudPlaceholder)
+                  c.recommendationSnapshotArtwork(item, _batch.type),
+            ];
+            return buildPtiloStandardSocialFeedSliver(
+              context,
+              items: artworks,
+              width: constraints.crossAxisExtent,
+              spacing: spacing,
+              client: c.client,
+              sourcePrefix: 'recommendation-history-${_batch.id}',
+              bookmarkCue: c.bookmarkCue,
+              isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
+              isKept: (art) => c.keptIds.contains(art.numericId),
+              favoriteTags: c.favoriteTags,
+              blockedTags: c.mutedTags.toSet(),
+              onOpenDetail: widget.onOpenDetail,
+              onToggleBookmark: c.toggleBookmark,
+              onToggleKeep: c.toggleKeep,
+              onOpenArtist: widget.onOpenArtist,
+              onQuickDownload: c.enqueueDownload,
+              onToggleFavoriteTag: c.toggleFavoriteTag,
+              onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
+                  ? c.removeMuteTag(tag)
+                  : c.addMuteTag(tag),
+              onOpenInBubble: c.pinArtworkToBubble,
+            );
+          }
+          final columns = resolvePtiloWaterfallColumns(
+            context,
+            width: constraints.crossAxisExtent,
             layoutMode: _layout,
             densityOffset: widget.controller.densityOffset,
           );
@@ -437,16 +470,16 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
             return PtiloSliverMasonryGrid<PtiloRecommendationSnapshot>(
               items: _items,
               columnCount: columns,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
               itemBuilder: (context, item, _) => _item(context, item),
             );
           }
           return SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
               childAspectRatio: .8,
             ),
             delegate: SliverChildBuilderDelegate(

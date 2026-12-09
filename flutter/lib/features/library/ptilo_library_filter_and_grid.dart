@@ -130,6 +130,7 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
     String prefix,
     String emptyTitle,
     String emptySubtitle, {
+    String destination = 'library',
     void Function(PtiloArtworkItem art)? onRemoveBadgeTap,
     String? removeTooltip,
     IconData emptyIcon = Icons.refresh_rounded,
@@ -164,14 +165,63 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
     }
     return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final cols = computeAdaptiveColumnCount(
-          viewportWidth: constraints.crossAxisExtent,
-          layoutMode: c.layoutMode,
+        final layout = c.layoutModeFor(destination);
+        final spacing = resolvePtiloGridSpacing(context);
+        void handleOpenArtist(String artistId, String artistName) {
+          if (widget.onOpenArtist != null) {
+            widget.onOpenArtist!(artistId, artistName);
+          } else {
+            c.openArtistBubble(artistId, artistName);
+          }
+        }
+
+        if (layout == PtiloFeedLayoutMode.stream) {
+          return buildPtiloStandardSocialFeedSliver(
+            context,
+            items: items,
+            width: constraints.crossAxisExtent,
+            spacing: spacing,
+            client: c.client,
+            sourcePrefix: prefix,
+            bookmarkCue: c.bookmarkCue,
+            isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
+            isKept: (art) => c.keptIds.contains(art.numericId),
+            favoriteTags: c.favoriteTags,
+            blockedTags: c.mutedTags.toSet(),
+            headerWidgetOf: onRemoveBadgeTap == null
+                ? null
+                : (art) => Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => onRemoveBadgeTap(art),
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      label: Text(removeTooltip ?? t.ptilo.cancel),
+                    ),
+                  ),
+            onOpenDetail: widget.onOpenDetail,
+            onToggleBookmark: c.toggleBookmark,
+            onToggleKeep: c.toggleKeep,
+            onOpenArtist: handleOpenArtist,
+            onQuickDownload: c.enqueueDownload,
+            onToggleFavoriteTag: c.toggleFavoriteTag,
+            onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
+                ? c.removeMuteTag(tag)
+                : c.addMuteTag(tag),
+            onOpenInBubble: c.pinArtworkToBubble,
+          );
+        }
+
+        final cols = resolvePtiloWaterfallColumns(
+          context,
+          width: constraints.crossAxisExtent,
+          layoutMode: layout,
           densityOffset: c.densityOffset,
         );
         return PtiloSliverMasonryGrid<PtiloArtworkItem>(
           items: items,
           columnCount: cols,
+          mainAxisSpacing: spacing,
+          crossAxisSpacing: spacing,
           itemBuilder: (context, art, _) {
             final card = PtiloOverlayArtworkCard(
               artwork: art,
@@ -187,19 +237,16 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
               aspectRatio: computePtiloAspectRatio(
                 width: art.width,
                 height: art.height,
-                mode: c.cardAspectMode,
+                mode: layout == PtiloFeedLayoutMode.grid
+                    ? PtiloCardAspectMode.square
+                    : c.cardAspectMode,
               ),
               favoriteTags: c.favoriteTags,
               blockedTags: c.mutedTags.toSet(),
               onOpenDetail: () => widget.onOpenDetail(art),
               onToggleBookmark: () => c.toggleBookmark(art),
-              onOpenArtist: () {
-                if (widget.onOpenArtist != null) {
-                  widget.onOpenArtist!(art.artistId, art.artistName);
-                } else {
-                  c.openArtistBubble(art.artistId, art.artistName);
-                }
-              },
+              onOpenArtist: () =>
+                  handleOpenArtist(art.artistId, art.artistName),
               onQuickDownload: () => c.enqueueDownload(art),
             );
             if (onRemoveBadgeTap == null) return card;

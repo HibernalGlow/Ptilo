@@ -4,6 +4,7 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -146,9 +147,67 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
           else
             LayoutBuilder(
               builder: (context, constraints) {
-                final cols = computeAdaptiveColumnCount(
-                  viewportWidth: constraints.maxWidth,
-                  layoutMode: controller.layoutMode,
+                final layout = controller.layoutModeFor('ranking');
+                final spacing = resolvePtiloGridSpacing(context);
+                void handleOpenArtist(String artistId, String artistName) {
+                  if (onOpenArtist != null) {
+                    onOpenArtist!(artistId, artistName);
+                  } else {
+                    controller.openArtistBubble(artistId, artistName);
+                  }
+                }
+
+                if (layout == PtiloFeedLayoutMode.stream) {
+                  return ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => SizedBox(height: spacing + 2),
+                    itemBuilder: (context, idx) {
+                      final art = items[idx];
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: kPtiloSocialFeedMaxWidth,
+                          ),
+                          child: PtiloSocialIllustPost(
+                            key: ValueKey('local_ranking_stream_${art.id}'),
+                            artwork: art,
+                            client: controller.client,
+                            sourcePrefix: 'local_ranking',
+                            bookmarkCue: controller.bookmarkCue,
+                            bookmarked: controller.bookmarkedIds.contains(
+                              art.id,
+                            ),
+                            isKept: controller.keptIds.contains(art.numericId),
+                            favoriteTags: controller.favoriteTags,
+                            blockedTags: controller.mutedTags.toSet(),
+                            onOpenDetail: () => onOpenDetail?.call(art),
+                            onToggleBookmark: () =>
+                                controller.toggleBookmark(art),
+                            onToggleKeep: () => controller.toggleKeep(art),
+                            onOpenArtist: () =>
+                                handleOpenArtist(art.artistId, art.artistName),
+                            onQuickDownload: () =>
+                                controller.enqueueDownload(art),
+                            onToggleFavoriteTag: controller.toggleFavoriteTag,
+                            onToggleMuteTag: (tag) =>
+                                controller.mutedTags.contains(tag)
+                                ? controller.removeMuteTag(tag)
+                                : controller.addMuteTag(tag),
+                            onOpenInBubble: () =>
+                                controller.pinArtworkToBubble(art),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                }
+
+                final cols = resolvePtiloWaterfallColumns(
+                  context,
+                  width: constraints.maxWidth,
+                  layoutMode: layout,
                   densityOffset: controller.densityOffset,
                 );
                 return GridView.builder(
@@ -156,8 +215,8 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: cols,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
+                    mainAxisSpacing: spacing,
+                    crossAxisSpacing: spacing,
                     childAspectRatio: 0.78,
                   ),
                   itemCount: items.length,
@@ -178,22 +237,16 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
                       aspectRatio: computePtiloAspectRatio(
                         width: art.width,
                         height: art.height,
-                        mode: controller.cardAspectMode,
+                        mode: layout == PtiloFeedLayoutMode.grid
+                            ? PtiloCardAspectMode.square
+                            : controller.cardAspectMode,
                       ),
                       favoriteTags: controller.favoriteTags,
                       blockedTags: controller.mutedTags.toSet(),
                       onOpenDetail: () => onOpenDetail?.call(art),
                       onToggleBookmark: () => controller.toggleBookmark(art),
-                      onOpenArtist: () {
-                        if (onOpenArtist != null) {
-                          onOpenArtist!(art.artistId, art.artistName);
-                        } else {
-                          controller.openArtistBubble(
-                            art.artistId,
-                            art.artistName,
-                          );
-                        }
-                      },
+                      onOpenArtist: () =>
+                          handleOpenArtist(art.artistId, art.artistName),
                       onQuickDownload: () => controller.enqueueDownload(art),
                     );
                   },
