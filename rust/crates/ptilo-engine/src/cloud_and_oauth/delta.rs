@@ -52,11 +52,13 @@ fn missing_etag() -> PtiloError {
     invalid("WebDAV 服务器没有提供可安全更新增量清单的强 ETag")
 }
 
-fn domains(cfg: &Value) -> [(&'static str, bool); 11] {
+fn domains(cfg: &Value) -> [(&'static str, bool); 13] {
     let flags = SyncIncludeFlags::from_config_and_params(cfg, &Value::Null);
     [
         ("settings", flags.settings),
+        ("settingsUpdatedAt", flags.settings),
         ("widgetBoards", flags.widget_layouts),
+        ("widgetBoardsUpdatedAt", flags.widget_layouts),
         ("searchPresets", flags.search_presets),
         ("searchHistory", flags.search_presets),
         ("favoriteTags", flags.search_presets),
@@ -211,16 +213,13 @@ pub(super) async fn sync(
             } else {
                 merged.remove(name);
             }
-        } else if let Some(next) = merged.get(name)
+        } else if !matches!(name, "settingsUpdatedAt" | "widgetBoardsUpdatedAt")
+            && let Some(next) = merged.get(name)
             && local.get(name) != Some(next)
         {
             changes.insert(
                 name.into(),
-                if matches!(name, "history" | "quickReviewStates") {
-                    local.get(name).cloned().unwrap_or(Value::Null)
-                } else {
-                    Value::Null
-                },
+                local.get(name).cloned().unwrap_or(Value::Null),
             );
         }
     }

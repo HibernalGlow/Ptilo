@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use url::Url;
 
+pub(crate) mod crdt_merge;
 mod delta;
 pub(crate) use delta::APPLY_KEY as DELTA_APPLY_KEY;
 
@@ -439,8 +440,13 @@ pub fn merge_sync_snapshots(
         .or_else(|| remote_val.get("exportedAt"))
         .and_then(Value::as_i64)
         .unwrap_or(0);
+    let local_settings_ts = local.get("settingsUpdatedAt").and_then(Value::as_object);
+    let remote_settings_ts = remote_val
+        .get("settingsUpdatedAt")
+        .and_then(Value::as_object);
 
     let mut merged_settings = serde_json::Map::new();
+    let mut merged_settings_ts = serde_json::Map::new();
     let mut local_changed = 0usize;
     let mut remote_changed = 0usize;
     let mut conflicts_resolved = 0usize;
@@ -455,84 +461,139 @@ pub fn merge_sync_snapshots(
         let bv = base_settings.and_then(|m| m.get(&key));
         let lv = local_settings.and_then(|m| m.get(&key));
         let rv = remote_settings.and_then(|m| m.get(&key));
+        let l_key_ts = local_settings_ts
+            .and_then(|m| m.get(&key))
+            .and_then(Value::as_i64)
+            .unwrap_or(local_ts);
+        let r_key_ts = remote_settings_ts
+            .and_then(|m| m.get(&key))
+            .and_then(Value::as_i64)
+            .unwrap_or(remote_ts);
 
         if settings_value_eq(lv, rv) {
             if let Some(v) = lv {
-                merged_settings.insert(key, v.clone());
+                merged_settings.insert(key.clone(), v.clone());
+                let ts = l_key_ts.max(r_key_ts);
+                if ts > 0 {
+                    merged_settings_ts.insert(key, json!(ts));
+                }
             }
             continue;
         }
 
-        let chosen = match policy {
+        let (chosen, chosen_ts): (Option<Value>, i64) = match policy {
             SyncConflictPolicy::PreferLocal => {
                 local_changed += 1;
                 conflicts_resolved += 1;
-                lv
+                (lv.cloned(), l_key_ts)
             }
             SyncConflictPolicy::PreferRemote => {
                 remote_changed += 1;
                 conflicts_resolved += 1;
-                rv
+                (rv.cloned(), r_key_ts)
             }
             SyncConflictPolicy::MergeThreeWay => {
                 if settings_value_eq(lv, bv) {
                     remote_changed += 1;
-                    rv
+                    (rv.cloned(), r_key_ts)
                 } else if settings_value_eq(rv, bv) {
                     local_changed += 1;
-                    lv
+                    (lv.cloned(), l_key_ts)
                 } else {
                     conflicts_resolved += 1;
-                    if remote_ts > local_ts {
-                        remote_changed += 1;
-                        rv
-                    } else {
-                        local_changed += 1;
-                        lv
+                    match (lv, rv) {
+                        (Some(l_val), Some(r_val)) => {
+                            let (win, win_ts, chose_remote) = crdt_merge::merge_lww_value(
+                                l_val,
+                                l_key_ts,
+                                r_val,
+                                r_key_ts,
+                            );
+                            if chose_remote {
+                                remote_changed += 1;
+                            } else {
+                                local_changed += 1;
+                            }
+                            (Some(win), win_ts)
+                        }
+                        (Some(l_val), None) => {
+                            local_changed += 1;
+                            (Some(l_val.clone()), l_key_ts)
+                        }
+                        (None, Some(r_val)) => {
+                            remote_changed += 1;
+                            (Some(r_val.clone()), r_key_ts)
+                        }
+                        (None, None) => (None, 0),
                     }
                 }
             }
         };
         if let Some(v) = chosen {
-            merged_settings.insert(key, v.clone());
+            merged_settings.insert(key.clone(), v);
+            if chosen_ts > 0 {
+                merged_settings_ts.insert(key, json!(chosen_ts));
+            }
         }
     }
 
     let local_boards = local.get("widgetBoards");
     let remote_boards = remote_val.get("widgetBoards");
     let base_boards = base.and_then(|b| b.get("widgetBoards"));
+    let local_wb_ts = local
+        .get("widgetBoardsUpdatedAt")
+        .and_then(Value::as_i64)
+        .unwrap_or(local_ts);
+    let remote_wb_ts = remote_val
+        .get("widgetBoardsUpdatedAt")
+        .and_then(Value::as_i64)
+        .unwrap_or(remote_ts);
     let local_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(local_boards);
     let remote_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(remote_boards);
     let base_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(base_boards);
-    let merged_boards = if local_boards == remote_boards || (local_wb_empty && remote_wb_empty) {
-        local_boards.cloned()
+    let (merged_boards, merged_wb_ts) = if local_boards == remote_boards || (local_wb_empty && remote_wb_empty) {
+        (local_boards.cloned(), local_wb_ts.max(remote_wb_ts))
     } else {
         match policy {
             SyncConflictPolicy::PreferLocal => {
                 local_changed += 1;
                 conflicts_resolved += 1;
-                local_boards.cloned()
+                (local_boards.cloned(), local_wb_ts)
             }
             SyncConflictPolicy::PreferRemote => {
                 remote_changed += 1;
                 conflicts_resolved += 1;
-                remote_boards.cloned()
+                (remote_boards.cloned(), remote_wb_ts)
             }
             SyncConflictPolicy::MergeThreeWay => {
                 if local_boards == base_boards || (local_wb_empty && base_wb_empty && !remote_wb_empty) {
                     remote_changed += 1;
-                    remote_boards.cloned()
+                    (remote_boards.cloned(), remote_wb_ts)
                 } else if remote_boards == base_boards || (remote_wb_empty && base_wb_empty && !local_wb_empty) {
                     local_changed += 1;
-                    local_boards.cloned()
+                    (local_boards.cloned(), local_wb_ts)
                 } else {
                     conflicts_resolved += 1;
-                    if remote_ts > local_ts {
-                        remote_changed += 1;
-                        remote_boards.cloned()
-                    } else {
-                        local_changed += 1;
-                        local_boards.cloned()
+                    match (local_boards, remote_boards) {
+                        (Some(lb), Some(rb)) => {
+                            let (win, win_ts, chose_remote) =
+                                crdt_merge::merge_lww_value(lb, local_wb_ts, rb, remote_wb_ts);
+                            if chose_remote {
+                                remote_changed += 1;
+                            } else {
+                                local_changed += 1;
+                            }
+                            (Some(win), win_ts)
+                        }
+                        (Some(lb), None) => {
+                            local_changed += 1;
+                            (Some(lb.clone()), local_wb_ts)
+                        }
+                        (None, Some(rb)) => {
+                            remote_changed += 1;
+                            (Some(rb.clone()), remote_wb_ts)
+                        }
+                        (None, None) => (None, 0),
                     }
                 }
             }
@@ -544,8 +605,14 @@ pub fn merge_sync_snapshots(
         "timestamp": now_ms,
         "settings": Value::Object(merged_settings),
     });
+    if !merged_settings_ts.is_empty() {
+        merged["settingsUpdatedAt"] = Value::Object(merged_settings_ts);
+    }
     if let Some(boards) = merged_boards {
         merged["widgetBoards"] = boards;
+        if merged_wb_ts > 0 {
+            merged["widgetBoardsUpdatedAt"] = json!(merged_wb_ts);
+        }
     }
     let chosen_settings_json = match policy {
         SyncConflictPolicy::PreferLocal => local.get("settingsJson"),
@@ -809,7 +876,7 @@ fn setting_value_to_canonical_str(v: &Value) -> String {
     }
 }
 
-fn settings_value_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
+pub(crate) fn settings_value_eq(a: Option<&Value>, b: Option<&Value>) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(x), Some(y)) => {
@@ -824,9 +891,11 @@ fn disabled_domain_keys(flags: crate::sync_backup_domains::SyncIncludeFlags) -> 
     if !flags.settings {
         disabled.push("settings");
         disabled.push("settingsJson");
+        disabled.push("settingsUpdatedAt");
     }
     if !flags.widget_layouts {
         disabled.push("widgetBoards");
+        disabled.push("widgetBoardsUpdatedAt");
     }
     if !flags.search_presets {
         disabled.push("searchPresets");

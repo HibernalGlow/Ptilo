@@ -1,5 +1,13 @@
 use super::*;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SyncApplyReport {
+    /// True if at least one local domain or setting key was mutated in SQLite while
+    /// the cloud sync network round-trip was in flight. Those local mutations are
+    /// preserved and kept out of the sync base so the next sync pushes them.
+    pub local_dirty_during_sync: bool,
+}
+
 pub fn build_cloud_sync_snapshot_json(
     conn: &Connection,
     now_ms: i64,
@@ -12,15 +20,27 @@ pub fn build_cloud_sync_snapshot_json(
         "timestamp": now_ms,
     });
     if flags.settings {
-        let settings = load_non_sensitive_settings(conn)?;
-        payload["settings"] = serde_json::to_value(settings).map_err(|e| PtiloError::Internal {
-            message: e.to_string(),
-        })?;
+        let settings_with_ts = load_non_sensitive_settings_with_ts(conn)?;
+        let mut settings_map = serde_json::Map::new();
+        let mut ts_map = serde_json::Map::new();
+        for (k, (v, ts)) in settings_with_ts {
+            settings_map.insert(k.clone(), Value::String(v));
+            if ts > 0 {
+                ts_map.insert(k, json!(ts));
+            }
+        }
+        payload["settings"] = Value::Object(settings_map);
+        if !ts_map.is_empty() {
+            payload["settingsUpdatedAt"] = Value::Object(ts_map);
+        }
     }
     if flags.widget_layouts {
-        let boards_raw = load_widget_boards_json(conn)?;
+        let (boards_raw, boards_ts) = load_widget_boards_with_ts(conn)?;
         let boards: Value = serde_json::from_str(&boards_raw).unwrap_or_else(|_| json!({}));
         payload["widgetBoards"] = boards;
+        if boards_ts > 0 {
+            payload["widgetBoardsUpdatedAt"] = json!(boards_ts);
+        }
     }
     if flags.search_presets {
         payload["searchPresets"] = crate::sync_backup_domains::load_search_presets_value(conn)?;
@@ -79,63 +99,223 @@ pub fn save_sync_base_snapshot(
     Ok(())
 }
 
+pub fn load_sync_hlc_watermark(conn: &Connection) -> Result<i64, PtiloError> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM ptilo_settings_kv WHERE key = '__sync_hlc_watermark__';",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql_err)?;
+    Ok(raw.and_then(|s| s.parse::<i64>().ok()).unwrap_or(0))
+}
+
+pub fn save_sync_hlc_watermark(
+    conn: &Connection,
+    watermark_ms: i64,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
+    if watermark_ms <= 0 {
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__sync_hlc_watermark__', ?1, ?2) \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt \
+         WHERE CAST(ptilo_settings_kv.value AS INTEGER) < CAST(excluded.value AS INTEGER);",
+        params![watermark_ms.to_string(), now_ms],
+    )
+    .map_err(sql_err)?;
+    Ok(())
+}
+
 pub fn apply_merged_sync_snapshot(
     conn: &Connection,
     merged: &Value,
     now_ms: i64,
 ) -> Result<(), PtiloError> {
+    apply_merged_sync_snapshot_guarded(conn, None, merged, now_ms).map(|_| ())
+}
+
+/// Transactionally applies a merged cloud sync snapshot to SQLite while guarding against
+/// overwriting or pruning any local edits that happened while the sync request was in flight.
+///
+/// When `captured_local` (the local snapshot taken before the network round-trip) is provided
+/// — or when delta mode supplies per-domain `prior` values in `DELTA_APPLY_KEY` — any key or
+/// domain that changed locally since capture is preserved (or re-merged with local winning ties)
+/// and `SyncApplyReport::local_dirty_during_sync` is set to `true` so the caller can schedule
+/// an immediate follow-up push.
+pub fn apply_merged_sync_snapshot_guarded(
+    conn: &Connection,
+    captured_local: Option<&Value>,
+    merged: &Value,
+    now_ms: i64,
+) -> Result<SyncApplyReport, PtiloError> {
+    let tx = conn.unchecked_transaction().map_err(sql_err)?;
+    let mut report = SyncApplyReport::default();
+
     if let Some(plan) = merged
         .get(crate::cloud_and_oauth::DELTA_APPLY_KEY)
         .and_then(Value::as_object)
     {
-        let tx = conn.unchecked_transaction().map_err(sql_err)?;
+        let mut effective_base = merged.clone();
+        if let Some(obj) = effective_base.as_object_mut() {
+            obj.remove(crate::cloud_and_oauth::DELTA_APPLY_KEY);
+        }
+
         let mut changes = serde_json::Map::new();
-        for name in plan
-            .keys()
-            .filter(|name| !matches!(name.as_str(), "history" | "quickReviewStates"))
-        {
+        let mut prior_map = serde_json::Map::new();
+        for (name, plan_prior) in plan {
+            if matches!(name.as_str(), "history" | "quickReviewStates") {
+                continue;
+            }
             if let Some(value) = merged.get(name) {
                 changes.insert(name.to_owned(), value.clone());
+                let resolved_prior = if !plan_prior.is_null() {
+                    Some(plan_prior.clone())
+                } else {
+                    captured_local.and_then(|c| c.get(name)).cloned()
+                };
+                if let Some(p) = resolved_prior {
+                    prior_map.insert(name.to_owned(), p);
+                }
             }
         }
-        apply_snapshot_domains(&tx, &Value::Object(changes), now_ms, true)?;
+        if let Some(ts_map) = merged.get("settingsUpdatedAt") {
+            changes.insert("settingsUpdatedAt".into(), ts_map.clone());
+        }
+        if let Some(wb_ts) = merged.get("widgetBoardsUpdatedAt") {
+            changes.insert("widgetBoardsUpdatedAt".into(), wb_ts.clone());
+        }
+        let prior_val = if prior_map.is_empty() {
+            captured_local.cloned()
+        } else {
+            Some(Value::Object(prior_map))
+        };
+        apply_snapshot_domains_guarded(
+            &tx,
+            prior_val.as_ref(),
+            &Value::Object(changes),
+            &mut effective_base,
+            now_ms,
+            true,
+            &mut report,
+        )?;
+
         if let Some(prior) = plan.get("history") {
-            crate::sync_backup_domains::apply_sync_history(&tx, prior, &merged["history"], now_ms)?;
+            let current_before = crate::sync_backup_domains::load_history_value(&tx)?;
+            if &current_before != prior {
+                report.local_dirty_during_sync = true;
+            }
+            crate::sync_backup_domains::apply_sync_history(
+                &tx,
+                prior,
+                &merged["history"],
+                now_ms,
+            )?;
         }
         if let Some(prior) = plan.get("quickReviewStates") {
             let current = Value::Object(crate::ptilo_compat_sync::export_quick_review_states_map(
                 &tx,
             )?);
             let remote = &merged["quickReviewStates"];
-            let value = if &current == prior
-                || (prior.is_null() && current.as_object().unwrap().is_empty())
-            {
+            let unchanged = &current == prior
+                || (prior.is_null() && current.as_object().is_some_and(|m| m.is_empty()));
+            let value = if unchanged {
                 remote.clone()
             } else {
-                // Changes made on this device while WebDAV was in flight still
-                // participate in the next sync rather than being lost locally.
+                report.local_dirty_during_sync = true;
                 crate::ptilo_compat_sync::merge_quick_review_state_maps(&current, remote, 0)
             };
-            crate::ptilo_compat_sync::import_quick_review_states_value(&tx, &value, now_ms, false)?;
+            crate::ptilo_compat_sync::import_quick_review_states_value(
+                &tx, &value, now_ms, false,
+            )?;
         }
-        let mut base = merged.clone();
-        base.as_object_mut()
-            .unwrap()
-            .remove(crate::cloud_and_oauth::DELTA_APPLY_KEY);
-        save_sync_base_snapshot(&tx, &base.to_string(), now_ms)?;
-        return tx.commit().map_err(sql_err);
+        save_sync_base_snapshot(&tx, &effective_base.to_string(), now_ms)?;
+        tx.commit().map_err(sql_err)?;
+        return Ok(report);
     }
-    apply_snapshot_domains(conn, merged, now_ms, false)?;
-    save_sync_base_snapshot(conn, &merged.to_string(), now_ms)
+
+    let mut effective_base = merged.clone();
+    apply_snapshot_domains_guarded(
+        &tx,
+        captured_local,
+        merged,
+        &mut effective_base,
+        now_ms,
+        false,
+        &mut report,
+    )?;
+    save_sync_base_snapshot(&tx, &effective_base.to_string(), now_ms)?;
+    tx.commit().map_err(sql_err)?;
+    Ok(report)
 }
 
-fn apply_snapshot_domains(
+fn load_current_domain_value(conn: &Connection, domain: &str) -> Result<Value, PtiloError> {
+    match domain {
+        "searchPresets" => crate::sync_backup_domains::load_search_presets_value(conn),
+        "searchHistory" => crate::sync_backup_domains::load_search_history_terms_value(conn),
+        "favoriteTags" => crate::sync_backup_domains::load_favorite_tags_value(conn),
+        "history" => crate::sync_backup_domains::load_history_value(conn),
+        "watchLater" => crate::sync_backup_domains::load_watch_later_value(conn),
+        "mutes" => crate::sync_backup_domains::load_mutes_value(conn),
+        "collections" => crate::sync_backup_domains::load_collections_value(conn),
+        "presetCollections" => Ok(json!({
+            "presetWorks": crate::search_presets_and_ranking::load_all_preset_collected_works_sync(conn)?
+        })),
+        _ => Ok(Value::Null),
+    }
+}
+
+fn resolve_in_flight_collection(
     conn: &Connection,
+    domain: &str,
+    captured_local: Option<&Value>,
+    target: &Value,
+    report: &mut SyncApplyReport,
+) -> Result<Value, PtiloError> {
+    let Some(captured) = captured_local else {
+        return Ok(target.clone());
+    };
+    let current = load_current_domain_value(conn, domain)?;
+    let prior = captured.get(domain);
+    let unchanged = match prior {
+        Some(p) => p == &current,
+        None => current.is_null()
+            || current.as_array().is_some_and(Vec::is_empty)
+            || current.as_object().is_some_and(|m| m.is_empty()),
+    };
+    if unchanged {
+        return Ok(target.clone());
+    }
+    report.local_dirty_during_sync = true;
+    // Re-merge with base = captured, local = current (in-flight local edits), remote = target,
+    // preferring local on any tie so recent local edits are never clobbered.
+    let (remerged, _, _, _) = crate::ptilo_compat_sync::merge_domain_three_way(
+        domain,
+        prior,
+        Some(&current),
+        Some(target),
+        false,
+    );
+    Ok(remerged.unwrap_or(current))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_snapshot_domains_guarded(
+    conn: &Connection,
+    captured_local: Option<&Value>,
     merged: &Value,
+    effective_base: &mut Value,
     now_ms: i64,
     delta: bool,
+    report: &mut SyncApplyReport,
 ) -> Result<(), PtiloError> {
-    if let Some(raw_settings_json) = merged.get("settingsJson").and_then(Value::as_str)
+    // Only apply raw `settingsJson` fallback when there is no captured_local guard
+    // (e.g., initial ZIP/legacy import). During live sync, canonical per-key `settings`
+    // below handles every key safely with in-flight CAS checks.
+    if captured_local.is_none()
+        && let Some(raw_settings_json) = merged.get("settingsJson").and_then(Value::as_str)
         && !raw_settings_json.trim().is_empty()
     {
         let _ = crate::settings_compat::import_settings_shaft_json(
@@ -145,12 +325,53 @@ fn apply_snapshot_domains(
             now_ms,
         );
     }
+
     let mut deferred_ext: Option<serde_json::Map<String, Value>> = None;
     if let Some(settings) = merged.get("settings").and_then(Value::as_object) {
+        let current_settings = if captured_local.is_some() {
+            Some(load_non_sensitive_settings_with_ts(conn)?)
+        } else {
+            None
+        };
+        let captured_settings = captured_local
+            .and_then(|c| c.get("settings"))
+            .and_then(Value::as_object);
+        let merged_ts_map = merged
+            .get("settingsUpdatedAt")
+            .and_then(Value::as_object);
+
         for (k, v) in settings {
             if k.starts_with("__") || is_sensitive_key(k) {
                 continue;
             }
+            // In-flight CAS guard: if this setting key was edited locally while sync was
+            // in flight, preserve the local value and keep base at the captured value so
+            // the next sync pushes the local edit to the cloud.
+            if let Some(cur_map) = current_settings.as_ref() {
+                let cur_val = cur_map.get(k).map(|(s, _)| Value::String(s.clone()));
+                let cap_val = captured_settings.and_then(|m| m.get(k));
+                if !crate::cloud_and_oauth::settings_value_eq(cur_val.as_ref(), cap_val) {
+                    report.local_dirty_during_sync = true;
+                    if let Some(base_settings) = effective_base
+                        .get_mut("settings")
+                        .and_then(Value::as_object_mut)
+                    {
+                        match cap_val {
+                            Some(cv) => {
+                                base_settings.insert(k.clone(), cv.clone());
+                            }
+                            None => {
+                                base_settings.remove(k);
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if crate::cloud_and_oauth::settings_value_eq(cur_val.as_ref(), Some(v)) {
+                    continue;
+                }
+            }
+
             if k == "ptiloExtensions" && !delta {
                 let parsed = match v {
                     Value::Object(m) => Some(m.clone()),
@@ -167,9 +388,14 @@ fn apply_snapshot_domains(
                 .as_str()
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| v.to_string());
+            let write_ts = merged_ts_map
+                .and_then(|m| m.get(k))
+                .and_then(Value::as_i64)
+                .filter(|ts| *ts > 0)
+                .unwrap_or(now_ms);
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES (?1, ?2, ?3);",
-                params![k, val_str, now_ms],
+                params![k, val_str, write_ts],
             )
             .map_err(sql_err)?;
         }
@@ -180,20 +406,48 @@ fn apply_snapshot_domains(
         );
     }
     if let Some(boards) = merged.get("widgetBoards") {
-        let sanitized = crate::settings_compat::sanitize_widget_boards_value(boards);
-        let has_sanitized = sanitized
-            .get("widgetBoards")
-            .and_then(Value::as_object)
-            .is_some_and(|m| !m.is_empty());
-        let to_store = if has_sanitized { &sanitized } else { boards };
-        let encoded = serde_json::to_string(to_store).map_err(|e| PtiloError::Internal {
-            message: e.to_string(),
-        })?;
-        conn.execute(
-            "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__widget_boards__', ?1, ?2);",
-            params![encoded, now_ms],
-        )
-        .map_err(sql_err)?;
+        let mut skip_boards = false;
+        if let Some(captured) = captured_local {
+            let (current_raw, _) = load_widget_boards_with_ts(conn)?;
+            let current_val: Value =
+                serde_json::from_str(&current_raw).unwrap_or_else(|_| json!({}));
+            let captured_boards = captured.get("widgetBoards");
+            if captured_boards != Some(&current_val) {
+                report.local_dirty_during_sync = true;
+                skip_boards = true;
+                if let Some(base_obj) = effective_base.as_object_mut() {
+                    match captured_boards {
+                        Some(cb) => {
+                            base_obj.insert("widgetBoards".into(), cb.clone());
+                        }
+                        None => {
+                            base_obj.remove("widgetBoards");
+                        }
+                    }
+                }
+            }
+        }
+        if !skip_boards {
+            let sanitized = crate::settings_compat::sanitize_widget_boards_value(boards);
+            let has_sanitized = sanitized
+                .get("widgetBoards")
+                .and_then(Value::as_object)
+                .is_some_and(|m| !m.is_empty());
+            let to_store = if has_sanitized { &sanitized } else { boards };
+            let encoded = serde_json::to_string(to_store).map_err(|e| PtiloError::Internal {
+                message: e.to_string(),
+            })?;
+            let wb_ts = merged
+                .get("widgetBoardsUpdatedAt")
+                .and_then(Value::as_i64)
+                .filter(|ts| *ts > 0)
+                .unwrap_or(now_ms);
+            conn.execute(
+                "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__widget_boards__', ?1, ?2);",
+                params![encoded, wb_ts],
+            )
+            .map_err(sql_err)?;
+        }
     }
     // Legacy imports are best-effort. The delta base must not advance after
     // a failed write, or its change detector will consider unapplied data saved.
@@ -201,41 +455,57 @@ fn apply_snapshot_domains(
         if delta { result.map(|_| ()) } else { Ok(()) }
     };
     if let Some(v) = merged.get("searchPresets") {
+        let safe = resolve_in_flight_collection(conn, "searchPresets", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_search_presets(
-            conn, v, now_ms,
+            conn, &safe, now_ms,
         ))?;
-        let _ = crate::sync_backup_domains::prune_synced_search_presets(conn, v);
+        let _ = crate::sync_backup_domains::prune_synced_search_presets(conn, &safe);
     }
     if let Some(v) = merged.get("searchHistory") {
+        let safe = resolve_in_flight_collection(conn, "searchHistory", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_search_history_terms(
-            conn, v, now_ms,
+            conn, &safe, now_ms,
         ))?;
-        let _ = crate::sync_backup_domains::prune_synced_search_history_terms(conn, v);
+        let _ = crate::sync_backup_domains::prune_synced_search_history_terms(conn, &safe);
     }
     if let Some(v) = merged.get("favoriteTags") {
+        let safe = resolve_in_flight_collection(conn, "favoriteTags", captured_local, v, report)?;
         applied(crate::search_presets_and_ranking::restore_favorite_tags(
-            conn, v, now_ms,
+            conn, &safe, now_ms,
         ))?;
-        let _ = crate::sync_backup_domains::prune_synced_favorite_tags(conn, v);
+        let _ = crate::sync_backup_domains::prune_synced_favorite_tags(conn, &safe);
     }
     if let Some(v) = merged
         .get("history")
         .or_else(|| merged.get("browseHistory"))
     {
-        let _ = crate::sync_backup_domains::restore_history(conn, v, now_ms);
-        if !delta {
-            let _ = crate::sync_backup_domains::prune_synced_history(conn, v);
+        if let Some(captured) = captured_local {
+            let prior = captured.get("history").cloned().unwrap_or_else(|| json!([]));
+            let current = crate::sync_backup_domains::load_history_value(conn)?;
+            if current != prior {
+                report.local_dirty_during_sync = true;
+            }
+            crate::sync_backup_domains::apply_sync_history(conn, &prior, v, now_ms)?;
+        } else {
+            let _ = crate::sync_backup_domains::restore_history(conn, v, now_ms);
+            if !delta {
+                let _ = crate::sync_backup_domains::prune_synced_history(conn, v);
+            }
         }
     }
     if let Some(v) = merged.get("watchLater") {
+        let safe = resolve_in_flight_collection(conn, "watchLater", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_watch_later(
-            conn, v, now_ms,
+            conn, &safe, now_ms,
         ))?;
-        let _ = crate::sync_backup_domains::prune_synced_watch_later(conn, v);
+        let _ = crate::sync_backup_domains::prune_synced_watch_later(conn, &safe);
     }
     if let Some(v) = merged.get("mutes") {
-        applied(crate::sync_backup_domains::restore_mutes(conn, v, now_ms))?;
-        let _ = crate::sync_backup_domains::prune_synced_mutes(conn, v);
+        let safe = resolve_in_flight_collection(conn, "mutes", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_mutes(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_mutes(conn, &safe);
     } else if merged.get("mutedTags").is_some()
         || merged.get("mutedUsers").is_some()
         || merged.get("mutedWorks").is_some()
@@ -245,27 +515,47 @@ fn apply_snapshot_domains(
             "users": merged.get("mutedUsers").cloned().unwrap_or_else(|| json!([])),
             "works": merged.get("mutedWorks").cloned().unwrap_or_else(|| json!([])),
         });
-        let _ = crate::sync_backup_domains::restore_mutes(conn, &mutes_obj, now_ms);
-        let _ = crate::sync_backup_domains::prune_synced_mutes(conn, &mutes_obj);
+        let safe =
+            resolve_in_flight_collection(conn, "mutes", captured_local, &mutes_obj, report)?;
+        let _ = crate::sync_backup_domains::restore_mutes(conn, &safe, now_ms);
+        let _ = crate::sync_backup_domains::prune_synced_mutes(conn, &safe);
     }
     if let Some(v) = merged.get("collections") {
+        let safe = resolve_in_flight_collection(conn, "collections", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_collections(
-            conn, v, now_ms,
+            conn, &safe, now_ms,
         ))?;
-        let _ = crate::sync_backup_domains::prune_synced_collections(conn, v);
+        let _ = crate::sync_backup_domains::prune_synced_collections(conn, &safe);
     }
     if let Some(v) = merged.get("presetCollections").or_else(|| {
         merged
             .get("domains")
             .and_then(|d| d.get("presetCollections"))
     }) {
+        let safe =
+            resolve_in_flight_collection(conn, "presetCollections", captured_local, v, report)?;
         applied(
-            crate::search_presets_and_ranking::restore_preset_collected_works_sync(conn, v, now_ms),
+            crate::search_presets_and_ranking::restore_preset_collected_works_sync(
+                conn, &safe, now_ms,
+            ),
         )?;
     }
     if let Some(v) = merged.get("quickReviewStates")
         && v.is_object()
     {
+        if let Some(captured) = captured_local {
+            let current = Value::Object(crate::ptilo_compat_sync::export_quick_review_states_map(
+                conn,
+            )?);
+            let prior = captured.get("quickReviewStates");
+            let unchanged = match prior {
+                Some(p) => p == &current,
+                None => current.as_object().is_some_and(|m| m.is_empty()),
+            };
+            if !unchanged {
+                report.local_dirty_during_sync = true;
+            }
+        }
         crate::ptilo_compat_sync::import_quick_review_states_value(conn, v, now_ms, true)?;
     }
     Ok(())

@@ -262,6 +262,7 @@ impl VendorPixivService {
             }
             "sync.now" => {
                 let (cfg, secrets, snapshot) = self.local.load_sync_state()?;
+                let captured_local: Value = serde_json::from_str(&snapshot).unwrap_or_else(|_| json!({}));
                 let mut run_cfg = cfg.clone();
                 if let Some(policy) = params
                     .get("conflictPolicy")
@@ -278,14 +279,25 @@ impl VendorPixivService {
                     &secrets,
                     &snapshot,
                     base_snapshot.as_deref(),
-                    current_unix_ms(),
+                    self.local.clock_now_ms(),
                 )
                 .await?;
-                let ts = if ok {
-                    self.local.apply_merged_sync_snapshot(&outcome.merged_snapshot)?;
-                    self.local.update_sync_status(cfg, &outcome.summary)?
+                let (ts, local_dirty_during_sync) = if ok {
+                    if let Some(remote_ts) = outcome
+                        .merged_snapshot
+                        .get("timestamp")
+                        .and_then(Value::as_i64)
+                    {
+                        self.local.observe_remote_sync_timestamp(remote_ts);
+                    }
+                    let report = self.local.apply_merged_sync_snapshot_guarded(
+                        &captured_local,
+                        &outcome.merged_snapshot,
+                    )?;
+                    let ts = self.local.update_sync_status(cfg, &outcome.summary)?;
+                    (ts, report.local_dirty_during_sync)
                 } else {
-                    0
+                    (0, false)
                 };
                 Ok(json!({
                     "ok": ok,
@@ -296,6 +308,7 @@ impl VendorPixivService {
                         "localChanged": outcome.local_changed,
                         "remoteChanged": outcome.remote_changed,
                         "conflictsResolved": outcome.conflicts_resolved,
+                        "localDirtyDuringSync": local_dirty_during_sync,
                         "lastTimestamp": ts,
                         "lastSummary": outcome.summary,
                     },
