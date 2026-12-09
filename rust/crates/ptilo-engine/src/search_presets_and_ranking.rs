@@ -3,6 +3,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 mod sort;
+pub mod collection_runs;
 pub use sort::normalize_search_sort;
 
 pub const SEARCH_PRESETS_AND_RANKING_SQL: &str = r#"
@@ -62,6 +63,9 @@ pub fn try_dispatch_search_presets_and_ranking(
     params: &Value,
     now_ms: i64,
 ) -> Result<Option<Value>, PtiloError> {
+    if let Some(runs) = collection_runs::try_dispatch_collection_runs(conn, method, params, now_ms)? {
+        return Ok(Some(runs));
+    }
     let out = match method {
         "search.presets.list" => {
             let presets = load_search_presets_full(conn)?;
@@ -477,7 +481,11 @@ pub fn upsert_search_preset(conn: &Connection, obj: &Value, now_ms: i64) -> Resu
         .and_then(Value::as_i64)
         .or(existing_order)
         .unwrap_or(0);
-    let raw_json = serde_json::to_string(obj).unwrap_or_else(|_| "{}".into());
+    let mut raw_obj = obj.clone();
+    if raw_obj.get("collectionConfig").is_none() {
+        if let Some(prev) = collection_runs::load_collection_config_raw(conn, &id)? { raw_obj["collectionConfig"] = prev; }
+    }
+    let raw_json = serde_json::to_string(&raw_obj).unwrap_or_else(|_| "{}".into());
 
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_search_presets \
