@@ -8,7 +8,6 @@ const _roomDockLists = {
   'mobileDockHiddenTabs',
   'mobileActionIds',
 };
-const _roomTopBarValues = {'topBarCustomization', 'mobileBubblePlacement'};
 const _roomNavigationPrefix = 'venire_navigation_';
 const _roomNavigationVersion = 'v1';
 
@@ -46,12 +45,6 @@ void _cacheRoomAliases(
         kvCache.putIfAbsent('navigation.$field', () => jsonEncode(ids));
       }
     }
-    for (final field in _roomTopBarValues) {
-      final value = orders['$_roomNavigationPrefix$field'];
-      if (value case [_roomNavigationVersion, final String encoded]) {
-        kvCache.putIfAbsent('navigation.$field', () => encoded);
-      }
-    }
   }
 }
 
@@ -74,12 +67,6 @@ void _writeRoomSetting(
       key = roomKey;
       // Room drops empty entries; the version marker preserves [] vs absent.
       value = [_roomNavigationVersion, ...(ids as List).cast<String>()];
-    } else if (_roomTopBarValues.contains(field)) {
-      key = roomKey;
-      value = [
-        _roomNavigationVersion,
-        PtiloSettingsStore._encodeKvValue(value),
-      ];
     }
   }
   PtiloSettingsStore._writeNested(snapshot, key, value);

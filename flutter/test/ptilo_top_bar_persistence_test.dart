@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,8 +33,15 @@ void main() {
     tester.view.physicalSize = const Size(400, 890);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final transport = _TopBarRoomTransport();
-    final client = PtiloCoreClient(transport: transport);
+    final rust = _SettingsTransport();
+    final room = _SettingsTransport();
+    final client = PtiloCoreClient(
+      transport: PtiloBackendRouter(
+        rustTransport: rust,
+        kotlinTransport: room,
+        config: PtiloBackendRoutingConfig.singleRustFirst,
+      ),
+    );
     final controller = PtiloWorkspaceController(
       client: client,
       dispatcher: _NoopDispatcher(),
@@ -86,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final save = find.widgetWithText(FilledButton, '保存应用');
-    transport.failImport = true;
+    rust.failWrite = true;
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(save, findsOneWidget);
@@ -94,7 +100,7 @@ void main() {
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
     expect(loadPtiloTopBarCustomization(store).hasOverride(_discover), isFalse);
 
-    transport.failImport = false;
+    rust.failWrite = false;
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(save, findsNothing);
@@ -112,63 +118,66 @@ void main() {
     await tester.pumpWidget(app(reopened));
     await tester.pumpAndSettle();
     expect(showsSearchBox(), isTrue);
+    expect(rust.calls.where((call) => call.$1 == 'settings.import'), isEmpty);
+    expect(room.calls, isEmpty);
   });
 
-  final daemon = Platform.environment['VENIRE_PTILO_TEST_DAEMON'];
   test(
-    'Discover and Following overrides survive restarting the Room daemon',
+    'top-bar settings do not read from or write to a Room-only host',
     () async {
-      final home = await Directory.systemTemp.createTemp('ptilo-top-bar-room-');
-      addTearDown(() => home.delete(recursive: true));
-      PtiloSettingsStore launch() {
-        final transport = PtiloNdjsonDaemonTransport(
-          executable: daemon!,
-          arguments: [],
-          environment: {'JAVA_TOOL_OPTIONS': '-Duser.home=${home.path}'},
-        );
-        final store = PtiloSettingsStore(
-          client: PtiloCoreClient(transport: transport),
-        );
-        addTearDown(transport.disconnect);
-        addTearDown(store.dispose);
-        return store;
-      }
-
-      final first = launch();
-      await first.hydrate();
-      final backup = jsonDecode(await first.exportFullJson()) as Map;
-      final extensions = backup['ptiloExtensions'] as Map;
-      extensions['tabOrders'] = {
-        'cmp-existing': ['a', 'b'],
-      };
-      expect(await first.importFullJson(jsonEncode(backup)), isTrue);
+      final room = _SettingsTransport({
+        'navigation': {
+          'topBarCustomization': _customization.toJson(),
+          'mobileBubblePlacement': MobileBubblePlacement.inTopBar.settingValue,
+        },
+        'ptiloExtensions': {
+          'appTheme': 'SYSTEM',
+          'tabOrders': {
+            'venire_navigation_topBarCustomization': [
+              'v1',
+              jsonEncode(_customization.toJson()),
+            ],
+            'venire_navigation_mobileBubblePlacement': [
+              'v1',
+              MobileBubblePlacement.inTopBar.settingValue,
+            ],
+          },
+        },
+      });
+      final store = PtiloSettingsStore(
+        client: PtiloCoreClient(transport: room),
+      );
+      addTearDown(store.dispose);
+      await store.hydrate();
       expect(
-        await first.setValues({
+        loadPtiloTopBarCustomization(store).hasOverride(_discover),
+        isFalse,
+      );
+      expect(store.hasKey(kPtiloTopBarCustomizationKey), isFalse);
+      expect(store.stringValue(_bubbleKey, 'default'), 'default');
+      expect(
+        room.calls.where(
+          (call) =>
+              call.$2 == kPtiloTopBarCustomizationKey || call.$2 == _bubbleKey,
+        ),
+        isEmpty,
+      );
+
+      room.calls.clear();
+      expect(
+        await store.setValues({
           kPtiloTopBarCustomizationKey: jsonEncode(_customization.toJson()),
           _bubbleKey: MobileBubblePlacement.inTopBar.settingValue,
-        }, optimistic: false),
-        isTrue,
-        reason: first.lastError,
+        }),
+        isFalse,
       );
-      await first.client.disconnect();
-
-      final restarted = launch();
-      await restarted.hydrate();
-      final restored = loadPtiloTopBarCustomization(restarted);
-      expect(restored.toJson(), _customization.toJson());
+      expect(store.lastError, contains('RUST_REQUIRED'));
+      expect(room.calls, isEmpty);
       expect(
-        restarted.stringValue(_bubbleKey, ''),
-        MobileBubblePlacement.inTopBar.settingValue,
+        loadPtiloTopBarCustomization(store).hasOverride(_discover),
+        isFalse,
       );
-      final persisted = jsonDecode(await restarted.exportFullJson()) as Map;
-      expect(persisted['ptiloExtensions']['tabOrders']['cmp-existing'], [
-        'a',
-        'b',
-      ]);
     },
-    skip: daemon == null
-        ? 'Set VENIRE_PTILO_TEST_DAEMON to the installed JVM bridge'
-        : false,
   );
 }
 
@@ -178,12 +187,13 @@ final class _NoopDispatcher implements CapabilityDispatcher {
       CapabilityResult.unhandled('No handler in tests');
 }
 
-/// Models the legacy import contract: only supported extension fields survive.
-final class _TopBarRoomTransport implements PtiloCoreTransport {
-  bool failImport = false;
-  Map<String, Object?> _snapshot = const {
-    'ptiloExtensions': {'appTheme': 'SYSTEM'},
-  };
+final class _SettingsTransport implements PtiloCoreTransport {
+  _SettingsTransport([this.snapshot = const {}]);
+
+  final Map<String, Object?> snapshot;
+  final calls = <(String, Object?)>[];
+  final _kv = <String, String>{};
+  bool failWrite = false;
 
   @override
   bool get isConnected => true;
@@ -199,37 +209,31 @@ final class _TopBarRoomTransport implements PtiloCoreTransport {
     String method, [
     Map<String, Object?> params = const {},
   ]) async {
+    final key = params['key'] as String?;
+    calls.add((method, key));
     PtiloBridgeResponse ok([Map<String, Object?> data = const {}]) =>
         PtiloBridgeResponse(
           id: method,
           ok: true,
           result: {'ok': true, 'data': data},
         );
-    PtiloBridgeResponse error(String code) => PtiloBridgeResponse(
-      id: method,
-      ok: true,
-      result: {
-        'ok': false,
-        'error': {'code': code},
-      },
-    );
     switch (method) {
       case 'settings.export':
-        return ok({'json': jsonEncode(_snapshot)});
+        return ok({'json': jsonEncode(snapshot)});
       case 'settings.get':
-        return error('NOT_FOUND');
+        return ok({'value': _kv[key]});
       case 'settings.set':
-        return error('INVALID_ARGUMENT');
-      case 'settings.import':
-        if (failImport) return error('INTERNAL');
-        final imported = jsonDecode(params['json']! as String) as Map;
-        final extensions = imported['ptiloExtensions'] as Map;
-        _snapshot = {
-          'ptiloExtensions': {
-            'appTheme': extensions['appTheme'],
-            'tabOrders': extensions['tabOrders'],
-          },
-        };
+        if (failWrite) {
+          return PtiloBridgeResponse(
+            id: method,
+            ok: false,
+            error: const PtiloBridgeError(
+              code: 'INVALID_ARGUMENT',
+              message: 'Injected Rust write failure',
+            ),
+          );
+        }
+        _kv[key!] = params['value']! as String;
         return ok();
       default:
         return ok();

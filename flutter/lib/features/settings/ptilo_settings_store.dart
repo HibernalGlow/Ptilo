@@ -199,8 +199,23 @@ class PtiloSettingsStore extends ChangeNotifier {
   List<PtiloMeWidgetPlacement> get discoverPlacements =>
       List.unmodifiable(_discoverPlacements);
 
+  static const _rustOnlyTopBarKeys = {
+    'navigation.topBarCustomization',
+    'navigation.mobileBubblePlacement',
+  };
+
+  // Only accept generated FRB or the router's no-fallback settings route.
+  bool get _supportsRustTopBarSettings => switch (client.transport) {
+    PtiloRustFrbTransport() => true,
+    PtiloBackendRouter(:final config) => config.isRustOnly('settings'),
+    _ => false,
+  };
+
   /// 便捷读取：先查 KV，再查 JSON 快照，最后回落默认值。
   String stringValue(String key, String fallback) {
+    if (_rustOnlyTopBarKeys.contains(key) && !_supportsRustTopBarSettings) {
+      return fallback;
+    }
     final kv = _kvCache[key];
     if (kv != null && kv.isNotEmpty) return kv;
     final fromJson = _readNested(key);
@@ -255,7 +270,8 @@ class PtiloSettingsStore extends ChangeNotifier {
   }
 
   bool hasKey(String key) =>
-      _kvCache.containsKey(key) || _readNested(key) != null;
+      (!_rustOnlyTopBarKeys.contains(key) || _supportsRustTopBarSettings) &&
+      (_kvCache.containsKey(key) || _readNested(key) != null);
 
   Object? _readNested(String dottedKey) {
     if (_rawSnapshot.containsKey(dottedKey)) {
@@ -327,7 +343,7 @@ class PtiloSettingsStore extends ChangeNotifier {
         }
       }
       await _hydrateMePlacementsFromRust();
-      for (final key in const [
+      for (final key in [
         'ui.theme',
         'ui.language',
         ptiloCompleteBatchAdvancesKey,
@@ -343,8 +359,7 @@ class PtiloSettingsStore extends ChangeNotifier {
         'network.image_host_mode',
         'download.concurrent',
         'download.dir',
-        'navigation.topBarCustomization',
-        'navigation.mobileBubblePlacement',
+        if (_supportsRustTopBarSettings) ..._rustOnlyTopBarKeys,
       ]) {
         try {
           final v = await client.getSetting(key);
@@ -381,25 +396,34 @@ class PtiloSettingsStore extends ChangeNotifier {
     bool allowSnapshotFallback = true,
   }) {
     final patch = Map<String, Object>.of(changes);
+    final requiresRust = patch.keys.any(_rustOnlyTopBarKeys.contains);
+    final publishOptimistically = optimistic && !requiresRust;
     void publish() {
       _changesDuringHydrate?.addAll(patch);
       _cacheChanges(patch);
     }
 
-        if (optimistic) {
-          publish();
-          if (patch.keys.any((k) => k.startsWith('network.'))) {
-            PtiloImageCacheCoordinator.instance.clearFailures();
-          }
-        }
+    if (publishOptimistically) {
+      publish();
+      if (patch.keys.any((k) => k.startsWith('network.'))) {
+        PtiloImageCacheCoordinator.instance.clearFailures();
+      }
+    }
     final write = _settingsWrites.then((_) async {
       try {
+        if (requiresRust && !_supportsRustTopBarSettings) {
+          throw const PtiloBridgeError(
+            code: 'RUST_REQUIRED',
+            message: 'Top-bar settings require the Ptilo Rust backend',
+          );
+        }
         final unsupported = <String, Object>{};
         for (final entry in patch.entries) {
           try {
             await client.setSetting(entry.key, _encodeKvValue(entry.value));
           } on PtiloBridgeError catch (e) {
-            if (!allowSnapshotFallback ||
+            if (requiresRust ||
+                !allowSnapshotFallback ||
                 (e.code != 'INVALID_ARGUMENT' && e.code != 'NOT_FOUND')) {
               rethrow;
             }
@@ -423,7 +447,7 @@ class PtiloSettingsStore extends ChangeNotifier {
           await client.importSettingsJson(jsonEncode(snapshot));
         }
         _lastError = null;
-        if (!optimistic) {
+        if (!publishOptimistically) {
           publish();
           _safeNotify();
         }
@@ -444,7 +468,7 @@ class PtiloSettingsStore extends ChangeNotifier {
       }
     });
     _settingsWrites = write.then((_) {});
-    if (optimistic) _safeNotify();
+    if (publishOptimistically) _safeNotify();
     return write;
   }
 
