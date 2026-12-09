@@ -642,12 +642,15 @@ class _SocialPostAuthor extends StatelessWidget {
                       if (showAvatar) ...[avatar, const SizedBox(width: 8)],
                       if (showAuthor)
                         Expanded(
-                          child: PtiloArtistIdentityRow(
-                            authorName: artwork.artistName,
-                            status: artwork.artistStatus,
-                            showAvatar: false,
-                            showName: true,
-                            compact: true,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: PtiloArtistIdentityRow(
+                              authorName: artwork.artistName,
+                              status: artwork.artistStatus,
+                              showAvatar: false,
+                              showName: true,
+                              compact: true,
+                            ),
                           ),
                         ),
                       buildTrailingPills(),
@@ -1173,20 +1176,23 @@ class _SocialPostFooter extends StatelessWidget {
           ),
           const SizedBox(width: 6),
         ],
-        SizedBox(
-          width: 48,
-          height: 48,
-          child: Center(
-            child: BookmarkArtistAnchor(
-              store: bookmarkCue,
-              sourceKey: '$sourcePrefix:${artwork.id}',
-              workId: artwork.id,
-              artistName: artwork.artistName,
-              bookmarked: bookmarked,
-              onToggleBookmark: onToggleBookmark,
-              onOpenArtist: onOpenArtist,
-              compact: false,
-            ),
+        IconButton.filledTonal(
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(48),
+            backgroundColor: bookmarked
+                ? scheme.tertiaryContainer
+                : scheme.surfaceContainerHighest,
+            foregroundColor: bookmarked
+                ? scheme.onTertiaryContainer
+                : scheme.onSurfaceVariant,
+          ),
+          tooltip: bookmarked ? '取消收藏' : '收藏',
+          onPressed: onToggleBookmark,
+          icon: Icon(
+            bookmarked
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            size: 20,
           ),
         ),
       ],
