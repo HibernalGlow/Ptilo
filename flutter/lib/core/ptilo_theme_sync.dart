@@ -192,10 +192,8 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
     final dynamicRaw = await read('appearance.useDynamicColor');
     final tierRaw = await read('appearance.motionTier');
     final reducedRaw = await read('appearance.reducedMotion');
-    // Rust has direct KV access. A Room-only host exports these fields under
-    // ptiloExtensions because its settings.get whitelist is narrower.
+    // Rust SQLite (`ptilo_settings_kv`) is the single source of truth.
     Map? appearance;
-    Map? extensions;
     if (presetRaw == null ||
         packRaw == null ||
         modeRaw == null ||
@@ -205,16 +203,14 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
         final snapshot = jsonDecode(await client.exportSettingsJson());
         if (snapshot is Map) {
           final grouped = snapshot['appearance'];
-          final legacy = snapshot['ptiloExtensions'];
           appearance = grouped is Map ? grouped : null;
-          extensions = legacy is Map ? legacy : null;
         }
       } catch (e) {
         debugPrint('Ptilo appearance export failed: $e');
       }
     }
     String? fromSnapshot(String field) {
-      final raw = (appearance?[field] ?? extensions?[field])?.toString();
+      final raw = appearance?[field]?.toString();
       return (raw != null && raw.trim().isNotEmpty) ? raw : null;
     }
 
@@ -538,12 +534,14 @@ void applyHydratedSettingsToController({
   controller.setRestoreBubblesOnStartup(
     settingsStore.boolValue('navigation.restoreBubblesOnStartup', true),
   );
+  PtiloQuickReviewControlConfigStore.instance.syncFromSettingsStore(
+    settingsStore,
+  );
   if (settingsStore.hasKey(ptiloCompleteBatchAdvancesKey)) {
     final autoAdv = settingsStore.boolValue(
       ptiloCompleteBatchAdvancesKey,
       false,
     );
     controller.quickReview.setAutoAdvance(autoAdv);
-    PtiloQuickReviewControlConfigStore.instance.saveAutoAdvance(autoAdv);
   }
 }
