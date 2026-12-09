@@ -3,6 +3,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 mod sort;
+mod list_query;
 pub mod collection_runs;
 pub use sort::normalize_search_sort;
 
@@ -255,32 +256,11 @@ pub fn try_dispatch_search_presets_and_ranking(
                 })
                 .collect();
 
-            match sort {
-                "views" => filtered.sort_by(|a, b| {
-                    b.get("totalViews").and_then(Value::as_i64).unwrap_or(0)
-                        .cmp(&a.get("totalViews").and_then(Value::as_i64).unwrap_or(0))
-                }),
-                "rate" => filtered.sort_by(|a, b| {
-                    let rate = |v: &Value| {
-                        let views = v.get("totalViews").and_then(Value::as_i64).unwrap_or(0).max(1) as f64;
-                        let bm = v.get("totalBookmarks").and_then(Value::as_i64).unwrap_or(0) as f64;
-                        bm / views
-                    };
-                    rate(b).total_cmp(&rate(a))
-                }),
-                "published" | "latest" => filtered.sort_by(|a, b| {
-                    b.get("createDate").and_then(Value::as_str).unwrap_or("")
-                        .cmp(a.get("createDate").and_then(Value::as_str).unwrap_or(""))
-                        .then_with(|| {
-                            b.get("id").and_then(Value::as_i64).unwrap_or(0)
-                                .cmp(&a.get("id").and_then(Value::as_i64).unwrap_or(0))
-                        })
-                }),
-                _ => filtered.sort_by(|a, b| {
-                    b.get("totalBookmarks").and_then(Value::as_i64).unwrap_or(0)
-                        .cmp(&a.get("totalBookmarks").and_then(Value::as_i64).unwrap_or(0))
-                }),
+            if let Some(window) = list_query::parse_time_window(params, list_query::today_utc()) {
+                filtered.retain(|item| list_query::in_window(item, &window));
             }
+            let rules = list_query::parse_sort_rules(params, sort);
+            list_query::sort_by_rules(&mut filtered, &rules);
 
             let total_count = filtered.len();
             let page: Vec<Value> = filtered.into_iter().skip(offset).take(limit).collect();

@@ -40,6 +40,17 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
       }
     }
     _notifyWorkspaceListeners();
+    // 本地热度榜的时间窗口 / 排序链需由 Rust 在分页前作用于全量作品，变更后重新拉取。
+    if (scopeKey.startsWith('local_ranking:')) {
+      final presetId = scopeKey.substring('local_ranking:'.length);
+      final rankingChanged = prev.timeRange != filter.timeRange ||
+          prev.startDate != filter.startDate ||
+          prev.endDate != filter.endDate ||
+          !_sameSortRules(prev.effectiveSortRules, filter.effectiveSortRules);
+      if (rankingChanged && presetId == activeSearchPresetId) {
+        unawaited(loadLocalRankingForPreset(presetId));
+      }
+    }
   }
 
   /// 基于当前条件增量更新指定场景的统一筛选条件。
@@ -318,4 +329,12 @@ extension PtiloSearchRefine on PtiloWorkspaceController {
         items: items,
         filter: searchRefineFilter,
       );
+}
+
+bool _sameSortRules(List<PtiloSortRule> a, List<PtiloSortRule> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
