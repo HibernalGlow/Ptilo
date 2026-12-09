@@ -185,6 +185,20 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
     _syncBubbleRestoreSetting();
     _settingsStore.addListener(_syncBubbleRestoreSetting);
+    _settingsStore.onSettingsPersisted =
+        _controller.scheduleDebouncedCloudAutoSync;
+    _controller.onCloudSyncApplied = () async {
+      if (!mounted) return;
+      await Future.wait([
+        _settingsStore.hydrate(),
+        _workspaceRegistry.refresh(),
+      ]);
+      if (!mounted) return;
+      applyHydratedSettingsToController(
+        settingsStore: _settingsStore,
+        controller: _controller,
+      );
+    };
     unawaited(PtiloQuickReviewControlConfigStore.instance.ensureHydrated());
     Future.wait([
       _controller.hydrateFromBackend(),
@@ -232,6 +246,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _controller.onCloudSyncApplied = null;
+    _settingsStore.onSettingsPersisted = null;
     _settingsStore.removeListener(_syncBubbleRestoreSetting);
     if (widget.settingsStore == null) _settingsStore.dispose();
     _workspaceRegistry.dispose();

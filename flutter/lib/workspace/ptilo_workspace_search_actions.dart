@@ -276,6 +276,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
           providerId: activeSearchSourceId,
         ),
       );
+      scheduleDebouncedCloudAutoSync();
     }
   }
 
@@ -289,6 +290,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
           providerId: activeSearchSourceId,
         ),
       );
+      scheduleDebouncedCloudAutoSync();
     }
   }
 
@@ -300,6 +302,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
         () =>
             client.clearProviderSearchHistory(providerId: activeSearchSourceId),
       );
+      scheduleDebouncedCloudAutoSync();
     }
   }
 
@@ -331,6 +334,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
           await _safeCall(
             () => client.saveSearchPresetRust(_presetToJson(saved)),
           );
+          scheduleDebouncedCloudAutoSync();
         }
         return;
       }
@@ -350,6 +354,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
     if (isLiveBackend) {
       await _safeCall(() => client.saveSearchPresetRust(_presetToJson(saved)));
+      scheduleDebouncedCloudAutoSync();
     }
   }
 
@@ -381,6 +386,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       await _safeCall(
         () => client.saveSearchPresetRust(_presetToJson(updated)),
       );
+      scheduleDebouncedCloudAutoSync();
     }
   }
 
@@ -394,6 +400,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       await _safeCall(
         () => client.saveSearchPresetRust(_presetToJson(updated)),
       );
+      scheduleDebouncedCloudAutoSync();
     }
   }
 
@@ -409,6 +416,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
     if (isLiveBackend) {
       await _safeCall(() => client.deleteSearchPresetRust(presetId));
+      scheduleDebouncedCloudAutoSync();
     }
   }
 
