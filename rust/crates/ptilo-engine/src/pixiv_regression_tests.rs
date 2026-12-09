@@ -172,6 +172,66 @@ async fn webview_novel_preserves_text_navigation_and_images() {
 }
 
 #[tokio::test]
+async fn webview_novel_parses_unquoted_js_object_literal_and_script_fallback() {
+    let mut fixture = Fixture::launch(vec![
+        ok(
+            "/webview/v2/novel?id=29780277&viewer_version=20221031",
+            Some("Bearer saved"),
+            r#"<!DOCTYPE html><html><head><script>
+                Object.defineProperty(window, 'pixiv', {
+                  value: {
+                    development: false,
+                    user: {
+                      id: '12345',
+                      loggedIn: true,
+                      note: "brace } and novel: { fake }",
+                    },
+                    novel: {
+                      "id":"29780277",
+                      "title":"Real WebView Novel",
+                      "text":"正文第一段\n正文第二段 }); \"quoted\"",
+                      "seriesId":"99",
+                      "seriesTitle":"Real Series",
+                      "seriesNavigation":{"prevNovel":{"id":"29780276"},"nextNovel":null},
+                      "images":{},
+                      "illusts":{},
+                    },
+                    isOwnWork: false,
+                  },
+                });
+            </script></head></html>"#,
+        ),
+        ok(
+            "/v2/novel/detail?novel_id=29780277",
+            Some("Bearer saved"),
+            r#"{"novel":{"id":29780277,"title":"Real WebView Novel","user":{"id":5,"name":"Author"},"is_bookmarked":false}}"#,
+        ),
+        ok(
+            "/webview/v2/novel?id=29780278&viewer_version=20221031",
+            Some("Bearer saved"),
+            r#"<html><script>const preload = { novel: {"id":"29780278","title":"Fallback","text":"备用脚本正文"}, isOwnWork: false };</script></html>"#,
+        ),
+        ok(
+            "/v2/novel/detail?novel_id=29780278",
+            Some("Bearer saved"),
+            r#"{"novel":{"id":29780278,"title":"Fallback","user":{"id":5,"name":"Author"},"is_bookmarked":false}}"#,
+        ),
+    ])
+    .await;
+    let engine = fixture.service();
+    save(&engine, 5, "saved").await;
+    let real = data(&engine, "novel.read", json!({"novelId": 29780277})).await;
+    assert_eq!(real["title"], "Real WebView Novel");
+    assert_eq!(real["text"], "正文第一段\n正文第二段 }); \"quoted\"");
+    assert_eq!(real["prevNovelId"], 29780276);
+    assert_eq!(real["seriesId"], 99);
+
+    let fallback = data(&engine, "novel.read", json!({"novelId": 29780278})).await;
+    assert_eq!(fallback["text"], "备用脚本正文");
+    fixture.verify().await;
+}
+
+#[tokio::test]
 async fn v3_comments_preserve_rich_fields_and_reject_missing_payload() {
     let mut fixture = Fixture::launch(vec![
         ok(
