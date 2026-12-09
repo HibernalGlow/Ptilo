@@ -112,6 +112,7 @@ ReaderSessionDelegate buildPtiloReaderSessionDelegate(
     onOpenAuthor: () =>
         controller.openArtistBubble(art.artistId, art.artistName),
     onOpenTag: onOpenTag,
+    onOpenInBubble: () => controller.pinArtworkToBubble(art),
   );
 }
 
