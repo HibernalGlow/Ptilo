@@ -228,6 +228,108 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('global preferences feed the review dialog after reload', (
+    tester,
+  ) async {
+    final (backend, client, workspace, settings) = await _mountFixture(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: Listenable.merge([workspace, settings]),
+            builder: (_, _) => PtiloVisualSettingsDetailPane(
+              section: PtiloSettingSection.quickReview,
+              controller: workspace,
+              settingsStore: settings,
+              sidebarExpanded: true,
+              onToggleSidebarExpanded: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    backend.calls.clear();
+    await tester.tap(
+      find.byKey(const ValueKey('qr_source_QuickReviewSource.bookmarks')),
+    );
+    await tester.pumpAndSettle();
+    expect(backend.calls, [
+      'quick_review.save_preferences',
+      'quick_review.load',
+    ]);
+    expect(
+      workspace.quickReview.preferences.source,
+      QuickReviewSource.bookmarks,
+    );
+    await tester.tap(find.byKey(const ValueKey('qr_layout_social')));
+    await tester.pumpAndSettle();
+    expect(backend.settings['quickReview.presentation'], 'social');
+
+    final reopened = PtiloWorkspaceController(client: client);
+    final reloadedSettings = PtiloSettingsStore(client: client);
+    addTearDown(reopened.dispose);
+    addTearDown(reloadedSettings.dispose);
+    await reopened.syncQuickReviewForActiveAccount();
+    await reloadedSettings.hydrate();
+    await _openFixtureOptions(tester, reopened, reloadedSettings);
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.widgetWithText(ChoiceChip, QuickReviewSource.bookmarks.label),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.byKey(const ValueKey('quick_review_layout_social')),
+          )
+          .selected,
+      isTrue,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('failed save keeps the draft open and can be retried', (
+    tester,
+  ) async {
+    final (backend, _, workspace, settings) = await _mountFixture(tester);
+    backend.rejectPreferences = true;
+    await _openFixtureOptions(tester, workspace, settings);
+    final size = find.byType(TextField);
+    final save = find.widgetWithText(FilledButton, '保存并应用');
+    await tester.ensureVisible(size);
+    await tester.enterText(size, '6');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final inlineError = find.byKey(
+      const ValueKey('quick_review_preferences_save_error'),
+    );
+    expect(
+      find.descendant(
+        of: inlineError,
+        matching: find.textContaining('Fixture write rejected'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextField>(size).controller?.text, '6');
+    expect(workspace.quickReview.preferences.batchSize, 100);
+    expect(backend.calls, isNot(contains('quick_review.start')));
+
+    backend.rejectPreferences = false;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(save, findsNothing);
+    expect(workspace.quickReview.preferences.batchSize, 6);
+    expect(workspace.quickReviewWorks, hasLength(6));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('failed refill keeps the saved size and can be retried', () async {
     final backend = _ReviewBackend()..failNextStart = true;
     final workspace = PtiloWorkspaceController(
@@ -247,14 +349,67 @@ void main() {
   });
 }
 
+Future<
+  (
+    _ReviewBackend,
+    PtiloCoreClient,
+    PtiloWorkspaceController,
+    PtiloSettingsStore,
+  )
+>
+_mountFixture(WidgetTester tester) async {
+  await tester.binding.setSurfaceSize(const Size(1250, 1100));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final backend = _ReviewBackend();
+  final client = PtiloCoreClient(transport: backend);
+  final workspace = PtiloWorkspaceController(client: client);
+  final settings = PtiloSettingsStore(client: client);
+  addTearDown(workspace.dispose);
+  addTearDown(settings.dispose);
+  await workspace.syncQuickReviewForActiveAccount();
+  await settings.hydrate();
+  return (backend, client, workspace, settings);
+}
+
+Future<void> _openFixtureOptions(
+  WidgetTester tester,
+  PtiloWorkspaceController workspace,
+  PtiloSettingsStore settings,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: ListenableBuilder(
+          listenable: workspace,
+          builder: (_, _) => PtiloQuickReviewPage(
+            controller: workspace.quickReview,
+            workspaceController: workspace,
+            artworks: workspace.quickReviewWorks,
+            currentIndex: 0,
+            onAdvanceIndex: (_) {},
+            settingsStore: settings,
+            ready: workspace.quickReviewReady,
+            onSavePreferences: workspace.saveQuickReviewPreferences,
+            onStartBatch: workspace.startQuickReviewFromRust,
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('quick_review_settings')));
+  await tester.pumpAndSettle();
+}
+
 final class _ReviewBackend implements PtiloCoreTransport {
   final calls = <String>[];
-  final settings = <String, bool>{};
+  final settings = <String, Object>{};
   final _prefs = <String, Object?>{};
   final _batches = <Map<String, Object?>>[];
   final _statuses = <String, String>{};
   int _idx = -1;
   bool failNextStart = false;
+  bool rejectPreferences = false;
 
   @override
   String get transportName => 'rust-frb-fixture-review-persistence';
@@ -292,11 +447,18 @@ final class _ReviewBackend implements PtiloCoreTransport {
     Map<String, Object?> data;
     switch (method) {
       case 'settings.set':
-        settings[params['key']! as String] = params['value'] == 'true';
+        final key = params['key']! as String;
+        final raw = params['value']! as String;
+        settings[key] = key == _switchKey ? raw == 'true' : raw;
         data = {};
       case 'settings.export':
         data = {
           'json': jsonEncode({
+            'quickReview': {
+              'autoEnterReview': false,
+              if (settings['quickReview.presentation'] case final layout?)
+                'presentation': layout,
+            },
             'ptiloExtensions': {
               if (settings.containsKey(_switchKey))
                 'completeBatchAdvances': settings[_switchKey],
@@ -317,6 +479,7 @@ final class _ReviewBackend implements PtiloCoreTransport {
           },
         };
       case 'quick_review.save_preferences':
+        if (rejectPreferences) throw StateError('Fixture write rejected');
         _prefs.addAll((params['preferences']! as Map).cast());
         _batches.clear();
         _idx = -1;

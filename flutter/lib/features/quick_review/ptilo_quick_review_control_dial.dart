@@ -182,18 +182,24 @@ class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
   static final instance = PtiloQuickReviewControlConfigStore._();
   static const _prefsKey = 'ptilo.quick_review.control_config.v1';
   static const _autoAdvanceKey = 'ptilo.quick_review.auto_advance.v1';
+  static const _autoEnterReviewKey = 'ptilo.quick_review.auto_enter_review.v1';
   static const _feedLayoutKey = 'ptilo.quick_review.feed_layout.v1';
 
   PtiloQuickReviewControlConfig _config =
       PtiloQuickReviewControlConfig.defaults;
   bool? _savedAutoAdvance;
+  bool? _savedAutoEnterReview;
   String? _savedFeedLayout;
   bool _hydrated = false;
 
   PtiloQuickReviewControlConfig get config => _config;
   bool? get savedAutoAdvance => _savedAutoAdvance;
+  bool? get savedAutoEnterReview => _savedAutoEnterReview;
   String? get savedFeedLayout => _savedFeedLayout;
   bool get usesDialOnPhone => _config.isDial(isPhone: true);
+  bool get usesRightDialOnPhone =>
+      _config.isDial(isPhone: true) &&
+      _config.placement.isRightAnchored(isPhone: true);
 
   Future<void> ensureHydrated() async {
     if (_hydrated) return;
@@ -211,6 +217,10 @@ class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
       }
       if (prefs.containsKey(_autoAdvanceKey)) {
         _savedAutoAdvance = prefs.getBool(_autoAdvanceKey);
+        changed = true;
+      }
+      if (prefs.containsKey(_autoEnterReviewKey)) {
+        _savedAutoEnterReview = prefs.getBool(_autoEnterReviewKey);
         changed = true;
       }
       final layout = prefs.getString(_feedLayoutKey);
@@ -235,6 +245,13 @@ class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
     _savedAutoAdvance = enabled;
     notifyListeners();
     unawaited(_persistBool(_autoAdvanceKey, enabled));
+  }
+
+  void saveAutoEnterReview(bool enabled) {
+    if (_savedAutoEnterReview == enabled) return;
+    _savedAutoEnterReview = enabled;
+    notifyListeners();
+    unawaited(_persistBool(_autoEnterReviewKey, enabled));
   }
 
   void saveFeedLayout(String mode) {
@@ -408,14 +425,16 @@ Future<void> showPtiloQuickReviewOptionsSheet({
   required bool hasAccount,
   required bool hasBatch,
   required bool busy,
-  required ValueChanged<QuickReviewPreferences> onSave,
+  required Future<bool> Function(QuickReviewPreferences) onSave,
   required ValueChanged<QuickReviewResetScope> onReset,
-  required String feedLayoutMode,
-  required ValueChanged<String> onFeedLayoutChange,
-  required bool useStackMode,
-  required ValueChanged<bool> onUseStackModeChange,
+  required String presentation,
+  required Future<bool> Function(String) onPresentationChange,
+  required String? Function() saveError,
+  required String gridLabel,
   required bool autoAdvance,
   required Future<bool> Function(bool) onAutoAdvanceChange,
+  bool autoEnterReview = true,
+  Future<bool> Function(bool)? onAutoEnterReviewChange,
   required PtiloQuickReviewControlConfigStore controlStore,
   String? fixedSourceLabel,
 }) {
@@ -428,18 +447,24 @@ Future<void> showPtiloQuickReviewOptionsSheet({
           hasAccount: hasAccount,
           hasBatch: hasBatch,
           busy: busy,
-          feedLayoutMode: feedLayoutMode,
-          onFeedLayoutChange: onFeedLayoutChange,
-          useStackMode: useStackMode,
-          onUseStackModeChange: onUseStackModeChange,
+          presentation: presentation,
+          onPresentationChange: onPresentationChange,
+          saveError: saveError,
+          gridLabel: gridLabel,
           autoAdvance: autoAdvance,
           onAutoAdvanceChange: onAutoAdvanceChange,
+          autoEnterReview: autoEnterReview,
+          onAutoEnterReviewChange: onAutoEnterReviewChange,
           fixedSourceLabel: fixedSourceLabel,
           controlStore: controlStore,
           onDismiss: () => Navigator.of(sheetContext).pop(),
-          onSave: (next) {
-            Navigator.of(sheetContext).pop();
-            onSave(next);
+          onSave: (next) async {
+            final saved = await onSave(next);
+            if (saved && sheetContext.mounted &&
+                ModalRoute.of(sheetContext)?.isCurrent == true) {
+              Navigator.of(sheetContext).pop();
+            }
+            return saved;
           },
           onReset: (scope) {
             Navigator.of(sheetContext).pop();
@@ -455,12 +480,14 @@ class _PtiloQuickReviewUnifiedOptionsBody extends StatelessWidget {
     required this.hasAccount,
     required this.hasBatch,
     required this.busy,
-    required this.feedLayoutMode,
-    required this.onFeedLayoutChange,
-    required this.useStackMode,
-    required this.onUseStackModeChange,
+    required this.presentation,
+    required this.onPresentationChange,
+    required this.saveError,
+    required this.gridLabel,
     required this.autoAdvance,
     required this.onAutoAdvanceChange,
+    this.autoEnterReview = true,
+    this.onAutoEnterReviewChange,
     required this.controlStore,
     required this.onDismiss,
     required this.onSave,
@@ -474,15 +501,17 @@ class _PtiloQuickReviewUnifiedOptionsBody extends StatelessWidget {
   final bool hasAccount;
   final bool hasBatch;
   final bool busy;
-  final String feedLayoutMode;
-  final ValueChanged<String> onFeedLayoutChange;
-  final bool useStackMode;
-  final ValueChanged<bool> onUseStackModeChange;
+  final String presentation;
+  final Future<bool> Function(String) onPresentationChange;
+  final String? Function() saveError;
+  final String gridLabel;
   final bool autoAdvance;
   final Future<bool> Function(bool) onAutoAdvanceChange;
+  final bool autoEnterReview;
+  final Future<bool> Function(bool)? onAutoEnterReviewChange;
   final PtiloQuickReviewControlConfigStore controlStore;
   final VoidCallback onDismiss;
-  final ValueChanged<QuickReviewPreferences> onSave;
+  final Future<bool> Function(QuickReviewPreferences) onSave;
   final ValueChanged<QuickReviewResetScope> onReset;
   final String? fixedSourceLabel;
 
@@ -499,12 +528,14 @@ class _PtiloQuickReviewUnifiedOptionsBody extends StatelessWidget {
             hasAccount: hasAccount,
             hasBatch: hasBatch,
             busy: busy,
-            feedLayoutMode: feedLayoutMode,
-            onFeedLayoutChange: onFeedLayoutChange,
-            useStackMode: useStackMode,
-            onUseStackModeChange: onUseStackModeChange,
+            presentation: presentation,
+            onPresentationChange: onPresentationChange,
+            saveError: saveError,
+            gridLabel: gridLabel,
             autoAdvance: autoAdvance,
             onAutoAdvanceChange: onAutoAdvanceChange,
+            autoEnterReview: autoEnterReview,
+            onAutoEnterReviewChange: onAutoEnterReviewChange,
             fixedSourceLabel: fixedSourceLabel,
             onDismiss: onDismiss,
             onSave: onSave,

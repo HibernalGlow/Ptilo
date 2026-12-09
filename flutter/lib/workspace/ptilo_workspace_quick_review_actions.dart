@@ -172,9 +172,8 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
     }
     final matchesCurrent =
         quickReviewWorks.length == batch.workIds.length &&
-        Iterable<int>.generate(batch.workIds.length).every(
-          (i) => quickReviewWorks[i].id == batch.workIds[i],
-        );
+        Iterable<int>.generate(batch.workIds.length)
+            .every((i) => quickReviewWorks[i].id == batch.workIds[i]);
     if (matchesCurrent) return;
     await startQuickReviewFromRust();
   }
@@ -191,36 +190,41 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
         }
       });
 
-  Future<void> saveQuickReviewPreferences(QuickReviewPreferences preferences) =>
-      _writeQuickReviewPreferences(preferences.toJson(), refill: true);
+  Future<bool> saveQuickReviewPreferences(QuickReviewPreferences preferences) =>
+      saveQuickReviewPreferencePatch(preferences.toJson(), refill: true);
 
-  Future<void> saveQuickReviewBatchSize(int size) =>
-      _writeQuickReviewPreferences({'batchSize': size}, refill: false);
+  Future<bool> saveQuickReviewBatchSize(int size) =>
+      saveQuickReviewPreferencePatch({'batchSize': size});
 
-  Future<void> _writeQuickReviewPreferences(
+  Future<bool> saveQuickReviewPreferencePatch(
     Map<String, Object?> preferences, {
-    required bool refill,
-  }) => _runRustReviewAction((accountId, isCurrent) async {
-    final saved = await client.quickReviewSavePreferencesRust(
-      accountId: accountId,
-      preferences: preferences,
-    );
-    if (!isCurrent()) return;
-    var data = saved;
-    if (refill && saved['currentBatch'] == null) {
-      try {
-        data = await client.quickReviewStartRust(
-          accountId: accountId,
-          refresh: true,
-        );
-      } catch (error) {
-        // A failed refill must not roll back already saved preferences.
-        data = {...saved, 'error': '$error'};
+    bool refill = false,
+  }) async {
+    var acknowledged = false;
+    await _runRustReviewAction((accountId, isCurrent) async {
+      final saved = await client.quickReviewSavePreferencesRust(
+        accountId: accountId,
+        preferences: preferences,
+      );
+      acknowledged = true;
+      scheduleQuickReviewAutoSync();
+      if (!isCurrent()) return;
+      var data = saved;
+      if (refill && saved['currentBatch'] == null) {
+        try {
+          data = await client.quickReviewStartRust(
+            accountId: accountId,
+            refresh: true,
+          );
+        } catch (error) {
+          // A failed refill must not roll back already saved preferences.
+          data = {...saved, 'error': '$error'};
+        }
       }
-    }
-    await _applyReviewResponse(data, accountId, isCurrent);
-    scheduleQuickReviewAutoSync();
-  });
+      await _applyReviewResponse(data, accountId, isCurrent);
+    });
+    return acknowledged;
+  }
 
   Future<void> previousQuickReviewFromRust() =>
       _runRustReviewAction((accountId, isCurrent) async {

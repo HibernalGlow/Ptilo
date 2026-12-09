@@ -6,6 +6,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
+import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_presentation.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bento_visual_tiles.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -59,10 +60,9 @@ class PtiloSettingsBentoHome extends StatelessWidget {
       'navigation.pulseHubCarouselIntervalSeconds',
       6,
     );
-    final stackEnabled = settingsStore.boolValue(
-      'ptiloExtensions.quickReviewUseStackMode',
-      true,
-    );
+    final stackEnabled =
+        ptiloQuickReviewPresentation(settingsStore, controller.quickReview) ==
+        'stack';
     final autoAdvance = settingsStore.boolValue(
       'ptiloExtensions.completeBatchAdvances',
       true,
@@ -341,7 +341,9 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                               bg: scheme.primaryContainer,
                               fg: scheme.onPrimaryContainer,
                               size: 36,
-                              selected: _isSelected(PtiloSettingSection.network),
+                              selected: _isSelected(
+                                PtiloSettingSection.network,
+                              ),
                             ),
                             const SizedBox(width: 6),
                             Expanded(
@@ -407,7 +409,9 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                               bg: scheme.secondaryContainer,
                               fg: scheme.onSecondaryContainer,
                               size: 36,
-                              selected: _isSelected(PtiloSettingSection.download),
+                              selected: _isSelected(
+                                PtiloSettingSection.download,
+                              ),
                             ),
                             const SizedBox(width: 6),
                             Expanded(

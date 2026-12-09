@@ -251,17 +251,19 @@ class _PtiloPulseNotificationStageState
 class PtiloQuickReviewBatchStage extends StatelessWidget {
   const PtiloQuickReviewBatchStage({
     super.key,
-    required this.settingsStore,
+    required this.layout,
+    required this.filterRead,
+    required this.onLayoutSelected,
     this.batchSize = 100,
   });
 
-  final PtiloSettingsStore settingsStore;
+  final String layout;
+  final bool filterRead;
+  final ValueChanged<String> onLayoutSelected;
   final int batchSize;
 
   @override
   Widget build(BuildContext context) {
-    final layout = settingsStore.stringValue('quickReview.layout', 'FEED');
-    final filterRead = settingsStore.boolValue('quickReview.filterRead', true);
     final count = batchSize == 0 ? 12 : batchSize.clamp(1, 12);
     final unread = filterRead ? count : (count * 0.4).round().clamp(1, count);
 
@@ -274,8 +276,9 @@ class PtiloQuickReviewBatchStage extends StatelessWidget {
           children: [
             VenireStageStatusChip(
               label: switch (layout) {
-                'MASONRY' => t.ptilo.waterfall,
-                'STACK' => t.ptilo.card_stack,
+                'masonry' => t.ptilo.waterfall,
+                'stack' => t.ptilo.card_stack,
+                'grid' => t.ptilo.grid,
                 _ => t.ptilo.feed,
               },
               icon: Icons.grid_view_rounded,
@@ -286,7 +289,9 @@ class PtiloQuickReviewBatchStage extends StatelessWidget {
               icon: Icons.layers_rounded,
             ),
             VenireStageStatusChip(
-              label: filterRead ? t.ptilo.qr_stage_unread : t.ptilo.qr_stage_read,
+              label: filterRead
+                  ? t.ptilo.qr_stage_unread
+                  : t.ptilo.qr_stage_read,
               icon: filterRead
                   ? Icons.mark_email_unread_rounded
                   : Icons.mark_email_read_rounded,
@@ -302,29 +307,29 @@ class PtiloQuickReviewBatchStage extends StatelessWidget {
       children: [
         VenireVisualOptionCard<String>(
           key: const ValueKey('qr_stage_layout_masonry'),
-          value: 'MASONRY',
+          value: 'masonry',
           selectedValue: layout,
           label: t.ptilo.waterfall,
-          onSelected: (v) => settingsStore.setValue('quickReview.layout', v),
-          preview: (ctx) => const _QrLayoutPreview(kind: 'MASONRY'),
+          onSelected: onLayoutSelected,
+          preview: (ctx) => const _QrLayoutPreview(kind: 'masonry'),
         ),
         const SizedBox(width: 8),
         VenireVisualOptionCard<String>(
           key: const ValueKey('qr_stage_layout_feed'),
-          value: 'FEED',
+          value: 'social',
           selectedValue: layout,
           label: t.ptilo.feed,
-          onSelected: (v) => settingsStore.setValue('quickReview.layout', v),
-          preview: (ctx) => const _QrLayoutPreview(kind: 'FEED'),
+          onSelected: onLayoutSelected,
+          preview: (ctx) => const _QrLayoutPreview(kind: 'social'),
         ),
         const SizedBox(width: 8),
         VenireVisualOptionCard<String>(
           key: const ValueKey('qr_stage_layout_stack'),
-          value: 'STACK',
+          value: 'stack',
           selectedValue: layout,
           label: t.ptilo.card_stack,
-          onSelected: (v) => settingsStore.setValue('quickReview.layout', v),
-          preview: (ctx) => const _QrLayoutPreview(kind: 'STACK'),
+          onSelected: onLayoutSelected,
+          preview: (ctx) => const _QrLayoutPreview(kind: 'stack'),
         ),
       ],
     );
@@ -342,7 +347,7 @@ class PtiloQuickReviewBatchStage extends StatelessWidget {
 
   Widget _buildLayout(String layout, int count, int unread) {
     switch (layout) {
-      case 'MASONRY':
+      case 'masonry':
         return GridView.builder(
           key: const ValueKey('qr_stage_masonry'),
           physics: const NeverScrollableScrollPhysics(),
@@ -358,7 +363,7 @@ class PtiloQuickReviewBatchStage extends StatelessWidget {
             overlay: index < unread ? null : const _ReadDimOverlay(),
           ),
         );
-      case 'STACK':
+      case 'stack':
         return Center(
           child: SizedBox(
             width: 120,
@@ -445,7 +450,7 @@ class _QrLayoutPreview extends StatelessWidget {
     final accent = scheme.primary;
 
     switch (kind) {
-      case 'MASONRY':
+      case 'masonry':
         return Row(
           children: [
             for (var i = 0; i < 3; i++) ...[
@@ -478,7 +483,7 @@ class _QrLayoutPreview extends StatelessWidget {
             ],
           ],
         );
-      case 'STACK':
+      case 'stack':
         return Center(
           child: SizedBox(
             width: 44,

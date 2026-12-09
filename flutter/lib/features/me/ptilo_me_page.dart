@@ -332,6 +332,7 @@ class _PtiloMePageState extends State<PtiloMePage> {
       ),
       PtiloMeWidgetIds.quickReview => MeQuickReviewWidget(
         scope: scope,
+        controller: widget.controller,
         settingsStore: widget.settingsStore,
         onOpenQuickReview: () => widget.onNavigateTab(PtiloTab.quickReview),
         editControls: editControls,

@@ -16,6 +16,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
+import 'ptilo_quick_review_presentation.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -105,7 +106,7 @@ class PtiloQuickReviewPage extends StatefulWidget {
   /// 由宿主接到 Rust `quick_review.advance`；为空时回退本地 `nextBatch`。
   final Future<void> Function()? onAdvanceBatch;
 
-  final Future<void> Function(QuickReviewPreferences)? onSavePreferences;
+  final Future<bool> Function(QuickReviewPreferences)? onSavePreferences;
   final Future<void> Function()? onPreviousBatch;
   final Future<void> Function({required bool autoAdvance})? onCompleteBatch;
   final Future<void> Function()? onRestoreBatch;
@@ -126,11 +127,12 @@ class PtiloQuickReviewPage extends StatefulWidget {
 }
 
 class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
-  static const _layoutSettingKey = 'quickReview.layout';
+  static const _autoEnterSettingKey = 'quickReview.autoEnterReview';
   final _controlStore = PtiloQuickReviewControlConfigStore.instance;
   final _layoutButtonKey = GlobalKey();
   bool _headerVisible = true;
-  String _localFeedLayoutMode = 'masonry';
+  bool _userEndedBatch = false;
+  int? _autoEnteredAccountId;
   (int, String?, int)? _stackFocus;
 
   @override
@@ -148,13 +150,15 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
         }
       }),
     );
-    if (widget.onStartBatch != null) {
+    if (widget.onStartBatch != null || widget.onRestoreBatch != null) {
       _restoreBatchWhenVisible();
       return;
     }
     if (widget.controller.currentBatch == null && widget.artworks.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _controlStore.ensureHydrated();
         if (!mounted ||
+            !_autoEnterReview ||
             widget.controller.currentBatch != null ||
             widget.artworks.isEmpty) {
           return;
@@ -169,6 +173,10 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
   @override
   void didUpdateWidget(covariant PtiloQuickReviewPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!oldWidget.active && widget.active) {
+      _userEndedBatch = false;
+      _autoEnteredAccountId = null;
+    }
     if ((!oldWidget.ready && widget.ready) ||
         (!oldWidget.active && widget.active)) {
       _restoreBatchWhenVisible();
@@ -176,12 +184,31 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
   }
 
   void _restoreBatchWhenVisible() {
-    if (!widget.ready || !widget.active || widget.onRestoreBatch == null) {
+    if (!widget.ready ||
+        !widget.active ||
+        (widget.onRestoreBatch == null && widget.onStartBatch == null)) {
       return;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.ready && widget.active) {
-        widget.onRestoreBatch?.call();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !widget.ready || !widget.active) return;
+      await widget.onRestoreBatch?.call();
+      await _controlStore.ensureHydrated();
+      if (!mounted || !widget.ready || !widget.active) return;
+      final ctrl = widget.controller;
+      if (ctrl.currentBatch != null ||
+          !_autoEnterReview ||
+          _userEndedBatch ||
+          ctrl.busy ||
+          ctrl.error != null ||
+          _autoEnteredAccountId == ctrl.accountId) {
+        return;
+      }
+      _autoEnteredAccountId = ctrl.accountId;
+      final rustStart = widget.onStartBatch;
+      if (rustStart != null) {
+        await _runAction(() => rustStart(refresh: false));
+      } else if (widget.artworks.isNotEmpty) {
+        ctrl.startBatch(_candidateIds);
       }
     });
   }
@@ -191,32 +218,27 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
       widget.settingsStore?.boolValue('cards.cardDragFollow', true) ??
       true;
 
-  String get _feedLayoutMode {
-    final store = widget.settingsStore;
-    if (store != null && store.hasKey(_layoutSettingKey)) {
-      final raw = store.stringValue(_layoutSettingKey, '');
-      if (raw == 'masonry' || raw == 'grid' || raw == 'social') return raw;
-    }
-    return _controlStore.savedFeedLayout ?? _localFeedLayoutMode;
-  }
+  String get _presentation => ptiloQuickReviewPresentation(
+    widget.settingsStore,
+    widget.controller,
+  );
 
-  void _setFeedLayoutMode(String mode) {
-    if (mode != 'masonry' && mode != 'grid' && mode != 'social') return;
-    setState(() => _localFeedLayoutMode = mode);
-    _controlStore.saveFeedLayout(mode);
+  Future<bool> _setPresentation(String mode) async {
     final store = widget.settingsStore;
-    if (store != null) {
-      unawaited(store.setValue(_layoutSettingKey, mode));
-    }
+    final saved = await savePtiloQuickReviewPresentation(
+      store, widget.controller, mode,
+    );
+    if (!saved && mounted) _showActionError(store?.lastError);
+    return saved;
   }
 
   void _cycleFeedLayoutMode() {
-    final next = switch (_feedLayoutMode) {
+    final next = switch (_presentation) {
       'masonry' => 'grid',
       'grid' => 'social',
       _ => 'masonry',
     };
-    _setFeedLayoutMode(next);
+    unawaited(_setPresentation(next));
   }
 
   Rect? _anchorForLayoutButton() {
@@ -257,12 +279,38 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
   }
 
   Future<bool> _setAutoAdvance(bool enabled) async {
-    widget.controller.setAutoAdvance(enabled);
-    _controlStore.saveAutoAdvance(enabled);
     final store = widget.settingsStore;
-    if (store == null) return true;
+    if (store == null) {
+      widget.controller.setAutoAdvance(enabled);
+      _controlStore.saveAutoAdvance(enabled);
+      return true;
+    }
     final saved = await store.setValues({
       ptiloCompleteBatchAdvancesKey: enabled,
+    }, optimistic: false);
+    if (!saved && mounted) _showActionError(store.lastError);
+    return saved;
+  }
+
+  bool get _autoEnterReview {
+    final store = widget.settingsStore;
+    if (store != null && store.hasKey(_autoEnterSettingKey)) {
+      return store.boolValue(
+        _autoEnterSettingKey,
+        _controlStore.savedAutoEnterReview ?? true,
+      );
+    }
+    return _controlStore.savedAutoEnterReview ?? true;
+  }
+
+  Future<bool> _setAutoEnterReview(bool enabled) async {
+    final store = widget.settingsStore;
+    if (store == null) {
+      _controlStore.saveAutoEnterReview(enabled);
+      return true;
+    }
+    final saved = await store.setValues({
+      _autoEnterSettingKey: enabled,
     }, optimistic: false);
     if (!saved && mounted) _showActionError(store.lastError);
     return saved;
@@ -314,6 +362,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
       ),
     );
     if (confirmed == true && mounted && !widget.controller.busy) {
+      _userEndedBatch = true;
       widget.controller.endBatch();
     }
   }
@@ -363,31 +412,47 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
   }
 
   void _openOptions() {
+    final review = widget.controller;
+    final original = review.preferences;
+    final accountId = review.accountId;
+    final saveFailure = t.ptilo.failed;
     showPtiloQuickReviewOptionsSheet(
       context: context,
-      preferences: widget.controller.preferences,
+      preferences: original,
       hasAccount: widget.hasAccount,
-      hasBatch: widget.controller.currentBatch != null,
-      busy: widget.controller.busy,
-      feedLayoutMode: _feedLayoutMode,
-      onFeedLayoutChange: _setFeedLayoutMode,
-      useStackMode: widget.controller.useStackMode,
-      onUseStackModeChange: widget.controller.setUseStackMode,
+      hasBatch: review.currentBatch != null,
+      busy: !widget.ready || review.busy,
+      presentation: _presentation,
+      onPresentationChange: _setPresentation,
       autoAdvance: _autoAdvance,
       onAutoAdvanceChange: _setAutoAdvance,
+      autoEnterReview: _autoEnterReview,
+      onAutoEnterReviewChange: _setAutoEnterReview,
       controlStore: _controlStore,
       fixedSourceLabel: widget.sourceLabel,
-      onSave: (prefs) {
+      saveError: () => review.error ?? saveFailure,
+      gridLabel: t.ptilo.grid,
+      onSave: (prefs) async {
+        if (!mounted || !widget.ready || review.accountId != accountId) return false;
         final save = widget.onSavePreferences;
         if (save != null) {
-          _runAction(() => save(prefs));
-        } else {
-          widget.controller.savePreferences(prefs);
-          if (widget.artworks.isNotEmpty)
-            widget.controller.startBatch(_candidateIds);
+          final workspace = widget.workspaceController;
+          final before = original.toJson();
+          final patch = {
+            for (final entry in prefs.toJson().entries)
+              if (before[entry.key] != entry.value) entry.key: entry.value,
+          };
+          final saved = workspace != null
+              ? await workspace.saveQuickReviewPreferencePatch(patch, refill: true)
+              : await save(prefs);
+          if (saved && mounted && widget.active) _showActionError(review.error);
+          return saved;
         }
+        review.savePreferences(prefs);
+        if (widget.artworks.isNotEmpty) review.startBatch(_candidateIds);
+        return true;
       },
-      onReset: widget.controller.resetRead,
+      onReset: review.resetRead,
     );
   }
 
@@ -418,7 +483,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                 for (final id in activeBatch.workIds)
                   if (byId[id] != null) byId[id]!,
               ];
-        final useStackMode = ctrl.useStackMode && batchWorks.isNotEmpty;
+        final useStackMode = _presentation == 'stack' && batchWorks.isNotEmpty;
         final batchKey = ValueKey((ctrl.accountId, activeBatch?.id));
         final focusedId = activeBatch?.workIds.elementAtOrNull(
           activeBatch.currentIndex,
@@ -464,7 +529,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
           context,
           compactCorner: false,
         );
-        final feedLayoutMode = _feedLayoutMode;
+        final feedLayoutMode = _presentation;
         final wc = widget.workspaceController;
         final multiCarousel = wc?.masonryMultiImageCarousel ?? true;
         final cardInfoStyle = wc?.cardInfoStyle ?? PtiloCardInfoStyle.overlay;
