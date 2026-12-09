@@ -515,6 +515,37 @@ fn in_flight_local_edits_during_sync_are_preserved_and_flagged_dirty() {
 }
 
 #[test]
+fn remote_overwrite_of_local_setting_is_reported_but_in_flight_edit_is_not() {
+    let engine = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    engine
+        .try_dispatch("settings.set", &json!({ "key": "appearance.theme", "value": "light" }))
+        .unwrap();
+    engine
+        .try_dispatch("settings.set", &json!({ "key": "browsing.feedLayout", "value": "single" }))
+        .unwrap();
+    let (_, _, captured_json) = engine.load_sync_state().unwrap();
+    let captured: Value = serde_json::from_str(&captured_json).unwrap();
+    // In-flight local edit must be preserved, so it is not an overwrite.
+    engine
+        .try_dispatch("settings.set", &json!({ "key": "browsing.feedLayout", "value": "double" }))
+        .unwrap();
+    let merged = json!({
+        "version": 2,
+        "timestamp": 8000,
+        "settings": { "appearance.theme": "dark", "browsing.feedLayout": "compact" },
+        "settingsUpdatedAt": { "appearance.theme": 7500, "browsing.feedLayout": 7500 }
+    });
+    let report = engine
+        .apply_merged_sync_snapshot_guarded(&captured, &merged)
+        .unwrap();
+    assert!(report.local_dirty_during_sync);
+    assert_eq!(
+        report.overwritten_settings,
+        vec![("appearance.theme".to_string(), "light".to_string(), "dark".to_string())]
+    );
+}
+
+#[test]
 fn hlc_clock_skew_protection_keeps_subsequent_local_writes_ahead_of_remote() {
     let engine = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
     let remote_ahead_ms = engine.clock_now_ms() + 60_000; // Remote device clock is 60s ahead

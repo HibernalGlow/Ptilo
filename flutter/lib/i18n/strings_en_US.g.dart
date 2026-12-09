@@ -314,6 +314,9 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get cloud_bookmark => 'Cloud Bookmark';
 	@override String cloud_bookmarks_bookmarked_length({required Object ph1}) => 'Cloud bookmarks (${ph1})';
 	@override String get cloud_sync => 'Cloud Sync';
+	@override String get cloud_sync_overwrote_local_title => 'Cloud sync overwrote local settings';
+	@override String cloud_sync_overwrote_local_detail({required Object ph1, required Object ph2}) => '${ph1} and ${ph2} item(s) were replaced by cloud values (conflict policy: prefer cloud)';
+	@override String notify_merged_suffix({required Object ph1}) => ' (+${ph1} similar)';
 	@override String cloud_sync_failed_e({required Object ph1}) => 'Cloud sync failed: ${ph1}';
 	@override String get cloud_sync_is_not_enabled_choose_webdav_jianguoyun_nextcloud_alist_compatible_or_a_github_private_repo_above => 'Cloud sync is not enabled. Choose WebDAV (Jianguoyun / Nextcloud / Alist compatible) or a GitHub private repo above.';
 	@override String collapse_all_widget_fields_length_fields({required Object ph1}) => 'Collapse all ${ph1} fields';
@@ -671,6 +674,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get paged => 'Paged';
 	@override String get paged_browsing => 'Paged browsing';
 	@override String get pass => 'Pass';
+	@override String get pop_out_to_bubble => 'Pop out to bubble';
 	@override String get password_app_password => 'Password / app password';
 	@override String get password_app_password_saved_leave_blank_to_keep => 'Password / app password (saved; leave blank to keep)';
 	@override String get paste_a_pixiv_refresh_token_for_quick_sign_in => 'Paste a Pixiv Refresh Token for quick sign-in';
@@ -1474,6 +1478,9 @@ extension on TranslationsEnUs {
 			'ptilo.cloud_bookmark' => 'Cloud Bookmark',
 			'ptilo.cloud_bookmarks_bookmarked_length' => ({required Object ph1}) => 'Cloud bookmarks (${ph1})',
 			'ptilo.cloud_sync' => 'Cloud Sync',
+			'ptilo.cloud_sync_overwrote_local_title' => 'Cloud sync overwrote local settings',
+			'ptilo.cloud_sync_overwrote_local_detail' => ({required Object ph1, required Object ph2}) => '${ph1} and ${ph2} item(s) were replaced by cloud values (conflict policy: prefer cloud)',
+			'ptilo.notify_merged_suffix' => ({required Object ph1}) => ' (+${ph1} similar)',
 			'ptilo.cloud_sync_failed_e' => ({required Object ph1}) => 'Cloud sync failed: ${ph1}',
 			'ptilo.cloud_sync_is_not_enabled_choose_webdav_jianguoyun_nextcloud_alist_compatible_or_a_github_private_repo_above' => 'Cloud sync is not enabled. Choose WebDAV (Jianguoyun / Nextcloud / Alist compatible) or a GitHub private repo above.',
 			'ptilo.collapse_all_widget_fields_length_fields' => ({required Object ph1}) => 'Collapse all ${ph1} fields',
@@ -1718,11 +1725,11 @@ extension on TranslationsEnUs {
 			'ptilo.kept' => 'Kept',
 			'ptilo.kotlin_backend_link_diagnostics_system_diagnostics' => 'Kotlin backend link diagnostics (system.diagnostics)',
 			'ptilo.kotlin_daemon' => 'Kotlin daemon',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.kotlin_realtime_engine' => 'Kotlin realtime engine',
 			'ptilo.landscape' => 'Landscape',
 			'ptilo.landscape_2' => '#Landscape',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.last_card_release_to_rebound' => 'Last card · release to rebound',
 			'ptilo.last_sync_formattimestamp_lasttimestamp_lastsummary' => ({required Object ph1, required Object ph2}) => 'Last sync: ${ph1} · ${ph2}',
 			'ptilo.later_watchlater_length' => ({required Object ph1}) => 'Later ${ph1}',
@@ -1833,6 +1840,7 @@ extension on TranslationsEnUs {
 			'ptilo.paged' => 'Paged',
 			'ptilo.paged_browsing' => 'Paged browsing',
 			'ptilo.pass' => 'Pass',
+			'ptilo.pop_out_to_bubble' => 'Pop out to bubble',
 			'ptilo.password_app_password' => 'Password / app password',
 			'ptilo.password_app_password_saved_leave_blank_to_keep' => 'Password / app password (saved; leave blank to keep)',
 			'ptilo.paste_a_pixiv_refresh_token_for_quick_sign_in' => 'Paste a Pixiv Refresh Token for quick sign-in',
@@ -2231,12 +2239,12 @@ extension on TranslationsEnUs {
 			'ptilo.browse_stage_footprint_off' => 'History off',
 			'ptilo.browse_stage_private' => 'Private',
 			'ptilo.browse_stage_public' => 'Public',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.browse_stage_followed' => 'Artist followed',
 			'ptilo.browse_stage_related_inserted' => 'Related artworks inserted',
 			'ptilo.browse_stage_unbookmark_blocked' => 'Unbookmark is disabled by current settings',
 			'ptilo.browse_stage_filtered_out' => ({required Object ph1}) => 'Hid ${ph1} bookmarked artworks per settings',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.browse_stage_empty' => 'No artworks to show in this scene',
 			'ptilo.browse_stage_bookmark_action' => 'Bookmark',
 			'ptilo.browse_stage_unbookmark_action' => 'Remove bookmark',

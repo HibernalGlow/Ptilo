@@ -1,11 +1,15 @@
 use super::*;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SyncApplyReport {
     /// True if at least one local domain or setting key was mutated in SQLite while
     /// the cloud sync network round-trip was in flight. Those local mutations are
     /// preserved and kept out of the sync base so the next sync pushes them.
     pub local_dirty_during_sync: bool,
+    /// Non-sensitive setting keys whose existing local value was replaced by the
+    /// merged cloud value during this apply: `(key, previous_local, applied)`.
+    /// Lets hosts surface destructive background overwrites (e.g. PREFER_REMOTE).
+    pub overwritten_settings: Vec<(String, String, String)>,
 }
 
 pub fn build_cloud_sync_snapshot_json(
@@ -388,6 +392,14 @@ fn apply_snapshot_domains_guarded(
                 .as_str()
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| v.to_string());
+            if let Some(cur_map) = current_settings.as_ref()
+                && let Some((prev, _)) = cur_map.get(k)
+                && prev != &val_str
+            {
+                report
+                    .overwritten_settings
+                    .push((k.clone(), prev.clone(), val_str.clone()));
+            }
             let write_ts = merged_ts_map
                 .and_then(|m| m.get(k))
                 .and_then(Value::as_i64)
