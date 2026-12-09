@@ -2571,6 +2571,22 @@ pub fn build_cmp_sync_envelope_value(
     if let Some(pc) = preset_collections {
         env["presetCollections"] = pc;
     }
+    if let Some(col) = merged.get("collections").and_then(Value::as_object) {
+        let has_pools = col
+            .get("pools")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty());
+        let has_bookmarks = col
+            .get("sourceBookmarks")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty());
+        if has_pools || has_bookmarks {
+            env["collections"] = json!({
+                "pools": col.get("pools").cloned().unwrap_or_else(|| json!([])),
+                "sourceBookmarks": col.get("sourceBookmarks").cloned().unwrap_or_else(|| json!([])),
+            });
+        }
+    }
     if let Some(qr) = merged
         .get("quickReviewStates")
         .filter(|v| v.as_object().is_some_and(|m| !m.is_empty()))
