@@ -15,10 +15,11 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_novel_inspector.dart'
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_novel_body_loader.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
-import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 
 class PtiloLiveDetailHost extends StatefulWidget {
   const PtiloLiveDetailHost({
@@ -135,6 +136,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final artwork = widget.artwork;
     final controller = widget.controller;
     controller.loadArtworkDetailExtras(artwork);
+    controller.recordArtworkPageSeen(artwork, _activePage);
     if (artwork.mediaType == PtiloMediaLens.novel) {
       prefetchPtiloNovelBody(controller, artwork.id);
     } else if (artwork.sourceId == 'pixiv' &&
@@ -351,6 +353,12 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     };
     final Widget detailPane;
     if (isNovel) {
+      final normId = normalizePtiloNovelId(art.id);
+      final cachedRead =
+          c.novelReadCache[art.id] ?? c.novelReadCache[normId];
+      final resolvedSeriesTitle =
+          (art.seriesTitle ?? cachedRead?.seriesTitle ?? '').trim();
+      final resolvedSeriesId = cachedRead?.seriesId?.toString();
       detailPane = PtiloNovelInspectorPane(
         novel: art,
         controller: c,
@@ -363,15 +371,64 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           title: art.title,
           contentText: art.caption.isNotEmpty ? art.caption : art.title,
           authorName: art.artistName,
-          seriesTitle: art.seriesTitle,
+          seriesId: resolvedSeriesId,
+          seriesTitle: resolvedSeriesTitle.isNotEmpty
+              ? resolvedSeriesTitle
+              : art.seriesTitle,
         ),
         onOpenArtist: () {
+          widget.onClose();
           c.openArtistBubble(art.artistId, art.artistName);
         },
+        onOpenSeries: resolvedSeriesTitle.isEmpty
+            ? null
+            : () => showPtiloNovelSeriesWorkspaceSheet(
+                context,
+                controller: c,
+                seriesTitle: resolvedSeriesTitle,
+                seriesId: resolvedSeriesId,
+                artistId: art.artistId,
+                authorName: art.artistName,
+                coverUrl: art.previewUrl,
+                currentNovelId: art.id,
+                initialChapters: [
+                  PtiloNovelSeriesChapter(
+                    novelId: art.id,
+                    title: art.title,
+                    authorName: art.artistName,
+                    text: cachedRead?.text ?? '',
+                    textLength: cachedRead?.text.length ?? 0,
+                    seriesTitle: resolvedSeriesTitle,
+                    coverUrl: art.previewUrl,
+                  ),
+                ],
+                onOpenArtist: () {
+                  widget.onClose();
+                  c.openArtistBubble(art.artistId, art.artistName);
+                },
+                onOpenChapter: (ch) => widget.onHandoffNovel(
+                  novelId: ch.novelId,
+                  title: ch.title,
+                  contentText: ch.text,
+                  authorName: ch.authorName.isNotEmpty
+                      ? ch.authorName
+                      : art.artistName,
+                  seriesId: resolvedSeriesId,
+                  seriesTitle: ch.seriesTitle ?? resolvedSeriesTitle,
+                ),
+              ),
+        onToggleFollow: () => c.toggleFollowArtist(art.artistId),
+        onOpenFullComments: () => setState(() {
+          _visitedFullComments = true;
+          _showFullComments = true;
+        }),
         onTapTag: widget.onOpenTagSearch,
         onToggleBookmark: () => c.toggleBookmark(art),
         onPinToBubble: widget.onPinToBubble,
         onClose: widget.onClose,
+        textLength: cachedRead != null && cachedRead.text.isNotEmpty
+            ? cachedRead.text.length
+            : 12400,
         comments: comments,
       );
     } else {
@@ -384,13 +441,21 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         sidebarPinned: _sidebarPinned,
         isPhone: widget.isPhone,
         initialPage: _activePage,
-        onPageChanged: (page) => _activePage = page,
+        onPageChanged: (page) {
+          _activePage = page;
+          c.recordArtworkPageSeen(
+            art,
+            page,
+            totalPages: detail?.pageUrls.length ?? art.pageCount,
+          );
+        },
         onChangeStyle: _handleChangeStyle,
         onTogglePinned: () => setState(() => _sidebarPinned = !_sidebarPinned),
         onPinToBubble: widget.onPinToBubble,
         onClose: widget.onClose,
         onOpenArtwork: (item) => widget.onOpenArtwork(item),
         onOpenArtist: () {
+          widget.onClose();
           c.openArtistBubble(art.artistId, art.artistName);
         },
         onOpenTagSearch: widget.onOpenTagSearch,
