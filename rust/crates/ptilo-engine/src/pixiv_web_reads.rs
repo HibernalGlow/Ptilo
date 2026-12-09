@@ -249,30 +249,213 @@ fn parse_web_novel(html: &str) -> pixiv_client::Result<Value> {
         "Object.defineProperty(window, 'pixiv'",
         "Object.defineProperty(window, \"pixiv\"",
     ];
-    let root = roots
+    let parsed = roots
         .iter()
         .filter_map(|marker| html.split_once(marker).map(|(_, tail)| tail))
         .find_map(|tail| {
             // Keep the scan inside the script containing the property, not a later script.
             let script = tail.split("</script").next()?;
-            let (_, after_value) = script.split_once("value:")?;
+            let after_value = after_js_property(script, "value")?;
             let raw = after_value.trim_start();
             if !raw.starts_with('{') {
                 return None;
             }
-            let cleaned = object_without_trailing_commas(raw)?;
-            serde_json::from_slice::<Value>(&cleaned).ok()
+            // Real Pixiv WebView HTML embeds a JS object literal with unquoted keys
+            // (`development: false, user: {...}, novel: {...}, isOwnWork: false`),
+            // where only the nested `novel` value is strict JSON.
+            if let Some(novel_raw) = extract_js_object_property(raw, "novel")
+                && let Some(novel_val) = parse_json_object_prefix(novel_raw)
+            {
+                return Some(novel_val);
+            }
+            parse_json_object_prefix(raw)
+                .map(|root| root.get("novel").cloned().unwrap_or(root))
         })
+        .or_else(|| find_novel_object_in_scripts(html))
         .ok_or_else(|| {
             PixivError::Other("missing or invalid Pixiv novel WebView payload".into())
         })?;
-    let novel = root.get("novel").unwrap_or(&root);
-    if novel.get("text").and_then(Value::as_str).is_none() {
+    if parsed.get("text").and_then(Value::as_str).is_none() {
         return Err(PixivError::Other(
             "missing Pixiv novel text in WebView payload".into(),
         ));
     }
-    Ok(novel.clone())
+    Ok(parsed)
+}
+
+fn parse_json_object_prefix(raw: &str) -> Option<Value> {
+    let trimmed = raw.trim_start();
+    if !trimmed.starts_with('{') {
+        return None;
+    }
+    let cleaned = object_without_trailing_commas(trimmed)?;
+    serde_json::from_slice::<Value>(&cleaned).ok()
+}
+
+fn after_js_property<'a>(input: &'a str, key: &str) -> Option<&'a str> {
+    let bytes = input.as_bytes();
+    let key_bytes = key.as_bytes();
+    let mut i = 0;
+    while i + key_bytes.len() <= bytes.len() {
+        if &bytes[i..i + key_bytes.len()] == key_bytes {
+            let prev_ok = i == 0 || !is_js_ident_continue(bytes[i - 1]);
+            let mut j = i + key_bytes.len();
+            if prev_ok {
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if bytes.get(j) == Some(&b':') {
+                    return Some(&input[j + 1..]);
+                }
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn find_novel_object_in_scripts(html: &str) -> Option<Value> {
+    let mut rest = html;
+    while let Some((_, after_open)) = rest.split_once("<script") {
+        let Some((_, body_and_tail)) = after_open.split_once('>') else {
+            break;
+        };
+        let (script, next_rest) = match body_and_tail.split_once("</script") {
+            Some((s, tail)) => (s, tail),
+            None => (body_and_tail, ""),
+        };
+        if let Some(after_novel) = after_js_property(script, "novel")
+            && let Some(val) = parse_json_object_prefix(after_novel)
+            && val.get("text").and_then(Value::as_str).is_some()
+        {
+            return Some(val);
+        }
+        rest = next_rest;
+    }
+    None
+}
+
+fn is_js_ident_start(b: u8) -> bool {
+    b.is_ascii_alphabetic() || b == b'_' || b == b'$'
+}
+
+fn is_js_ident_continue(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
+}
+
+fn skip_js_ws_and_comments(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() {
+        if bytes[i].is_ascii_whitespace() {
+            i += 1;
+        } else if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+        } else if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+        } else {
+            break;
+        }
+    }
+    i
+}
+
+fn skip_js_string(bytes: &[u8], mut i: usize) -> usize {
+    let quote = bytes[i];
+    i += 1;
+    let mut escaped = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        i += 1;
+        if escaped {
+            escaped = false;
+        } else if b == b'\\' {
+            escaped = true;
+        } else if b == quote {
+            break;
+        }
+    }
+    i
+}
+
+/// Scans top-level properties of a JS object literal (`{ key: value, ... }`) with
+/// quoted or unquoted keys and returns the slice starting at `target_key`'s value.
+fn extract_js_object_property<'a>(js_obj: &'a str, target_key: &str) -> Option<&'a str> {
+    let bytes = js_obj.as_bytes();
+    if bytes.first() != Some(&b'{') {
+        return None;
+    }
+    let mut i = 1;
+    loop {
+        i = skip_js_ws_and_comments(bytes, i);
+        if i >= bytes.len() || bytes[i] == b'}' {
+            return None;
+        }
+        let key_slice = if matches!(bytes[i], b'"' | b'\'') {
+            let start = i + 1;
+            let end_after_quote = skip_js_string(bytes, i);
+            if end_after_quote <= start || end_after_quote > bytes.len() {
+                return None;
+            }
+            i = end_after_quote;
+            &js_obj[start..end_after_quote - 1]
+        } else if is_js_ident_start(bytes[i]) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_js_ident_continue(bytes[i]) {
+                i += 1;
+            }
+            &js_obj[start..i]
+        } else {
+            return None;
+        };
+
+        i = skip_js_ws_and_comments(bytes, i);
+        if bytes.get(i) != Some(&b':') {
+            return None;
+        }
+        i = skip_js_ws_and_comments(bytes, i + 1);
+        if key_slice == target_key {
+            return Some(&js_obj[i..]);
+        }
+
+        // Skip this property's value until the next top-level `,` or closing `}`.
+        let mut depth = 0usize;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if matches!(b, b'"' | b'\'' | b'`') {
+                i = skip_js_string(bytes, i);
+                continue;
+            }
+            if b == b'/' && i + 1 < bytes.len() && matches!(bytes[i + 1], b'/' | b'*') {
+                i = skip_js_ws_and_comments(bytes, i);
+                continue;
+            }
+            match b {
+                b'{' | b'[' | b'(' => {
+                    depth += 1;
+                    i += 1;
+                }
+                b'}' | b']' | b')' => {
+                    if depth == 0 {
+                        return None;
+                    }
+                    depth -= 1;
+                    i += 1;
+                }
+                b',' if depth == 0 => {
+                    i += 1;
+                    break;
+                }
+                _ => i += 1,
+            }
+        }
+    }
 }
 
 // Extract one JSON object and tolerate trailing commas in the HTML's JS literal.
