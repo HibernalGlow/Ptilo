@@ -9,12 +9,15 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/library/ptilo_bookmark_mirror_panel.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/library/ptilo_following_view.dart'
@@ -71,6 +74,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
   }
 
   final _sectionScrollStorage = PageStorageBucket();
+  final _layoutBtnKey = GlobalKey();
   final TextEditingController _muteTagController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
 
@@ -94,6 +98,52 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       _rustMatchedIds = null;
       _lastFilterSig = -1;
     }
+  }
+
+  String get _destinationForSection =>
+      _sectionIndex == 2 ? 'watchLater' : 'library';
+
+  void _openDensityPopover(String destination) {
+    final store =
+        widget.settingsStore ??
+        PtiloCardSettingsScope.storeOf(context) ??
+        PtiloSettingsStore(client: widget.controller.client);
+    showPtiloFeedDensityPopover(
+      context: context,
+      anchorOf: () {
+        final box = _layoutBtnKey.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.hasSize) return null;
+        return box.localToGlobal(Offset.zero) & box.size;
+      },
+      controller: widget.controller,
+      store: store,
+      destination: destination,
+    );
+  }
+
+  Widget _buildLayoutButton(String destination) {
+    final c = widget.controller;
+    final layout = c.layoutModeFor(destination);
+    final icon = switch (layout) {
+      PtiloFeedLayoutMode.masonry => Icons.dashboard_rounded,
+      PtiloFeedLayoutMode.grid => Icons.grid_view_rounded,
+      PtiloFeedLayoutMode.stream => Icons.view_agenda_rounded,
+    };
+    return Tooltip(
+      message: '切换布局（长按调列数）',
+      child: GestureDetector(
+        onLongPress: () => _openDensityPopover(destination),
+        child: IconButton.filledTonal(
+          key: _layoutBtnKey,
+          onPressed: () {
+            final values = PtiloFeedLayoutMode.values;
+            final next = values[(values.indexOf(layout) + 1) % values.length];
+            c.setLayoutModeFor(destination, next);
+          },
+          icon: Icon(icon, size: 18),
+        ),
+      ),
+    );
   }
 
   @override
@@ -238,6 +288,13 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                             ),
                           ],
                         ),
+                      ],
+                      if (_sectionIndex == 0 ||
+                          _sectionIndex == 1 ||
+                          _sectionIndex == 2 ||
+                          _sectionIndex == 9) ...[
+                        const SizedBox(width: 6),
+                        _buildLayoutButton(_destinationForSection),
                       ],
                     ],
                   ),
@@ -393,6 +450,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                   .ptilo
                   .no_bookmarked_artworks_yet_cloud_bookmarks_sync_after_signing_in_to_pixiv,
               t.ptilo.refresh_mirror,
+              destination: 'library',
             ),
           ),
         ],
@@ -456,6 +514,10 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                           ),
                         ],
                       ),
+                      if (widget.hideSectionHeader) ...[
+                        const SizedBox(width: 6),
+                        _buildLayoutButton('library'),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -485,6 +547,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
               t
                   .ptilo
                   .local_keep_is_fully_independent_of_pixiv_bookmarks_and_watch_later_has_no_rating_field_and_is_persisted_by_pure_kotlin,
+              destination: 'library',
               onRemoveBadgeTap: (art) => c.toggleKeep(art),
               removeTooltip: t.ptilo.cancel_keep,
             ),
@@ -552,6 +615,10 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                         icon: const Icon(Icons.refresh_rounded, size: 17),
                         tooltip: t.ptilo.refresh,
                       ),
+                      if (widget.hideSectionHeader) ...[
+                        const SizedBox(width: 6),
+                        _buildLayoutButton('watchLater'),
+                      ],
                     ],
                   ),
                   if (watchLaterWorks.isNotEmpty) ...[
@@ -648,6 +715,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
               'watch_later',
               '暂无稍后再看的作品',
               '在浏览插画时点击「稍后再看」即可保存至本地 SQLite，无需登录或公开收藏。',
+              destination: 'watchLater',
               emptyIcon: Icons.watch_later_rounded,
               emptyIconBg: scheme.tertiaryContainer,
               emptyIconFg: scheme.onTertiaryContainer,
