@@ -9,9 +9,13 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -29,6 +33,7 @@ class PtiloMePage extends StatefulWidget {
     required this.onToggleSidebarExpanded,
     required this.onNavigateTab,
     required this.onOpenDetail,
+    this.topBarBubble,
   });
 
   final PtiloWorkspaceController controller;
@@ -37,6 +42,7 @@ class PtiloMePage extends StatefulWidget {
   final VoidCallback onToggleSidebarExpanded;
   final ValueChanged<PtiloTab> onNavigateTab;
   final ValueChanged<PtiloArtworkItem> onOpenDetail;
+  final Widget? topBarBubble;
 
   @override
   State<PtiloMePage> createState() => _PtiloMePageState();
@@ -57,6 +63,26 @@ class _PtiloMePageState extends State<PtiloMePage> {
         final spacing = isPhone ? 10.0 : 12.0;
         final horizontalPad = isPhone ? 14.0 : 24.0;
 
+        final headerConfig = loadPtiloTopBarCustomization(
+          widget.settingsStore,
+        ).resolveForPage(PtiloTopBarPageIds.me);
+        final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+          onSync: widget.controller.triggerCloudSync,
+          onOpenSettings: () => widget.onNavigateTab(PtiloTab.settings),
+          onOpenSearch: () => widget.onNavigateTab(PtiloTab.search),
+          onOpenQuickReview: () => widget.onNavigateTab(PtiloTab.quickReview),
+        );
+        void openMeTopBarCustomizer() => showPtiloTopBarCustomizer(
+          context,
+          settingsStore: widget.settingsStore,
+          pageId: PtiloTopBarPageIds.me,
+          pageTitle: PtiloTopBarPageIds.labelOf(PtiloTopBarPageIds.me),
+          topBarSpecs: topBarSpecs,
+          showBrandBarPreview: true,
+          supportsMergeRows: false,
+          brandTitle: PtiloTab.me.label,
+        );
+
         final accountHeader = _MeCompactAccountHeader(
           controller: widget.controller,
           isPhone: isPhone,
@@ -68,15 +94,27 @@ class _PtiloMePageState extends State<PtiloMePage> {
             onOpenLibrary: () => widget.onNavigateTab(PtiloTab.library),
             onOpenFollowing: () => widget.onNavigateTab(PtiloTab.following),
           ),
+          onOpenSettings: () => widget.onNavigateTab(PtiloTab.settings),
         );
-        final recommendHistoryTile = _MeRecommendHistoryBentoTile(
+        final recommendHistoryTile = _MeQuickActionBentoTile(
+          tileKey: const ValueKey('me_recommend_history_bento_tile'),
           isPhone: isPhone,
+          icon: Icons.history_rounded,
+          label: t.ptilo.recommend_history,
           onTap: () => openPtiloRecommendationHistory(
             context,
             widget.controller,
             widget.onOpenDetail,
             settingsStore: widget.settingsStore,
           ),
+        );
+        final settingsTile = _MeQuickActionBentoTile(
+          tileKey: const ValueKey('me_settings_entry_bento_tile'),
+          isPhone: isPhone,
+          icon: Icons.settings_rounded,
+          label: t.ptilo.settings,
+          usePrimaryContainer: true,
+          onTap: () => widget.onNavigateTab(PtiloTab.settings),
         );
 
         return Align(
@@ -88,15 +126,42 @@ class _PtiloMePageState extends State<PtiloMePage> {
               restorationId: 'me_scroll',
               padding: EdgeInsets.fromLTRB(
                 horizontalPad,
-                16,
+                isPhone ? 10 : 16,
                 horizontalPad,
                 isPhone ? 110 : 40,
               ),
               children: [
                 if (isPhone) ...[
+                  PtiloMobileBrandTopBar(
+                    config: headerConfig,
+                    actionSpecs: topBarSpecs,
+                    workspaceBubble: widget.topBarBubble,
+                    onOpenSearch: () => widget.onNavigateTab(PtiloTab.search),
+                    onOpenCustomize: openMeTopBarCustomizer,
+                    showCustomizeInOverflow: true,
+                    leading: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const PtiloBrandLogo(size: 30),
+                        const SizedBox(width: 8),
+                        Text(
+                          PtiloTab.me.label,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   accountHeader,
                   const SizedBox(height: 10),
-                  recommendHistoryTile,
+                  Row(
+                    children: [
+                      Expanded(child: recommendHistoryTile),
+                      const SizedBox(width: 10),
+                      Expanded(child: settingsTile),
+                    ],
+                  ),
                 ] else
                   IntrinsicHeight(
                     child: Row(
@@ -119,6 +184,44 @@ class _PtiloMePageState extends State<PtiloMePage> {
                       setState(() => _isEditing = !_isEditing),
                   onResetBoard: widget.settingsStore.resetMePlacements,
                 ),
+                if (_isEditing) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.secondaryContainer.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.palette_outlined,
+                          size: 16,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSecondaryContainer,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '点击任意小组件或「外观」按钮可自定义无边框、透明、异形容器与标题栏（常态右键也可直达）',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSecondaryContainer,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 SizedBox(height: isPhone ? 10 : 12),
                 VenireWidgetBoard(
                   gridKey: const ValueKey('ptilo_me_super_grid'),
@@ -130,6 +233,18 @@ class _PtiloMePageState extends State<PtiloMePage> {
                   spacing: spacing,
                   moveUpTooltip: t.ptilo.move_forward,
                   moveDownTooltip: t.ptilo.move_back,
+                  titleResolver: (id) => switch (id) {
+                    PtiloMeWidgetIds.library => t.ptilo.bookmarks_footprints,
+                    PtiloMeWidgetIds.downloads => t.ptilo.download_queue,
+                    PtiloMeWidgetIds.cardStyle => t.ptilo.illustration_card,
+                    PtiloMeWidgetIds.appearance => t.ptilo.appearance_theme,
+                    PtiloMeWidgetIds.dockNav => t.ptilo.dock_navigation,
+                    PtiloMeWidgetIds.systemQuick => t.ptilo.image_host_system,
+                    PtiloMeWidgetIds.quickReview => t.ptilo.quick_review,
+                    PtiloMeWidgetIds.statistics => t.ptilo.data_center,
+                    PtiloMeWidgetIds.followingArtists => t.ptilo.followed_artists,
+                    _ => id,
+                  },
                   asyncPacker: (items, cols) async {
                     final res = await widget.controller.client
                         .packWidgetSlotsRust(
@@ -245,12 +360,14 @@ class _MeCompactAccountHeader extends StatelessWidget {
     required this.isPhone,
     required this.onOpenAuth,
     required this.onOpenProfile,
+    required this.onOpenSettings,
   });
 
   final PtiloWorkspaceController controller;
   final bool isPhone;
   final VoidCallback onOpenAuth;
   final VoidCallback onOpenProfile;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -382,6 +499,20 @@ class _MeCompactAccountHeader extends StatelessWidget {
                     if (!isPhone) ...[
                       const SizedBox(width: 12),
                       FilledButton.tonalIcon(
+                        key: const ValueKey('me_header_settings_button'),
+                        onPressed: onOpenSettings,
+                        style: FilledButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                        ),
+                        icon: const Icon(Icons.settings_rounded, size: 16),
+                        label: Text(t.ptilo.settings),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
                         onPressed: onOpenProfile,
                         style: FilledButton.styleFrom(
                           shape: const StadiumBorder(),
@@ -456,21 +587,35 @@ class _MeCompactAccountHeader extends StatelessWidget {
   }
 }
 
-class _MeRecommendHistoryBentoTile extends StatelessWidget {
-  const _MeRecommendHistoryBentoTile({
+class _MeQuickActionBentoTile extends StatelessWidget {
+  const _MeQuickActionBentoTile({
+    required this.tileKey,
     required this.isPhone,
+    required this.icon,
+    required this.label,
     required this.onTap,
+    this.usePrimaryContainer = false,
   });
 
+  final Key tileKey;
   final bool isPhone;
+  final IconData icon;
+  final String label;
   final VoidCallback onTap;
+  final bool usePrimaryContainer;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final badgeBg = usePrimaryContainer
+        ? scheme.primaryContainer
+        : scheme.secondaryContainer;
+    final badgeFg = usePrimaryContainer
+        ? scheme.onPrimaryContainer
+        : scheme.onSecondaryContainer;
     return Material(
-      key: const ValueKey('me_recommend_history_bento_tile'),
+      key: tileKey,
       color: scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
@@ -481,7 +626,7 @@ class _MeRecommendHistoryBentoTile extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: isPhone ? 14 : 18,
+            horizontal: isPhone ? 12 : 18,
             vertical: isPhone ? 12 : 16,
           ),
           child: isPhone
@@ -491,17 +636,15 @@ class _MeRecommendHistoryBentoTile extends StatelessWidget {
                       kind: M3EShapeKind.clover4Leaf,
                       width: 34,
                       height: 34,
-                      color: scheme.secondaryContainer,
-                      child: Icon(
-                        Icons.history_rounded,
-                        size: 18,
-                        color: scheme.onSecondaryContainer,
-                      ),
+                      color: badgeBg,
+                      child: Icon(icon, size: 18, color: badgeFg),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        t.ptilo.recommend_history,
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -524,12 +667,8 @@ class _MeRecommendHistoryBentoTile extends StatelessWidget {
                           kind: M3EShapeKind.clover4Leaf,
                           width: 36,
                           height: 36,
-                          color: scheme.secondaryContainer,
-                          child: Icon(
-                            Icons.history_rounded,
-                            size: 18,
-                            color: scheme.onSecondaryContainer,
-                          ),
+                          color: badgeBg,
+                          child: Icon(icon, size: 18, color: badgeFg),
                         ),
                         const Spacer(),
                         Icon(
@@ -541,7 +680,7 @@ class _MeRecommendHistoryBentoTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      t.ptilo.recommend_history,
+                      label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.titleSmall?.copyWith(
