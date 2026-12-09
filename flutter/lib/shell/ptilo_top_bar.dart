@@ -289,12 +289,13 @@ class PtiloCustomizableActionGroup extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final hasExplicitRules = rules.isNotEmpty;
     return ConnectedButtonGroup(
       size: size,
       height: height,
       spacing: spacing,
-      autoOverflow: autoOverflow,
-      maxVisibleItems: maxVisibleItems,
+      autoOverflow: hasExplicitRules ? false : autoOverflow,
+      maxVisibleItems: hasExplicitRules ? null : maxVisibleItems,
       overflowKey: overflowKey,
       overflowTooltip: overflowTooltip ?? t.ptilo.more_actions,
       items: visibleItems,
@@ -303,7 +304,7 @@ class PtiloCustomizableActionGroup extends StatelessWidget {
   }
 }
 
-/// 可嵌入顶栏右侧的内联搜索框（类似原版 Ptilo 顶栏搜索框）。
+/// 可嵌入顶栏右侧的内联搜索框（基于 Material 3 [SearchBar]，避免与主题 InputDecoration 冲突产生双层框）。
 class PtiloInlineSearchPill extends StatefulWidget {
   const PtiloInlineSearchPill({
     super.key,
@@ -326,15 +327,28 @@ class PtiloInlineSearchPill extends StatefulWidget {
 
 class _PtiloInlineSearchPillState extends State<PtiloInlineSearchPill> {
   final _controller = TextEditingController();
+  bool _hasText = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_handleTextChanged);
+  }
+
+  void _handleTextChanged() {
+    final next = _controller.text.isNotEmpty;
+    if (next != _hasText) setState(() => _hasText = next);
+  }
 
   @override
   void dispose() {
+    _controller.removeListener(_handleTextChanged);
     _controller.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    final text = _controller.text.trim();
+  void _submit(String raw) {
+    final text = raw.trim();
     if (text.isEmpty) {
       widget.onOpenSearch?.call();
       return;
@@ -348,67 +362,80 @@ class _PtiloInlineSearchPillState extends State<PtiloInlineSearchPill> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final hint = widget.hintText ?? t.ptilo.search;
     final canType = !widget.readOnly && widget.onSubmitSearch != null;
+    final textStyle = theme.textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w500,
+    );
+    final hintStyle = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
 
-    Widget pill = Container(
-      height: widget.height,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: ShapeDecoration(
-        color: scheme.surfaceContainerHigh,
-        shape: StadiumBorder(
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
+    Widget bar = Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: const InputDecorationTheme(
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          contentPadding: EdgeInsets.zero,
+          isDense: true,
         ),
       ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.search_rounded,
-            size: 16,
-            color: scheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: canType
-                ? TextField(
-                    controller: _controller,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _submit(),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
-                      hintText: hint,
-                      hintStyle: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  )
-                : Text(
-                    hint,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-          ),
+      child: SearchBar(
+        controller: _controller,
+        enabled: canType,
+        hintText: hint,
+        textInputAction: TextInputAction.search,
+        onSubmitted: _submit,
+        constraints: BoxConstraints(
+          minHeight: widget.height,
+          maxHeight: widget.height,
+        ),
+        elevation: const WidgetStatePropertyAll(0),
+        backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        side: WidgetStatePropertyAll(
+          BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
+        ),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 10),
+        ),
+        textStyle: WidgetStatePropertyAll(textStyle),
+        hintStyle: WidgetStatePropertyAll(hintStyle),
+        leading: Icon(
+          Icons.search_rounded,
+          size: 16,
+          color: scheme.onSurfaceVariant,
+        ),
+        trailing: [
+          if (canType && _hasText)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+              iconSize: 15,
+              tooltip: '清除',
+              onPressed: () => _controller.clear(),
+              icon: const Icon(Icons.close_rounded),
+            ),
         ],
       ),
     );
 
     if (!canType && widget.onOpenSearch != null) {
-      pill = GestureDetector(
+      bar = GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onOpenSearch,
-        child: pill,
+        child: IgnorePointer(child: bar),
       );
     }
 
-    return pill;
+    return bar;
   }
 }
 
@@ -626,16 +653,22 @@ class PtiloUnifiedControlRow<T> extends StatelessWidget {
           )
         : null;
 
-    final actionWidget = PtiloCustomizableActionGroup(
+    final rawActionWidget = PtiloCustomizableActionGroup(
       specs: actionSpecs,
       rules: config.pageActions,
       extraOverflowItems: extraOverflowItems,
       onOpenCustomize: onOpenCustomize,
       size: actionSize,
       height: actionHeight,
-      autoOverflow: true,
-      maxVisibleItems: maxVisibleActions,
+      autoOverflow: config.pageActions.isEmpty,
+      maxVisibleItems: config.pageActions.isEmpty ? maxVisibleActions : null,
     );
+    final actionWidget = config.pageActions.isNotEmpty
+        ? SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: rawActionWidget,
+          )
+        : rawActionWidget;
 
     if (tabWidget == null) {
       return Align(
