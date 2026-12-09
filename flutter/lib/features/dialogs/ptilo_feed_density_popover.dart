@@ -29,14 +29,18 @@ Future<void> showPtiloFeedDensityPopover({
   required Rect? Function() anchorOf,
   required PtiloWorkspaceController controller,
   required PtiloSettingsStore store,
+  String? destination,
 }) {
   return showVenireAnchoredPopover<void>(
     context: context,
     anchorOf: anchorOf,
     builder: (_) => ListenableBuilder(
       listenable: Listenable.merge([controller, store]),
-      builder: (ctx, _) =>
-          PtiloFeedDensityPanel(controller: controller, store: store),
+      builder: (ctx, _) => PtiloFeedDensityPanel(
+        controller: controller,
+        store: store,
+        destination: destination,
+      ),
     ),
   );
 }
@@ -46,10 +50,12 @@ class PtiloFeedDensityPanel extends StatelessWidget {
     super.key,
     required this.controller,
     required this.store,
+    this.destination,
   });
 
   final PtiloWorkspaceController controller;
   final PtiloSettingsStore store;
+  final String? destination;
 
   String _tierWaterfall(BuildContext c, int w) => w <= 170
       ? ptiloL10n(c, '紧凑', 'Compact')
@@ -103,7 +109,10 @@ class PtiloFeedDensityPanel extends StatelessWidget {
         : store.stringValue('cards.socialPostColumnMode', 'SINGLE') == 'DOUBLE'
         ? _SocialArrangement.double
         : _SocialArrangement.single;
-    final isSocial = controller.layoutMode == PtiloFeedLayoutMode.stream;
+    final activeLayout = destination != null
+        ? controller.layoutModeFor(destination!)
+        : controller.layoutMode;
+    final isSocial = activeLayout == PtiloFeedLayoutMode.stream;
 
     return SizedBox(
       width: 308,
@@ -138,7 +147,13 @@ class PtiloFeedDensityPanel extends StatelessWidget {
                 selected: isSocial
                     ? PtiloFeedLayoutMode.stream
                     : PtiloFeedLayoutMode.masonry,
-                onChanged: controller.setLayoutMode,
+                onChanged: (mode) {
+                  if (destination != null) {
+                    controller.setLayoutModeFor(destination!, mode);
+                  } else {
+                    controller.setLayoutMode(mode);
+                  }
+                },
                 options: [
                   ConnectedButtonOption(
                     value: PtiloFeedLayoutMode.masonry,

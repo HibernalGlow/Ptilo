@@ -1,27 +1,40 @@
-import 'package:flutter/material.dart';
+import 'dart:convert';
+
+import 'package:flutter/material.dart' hide WidgetSpan;
+import 'package:flutter/services.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_widget_board/venire_widget_board.dart';
+import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_stats_widgets.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_reader_view.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 对齐原版 `PtiloStatisticsPage.kt`（`22_statistics.png`）：
 /// 时间维度（7 天/30 天/90 天/半年/全年/全部）+ 5 子页（总览/浏览/兴趣/发现/图库）
-/// + Rust `history.compute_stats` 驱动指标卡、活动趋势折线、7x10 热力图、标签偏好与周月年对比。
+/// + 可定制 `VenireWidgetBoard` 空间小组件看板（8 枚原版核心统计 + 4 枚 Rossi 风格趣味小组件）。
 class PtiloStatsView extends StatefulWidget {
   const PtiloStatsView({
     super.key,
     required this.controller,
+    this.settingsStore,
+    this.onOpenDetail,
+    this.onOpenTagSearch,
     this.showBackButton = false,
     this.onBack,
   });
 
   final PtiloWorkspaceController controller;
+  final PtiloSettingsStore? settingsStore;
+  final ValueChanged<PtiloArtworkItem>? onOpenDetail;
+  final ValueChanged<String>? onOpenTagSearch;
   final bool showBackButton;
   final VoidCallback? onBack;
 
@@ -44,8 +57,122 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
   int _subTabIndex = 0;
   int _heatmapMetric = 0;
   int _tagMode = 0;
+  int _luckySeed = 0;
+  int _personaQuipIndex = 0;
+  int _shapeShuffleSeed = 0;
+  bool _isEditingBoard = false;
+
+  void _shuffleShapes() {
+    final nextSeed = _shapeShuffleSeed + 1;
+    setState(() => _shapeShuffleSeed = nextSeed);
+    _updatePlacements(
+      VenireWidgetBoard.assignUniqueRandomShapes(
+        _allPlacements,
+        seed: nextSeed,
+      ),
+    );
+  }
+  List<VenireWidgetPlacement> _localPlacements = List.of(
+    kDefaultStatsWidgetPlacements,
+  );
   Map<String, Object?>? _rustStats;
   int _lastStatsSig = -1;
+
+  List<VenireWidgetPlacement> get _allPlacements =>
+      widget.settingsStore?.statsPlacements ?? _localPlacements;
+
+  void _updatePlacements(List<VenireWidgetPlacement> next) {
+    final store = widget.settingsStore;
+    if (store != null) {
+      store.updateStatsPlacements(next);
+    } else {
+      setState(() => _localPlacements = List.of(next));
+    }
+  }
+
+  void _resetPlacements() {
+    final store = widget.settingsStore;
+    if (store != null) {
+      store.resetStatsPlacements();
+    } else {
+      setState(
+        () => _localPlacements = List.of(kDefaultStatsWidgetPlacements),
+      );
+    }
+  }
+
+  Future<void> _exportCsv(PtiloStatsSnapshot stats) async {
+    final buf = StringBuffer()
+      ..writeln('metric,value')
+      ..writeln('range,${_ranges[_rangeIndex].$1}')
+      ..writeln('totalViews,${stats.totalViews}')
+      ..writeln('uniqueWorks,${stats.uniqueWorks}')
+      ..writeln('totalBookmarks,${stats.totalBookmarks}')
+      ..writeln('conversionRatePercent,${stats.conversionRate}')
+      ..writeln('uniqueAuthors,${stats.uniqueAuthors}')
+      ..writeln('uniqueTags,${stats.uniqueTags}')
+      ..writeln('totalDownloads,${stats.totalDownloads}')
+      ..writeln('activeStreakDays,${stats.activeStreakDays}');
+    await Clipboard.setData(ClipboardData(text: buf.toString()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已复制统计 CSV 到剪贴板')),
+    );
+  }
+
+  Future<void> _exportJson(PtiloStatsSnapshot stats) async {
+    final payload = _rustStats ??
+        {
+          'range': _ranges[_rangeIndex].$1,
+          'overview': {
+            'totalViews': stats.totalViews,
+            'uniqueWorksViewed': stats.uniqueWorks,
+            'totalBookmarks': stats.totalBookmarks,
+            'conversionRatePercent': stats.conversionRate,
+            'uniqueAuthorsViewed': stats.uniqueAuthors,
+            'uniqueTagsViewed': stats.uniqueTags,
+            'totalDownloads': stats.totalDownloads,
+            'activeStreakDays': stats.activeStreakDays,
+          },
+        };
+    final formatted = const JsonEncoder.withIndent('  ').convert(payload);
+    await Clipboard.setData(ClipboardData(text: formatted));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已复制统计 JSON 到剪贴板')),
+    );
+  }
+
+  Future<void> _confirmCleanup() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('重置数据中心视图'),
+        content: const Text('将恢复数据中心小组件默认布局并重新计算统计数据，不会删除本地收藏或下载记录。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('确认重置'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    _resetPlacements();
+    setState(() {
+      _rangeIndex = 1;
+      _subTabIndex = 0;
+      _lastStatsSig = -1;
+      _isEditingBoard = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已重置数据中心小组件并刷新统计')),
+    );
+  }
 
   Future<void> _syncStatsFromRust() async {
     final c = widget.controller;
@@ -125,20 +252,20 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
     final padH = isPhone ? 12.0 : 24.0;
     final cap = c.capabilities;
     final isLive = c.isLiveBackend;
+    final stats = PtiloStatsSnapshot.from(rustStats: _rustStats, controller: c);
 
-    final ov = (_rustStats?['overview'] as Map<String, Object?>?) ?? const {};
-    final totalViews = (ov['totalViews'] as num?)?.toInt() ?? c.browseHistory.length;
-    final uniqueWorks = (ov['uniqueWorksViewed'] as num?)?.toInt() ?? c.browseHistory.length;
-    final totalBm = (ov['totalBookmarks'] as num?)?.toInt() ?? c.activeBookmarkList.length;
-    final totalDl = (ov['totalDownloads'] as num?)?.toInt() ?? c.downloadTasks.length;
-    final uniqueAuthors = (ov['uniqueAuthorsViewed'] as num?)?.toInt() ?? c.followedArtistIds.length;
-    final uniqueTags = (ov['uniqueTagsViewed'] as num?)?.toInt() ?? c.favoriteTags.length;
-    final convRate = (ov['conversionRatePercent'] as num?)?.toInt() ?? 0;
+    final allPlacements = _allPlacements;
+    final filterIds = _isEditingBoard
+        ? null
+        : ptiloStatsSubTabWidgetIds(_subTabIndex);
+    final visiblePlacements = filterIds == null
+        ? allPlacements
+        : [for (final p in allPlacements) if (filterIds.contains(p.id)) p];
 
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1080),
+        constraints: const BoxConstraints(maxWidth: 1160),
         child: ListView(
           key: const ValueKey('ptilo_stats_page'),
           restorationId: 'stats_scroll',
@@ -169,15 +296,21 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
                     children: [
                       Text(
                         t.ptilo.data_center,
-                        style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+                        style: textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       Text(
                         t.ptilo.data_statistics_performance_monitoring_center,
-                        style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                       Text(
                         cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
-                        style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                        style: textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -188,15 +321,15 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
                     items: [
                       ConnectedButtonItem(
                         label: const Text('导出 CSV'),
-                        onPressed: () {},
+                        onPressed: () => _exportCsv(stats),
                       ),
                       ConnectedButtonItem(
                         label: Text(t.ptilo.export_json),
-                        onPressed: () {},
+                        onPressed: () => _exportJson(stats),
                       ),
                       ConnectedButtonItem(
                         label: const Text('清理'),
-                        onPressed: () {},
+                        onPressed: _confirmCleanup,
                       ),
                     ],
                   ),
@@ -239,97 +372,94 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
               ),
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 16,
-                  decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(999)),
-                ),
-                const SizedBox(width: 8),
-                Text('数据中心小组件', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                const Spacer(),
-                FilledButton.tonalIcon(
-                  onPressed: () {},
-                  style: FilledButton.styleFrom(visualDensity: VisualDensity.compact, shape: const StadiumBorder()),
-                  icon: const Icon(Icons.edit_rounded, size: 15),
-                  label: const Text('定制布局'),
-                ),
-              ],
+            VenireWidgetBoardHeader(
+              title: _isEditingBoard
+                  ? '数据中心小组件（全部 ${allPlacements.length} 枚）'
+                  : '数据中心小组件 · ${_subTabs[_subTabIndex]}',
+              isEditing: _isEditingBoard,
+              onShuffleShapes: _shuffleShapes,
+              onToggleEditing: () =>
+                  setState(() => _isEditingBoard = !_isEditingBoard),
+              onResetBoard: _resetPlacements,
+              editLabel: '定制布局',
+              doneLabel: '完成',
+              resetLabel: '重置',
             ),
+            if (_isEditingBoard) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 16,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '点击任意小组件或「外观」即可自由切换无边框 / 透明 / M3E 异形容器、显示模式与网格跨度；日常右键也能直接调色改形。',
+                        style: textTheme.labelSmall?.copyWith(
+                          color: scheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
-            GridView.count(
-              crossAxisCount: isPhone ? 2 : 4,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: isPhone ? 1.35 : 1.45,
-              children: [
-                PtiloStatsMetricTile(
-                  icon: Icons.view_day_rounded,
-                  title: '浏览作品',
-                  value: '$totalViews',
-                  caption: '独立 $uniqueWorks 件',
-                  accentBg: scheme.primaryContainer,
-                  accentFg: scheme.onPrimaryContainer,
-                ),
-                PtiloStatsMetricTile(
-                  icon: Icons.favorite_rounded,
-                  title: '收藏作品',
-                  value: '$totalBm',
-                  caption: '转化 $convRate%',
-                  accentBg: scheme.secondaryContainer,
-                  accentFg: scheme.onSecondaryContainer,
-                ),
-                PtiloStatsMetricTile(
-                  icon: Icons.person_rounded,
-                  title: '浏览画师',
-                  value: '$uniqueAuthors',
-                  caption: '标签 $uniqueTags 个',
-                  accentBg: scheme.tertiaryContainer,
-                  accentFg: scheme.onTertiaryContainer,
-                ),
-                PtiloStatsMetricTile(
-                  icon: Icons.download_rounded,
-                  title: '下载作品',
-                  value: '$totalDl',
-                  caption: '${c.keptIds.length} 留存 · ${c.watchLaterItems.length} 稍后',
-                  accentBg: scheme.surfaceContainerHighest,
-                  accentFg: scheme.onSurfaceVariant,
-                ),
-              ],
+            VenireWidgetBoard(
+              slotKeyPrefix: 'stats_board',
+              placements: visiblePlacements,
+              isEditing: _isEditingBoard,
+              columns: isPhone ? 2 : 4,
+              cellHeight: isPhone ? 148.0 : 144.0,
+              spacing: 12,
+              shapeShuffleSeed: _shapeShuffleSeed,
+              onToggleEditing: () =>
+                  setState(() => _isEditingBoard = !_isEditingBoard),
+              onUpdatePlacements: (updated) {
+                if (filterIds == null) {
+                  _updatePlacements(updated);
+                } else {
+                  final byId = {for (final p in updated) p.id: p};
+                  _updatePlacements([
+                    for (final p in allPlacements) byId[p.id] ?? p,
+                  ]);
+                }
+              },
+              titleResolver: ptiloStatsWidgetTitle,
+              itemBuilder: (context, scope, editControls) =>
+                  buildPtiloStatsBoardWidget(
+                    context: context,
+                    scope: scope,
+                    editControls: editControls,
+                    stats: stats,
+                    controller: c,
+                    heatmapMetric: _heatmapMetric,
+                    onHeatmapMetricChanged: (idx) =>
+                        setState(() => _heatmapMetric = idx),
+                    tagMode: _tagMode,
+                    onTagModeChanged: (idx) => setState(() => _tagMode = idx),
+                    luckySeed: _luckySeed,
+                    onRollLucky: () => setState(() => _luckySeed++),
+                    personaQuipIndex: _personaQuipIndex,
+                    onCyclePersonaQuip: () =>
+                        setState(() => _personaQuipIndex++),
+                    onOpenDetail: widget.onOpenDetail,
+                    onOpenTagSearch: widget.onOpenTagSearch,
+                  ),
             ),
-            const SizedBox(height: 12),
-            if (!isPhone)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _buildTrendCard(context, totalViews, totalBm)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _buildHeatmapCard(context)),
-                ],
-              )
-            else ...[
-              _buildTrendCard(context, totalViews, totalBm),
-              const SizedBox(height: 10),
-              _buildHeatmapCard(context),
-            ],
-            const SizedBox(height: 12),
-            if (!isPhone)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _buildTagPreferenceCard(context)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _buildPeriodBreakdownCard(context)),
-                ],
-              )
-            else ...[
-              _buildTagPreferenceCard(context),
-              const SizedBox(height: 10),
-              _buildPeriodBreakdownCard(context),
-            ],
             const SizedBox(height: 12),
             PtiloStatsSummaryWidgets(controller: c),
             const SizedBox(height: 12),
@@ -351,238 +481,6 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildTrendCard(BuildContext context, int views, int bookmarks) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    return VenireSurfaceCard(
-      padding: const EdgeInsets.all(14),
-      borderRadius: BorderRadius.circular(22),
-      child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                M3EShapeContainer(
-                  kind: M3EShapeKind.sunny,
-                  width: 32,
-                  height: 32,
-                  color: scheme.primaryContainer,
-                  child: Icon(Icons.show_chart_rounded, size: 16, color: scheme.onPrimaryContainer),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('活动趋势', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                      Text('浏览 $views · 收藏 $bookmarks', style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, size: 18),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 112,
-              width: double.infinity,
-              child: CustomPaint(
-                painter: PtiloTrendLinePainter(
-                  color: scheme.primary,
-                  gridColor: scheme.outlineVariant.withValues(alpha: 0.35),
-                ),
-              ),
-            ),
-          ],
-        ),
-    );
-  }
-
-  Widget _buildHeatmapCard(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final cells =
-        (_rustStats?['heatmapCells'] as List<Object?>?)?.whereType<Map<String, Object?>>().toList() ?? const [];
-    const metrics = ['浏览', '收藏', '下载', '搜索'];
-    const weekDays = ['一', '二', '三', '四', '五', '六', '日'];
-
-    return VenireSurfaceCard(
-      padding: const EdgeInsets.all(14),
-      borderRadius: BorderRadius.circular(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              M3EShapeContainer(
-                kind: M3EShapeKind.clover4Leaf,
-                width: 32,
-                height: 32,
-                color: scheme.tertiaryContainer,
-                child: Icon(Icons.calendar_month_rounded, size: 16, color: scheme.onTertiaryContainer),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text('活动日历', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
-              const Icon(Icons.chevron_right_rounded, size: 18),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ConnectedButtonGroup.singleSelect<int>(
-            size: ConnectedButtonSize.xs,
-            equalWidth: true,
-            selected: _heatmapMetric,
-            onChanged: (idx) => setState(() => _heatmapMetric = idx),
-            options: [
-              for (var i = 0; i < metrics.length; i++)
-                ConnectedButtonOption<int>(
-                  value: i,
-                  label: Text(metrics[i]),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          for (var day = 0; day < 7; day++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Row(
-                children: [
-                  SizedBox(width: 16, child: Text(weekDays[day], style: textTheme.labelSmall?.copyWith(fontSize: 10))),
-                  const SizedBox(width: 6),
-                  for (var week = 0; week < 10; week++)
-                    Builder(
-                      builder: (_) {
-                        final idx = week * 7 + day;
-                        final intensity = idx < cells.length ? ((cells[idx]['intensity'] as num?)?.toInt() ?? 0) : 0;
-                        final cellColor = intensity == 0
-                            ? scheme.surfaceContainerHigh
-                            : scheme.primary.withValues(alpha: (0.25 + intensity * 0.18).clamp(0.2, 1.0));
-                        return Container(
-                          width: 14,
-                          height: 14,
-                          margin: const EdgeInsets.only(right: 3),
-                          decoration: BoxDecoration(color: cellColor, borderRadius: BorderRadius.circular(4)),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTagPreferenceCard(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final rawTags =
-        (_rustStats?['topTagsByViews'] as List<Object?>?)?.whereType<Map<String, Object?>>().toList() ?? const [];
-    String stripHash(String raw) => raw.replaceFirst(RegExp(r'^#+'), '');
-    final labels = rawTags.isNotEmpty
-        ? [
-            for (final t in rawTags.take(6))
-              '#${stripHash('${t['name'] ?? ''}')} (${t['views']})',
-          ]
-        : [
-            for (final t in widget.controller.favoriteTags.take(6))
-              '#${stripHash(t)}',
-          ];
-
-    return VenireSurfaceCard(
-      padding: const EdgeInsets.all(14),
-      borderRadius: BorderRadius.circular(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              M3EShapeContainer(
-                kind: M3EShapeKind.cookie7Sided,
-                width: 32,
-                height: 32,
-                color: scheme.secondaryContainer,
-                child: Icon(Icons.favorite_rounded, size: 16, color: scheme.onSecondaryContainer),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text('标签偏好', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ConnectedButtonGroup.singleSelect<int>(
-            size: ConnectedButtonSize.xs,
-            equalWidth: true,
-            selected: _tagMode,
-            onChanged: (idx) => setState(() => _tagMode = idx),
-            options: const [
-              ConnectedButtonOption<int>(value: 0, label: Text('浏览 Top')),
-              ConnectedButtonOption<int>(value: 1, label: Text('收藏 Top')),
-              ConnectedButtonOption<int>(value: 2, label: Text('收藏率')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [for (final tag in labels) Chip(label: Text(tag, style: textTheme.labelSmall), visualDensity: VisualDensity.compact)],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPeriodBreakdownCard(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final periods =
-        (_rustStats?['periodComparison'] as List<Object?>?)?.whereType<Map<String, Object?>>().toList() ??
-        const [
-          {'label': '最近 7 天', 'views': 0, 'bookmarks': 0, 'downloads': 0},
-          {'label': '最近 30 天', 'views': 0, 'bookmarks': 0, 'downloads': 0},
-          {'label': '最近 1 年', 'views': 0, 'bookmarks': 0, 'downloads': 0},
-        ];
-
-    return VenireSurfaceCard(
-      padding: const EdgeInsets.all(14),
-      borderRadius: BorderRadius.circular(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              M3EShapeContainer(
-                kind: M3EShapeKind.circle,
-                width: 32,
-                height: 32,
-                color: scheme.primaryContainer,
-                child: Icon(Icons.timeline_rounded, size: 16, color: scheme.onPrimaryContainer),
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: Text('来源转化与周月年对比', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
-            ],
-          ),
-          const SizedBox(height: 10),
-          for (final p in periods)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(14)),
-                child: Row(
-                  children: [
-                    Expanded(child: Text('${p['label'] ?? ''}', style: textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700))),
-                    Text(
-                      '浏览 ${p['views'] ?? 0} · 收藏 ${p['bookmarks'] ?? 0} · 下载 ${p['downloads'] ?? 0}',
-                      style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }

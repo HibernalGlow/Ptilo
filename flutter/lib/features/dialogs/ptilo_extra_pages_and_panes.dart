@@ -5,12 +5,15 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
+import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart'
@@ -59,6 +62,23 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
   bool _failed = false;
   String? _nextCursor;
   List<PtiloArtworkItem> _items = const [];
+  final _layoutBtnKey = GlobalKey();
+
+  void _openDensityPopover() {
+    final store =
+        PtiloCardSettingsScope.storeOf(context) ?? widget.settingsStore;
+    showPtiloFeedDensityPopover(
+      context: context,
+      anchorOf: () {
+        final box = _layoutBtnKey.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.hasSize) return null;
+        return box.localToGlobal(Offset.zero) & box.size;
+      },
+      controller: widget.controller,
+      store: store,
+      destination: 'r18',
+    );
+  }
 
   bool get _enabled =>
       widget.ignoreHiddenGate ||
@@ -277,27 +297,63 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                             ),
                           ),
                         ),
-                        if (!isPhone) ...[
-                          const SizedBox(width: 8),
-                          FilledButton.tonalIcon(
-                            onPressed: c.cycleLayoutMode,
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              shape: const StadiumBorder(),
-                            ),
-                            icon: Icon(
-                              c.layoutMode == PtiloFeedLayoutMode.masonry
-                                  ? Icons.view_agenda_outlined
-                                  : Icons.grid_view_rounded,
-                              size: 16,
-                            ),
-                            label: Text(
-                              c.layoutMode == PtiloFeedLayoutMode.masonry
-                                  ? t.ptilo.feed
-                                  : t.ptilo.waterfall,
-                            ),
-                          ),
-                        ],
+                        const SizedBox(width: 8),
+                        Builder(
+                          builder: (context) {
+                            final layout = c.layoutModeFor('r18');
+                            final label = switch (layout) {
+                              PtiloFeedLayoutMode.masonry => t.ptilo.waterfall,
+                              PtiloFeedLayoutMode.grid => '网格',
+                              PtiloFeedLayoutMode.stream => t.ptilo.feed,
+                            };
+                            final icon = switch (layout) {
+                              PtiloFeedLayoutMode.masonry =>
+                                Icons.dashboard_rounded,
+                              PtiloFeedLayoutMode.grid =>
+                                Icons.grid_view_rounded,
+                              PtiloFeedLayoutMode.stream =>
+                                Icons.view_agenda_rounded,
+                            };
+                            return Tooltip(
+                              message: '切换布局（长按调列数）',
+                              child: GestureDetector(
+                                onLongPress: _openDensityPopover,
+                                child: isPhone
+                                    ? IconButton.filledTonal(
+                                        key: _layoutBtnKey,
+                                        onPressed: () {
+                                          final values =
+                                              PtiloFeedLayoutMode.values;
+                                          final next =
+                                              values[(values.indexOf(layout) +
+                                                      1) %
+                                                  values.length];
+                                          c.setLayoutModeFor('r18', next);
+                                        },
+                                        icon: Icon(icon, size: 18),
+                                      )
+                                    : FilledButton.tonalIcon(
+                                        key: _layoutBtnKey,
+                                        onPressed: () {
+                                          final values =
+                                              PtiloFeedLayoutMode.values;
+                                          final next =
+                                              values[(values.indexOf(layout) +
+                                                      1) %
+                                                  values.length];
+                                          c.setLayoutModeFor('r18', next);
+                                        },
+                                        style: FilledButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          shape: const StadiumBorder(),
+                                        ),
+                                        icon: Icon(icon, size: 16),
+                                        label: Text(label),
+                                      ),
+                              ),
+                            );
+                          },
+                        ),
                       ],
                     ),
                   ],
@@ -307,37 +363,73 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
             SliverPadding(
               padding: EdgeInsets.fromLTRB(padH, 0, padH, 16),
               sliver: SliverLayoutBuilder(
-                builder: (context, constraints) =>
-                    PtiloSliverMasonryGrid<PtiloArtworkItem>(
+                builder: (context, constraints) {
+                  final layout = c.layoutModeFor('r18');
+                  final spacing = resolvePtiloGridSpacing(context);
+                  if (layout == PtiloFeedLayoutMode.stream) {
+                    return buildPtiloStandardSocialFeedSliver(
+                      context,
                       items: _items,
-                      columnCount: computeAdaptiveColumnCount(
-                        viewportWidth: constraints.crossAxisExtent,
-                        layoutMode: c.layoutMode,
-                        densityOffset: c.densityOffset,
+                      width: constraints.crossAxisExtent,
+                      spacing: spacing,
+                      client: c.client,
+                      sourcePrefix: 'r18',
+                      bookmarkCue: c.bookmarkCue,
+                      isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
+                      isKept: (art) => c.keptIds.contains(art.numericId),
+                      favoriteTags: c.favoriteTags,
+                      blockedTags: c.mutedTags.toSet(),
+                      onOpenDetail: widget.onOpenDetail,
+                      onToggleBookmark: c.toggleBookmark,
+                      onToggleKeep: c.toggleKeep,
+                      onOpenArtist: widget.onOpenArtist,
+                      onQuickDownload: c.enqueueDownload,
+                      onToggleFavoriteTag: c.toggleFavoriteTag,
+                      onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
+                          ? c.removeMuteTag(tag)
+                          : c.addMuteTag(tag),
+                      onOpenInBubble: c.pinArtworkToBubble,
+                    );
+                  }
+                  final cols = resolvePtiloWaterfallColumns(
+                    context,
+                    width: constraints.crossAxisExtent,
+                    layoutMode: layout,
+                    densityOffset: c.densityOffset,
+                  );
+                  return PtiloSliverMasonryGrid<PtiloArtworkItem>(
+                    items: _items,
+                    columnCount: cols,
+                    mainAxisSpacing: spacing,
+                    crossAxisSpacing: spacing,
+                    itemBuilder: (context, art, _) => PtiloOverlayArtworkCard(
+                      artwork: art,
+                      onOpenInBubble: () => c.pinArtworkToBubble(art),
+                      client: c.client,
+                      sourcePrefix: 'r18',
+                      bookmarkCue: c.bookmarkCue,
+                      bookmarked: c.bookmarkedIds.contains(art.id),
+                      isKept: c.keptIds.contains(art.numericId),
+                      infoStyle: c.cardInfoStyle,
+                      enableMultiCarousel: c.masonryMultiImageCarousel,
+                      enableDragFollow: c.cardDragFollow,
+                      aspectRatio: computePtiloAspectRatio(
+                        width: art.width,
+                        height: art.height,
+                        mode: layout == PtiloFeedLayoutMode.grid
+                            ? PtiloCardAspectMode.square
+                            : c.cardAspectMode,
                       ),
-                      itemBuilder: (context, art, _) => PtiloOverlayArtworkCard(
-                        artwork: art,
-                        onOpenInBubble: () => c.pinArtworkToBubble(art),
-                        client: c.client,
-                        sourcePrefix: 'r18',
-                        bookmarkCue: c.bookmarkCue,
-                        bookmarked: c.bookmarkedIds.contains(art.id),
-                        isKept: c.keptIds.contains(art.numericId),
-                        infoStyle: c.cardInfoStyle,
-                        aspectRatio: computePtiloAspectRatio(
-                          width: art.width,
-                          height: art.height,
-                          mode: c.cardAspectMode,
-                        ),
-                        favoriteTags: c.favoriteTags,
-                        blockedTags: c.mutedTags.toSet(),
-                        onOpenDetail: () => widget.onOpenDetail(art),
-                        onToggleBookmark: () => c.toggleBookmark(art),
-                        onOpenArtist: () =>
-                            widget.onOpenArtist(art.artistId, art.artistName),
-                        onQuickDownload: () => c.enqueueDownload(art),
-                      ),
+                      favoriteTags: c.favoriteTags,
+                      blockedTags: c.mutedTags.toSet(),
+                      onOpenDetail: () => widget.onOpenDetail(art),
+                      onToggleBookmark: () => c.toggleBookmark(art),
+                      onOpenArtist: () =>
+                          widget.onOpenArtist(art.artistId, art.artistName),
+                      onQuickDownload: () => c.enqueueDownload(art),
                     ),
+                  );
+                },
               ),
             ),
             SliverToBoxAdapter(
