@@ -11,8 +11,10 @@ import 'package:module_prisma/module_prisma.dart';
 import 'package:module_rossi/module_rossi.dart';
 import 'package:ptilo_flutter/core/ptilo_window_chrome.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
 import 'package:ptilo_flutter/ptilo_locale_host.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart';
@@ -108,6 +110,10 @@ Widget buildStandalonePtiloApp({
   VenireTitleBarStyle titleBarStyle = defaultPtiloTitleBarStyle,
 }) {
   final effectiveNavigatorKey = navigatorKey ?? _standaloneNavigatorKey;
+  // 后台通知（如云端覆盖本地设置）没有调用点上下文，回落到根导航。
+  VenireNotifyGateway.instance
+    ..rootContext = (() => effectiveNavigatorKey.currentState?.overlay?.context)
+    ..mergedSuffix = ((count) => t.ptilo.notify_merged_suffix(ph1: count));
   return VenireWindowChromeHost(
     style: titleBarStyle,
     child: VenireScreenshotHost(
@@ -287,12 +293,9 @@ class _FreyaAndroidPermissionPromptState
         builder: (_) => Material(
           color: const Color(0x80000000),
           child: Center(
-            child: AlertDialog(
-              title: const Text('需要「所有文件访问权限」'),
-              content: Text(
-                'Ptilo 需要所有文件访问权限以读写 $freyaRoot 共享目录，'
-                '从而与 Rossi / Venire 互通书架、配置与数据库。',
-              ),
+            child: VenireDialogShell(
+              icon: Icons.folder_shared_outlined,
+              title: '需要「所有文件访问权限」',
               actions: [
                 TextButton(
                   onPressed: () => close(false),
@@ -303,6 +306,10 @@ class _FreyaAndroidPermissionPromptState
                   child: const Text('授予权限'),
                 ),
               ],
+              child: Text(
+                'Ptilo 需要所有文件访问权限以读写 $freyaRoot 共享目录，'
+                '从而与 Rossi / Venire 互通书架、配置与数据库。',
+              ),
             ),
           ),
         ),

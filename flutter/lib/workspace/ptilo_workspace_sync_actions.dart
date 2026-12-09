@@ -128,6 +128,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
       if (_disposed) return;
       final res = await client.runCloudSyncNow();
       if (_disposed || !res.ok) return;
+      _notifyRemoteOverwrite(res.overwrittenSettings);
       final dir = res.direction.toUpperCase();
       if (dir == 'PULL' || dir == 'MERGE') {
         await refreshLocalStateAfterSync();
@@ -145,6 +146,43 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     } finally {
       _cloudSyncing = false;
     }
+  }
+
+  static const remoteOverwriteTopic = VenireNotifyTopic(
+    id: 'sync.remoteOverwrite',
+    throttle: Duration(minutes: 10),
+  );
+
+  /// 后台同步用云端值替换了本地设置时提示用户（破坏性变更不再静默发生）。
+  void _notifyRemoteOverwrite(
+    List<({String key, String previous, String applied})> overwritten,
+  ) {
+    final keys = [
+      for (final e in overwritten)
+        if (!e.key.startsWith('cloudSync.') && !e.key.endsWith('UpdatedAt'))
+          e.key,
+    ];
+    if (keys.isEmpty) return;
+    String label(String key) {
+      for (final spec in kAllPtiloSettingFieldSpecs) {
+        if (spec.key == key) return spec.label;
+      }
+      return key;
+    }
+
+    final names = keys.take(3).map(label).join('、');
+    VenireNotifyGateway.instance.submit(
+      VenireNotifyEvent(
+        topic: remoteOverwriteTopic,
+        tone: CalmTone.warning,
+        title: t.ptilo.cloud_sync_overwrote_local_title,
+        message: t.ptilo.cloud_sync_overwrote_local_detail(
+          ph1: names,
+          ph2: keys.length,
+        ),
+        duration: const Duration(seconds: 8),
+      ),
+    );
   }
 
   /// 触发真实云端同步（直连 Rust `sync.now`），

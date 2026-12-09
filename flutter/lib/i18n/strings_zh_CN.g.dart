@@ -847,6 +847,15 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '云同步'
 	String get cloud_sync => '云同步';
 
+	/// zh-CN: '云端同步覆盖了本地设置'
+	String get cloud_sync_overwrote_local_title => '云端同步覆盖了本地设置';
+
+	/// zh-CN: '${ph1} 等 ${ph2} 项已被云端值替换（冲突策略：以云端为准）'
+	String cloud_sync_overwrote_local_detail({required Object ph1, required Object ph2}) => '${ph1} 等 ${ph2} 项已被云端值替换（冲突策略：以云端为准）';
+
+	/// zh-CN: '，另有 ${ph1} 次同类提示'
+	String notify_merged_suffix({required Object ph1}) => '，另有 ${ph1} 次同类提示';
+
 	/// zh-CN: '云同步失败：${ph1}'
 	String cloud_sync_failed_e({required Object ph1}) => '云同步失败：${ph1}';
 
@@ -1917,6 +1926,9 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '通过'
 	String get pass => '通过';
+
+	/// zh-CN: '弹出到气泡'
+	String get pop_out_to_bubble => '弹出到气泡';
 
 	/// zh-CN: '密码 / 应用密码'
 	String get password_app_password => '密码 / 应用密码';
@@ -3776,6 +3788,9 @@ extension on Translations {
 			'ptilo.cloud_bookmark' => '云端收藏',
 			'ptilo.cloud_bookmarks_bookmarked_length' => ({required Object ph1}) => '云端收藏 (${ph1})',
 			'ptilo.cloud_sync' => '云同步',
+			'ptilo.cloud_sync_overwrote_local_title' => '云端同步覆盖了本地设置',
+			'ptilo.cloud_sync_overwrote_local_detail' => ({required Object ph1, required Object ph2}) => '${ph1} 等 ${ph2} 项已被云端值替换（冲突策略：以云端为准）',
+			'ptilo.notify_merged_suffix' => ({required Object ph1}) => '，另有 ${ph1} 次同类提示',
 			'ptilo.cloud_sync_failed_e' => ({required Object ph1}) => '云同步失败：${ph1}',
 			'ptilo.cloud_sync_is_not_enabled_choose_webdav_jianguoyun_nextcloud_alist_compatible_or_a_github_private_repo_above' => '当前未启用云端同步。请在上方选择 WebDAV（兼容坚果云 / Nextcloud / Alist）或 GitHub 私有仓库。',
 			'ptilo.collapse_all_widget_fields_length_fields' => ({required Object ph1}) => '收起全部 ${ph1} 项字段',
@@ -4020,11 +4035,11 @@ extension on Translations {
 			'ptilo.kept' => '已留存 Keep',
 			'ptilo.kotlin_backend_link_diagnostics_system_diagnostics' => 'Kotlin 后端链路诊断 (system.diagnostics)',
 			'ptilo.kotlin_daemon' => 'Kotlin 守护进程',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.kotlin_realtime_engine' => 'Kotlin 实时内核',
 			'ptilo.landscape' => '风景',
 			'ptilo.landscape_2' => '#風景',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.last_card_release_to_rebound' => '已是最后一张 · 松手回弹',
 			'ptilo.last_sync_formattimestamp_lasttimestamp_lastsummary' => ({required Object ph1, required Object ph2}) => '上次同步：${ph1} · ${ph2}',
 			'ptilo.later_watchlater_length' => ({required Object ph1}) => '稍后 ${ph1}',
@@ -4135,6 +4150,7 @@ extension on Translations {
 			'ptilo.paged' => '分页',
 			'ptilo.paged_browsing' => '分页浏览',
 			'ptilo.pass' => '通过',
+			'ptilo.pop_out_to_bubble' => '弹出到气泡',
 			'ptilo.password_app_password' => '密码 / 应用密码',
 			'ptilo.password_app_password_saved_leave_blank_to_keep' => '密码 / 应用密码（已保存，留空不变）',
 			'ptilo.paste_a_pixiv_refresh_token_for_quick_sign_in' => '粘贴 Pixiv Refresh Token 快速登录',
@@ -4533,12 +4549,12 @@ extension on Translations {
 			'ptilo.browse_stage_footprint_off' => '未记录足迹',
 			'ptilo.browse_stage_private' => '私密',
 			'ptilo.browse_stage_public' => '公开',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.browse_stage_followed' => '已关注画师',
 			'ptilo.browse_stage_related_inserted' => '已插入相关推荐',
 			'ptilo.browse_stage_unbookmark_blocked' => '当前设置禁止取消收藏',
 			'ptilo.browse_stage_filtered_out' => ({required Object ph1}) => '已按设置隐藏 ${ph1} 张已收藏作品',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.browse_stage_empty' => '当前场景下没有可展示的作品',
 			'ptilo.browse_stage_bookmark_action' => '收藏',
 			'ptilo.browse_stage_unbookmark_action' => '取消收藏',

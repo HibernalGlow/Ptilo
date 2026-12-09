@@ -17,11 +17,16 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'ptilo_quick_review_presentation.dart';
+import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 part 'ptilo_quick_review_chrome.dart';
+part 'ptilo_quick_review_page_actions.dart';
 part 'ptilo_scoped_quick_review.dart';
 
 /// 1:1 对齐 Ptilo `QuickReviewPage.kt`：
@@ -63,6 +68,7 @@ class PtiloQuickReviewPage extends StatefulWidget {
     this.onRestoreBatch,
     this.onRetryRestore,
     this.settingsStore,
+    this.topBarSettingsStore,
     this.workspaceController,
     this.onOpenDetailPage,
     this.onOpenBubbles,
@@ -71,6 +77,11 @@ class PtiloQuickReviewPage extends StatefulWidget {
     this.enableDragFollow,
     this.ready = true,
     this.active = true,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenSearch,
+    this.onSubmitSearch,
+    this.topBarBubble,
   });
 
   final List<PtiloArtworkItem> artworks;
@@ -113,6 +124,7 @@ class PtiloQuickReviewPage extends StatefulWidget {
   final Future<void> Function()? onRestoreBatch;
   final Future<void> Function()? onRetryRestore;
   final PtiloSettingsStore? settingsStore;
+  final PtiloSettingsStore? topBarSettingsStore;
   final PtiloWorkspaceController? workspaceController;
   final VoidCallback? onOpenBubbles;
   final int bubbleCount;
@@ -122,6 +134,11 @@ class PtiloQuickReviewPage extends StatefulWidget {
   final bool? enableDragFollow;
   final bool ready;
   final bool active;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenSearch;
+  final ValueChanged<String>? onSubmitSearch;
+  final Widget? topBarBubble;
 
   @override
   State<PtiloQuickReviewPage> createState() => _PtiloQuickReviewPageState();
@@ -144,8 +161,9 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
         if (!mounted) return;
         final mirrored = _controlStore.savedAutoAdvance;
         if (mirrored != null && widget.controller.autoAdvance != mirrored) {
-          final store = widget.settingsStore;
-          if (store == null || !store.hasKey(ptiloCompleteBatchAdvancesKey)) {
+          // 本地镜像只在没有后端设置存储时生效；否则后端未加载完时
+          // 旧镜像会被写进回顾快照，反复把开关打回关闭。
+          if (widget.settingsStore == null) {
             widget.controller.setAutoAdvance(mirrored);
           }
         }
@@ -317,152 +335,15 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
     return saved;
   }
 
-  void _showActionError(String? message) {
-    if (message == null) return;
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _runAction(Future<void> Function() action) async {
-    await action();
-    if (mounted && widget.active) _showActionError(widget.controller.error);
-  }
-
-  void _previousBatch() {
-    final previous = widget.onPreviousBatch;
-    if (previous != null) {
-      _runAction(previous);
-    } else {
-      widget.controller.previousBatch();
-    }
-  }
-
-  List<String> get _candidateIds =>
-      widget.artworks.map((a) => a.id).toList(growable: false);
-
-  Future<void> _confirmEndBatch() async {
-    final confirmed = await showVenireOverlay<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(t.ptilo.end_the_current_batch),
-        content: Text(
-          t
-              .ptilo
-              .this_exits_the_current_batch_view_read_records_and_history_batches_are_kept,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(t.ptilo.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(t.ptilo.end_batch),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted && !widget.controller.busy) {
-      _userEndedBatch = true;
-      widget.controller.endBatch();
-    }
-  }
-
-  void _nextBatch() {
-    final advance = widget.onAdvanceBatch;
-    if (advance != null) {
-      _runAction(advance);
-    } else {
-      widget.controller.nextBatch(_candidateIds);
-    }
-  }
-
-  void _completeBatch() {
-    final complete = widget.onCompleteBatch;
-    if (complete != null) {
-      _runAction(() async {
-        await widget.settingsStore?.flushSettingsWrites();
-        if (mounted && widget.active) {
-          await complete(autoAdvance: _autoAdvance);
-        }
-      });
-    } else {
-      widget.controller.completeBatch(_candidateIds);
-    }
-  }
-
-  void _dispatchDialAction(QuickReviewDialAction action) {
-    switch (action) {
-      case QuickReviewDialAction.completeBatch:
-        _completeBatch();
-      case QuickReviewDialAction.nextBatch:
-        _nextBatch();
-      case QuickReviewDialAction.previousBatch:
-        _previousBatch();
-      case QuickReviewDialAction.openBubbles:
-        widget.onOpenBubbles?.call();
-      case QuickReviewDialAction.endBatch:
-        unawaited(_confirmEndBatch());
-      case QuickReviewDialAction.toggleLayout:
-        _cycleFeedLayoutMode();
-      case QuickReviewDialAction.openSettings:
-        _openOptions();
-      case QuickReviewDialAction.none:
-        break;
-    }
-  }
-
-  void _openOptions() {
-    final review = widget.controller;
-    final original = review.preferences;
-    final accountId = review.accountId;
-    final saveFailure = t.ptilo.failed;
-    showPtiloQuickReviewOptionsSheet(
-      context: context,
-      preferences: original,
-      hasAccount: widget.hasAccount,
-      hasBatch: review.currentBatch != null,
-      busy: !widget.ready || review.busy,
-      presentation: _presentation,
-      onPresentationChange: _setPresentation,
-      autoAdvance: _autoAdvance,
-      onAutoAdvanceChange: _setAutoAdvance,
-      autoEnterReview: _autoEnterReview,
-      onAutoEnterReviewChange: _setAutoEnterReview,
-      controlStore: _controlStore,
-      fixedSourceLabel: widget.sourceLabel,
-      saveError: () => review.error ?? saveFailure,
-      gridLabel: t.ptilo.grid,
-      onSave: (prefs) async {
-        if (!mounted || !widget.ready || review.accountId != accountId) return false;
-        final save = widget.onSavePreferences;
-        if (save != null) {
-          final workspace = widget.workspaceController;
-          final before = original.toJson();
-          final patch = {
-            for (final entry in prefs.toJson().entries)
-              if (before[entry.key] != entry.value) entry.key: entry.value,
-          };
-          final saved = workspace != null
-              ? await workspace.saveQuickReviewPreferencePatch(patch, refill: true)
-              : await save(prefs);
-          if (saved && mounted && widget.active) _showActionError(review.error);
-          return saved;
-        }
-        review.savePreferences(prefs);
-        if (widget.artworks.isNotEmpty) review.startBatch(_candidateIds);
-        return true;
-      },
-      onReset: review.resetRead,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final topBarStore = widget.topBarSettingsStore ?? widget.settingsStore;
     final listenables = <Listenable>[
       widget.controller,
       _controlStore,
       if (widget.settingsStore != null) widget.settingsStore!,
+      if (topBarStore != null && !identical(topBarStore, widget.settingsStore))
+        topBarStore,
       if (widget.workspaceController != null) widget.workspaceController!,
     ];
     return ListenableBuilder(
@@ -640,6 +521,95 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
           );
         }
 
+        final onHandoff =
+            widget.onHandoffWorks == null ||
+                !batchWorks.any((w) => w.mediaType != PtiloMediaLens.novel)
+            ? null
+            : () => widget.onHandoffWorks!(
+                PtiloReaderWorks(
+                  title: t.ptilo.reader_handoff_review,
+                  items: batchWorks,
+                ),
+              );
+        final layoutIcon = switch (feedLayoutMode) {
+          'grid' => Icons.grid_view_rounded,
+          'social' => Icons.view_agenda_outlined,
+          _ => Icons.dashboard_rounded,
+        };
+        final layoutTooltip = switch (feedLayoutMode) {
+          'grid' => '网格视图（单击切换 / 长按密度）',
+          'social' => '信息流视图（单击切换 / 长按密度）',
+          _ => '瀑布流视图（单击切换 / 长按密度）',
+        };
+        final hasBrandHost =
+            widget.onSync != null ||
+            widget.onOpenSettings != null ||
+            widget.topBarBubble != null;
+        final headerConfig = topBarStore != null
+            ? loadPtiloTopBarCustomization(
+                topBarStore,
+              ).resolveForPage(PtiloTopBarPageIds.quickReview)
+            : null;
+        final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+          onSync: widget.onSync,
+          onOpenSettings: widget.onOpenSettings,
+          onOpenSearch: widget.onOpenSearch,
+        );
+        final reviewActionSpecs = <PtiloHeaderActionSpec>[
+          PtiloHeaderActionSpec(
+            id: 'layout',
+            key: _layoutButtonKey,
+            label: layoutTooltip,
+            icon: Icon(layoutIcon),
+            onPressed: _cycleFeedLayoutMode,
+            onLongPressAnchored: (_) => _openLayoutDensityPopover(),
+          ),
+          if (onHandoff != null)
+            PtiloHeaderActionSpec(
+              id: 'handoff',
+              key: const ValueKey('quick_review_handoff_rossi'),
+              label: t.ptilo.reader_handoff_review,
+              icon: const Icon(Icons.collections_bookmark_outlined),
+              onPressed: onHandoff,
+            ),
+          PtiloHeaderActionSpec(
+            id: 'reviewSettings',
+            key: const ValueKey('quick_review_settings'),
+            label: t.ptilo.review_settings,
+            icon: const Icon(Icons.settings_rounded),
+            enabled: enabled,
+            onPressed: enabled ? _openOptions : null,
+          ),
+          if (widget.onTogglePresentation != null)
+            PtiloHeaderActionSpec(
+              id: 'presentation',
+              key: const ValueKey('quick_review_presentation_toggle'),
+              label: widget.isBubble
+                  ? t.ptilo.open_review_in_place
+                  : t.ptilo.open_review_in_bubble,
+              icon: Icon(
+                widget.isBubble
+                    ? Icons.open_in_full_rounded
+                    : Icons.picture_in_picture_alt_rounded,
+              ),
+              onPressed: widget.onTogglePresentation,
+            ),
+        ];
+        final openQuickReviewCustomizer = topBarStore == null
+            ? null
+            : () => showPtiloTopBarCustomizer(
+                context,
+                settingsStore: topBarStore,
+                pageId: PtiloTopBarPageIds.quickReview,
+                pageTitle: t.ptilo.quick_review,
+                topBarSpecs: topBarSpecs,
+                pageActionSpecs: reviewActionSpecs,
+                showBrandBarPreview: isPhone && !widget.isBubble && hasBrandHost,
+                supportsMergeRows: false,
+                brandTitle: t.ptilo.quick_review,
+                sectionHeaderTitle: t.ptilo.quick_review,
+              );
+
         return PieCanvas(
           child: Stack(
           children: [
@@ -651,34 +621,68 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                     duration: VenireMotion.fastEffects,
                     curve: VenireMotion.standardSpatialCurve,
                     child: (_headerVisible || useStackMode)
-                        ? _QuickReviewExpressiveHeader(
-                            controller: ctrl,
-                            activeBatch: activeBatch,
-                            hasAccount: widget.hasAccount,
-                            isPhone: isPhone,
-                            enabled: enabled,
-                            isBubble: widget.isBubble,
-                            sourceLabel: widget.sourceLabel,
-                            feedLayoutMode: feedLayoutMode,
-                            layoutButtonKey: _layoutButtonKey,
-                            onCycleFeedLayout: _cycleFeedLayoutMode,
-                            onLongPressFeedLayout: _openLayoutDensityPopover,
-                            onOpenSettings: _openOptions,
-                            onTogglePresentation: widget.onTogglePresentation,
-                            topBarTrailingSlot: widget.topBarTrailingSlot,
-                            onHandoff:
-                                widget.onHandoffWorks == null ||
-                                    !batchWorks.any(
-                                      (w) =>
-                                          w.mediaType != PtiloMediaLens.novel,
-                                    )
-                                ? null
-                                : () => widget.onHandoffWorks!(
-                                    PtiloReaderWorks(
-                                      title: t.ptilo.reader_handoff_review,
-                                      items: batchWorks,
-                                    ),
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isPhone &&
+                                  !widget.isBubble &&
+                                  hasBrandHost &&
+                                  headerConfig != null) ...[
+                                const SizedBox(height: 8),
+                                PtiloMobileBrandTopBar(
+                                  config: headerConfig,
+                                  actionSpecs: topBarSpecs,
+                                  workspaceBubble: widget.topBarBubble,
+                                  onOpenSearch: widget.onOpenSearch,
+                                  onSubmitSearch: widget.onSubmitSearch,
+                                  onOpenCustomize: openQuickReviewCustomizer,
+                                  leading: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const PtiloBrandLogo(size: 30),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          t.ptilo.quick_review,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
+                                ),
+                              ],
+                              _QuickReviewExpressiveHeader(
+                                controller: ctrl,
+                                activeBatch: activeBatch,
+                                hasAccount: widget.hasAccount,
+                                isPhone: isPhone,
+                                enabled: enabled,
+                                isBubble: widget.isBubble,
+                                sourceLabel: widget.sourceLabel,
+                                feedLayoutMode: feedLayoutMode,
+                                layoutButtonKey: _layoutButtonKey,
+                                onCycleFeedLayout: _cycleFeedLayoutMode,
+                                onLongPressFeedLayout:
+                                    _openLayoutDensityPopover,
+                                onOpenSettings: _openOptions,
+                                onTogglePresentation:
+                                    widget.onTogglePresentation,
+                                topBarTrailingSlot: widget.topBarTrailingSlot,
+                                onHandoff: onHandoff,
+                                headerConfig: headerConfig,
+                                actionSpecs: headerConfig != null
+                                    ? reviewActionSpecs
+                                    : const [],
+                                onOpenCustomize: openQuickReviewCustomizer,
+                              ),
+                            ],
                           )
                         : const SizedBox.shrink(),
                   ),

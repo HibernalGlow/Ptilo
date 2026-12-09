@@ -9,6 +9,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_site_credential_vault.dart
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_network_direct/venire_network_direct.dart';
@@ -30,6 +32,7 @@ export 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 
 part 'ptilo_workspace_controller_actions.dart';
 part 'ptilo_workspace_sync_actions.dart';
+part 'ptilo_workspace_user_actions.dart';
 part 'ptilo_workspace_collection_loads.dart';
 part 'ptilo_workspace_quick_review_actions.dart';
 part 'ptilo_workspace_search_actions.dart';
@@ -899,135 +902,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   // ── 业务操作（直连 Rust / Kotlin 后端）──
 
-  /// 全局记录单页已读（供详情页、多图轮播、回顾与收藏统一调用，1:1 对齐原版 `QuickReviewActivityStore.recordSeenPage`）。
-  void recordArtworkPageSeen(
-    PtiloArtworkItem art,
-    int pageIndex, {
-    int? totalPages,
-  }) {
-    if (isLiveBackend && !quickReviewReady) return;
-    final detailPages = detailCache[art.id]?.pageUrls.length ?? 0;
-    final resolvedTotal =
-        totalPages ?? (detailPages > 0 ? detailPages : art.pageCount);
-    quickReview.recordSeenPage(
-      art.id,
-      pageIndex,
-      pageCount: resolvedTotal < 1 ? 1 : resolvedTotal,
-    );
-  }
-
-  Future<void> toggleBookmark(PtiloArtworkItem art) async {
-    final wasBookmarked = bookmarkedIds.contains(art.id);
-    if (wasBookmarked && !bookmarkAllowUnbookmark) {
-      return;
-    }
-    if (wasBookmarked) {
-      bookmarkedIds.remove(art.id);
-    } else {
-      bookmarkedIds.add(art.id);
-      if (!isLiveBackend || quickReviewReady) {
-        final detailPages = detailCache[art.id]?.pageUrls.length ?? 0;
-        final resolvedTotal = detailPages > 0 ? detailPages : art.pageCount;
-        quickReview.recordBookmarked(
-          art.id,
-          pageCount: resolvedTotal < 1 ? 1 : resolvedTotal,
-        );
-      }
-    }
-    notifyListeners();
-    if (art.numericId > 0) {
-      await _safeCall(
-        () => wasBookmarked
-            ? client.removeBookmark(art.numericId)
-            : client.addBookmark(
-                art.numericId,
-                restrict: bookmarkPrivateByDefault ? 'private' : 'public',
-              ),
-      );
-    }
-    if (!wasBookmarked) {
-      if (bookmarkAutoFollowAfterStar &&
-          art.artistId.isNotEmpty &&
-          !followedArtistIds.contains(art.artistId)) {
-        await toggleFollowArtist(art.artistId);
-      }
-      if (bookmarkAutoDownloadAfterStar) {
-        await enqueueDownload(art);
-      }
-    }
-  }
-
-  Future<String?> loginWithRefreshToken(String refreshToken) async {
-    try {
-      await client.loginWithRefreshToken(refreshToken.trim());
-      await hydrateFromBackend();
-      return null;
-    } catch (e) {
-      return '$e';
-    }
-  }
-
-  Future<PtiloPkceLoginStart?> startPkceLogin() =>
-      _safeCall(() => client.startPkceLogin());
-
-  Future<String?> completePkceLogin({
-    required String codeOrCallbackUrl,
-    required String codeVerifier,
-  }) async {
-    try {
-      await client.completePkceLogin(
-        codeOrCallbackUrl: codeOrCallbackUrl.trim(),
-        codeVerifier: codeVerifier,
-      );
-      await hydrateFromBackend();
-      return null;
-    } catch (e) {
-      return '$e';
-    }
-  }
-
-  Future<void> toggleFollowArtist(String artistId) async {
-    final wasFollowed = followedArtistIds.contains(artistId);
-    if (wasFollowed) {
-      followedArtistIds.remove(artistId);
-    } else {
-      followedArtistIds.add(artistId);
-    }
-    notifyListeners();
-    final raw = artistId.startsWith('artist:')
-        ? artistId.substring('artist:'.length)
-        : artistId;
-    final uid = int.tryParse(raw);
-    if (uid != null && uid > 0) {
-      await _safeCall(
-        () => wasFollowed ? client.unfollowUser(uid) : client.followUser(uid),
-      );
-    }
-  }
-
   @override
   Future<void> onSearchSourceSelected(String sourceId) async {
     await reloadSearchHistoryForActiveSource();
-  }
-
-  Future<void> toggleFavoriteTag(String tag) async {
-    final clean = tag.trim();
-    if (clean.isEmpty) return;
-    if (favoriteTags.contains(clean)) {
-      favoriteTags.remove(clean);
-    } else {
-      favoriteTags.add(clean);
-    }
-    notifyListeners();
-    if (isLiveBackend) {
-      await _safeCall(() => client.toggleFavoriteTagRust(clean));
-      scheduleDebouncedCloudAutoSync();
-    }
-  }
-
-  void setMediaLens(PtiloMediaLens lens) {
-    mediaLens = lens;
-    notifyListeners();
   }
 
   @override

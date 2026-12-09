@@ -282,7 +282,7 @@ impl VendorPixivService {
                     self.local.clock_now_ms(),
                 )
                 .await?;
-                let (ts, local_dirty_during_sync) = if ok {
+                let (ts, local_dirty_during_sync, overwritten) = if ok {
                     if let Some(remote_ts) = outcome
                         .merged_snapshot
                         .get("timestamp")
@@ -295,9 +295,14 @@ impl VendorPixivService {
                         &outcome.merged_snapshot,
                     )?;
                     let ts = self.local.update_sync_status(cfg, &outcome.summary)?;
-                    (ts, report.local_dirty_during_sync)
+                    let overwritten: Vec<Value> = report
+                        .overwritten_settings
+                        .iter()
+                        .map(|(k, prev, next)| json!({"key": k, "previous": prev, "applied": next}))
+                        .collect();
+                    (ts, report.local_dirty_during_sync, overwritten)
                 } else {
-                    (0, false)
+                    (0, false, Vec::new())
                 };
                 Ok(json!({
                     "ok": ok,
@@ -309,6 +314,7 @@ impl VendorPixivService {
                         "remoteChanged": outcome.remote_changed,
                         "conflictsResolved": outcome.conflicts_resolved,
                         "localDirtyDuringSync": local_dirty_during_sync,
+                        "overwrittenSettings": overwritten,
                         "lastTimestamp": ts,
                         "lastSummary": outcome.summary,
                     },
