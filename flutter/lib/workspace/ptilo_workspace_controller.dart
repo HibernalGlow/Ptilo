@@ -1,6 +1,7 @@
 import 'package:venire_secure_store/venire_secure_store.dart';
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
@@ -36,6 +37,7 @@ part 'ptilo_workspace_user_actions.dart';
 part 'ptilo_workspace_collection_loads.dart';
 part 'ptilo_workspace_quick_review_actions.dart';
 part 'ptilo_workspace_search_actions.dart';
+part 'ptilo_workspace_local_ranking_run_actions.dart';
 part 'ptilo_workspace_reader_sources.dart';
 part 'ptilo_workspace_bubble_loads.dart';
 part 'ptilo_workspace_collection_filter.dart';
@@ -194,6 +196,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool loadingLocalRanking = false;
   bool collectingLocalRanking = false;
   String? lastLocalRankingError;
+  /// 最近一次采集任务（Rust `local_ranking.run.*`）。
+  Map<String, Object?>? localRankingRun;
+  /// 当前预设的采集配置（Rust `local_ranking.config.*`，存于预设 rawJson.collectionConfig）。
+  Map<String, Object?>? localRankingConfig;
 
   List<PtiloArtworkItem> followingItems = [];
   List<PtiloArtworkItem> followingNovelItems = [];
