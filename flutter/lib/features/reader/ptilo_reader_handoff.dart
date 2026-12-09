@@ -518,7 +518,7 @@ Future<CapabilityResult?> handoffNovelToFushi({
       MaterialPageRoute<void>(
         builder: (routeContext) {
           final page = Scaffold(
-            body: SafeArea(child: VenireNovelReaderHost(request: request)),
+            body: VenireNovelReaderHost(request: request),
           );
           return VenireShellScope.maybeOf(routeContext) != null
               ? page
