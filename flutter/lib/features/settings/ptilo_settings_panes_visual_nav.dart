@@ -518,27 +518,16 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
               const SizedBox(height: 12),
               FilledButton.tonalIcon(
                 key: const ValueKey('settings_open_top_bar_customize'),
-                onPressed: () => showPtiloTopBarCustomizer(
+                onPressed: () => PtiloVirtualTopBarSettingsPage.open(
                   context,
                   settingsStore: settingsStore,
-                  pageId: PtiloTopBarPageIds.recommend,
-                  pageTitle: PtiloTopBarPageIds.labelOf(
-                    PtiloTopBarPageIds.recommend,
-                  ),
-                  topBarSpecs: buildPtiloDefaultTopBarSpecs(
-                    onSync: () {},
-                    onOpenSettings: () {},
-                    onOpenSearch: () {},
-                    onOpenQuickReview: () {},
-                    onRefresh: () {},
-                  ),
                 ),
                 icon: const Icon(Icons.tune_rounded, size: 16),
                 label: Text(
                   ptiloL10n(
                     context,
-                    '自定义顶部功能区与气泡虚位排序',
-                    'Customize Top Action Zone & Bubble Slot',
+                    '打开虚拟顶部功能区（全局默认设置）',
+                    'Open Virtual Top Bar (Global Defaults)',
                   ),
                 ),
               ),

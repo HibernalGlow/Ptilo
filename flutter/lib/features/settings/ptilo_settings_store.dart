@@ -54,55 +54,182 @@ abstract final class PtiloDiscoverWidgetIds {
   ];
 }
 
+/// 「数据中心 (Stats)」小组件标准 ID（1:1 复刻原版 CMP 8 枚核心 + 4 枚 Rossi 风格趣味组件）。
+abstract final class PtiloStatsWidgetIds {
+  static const String views = 'stats_views';
+  static const String bookmarks = 'stats_bookmarks';
+  static const String authors = 'stats_authors';
+  static const String downloads = 'stats_downloads';
+  static const String trend = 'stats_trend';
+  static const String heatmap = 'stats_heatmap';
+  static const String tags = 'stats_tags';
+  static const String conversion = 'stats_conversion';
+  static const String streak = 'stats_streak';
+  static const String persona = 'stats_persona';
+  static const String luckyPick = 'stats_lucky_pick';
+  static const String sourceMix = 'stats_source_mix';
+
+  static const List<String> all = [
+    views,
+    bookmarks,
+    authors,
+    downloads,
+    trend,
+    heatmap,
+    tags,
+    conversion,
+    streak,
+    persona,
+    luckyPick,
+    sourceMix,
+  ];
+}
+
+/// 数据中心默认 4 列非对称 Bento 布局（12 枚均配互不重复的全局 M3E 形状令牌，0 空隙）。
+const List<PtiloMeWidgetPlacement> kDefaultStatsWidgetPlacements = [
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.views,
+    span: WidgetSpan.compact1x1,
+    surfaceStyle: WidgetSurfaceStyle.expressiveShape,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'cookie7Sided',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.bookmarks,
+    span: WidgetSpan.compact1x1,
+    surfaceStyle: WidgetSurfaceStyle.expressiveShape,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'cookie12Sided',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.authors,
+    span: WidgetSpan.compact1x1,
+    surfaceStyle: WidgetSurfaceStyle.expressiveShape,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'clover8Leaf',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.downloads,
+    span: WidgetSpan.compact1x1,
+    surfaceStyle: WidgetSurfaceStyle.expressiveShape,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'verySunny',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.trend,
+    span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.minimal,
+    shapeToken: 'burst',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.heatmap,
+    span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
+    shapeToken: 'cookie6Sided',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.streak,
+    span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'boom',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.persona,
+    span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'softBoom',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.tags,
+    span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
+    shapeToken: 'puffyDiamond',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.conversion,
+    span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.minimal,
+    shapeToken: 'oval',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.luckyPick,
+    span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'bun',
+  ),
+  PtiloMeWidgetPlacement(
+    id: PtiloStatsWidgetIds.sourceMix,
+    span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
+    shapeToken: 'cookie4Sided',
+  ),
+];
+
+/// 发现页默认 4 列非对称 Bento 布局（5 枚均配互不重复的全局 M3E 形状令牌，全 Ambient 零冗杂顶栏）。
 const List<PtiloMeWidgetPlacement> kDefaultDiscoverWidgetPlacements = [
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.hottest,
     span: WidgetSpan.medium2x2,
     surfaceStyle: WidgetSurfaceStyle.borderless,
-    chromeMode: WidgetChromeMode.minimal,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'sunny',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.hotTags,
     span: WidgetSpan.wide2x1,
-    surfaceStyle: WidgetSurfaceStyle.borderless,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
     chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'gem',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.latest,
     span: WidgetSpan.wide2x1,
     surfaceStyle: WidgetSurfaceStyle.tinted,
-    chromeMode: WidgetChromeMode.minimal,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'softBurst',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.monthly,
     span: WidgetSpan.medium2x2,
     surfaceStyle: WidgetSurfaceStyle.tinted,
-    chromeMode: WidgetChromeMode.minimal,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'flower',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.pixivision,
     span: WidgetSpan.medium2x2,
     surfaceStyle: WidgetSurfaceStyle.borderless,
-    chromeMode: WidgetChromeMode.minimal,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'arch',
   ),
 ];
 
 /// 兼容旧名：直接复用 Venire 全项目共用的 [VenireWidgetPlacement]。
 typedef PtiloMeWidgetPlacement = VenireWidgetPlacement;
 
-/// 桌面 4 列非对称 Bento 拼合（ADR-0027：融合异形 Ambient 徽章、无边框画布与柔和色调岛，0 空隙）。
+/// 我的页面默认 4 列非对称 Bento 拼合（9 枚均配互不重复的全局 M3E 形状令牌，零重复视觉模板）。
 const List<PtiloMeWidgetPlacement> kDefaultMeWidgetPlacements = [
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.library,
     span: WidgetSpan.medium2x2,
     surfaceStyle: WidgetSurfaceStyle.borderless,
-    chromeMode: WidgetChromeMode.minimal,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'heart',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.downloads,
     span: WidgetSpan.wide2x1,
     surfaceStyle: WidgetSurfaceStyle.tinted,
-    chromeMode: WidgetChromeMode.minimal,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'pill',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.statistics,
@@ -122,29 +249,36 @@ const List<PtiloMeWidgetPlacement> kDefaultMeWidgetPlacements = [
     id: PtiloMeWidgetIds.appearance,
     span: WidgetSpan.medium2x2,
     surfaceStyle: WidgetSurfaceStyle.tinted,
-    chromeMode: WidgetChromeMode.minimal,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'puffy',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.cardStyle,
     span: WidgetSpan.wide2x1,
-    surfaceStyle: WidgetSurfaceStyle.borderless,
-    chromeMode: WidgetChromeMode.minimal,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'slanted',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.dockNav,
     span: WidgetSpan.wide2x1,
-    chromeMode: WidgetChromeMode.minimal,
+    surfaceStyle: WidgetSurfaceStyle.card,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'clamShell',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.systemQuick,
     span: WidgetSpan.wide2x1,
-    chromeMode: WidgetChromeMode.minimal,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'pentagon',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.quickReview,
     span: WidgetSpan.wide2x1,
     surfaceStyle: WidgetSurfaceStyle.tinted,
-    chromeMode: WidgetChromeMode.minimal,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'fan',
   ),
 ];
 
@@ -181,12 +315,16 @@ class PtiloSettingsStore extends ChangeNotifier {
   final Map<String, String> _kvCache = <String, String>{};
   Future<void> _settingsWrites = Future.value();
   Map<String, Object>? _changesDuringHydrate;
+  bool _boardsEditedDuringHydrate = false;
 
   List<PtiloMeWidgetPlacement> _mePlacements = List.of(
     kDefaultMeWidgetPlacements,
   );
   List<PtiloMeWidgetPlacement> _discoverPlacements = List.of(
     kDefaultDiscoverWidgetPlacements,
+  );
+  List<PtiloMeWidgetPlacement> _statsPlacements = List.of(
+    kDefaultStatsWidgetPlacements,
   );
 
   bool get hydrated => _hydrated;
@@ -198,6 +336,8 @@ class PtiloSettingsStore extends ChangeNotifier {
       List.unmodifiable(_mePlacements);
   List<PtiloMeWidgetPlacement> get discoverPlacements =>
       List.unmodifiable(_discoverPlacements);
+  List<PtiloMeWidgetPlacement> get statsPlacements =>
+      List.unmodifiable(_statsPlacements);
 
   static const _rustOnlyTopBarKeys = {
     'navigation.topBarCustomization',
@@ -324,6 +464,7 @@ class PtiloSettingsStore extends ChangeNotifier {
     if (_loading) return;
     _loading = true;
     _lastError = null;
+    _boardsEditedDuringHydrate = false;
     final localChanges = _changesDuringHydrate = {};
     scheduleMicrotask(_safeNotify);
     try {
@@ -339,10 +480,14 @@ class PtiloSettingsStore extends ChangeNotifier {
           _kvCache.clear();
           _flattenIntoKvCache(map);
           _cacheRoomAliases(map, _kvCache);
-          _restoreMePlacementsFromSnapshot();
+          if (!_boardsEditedDuringHydrate) {
+            _restoreMePlacementsFromSnapshot();
+          }
         }
       }
-      await _hydrateMePlacementsFromRust();
+      if (!_boardsEditedDuringHydrate) {
+        await _hydrateMePlacementsFromRust();
+      }
       for (final key in [
         'ui.theme',
         'ui.language',
@@ -622,11 +767,26 @@ class PtiloSettingsStore extends ChangeNotifier {
   Future<void> resetDiscoverPlacements() =>
       updateDiscoverPlacements(kDefaultDiscoverWidgetPlacements);
 
+  /// 更新「数据中心」小组件布局，与「我的」「发现」共用同一套看板持久化契约。
+  Future<void> updateStatsPlacements(
+    List<PtiloMeWidgetPlacement> next,
+  ) async {
+    _statsPlacements = List.of(next);
+    await _persistWidgetBoards();
+  }
+
+  Future<void> resetStatsPlacements() =>
+      updateStatsPlacements(kDefaultStatsWidgetPlacements);
+
   Future<void> _persistWidgetBoards() async {
+    _boardsEditedDuringHydrate = true;
     final meJson = _mePlacements
         .map((e) => e.toJson())
         .toList(growable: false);
     final discoverJson = _discoverPlacements
+        .map((e) => e.toJson())
+        .toList(growable: false);
+    final statsJson = _statsPlacements
         .map((e) => e.toJson())
         .toList(growable: false);
     _writeNested(
@@ -639,28 +799,41 @@ class PtiloSettingsStore extends ChangeNotifier {
       'ptiloExtensions.widgetBoards.discover.items',
       discoverJson,
     );
+    _writeNested(
+      _rawSnapshot,
+      'ptiloExtensions.widgetBoards.stats.items',
+      statsJson,
+    );
     notifyListeners();
     final boardPayload = jsonEncode({
       'widgetBoards': {
         'me': {'items': meJson},
         'discover': {'items': discoverJson},
+        'stats': {'items': statsJson},
       },
     });
-    try {
-      final response = await client.transport.invoke(
-        'sync.widget_boards.import',
-        {'json': boardPayload},
-      );
-      if (response.ok) {
-        if (!_disposed) onSettingsPersisted?.call();
-        return;
+    final write = _settingsWrites.then((_) async {
+      try {
+        final response = await client.transport.invoke(
+          'sync.widget_boards.import',
+          {'json': boardPayload},
+        );
+        if (response.ok) {
+          if (!_disposed) onSettingsPersisted?.call();
+          return true;
+        }
+      } catch (_) {
+        // Some compatibility hosts only support settings import.
       }
-    } catch (_) {
-      // Some compatibility hosts only support settings import.
-    }
+      return false;
+    });
+    _settingsWrites = write.then((_) {});
+    final imported = await write;
+    if (imported) return;
     await setValues({
       'ptiloExtensions.widgetBoards.me.items': meJson,
       'ptiloExtensions.widgetBoards.discover.items': discoverJson,
+      'ptiloExtensions.widgetBoards.stats.items': statsJson,
     });
   }
 
@@ -686,6 +859,10 @@ class PtiloSettingsStore extends ChangeNotifier {
           final discover = boards['discover'];
           if (discover is Map && discover['items'] is List) {
             _applyParsedDiscoverPlacements(discover['items'] as List);
+          }
+          final stats = boards['stats'];
+          if (stats is Map && stats['items'] is List) {
+            _applyParsedStatsPlacements(stats['items'] as List);
           }
         }
       }
@@ -723,6 +900,10 @@ class PtiloSettingsStore extends ChangeNotifier {
         } catch (_) {}
       }
     }
+    final statsRaw = _readNested('ptiloExtensions.widgetBoards.stats.items');
+    if (statsRaw is List && statsRaw.isNotEmpty) {
+      _applyParsedStatsPlacements(statsRaw);
+    }
   }
 
   void _applyParsedMePlacements(List<dynamic> raw) {
@@ -747,6 +928,17 @@ class PtiloSettingsStore extends ChangeNotifier {
     }
   }
 
+  void _applyParsedStatsPlacements(List<dynamic> raw) {
+    final parsed = _parseBoardPlacements(
+      raw,
+      allowedIds: PtiloStatsWidgetIds.all,
+      defaults: kDefaultStatsWidgetPlacements,
+    );
+    if (parsed.isNotEmpty) {
+      _statsPlacements = parsed;
+    }
+  }
+
   List<PtiloMeWidgetPlacement> _parseBoardPlacements(
     List<dynamic> raw, {
     required List<String> allowedIds,
@@ -765,7 +957,7 @@ class PtiloSettingsStore extends ChangeNotifier {
           final hasExplicitStyle = map.containsKey('surfaceStyle');
           final hasExplicitChrome = map.containsKey('chromeMode');
           final hasExplicitShape = map.containsKey('shapeToken');
-          if (!hasExplicitStyle || !hasExplicitChrome) {
+          if (!hasExplicitStyle || !hasExplicitChrome || !hasExplicitShape) {
             p = p.copyWith(
               surfaceStyle: hasExplicitStyle ? p.surfaceStyle : def.surfaceStyle,
               chromeMode: hasExplicitChrome ? p.chromeMode : def.chromeMode,

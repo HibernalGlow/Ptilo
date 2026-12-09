@@ -271,12 +271,20 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
     });
     try {
       await _persistConfig();
+      await widget.controller.quickReview.pendingPersistence;
+      await widget.settingsStore.flushSettingsWrites();
       final res = await widget.controller.client.runCloudSyncNow(
         conflictPolicy: _conflictPolicy,
       );
       if (res.ok) {
-        await widget.settingsStore.hydrate();
-        await widget.controller.refreshLocalStateAfterSync();
+        final dir = res.direction.toUpperCase();
+        if (dir == 'PULL' || dir == 'MERGE') {
+          await widget.settingsStore.hydrate();
+          await widget.controller.refreshLocalStateAfterSync();
+        }
+        if (res.localDirtyDuringSync) {
+          widget.controller.scheduleQuickReviewAutoSync();
+        }
       }
       if (!mounted) return;
       _updateState(() {
