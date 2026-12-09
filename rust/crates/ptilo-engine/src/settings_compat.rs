@@ -356,7 +356,9 @@ pub fn export_settings_shaft_json(
     Ok((doc, kv.len()))
 }
 
-/// Sanitizes widget board placements (span clamp cols 1..=4, rows 1..=2, id dedup).
+/// Sanitizes widget board placements (span clamp cols 1..=4, rows 1..=3, id dedup)
+/// while preserving ADR-0027 visual customization fields (`surfaceStyle`, `chromeMode`,
+/// `shapeToken`, `groupId`).
 pub fn sanitize_widget_boards_value(raw: &Value) -> Value {
     let mut boards_map = match raw {
         Value::Object(obj) => {
@@ -382,14 +384,21 @@ pub fn sanitize_widget_boards_value(raw: &Value) -> Value {
                     continue;
                 }
                 let cols = obj.get("cols").and_then(Value::as_i64).unwrap_or(2).clamp(1, 4);
-                let rows = obj.get("rows").and_then(Value::as_i64).unwrap_or(1).clamp(1, 2);
+                let rows = obj.get("rows").and_then(Value::as_i64).unwrap_or(1).clamp(1, 3);
                 let visible = obj.get("visible").and_then(Value::as_bool).unwrap_or(true);
-                cleaned.push(json!({
-                    "id": id,
-                    "cols": cols,
-                    "rows": rows,
-                    "visible": visible,
-                }));
+                let mut entry = Map::new();
+                entry.insert("id".into(), Value::String(id.to_string()));
+                entry.insert("cols".into(), json!(cols));
+                entry.insert("rows".into(), json!(rows));
+                entry.insert("visible".into(), Value::Bool(visible));
+                for key in ["surfaceStyle", "chromeMode", "shapeToken", "groupId"] {
+                    if let Some(s) = obj.get(key).and_then(Value::as_str).map(str::trim)
+                        && !s.is_empty()
+                    {
+                        entry.insert(key.into(), Value::String(s.to_string()));
+                    }
+                }
+                cleaned.push(Value::Object(entry));
             }
             *items = cleaned;
         }
@@ -825,13 +834,13 @@ mod tests {
         assert!(exported.get("accessToken").is_none());
         assert!(exported.get("ptiloAccount").is_none());
 
-        // Widget boards sanitized: deduped and clamped to cols 4, rows 2
+        // Widget boards sanitized: deduped, clamped to cols 4, rows 3, and preserves ADR-0027 style fields
         let items = exported["ptiloExtensions"]["widgetBoards"]["me"]["items"]
             .as_array()
             .unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["cols"], json!(4));
-        assert_eq!(items[0]["rows"], json!(2));
+        assert_eq!(items[0]["rows"], json!(3));
     }
 
     #[test]

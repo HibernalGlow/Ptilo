@@ -1775,6 +1775,12 @@ pub fn normalize_remote_snapshot(raw: &Value, now_ms: i64) -> Value {
     if let Some(qr) = raw.get("quickReviewStates").filter(|v| v.is_object()) {
         out["quickReviewStates"] = qr.clone();
     }
+    if let Some(ts_map) = raw.get("settingsUpdatedAt").filter(|v| v.is_object()) {
+        out["settingsUpdatedAt"] = ts_map.clone();
+    }
+    if let Some(wb_ts) = raw.get("widgetBoardsUpdatedAt").and_then(Value::as_i64) {
+        out["widgetBoardsUpdatedAt"] = json!(wb_ts);
+    }
     out
 }
 
@@ -2592,6 +2598,17 @@ pub fn build_cmp_sync_envelope_value(
         .filter(|v| v.as_object().is_some_and(|m| !m.is_empty()))
     {
         env["quickReviewStates"] = qr.clone();
+    }
+    if let Some(ts_map) = merged
+        .get("settingsUpdatedAt")
+        .filter(|v| v.as_object().is_some_and(|m| !m.is_empty()))
+    {
+        env["settingsUpdatedAt"] = ts_map.clone();
+    }
+    if let Some(wb_ts) = merged.get("widgetBoardsUpdatedAt").and_then(Value::as_i64)
+        && wb_ts > 0
+    {
+        env["widgetBoardsUpdatedAt"] = json!(wb_ts);
     }
 
     if let Ok(raw_no_fp) = serde_json::to_string(&env) {

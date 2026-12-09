@@ -109,6 +109,7 @@ pub struct LocalEngine {
     facade: PtiloCoreFacade,
     conn: Mutex<Connection>,
     network_settings_version: AtomicU64,
+    sync_clock: crate::cloud_and_oauth::crdt_merge::SyncClock,
 }
 
 impl Default for LocalEngine {
@@ -131,6 +132,7 @@ impl LocalEngine {
                 facade: PtiloCoreFacade::new(),
                 conn: Mutex::new(conn),
                 network_settings_version: AtomicU64::new(1),
+                sync_clock: crate::cloud_and_oauth::crdt_merge::SyncClock::new(0),
             }
         })
     }
@@ -167,11 +169,27 @@ impl LocalEngine {
         {
             let _ = facade.update_gesture_config(cfg);
         }
+        let hlc_watermark = local_extended::load_sync_hlc_watermark(&conn).unwrap_or(0);
         Ok(Self {
             facade,
             conn: Mutex::new(conn),
             network_settings_version: AtomicU64::new(1),
+            sync_clock: crate::cloud_and_oauth::crdt_merge::SyncClock::new(hlc_watermark),
         })
+    }
+
+    /// Returns a monotonic unix millisecond timestamp backed by `uhlc::HLC`.
+    pub fn clock_now_ms(&self) -> i64 {
+        self.sync_clock.now_ms()
+    }
+
+    /// Advances the local `uhlc::HLC` using a remote sync timestamp and persists the watermark.
+    pub fn observe_remote_sync_timestamp(&self, remote_ts_ms: i64) {
+        if let Some(advanced) = self.sync_clock.observe_remote_ms(remote_ts_ms)
+            && let Ok(conn) = self.lock_conn()
+        {
+            let _ = local_extended::save_sync_hlc_watermark(&conn, advanced, advanced);
+        }
     }
 
     pub fn network_settings_version(&self) -> u64 {
@@ -252,7 +270,7 @@ impl LocalEngine {
         let conn = self.lock_conn()?;
         let cfg = local_extended::load_sync_config(&conn)?;
         let secrets = local_extended::load_sync_secrets(&conn)?;
-        let snapshot = local_extended::build_cloud_sync_snapshot_json(&conn, now_ms())?;
+        let snapshot = local_extended::build_cloud_sync_snapshot_json(&conn, self.clock_now_ms())?;
         Ok((cfg, secrets, snapshot))
     }
 
@@ -263,7 +281,21 @@ impl LocalEngine {
 
     pub fn apply_merged_sync_snapshot(&self, merged: &Value) -> Result<(), PtiloError> {
         let conn = self.lock_conn()?;
-        local_extended::apply_merged_sync_snapshot(&conn, merged, now_ms())
+        local_extended::apply_merged_sync_snapshot(&conn, merged, self.clock_now_ms())
+    }
+
+    pub fn apply_merged_sync_snapshot_guarded(
+        &self,
+        captured_local: &Value,
+        merged: &Value,
+    ) -> Result<local_extended::SyncApplyReport, PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::apply_merged_sync_snapshot_guarded(
+            &conn,
+            Some(captured_local),
+            merged,
+            self.clock_now_ms(),
+        )
     }
 
     pub fn update_sync_status(&self, mut cfg: Value, summary: &str) -> Result<i64, PtiloError> {
@@ -335,7 +367,7 @@ impl LocalEngine {
         }
         {
             let conn = self.lock_conn()?;
-            let ts = now_ms();
+            let ts = self.clock_now_ms();
             if let Some(operation) = method.strip_prefix("recommendation_history.") {
                 return crate::recommendation_history::dispatch(&conn, operation, params, ts).map(Some);
             }

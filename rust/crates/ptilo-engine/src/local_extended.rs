@@ -1,5 +1,9 @@
 mod sync_snapshot;
-pub use sync_snapshot::{apply_merged_sync_snapshot, build_cloud_sync_snapshot_json, load_sync_base_snapshot};
+pub use sync_snapshot::{
+    SyncApplyReport, apply_merged_sync_snapshot, apply_merged_sync_snapshot_guarded,
+    build_cloud_sync_snapshot_json, load_sync_base_snapshot, load_sync_hlc_watermark,
+    save_sync_hlc_watermark,
+};
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -568,33 +572,41 @@ pub fn try_dispatch_extended(
     Ok(Some(out))
 }
 
-fn load_non_sensitive_settings(conn: &Connection) -> Result<BTreeMap<String, String>, PtiloError> {
+fn load_non_sensitive_settings_with_ts(
+    conn: &Connection,
+) -> Result<BTreeMap<String, (String, i64)>, PtiloError> {
     let mut stmt = conn
-        .prepare("SELECT key, value FROM ptilo_settings_kv ORDER BY key ASC;")
+        .prepare("SELECT key, value, updatedAt FROM ptilo_settings_kv ORDER BY key ASC;")
         .map_err(sql_err)?;
     let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+        })
         .map_err(sql_err)?;
     let mut map = BTreeMap::new();
     for row in rows {
-        let (k, v) = row.map_err(sql_err)?;
+        let (k, v, ts) = row.map_err(sql_err)?;
         if !k.starts_with("__") && !k.starts_with("cloudSync.") && !is_sensitive_key(&k) {
-            map.insert(k, v);
+            map.insert(k, (v, ts));
         }
     }
     Ok(map)
 }
 
-fn load_widget_boards_json(conn: &Connection) -> Result<String, PtiloError> {
-    let raw: Option<String> = conn
+fn load_widget_boards_with_ts(conn: &Connection) -> Result<(String, i64), PtiloError> {
+    let row: Option<(String, i64)> = conn
         .query_row(
-            "SELECT value FROM ptilo_settings_kv WHERE key = '__widget_boards__';",
+            "SELECT value, updatedAt FROM ptilo_settings_kv WHERE key = '__widget_boards__';",
             [],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()
         .map_err(sql_err)?;
-    Ok(raw.unwrap_or_else(|| r#"{"widgetBoards":{}}"#.to_string()))
+    Ok(row.unwrap_or_else(|| (r#"{"widgetBoards":{}}"#.to_string(), 0)))
+}
+
+fn load_widget_boards_json(conn: &Connection) -> Result<String, PtiloError> {
+    Ok(load_widget_boards_with_ts(conn)?.0)
 }
 
 pub fn load_sync_secrets(conn: &Connection) -> Result<crate::cloud_and_oauth::SyncSecrets, PtiloError> {

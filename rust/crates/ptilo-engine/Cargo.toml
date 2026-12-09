@@ -23,6 +23,7 @@ ptilo-network.workspace = true
 ptilo-storage.workspace = true
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
+crdts = { version = "7.3", default-features = false }
 flate2 = "1.1"
 futures-util = "0.3"
 gif = "0.14"
@@ -40,6 +41,7 @@ serde_json.workspace = true
 sha2 = "0.11"
 thiserror.workspace = true
 tokio.workspace = true
+uhlc = "0.8"
 url = "2"
 webpki-root-certs = "1"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }

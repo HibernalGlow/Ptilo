@@ -381,3 +381,158 @@ fn build_cmp_envelope_preserves_collections_pools_and_bookmarks() {
     assert_eq!(norm["collections"]["pools"][0]["poolId"], "pool_1");
     assert_eq!(norm["collections"]["sourceBookmarks"][0]["canonicalKey"], "danbooru:42");
 }
+
+#[test]
+fn lww_per_key_merge_preserves_newer_local_setting_even_when_remote_snapshot_is_newer() {
+    let local = json!({
+        "timestamp": 2000,
+        "settings": {
+            "browsing.feedLayout": "double",
+            "appearance.theme": "light"
+        },
+        "settingsUpdatedAt": {
+            "browsing.feedLayout": 5000,
+            "appearance.theme": 1000
+        }
+    });
+    let remote = json!({
+        "timestamp": 6000,
+        "settings": {
+            "browsing.feedLayout": "single",
+            "appearance.theme": "dark"
+        },
+        "settingsUpdatedAt": {
+            "browsing.feedLayout": 1500,
+            "appearance.theme": 6000
+        }
+    });
+
+    let out = merge_sync_snapshots(
+        None,
+        &local,
+        Some(&remote),
+        SyncConflictPolicy::MergeThreeWay,
+        7000,
+    );
+    // Per-key LWWReg: local's feedLayout (5000 > 1500) wins, remote's theme (6000 > 1000) wins!
+    assert_eq!(out.merged_snapshot["settings"]["browsing.feedLayout"], "double");
+    assert_eq!(out.merged_snapshot["settings"]["appearance.theme"], "dark");
+    assert_eq!(out.merged_snapshot["settingsUpdatedAt"]["browsing.feedLayout"], 5000);
+    assert_eq!(out.merged_snapshot["settingsUpdatedAt"]["appearance.theme"], 6000);
+}
+
+#[test]
+fn in_flight_local_edits_during_sync_are_preserved_and_flagged_dirty() {
+    let engine = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    engine
+        .save_account_session(29371886, "Alice", "alice", "atk", "rtk")
+        .unwrap();
+    engine
+        .try_dispatch(
+            "settings.set",
+            &json!({ "key": "browsing.feedLayout", "value": "single" }),
+        )
+        .unwrap();
+    engine
+        .try_dispatch(
+            "watch_later.add",
+            &json!({ "accountId": 29371886, "workId": 100, "workType": "illust", "title": "Base" }),
+        )
+        .unwrap();
+
+    // 1. Capture local state before sync network round-trip starts
+    let (_, _, captured_json) = engine.load_sync_state().unwrap();
+    let captured: Value = serde_json::from_str(&captured_json).unwrap();
+
+    // 2. While sync is in flight, user changes feedLayout -> "double" and adds watchLater workId 999
+    engine
+        .try_dispatch(
+            "settings.set",
+            &json!({ "key": "browsing.feedLayout", "value": "double" }),
+        )
+        .unwrap();
+    engine
+        .try_dispatch(
+            "watch_later.add",
+            &json!({ "accountId": 29371886, "workId": 999, "workType": "illust", "title": "JustAdded" }),
+        )
+        .unwrap();
+
+    // 3. Cloud sync finishes with a merged snapshot that has remote's "compact" feedLayout,
+    //    remote's theme="dark", and remote's watchLater [100, 200] (without 999).
+    let merged_from_cloud = json!({
+        "version": 2,
+        "timestamp": 8000,
+        "settings": {
+            "browsing.feedLayout": "compact",
+            "appearance.theme": "dark"
+        },
+        "settingsUpdatedAt": {
+            "browsing.feedLayout": 7500,
+            "appearance.theme": 7500
+        },
+        "watchLater": [
+            { "workId": 100, "workType": "illust", "title": "Base", "authorName": "", "coverUrl": "", "addedAt": 1000 },
+            { "workId": 200, "workType": "illust", "title": "FromRemote", "authorName": "", "coverUrl": "", "addedAt": 7500 }
+        ]
+    });
+
+    let report = engine
+        .apply_merged_sync_snapshot_guarded(&captured, &merged_from_cloud)
+        .unwrap();
+    assert!(report.local_dirty_during_sync);
+
+    // Local in-flight setting edit MUST be preserved, while non-conflicting remote setting is applied
+    let layout = engine
+        .try_dispatch("settings.get", &json!({ "key": "browsing.feedLayout" }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(layout["data"]["value"], "double");
+    let theme = engine
+        .try_dispatch("settings.get", &json!({ "key": "appearance.theme" }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(theme["data"]["value"], "dark");
+
+    // Local in-flight watchLater 999 MUST NOT be pruned, and remote 200 MUST be merged in
+    let wl = engine
+        .try_dispatch("watch_later.list", &json!({ "accountId": 29371886 }))
+        .unwrap()
+        .unwrap();
+    let ids: std::collections::BTreeSet<i64> = wl["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v["workId"].as_i64())
+        .collect();
+    assert!(ids.contains(&100));
+    assert!(ids.contains(&200));
+    assert!(ids.contains(&999));
+
+    // Saved base must NOT have overwritten feedLayout with "double" or "compact", so next sync pushes "double"
+    let base: Value = serde_json::from_str(&engine.load_sync_base_snapshot().unwrap().unwrap()).unwrap();
+    assert_eq!(base["settings"]["browsing.feedLayout"], "single");
+}
+
+#[test]
+fn hlc_clock_skew_protection_keeps_subsequent_local_writes_ahead_of_remote() {
+    let engine = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    let remote_ahead_ms = engine.clock_now_ms() + 60_000; // Remote device clock is 60s ahead
+    engine.observe_remote_sync_timestamp(remote_ahead_ms);
+
+    engine
+        .try_dispatch(
+            "settings.set",
+            &json!({ "key": "browsing.feedLayout", "value": "double" }),
+        )
+        .unwrap();
+    let (_, _, snap_json) = engine.load_sync_state().unwrap();
+    let snap: Value = serde_json::from_str(&snap_json).unwrap();
+    let local_key_ts = snap["settingsUpdatedAt"]["browsing.feedLayout"]
+        .as_i64()
+        .unwrap();
+    assert!(
+        local_key_ts >= remote_ahead_ms,
+        "local HLC write timestamp ({local_key_ts}) must advance past skewed remote ({remote_ahead_ms})"
+    );
+}
