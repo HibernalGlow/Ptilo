@@ -22,6 +22,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 part 'ptilo_quick_review_chrome.dart';
+part 'ptilo_scoped_quick_review.dart';
 
 /// 1:1 对齐 Ptilo `QuickReviewPage.kt`：
 /// - 顶栏采用 Expressive 品牌徽章 + 进度胶囊 + 回顾设置 + 气泡/原地切换，下滚自动收起、上滚随时自动显现；
@@ -535,29 +536,43 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
         final cardInfoStyle = wc?.cardInfoStyle ?? PtiloCardInfoStyle.overlay;
         final cardAspectMode = wc?.cardAspectMode ?? PtiloCardAspectMode.masonry;
 
+        void openReviewWork(PtiloArtworkItem art, {int? page}) {
+          if (!widget.ready || ctrl.busy) return;
+          if (!ctrl.preferences.openDetailOnImageTap) {
+            ctrl.markWorkStatus(art.id, QuickReviewReadState.read);
+            return;
+          }
+          final targetPage =
+              page ??
+              ctrl.firstUnseenPage(
+                art.id,
+                art.pageCount,
+                isBookmarked: widget.bookmarkedIds.contains(art.id),
+              ) ??
+              0;
+          ctrl.recordSeenPage(art.id, targetPage, pageCount: art.pageCount);
+          if (widget.onOpenDetailPage != null) {
+            widget.onOpenDetailPage!(art, page: targetPage);
+          } else {
+            widget.onOpenDetail?.call(art);
+          }
+        }
+
         Widget buildReviewArtworkCard(
           PtiloArtworkItem art, {
           required bool isSocial,
         }) {
-          final readState =
-              ctrl.statuses[art.id] ?? QuickReviewReadState.unread;
+          final badgeLabel = ctrl.readBadgeLabel(
+            art.id,
+            pageCount: art.pageCount,
+            isBookmarked: widget.bookmarkedIds.contains(art.id),
+          );
           final effectiveAspectMode = isSocial
               ? PtiloCardAspectMode.masonry
               : (feedLayoutMode == 'grid' &&
                         cardAspectMode == PtiloCardAspectMode.masonry
                     ? PtiloCardAspectMode.square
                     : cardAspectMode);
-          void openWork({int page = 0}) {
-            if (!widget.ready || ctrl.busy) return;
-            ctrl.markWorkStatus(art.id, QuickReviewReadState.read);
-            if (ctrl.preferences.openDetailOnImageTap) {
-              if (widget.onOpenDetailPage != null) {
-                widget.onOpenDetailPage!(art, page: page);
-              } else {
-                widget.onOpenDetail?.call(art);
-              }
-            }
-          }
 
           return Stack(
             children: [
@@ -581,8 +596,8 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                   height: art.height,
                   mode: effectiveAspectMode,
                 ),
-                onOpenDetail: () => openWork(),
-                onOpenPage: (page) => openWork(page: page),
+                onOpenDetail: () => openReviewWork(art),
+                onOpenPage: (page) => openReviewWork(art, page: page),
                 onToggleBookmark: () => widget.onToggleBookmark?.call(art),
                 onToggleKeep: widget.onToggleKeep == null
                     ? null
@@ -599,7 +614,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                 onOpenArtist: () =>
                     widget.onOpenArtist?.call(art.artistId, art.artistName),
               ),
-              if (readState != QuickReviewReadState.unread)
+              if (badgeLabel != null)
                 Positioned(
                   top: 8,
                   left: 8,
@@ -613,7 +628,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      readState.label,
+                      badgeLabel,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: scheme.onSecondaryContainer,
                         fontWeight: FontWeight.w700,
@@ -686,6 +701,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                                   compact: isPhone,
                                   enabled: enabled,
                                   onStart: () {
+                                    _userEndedBatch = false;
                                     final rustStart = widget.onStartBatch;
                                     if (rustStart != null) {
                                       _runAction(
@@ -723,16 +739,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                               client: widget.client,
                               bookmarkedIds: widget.bookmarkedIds,
                               keptIds: widget.keptIds,
-                              onOpenDetail: (art) {
-                                if (!widget.ready || ctrl.busy) return;
-                                ctrl.markWorkStatus(
-                                  art.id,
-                                  QuickReviewReadState.read,
-                                );
-                                if (ctrl.preferences.openDetailOnImageTap) {
-                                  widget.onOpenDetail?.call(art);
-                                }
-                              },
+                              onOpenDetail: (art) => openReviewWork(art),
                               onToggleBookmark: widget.onToggleBookmark,
                               onToggleKeep: widget.onToggleKeep,
                               onOpenArtist: widget.onOpenArtist,
@@ -772,32 +779,6 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                                         fallback: isPhone ? 8 : 12,
                                       );
                                       if (feedLayoutMode == 'social') {
-                                        void openReviewWork(
-                                          PtiloArtworkItem art, {
-                                          int page = 0,
-                                        }) {
-                                          if (!widget.ready || ctrl.busy) {
-                                            return;
-                                          }
-                                          ctrl.markWorkStatus(
-                                            art.id,
-                                            QuickReviewReadState.read,
-                                          );
-                                          if (ctrl
-                                              .preferences
-                                              .openDetailOnImageTap) {
-                                            if (widget.onOpenDetailPage !=
-                                                null) {
-                                              widget.onOpenDetailPage!(
-                                                art,
-                                                page: page,
-                                              );
-                                            } else {
-                                              widget.onOpenDetail?.call(art);
-                                            }
-                                          }
-                                        }
-
                                         final fallbackCue =
                                             widget.bookmarkCue ??
                                             BookmarkArtistCueStore();
@@ -816,15 +797,14 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                                               .contains(art.numericId),
                                           favoriteTags: widget.favoriteTags,
                                           blockedTags: widget.blockedTags,
-                                          statusBadgeOf: (art) {
-                                            final readState =
-                                                ctrl.statuses[art.id] ??
-                                                QuickReviewReadState.unread;
-                                            return readState ==
-                                                    QuickReviewReadState.unread
-                                                ? null
-                                                : readState.label;
-                                          },
+                                          statusBadgeOf: (art) =>
+                                              ctrl.readBadgeLabel(
+                                                art.id,
+                                                pageCount: art.pageCount,
+                                                isBookmarked: widget
+                                                    .bookmarkedIds
+                                                    .contains(art.id),
+                                              ),
                                           onOpenDetail: (art) =>
                                               openReviewWork(art),
                                           onOpenPage: (art, page) =>

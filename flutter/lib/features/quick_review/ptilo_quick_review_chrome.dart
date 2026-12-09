@@ -253,69 +253,316 @@ class _QuickReviewStartCard extends StatelessWidget {
             ph1: controller.preferences.batchSize,
           )
         : t.ptilo.unlimited;
+    final filterLabel = controller.preferences.filterRead
+        ? (controller.preferences.includePartialImages
+              ? '过滤已读 · 保留未看完图组'
+              : '过滤已读')
+        : '包含已读';
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 96),
-      child: SizedBox(
-        width: double.infinity,
-        child: Material(
-          color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(VenireShapes.extraLarge),
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 20 : 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      padding: EdgeInsets.fromLTRB(0, compact ? 8 : 20, 0, 96),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Material(
+            color: scheme.surfaceContainerLow,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(VenireShapes.extraLarge),
+              side: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.45),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
               children: [
-                Text(
-                  t.ptilo.start_a_quick_review_batch,
-                  style: textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '${controller.preferences.media.label} · ${sourceLabel ?? source.label} · $limitLabel',
-                  style: textTheme.bodyLarge,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  sourceLabel == null
-                      ? t
-                            .ptilo
-                            .tap_review_settings_to_adjust_content_type_source_and_artworks_per_batch
-                      : t
-                            .ptilo
-                            .this_review_follows_the_current_browse_source_adjust_batch_size_and_read_filter_in_review_settings,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                Positioned(
+                  right: -36,
+                  top: -36,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 156,
+                      height: 156,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.primaryContainer.withValues(alpha: 0.36),
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                if (enabled)
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
+                Positioned(
+                  right: 48,
+                  top: 32,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.tertiaryContainer.withValues(alpha: 0.32),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.all(compact ? 20 : 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      FilledButton(
-                        onPressed: onStart,
-                        child: Text(
-                          controller.error == null
-                              ? t.ptilo.start_review
-                              : t.ptilo.retry,
+                      Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: ShapeDecoration(
+                              color: scheme.primaryContainer,
+                              shape: RoundedSuperellipseBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.auto_awesome_motion_rounded,
+                              size: 24,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.secondaryContainer,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    sourceLabel ?? source.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSecondaryContainer,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  t.ptilo.start_a_quick_review_batch,
+                                  style:
+                                      (compact
+                                              ? textTheme.titleLarge
+                                              : textTheme.headlineSmall)
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: -0.2,
+                                          ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _StartMetricPill(
+                            icon: Icons.collections_rounded,
+                            label: '类型',
+                            value: controller.preferences.media.label,
+                            onTap: enabled ? onSettings : null,
+                          ),
+                          _StartMetricPill(
+                            icon: Icons.layers_rounded,
+                            label: '批次',
+                            value: limitLabel,
+                            onTap: enabled ? onSettings : null,
+                          ),
+                          _StartMetricPill(
+                            icon: Icons.done_all_rounded,
+                            label: '已读',
+                            value: filterLabel,
+                            onTap: enabled ? onSettings : null,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        sourceLabel == null
+                            ? t
+                                  .ptilo
+                                  .tap_review_settings_to_adjust_content_type_source_and_artworks_per_batch
+                            : t
+                                  .ptilo
+                                  .this_review_follows_the_current_browse_source_adjust_batch_size_and_read_filter_in_review_settings,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.45,
                         ),
                       ),
-                      FilledButton.tonalIcon(
-                        onPressed: onSettings,
-                        icon: const Icon(Icons.settings_rounded, size: 16),
-                        label: Text(t.ptilo.review_settings),
-                      ),
-                      if (controller.canGoPreviousBatch)
-                        OutlinedButton(
-                          onPressed: onPreviousBatch,
-                          child: Text(t.ptilo.back_to_previous_batch),
+                      if (controller.error != null) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: ShapeDecoration(
+                            color: scheme.errorContainer,
+                            shape: RoundedSuperellipseBorder(
+                              borderRadius: BorderRadius.circular(
+                                VenireShapes.medium,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.info_outline_rounded,
+                                size: 18,
+                                color: scheme.onErrorContainer,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  controller.error!,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: scheme.onErrorContainer,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      if (enabled)
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: onStart,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                ),
+                                shape: const StadiumBorder(),
+                              ),
+                              icon: Icon(
+                                controller.error == null
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.refresh_rounded,
+                                size: 20,
+                              ),
+                              label: Text(
+                                controller.error == null
+                                    ? t.ptilo.start_review
+                                    : t.ptilo.retry,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: onSettings,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                shape: const StadiumBorder(),
+                              ),
+                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              label: Text(t.ptilo.review_settings),
+                            ),
+                            if (controller.canGoPreviousBatch)
+                              OutlinedButton.icon(
+                                onPressed: onPreviousBatch,
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  shape: const StadiumBorder(),
+                                ),
+                                icon: const Icon(
+                                  Icons.history_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(t.ptilo.back_to_previous_batch),
+                              ),
+                          ],
                         ),
                     ],
                   ),
+                ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StartMetricPill extends StatelessWidget {
+  const _StartMetricPill({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Material(
+      color: scheme.surfaceContainer,
+      shape: RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.circular(VenireShapes.large),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: scheme.primary),
+              const SizedBox(width: 6),
+              Text(
+                '$label · ',
+                style: textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                value,
+                style: textTheme.labelMedium?.copyWith(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
         ),
       ),
