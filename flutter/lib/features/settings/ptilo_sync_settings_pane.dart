@@ -91,6 +91,10 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
   int _lastTimestamp = 0;
   String _lastSummary = '';
 
+  /// 后端同步配置是否已成功加载。未加载前禁止任何整份回写，
+  /// 防止页面硬编码默认值（如 MERGE_THREE_WAY）覆盖已保存的策略。
+  bool _configLoaded = false;
+
   bool _busy = false;
   String? _statusMessage;
   bool _statusIsError = false;
@@ -132,8 +136,12 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
       final data = await widget.controller.client.getSyncStatus();
       if (!mounted) return;
       _applyStatusMap(data);
-    } catch (_) {
-      // 回落到 settingsStore 中已有字段
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = e.toString();
+        _statusIsError = true;
+      });
     }
   }
 
@@ -180,10 +188,18 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
           (data['syncIncludeCollections'] as bool?) ?? _syncIncludeCollections;
       _lastTimestamp = (data['lastTimestamp'] as num?)?.toInt() ?? 0;
       _lastSummary = (data['lastSummary'] as String?) ?? '';
+      _configLoaded = true;
     });
   }
 
   Future<void> _persistConfig({String? overrideProvider}) async {
+    if (!_configLoaded) {
+      // 尚未读到后端配置：重试一次加载，仍失败则拒绝写入，绝不用默认值覆盖。
+      await _loadSyncStatus();
+      if (!_configLoaded) {
+        throw StateError('sync config not loaded; refusing to overwrite');
+      }
+    }
     final nextProvider = overrideProvider ?? _provider;
     final payload = <String, Object?>{
       'provider': nextProvider,
@@ -224,6 +240,19 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
       _hasGithubToken = (saved['hasGithubToken'] as bool?) ?? _hasGithubToken;
     });
     unawaited(widget.controller.refreshCloudSyncSchedule());
+  }
+
+  /// 供界面回调使用：配置未加载等错误转为状态提示，不抛出未处理异常。
+  Future<void> _persistFromUi({String? overrideProvider}) async {
+    try {
+      await _persistConfig(overrideProvider: overrideProvider);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _statusMessage = e.toString();
+        _statusIsError = true;
+      });
+    }
   }
 
   String _defaultDownloadsDir() {
@@ -297,15 +326,15 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
             includeWidgets: _includeWidgets,
             onIncludeDownloadsChanged: (v) async {
               setState(() => _includeDownloads = v);
-              await _persistConfig();
+              await _persistFromUi();
             },
             onIncludeAccountChanged: (v) async {
               setState(() => _includeAccount = v);
-              await _persistConfig();
+              await _persistFromUi();
             },
             onIncludeWidgetsChanged: (v) async {
               setState(() => _includeWidgets = v);
-              await _persistConfig();
+              await _persistFromUi();
             },
             onExportZip: _handleExportZip,
             onExportWidgetBoards: _handleExportWidgetBoards,
@@ -373,7 +402,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                       selected: _provider == p,
                       onSelected: (_) async {
                         setState(() => _provider = p);
-                        await _persistConfig(overrideProvider: p);
+                        await _persistFromUi(overrideProvider: p);
                       },
                     ),
                 ],
@@ -699,7 +728,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                       selected: _conflictPolicy == pol,
                       onSelected: (_) async {
                         setState(() => _conflictPolicy = pol);
-                        await _persistConfig();
+                        await _persistFromUi();
                       },
                     ),
                 ],
@@ -724,7 +753,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 value: _autoEnabled,
                 onChanged: (v) async {
                   setState(() => _autoEnabled = v);
-                  await _persistConfig();
+                  await _persistFromUi();
                 },
               ),
               Row(
@@ -739,7 +768,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                       onChanged: _autoEnabled
                           ? (v) {
                               setState(() => _intervalMinutes = v.round());
-                              _persistConfig();
+                              _persistFromUi();
                             }
                           : null,
                     ),
@@ -768,7 +797,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 value: _syncIncludeSettings,
                 onChanged: (v) async {
                   setState(() => _syncIncludeSettings = v);
-                  await _persistConfig();
+                  await _persistFromUi();
                 },
               ),
               VenireSwitchListTile(
@@ -778,7 +807,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 value: _syncIncludeSearchPresets,
                 onChanged: (v) async {
                   setState(() => _syncIncludeSearchPresets = v);
-                  await _persistConfig();
+                  await _persistFromUi();
                 },
               ),
               VenireSwitchListTile(
@@ -788,7 +817,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 value: _syncIncludeHistory,
                 onChanged: (v) async {
                   setState(() => _syncIncludeHistory = v);
-                  await _persistConfig();
+                  await _persistFromUi();
                 },
               ),
               VenireSwitchListTile(
@@ -798,7 +827,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 value: _syncIncludeWatchLater,
                 onChanged: (v) async {
                   setState(() => _syncIncludeWatchLater = v);
-                  await _persistConfig();
+                  await _persistFromUi();
                 },
               ),
               VenireSwitchListTile(
@@ -808,7 +837,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 value: _syncIncludeMutes,
                 onChanged: (v) async {
                   setState(() => _syncIncludeMutes = v);
-                  await _persistConfig();
+                  await _persistFromUi();
                 },
               ),
               VenireSwitchListTile(
@@ -818,7 +847,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 value: _syncIncludeCollections,
                 onChanged: (v) async {
                   setState(() => _syncIncludeCollections = v);
-                  await _persistConfig();
+                  await _persistFromUi();
                 },
               ),
             ],
