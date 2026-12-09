@@ -13,8 +13,9 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 动态页「推荐画师」空间小组件（支持 ADR-0027 无边框 / 透明 / 色调 / 异形容器与 Layer 3 外观自定义）。
 ///
-/// - 首次进入自动拉取推荐画师列表，横向展示画师头像、昵称与最多 3 张代表作缩略图；
-/// - 默认无边框轻眉标，直接融入动态画布，右上角与右键均可唤出外观检查器自定义样式。
+/// - 接入 `VenireWidgetBoard` 后与发现页一致，支持完整编辑态（拖拽排序、右下角缩放、跨度轮换、
+///   随机换形、隐藏与恢复、Layer 3 外观检查器与 `widgetBoards.following` 持久化）；
+/// - 首次进入自动拉取推荐画师列表，横向展示画师头像、昵称与代表作缩略图，2 行跨度自动切换双行横向网格。
 class PtiloRecommendedArtistsWidget extends StatefulWidget {
   const PtiloRecommendedArtistsWidget({
     super.key,
@@ -23,6 +24,8 @@ class PtiloRecommendedArtistsWidget extends StatefulWidget {
     required this.onOpenArtist,
     this.settingsStore,
     this.onOpenFullView,
+    this.scope,
+    this.editControls,
   });
 
   final PtiloWorkspaceController controller;
@@ -30,6 +33,8 @@ class PtiloRecommendedArtistsWidget extends StatefulWidget {
   final void Function(String artistId, String artistName) onOpenArtist;
   final PtiloSettingsStore? settingsStore;
   final VoidCallback? onOpenFullView;
+  final VenireWidgetScope? scope;
+  final Widget? editControls;
 
   @override
   State<PtiloRecommendedArtistsWidget> createState() =>
@@ -41,10 +46,11 @@ class _PtiloRecommendedArtistsWidgetState
   static const String _styleSettingKey =
       'following.recommendedArtistsWidgetStyle';
   static const VenireWidgetPlacement _defaultPlacement = VenireWidgetPlacement(
-    id: 'following_recommended_artists',
+    id: PtiloFollowingWidgetIds.recommendedArtists,
     span: WidgetSpan.full4x1,
     surfaceStyle: WidgetSurfaceStyle.borderless,
     chromeMode: WidgetChromeMode.minimal,
+    shapeToken: 'clover4Leaf',
   );
 
   bool _autoLoaded = false;
@@ -53,7 +59,9 @@ class _PtiloRecommendedArtistsWidgetState
   @override
   void initState() {
     super.initState();
-    _loadSavedStyle();
+    if (widget.scope == null) {
+      _loadSavedStyle();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoLoad());
   }
 
@@ -75,12 +83,17 @@ class _PtiloRecommendedArtistsWidgetState
     widget.settingsStore?.setValue(_styleSettingKey, jsonEncode(next.toJson()));
   }
 
-  void _openInspector() {
+  void _openStandaloneInspector() {
     showVenireWidgetInspector(
       context,
       title: context.t.ptilo.recommend_artists,
       placement: _placement,
-      availableSpans: const <WidgetSpan>[],
+      availableSpans: const <WidgetSpan>[
+        WidgetSpan.wide2x1,
+        WidgetSpan.medium2x2,
+        WidgetSpan.full4x1,
+        WidgetSpan.expanded4x2,
+      ],
       onChanged: _saveStyle,
     );
   }
@@ -101,6 +114,21 @@ class _PtiloRecommendedArtistsWidgetState
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final texts = context.t.ptilo;
+    final scope = widget.scope;
+    final inBoard = scope != null;
+    final surfaceStyle = scope?.surfaceStyle ?? _placement.surfaceStyle;
+    final chromeMode = scope?.chromeMode ?? _placement.chromeMode;
+    final shapeToken = scope?.shapeToken ?? _placement.shapeToken;
+    final seedKey = scope?.id ?? _placement.id;
+    final shuffleSeed = VenireWidgetShapeSeedScope.of(context);
+    final resolvedShape = VenireExpressiveShapes.resolve(
+      shapeToken,
+      seedKey: seedKey,
+      shuffleSeed: shuffleSeed,
+    );
+    final inspectCallback = inBoard
+        ? VenireWidgetInspectScope.maybeOf(context)
+        : _openStandaloneInspector;
 
     return ListenableBuilder(
       listenable: c,
@@ -110,20 +138,22 @@ class _PtiloRecommendedArtistsWidgetState
         return VenireWidgetCardShell(
           cardKey: const ValueKey('following_widget_recommended_artists'),
           icon: Icons.people_outline_rounded,
+          iconShape: M3EShapeKind.clover4Leaf,
           title: texts.recommend_artists,
           subtitle: artists.isNotEmpty
               ? '${artists.length} 位推荐创作者 · 点击头像或代表作直达'
               : '为你发现风格相近的新画师',
           badgeText: artists.isNotEmpty ? '${artists.length}' : null,
           accentRole: WidgetAccentRole.secondary,
-          surfaceStyle: _placement.surfaceStyle,
-          chromeMode: _placement.chromeMode,
-          surfaceShape: VenireWidgetCardShell.resolveShapeKind(
-            _placement.shapeToken,
-          ),
-          onInspect: _openInspector,
-          expandBody: false,
-          useCardLayoutScope: false,
+          isEditing: scope?.isEditing ?? false,
+          surfaceStyle: surfaceStyle,
+          chromeMode: chromeMode,
+          shapeToken: shapeToken,
+          seedKey: seedKey,
+          onInspect: inBoard ? null : _openStandaloneInspector,
+          expandBody: inBoard,
+          useCardLayoutScope: inBoard,
+          editControls: widget.editControls,
           onOpenFullView: widget.onOpenFullView,
           openFullViewTooltip: texts.expand_full_page,
           extraTrailing: Row(
@@ -142,7 +172,7 @@ class _PtiloRecommendedArtistsWidgetState
                   foregroundColor: scheme.onSurfaceVariant,
                 ),
                 tooltip: '自定义外观',
-                onPressed: _openInspector,
+                onPressed: inspectCallback,
                 icon: const Icon(Icons.palette_outlined, size: 15),
               ),
               const SizedBox(width: 4),
@@ -175,9 +205,101 @@ class _PtiloRecommendedArtistsWidgetState
               ),
             ],
           ),
-          child: _buildBody(context, loading: feed.loading, artists: artists),
+          child: _buildBody(
+            context,
+            loading: feed.loading,
+            artists: artists,
+            inBoard: inBoard,
+            isAmbient: chromeMode == WidgetChromeMode.ambient,
+            rows: scope?.effectiveSpan.rows ?? 1,
+            resolvedShape: resolvedShape ?? M3EShapeKind.clover4Leaf,
+          ),
         );
       },
+    );
+  }
+
+  Widget _buildAmbientHeader(
+    BuildContext context, {
+    required bool loading,
+    required int count,
+    required M3EShapeKind resolvedShape,
+  }) {
+    final c = widget.controller;
+    final scheme = Theme.of(context).colorScheme;
+    final texts = context.t.ptilo;
+    return Row(
+      children: [
+        M3EShapeContainer(
+          kind: resolvedShape,
+          width: 24,
+          height: 24,
+          color: scheme.secondary,
+          child: Center(
+            child: Icon(
+              Icons.people_outline_rounded,
+              size: 13,
+              color: scheme.onSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            texts.recommend_artists,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              fontWeight: FontWeight.w900,
+              color: scheme.onSurface,
+            ),
+          ),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+          tooltip: texts.refresh,
+          onPressed: loading
+              ? null
+              : () => c.loadAuxiliaryRecommendations(
+                  PtiloRecommendationType.artist,
+                  refresh: true,
+                ),
+          icon: loading
+              ? const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: LoadingIndicatorM3E(),
+                )
+              : Icon(
+                  Icons.refresh_rounded,
+                  size: 15,
+                  color: scheme.onSurfaceVariant,
+                ),
+        ),
+        if (widget.onOpenFullView != null) ...[
+          const SizedBox(width: 4),
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: widget.onOpenFullView,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: ShapeDecoration(
+                color: scheme.surfaceContainerHigh.withValues(alpha: 0.85),
+                shape: VenireShapes.pillShape,
+              ),
+              child: Text(
+                count > 0 ? '$count 位 →' : '全部 →',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -185,155 +307,146 @@ class _PtiloRecommendedArtistsWidgetState
     BuildContext context, {
     required bool loading,
     required List<PtiloRecommendationSnapshot> artists,
+    required bool inBoard,
+    required bool isAmbient,
+    required int rows,
+    required M3EShapeKind resolvedShape,
   }) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final texts = context.t.ptilo;
 
+    Widget content;
     if (loading && artists.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: M3EProgressIndicator.linear(),
+      content = const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          child: M3EProgressIndicator.linear(),
+        ),
       );
-    }
-
-    if (artists.isEmpty) {
-      return Row(
-        children: [
-          Expanded(
-            child: Text(
-              c.authStatus?.authenticated == false
-                  ? texts.recommend_history_sign_in
-                  : texts.recommend_history_empty,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
-          if (widget.onOpenFullView != null) ...[
-            const SizedBox(width: 8),
-            FilledButton.tonal(
-              onPressed: widget.onOpenFullView,
-              style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                shape: const StadiumBorder(),
+    } else if (artists.isEmpty) {
+      content = Center(
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                c.authStatus?.authenticated == false
+                    ? texts.recommend_history_sign_in
+                    : texts.recommend_history_empty,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
-              child: Text(texts.recommend_artists),
             ),
-          ],
-        ],
-      );
-    }
-
-    final visibleArtists = artists.take(12).toList(growable: false);
-    return SizedBox(
-      height: 176,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: visibleArtists.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) {
-          final artist = visibleArtists[index];
-          final rawId = '${artist['id'] ?? ''}';
-          final artistId = rawId.startsWith('artist:') ? rawId : 'artist:$rawId';
-          final artistName =
-              (artist['title'] as String?)?.trim().isNotEmpty == true
-              ? (artist['title'] as String).trim()
-              : '#$rawId';
-          final avatarUrl = artist['previewUrl'] as String? ?? '';
-          final works = (artist['works'] as List<Object?>? ?? const [])
-              .whereType<PtiloRecommendationSnapshot>()
-              .toList(growable: false);
-
-          return SizedBox(
-            width: 236,
-            child: Material(
-              color: scheme.surfaceContainerHigh,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => widget.onOpenArtist(artistId, artistName),
-                      child: Row(
-                        children: [
-                          ClipOval(
-                            child: PtiloAvatarImage(
-                              url: avatarUrl,
-                              name: artistName,
-                              client: c.client,
-                              size: 28,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              artistName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: works.isEmpty
-                          ? Center(
-                              child: Text(
-                                '点击查看画师作品',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(color: scheme.onSurfaceVariant),
-                              ),
-                            )
-                          : VenireExpressiveCarousel.hero(
-                              flexWeights: works.length > 1
-                                  ? const [7, 3]
-                                  : const [1],
-                              borderRadius: BorderRadius.circular(12),
-                              padding: const EdgeInsets.only(right: 4),
-                              onTap: (workIdx) => widget.onOpenDetail(
-                                c.recommendationSnapshotArtwork(
-                                  works[workIdx],
-                                  PtiloRecommendationType.illust,
-                                ),
-                              ),
-                              children: [
-                                for (final work in works)
-                                  PtiloAsyncImage(
-                                    isThumbnail: true,
-                                    decodeLogicalWidth: 168,
-                                    url: work['previewUrl'] as String? ?? '',
-                                    client: c.client,
-                                    fit: BoxFit.cover,
-                                    fallbackTopColor:
-                                        scheme.surfaceContainerHighest,
-                                    fallbackBottomColor:
-                                        scheme.surfaceContainer,
-                                  ),
-                              ],
-                            ),
-                    ),
-                  ],
+            if (widget.onOpenFullView != null) ...[
+              const SizedBox(width: 8),
+              FilledButton.tonal(
+                onPressed: widget.onOpenFullView,
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  shape: const StadiumBorder(),
                 ),
+                child: Text(texts.recommend_artists),
               ),
-            ),
-          );
-        },
+            ],
+          ],
+        ),
+      );
+    } else {
+      final visibleArtists = artists.take(12).toList(growable: false);
+      if (inBoard && rows >= 2) {
+        content = GridView.builder(
+          scrollDirection: Axis.horizontal,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: rows.clamp(2, 3),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            mainAxisExtent: 236,
+          ),
+          itemCount: visibleArtists.length,
+          itemBuilder: (context, index) =>
+              _buildArtistCard(context, visibleArtists[index]),
+        );
+      } else {
+        final list = ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: visibleArtists.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, index) => SizedBox(
+            width: 236,
+            child: _buildArtistCard(context, visibleArtists[index]),
+          ),
+        );
+        content = inBoard ? list : SizedBox(height: 176, child: list);
+      }
+    }
+
+    if (!isAmbient) return content;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildAmbientHeader(
+          context,
+          loading: loading,
+          count: artists.length,
+          resolvedShape: resolvedShape,
+        ),
+        const SizedBox(height: 8),
+        if (inBoard) Expanded(child: content) else content,
+      ],
+    );
+  }
+
+  Widget _buildArtistCard(
+    BuildContext context,
+    PtiloRecommendationSnapshot artist,
+  ) {
+    final c = widget.controller;
+    final scheme = Theme.of(context).colorScheme;
+    final rawId = '${artist['id'] ?? ''}';
+    final artistId = rawId.startsWith('artist:') ? rawId : 'artist:$rawId';
+    final artistName =
+        (artist['title'] as String?)?.trim().isNotEmpty == true
+        ? (artist['title'] as String).trim()
+        : '#$rawId';
+    final avatarUrl = artist['previewUrl'] as String? ?? '';
+    final works = (artist['works'] as List<Object?>? ?? const [])
+        .whereType<PtiloRecommendationSnapshot>()
+        .toList(growable: false);
+
+    return VenireRecommendedCreatorCard(
+      name: artistName,
+      width: double.infinity,
+      avatar: ClipOval(
+        child: PtiloAvatarImage(
+          url: avatarUrl,
+          name: artistName,
+          client: c.client,
+          size: 28,
+        ),
       ),
+      onTapArtist: () => widget.onOpenArtist(artistId, artistName),
+      onTapPreview: (workIdx) => widget.onOpenDetail(
+        c.recommendationSnapshotArtwork(
+          works[workIdx],
+          PtiloRecommendationType.illust,
+        ),
+      ),
+      previewChildren: [
+        for (final work in works)
+          PtiloAsyncImage(
+            isThumbnail: true,
+            decodeLogicalWidth: 168,
+            url: work['previewUrl'] as String? ?? '',
+            client: c.client,
+            fit: BoxFit.cover,
+            fallbackTopColor: scheme.surfaceContainerHighest,
+            fallbackBottomColor: scheme.surfaceContainer,
+          ),
+      ],
     );
   }
 }
