@@ -461,12 +461,9 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
                 borderRadius: BorderRadius.circular(999),
               ),
               child: const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
+                width: 16,
+                height: 16,
+                child: LoadingIndicatorM3E(color: Colors.white),
               ),
             ),
           ),

@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
-import 'package:ptilo_flutter/i18n/strings.g.dart';
 
-/// Android 宿主通道（独立版已切换为纯 Rust FRB 双模式，仅保留 `prepareFrbHost` 平台引导；
-/// 保留 `invoke` 兼容既有测试及聚合壳过渡场景）。
+/// Android 宿主引导通道（纯 Rust FRB 模式）：
+/// 仅负责 `prepareFrbHost`（初始化系统 TLS、返回纯 Rust SQLite 存储规范与图片缓存目录）；
+/// 已退役 Kotlin/Room `invoke` 业务回退通道。
 final class PtiloAndroidChannelTransport implements PtiloCoreTransport {
   PtiloAndroidChannelTransport({
     MethodChannel? channel,
@@ -19,11 +18,10 @@ final class PtiloAndroidChannelTransport implements PtiloCoreTransport {
   final MethodChannel _channel;
   final Duration requestTimeout;
 
-  int _seq = 0;
   bool _connected = false;
 
   @override
-  String get transportName => 'android-kotlin-method-channel';
+  String get transportName => 'android-frb-host-bootstrap';
 
   @override
   bool get isConnected => _connected;
@@ -53,76 +51,14 @@ final class PtiloAndroidChannelTransport implements PtiloCoreTransport {
     String method, [
     Map<String, Object?> params = const {},
   ]) async {
-    if (!_connected) {
-      await connect();
-    }
-    final id = 'and-${++_seq}';
-    final requestJson = jsonEncode({
-      'id': id,
-      'method': method,
-      'params': params,
-    });
-    try {
-      final raw = await _channel
-          .invokeMethod<String>('invoke', {'requestJson': requestJson})
-          .timeout(requestTimeout);
-      if (raw == null || raw.trim().isEmpty) {
-        return PtiloBridgeResponse(
-          id: id,
-          ok: false,
-          error: PtiloBridgeError(
-            code: 'EMPTY_RESPONSE',
-            message: t.ptilo.android_kotlin_bridge_returned_an_empty_response,
-            retryable: true,
-          ),
-        );
-      }
-      final decoded = jsonDecode(raw) as Map<String, Object?>;
-      return PtiloBridgeResponse.fromJson(decoded);
-    } on TimeoutException {
-      return PtiloBridgeResponse(
-        id: id,
-        ok: false,
-        error: PtiloBridgeError(
-          code: 'TIMEOUT',
-          message: t.ptilo.android_kotlin_bridge_request_timed_out_method(
-            ph1: method,
-          ),
-          retryable: true,
-        ),
-      );
-    } on PlatformException catch (e) {
-      return PtiloBridgeResponse(
-        id: id,
-        ok: false,
-        error: PtiloBridgeError(
-          code: e.code,
-          message: e.message ?? t.ptilo.android_kotlin_bridge_call_failed,
-          retryable: true,
-        ),
-      );
-    } on MissingPluginException {
-      return PtiloBridgeResponse(
-        id: id,
-        ok: false,
-        error: PtiloBridgeError(
-          code: 'MISSING_CHANNEL',
-          message: t
-              .ptilo
-              .the_current_android_host_has_not_registered_the_org_venire_ptilo_bridge_channel,
-        ),
-      );
-    } catch (e) {
-      return PtiloBridgeResponse(
-        id: id,
-        ok: false,
-        error: PtiloBridgeError(
-          code: 'CHANNEL_ERROR',
-          message: e.toString(),
-          retryable: true,
-        ),
-      );
-    }
+    return PtiloBridgeResponse(
+      id: 'retired-$method',
+      ok: false,
+      error: const PtiloBridgeError(
+        code: 'KOTLIN_FALLBACK_RETIRED',
+        message: 'Android Kotlin/Room MethodChannel fallback is retired; use Rust FRB transport.',
+      ),
+    );
   }
 
   Future<PtiloFrbHostBootstrap> _prepareFrbHost() async {
