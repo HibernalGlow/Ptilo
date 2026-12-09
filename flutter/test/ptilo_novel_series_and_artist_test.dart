@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_manga_series_section.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_novel_series_section.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_novel_inspector.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -209,5 +212,102 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('第二章 潮汐'), findsOneWidget);
+  });
+
+  testWidgets('漫画详情系列胶囊、漫画系列工作区与画师漫画系列书架均可完整联动', (tester) async {
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+    );
+    addTearDown(controller.dispose);
+
+    PtiloArtworkItem sampleManga(String id, String title, {int pages = 12}) =>
+        PtiloArtworkItem(
+          id: id,
+          title: title,
+          translatedTitle: title,
+          artistId: 'artist:99',
+          artistName: '漫画画师',
+          translatedArtistName: '漫画画师',
+          artistStatus: const ArtistStatusSnapshot(
+            state: ArtistRelationshipState.neutral,
+          ),
+          mediaType: PtiloMediaLens.manga,
+          tags: const ['漫画'],
+          width: 800,
+          height: 1200,
+          pageCount: pages,
+          bookmarkCount: 320,
+          topColor: const Color(0xFF334455),
+          bottomColor: const Color(0xFF1A2230),
+          seriesTitle: '海风连载',
+        );
+
+    final ep1 = sampleManga('5001', '第 1 话 启程', pages: 16);
+    final ep2 = sampleManga('5002', '第 2 话 归航', pages: 20);
+    controller.artistMangaCache['artist:99'] = [ep1, ep2];
+
+    var openedSeriesFromDetail = false;
+    await tester.pumpWidget(
+      _wrapTestApp(
+        PtiloDetailIdentityActionCard(
+          artwork: ep1,
+          controller: controller,
+          isBookmarked: false,
+          isKept: false,
+          isFollowed: false,
+          seriesTitle: ep1.seriesTitle,
+          onOpenSeries: () => openedSeriesFromDetail = true,
+          onOpenArtist: () {},
+          onToggleFollow: () {},
+          onDownload: () {},
+          onToggleBookmark: () {},
+          onToggleKeep: () {},
+          onOpenReader: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ptilo_illust_series_btn')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ptilo_illust_series_btn')));
+    await tester.pump();
+    expect(openedSeriesFromDetail, isTrue);
+
+    PtiloReaderWorks? handedOff;
+    await tester.pumpWidget(
+      _wrapTestApp(
+        Builder(
+          builder: (context) => CustomScrollView(
+            slivers: buildPtiloArtistMangaSeriesSlivers(
+              context,
+              controller: controller,
+              workspaceId: 'ws_artist_99',
+              artistId: 'artist:99',
+              authorName: '漫画画师',
+              works: [ep1, ep2],
+              onHandoffWorks: (w) => handedOff = w,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('漫画系列'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ptilo_artist_manga_series_0')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('ptilo_manga_series_workspace_host')),
+      findsOneWidget,
+    );
+    expect(find.text('共 2 话'), findsOneWidget);
+    expect(find.text('共 36 页'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('manga_series_handoff_rossi_btn')),
+    );
+    await tester.pumpAndSettle();
+    expect(handedOff?.title, '海风连载');
+    expect((await handedOff!.at(0))?.id, '5001');
+    expect((await handedOff!.at(1))?.id, '5002');
   });
 }
