@@ -46,6 +46,27 @@ fn sql_err(e: rusqlite::Error) -> PtiloError {
     PtiloError::Storage { message: e.to_string() }
 }
 
+/// 建表并为旧库补齐断点续采列（checkpointJson / attempts / retryAt）。
+pub fn ensure_runs_schema(conn: &Connection) -> Result<(), PtiloError> {
+    conn.execute_batch(COLLECTION_RUNS_SQL).map_err(sql_err)?;
+    let mut stmt = conn.prepare("PRAGMA table_info(ptilo_preset_collection_runs);").map_err(sql_err)?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(sql_err)?
+        .collect::<Result<_, _>>()
+        .map_err(sql_err)?;
+    for (name, ddl) in [
+        ("checkpointJson", "ALTER TABLE ptilo_preset_collection_runs ADD COLUMN checkpointJson TEXT;"),
+        ("attempts", "ALTER TABLE ptilo_preset_collection_runs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;"),
+        ("retryAt", "ALTER TABLE ptilo_preset_collection_runs ADD COLUMN retryAt INTEGER;"),
+    ] {
+        if !cols.iter().any(|c| c == name) {
+            conn.execute_batch(ddl).map_err(sql_err)?;
+        }
+    }
+    Ok(())
+}
+
 fn preset_id(params: &Value) -> Result<String, PtiloError> {
     let id = params
         .get("presetId")
@@ -176,11 +197,17 @@ fn run_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "reason": r.get::<_, Option<String>>(12)?,
         "startedAt": r.get::<_, i64>(13)?,
         "updatedAt": r.get::<_, i64>(14)?,
+        "checkpoint": r
+            .get::<_, Option<String>>(15)?
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .unwrap_or(Value::Null),
+        "attempts": r.get::<_, i64>(16)?,
+        "retryAt": r.get::<_, Option<i64>>(17)?,
     }))
 }
 
 const RUN_COLS: &str = "id, presetId, revisionId, mode, status, fromDate, toDate, unrestricted, pages, \
-    newWorks, updatedWorks, nextOffset, reason, startedAt, updatedAt";
+    newWorks, updatedWorks, nextOffset, reason, startedAt, updatedAt, checkpointJson, attempts, retryAt";
 
 pub fn last_run(conn: &Connection, preset_id: &str) -> Result<Option<Value>, PtiloError> {
     conn.query_row(
@@ -194,7 +221,7 @@ pub fn last_run(conn: &Connection, preset_id: &str) -> Result<Option<Value>, Pti
 
 /// 开始或恢复任务：存在活动任务时直接复用（续采），否则新建。
 pub fn begin_run(conn: &Connection, preset_id: &str, params_in: &Value, now_ms: i64) -> Result<Value, PtiloError> {
-    conn.execute_batch(COLLECTION_RUNS_SQL).map_err(sql_err)?;
+    ensure_runs_schema(conn)?;
     if let Some(run) = last_run(conn, preset_id)? {
         let status = run["status"].as_str().unwrap_or("");
         if ACTIVE.contains(&status) && params_in.get("resume").and_then(Value::as_bool).unwrap_or(true) {
@@ -246,6 +273,43 @@ pub fn set_status(conn: &Connection, run_id: &str, status: &str, reason: Option<
     Ok(())
 }
 
+/// 每页成功后保存发现断点（窗口 / cursor / 水位线），并清零失败计数，同时返回当前状态。
+pub fn save_checkpoint(conn: &Connection, run_id: &str, checkpoint: &Value, new_works: i64, now_ms: i64) -> Result<String, PtiloError> {
+    conn.execute(
+        "UPDATE ptilo_preset_collection_runs SET pages = pages + 1, newWorks = newWorks + ?2,
+         checkpointJson = ?3, attempts = 0, retryAt = NULL, updatedAt = ?4,
+         status = CASE WHEN status IN ('QUEUED', 'DISCOVERING') THEN 'UPDATING' ELSE status END
+         WHERE id = ?1;",
+        params![run_id, new_works, checkpoint.to_string(), now_ms],
+    )
+    .map_err(sql_err)?;
+    conn.query_row("SELECT status FROM ptilo_preset_collection_runs WHERE id = ?1;", params![run_id], |r| r.get(0))
+        .map_err(sql_err)
+}
+
+/// 对齐 CMP 退避：wait = max(retryAfter, 30s × 2^min(attempts, 8))；retry_after_ms 为 None 时只用指数退避。
+pub fn backoff_ms(attempts: i64, retry_after_ms: Option<i64>) -> i64 {
+    let exp = 30_000_i64 << attempts.clamp(0, 8);
+    retry_after_ms.unwrap_or(0).max(exp)
+}
+
+/// 断流或限流时暂停；`with_retry` 为 false（如 check_account）时不设置 retryAt。
+pub fn pause_for_retry(conn: &Connection, run_id: &str, reason: &str, with_retry: bool, now_ms: i64) -> Result<Option<i64>, PtiloError> {
+    let attempts: i64 = conn
+        .query_row("SELECT attempts FROM ptilo_preset_collection_runs WHERE id = ?1;", params![run_id], |r| r.get(0))
+        .optional()
+        .map_err(sql_err)?
+        .unwrap_or(0);
+    let retry_at = with_retry.then(|| now_ms + backoff_ms(attempts, None));
+    conn.execute(
+        "UPDATE ptilo_preset_collection_runs SET status = 'PAUSED', reason = ?2, attempts = attempts + 1,
+         retryAt = ?3, updatedAt = ?4 WHERE id = ?1;",
+        params![run_id, reason, retry_at, now_ms],
+    )
+    .map_err(sql_err)?;
+    Ok(retry_at)
+}
+
 pub fn try_dispatch_collection_runs(
     conn: &Connection,
     method: &str,
@@ -255,7 +319,7 @@ pub fn try_dispatch_collection_runs(
     if !method.starts_with("local_ranking.run.") && !method.starts_with("local_ranking.config.") && method != "local_ranking.revisions.list" {
         return Ok(None);
     }
-    conn.execute_batch(COLLECTION_RUNS_SQL).map_err(sql_err)?;
+    ensure_runs_schema(conn)?;
     let pid = preset_id(params_in)?;
     let data = match method {
         "local_ranking.run.status" => json!({ "presetId": pid, "run": last_run(conn, &pid)? }),
@@ -290,6 +354,18 @@ pub fn try_dispatch_collection_runs(
                 now_ms,
             )?;
             json!({ "status": status })
+        }
+        "local_ranking.run.checkpoint" => {
+            let run_id = params_in.get("runId").and_then(Value::as_str).unwrap_or("");
+            let cp = params_in.get("checkpoint").cloned().unwrap_or(Value::Null);
+            let new_works = params_in.get("newWorks").and_then(Value::as_i64).unwrap_or(0);
+            json!({ "status": save_checkpoint(conn, run_id, &cp, new_works, now_ms)? })
+        }
+        "local_ranking.run.pause_retry" => {
+            let run_id = params_in.get("runId").and_then(Value::as_str).unwrap_or("");
+            let reason = params_in.get("reason").and_then(Value::as_str).unwrap_or("network");
+            let with_retry = params_in.get("withRetry").and_then(Value::as_bool).unwrap_or(true);
+            json!({ "retryAt": pause_for_retry(conn, run_id, reason, with_retry, now_ms)?, "run": last_run(conn, &pid)? })
         }
         "local_ranking.run.finish" => {
             let run_id = params_in.get("runId").and_then(Value::as_str).unwrap_or("");

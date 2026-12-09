@@ -502,65 +502,10 @@ pub fn filter_collection(params: &Value) -> Value {
         .collect();
 
     if features.sort {
-        match lower_str(params, "sort").as_deref() {
-            Some("popular_desc" | "bookmarks_desc" | "bookmarks") => {
-                filtered.sort_by_key(|i| std::cmp::Reverse(bookmarks(i)));
-            }
-            Some("date_desc" | "published" | "recent") => {
-                filtered.sort_by(|a, b| {
-                    let d = |v: &Value| {
-                        v.get("createDate")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string()
-                    };
-                    d(b).cmp(&d(a))
-                });
-            }
-            Some("date_asc" | "oldest") => {
-                filtered.sort_by(|a, b| {
-                    let d = |v: &Value| {
-                        v.get("createDate")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_string()
-                    };
-                    d(a).cmp(&d(b))
-                });
-            }
-            Some("views_desc" | "views") => {
-                filtered.sort_by_key(|i| std::cmp::Reverse(views(i)));
-            }
-            Some("bookmark_rate_desc" | "rate") => {
-                filtered.sort_by(|a, b| {
-                    let rate = |v: &Value| {
-                        let vw = views(v);
-                        if vw == 0 {
-                            0.0
-                        } else {
-                            bookmarks(v) as f64 / vw as f64
-                        }
-                    };
-                    rate(b)
-                        .partial_cmp(&rate(a))
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
-            }
-            Some("pages_desc" | "pages") => {
-                filtered.sort_by_key(|i| std::cmp::Reverse(page_count(i)));
-            }
-            Some("title_asc" | "title") => {
-                filtered.sort_by(|a, b| {
-                    let t = |v: &Value| {
-                        v.get("title")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .to_lowercase()
-                    };
-                    t(a).cmp(&t(b))
-                });
-            }
-            _ => {}
+        let weights = parse_formula_weights(params.get("formulaWeights"));
+        let rules = parse_sort_rules(params);
+        if !rules.is_empty() {
+            filtered.sort_by(|a, b| compare_by_rules(a, b, &rules, &weights));
         }
     }
 
@@ -572,6 +517,180 @@ pub fn filter_collection(params: &Value) -> Value {
         "items": filtered,
         "facets": facets,
     })
+}
+
+#[derive(Debug, Clone)]
+struct FormulaWeights {
+    bookmarks: f64,
+    views: f64,
+    rate: f64,
+}
+
+impl Default for FormulaWeights {
+    fn default() -> Self {
+        Self {
+            bookmarks: 1.0,
+            views: 0.01,
+            rate: 100.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct SortRule {
+    field: String,
+    descending: bool,
+}
+
+fn parse_formula_weights(raw: Option<&Value>) -> FormulaWeights {
+    let mut w = FormulaWeights::default();
+    let Some(obj) = raw.and_then(Value::as_object) else {
+        return w;
+    };
+    if let Some(v) = obj.get("bookmarks").and_then(Value::as_f64) {
+        w.bookmarks = v.clamp(0.0, 100.0);
+    }
+    if let Some(v) = obj.get("views").and_then(Value::as_f64) {
+        w.views = v.clamp(0.0, 100.0);
+    }
+    if let Some(v) = obj.get("rate").and_then(Value::as_f64) {
+        w.rate = v.clamp(0.0, 1000.0);
+    }
+    w
+}
+
+fn normalize_sort_field(raw: &str) -> Option<(String, bool)> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" | "default" => None,
+        "popular_desc" | "bookmarks_desc" | "bookmarks" | "popular" => {
+            Some(("bookmarks".to_string(), true))
+        }
+        "bookmarks_asc" => Some(("bookmarks".to_string(), false)),
+        "date_desc" | "published" | "published_desc" | "recent" | "date" => {
+            Some(("published".to_string(), true))
+        }
+        "date_asc" | "oldest" | "published_asc" => Some(("published".to_string(), false)),
+        "views_desc" | "views" => Some(("views".to_string(), true)),
+        "views_asc" => Some(("views".to_string(), false)),
+        "bookmark_rate_desc" | "rate" | "rate_desc" | "bookmark_rate" => {
+            Some(("rate".to_string(), true))
+        }
+        "bookmark_rate_asc" | "rate_asc" => Some(("rate".to_string(), false)),
+        "pages_desc" | "pages" => Some(("pages".to_string(), true)),
+        "pages_asc" => Some(("pages".to_string(), false)),
+        "title_asc" | "title" => Some(("title".to_string(), false)),
+        "title_desc" => Some(("title".to_string(), true)),
+        "formula" | "formula_desc" => Some(("formula".to_string(), true)),
+        "formula_asc" => Some(("formula".to_string(), false)),
+        _ => None,
+    }
+}
+
+fn parse_sort_rules(params: &Value) -> Vec<SortRule> {
+    if let Some(arr) = params.get("sortRules").and_then(Value::as_array) {
+        let mut rules = Vec::with_capacity(arr.len());
+        for entry in arr {
+            if let Some(s) = entry.as_str() {
+                if let Some((field, descending)) = normalize_sort_field(s) {
+                    rules.push(SortRule { field, descending });
+                }
+            } else if let Some(obj) = entry.as_object() {
+                let Some(raw_field) = obj.get("field").and_then(Value::as_str) else {
+                    continue;
+                };
+                let Some((field, default_desc)) = normalize_sort_field(raw_field) else {
+                    continue;
+                };
+                let descending = obj
+                    .get("descending")
+                    .and_then(Value::as_bool)
+                    .or_else(|| {
+                        obj.get("direction")
+                            .and_then(Value::as_str)
+                            .map(|d| !d.eq_ignore_ascii_case("asc"))
+                    })
+                    .unwrap_or(default_desc);
+                rules.push(SortRule { field, descending });
+            }
+        }
+        if !rules.is_empty() {
+            return rules;
+        }
+    }
+    lower_str(params, "sort")
+        .as_deref()
+        .and_then(normalize_sort_field)
+        .map(|(field, descending)| vec![SortRule { field, descending }])
+        .unwrap_or_default()
+}
+
+fn bookmark_rate(v: &Value) -> f64 {
+    let vw = views(v);
+    if vw == 0 {
+        0.0
+    } else {
+        bookmarks(v) as f64 / vw as f64
+    }
+}
+
+fn formula_score(v: &Value, w: &FormulaWeights) -> f64 {
+    bookmarks(v) as f64 * w.bookmarks
+        + views(v) as f64 * w.views
+        + (bookmark_rate(v) * 100.0) * w.rate
+}
+
+fn compare_single_rule(
+    a: &Value,
+    b: &Value,
+    rule: &SortRule,
+    weights: &FormulaWeights,
+) -> std::cmp::Ordering {
+    let ord = match rule.field.as_str() {
+        "bookmarks" => bookmarks(a).cmp(&bookmarks(b)),
+        "views" => views(a).cmp(&views(b)),
+        "rate" => bookmark_rate(a)
+            .partial_cmp(&bookmark_rate(b))
+            .unwrap_or(std::cmp::Ordering::Equal),
+        "published" => {
+            let da = a.get("createDate").and_then(Value::as_str).unwrap_or("");
+            let db = b.get("createDate").and_then(Value::as_str).unwrap_or("");
+            da.cmp(db)
+        }
+        "pages" => page_count(a).cmp(&page_count(b)),
+        "title" => {
+            let ta = a
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_lowercase();
+            let tb = b
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_lowercase();
+            ta.cmp(&tb)
+        }
+        "formula" => formula_score(a, weights)
+            .partial_cmp(&formula_score(b, weights))
+            .unwrap_or(std::cmp::Ordering::Equal),
+        _ => std::cmp::Ordering::Equal,
+    };
+    if rule.descending { ord.reverse() } else { ord }
+}
+
+fn compare_by_rules(
+    a: &Value,
+    b: &Value,
+    rules: &[SortRule],
+    weights: &FormulaWeights,
+) -> std::cmp::Ordering {
+    for rule in rules {
+        let ord = compare_single_rule(a, b, rule, weights);
+        if ord != std::cmp::Ordering::Equal {
+            return ord;
+        }
+    }
+    std::cmp::Ordering::Equal
 }
 
 #[cfg(test)]
@@ -671,5 +790,46 @@ mod tests {
             "features": { "sort": false }
         }));
         assert_eq!(r["items"][0]["id"], 1, "显式关闭 sort 时保持原序");
+    }
+
+    #[test]
+    fn multi_priority_sort_breaks_ties_and_supports_formula() {
+        let tied = json!([
+            { "id": 10, "title": "LowRate", "totalBookmarks": 1000, "totalViews": 20000, "pageCount": 2, "createDate": "2026-12-01" },
+            { "id": 11, "title": "HighRate", "totalBookmarks": 1000, "totalViews": 2000, "pageCount": 2, "createDate": "2026-11-01" },
+            { "id": 12, "title": "TopBm", "totalBookmarks": 2500, "totalViews": 50000, "pageCount": 1, "createDate": "2026-10-01" }
+        ]);
+        // 优先级：1. 收藏数降序 -> 2. 收藏率降序
+        let r = filter_collection(&json!({
+            "scope": "local_ranking",
+            "items": tied,
+            "sortRules": [
+                { "field": "bookmarks", "descending": true },
+                { "field": "rate", "descending": true }
+            ]
+        }));
+        let ids: Vec<i64> = r["items"].as_array().unwrap().iter().map(|v| v["id"].as_i64().unwrap()).collect();
+        assert_eq!(ids, vec![12, 11, 10]);
+
+        // 优先级：1. 页数降序 -> 2. 发布日期升序
+        let r = filter_collection(&json!({
+            "scope": "local_ranking",
+            "items": tied,
+            "sortRules": [
+                { "field": "pages", "descending": true },
+                { "field": "published", "descending": false }
+            ]
+        }));
+        let ids: Vec<i64> = r["items"].as_array().unwrap().iter().map(|v| v["id"].as_i64().unwrap()).collect();
+        assert_eq!(ids, vec![11, 10, 12]);
+
+        // 自定义公式权重（偏重收藏率百分点）
+        let r = filter_collection(&json!({
+            "scope": "local_ranking",
+            "items": tied,
+            "sort": "formula",
+            "formulaWeights": { "bookmarks": 0.0, "views": 0.0, "rate": 100.0 }
+        }));
+        assert_eq!(r["items"][0]["id"], 11);
     }
 }
