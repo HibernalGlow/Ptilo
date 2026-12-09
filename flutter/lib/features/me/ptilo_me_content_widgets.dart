@@ -4,6 +4,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
+import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
@@ -107,6 +108,13 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
     final watchLater = c.watchLaterItems;
     final history = c.browseHistory;
 
+    final resolvedHeartShape =
+        VenireExpressiveShapes.resolve(
+          widget.scope.shapeToken,
+          seedKey: widget.scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.heart;
     return PtiloMeWidgetCardShell(
       scope: widget.scope,
       icon: Icons.favorite_rounded,
@@ -115,6 +123,7 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
           ? null
           : t.ptilo.bookmarks_watch_later_browse_history,
       accentRole: WidgetAccentRole.primary,
+      iconShape: resolvedHeartShape,
       onCardTap: widget.scope.isCompact ? widget.onOpenLibrary : null,
       onOpenFullView: widget.scope.isCompact ? null : widget.onOpenLibrary,
       editControls: widget.editControls,
@@ -469,6 +478,13 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
           pct: (fallbackProgress * 100).round(),
         );
 
+    final resolvedDownloadShape =
+        VenireExpressiveShapes.resolve(
+          widget.scope.shapeToken,
+          seedKey: widget.scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.pill;
     return PtiloMeWidgetCardShell(
       scope: widget.scope,
       icon: Icons.download_for_offline_rounded,
@@ -482,7 +498,7 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
             ),
       badgeText: widget.scope.isWide ? '${summary.pct}%' : null,
       accentRole: WidgetAccentRole.tertiary,
-      iconShape: M3EShapeKind.softBurst,
+      iconShape: resolvedDownloadShape,
       onCardTap: widget.scope.isCompact ? widget.onOpenDownloads : null,
       onOpenFullView: widget.scope.isCompact ? null : widget.onOpenDownloads,
       editControls: widget.editControls,
@@ -493,6 +509,20 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              if (widget.scope.isAmbient) ...[
+                M3EShapeContainer(
+                  kind: resolvedDownloadShape,
+                  width: 30,
+                  height: 30,
+                  color: scheme.tertiary,
+                  child: Icon(
+                    Icons.download_for_offline_rounded,
+                    size: 16,
+                    color: scheme.onTertiary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Text(
                 '${summary.pct}%',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -608,6 +638,7 @@ class MeQuickReviewWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final useStack =
         ptiloQuickReviewPresentation(settingsStore, controller.quickReview) == 'stack';
     Future<void> saveLayout(String mode) async {
@@ -620,6 +651,13 @@ class MeQuickReviewWidget extends StatelessWidget {
         );
       }
     }
+    final resolvedFanShape =
+        VenireExpressiveShapes.resolve(
+          scope.shapeToken,
+          seedKey: scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.fan;
     return PtiloMeWidgetCardShell(
       scope: scope,
       icon: Icons.play_circle_fill_rounded,
@@ -630,39 +668,72 @@ class MeQuickReviewWidget extends StatelessWidget {
                 .ptilo
                 .catch_up_on_followed_artist_updates_and_historical_bookmarks,
       accentRole: WidgetAccentRole.secondary,
+      iconShape: resolvedFanShape,
       onCardTap: scope.isCompact ? onOpenQuickReview : null,
       onOpenFullView: scope.isCompact ? null : onOpenQuickReview,
       editControls: editControls,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Row(
-          children: [
-            Expanded(
-              child: MeSelectablePill(
-                text: t.ptilo.card_stack,
-                selected: useStack,
-                onTap: () => saveLayout('stack'),
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          if (scope.isAmbient)
+            Row(
+              children: [
+                M3EShapeContainer(
+                  kind: resolvedFanShape,
+                  width: 30,
+                  height: 30,
+                  color: scheme.secondary,
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    size: 17,
+                    color: scheme.onSecondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    t.ptilo.quick_review,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: MeSelectablePill(
-                text: t.ptilo.standard_feed,
-                selected: !useStack,
-                onTap: () => saveLayout('masonry'),
+          Row(
+            children: [
+              Expanded(
+                child: MeSelectablePill(
+                  text: t.ptilo.card_stack,
+                  selected: useStack,
+                  onTap: () => saveLayout('stack'),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: onOpenQuickReview,
-              style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+              const SizedBox(width: 6),
+              Expanded(
+                child: MeSelectablePill(
+                  text: t.ptilo.standard_feed,
+                  selected: !useStack,
+                  onTap: () => saveLayout('masonry'),
+                ),
               ),
-              child: Text(t.ptilo.start),
-            ),
-          ],
-        ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: onOpenQuickReview,
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(t.ptilo.start),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -689,6 +760,13 @@ class MeStatisticsWidget extends StatelessWidget {
     final bookmarksCount = controller.activeBookmarkList.length;
     final downloadsCount = controller.downloadTasks.length;
 
+    final resolvedStatsShape =
+        VenireExpressiveShapes.resolve(
+          scope.shapeToken,
+          seedKey: scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.cookie9Sided;
     return PtiloMeWidgetCardShell(
       scope: scope,
       icon: Icons.query_stats_rounded,
@@ -697,6 +775,7 @@ class MeStatisticsWidget extends StatelessWidget {
           ? null
           : t.ptilo.browse_behavior_tag_preferences_and_engine_status,
       accentRole: WidgetAccentRole.primary,
+      iconShape: resolvedStatsShape,
       onCardTap: onOpenStats,
       onOpenFullView: scope.isCompact ? null : onOpenStats,
       editControls: editControls,
@@ -705,14 +784,11 @@ class MeStatisticsWidget extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: scheme.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
+                  M3EShapeContainer(
+                    kind: resolvedStatsShape,
+                    width: 30,
+                    height: 30,
+                    color: scheme.primary,
                     child: Icon(
                       Icons.query_stats_rounded,
                       size: 15,
@@ -810,6 +886,13 @@ class MeFollowingArtistsWidget extends StatelessWidget {
       for (final a in controller.activeFollowingList) a.artistId,
     };
 
+    final resolvedArtistsShape =
+        VenireExpressiveShapes.resolve(
+          scope.shapeToken,
+          seedKey: scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.clover4Leaf;
     return PtiloMeWidgetCardShell(
       scope: scope,
       icon: Icons.people_alt_rounded,
@@ -818,6 +901,7 @@ class MeFollowingArtistsWidget extends StatelessWidget {
           ? null
           : t.ptilo.public_private_followed_artist_management,
       accentRole: WidgetAccentRole.secondary,
+      iconShape: resolvedArtistsShape,
       onCardTap: onOpenFollowingUsers,
       onOpenFullView: scope.isCompact ? null : onOpenFollowingUsers,
       editControls: editControls,
@@ -826,14 +910,11 @@ class MeFollowingArtistsWidget extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: scheme.secondary,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
+                  M3EShapeContainer(
+                    kind: resolvedArtistsShape,
+                    width: 30,
+                    height: 30,
+                    color: scheme.secondary,
                     child: Icon(
                       Icons.people_alt_rounded,
                       size: 15,

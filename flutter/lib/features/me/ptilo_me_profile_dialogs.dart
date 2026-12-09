@@ -9,6 +9,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -377,14 +378,53 @@ class _PtiloPersonalProfileDialogState
                         slivers: [
                           SliverLayoutBuilder(
                             builder: (context, constraints) {
-                              final cols = computeAdaptiveColumnCount(
-                                viewportWidth: constraints.crossAxisExtent,
-                                layoutMode: PtiloFeedLayoutMode.masonry,
+                              final layout = c.layoutMode;
+                              final spacing = resolvePtiloGridSpacing(context);
+                              if (layout == PtiloFeedLayoutMode.stream) {
+                                return buildPtiloStandardSocialFeedSliver(
+                                  context,
+                                  items: activeItems,
+                                  width: constraints.crossAxisExtent,
+                                  spacing: spacing,
+                                  client: c.client,
+                                  sourcePrefix: 'profile',
+                                  bookmarkCue: c.bookmarkCue,
+                                  isBookmarked: (art) =>
+                                      c.bookmarkedIds.contains(art.id),
+                                  isKept: (art) =>
+                                      c.keptIds.contains(art.numericId),
+                                  favoriteTags: c.favoriteTags,
+                                  blockedTags: c.mutedTags.toSet(),
+                                  onOpenDetail: (_) {
+                                    Navigator.of(context).pop();
+                                    widget.onOpenLibrary();
+                                  },
+                                  onToggleBookmark: c.toggleBookmark,
+                                  onToggleKeep: c.toggleKeep,
+                                  onOpenArtist: (artistId, artistName) {
+                                    Navigator.of(context).pop();
+                                    c.openArtistBubble(artistId, artistName);
+                                  },
+                                  onQuickDownload: c.enqueueDownload,
+                                  onToggleFavoriteTag: c.toggleFavoriteTag,
+                                  onToggleMuteTag: (tag) =>
+                                      c.mutedTags.contains(tag)
+                                      ? c.removeMuteTag(tag)
+                                      : c.addMuteTag(tag),
+                                  onOpenInBubble: c.pinArtworkToBubble,
+                                );
+                              }
+                              final cols = resolvePtiloWaterfallColumns(
+                                context,
+                                width: constraints.crossAxisExtent,
+                                layoutMode: layout,
                                 densityOffset: c.densityOffset,
                               );
                               return PtiloSliverMasonryGrid<PtiloArtworkItem>(
                                 items: activeItems,
                                 columnCount: cols,
+                                mainAxisSpacing: spacing,
+                                crossAxisSpacing: spacing,
                                 itemBuilder: (context, art, _) =>
                                     PtiloOverlayArtworkCard(
                                       artwork: art,
@@ -401,7 +441,9 @@ class _PtiloPersonalProfileDialogState
                                       aspectRatio: computePtiloAspectRatio(
                                         width: art.width,
                                         height: art.height,
-                                        mode: c.cardAspectMode,
+                                        mode: layout == PtiloFeedLayoutMode.grid
+                                            ? PtiloCardAspectMode.square
+                                            : c.cardAspectMode,
                                       ),
                                       favoriteTags: c.favoriteTags,
                                       blockedTags: c.mutedTags.toSet(),
