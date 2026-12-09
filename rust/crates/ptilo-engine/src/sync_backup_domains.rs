@@ -1,5 +1,5 @@
 mod history;
-pub(crate) use history::apply_sync_history;
+pub(crate) use history::{apply_sync_history, prune_synced_history};
 pub use history::{load_history_value, restore_history};
 
 use std::io::{Read, Write};
@@ -86,30 +86,104 @@ pub fn load_favorite_tags_value(conn: &Connection) -> Result<Value, PtiloError> 
     Ok(json!(tags))
 }
 
+fn active_watch_later_account_id(conn: &Connection) -> i64 {
+    conn.query_row(
+        "SELECT userId FROM ptilo_accounts WHERE isActive = 1 ORDER BY updatedAt DESC LIMIT 1;",
+        [],
+        |r| r.get::<_, i64>(0),
+    )
+    .unwrap_or(0)
+}
+
 pub fn load_watch_later_value(conn: &Connection) -> Result<Value, PtiloError> {
-    let mut stmt = match conn.prepare(
+    let active_aid = active_watch_later_account_id(conn);
+    let mut by_key: std::collections::BTreeMap<(i64, String), Value> = std::collections::BTreeMap::new();
+    if let Ok(mut stmt) = conn.prepare(
         "SELECT workId, workType, title, authorName, coverUrl, addedAt \
-         FROM ptilo_watch_later ORDER BY addedAt DESC LIMIT 500;",
+         FROM ptilo_account_watch_later WHERE accountId = ?1 ORDER BY addedAt DESC LIMIT 500;",
     ) {
-        Ok(s) => s,
-        Err(_) => return Ok(json!([])),
-    };
-    let rows = stmt
-        .query_map([], |r| {
-            Ok(json!({
-                "workId": r.get::<_, i64>(0)?,
-                "workType": r.get::<_, String>(1)?,
-                "title": r.get::<_, String>(2)?,
-                "authorName": r.get::<_, String>(3)?,
-                "coverUrl": r.get::<_, String>(4)?,
-                "addedAt": r.get::<_, i64>(5)?,
-            }))
-        })
-        .map_err(sql_err)?;
-    let mut items = Vec::new();
-    for r in rows {
-        items.push(r.map_err(sql_err)?);
+        let rows = stmt
+            .query_map(params![active_aid], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(sql_err)?;
+        for r in rows {
+            let (work_id, work_type, title, author_name, cover_url, added_at) = r.map_err(sql_err)?;
+            by_key.insert(
+                (work_id, work_type.clone()),
+                json!({
+                    "workId": work_id,
+                    "workType": work_type,
+                    "title": title,
+                    "authorName": author_name,
+                    "coverUrl": cover_url,
+                    "addedAt": added_at,
+                }),
+            );
+        }
     }
+    if active_aid == 0
+        && let Ok(mut stmt) = conn.prepare(
+            "SELECT workId, workType, title, authorName, coverUrl, addedAt \
+             FROM ptilo_watch_later ORDER BY addedAt DESC LIMIT 500;",
+        )
+    {
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(sql_err)?;
+        for r in rows {
+            let (work_id, work_type, title, author_name, cover_url, added_at) = r.map_err(sql_err)?;
+            let key = (work_id, work_type.clone());
+            let existing_ts = by_key
+                .get(&key)
+                .and_then(|v| v.get("addedAt"))
+                .and_then(Value::as_i64)
+                .unwrap_or(i64::MIN);
+            if added_at > existing_ts {
+                by_key.insert(
+                    key,
+                    json!({
+                        "workId": work_id,
+                        "workType": work_type,
+                        "title": title,
+                        "authorName": author_name,
+                        "coverUrl": cover_url,
+                        "addedAt": added_at,
+                    }),
+                );
+            }
+        }
+    }
+    let mut items: Vec<Value> = by_key.into_values().collect();
+    items.sort_by(|a, b| {
+        b.get("addedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .cmp(&a.get("addedAt").and_then(Value::as_i64).unwrap_or(0))
+            .then_with(|| {
+                b.get("workId")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    .cmp(&a.get("workId").and_then(Value::as_i64).unwrap_or(0))
+            })
+    });
+    items.truncate(500);
     Ok(Value::Array(items))
 }
 
@@ -345,6 +419,7 @@ pub fn restore_watch_later(conn: &Connection, val: &Value, now_ms: i64) -> Resul
             message: "watch_later.json must be a JSON array".into(),
         });
     };
+    let active_aid = active_watch_later_account_id(conn);
     let mut count = 0usize;
     for item in arr {
         let Some(obj) = item.as_object() else { continue };
@@ -355,11 +430,19 @@ pub fn restore_watch_later(conn: &Connection, val: &Value, now_ms: i64) -> Resul
         let cover_url = obj.get("coverUrl").and_then(Value::as_str).unwrap_or("");
         let added_at = obj.get("addedAt").and_then(Value::as_i64).unwrap_or(now_ms);
         let _ = conn.execute(
-            "INSERT OR REPLACE INTO ptilo_watch_later \
-             (workId, workType, title, authorName, coverUrl, addedAt) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6);",
-            params![work_id, work_type, title, author_name, cover_url, added_at],
+            "INSERT OR REPLACE INTO ptilo_account_watch_later \
+             (accountId, workId, workType, title, authorName, coverUrl, addedAt) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7);",
+            params![active_aid, work_id, work_type, title, author_name, cover_url, added_at],
         );
+        if active_aid == 0 {
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO ptilo_watch_later \
+                 (workId, workType, title, authorName, coverUrl, addedAt) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6);",
+                params![work_id, work_type, title, author_name, cover_url, added_at],
+            );
+        }
         count += 1;
     }
     Ok(count)
@@ -476,6 +559,249 @@ pub fn restore_collections(conn: &Connection, val: &Value, now_ms: i64) -> Resul
     }
     count += crate::search_presets_and_ranking::restore_preset_collected_works_sync(conn, val, now_ms)?;
     Ok(count)
+}
+
+pub(crate) fn prune_synced_search_presets(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+    let Some(arr) = val.as_array() else {
+        return Ok(());
+    };
+    let keep: std::collections::HashSet<String> = arr
+        .iter()
+        .filter_map(|item| item.get("id").and_then(Value::as_str).map(str::trim))
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    let existing = crate::search_presets_and_ranking::load_search_presets_full(conn)?;
+    for item in existing {
+        let Some(id) = item.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        if !keep.contains(id) {
+            conn.execute("DELETE FROM ptilo_search_presets WHERE id = ?1;", params![id])
+                .map_err(sql_err)?;
+            let _ = conn.execute(
+                "DELETE FROM ptilo_preset_collected_works WHERE presetId = ?1;",
+                params![id],
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn prune_synced_search_history_terms(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+    let Some(arr) = val.as_array() else {
+        return Ok(());
+    };
+    let keep: std::collections::HashSet<(String, String, bool)> = arr
+        .iter()
+        .filter_map(|item| {
+            let term = item.get("term").and_then(Value::as_str)?.trim();
+            if term.is_empty() {
+                return None;
+            }
+            let pid = item
+                .get("providerId")
+                .and_then(Value::as_str)
+                .unwrap_or("pixiv")
+                .to_string();
+            let pinned = item.get("isPinned").and_then(Value::as_bool).unwrap_or(false);
+            Some((pid, term.to_string(), pinned))
+        })
+        .collect();
+    let existing = load_search_history_terms_value(conn)?;
+    for item in existing.as_array().into_iter().flatten() {
+        let pid = item.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
+        let term = item.get("term").and_then(Value::as_str).unwrap_or("");
+        let pinned = item.get("isPinned").and_then(Value::as_bool).unwrap_or(false);
+        if !keep.contains(&(pid.to_string(), term.to_string(), pinned)) {
+            conn.execute(
+                "DELETE FROM ptilo_search_history_by_provider WHERE providerId = ?1 AND term = ?2 AND isPinned = ?3;",
+                params![pid, term, i64::from(pinned)],
+            )
+            .map_err(sql_err)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn prune_synced_favorite_tags(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+    let list = val
+        .as_array()
+        .or_else(|| val.get("tags").and_then(Value::as_array));
+    let Some(arr) = list else {
+        return Ok(());
+    };
+    let keep: std::collections::HashSet<String> = arr
+        .iter()
+        .filter(|item| item.get("deleted").and_then(Value::as_bool) != Some(true))
+        .filter_map(|item| {
+            item.as_str()
+                .or_else(|| item.get("tag").and_then(Value::as_str))
+                .or_else(|| item.get("name").and_then(Value::as_str))
+                .map(str::trim)
+        })
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    let existing = crate::search_presets_and_ranking::load_favorite_tags(conn)?;
+    for tag in existing {
+        if !keep.contains(&tag) {
+            conn.execute("DELETE FROM ptilo_favorite_tags WHERE tag = ?1;", params![tag])
+                .map_err(sql_err)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn prune_synced_watch_later(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+    let Some(arr) = val.as_array() else {
+        return Ok(());
+    };
+    let active_aid = active_watch_later_account_id(conn);
+    let keep: std::collections::HashSet<(i64, String)> = arr
+        .iter()
+        .filter_map(|item| {
+            let wid = item.get("workId").and_then(Value::as_i64)?;
+            let wt = item
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust")
+                .to_string();
+            Some((wid, wt))
+        })
+        .collect();
+    let existing = load_watch_later_value(conn)?;
+    for item in existing.as_array().into_iter().flatten() {
+        let Some(wid) = item.get("workId").and_then(Value::as_i64) else {
+            continue;
+        };
+        let wt = item.get("workType").and_then(Value::as_str).unwrap_or("illust");
+        if !keep.contains(&(wid, wt.to_string())) {
+            let _ = conn.execute(
+                "DELETE FROM ptilo_account_watch_later WHERE accountId = ?1 AND workId = ?2 AND workType = ?3;",
+                params![active_aid, wid, wt],
+            );
+            if active_aid == 0 {
+                let _ = conn.execute(
+                    "DELETE FROM ptilo_watch_later WHERE workId = ?1 AND workType = ?2;",
+                    params![wid, wt],
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn prune_synced_mutes(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+    let Some(obj) = val.as_object() else {
+        return Ok(());
+    };
+    let existing = load_mutes_value(conn)?;
+    if let Some(tags) = obj.get("tags").and_then(Value::as_array) {
+        let keep: std::collections::HashSet<String> = tags
+            .iter()
+            .filter_map(|t| {
+                t.as_str()
+                    .or_else(|| t.get("tagName").and_then(Value::as_str))
+                    .map(str::trim)
+            })
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        for item in existing.get("tags").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(name) = item.get("tagName").and_then(Value::as_str)
+                && !keep.contains(name)
+            {
+                conn.execute("DELETE FROM ptilo_muted_tags WHERE tagName = ?1;", params![name])
+                    .map_err(sql_err)?;
+            }
+        }
+    }
+    if let Some(users) = obj.get("users").and_then(Value::as_array) {
+        let keep: std::collections::HashSet<i64> = users
+            .iter()
+            .filter_map(|u| u.get("userId").and_then(Value::as_i64))
+            .collect();
+        for item in existing.get("users").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(uid) = item.get("userId").and_then(Value::as_i64)
+                && !keep.contains(&uid)
+            {
+                conn.execute("DELETE FROM ptilo_muted_users WHERE userId = ?1;", params![uid])
+                    .map_err(sql_err)?;
+            }
+        }
+    }
+    if let Some(works) = obj.get("works").and_then(Value::as_array) {
+        let keep: std::collections::HashSet<(i64, String)> = works
+            .iter()
+            .filter_map(|w| {
+                let wid = w.get("workId").and_then(Value::as_i64)?;
+                let wt = w
+                    .get("workType")
+                    .and_then(Value::as_str)
+                    .unwrap_or("illust")
+                    .to_string();
+                Some((wid, wt))
+            })
+            .collect();
+        for item in existing.get("works").and_then(Value::as_array).into_iter().flatten() {
+            let Some(wid) = item.get("workId").and_then(Value::as_i64) else {
+                continue;
+            };
+            let wt = item.get("workType").and_then(Value::as_str).unwrap_or("illust");
+            if !keep.contains(&(wid, wt.to_string())) {
+                conn.execute(
+                    "DELETE FROM ptilo_muted_works WHERE workId = ?1 AND workType = ?2;",
+                    params![wid, wt],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn prune_synced_collections(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+    let Some(obj) = val.as_object() else {
+        return Ok(());
+    };
+    let existing = load_collections_value(conn)?;
+    if let Some(pools) = obj.get("pools").and_then(Value::as_array) {
+        let keep: std::collections::HashSet<String> = pools
+            .iter()
+            .filter_map(|p| p.get("poolId").and_then(Value::as_str).map(str::trim))
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        for item in existing.get("pools").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(pid) = item.get("poolId").and_then(Value::as_str)
+                && !keep.contains(pid)
+            {
+                conn.execute("DELETE FROM local_collection_pools WHERE poolId = ?1;", params![pid])
+                    .map_err(sql_err)?;
+            }
+        }
+    }
+    if let Some(bookmarks) = obj.get("sourceBookmarks").and_then(Value::as_array) {
+        let keep: std::collections::HashSet<String> = bookmarks
+            .iter()
+            .filter_map(|b| b.get("canonicalKey").and_then(Value::as_str).map(str::trim))
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        for item in existing.get("sourceBookmarks").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(key) = item.get("canonicalKey").and_then(Value::as_str)
+                && !keep.contains(key)
+            {
+                conn.execute(
+                    "DELETE FROM ptilo_local_source_bookmarks WHERE canonicalKey = ?1;",
+                    params![key],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Exports enabled domains into a ZIP backup file (honors all 6 `syncInclude*` flags + legacy flags).
