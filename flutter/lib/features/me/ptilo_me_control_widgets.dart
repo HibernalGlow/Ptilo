@@ -6,6 +6,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
+import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
@@ -32,8 +33,16 @@ class MeCardStyleWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final currentAspect = controller.cardAspectMode;
     final currentInfo = controller.cardInfoStyle;
+    final resolvedShape =
+        VenireExpressiveShapes.resolve(
+          scope.shapeToken,
+          seedKey: scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.slanted;
 
     return PtiloMeWidgetCardShell(
       scope: scope,
@@ -44,13 +53,41 @@ class MeCardStyleWidget extends StatelessWidget {
           : '${currentAspect.label} · ${currentInfo.label}',
       badgeText: scope.isWide ? currentInfo.label : null,
       accentRole: WidgetAccentRole.secondary,
-      iconShape: M3EShapeKind.clover4Leaf,
+      iconShape: resolvedShape,
       onCardTap: scope.isCompact ? onOpenCardSettings : null,
       onOpenFullView: scope.isCompact ? null : onOpenCardSettings,
       editControls: editControls,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          if (scope.isAmbient)
+            Row(
+              children: [
+                M3EShapeContainer(
+                  kind: resolvedShape,
+                  width: 28,
+                  height: 28,
+                  color: scheme.secondary,
+                  child: Icon(
+                    Icons.grid_view_rounded,
+                    size: 14,
+                    color: scheme.onSecondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${t.ptilo.illustration_card} · ${currentAspect.label}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ConnectedButtonGroup.singleSelect<PtiloCardAspectMode>(
             size: ConnectedButtonSize.xs,
             equalWidth: true,
@@ -145,6 +182,13 @@ class MeAppearanceWidget extends StatelessWidget {
       Color(0xFFD9822B),
       Color(0xFF6B72E0),
     ];
+    final resolvedShape =
+        VenireExpressiveShapes.resolve(
+          scope.shapeToken,
+          seedKey: scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.puffy;
     return PtiloMeWidgetCardShell(
       scope: scope,
       icon: Icons.palette_rounded,
@@ -153,7 +197,7 @@ class MeAppearanceWidget extends StatelessWidget {
           ? null
           : '${themePref == ThemeMode.system ? t.ptilo.follow_system : (isDark ? t.ptilo.dark : t.ptilo.light)} · ${activePreset.label(VenireUiStringsScope.of(context))}',
       accentRole: WidgetAccentRole.primary,
-      iconShape: M3EShapeKind.cookie9Sided,
+      iconShape: resolvedShape,
       onCardTap: scope.isCompact ? onOpenThemeSettings : null,
       onOpenFullView: scope.isCompact ? null : onOpenThemeSettings,
       editControls: editControls,
@@ -161,6 +205,36 @@ class MeAppearanceWidget extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          if (scope.isAmbient && !scope.isCompact) ...[
+            Row(
+              children: [
+                M3EShapeContainer(
+                  kind: resolvedShape,
+                  width: 28,
+                  height: 28,
+                  color: scheme.primary,
+                  child: Icon(
+                    Icons.palette_rounded,
+                    size: 14,
+                    color: scheme.onPrimary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    activePreset.label(VenireUiStringsScope.of(context)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
           ConnectedButtonGroup.singleSelect<ThemeMode>(
             size: ConnectedButtonSize.xs,
             equalWidth: true,
@@ -296,10 +370,18 @@ class MeDockNavWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final labelMode = settingsStore.stringValue(
       'navigation.labelDisplayMode',
       'always',
     );
+    final resolvedShape =
+        VenireExpressiveShapes.resolve(
+          scope.shapeToken,
+          seedKey: scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.clamShell;
     return PtiloMeWidgetCardShell(
       scope: scope,
       icon: Icons.view_sidebar_rounded,
@@ -309,13 +391,41 @@ class MeDockNavWidget extends StatelessWidget {
           : 'Venire 侧栏 · ${sidebarExpanded ? '展开标签' : t.ptilo.compact_icons}',
       badgeText: scope.isWide ? (sidebarExpanded ? '展开' : '收起') : null,
       accentRole: WidgetAccentRole.tertiary,
-      iconShape: M3EShapeKind.sunny,
+      iconShape: resolvedShape,
       onCardTap: scope.isCompact ? onOpenNavSettings : null,
       onOpenFullView: scope.isCompact ? null : onOpenNavSettings,
       editControls: editControls,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          if (scope.isAmbient)
+            Row(
+              children: [
+                M3EShapeContainer(
+                  kind: resolvedShape,
+                  width: 28,
+                  height: 28,
+                  color: scheme.tertiary,
+                  child: Icon(
+                    Icons.view_sidebar_rounded,
+                    size: 14,
+                    color: scheme.onTertiary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${t.ptilo.dock_navigation} · ${sidebarExpanded ? '展开' : '收起'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onTertiaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ConnectedButtonGroup.singleSelect<String>(
             size: ConnectedButtonSize.xs,
             equalWidth: true,
@@ -378,6 +488,7 @@ class MeSystemQuickWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final activeHost = settingsStore.stringValue(
       'network.imageHostMode',
       settingsStore.stringValue('network.image_host_mode', 'PIXIV'),
@@ -389,6 +500,13 @@ class MeSystemQuickWidget extends StatelessWidget {
     final subtitle = _hostPresets
         .firstWhere((e) => e.$1 == activeHost, orElse: () => _hostPresets.first)
         .$3;
+    final resolvedShape =
+        VenireExpressiveShapes.resolve(
+          scope.shapeToken,
+          seedKey: scope.id,
+          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+        ) ??
+        M3EShapeKind.pentagon;
     return PtiloMeWidgetCardShell(
       scope: scope,
       icon: Icons.public_rounded,
@@ -398,28 +516,58 @@ class MeSystemQuickWidget extends StatelessWidget {
           ? (directOn ? t.ptilo.enabled : t.ptilo.direct_off)
           : null,
       accentRole: WidgetAccentRole.neutral,
-      iconShape: M3EShapeKind.circle,
+      iconShape: resolvedShape,
       onCardTap: scope.isCompact ? onOpenNetworkSettings : null,
       onOpenFullView: scope.isCompact ? null : onOpenNetworkSettings,
       editControls: editControls,
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: ConnectedButtonGroup.singleSelect<String>(
-          size: ConnectedButtonSize.xs,
-          equalWidth: true,
-          selected: activeHost,
-          onChanged: (next) => settingsStore.setValue(
-            'network.imageHostMode',
-            next,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          if (scope.isAmbient)
+            Row(
+              children: [
+                M3EShapeContainer(
+                  kind: resolvedShape,
+                  width: 28,
+                  height: 28,
+                  color: scheme.onSurfaceVariant,
+                  child: Icon(
+                    Icons.public_rounded,
+                    size: 14,
+                    color: scheme.surfaceContainerLowest,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${t.ptilo.image_host_system} · ${directOn ? t.ptilo.enabled : t.ptilo.direct_off}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ConnectedButtonGroup.singleSelect<String>(
+            size: ConnectedButtonSize.xs,
+            equalWidth: true,
+            selected: activeHost,
+            onChanged: (next) => settingsStore.setValue(
+              'network.imageHostMode',
+              next,
+            ),
+            options: [
+              for (final preset in _hostPresets)
+                ConnectedButtonOption<String>(
+                  value: preset.$1,
+                  label: Text(preset.$2),
+                ),
+            ],
           ),
-          options: [
-            for (final preset in _hostPresets)
-              ConnectedButtonOption<String>(
-                value: preset.$1,
-                label: Text(preset.$2),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

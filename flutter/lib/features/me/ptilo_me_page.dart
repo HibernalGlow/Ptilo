@@ -50,6 +50,18 @@ class PtiloMePage extends StatefulWidget {
 
 class _PtiloMePageState extends State<PtiloMePage> {
   bool _isEditing = false;
+  int _shapeShuffleSeed = 0;
+
+  void _shuffleShapes() {
+    final nextSeed = _shapeShuffleSeed + 1;
+    setState(() => _shapeShuffleSeed = nextSeed);
+    widget.settingsStore.updateMePlacements(
+      VenireWidgetBoard.assignUniqueRandomShapes(
+        widget.settingsStore.mePlacements,
+        seed: nextSeed,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -180,6 +192,7 @@ class _PtiloMePageState extends State<PtiloMePage> {
                   doneLabel: t.ptilo.finish_layout,
                   resetLabel: t.ptilo.restore_defaults,
                   editButtonKey: const ValueKey('me_board_edit_toggle'),
+                  onShuffleShapes: _shuffleShapes,
                   onToggleEditing: () =>
                       setState(() => _isEditing = !_isEditing),
                   onResetBoard: widget.settingsStore.resetMePlacements,
@@ -231,6 +244,7 @@ class _PtiloMePageState extends State<PtiloMePage> {
                   columns: columns,
                   cellHeight: cellHeight,
                   spacing: spacing,
+                  shapeShuffleSeed: _shapeShuffleSeed,
                   moveUpTooltip: t.ptilo.move_forward,
                   moveDownTooltip: t.ptilo.move_back,
                   titleResolver: (id) => switch (id) {
