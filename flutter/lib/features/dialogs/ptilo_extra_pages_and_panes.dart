@@ -317,6 +317,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                       ),
                       itemBuilder: (context, art, _) => PtiloOverlayArtworkCard(
                         artwork: art,
+                        onOpenInBubble: () => c.pinArtworkToBubble(art),
                         client: c.client,
                         sourcePrefix: 'r18',
                         bookmarkCue: c.bookmarkCue,
