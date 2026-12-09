@@ -1,11 +1,32 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 
-/// 通用搜索小组件看板（基于 `venire_widget_grid::SuperGrid`，支持标题拖拽移动、
-/// 实时落点预览、右下角手柄拉动缩放与一键恢复默认布局）。
+/// 搜索看板向内部小组件外壳透传 ADR-0027 外观、顶栏模式、异形与 Layer 3 检查器控制条的轻量作用域。
+class PtiloSearchWidgetVisualScope extends InheritedWidget {
+  const PtiloSearchWidgetVisualScope({
+    super.key,
+    required this.placement,
+    this.editControls,
+    required super.child,
+  });
+
+  final VenireWidgetPlacement placement;
+  final Widget? editControls;
+
+  static PtiloSearchWidgetVisualScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PtiloSearchWidgetVisualScope>();
+
+  @override
+  bool updateShouldNotify(PtiloSearchWidgetVisualScope oldWidget) =>
+      placement != oldWidget.placement || editControls != oldWidget.editControls;
+}
+
+/// 通用搜索小组件看板（基于 `venire_widget_grid::SuperGrid`，支持 ADR-0027
+/// Content-first Spatial Widgets、拖拽移动、右下角缩放与 Layer 3 外观检查器）。
 class PtiloSearchSuperBoard extends StatefulWidget {
   const PtiloSearchSuperBoard({
     super.key,
@@ -25,54 +46,153 @@ class PtiloSearchSuperBoard extends StatefulWidget {
 }
 
 class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
-  static const List<String> _defaultOrder = [
-    'search_bar',
-    'search_preset_bar',
-    'search_history_pinned',
-    'search_favorite_tags',
-    'search_trending_tags',
-  ];
-
-  /// 桌面 4 列非对称 Bento 拼合：
-  /// - Row 0-1: `search_bar` (2×2) + `search_preset_bar` (2×1) + `search_history_pinned` (2×1)
-  /// - Row 2-3: `search_favorite_tags` (1×2) + `search_trending_tags` (3×2)
-  /// 避免宽屏整行拉伸与右侧大面积留白。
-  static const Map<String, ({int cols, int rows})> _defaultSpans = {
-    'search_bar': (cols: 2, rows: 2),
-    'search_preset_bar': (cols: 2, rows: 1),
-    'search_history_pinned': (cols: 2, rows: 1),
-    'search_favorite_tags': (cols: 1, rows: 2),
-    'search_trending_tags': (cols: 3, rows: 2),
+  static const Map<String, String> _widgetTitles = {
+    'search_bar': '搜索与筛选',
+    'search_preset_bar': '搜索预设',
+    'search_history_pinned': '搜索历史与置顶',
+    'search_favorite_tags': '收藏标签',
+    'search_trending_tags': '热门标签趋势',
   };
 
-  late List<String> _order = List<String>.of(_defaultOrder);
-  late Map<String, ({int cols, int rows})> _spans =
-      Map<String, ({int cols, int rows})>.of(_defaultSpans);
+  static const List<WidgetSpan> _searchCycleSpans = [
+    WidgetSpan.compact1x1,
+    WidgetSpan.wide2x1,
+    WidgetSpan(cols: 1, rows: 2),
+    WidgetSpan.medium2x2,
+    WidgetSpan(cols: 3, rows: 2),
+    WidgetSpan.full4x1,
+    WidgetSpan.expanded4x2,
+  ];
+
+  /// 桌面 4 列非对称 Bento + ADR-0027 Ambient/Borderless 拼合：
+  /// - Row 0-1: `search_bar` (2×2, tinted + ambient) + `search_preset_bar` (2×1, minimal) + `search_history_pinned` (2×1, minimal)
+  /// - Row 2-3: `search_favorite_tags` (1×2, borderless + minimal) + `search_trending_tags` (3×2, borderless + minimal)
+  static const List<VenireWidgetPlacement> _defaultPlacements = [
+    VenireWidgetPlacement(
+      id: 'search_bar',
+      span: WidgetSpan.medium2x2,
+      surfaceStyle: WidgetSurfaceStyle.tinted,
+      chromeMode: WidgetChromeMode.ambient,
+    ),
+    VenireWidgetPlacement(
+      id: 'search_preset_bar',
+      span: WidgetSpan.wide2x1,
+      surfaceStyle: WidgetSurfaceStyle.transparent,
+      chromeMode: WidgetChromeMode.ambient,
+    ),
+    VenireWidgetPlacement(
+      id: 'search_history_pinned',
+      span: WidgetSpan.wide2x1,
+      surfaceStyle: WidgetSurfaceStyle.tinted,
+      chromeMode: WidgetChromeMode.minimal,
+    ),
+    VenireWidgetPlacement(
+      id: 'search_favorite_tags',
+      span: WidgetSpan(cols: 1, rows: 2),
+      surfaceStyle: WidgetSurfaceStyle.borderless,
+      chromeMode: WidgetChromeMode.minimal,
+    ),
+    VenireWidgetPlacement(
+      id: 'search_trending_tags',
+      span: WidgetSpan(cols: 3, rows: 2),
+      surfaceStyle: WidgetSurfaceStyle.borderless,
+      chromeMode: WidgetChromeMode.minimal,
+    ),
+  ];
+
+  late List<VenireWidgetPlacement> _placements = List.of(_defaultPlacements);
 
   void _resetBoard() {
+    setState(() => _placements = List.of(_defaultPlacements));
+  }
+
+  void _updatePlacement(VenireWidgetPlacement updated) {
     setState(() {
-      _order = List<String>.of(_defaultOrder);
-      _spans = Map<String, ({int cols, int rows})>.of(_defaultSpans);
+      _placements = _placements
+          .map((p) => p.id == updated.id ? updated : p)
+          .toList(growable: false);
     });
   }
 
-  GridItem _buildGridItem(String widgetId, int columns) {
-    final raw = _spans[widgetId] ?? (cols: 2, rows: 1);
-    final ({int cols, int rows}) span;
+  void _moveWidget(String id, int delta) {
+    final next = List<VenireWidgetPlacement>.of(_placements);
+    final idx = next.indexWhere((e) => e.id == id);
+    if (idx == -1) return;
+    final target = (idx + delta).clamp(0, next.length - 1);
+    if (target == idx) return;
+    final item = next.removeAt(idx);
+    next.insert(target, item);
+    setState(() => _placements = next);
+  }
+
+  void _cycleSpan(String id) {
+    setState(() {
+      _placements = _placements
+          .map((p) {
+            if (p.id != id) return p;
+            final idx = _searchCycleSpans.indexOf(p.span);
+            final nextSpan =
+                _searchCycleSpans[(idx + 1) % _searchCycleSpans.length];
+            return p.copyWith(span: nextSpan);
+          })
+          .toList(growable: false);
+    });
+  }
+
+  GridItem _buildGridItem(
+    BuildContext context,
+    VenireWidgetPlacement placement,
+    int columns,
+  ) {
+    final raw = placement.span;
+    final WidgetSpan effectiveSpan;
     if (widget.isCompact &&
-        widgetId == 'search_favorite_tags' &&
+        placement.id == 'search_favorite_tags' &&
         raw.cols == 1 &&
         raw.rows >= 2) {
-      span = (cols: 2, rows: 1);
+      effectiveSpan = WidgetSpan.wide2x1;
     } else {
-      span = (cols: raw.cols.clamp(1, columns), rows: raw.rows);
+      effectiveSpan = WidgetSpan(
+        cols: raw.cols.clamp(1, columns),
+        rows: raw.rows,
+      );
     }
+
+    void openInspector() => showVenireWidgetInspector(
+      context,
+      title: _widgetTitles[placement.id] ?? placement.id,
+      placement: placement,
+      availableSpans: availableSpansForColumns(
+        supportedSpans: _searchCycleSpans,
+        columns: columns,
+      ),
+      onChanged: _updatePlacement,
+    );
+
+    final editControls = widget.isEditing
+        ? VenireWidgetEditControls(
+            colSpan: effectiveSpan.cols,
+            rowSpan: effectiveSpan.rows,
+            onInspect: openInspector,
+            onMoveUp: () => _moveWidget(placement.id, -1),
+            onMoveDown: () => _moveWidget(placement.id, 1),
+            onCycleSpan: () => _cycleSpan(placement.id),
+          )
+        : null;
+
     return GridItem(
-      key: ValueKey<String>(widgetId),
-      crossAxisCellCount: span.cols,
-      mainAxisCellCount: span.rows.toDouble(),
-      logicalWidthSpan: span.cols.clamp(1, 4),
-      child: widget.buildCard(widgetId),
+      key: ValueKey<String>(placement.id),
+      crossAxisCellCount: effectiveSpan.cols,
+      mainAxisCellCount: effectiveSpan.rows.toDouble(),
+      logicalWidthSpan: effectiveSpan.cols.clamp(1, 4),
+      child: VenireWidgetInspectScope(
+        onInspect: openInspector,
+        child: PtiloSearchWidgetVisualScope(
+          placement: placement,
+          editControls: editControls,
+          child: widget.buildCard(placement.id),
+        ),
+      ),
     );
   }
 
@@ -136,23 +256,39 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
           mainAxisExtent: widget.isCompact ? 124 : 132,
           maxHeightSpan: (_) => 3,
           onChanged: (reordered) {
-            setState(() {
-              _order = [
-                for (final item in reordered)
-                  if (item.key is ValueKey<String>)
-                    (item.key! as ValueKey<String>).value,
-              ];
-            });
+            final byId = {for (final p in _placements) p.id: p};
+            final next = <VenireWidgetPlacement>[
+              for (final item in reordered)
+                if (item.key is ValueKey<String> &&
+                    byId.containsKey((item.key! as ValueKey<String>).value))
+                  byId[(item.key! as ValueKey<String>).value]!,
+            ];
+            if (next.length == _placements.length) {
+              setState(() => _placements = next);
+            }
           },
           onResizeCard: (key, w, h) {
             if (key is! ValueKey<String>) return;
+            final id = key.value;
             setState(() {
-              _spans[key.value] = (cols: w.clamp(1, 4), rows: h.clamp(1, 3));
+              _placements = _placements
+                  .map(
+                    (p) => p.id == id
+                        ? p.copyWith(
+                            span: WidgetSpan(
+                              cols: w.clamp(1, 4),
+                              rows: h.clamp(1, 3),
+                            ),
+                          )
+                        : p,
+                  )
+                  .toList(growable: false);
             });
           },
           onToggleEditing: widget.onToggleEditing,
           children: [
-            for (final widgetId in _order) _buildGridItem(widgetId, columns),
+            for (final placement in _placements)
+              _buildGridItem(context, placement, columns),
           ],
         ),
       ],

@@ -75,16 +75,20 @@ class PtiloSearchChipTrayRow extends StatelessWidget {
               ?.copyWith(fontWeight: FontWeight.w700),
         ),
         if (onHandoff != null) ...[
-          const SizedBox(width: 4),
-          TextButton.icon(
-            key: const ValueKey('ptilo_search_handoff_rossi'),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          const SizedBox(width: 6),
+          Tooltip(
+            message: handoffLabel,
+            child: FilledButton.tonal(
+              key: const ValueKey('ptilo_search_handoff_rossi'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(34, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: onHandoff,
+              child: const Icon(Icons.collections_bookmark_outlined, size: 17),
             ),
-            onPressed: onHandoff,
-            icon: const Icon(Icons.collections_bookmark_outlined, size: 18),
-            label: Text(handoffLabel),
           ),
         ],
       ],
@@ -92,7 +96,7 @@ class PtiloSearchChipTrayRow extends StatelessWidget {
   }
 }
 
-/// 紧凑布局下单独一行的结果标题，右侧可选「移交给 Rossi」紧凑按钮。
+/// 紧凑布局下单独一行的结果标题，右侧可选「移交给 Rossi」紧凑图标按钮。
 class PtiloSearchResultsTitleRow extends StatelessWidget {
   const PtiloSearchResultsTitleRow({
     super.key,
@@ -119,15 +123,19 @@ class PtiloSearchResultsTitleRow extends StatelessWidget {
           ),
         ),
         if (onHandoff != null)
-          TextButton.icon(
-            key: const ValueKey('ptilo_search_handoff_rossi'),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          Tooltip(
+            message: handoffLabel,
+            child: FilledButton.tonal(
+              key: const ValueKey('ptilo_search_handoff_rossi'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(34, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: onHandoff,
+              child: const Icon(Icons.collections_bookmark_outlined, size: 17),
             ),
-            onPressed: onHandoff,
-            icon: const Icon(Icons.collections_bookmark_outlined, size: 18),
-            label: Text(handoffLabel),
           ),
       ],
     );
