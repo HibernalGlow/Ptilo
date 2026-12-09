@@ -14,6 +14,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
@@ -315,7 +316,15 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       anchorOf: anchorOf,
       controller: widget.controller,
       store: store,
+      destination: 'search',
     );
+  }
+
+  void _cycleSearchLayout(PtiloWorkspaceController c) {
+    final current = c.layoutModeFor('search');
+    final values = PtiloFeedLayoutMode.values;
+    final next = values[(values.indexOf(current) + 1) % values.length];
+    c.setLayoutModeFor('search', next);
   }
 
   String _pinnedSearchWorkspaceId(PtiloWorkspaceController c) {
@@ -586,7 +595,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         searchMode: _searchMode,
                         onSelectSearchMode: _selectSearchMode,
                         activeFilterCount: activeFilters,
-                        onCycleLayout: c.cycleLayoutMode,
+                        onCycleLayout: () => _cycleSearchLayout(c),
                         onOpenLayoutPopover: (anchorOf) =>
                             _openLayoutDensityPopover(context, anchorOf),
                         searchChips: _searchType.supportsTagChips
@@ -653,8 +662,8 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                           if (_searchMode == 0) ...[
                             const SizedBox(width: 8),
                             PtiloSearchLayoutToggleButton(
-                              layoutMode: c.layoutMode,
-                              onCycleLayout: c.cycleLayoutMode,
+                              layoutMode: c.layoutModeFor('search'),
+                              onCycleLayout: () => _cycleSearchLayout(c),
                               onOpenLayoutPopover: (anchorOf) =>
                                   _openLayoutDensityPopover(context, anchorOf),
                             ),
@@ -684,6 +693,21 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                               onOpenFilter: () => _openFilterSheet(context, c),
                             ),
                         ],
+                        quickReviewLabel: t.ptilo.quick_review,
+                        onQuickReview:
+                            _searchMode == 0 &&
+                                results.isNotEmpty &&
+                                !c.loadingSearch
+                            ? () => openPtiloScopedQuickReview(
+                                context,
+                                controller: c,
+                                works: results,
+                                title: c.searchQuery.isEmpty
+                                    ? t.ptilo.quick_review
+                                    : c.searchQuery,
+                                onOpenDetail: widget.onOpenDetail,
+                              )
+                            : null,
                         handoffLabel: t.ptilo.reader_handoff_search,
                         onHandoff:
                             _searchMode == 0 &&
@@ -840,6 +864,21 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         title: t.ptilo.search_results_results_length(
                           ph1: activeResultCount,
                         ),
+                        quickReviewLabel: t.ptilo.quick_review,
+                        onQuickReview:
+                            _searchMode == 0 &&
+                                results.isNotEmpty &&
+                                !c.loadingSearch
+                            ? () => openPtiloScopedQuickReview(
+                                context,
+                                controller: c,
+                                works: results,
+                                title: c.searchQuery.isEmpty
+                                    ? t.ptilo.quick_review
+                                    : c.searchQuery,
+                                onOpenDetail: widget.onOpenDetail,
+                              )
+                            : null,
                         handoffLabel: t.ptilo.reader_handoff_search,
                         onHandoff:
                             _searchMode == 0 &&
@@ -943,6 +982,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                 ),
                 sliver: SliverLayoutBuilder(
                   builder: (context, constraints) {
+                    final layout = c.layoutModeFor('search');
                     final spacing = resolvePtiloGridSpacing(context);
                     Widget buildCard(PtiloArtworkItem art) =>
                         PtiloOverlayArtworkCard(
@@ -959,7 +999,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                           aspectRatio: computePtiloAspectRatio(
                             width: art.width,
                             height: art.height,
-                            mode: c.layoutMode == PtiloFeedLayoutMode.grid
+                            mode: layout == PtiloFeedLayoutMode.grid
                                 ? PtiloCardAspectMode.portrait
                                 : c.cardAspectMode,
                           ),
@@ -971,7 +1011,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                               handleOpenArtist(art.artistId, art.artistName),
                           onQuickDownload: () => c.enqueueDownload(art),
                         );
-                    if (c.layoutMode == PtiloFeedLayoutMode.stream) {
+                    if (layout == PtiloFeedLayoutMode.stream) {
                       return buildPtiloStandardSocialFeedSliver(
                         context,
                         items: results,
@@ -995,7 +1035,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                     final cols = resolvePtiloWaterfallColumns(
                       context,
                       width: constraints.crossAxisExtent,
-                      layoutMode: c.layoutMode,
+                      layoutMode: layout,
                       densityOffset: c.densityOffset,
                     );
                     return PtiloSliverMasonryGrid<PtiloArtworkItem>(
@@ -1034,6 +1074,23 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                 setState(() => _booruFeedMode = m);
                 c.setExternalFeedMode(m);
               },
+              onQuickReview:
+                  c.activeExternalWorks.isEmpty || c.loadingSearch
+                  ? null
+                  : () => openPtiloScopedQuickReview(
+                      context,
+                      controller: c,
+                      works: [
+                        for (final w in c.activeExternalWorks)
+                          c.externalWorkToArtworkItem(w),
+                      ],
+                      title: c.searchQuery.isEmpty
+                          ? c.activeSearchSourceId
+                          : c.searchQuery,
+                      onOpenDetail: widget.onOpenDetail,
+                    ),
+              onOpenLayoutPopover: (anchorOf) =>
+                  _openLayoutDensityPopover(context, anchorOf),
               onHandoffResults:
                   c.activeExternalWorks.isEmpty ||
                       c.loadingSearch ||

@@ -612,12 +612,14 @@ class PtiloBooruFeedModeStrip extends StatelessWidget {
     required this.onSelectMode,
     required this.onCycleLayout,
     required this.onRefresh,
+    this.onOpenLayoutPopover,
   });
 
   final int selectedMode; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
   final ValueChanged<int> onSelectMode;
   final VoidCallback onCycleLayout;
   final VoidCallback onRefresh;
+  final void Function(Rect? Function() anchorOf)? onOpenLayoutPopover;
 
   @override
   Widget build(BuildContext context) {
@@ -645,10 +647,22 @@ class PtiloBooruFeedModeStrip extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        IconButton.filledTonal(
-          visualDensity: VisualDensity.compact,
-          onPressed: onCycleLayout,
-          icon: const Icon(Icons.view_stream_rounded, size: 18),
+        Builder(
+          builder: (btnCtx) => GestureDetector(
+            onLongPress: onOpenLayoutPopover == null
+                ? null
+                : () => onOpenLayoutPopover!(() {
+                    final box = btnCtx.findRenderObject() as RenderBox?;
+                    if (box == null || !box.hasSize) return null;
+                    return box.localToGlobal(Offset.zero) & box.size;
+                  }),
+            child: IconButton.filledTonal(
+              visualDensity: VisualDensity.compact,
+              tooltip: '切换布局（长按调列数）',
+              onPressed: onCycleLayout,
+              icon: const Icon(Icons.view_stream_rounded, size: 18),
+            ),
+          ),
         ),
         const SizedBox(width: 4),
         FilledButton.tonal(

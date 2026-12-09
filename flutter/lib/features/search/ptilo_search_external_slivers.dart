@@ -20,10 +20,13 @@ List<Widget> buildPtiloSearchExternalSlivers({
   required ValueChanged<int> onSelectBooruFeedMode,
   required ValueChanged<PtiloArtworkItem> onOpenDetail,
   VoidCallback? onHandoffResults,
+  VoidCallback? onQuickReview,
+  void Function(Rect? Function() anchorOf)? onOpenLayoutPopover,
   void Function(String artistId, String artistName)? onOpenArtist,
 }) {
   final scheme = Theme.of(context).colorScheme;
   final c = controller;
+  final layout = c.layoutModeFor('search');
   final activeSrc = c.sourceRegistry.byId(c.activeSearchSourceId);
   final isBooru =
       c.activeSearchSourceId.startsWith('booru') ||
@@ -39,7 +42,12 @@ List<Widget> buildPtiloSearchExternalSlivers({
               PtiloBooruFeedModeStrip(
                 selectedMode: booruFeedMode,
                 onSelectMode: onSelectBooruFeedMode,
-                onCycleLayout: c.cycleLayoutMode,
+                onCycleLayout: () {
+                  final vals = PtiloFeedLayoutMode.values;
+                  final next = vals[(vals.indexOf(layout) + 1) % vals.length];
+                  c.setLayoutModeFor('search', next);
+                },
+                onOpenLayoutPopover: onOpenLayoutPopover,
                 onRefresh: () => c.executeRemoteSearch(refresh: true),
               ),
               const SizedBox(height: 8),
@@ -147,25 +155,52 @@ List<Widget> buildPtiloSearchExternalSlivers({
               ),
               const SizedBox(height: 10),
             ],
-            if (onHandoffResults != null)
+            if (onQuickReview != null || onHandoffResults != null)
               Align(
                 alignment: Alignment.centerRight,
-                child: Tooltip(
-                  message: t.ptilo.reader_handoff_search,
-                  child: FilledButton.tonal(
-                    key: const ValueKey('ptilo_external_search_handoff_rossi'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(34, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: onHandoffResults,
-                    child: const Icon(
-                      Icons.collections_bookmark_outlined,
-                      size: 17,
-                    ),
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onQuickReview != null) ...[
+                      Tooltip(
+                        message: t.ptilo.quick_review,
+                        child: FilledButton.tonal(
+                          key: const ValueKey(
+                            'ptilo_external_search_quick_review_btn',
+                          ),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(34, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: onQuickReview,
+                          child: const Icon(Icons.style_rounded, size: 17),
+                        ),
+                      ),
+                      if (onHandoffResults != null) const SizedBox(width: 6),
+                    ],
+                    if (onHandoffResults != null)
+                      Tooltip(
+                        message: t.ptilo.reader_handoff_search,
+                        child: FilledButton.tonal(
+                          key: const ValueKey(
+                            'ptilo_external_search_handoff_rossi',
+                          ),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(34, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: onHandoffResults,
+                          child: const Icon(
+                            Icons.collections_bookmark_outlined,
+                            size: 17,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             Wrap(
@@ -300,7 +335,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
               aspectRatio: computePtiloAspectRatio(
                 width: art.width,
                 height: art.height,
-                mode: c.layoutMode == PtiloFeedLayoutMode.grid
+                mode: layout == PtiloFeedLayoutMode.grid
                     ? PtiloCardAspectMode.portrait
                     : c.cardAspectMode,
               ),
@@ -319,7 +354,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
             );
           }
 
-          if (c.layoutMode == PtiloFeedLayoutMode.stream) {
+          if (layout == PtiloFeedLayoutMode.stream) {
             final metaById = <String, String>{
               for (final e in externalItems)
                 e.art.id: [
@@ -361,7 +396,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
           final cols = resolvePtiloWaterfallColumns(
             context,
             width: constraints.crossAxisExtent,
-            layoutMode: c.layoutMode,
+            layoutMode: layout,
             densityOffset: c.densityOffset,
           );
           return PtiloSliverMasonryGrid(
