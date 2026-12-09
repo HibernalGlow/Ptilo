@@ -322,6 +322,8 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
               onExportTxt: () => _exportNovelTxt(novel, novelId),
               onOpenMergeStudio: openMergeStudio,
               reserveTopTrailingSpace: true,
+              immersiveSystemBars: WorkspaceStageScope.maybeOf(context)?.windowMode ==
+                  WorkspaceWindowMode.fullscreen,
               sessionDelegate: sessionDelegate,
             ),
             fallback: (_) => Card(
