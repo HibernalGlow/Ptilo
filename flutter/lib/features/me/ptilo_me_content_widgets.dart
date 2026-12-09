@@ -489,29 +489,49 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: M3EProgressIndicator.linear(value: summary.progress),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text(
+                '${summary.pct}%',
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -1.2,
+                  height: 1.0,
+                  color: scheme.onTertiaryContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: SizedBox(
+                    height: 8,
+                    child: M3EProgressIndicator.linear(value: summary.progress),
+                  ),
+                ),
+              ),
+            ],
           ),
           Row(
             children: [
               MeTinyBadge(
                 t.ptilo.done_completed(ph1: summary.completed),
-                scheme.tertiaryContainer,
+                scheme.surface.withValues(alpha: 0.72),
                 scheme.onTertiaryContainer,
               ),
               const SizedBox(width: 5),
               if (summary.active > 0)
                 MeTinyBadge(
                   t.ptilo.downloading_active(ph1: summary.active),
-                  scheme.primaryContainer,
-                  scheme.onPrimaryContainer,
+                  scheme.primary,
+                  scheme.onPrimary,
                 )
               else if (summary.failed > 0)
                 MeTinyBadge(
                   t.ptilo.failed_failed(ph1: summary.failed),
-                  scheme.errorContainer,
-                  scheme.onErrorContainer,
+                  scheme.error,
+                  scheme.onError,
                 ),
               const Spacer(),
               if (!widget.scope.isCompact) ...[
@@ -680,26 +700,38 @@ class MeStatisticsWidget extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.query_stats_rounded,
-                    size: 18,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '$bookmarksCount',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      color: scheme.onPrimaryContainer,
-                      height: 1.05,
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.query_stats_rounded,
+                      size: 15,
+                      color: scheme.onPrimary,
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$bookmarksCount',
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1.4,
+                      color: scheme.onPrimaryContainer,
+                      height: 0.96,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
                   Text(
                     '收藏 · $downloadsCount 下载',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
+                      color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -789,26 +821,38 @@ class MeFollowingArtistsWidget extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.people_alt_rounded,
-                    size: 18,
-                    color: scheme.onSecondaryContainer,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${uniqueArtists.length}',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      color: scheme.onSecondaryContainer,
-                      height: 1.05,
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: scheme.secondary,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.people_alt_rounded,
+                      size: 15,
+                      color: scheme.onSecondary,
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${uniqueArtists.length}',
+                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1.4,
+                      color: scheme.onSecondaryContainer,
+                      height: 0.96,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
                   Text(
                     t.ptilo.followed_artists,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSecondaryContainer.withValues(alpha: 0.8),
+                      color: scheme.onSecondaryContainer.withValues(alpha: 0.85),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
