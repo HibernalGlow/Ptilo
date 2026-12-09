@@ -10,8 +10,6 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 
-part 'ptilo_settings_room_compat.dart';
-
 /// 「我的 (Me)」小组件标准 ID（1:1 对齐原版 `PtiloMeWidgetCatalog.kt` 的 `MeWidgetIds`）。
 abstract final class PtiloMeWidgetIds {
   static const String library = 'me_library';
@@ -339,23 +337,8 @@ class PtiloSettingsStore extends ChangeNotifier {
   List<PtiloMeWidgetPlacement> get statsPlacements =>
       List.unmodifiable(_statsPlacements);
 
-  static const _rustOnlyTopBarKeys = {
-    'navigation.topBarCustomization',
-    'navigation.mobileBubblePlacement',
-  };
-
-  // Only accept generated FRB or the router's no-fallback settings route.
-  bool get _supportsRustTopBarSettings => switch (client.transport) {
-    PtiloRustFrbTransport() => true,
-    PtiloBackendRouter(:final config) => config.isRustOnly('settings'),
-    _ => false,
-  };
-
   /// 便捷读取：先查 KV，再查 JSON 快照，最后回落默认值。
   String stringValue(String key, String fallback) {
-    if (_rustOnlyTopBarKeys.contains(key) && !_supportsRustTopBarSettings) {
-      return fallback;
-    }
     final kv = _kvCache[key];
     if (kv != null && kv.isNotEmpty) return kv;
     final fromJson = _readNested(key);
@@ -410,8 +393,7 @@ class PtiloSettingsStore extends ChangeNotifier {
   }
 
   bool hasKey(String key) =>
-      (!_rustOnlyTopBarKeys.contains(key) || _supportsRustTopBarSettings) &&
-      (_kvCache.containsKey(key) || _readNested(key) != null);
+      _kvCache.containsKey(key) || _readNested(key) != null;
 
   Object? _readNested(String dottedKey) {
     if (_rawSnapshot.containsKey(dottedKey)) {
@@ -479,7 +461,6 @@ class PtiloSettingsStore extends ChangeNotifier {
             ..addAll(map);
           _kvCache.clear();
           _flattenIntoKvCache(map);
-          _cacheRoomAliases(map, _kvCache);
           if (!_boardsEditedDuringHydrate) {
             _restoreMePlacementsFromSnapshot();
           }
@@ -492,6 +473,10 @@ class PtiloSettingsStore extends ChangeNotifier {
         'ui.theme',
         'ui.language',
         ptiloCompleteBatchAdvancesKey,
+        'quickReview.autoEnterReview',
+        'quickReview.controlConfig',
+        'quickReview.presentation',
+        'quickReview.layout',
         'appearance.activeThemePresetId',
         'appearance.themePackId',
         'appearance.appTheme',
@@ -504,7 +489,8 @@ class PtiloSettingsStore extends ChangeNotifier {
         'network.image_host_mode',
         'download.concurrent',
         'download.dir',
-        if (_supportsRustTopBarSettings) ..._rustOnlyTopBarKeys,
+        'navigation.topBarCustomization',
+        'navigation.mobileBubblePlacement',
       ]) {
         try {
           final v = await client.getSetting(key);
@@ -533,22 +519,20 @@ class PtiloSettingsStore extends ChangeNotifier {
     }
   }
 
-  /// Write in tap order. Confirmed saves can wait for the backend before
-  /// publishing the patch to listeners.
+  /// Write in tap order directly to Rust `settings.set`. Confirmed saves can
+  /// wait for Rust before publishing the patch to listeners.
   Future<bool> setValues(
     Map<String, Object> changes, {
     bool optimistic = true,
-    bool allowSnapshotFallback = true,
+    bool allowSnapshotFallback = false,
   }) {
     final patch = Map<String, Object>.of(changes);
-    final requiresRust = patch.keys.any(_rustOnlyTopBarKeys.contains);
-    final publishOptimistically = optimistic && !requiresRust;
     void publish() {
       _changesDuringHydrate?.addAll(patch);
       _cacheChanges(patch);
     }
 
-    if (publishOptimistically) {
+    if (optimistic) {
       publish();
       if (patch.keys.any((k) => k.startsWith('network.'))) {
         PtiloImageCacheCoordinator.instance.clearFailures();
@@ -556,43 +540,11 @@ class PtiloSettingsStore extends ChangeNotifier {
     }
     final write = _settingsWrites.then((_) async {
       try {
-        if (requiresRust && !_supportsRustTopBarSettings) {
-          throw const PtiloBridgeError(
-            code: 'RUST_REQUIRED',
-            message: 'Top-bar settings require the Ptilo Rust backend',
-          );
-        }
-        final unsupported = <String, Object>{};
         for (final entry in patch.entries) {
-          try {
-            await client.setSetting(entry.key, _encodeKvValue(entry.value));
-          } on PtiloBridgeError catch (e) {
-            if (requiresRust ||
-                !allowSnapshotFallback ||
-                (e.code != 'INVALID_ARGUMENT' && e.code != 'NOT_FOUND')) {
-              rethrow;
-            }
-            unsupported[entry.key] = entry.value;
-          }
-        }
-        if (unsupported.isNotEmpty) {
-          // The legacy Kotlin KV API only exposes a whitelist. Merge into its
-          // latest export, never import stale or partially hydrated UI state.
-          final snapshot = jsonDecode(
-            await client.exportSettingsJson(),
-          ) as Map<String, Object?>;
-          final isRoomSnapshot = _isRoomSnapshot(snapshot['ptiloExtensions']);
-          for (final entry in unsupported.entries) {
-            if (isRoomSnapshot) {
-              _writeRoomSetting(snapshot, entry.key, entry.value);
-            } else {
-              _writeNested(snapshot, entry.key, entry.value);
-            }
-          }
-          await client.importSettingsJson(jsonEncode(snapshot));
+          await client.setSetting(entry.key, _encodeKvValue(entry.value));
         }
         _lastError = null;
-        if (!publishOptimistically) {
+        if (!optimistic) {
           publish();
           _safeNotify();
         }
@@ -613,7 +565,7 @@ class PtiloSettingsStore extends ChangeNotifier {
       }
     });
     _settingsWrites = write.then((_) {});
-    if (publishOptimistically) _safeNotify();
+    if (optimistic) _safeNotify();
     return write;
   }
 
@@ -699,7 +651,6 @@ class PtiloSettingsStore extends ChangeNotifier {
         ..addAll(nextMap);
       _kvCache.clear();
       _flattenIntoKvCache(nextMap);
-      _cacheRoomAliases(nextMap, _kvCache);
       _restoreMePlacementsFromSnapshot();
       PtiloImageCacheCoordinator.instance.clearFailures();
       _lastError = null;

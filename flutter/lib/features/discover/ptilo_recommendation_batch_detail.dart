@@ -51,6 +51,36 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
       _batch.type == PtiloRecommendationType.illust ||
       _batch.type == PtiloRecommendationType.manga;
 
+  String get _filterScopeKey => 'recommend_batch:${_batch.id}';
+
+  List<PtiloRecommendationSnapshot> get _visiblePictureSnapshots {
+    if (!_isPictures) return _items;
+    final c = widget.controller;
+    if (!c.collectionFilterFor(_filterScopeKey).isActive) return _items;
+    final snapshotById = <String, PtiloRecommendationSnapshot>{};
+    final artworks = <PtiloArtworkItem>[];
+    final placeholders = <PtiloRecommendationSnapshot>[];
+    for (final item in _items) {
+      if (item['type'] == _cloudPlaceholder) {
+        placeholders.add(item);
+      } else {
+        final art = c.recommendationSnapshotArtwork(item, _batch.type);
+        snapshotById[art.id] = item;
+        artworks.add(art);
+      }
+    }
+    final filtered = c.filterCollectionWithUnified(
+      scope: 'recommend_batch',
+      scopeKey: _filterScopeKey,
+      items: artworks,
+    );
+    return [
+      for (final art in filtered)
+        if (snapshotById.containsKey(art.id)) snapshotById[art.id]!,
+      ...placeholders,
+    ];
+  }
+
   Future<void> _restoreLayout() async {
     try {
       final layout = await _client.getSetting(_layoutKey);
@@ -339,6 +369,13 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
                 ),
               ),
               if (_isPictures) ...[
+                PtiloCollectionFilterButton(
+                  controller: widget.controller,
+                  scopeKey: _filterScopeKey,
+                  title: texts.recommend_history_batch_detail,
+                  totalCount: _items.length,
+                  compact: true,
+                ),
                 _HistoryTool(
                   icon: Icons.play_arrow,
                   label: texts.quick_review,
@@ -419,6 +456,16 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
               ),
             ],
           ),
+          if (_isPictures &&
+              widget.controller.collectionFilterFor(_filterScopeKey).isActive) ...[
+            const SizedBox(height: 8),
+            PtiloCollectionActiveFilterChips(
+              controller: widget.controller,
+              scopeKey: _filterScopeKey,
+              totalCount: _items.length,
+              filteredCount: _visiblePictureSnapshots.length,
+            ),
+          ],
         ],
       ),
     );
@@ -426,13 +473,14 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
 
   Widget _feed() {
     if (_isPictures) {
+      final visibleItems = _visiblePictureSnapshots;
       return SliverLayoutBuilder(
         builder: (context, constraints) {
           final spacing = resolvePtiloGridSpacing(context);
           if (_layout == PtiloFeedLayoutMode.stream) {
             final c = widget.controller;
             final artworks = [
-              for (final item in _items)
+              for (final item in visibleItems)
                 if (item['type'] != _cloudPlaceholder)
                   c.recommendationSnapshotArtwork(item, _batch.type),
             ];
@@ -468,7 +516,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
           );
           if (_layout == PtiloFeedLayoutMode.masonry) {
             return PtiloSliverMasonryGrid<PtiloRecommendationSnapshot>(
-              items: _items,
+              items: visibleItems,
               columnCount: columns,
               mainAxisSpacing: spacing,
               crossAxisSpacing: spacing,
@@ -483,8 +531,8 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
               childAspectRatio: .8,
             ),
             delegate: SliverChildBuilderDelegate(
-              (context, index) => _item(context, _items[index]),
-              childCount: _items.length,
+              (context, index) => _item(context, visibleItems[index]),
+              childCount: visibleItems.length,
             ),
           );
         },

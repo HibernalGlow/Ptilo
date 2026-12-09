@@ -21,7 +21,7 @@ Future<void> showPtiloBulkDownloadManager(
     isSheet: !isDesktop,
   );
   if (isDesktop) {
-    return showDialog<void>(
+    return showVenireOverlay<void>(
       context: context,
       builder: (_) => Dialog(
         shape: VenireShapes.islandShape,
@@ -62,9 +62,8 @@ class PtiloBulkDownloadManagerPanel extends StatefulWidget {
 }
 
 class _PtiloBulkDownloadManagerPanelState
-    extends State<PtiloBulkDownloadManagerPanel>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabCtrl;
+    extends State<PtiloBulkDownloadManagerPanel> {
+  late int _tabIndex;
   final TextEditingController _rootDirCtrl = TextEditingController(
     text: '/tmp/ptilo_booru_downloads',
   );
@@ -94,11 +93,7 @@ class _PtiloBulkDownloadManagerPanelState
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(
-      length: 2,
-      vsync: this,
-      initialIndex: widget.seedArtworks.isNotEmpty ? 0 : 1,
-    );
+    _tabIndex = widget.seedArtworks.isNotEmpty ? 0 : 1;
     if (widget.seedArtworks.isNotEmpty) {
       _runPlan();
     }
@@ -107,7 +102,6 @@ class _PtiloBulkDownloadManagerPanelState
 
   @override
   void dispose() {
-    _tabCtrl.dispose();
     _rootDirCtrl.dispose();
     _templateCtrl.dispose();
     super.dispose();
@@ -192,8 +186,8 @@ class _PtiloBulkDownloadManagerPanelState
         _executing = false;
         _statusMessage = '批次执行完成：成功 $completed · 跳过 $skipped · 失败 $failed';
         _statusIsError = failed > 0 && completed == 0;
+        _tabIndex = 1;
       });
-      _tabCtrl.animateTo(1);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -294,45 +288,46 @@ class _PtiloBulkDownloadManagerPanelState
             ],
           ),
         ),
-        TabBar(
-          controller: _tabCtrl,
-          tabs: [
-            Tab(
-              key: const ValueKey('ptilo_bulk_tab_planner'),
-              text: '批量规划 (${widget.seedArtworks.length})',
-            ),
-            Tab(
-              key: const ValueKey('ptilo_bulk_tab_queue'),
-              text: '下载队列 (${_queueTasks.length})',
-            ),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: ConnectedButtonGroup.singleSelect<int>(
+            selected: _tabIndex,
+            size: ConnectedButtonSize.s,
+            equalWidth: true,
+            options: [
+              ConnectedButtonOption(
+                value: 0,
+                icon: const Icon(Icons.route_rounded),
+                label: Text(
+                  '批量规划 (${widget.seedArtworks.length})',
+                  key: const ValueKey('ptilo_bulk_tab_planner'),
+                ),
+              ),
+              ConnectedButtonOption(
+                value: 1,
+                icon: const Icon(Icons.queue_rounded),
+                label: Text(
+                  '下载队列 (${_queueTasks.length})',
+                  key: const ValueKey('ptilo_bulk_tab_queue'),
+                ),
+              ),
+            ],
+            onChanged: (next) => setState(() => _tabIndex = next),
+          ),
         ),
         if (_statusMessage != null)
-          Container(
+          Padding(
             key: const ValueKey('ptilo_bulk_status_banner'),
-            width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: _statusIsError
-                  ? scheme.errorContainer
-                  : scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              _statusMessage!,
-              style: textTheme.bodySmall?.copyWith(
-                color: _statusIsError
-                    ? scheme.onErrorContainer
-                    : scheme.onSecondaryContainer,
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: VenireStatusBanner(
+              title: _statusMessage!,
+              tone: _statusIsError ? VenireTone.error : VenireTone.success,
             ),
           ),
         Expanded(
-          child: TabBarView(
-            controller: _tabCtrl,
-            children: [_buildPlannerTab(context), _buildQueueTab(context)],
-          ),
+          child: _tabIndex == 0
+              ? _buildPlannerTab(context)
+              : _buildQueueTab(context),
         ),
       ],
     );
@@ -435,16 +430,17 @@ class _PtiloBulkDownloadManagerPanelState
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text('并发：', style: textTheme.labelMedium),
-                      for (final n in const [1, 2, 3, 4, 6])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: ChoiceChip(
-                            label: Text('$n'),
-                            selected: _concurrency == n,
-                            visualDensity: VisualDensity.compact,
-                            onSelected: (_) => setState(() => _concurrency = n),
-                          ),
-                        ),
+                      const SizedBox(width: 4),
+                      ConnectedButtonGroup.singleSelect<int>(
+                        size: ConnectedButtonSize.xs,
+                        selected: _concurrency,
+                        options: [
+                          for (final n in const [1, 2, 3, 4, 6])
+                            ConnectedButtonOption(value: n, label: Text('$n')),
+                        ],
+                        onChanged: (next) =>
+                            setState(() => _concurrency = next),
+                      ),
                     ],
                   ),
                 ],
@@ -456,10 +452,13 @@ class _PtiloBulkDownloadManagerPanelState
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    Chip(label: Text('总计 ${summary['total'] ?? 0}')),
-                    Chip(label: Text('待下载 ${summary['toDownload'] ?? 0}')),
-                    Chip(label: Text('跳过 ${summary['skipped'] ?? 0}')),
-                    Chip(label: Text('重命名 ${summary['renamed'] ?? 0}')),
+                    VenireBadge(label: '总计 ${summary['total'] ?? 0}'),
+                    VenireBadge(
+                      label: '待下载 ${summary['toDownload'] ?? 0}',
+                      tone: VenireTone.success,
+                    ),
+                    VenireBadge(label: '跳过 ${summary['skipped'] ?? 0}'),
+                    VenireBadge(label: '重命名 ${summary['renamed'] ?? 0}'),
                   ],
                 ),
               ],
@@ -479,7 +478,13 @@ class _PtiloBulkDownloadManagerPanelState
               else if (_planning)
                 const Padding(
                   padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(
+                    child: SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: LoadingIndicatorM3E(),
+                    ),
+                  ),
                 )
               else
                 for (final item in plannedItems.take(24))
@@ -556,10 +561,10 @@ class _PtiloBulkDownloadManagerPanelState
                 ])
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: Text(st.$2),
+                    child: VenireAnimatedPill(
+                      label: st.$2,
                       selected: _queueStateFilter == st.$1,
-                      onSelected: (_) {
+                      onTap: () {
                         setState(() => _queueStateFilter = st.$1);
                         _refreshQueue();
                       },
@@ -571,7 +576,13 @@ class _PtiloBulkDownloadManagerPanelState
         ),
         Expanded(
           child: _loadingQueue
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: LoadingIndicatorM3E(),
+                  ),
+                )
               : _queueTasks.isEmpty
               ? Center(
                   child: Text(
@@ -595,93 +606,90 @@ class _PtiloBulkDownloadManagerPanelState
                         ? '${task['title']}'
                         : key;
                     final err = task['errorMessage'] as String?;
-                    return Card(
-                      elevation: 0,
+                    return M3ECard(
+                      variant: M3ECardVariant.filled,
                       color: scheme.surfaceContainerLow,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  state,
-                                  style: textTheme.labelSmall?.copyWith(
-                                    color: state == 'FAILED'
-                                        ? scheme.error
-                                        : scheme.primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                state,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: state == 'FAILED'
+                                      ? scheme.error
+                                      : scheme.primary,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                              ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${task['destFilePath'] ?? ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
                             ),
+                          ),
+                          if (state == 'RUNNING' || state == 'PAUSED') ...[
+                            const SizedBox(height: 6),
+                            M3EProgressIndicator.linear(value: progress),
+                          ],
+                          if (err != null && err.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text(
-                              '${task['destFilePath'] ?? ''}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              err,
                               style: textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
+                                color: scheme.error,
                               ),
-                            ),
-                            if (state == 'RUNNING' || state == 'PAUSED') ...[
-                              const SizedBox(height: 6),
-                              LinearProgressIndicator(value: progress),
-                            ],
-                            if (err != null && err.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                err,
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: scheme.error,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                if (state == 'QUEUED' || state == 'RUNNING')
-                                  TextButton(
-                                    onPressed: () => _invokeQueueAction(
-                                      'booru_download.pause',
-                                      key,
-                                    ),
-                                    child: const Text('暂停'),
-                                  ),
-                                if (state == 'PAUSED' || state == 'FAILED')
-                                  TextButton(
-                                    onPressed: () => _invokeQueueAction(
-                                      'booru_download.resume',
-                                      key,
-                                    ),
-                                    child: const Text('续传'),
-                                  ),
-                                if (state != 'COMPLETED' &&
-                                    state != 'CANCELLED')
-                                  TextButton(
-                                    onPressed: () => _invokeQueueAction(
-                                      'booru_download.cancel',
-                                      key,
-                                    ),
-                                    child: const Text('取消'),
-                                  ),
-                              ],
                             ),
                           ],
-                        ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              if (state == 'QUEUED' || state == 'RUNNING')
+                                TextButton(
+                                  onPressed: () => _invokeQueueAction(
+                                    'booru_download.pause',
+                                    key,
+                                  ),
+                                  child: const Text('暂停'),
+                                ),
+                              if (state == 'PAUSED' || state == 'FAILED')
+                                TextButton(
+                                  onPressed: () => _invokeQueueAction(
+                                    'booru_download.resume',
+                                    key,
+                                  ),
+                                  child: const Text('续传'),
+                                ),
+                              if (state != 'COMPLETED' && state != 'CANCELLED')
+                                TextButton(
+                                  onPressed: () => _invokeQueueAction(
+                                    'booru_download.cancel',
+                                    key,
+                                  ),
+                                  child: const Text('取消'),
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
                     );
                   },

@@ -121,12 +121,10 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
         text: novel.text,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('已导出 TXT：$dest')));
+      VenireToast.show(context, '已导出 TXT：$dest', tone: VenireTone.success);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('导出 TXT 失败：$e')));
+      VenireToast.show(context, '导出 TXT 失败：$e', tone: VenireTone.error);
     }
   }
 
@@ -239,7 +237,9 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
 
     final initialPage = _restoredInitialPage;
     if (initialPage == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: SizedBox(width: 28, height: 28, child: LoadingIndicatorM3E()),
+      );
     }
 
     final matchedArt = c.knownArtworksPool

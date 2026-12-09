@@ -453,6 +453,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
     try {
       await _safeCall(() => client.markSearchPresetReadRust(presetId));
+      unawaited(refreshLocalRankingRun(presetId));
       final res = await client.listLocalRankingWorksRust(
         presetId: presetId,
         sort: localRankingSort,
@@ -597,7 +598,16 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     } else if (minBookmarks != null) {
       secondaryMinBookmarks = minBookmarks;
     }
-    _notifyWorkspaceListeners();
+    updateCollectionFilter('ranking', (f) {
+      return f.copyWith(
+        query: keyword ?? f.query,
+        workType: mediaType != null ? mediaType.apiValue : f.workType,
+        aiMode: hideAi != null ? (hideAi ? 'hide_ai' : 'all') : f.aiMode,
+        hideBookmarked: hideBookmarked ?? f.hideBookmarked,
+        minBookmarks: clearMinBookmarks ? null : minBookmarks,
+        clearMinBookmarks: clearMinBookmarks,
+      );
+    });
   }
 
   Future<void> executeRemoteSearch({bool refresh = true, int? mode}) async {

@@ -12,6 +12,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -272,9 +273,7 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
     });
   });
 
-  void _message(String text) =>
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(text)));
+  void _message(String text) => VenireToast.show(context, text);
 
   Future<void> _remove([String? id]) async {
     final texts = t.ptilo;
@@ -286,18 +285,9 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
     final generation = _generation;
     final confirmed = await showVenireOverlay<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(label),
-        content: Text(
-          id != null
-              ? texts.recommend_history_delete_scope
-              : switch (filter) {
-                  0 => texts.recommend_history_clear_picture_scope,
-                  1 => texts.recommend_history_clear_novel_scope,
-                  2 => texts.recommend_history_clear_artist_scope,
-                  _ => texts.recommend_history_clear_scope,
-                },
-        ),
+      builder: (dialog) => VenireDialogShell(
+        icon: Icons.delete_outline_rounded,
+        title: label,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog),
@@ -308,6 +298,16 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
             child: Text(label),
           ),
         ],
+        child: Text(
+          id != null
+              ? texts.recommend_history_delete_scope
+              : switch (filter) {
+                  0 => texts.recommend_history_clear_picture_scope,
+                  1 => texts.recommend_history_clear_novel_scope,
+                  2 => texts.recommend_history_clear_artist_scope,
+                  _ => texts.recommend_history_clear_scope,
+                },
+        ),
       ),
     );
     if (!mounted ||
@@ -432,20 +432,18 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
                         texts.recommend_history_novel,
                         texts.recommend_history_artist,
                       ].indexed)
-                        FilterChip(
-                          label: Text(label),
+                        VenireAnimatedPill(
+                          label: label,
                           selected: _filter == index && _query == null,
-                          shape: const StadiumBorder(),
-                          onSelected: _busy
-                              ? null
-                              : (_) {
-                                  setState(() {
-                                    _filter = index;
-                                    _query = null;
-                                    _entries = const [];
-                                  });
-                                  _load();
-                                },
+                          onTap: () {
+                            if (_busy) return;
+                            setState(() {
+                              _filter = index;
+                              _query = null;
+                              _entries = const [];
+                            });
+                            _load();
+                          },
                         ),
                     ],
                   ),
@@ -485,8 +483,13 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
                       )
                     : _busy && _entries.isEmpty
                     ? Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: texts.recommend_history,
+                        child: Semantics(
+                          label: texts.recommend_history,
+                          child: const SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: LoadingIndicatorM3E(),
+                          ),
                         ),
                       )
                     : _entries.isEmpty && _error == null

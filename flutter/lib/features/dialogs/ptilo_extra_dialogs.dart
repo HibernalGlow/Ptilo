@@ -678,10 +678,13 @@ Future<void> showPtiloDanmakuControlSheet(
               runSpacing: 6,
               children: [
                 for (final src in DanmakuSource.values)
-                  FilterChip(
-                    label: Text(src.label),
+                  VenireAnimatedPill(
+                    label: src.label,
                     selected: controller.danmakuSources.contains(src),
-                    onSelected: (v) => controller.toggleDanmakuSource(src, v),
+                    onTap: () => controller.toggleDanmakuSource(
+                      src,
+                      !controller.danmakuSources.contains(src),
+                    ),
                   ),
               ],
             ),

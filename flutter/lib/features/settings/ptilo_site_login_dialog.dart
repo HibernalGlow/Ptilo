@@ -227,8 +227,8 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
             onPressed: _busy ? null : _verifyAndSave,
             child: _busy
                 ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    dimension: 18,
+                    child: LoadingIndicatorM3E(),
                   )
                 : Text(ptiloL10n(context, '验证并保存', 'Verify & Save')),
           ),

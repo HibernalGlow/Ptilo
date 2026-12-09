@@ -5,11 +5,13 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_unified_collection_filter_sheet.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
@@ -160,6 +162,23 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                     }
 
                     final pageActionSpecs = <PtiloHeaderActionSpec>[
+                      if (effectivePage == 0 && !isNovelLens)
+                        PtiloHeaderActionSpec(
+                          id: 'collectionFilter',
+                          key: const ValueKey('ptilo_recommend_filter_btn'),
+                          label: '筛选',
+                          tooltip: '筛选推荐流',
+                          selected: c.collectionFilterFor('recommend').isActive,
+                          icon: const Icon(Icons.filter_list_rounded, size: 18),
+                          onPressed: () => showPtiloCollectionFilterSheet(
+                            context,
+                            initialFilter: c.collectionFilterFor('recommend'),
+                            title: '推荐内容',
+                            totalCount: c.activeRecommendList.length,
+                            onApply: (next) =>
+                                c.setCollectionFilter('recommend', next),
+                          ),
+                        ),
                       if (effectivePage == 0 && !isNovelLens)
                         PtiloHeaderActionSpec(
                           id: 'layout',
@@ -318,6 +337,18 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                 ),
               )
             else ...[
+              if (c.collectionFilterFor('recommend').isActive)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  sliver: SliverToBoxAdapter(
+                    child: PtiloCollectionActiveFilterChips(
+                      controller: c,
+                      scopeKey: 'recommend',
+                      totalCount: c.activeRecommendList.length,
+                      filteredCount: works.length,
+                    ),
+                  ),
+                ),
               if (rankStripItems.isNotEmpty)
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),

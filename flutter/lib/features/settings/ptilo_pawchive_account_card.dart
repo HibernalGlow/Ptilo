@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:module_prisma/module_prisma.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
@@ -72,51 +73,58 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
     final t = context.t.ptilo;
     return ListenableBuilder(
       listenable: _c,
-      builder: (context, _) => Card(
+      builder: (context, _) => M3ECard(
         key: const ValueKey('ptilo_pawchive_account_card'),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                t.pawchive_account_title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _c.loggedIn
-                    ? t.pawchive_logged_in(
-                        user: _c.username,
-                        count: _c.creatorHandles.length,
-                      )
-                    : t.pawchive_logged_out,
-              ),
-              const SizedBox(height: 12),
-              if (!_c.loggedIn) ..._loginFields(t) else ..._actions(t),
-              if (_c.busy) ...[
-                const SizedBox(height: 8),
-                const LinearProgressIndicator(),
-              ],
-              if (_status != null) ...[
-                const SizedBox(height: 8),
-                Text(_status!, key: const ValueKey('ptilo_pawchive_status')),
-              ],
+        variant: M3ECardVariant.filled,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              t.pawchive_account_title,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _c.loggedIn
+                  ? t.pawchive_logged_in(
+                      user: _c.username,
+                      count: _c.creatorHandles.length,
+                    )
+                  : t.pawchive_logged_out,
+            ),
+            const SizedBox(height: 12),
+            if (!_c.loggedIn) ..._loginFields(t) else ..._actions(t),
+            if (_c.busy) ...[
+              const SizedBox(height: 8),
+              const M3EProgressIndicator.linear(),
             ],
-          ),
+            if (_status != null) ...[
+              const SizedBox(height: 8),
+              Text(_status!, key: const ValueKey('ptilo_pawchive_status')),
+            ],
+          ],
         ),
       ),
     );
   }
 
   List<Widget> _loginFields(dynamic t) => [
-    SegmentedButton<bool>(
-      segments: [
-        ButtonSegment(value: true, label: Text(t.pawchive_mode_cookie)),
-        ButtonSegment(value: false, label: Text(t.pawchive_mode_password)),
+    ConnectedButtonGroup.singleSelect<bool>(
+      equalWidth: true,
+      size: ConnectedButtonSize.s,
+      selected: _cookieMode,
+      options: [
+        ConnectedButtonOption<bool>(
+          value: true,
+          label: Text(t.pawchive_mode_cookie as String),
+        ),
+        ConnectedButtonOption<bool>(
+          value: false,
+          label: Text(t.pawchive_mode_password as String),
+        ),
       ],
-      selected: {_cookieMode},
-      onSelectionChanged: (s) => setState(() => _cookieMode = s.first),
+      onChanged: (next) => setState(() => _cookieMode = next),
     ),
     const SizedBox(height: 8),
     TextField(

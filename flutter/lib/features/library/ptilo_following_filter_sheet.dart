@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -31,23 +32,53 @@ enum PtiloFollowingQuickBarMode {
   }
 }
 
-const String _kFollowingQuickBarModePrefKey = 'ptilo.following.quick_bar_mode';
+const String kFollowingQuickBarModeSettingKey = 'ptilo.following.quick_bar_mode';
 
-Future<PtiloFollowingQuickBarMode> loadFollowingQuickBarMode() async {
+PtiloFollowingQuickBarMode resolveFollowingQuickBarMode(
+  PtiloSettingsStore? settingsStore, {
+  PtiloFollowingQuickBarMode fallback =
+      PtiloFollowingQuickBarMode.groupAndArtists,
+}) {
+  if (settingsStore != null &&
+      settingsStore.hasKey(kFollowingQuickBarModeSettingKey)) {
+    return PtiloFollowingQuickBarMode.fromName(
+      settingsStore.stringValue(kFollowingQuickBarModeSettingKey, ''),
+    );
+  }
+  return fallback;
+}
+
+Future<PtiloFollowingQuickBarMode> loadFollowingQuickBarMode({
+  PtiloSettingsStore? settingsStore,
+}) async {
+  if (settingsStore != null &&
+      settingsStore.hasKey(kFollowingQuickBarModeSettingKey)) {
+    return resolveFollowingQuickBarMode(settingsStore);
+  }
   try {
     final prefs = await SharedPreferences.getInstance();
-    return PtiloFollowingQuickBarMode.fromName(
-      prefs.getString(_kFollowingQuickBarModePrefKey),
-    );
+    final raw = prefs.getString(kFollowingQuickBarModeSettingKey);
+    final mode = PtiloFollowingQuickBarMode.fromName(raw);
+    if (settingsStore != null && raw != null && raw.isNotEmpty) {
+      unawaited(settingsStore.setValue(kFollowingQuickBarModeSettingKey, mode.name));
+    }
+    return mode;
   } catch (_) {
     return PtiloFollowingQuickBarMode.groupAndArtists;
   }
 }
 
-Future<void> saveFollowingQuickBarMode(PtiloFollowingQuickBarMode mode) async {
+Future<void> saveFollowingQuickBarMode(
+  PtiloFollowingQuickBarMode mode, {
+  PtiloSettingsStore? settingsStore,
+}) async {
+  if (settingsStore != null) {
+    await settingsStore.setValue(kFollowingQuickBarModeSettingKey, mode.name);
+    return;
+  }
   try {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kFollowingQuickBarModePrefKey, mode.name);
+    await prefs.setString(kFollowingQuickBarModeSettingKey, mode.name);
   } catch (_) {
     // 离线单测或受限环境下忽略持久化失败。
   }
@@ -266,7 +297,7 @@ class PtiloFollowingFilterButton extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 4),
-              SwitchListTile(
+              VenireSwitchListTile(
                 key: const ValueKey('following_group_by_artist_switch'),
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.workspaces_rounded),
@@ -278,7 +309,7 @@ class PtiloFollowingFilterButton extends StatelessWidget {
                 },
               ),
               if (onToggleHideBookmarked != null)
-                SwitchListTile(
+                VenireSwitchListTile(
                   key: const ValueKey('following_hide_bookmarked_switch'),
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(Icons.bookmark_remove_outlined),
@@ -290,7 +321,7 @@ class PtiloFollowingFilterButton extends StatelessWidget {
                   },
                 ),
               if (onToggleHideAi != null)
-                SwitchListTile(
+                VenireSwitchListTile(
                   key: const ValueKey('following_hide_ai_switch'),
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(Icons.auto_awesome_outlined),
@@ -316,14 +347,14 @@ class PtiloFollowingFilterButton extends StatelessWidget {
                   runSpacing: 6,
                   children: [
                     for (final mode in PtiloFollowingQuickBarMode.values)
-                      ChoiceChip(
+                      VenireAnimatedPill(
                         key: ValueKey(
                           'following_sheet_quick_mode_${mode.name}',
                         ),
-                        avatar: Icon(mode.icon, size: 16),
-                        label: Text(mode.label),
+                        icon: mode.icon,
+                        label: mode.label,
                         selected: localQuickBarMode == mode,
-                        onSelected: (_) {
+                        onTap: () {
                           setState(() => localQuickBarMode = mode);
                           onSelectQuickBarMode!(mode);
                         },
@@ -346,13 +377,19 @@ class PtiloFollowingFilterButton extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                RadioListTile<String?>(
+                ListTile(
                   key: const ValueKey('following_rail_all_artists'),
                   contentPadding: EdgeInsets.zero,
-                  value: null,
-                  groupValue: localArtist,
+                  leading: M3ERadio<String?>(
+                    value: null,
+                    groupValue: localArtist,
+                    onChanged: (_) {
+                      setState(() => localArtist = null);
+                      onSelectArtistFilter(null);
+                    },
+                  ),
                   title: Text('${t.ptilo.all} (${artists.length})'),
-                  onChanged: (_) {
+                  onTap: () {
                     setState(() => localArtist = null);
                     onSelectArtistFilter(null);
                   },
@@ -516,39 +553,16 @@ class _PtiloFollowingQuickFilterStripState
     required IconData icon,
     required String label,
     required VoidCallback onPressed,
-  }) {
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16),
-        const SizedBox(width: 5),
-        Text(label, maxLines: 1),
-      ],
-    );
-    return Center(
-      child: selected
-          ? FilledButton.tonal(
-              key: key,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: onPressed,
-              child: child,
-            )
-          : OutlinedButton(
-              key: key,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 40),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: onPressed,
-              child: child,
-            ),
-    );
-  }
+  }) => Center(
+    child: VenireAnimatedPill(
+      key: key,
+      icon: icon,
+      label: label,
+      selected: selected,
+      minHeight: 38,
+      onTap: onPressed,
+    ),
+  );
 
   Widget _buildCustomizeButton(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;

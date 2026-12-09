@@ -65,6 +65,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
     this.initialPage = 0,
     this.onPageChanged,
     this.onOpenFullComments,
+    this.onOpenCommentUser,
     this.moreMenuBuilder,
     this.moreMenuItemsBuilder,
     this.onSelectMoreAction,
@@ -95,6 +96,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
   final int initialPage;
   final ValueChanged<int>? onPageChanged;
   final VoidCallback? onOpenFullComments;
+  final void Function(int userId, String userName)? onOpenCommentUser;
   final PopupMenuItemBuilder<String>? moreMenuBuilder;
   final List<VenireMoreMenuItem> Function(BuildContext context)?
   moreMenuItemsBuilder;
@@ -657,6 +659,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     }) => PtiloDetailCommentsBentoCard(
       comments: comments,
       onOpenAll: widget.onOpenFullComments ?? () {},
+      onOpenUser: widget.onOpenCommentUser,
       client: c.client,
       compactTeaser: compactTeaser,
       maxListHeight: maxListHeight,

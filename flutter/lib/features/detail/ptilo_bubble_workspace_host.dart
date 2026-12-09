@@ -391,27 +391,23 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
                       spacing: 8,
                       children: [
                         for (final art in localWorks)
-                          ChoiceChip(
-                            key: ValueKey(
-                              'ptilo_artist_workspace_work_${art.id}',
-                            ),
-                            label: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 220),
-                              child: Text(
-                                art.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 220),
+                            child: VenireAnimatedPill(
+                              key: ValueKey(
+                                'ptilo_artist_workspace_work_${art.id}',
                               ),
+                              label: art.title,
+                              selected: art.id == localDetailId,
+                              onTap: () {
+                                if (art.id != localDetailId) {
+                                  c.bubbles.openLocalDetail(
+                                    current.workspaceId,
+                                    art.id,
+                                  );
+                                }
+                              },
                             ),
-                            selected: art.id == localDetailId,
-                            onSelected: (selected) {
-                              if (selected && art.id != localDetailId) {
-                                c.bubbles.openLocalDetail(
-                                  current.workspaceId,
-                                  art.id,
-                                );
-                              }
-                            },
                           ),
                       ],
                     ),

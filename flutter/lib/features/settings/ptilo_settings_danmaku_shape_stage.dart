@@ -707,11 +707,11 @@ class _PtiloExpressiveShapeStageState extends State<PtiloExpressiveShapeStage> {
           runSpacing: 6,
           children: [
             for (final preset in _shapePresets)
-              ChoiceChip(
+              VenireAnimatedPill(
                 key: ValueKey('shape_preset_${preset.id}'),
-                label: Text(ptiloL10n(context, preset.zh, preset.en)),
+                label: ptiloL10n(context, preset.zh, preset.en),
                 selected: heroPreset == preset.id,
-                onSelected: (_) =>
+                onTap: () =>
                     _store.setValue('appearance.shapeFixedHeroPreset', preset.id),
               ),
           ],
@@ -721,39 +721,48 @@ class _PtiloExpressiveShapeStageState extends State<PtiloExpressiveShapeStage> {
           spacing: 6,
           runSpacing: 6,
           children: [
-            FilterChip(
+            VenireAnimatedPill(
               key: const ValueKey('shape_apply_avatars'),
-              label: Text(ptiloL10n(context, '作用于头像', 'Avatars')),
+              label: ptiloL10n(context, '作用于头像', 'Avatars'),
               selected: applyAvatars,
-              onSelected: (v) =>
-                  _store.setValue('appearance.shapeApplyAvatars', v),
+              onTap: () => _store.setValue(
+                'appearance.shapeApplyAvatars',
+                !applyAvatars,
+              ),
             ),
-            FilterChip(
+            VenireAnimatedPill(
               key: const ValueKey('shape_apply_hero'),
-              label: Text(ptiloL10n(context, '作用于 Hero', 'Hero')),
+              label: ptiloL10n(context, '作用于 Hero', 'Hero'),
               selected: applyHero,
-              onSelected: (v) => _store.setValue('appearance.shapeApplyHero', v),
+              onTap: () =>
+                  _store.setValue('appearance.shapeApplyHero', !applyHero),
             ),
-            FilterChip(
+            VenireAnimatedPill(
               key: const ValueKey('shape_apply_empty'),
-              label: Text(ptiloL10n(context, '作用于空态', 'Empty States')),
+              label: ptiloL10n(context, '作用于空态', 'Empty States'),
               selected: applyEmpty,
-              onSelected: (v) =>
-                  _store.setValue('appearance.shapeApplyEmptyStates', v),
+              onTap: () => _store.setValue(
+                'appearance.shapeApplyEmptyStates',
+                !applyEmpty,
+              ),
             ),
-            FilterChip(
+            VenireAnimatedPill(
               key: const ValueKey('shape_apply_badges'),
-              label: Text(ptiloL10n(context, '作用于徽章', 'Badges')),
+              label: ptiloL10n(context, '作用于徽章', 'Badges'),
               selected: applyBadges,
-              onSelected: (v) =>
-                  _store.setValue('appearance.shapeApplyBadges', v),
+              onTap: () => _store.setValue(
+                'appearance.shapeApplyBadges',
+                !applyBadges,
+              ),
             ),
-            FilterChip(
+            VenireAnimatedPill(
               key: const ValueKey('shape_apply_media'),
-              label: Text(ptiloL10n(context, '作用于媒体点缀', 'Media Accents')),
+              label: ptiloL10n(context, '作用于媒体点缀', 'Media Accents'),
               selected: applyMedia,
-              onSelected: (v) =>
-                  _store.setValue('appearance.shapeApplyMediaAccents', v),
+              onTap: () => _store.setValue(
+                'appearance.shapeApplyMediaAccents',
+                !applyMedia,
+              ),
             ),
           ],
         ),

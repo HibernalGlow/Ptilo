@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+
 /// 兼容别名：快速回顾操控形态与停靠位置统一复用 `venire_design_system` 公共 `VenireControlDialPlacement`。
 typedef QuickReviewControlPlacement = VenireControlDialPlacement;
 
@@ -172,19 +174,20 @@ class PtiloQuickReviewControlConfig {
   }
 }
 
-/// 轻量共享存储：
-/// - 持久化快速回顾轮盘停靠位置、手感参数与手势绑定；
-/// - 镜像持久化 `autoAdvance` 与 `feedLayoutMode`，作为 Rust SQLite 设置之外的双保险，
-///   彻底避免冷启动时「完成后自动下一批」或浏览布局丢失。
+/// 快速回顾轮盘与操控配置存储（以 Rust SQLite `PtiloSettingsStore` 为单一真源）：
+/// - 轮盘停靠位置、手感参数、5 槽位手势绑定统一读写 Rust `quickReview.controlConfig`；
+/// - 自动参与 Rust 云同步；`SharedPreferences` 仅在无 Rust store 的离线/单测场景作本地兜底。
 class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
   PtiloQuickReviewControlConfigStore._();
 
   static final instance = PtiloQuickReviewControlConfigStore._();
+  static const controlConfigSettingKey = 'quickReview.controlConfig';
   static const _prefsKey = 'ptilo.quick_review.control_config.v1';
   static const _autoAdvanceKey = 'ptilo.quick_review.auto_advance.v1';
   static const _autoEnterReviewKey = 'ptilo.quick_review.auto_enter_review.v1';
   static const _feedLayoutKey = 'ptilo.quick_review.feed_layout.v1';
 
+  PtiloSettingsStore? _settingsStore;
   PtiloQuickReviewControlConfig _config =
       PtiloQuickReviewControlConfig.defaults;
   bool? _savedAutoAdvance;
@@ -201,7 +204,67 @@ class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
       _config.isDial(isPhone: true) &&
       _config.placement.isRightAnchored(isPhone: true);
 
+  void attachSettingsStore(PtiloSettingsStore store) {
+    if (identical(_settingsStore, store)) {
+      syncFromSettingsStore(store);
+      return;
+    }
+    _settingsStore = store;
+    syncFromSettingsStore(store);
+  }
+
+  void detachSettingsStore(PtiloSettingsStore store) {
+    if (identical(_settingsStore, store)) {
+      _settingsStore = null;
+    }
+  }
+
+  void syncFromSettingsStore(PtiloSettingsStore store) {
+    var changed = false;
+    final rawConfig = store.stringValue(controlConfigSettingKey, '');
+    if (rawConfig.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawConfig);
+        if (decoded is Map) {
+          final next = PtiloQuickReviewControlConfig.fromJson(
+            decoded.cast<String, dynamic>(),
+          );
+          if (jsonEncode(next.toJson()) != jsonEncode(_config.toJson())) {
+            _config = next;
+            changed = true;
+          }
+        }
+      } catch (_) {}
+    }
+    if (store.hasKey(ptiloCompleteBatchAdvancesKey)) {
+      final v = store.boolValue(ptiloCompleteBatchAdvancesKey, false);
+      if (_savedAutoAdvance != v) {
+        _savedAutoAdvance = v;
+        changed = true;
+      }
+    }
+    if (store.hasKey('quickReview.autoEnterReview')) {
+      final v = store.boolValue('quickReview.autoEnterReview', true);
+      if (_savedAutoEnterReview != v) {
+        _savedAutoEnterReview = v;
+        changed = true;
+      }
+    }
+    final layout = store.stringValue('quickReview.layout', '');
+    if (layout.isNotEmpty && _savedFeedLayout != layout) {
+      _savedFeedLayout = layout;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
   Future<void> ensureHydrated() async {
+    final store = _settingsStore;
+    if (store != null && store.hydrated) {
+      syncFromSettingsStore(store);
+      _hydrated = true;
+      return;
+    }
     if (_hydrated) return;
     _hydrated = true;
     try {
@@ -237,7 +300,12 @@ class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
   void update(PtiloQuickReviewControlConfig next) {
     _config = next;
     notifyListeners();
-    unawaited(_persistConfig(next));
+    final encoded = jsonEncode(next.toJson());
+    final store = _settingsStore;
+    if (store != null) {
+      unawaited(store.setValue(controlConfigSettingKey, encoded));
+    }
+    unawaited(_persistString(_prefsKey, encoded));
   }
 
   void saveAutoAdvance(bool enabled) {
@@ -262,13 +330,6 @@ class PtiloQuickReviewControlConfigStore extends ChangeNotifier {
   }
 
   void reset() => update(PtiloQuickReviewControlConfig.defaults);
-
-  Future<void> _persistConfig(PtiloQuickReviewControlConfig next) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefsKey, jsonEncode(next.toJson()));
-    } catch (_) {}
-  }
 
   Future<void> _persistBool(String key, bool value) async {
     try {

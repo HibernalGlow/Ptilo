@@ -30,6 +30,7 @@ class PtiloNovelInspectorPane extends StatelessWidget {
     this.onOpenSeries,
     this.onToggleFollow,
     this.onOpenFullComments,
+    this.onOpenCommentUser,
     required this.onTapTag,
     required this.onToggleBookmark,
     this.onPinToBubble,
@@ -50,6 +51,7 @@ class PtiloNovelInspectorPane extends StatelessWidget {
   final VoidCallback? onOpenSeries;
   final VoidCallback? onToggleFollow;
   final VoidCallback? onOpenFullComments;
+  final void Function(int userId, String userName)? onOpenCommentUser;
   final ValueChanged<String> onTapTag;
   final VoidCallback onToggleBookmark;
   final VoidCallback? onPinToBubble;
@@ -403,6 +405,8 @@ class PtiloNovelInspectorPane extends StatelessWidget {
     final commentsCard = PtiloDetailCommentsBentoCard(
       comments: comments,
       onOpenAll: onOpenFullComments ?? () {},
+      onOpenUser: onOpenCommentUser,
+      client: controller.client,
     );
 
     final isPhoneDome =

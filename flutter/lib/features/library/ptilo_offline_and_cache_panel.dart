@@ -148,7 +148,7 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
                     ? const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: LoadingIndicatorM3E(),
                       )
                     : const Icon(Icons.refresh_rounded, size: 19),
               ),
@@ -374,29 +374,28 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
                 key: const ValueKey('ptilo_import_room_legacy_btn'),
                 onPressed: () async {
                   final ctrl = TextEditingController();
-                  final dbPath = await showDialog<String>(
+                  final dbPath = await showVenireDialog<String>(
                     context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: const Text('导入旧版 Ptilo Room 数据库'),
-                      content: TextField(
-                        controller: ctrl,
-                        decoration: const InputDecoration(
-                          labelText: '旧版 SQLite/Room 数据库文件路径',
-                          hintText: '/path/to/ptilo_database.db',
-                        ),
+                    icon: Icons.drive_file_move_outlined,
+                    title: '导入旧版 Ptilo Room 数据库',
+                    builder: (_) => TextField(
+                      controller: ctrl,
+                      decoration: const InputDecoration(
+                        labelText: '旧版 SQLite/Room 数据库文件路径',
+                        hintText: '/path/to/ptilo_database.db',
                       ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(ctx).pop(),
-                          child: const Text('取消'),
-                        ),
-                        FilledButton(
-                          onPressed: () =>
-                              Navigator.of(ctx).pop(ctrl.text.trim()),
-                          child: const Text('开始导入'),
-                        ),
-                      ],
                     ),
+                    actionsBuilder: (ctx) => [
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: const Text('取消'),
+                      ),
+                      FilledButton(
+                        onPressed: () =>
+                            Navigator.of(ctx).pop(ctrl.text.trim()),
+                        child: const Text('开始导入'),
+                      ),
+                    ],
                   );
                   ctrl.dispose();
                   if (dbPath == null || dbPath.isEmpty || !context.mounted) {
@@ -408,14 +407,18 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
                       {'sourceDbPath': dbPath},
                     );
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('已导入旧版 Room 数据库记录')),
+                    VenireToast.show(
+                      context,
+                      '已导入旧版 Room 数据库记录',
+                      tone: VenireTone.success,
                     );
                     await _load();
                   } catch (e) {
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('导入失败：$e')),
+                    VenireToast.show(
+                      context,
+                      '导入失败：$e',
+                      tone: VenireTone.error,
                     );
                   }
                 },

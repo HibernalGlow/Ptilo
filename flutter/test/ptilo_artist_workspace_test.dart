@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_sections.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -207,9 +209,93 @@ void main() {
       expect(c.artistNovelsCache, isEmpty);
     },
   );
+
+  testWidgets(
+    'non-artist user with zero works auto-redirects to bookmarks tab',
+    (tester) async {
+      final transport = _ArtistTransport(zeroWorks: true);
+      final c = _controller(transport);
+      await _mount(tester, c, size: const Size(1280, 800));
+
+      expect(transport.paramsFor('user.bookmarks'), hasLength(1));
+      expect(_key('ptilo_artist_work_103'), findsOneWidget);
+
+      // User can still manually switch back to All without being forced back.
+      await _tapTab(tester, 'all');
+      expect(_key('ptilo_artist_work_103'), findsNothing);
+      expect(find.text(t.ptilo.artist_workspace_empty), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'commenter click in bento card and full comments pane opens user workspace',
+    (tester) async {
+      final openedUsers = <(int, String)>[];
+      var openedAll = 0;
+      final comments = const [
+        PtiloIllustComment(
+          id: 901,
+          comment: 'Great artwork!',
+          date: '2026-12-09',
+          userId: 777,
+          userName: 'Reader Chan',
+        ),
+      ];
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            theme: VenireTheme.build(brightness: Brightness.light),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  PtiloDetailCommentsBentoCard(
+                    comments: comments,
+                    onOpenAll: () => openedAll++,
+                    onOpenUser: (uid, name) => openedUsers.add((uid, name)),
+                  ),
+                  Expanded(
+                    child: PtiloDetailFullCommentsPane(
+                      comments: comments,
+                      localComments: const [],
+                      commentController: controller,
+                      onBack: () {},
+                      onSendComment: () {},
+                      onOpenUser: (uid, name) => openedUsers.add((uid, name)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(_key('ptilo_comment_user_901'));
+      await tester.pumpAndSettle();
+      expect(openedUsers, [(777, 'Reader Chan')]);
+      expect(openedAll, 0);
+
+      await tester.tap(_key('ptilo_full_comment_item_901'));
+      await tester.pumpAndSettle();
+      expect(openedUsers, [(777, 'Reader Chan'), (777, 'Reader Chan')]);
+
+      await tester.tap(find.text('Great artwork!').first);
+      await tester.pumpAndSettle();
+      expect(openedAll, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _ArtistTransport implements PtiloCoreTransport {
+  _ArtistTransport({this.zeroWorks = false});
+
+  final bool zeroWorks;
   final calls = <(String, Map<String, Object?>)>[];
   Completer<PtiloBridgeResponse>? delayedNovels;
 
@@ -258,25 +344,29 @@ class _ArtistTransport implements PtiloCoreTransport {
           'name': 'River Artist',
           'account': 'river',
           'comment': _bio,
-          'totalIllusts': 1,
-          'totalManga': 1,
-          'totalNovels': 1,
+          'totalIllusts': zeroWorks ? 0 : 1,
+          'totalManga': zeroWorks ? 0 : 1,
+          'totalNovels': zeroWorks ? 0 : 1,
           'totalFollowUsers': 7,
           'totalIllustBookmarksPublic': 1,
           'webpage': 'https://example.test/river',
         },
         'illusts': {
-          'items': [_work(101, 'Drawing')],
+          'items': zeroWorks
+              ? <Map<String, Object?>>[]
+              : [_work(101, 'Drawing')],
         },
       },
       'user.manga' => {
-        'items': [_work(102, 'Manga sample', type: 'manga')],
+        'items': zeroWorks
+            ? <Map<String, Object?>>[]
+            : [_work(102, 'Manga sample', type: 'manga')],
       },
       'user.bookmarks' => {
         'items': [_work(103, 'Public bookmark')],
       },
       'user.novels' => {
-        'items': [novelSummary],
+        'items': zeroWorks ? <Map<String, Object?>>[] : [novelSummary],
       },
       'novel.read' => {...novelSummary, 'text': 'This is the story text.'},
       _ => {},

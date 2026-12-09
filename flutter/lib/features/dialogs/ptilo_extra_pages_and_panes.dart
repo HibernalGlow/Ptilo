@@ -437,7 +437,11 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                 padding: EdgeInsets.fromLTRB(padH, 4, padH, isPhone ? 96 : 28),
                 child: Center(
                   child: _loading
-                      ? const CircularProgressIndicator()
+                      ? const SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: LoadingIndicatorM3E(),
+                        )
                       : _failed
                       ? Column(
                           children: [

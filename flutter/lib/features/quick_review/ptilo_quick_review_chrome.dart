@@ -17,6 +17,9 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
     required this.onTogglePresentation,
     required this.topBarTrailingSlot,
     required this.onHandoff,
+    this.headerConfig,
+    this.actionSpecs = const [],
+    this.onOpenCustomize,
   });
 
   final QuickReviewController controller;
@@ -34,6 +37,9 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
   final VoidCallback? onTogglePresentation;
   final Widget? topBarTrailingSlot;
   final VoidCallback? onHandoff;
+  final PtiloTopBarZoneConfig? headerConfig;
+  final List<PtiloHeaderActionSpec> actionSpecs;
+  final VoidCallback? onOpenCustomize;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +77,7 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
       _ => '瀑布流视图（单击切换 / 长按密度）',
     };
 
-    return Padding(
+    final header = Padding(
       key: const ValueKey('quick_review_header'),
       padding: const EdgeInsets.only(top: 6, bottom: 8),
       child: Column(
@@ -161,46 +167,56 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                     child: FittedBox(child: M3EProgressIndicator.circular()),
                   ),
                 ),
-              ConnectedButtonGroup(
-                size: ConnectedButtonSize.m,
-                height: 44,
-                items: [
-                  ConnectedButtonItem(
-                    key: layoutButtonKey,
-                    tooltip: layoutTooltip,
-                    onPressed: onCycleFeedLayout,
-                    onLongPress: onLongPressFeedLayout,
-                    icon: Icon(layoutIcon),
-                  ),
-                  if (onHandoff != null)
+              if (headerConfig != null && actionSpecs.isNotEmpty)
+                PtiloCustomizableActionGroup(
+                  specs: actionSpecs,
+                  rules: headerConfig!.pageActions,
+                  onOpenCustomize: onOpenCustomize,
+                  size: ConnectedButtonSize.m,
+                  height: 44,
+                  autoOverflow: headerConfig!.pageActions.isEmpty,
+                )
+              else
+                ConnectedButtonGroup(
+                  size: ConnectedButtonSize.m,
+                  height: 44,
+                  items: [
                     ConnectedButtonItem(
-                      key: const ValueKey('quick_review_handoff_rossi'),
-                      tooltip: t.ptilo.reader_handoff_review,
-                      onPressed: onHandoff,
-                      icon: const Icon(Icons.collections_bookmark_outlined),
+                      key: layoutButtonKey,
+                      tooltip: layoutTooltip,
+                      onPressed: onCycleFeedLayout,
+                      onLongPress: onLongPressFeedLayout,
+                      icon: Icon(layoutIcon),
                     ),
-                  ConnectedButtonItem(
-                    key: const ValueKey('quick_review_settings'),
-                    tooltip: t.ptilo.review_settings,
-                    enabled: enabled,
-                    onPressed: enabled ? onOpenSettings : null,
-                    icon: const Icon(Icons.settings_rounded),
-                  ),
-                  if (onTogglePresentation != null)
-                    ConnectedButtonItem(
-                      key: const ValueKey('quick_review_presentation_toggle'),
-                      tooltip: isBubble
-                          ? t.ptilo.open_review_in_place
-                          : t.ptilo.open_review_in_bubble,
-                      onPressed: onTogglePresentation,
-                      icon: Icon(
-                        isBubble
-                            ? Icons.open_in_full_rounded
-                            : Icons.picture_in_picture_alt_rounded,
+                    if (onHandoff != null)
+                      ConnectedButtonItem(
+                        key: const ValueKey('quick_review_handoff_rossi'),
+                        tooltip: t.ptilo.reader_handoff_review,
+                        onPressed: onHandoff,
+                        icon: const Icon(Icons.collections_bookmark_outlined),
                       ),
+                    ConnectedButtonItem(
+                      key: const ValueKey('quick_review_settings'),
+                      tooltip: t.ptilo.review_settings,
+                      enabled: enabled,
+                      onPressed: enabled ? onOpenSettings : null,
+                      icon: const Icon(Icons.settings_rounded),
                     ),
-                ],
-              ),
+                    if (onTogglePresentation != null)
+                      ConnectedButtonItem(
+                        key: const ValueKey('quick_review_presentation_toggle'),
+                        tooltip: isBubble
+                            ? t.ptilo.open_review_in_place
+                            : t.ptilo.open_review_in_bubble,
+                        onPressed: onTogglePresentation,
+                        icon: Icon(
+                          isBubble
+                              ? Icons.open_in_full_rounded
+                              : Icons.picture_in_picture_alt_rounded,
+                        ),
+                      ),
+                  ],
+                ),
               if (topBarTrailingSlot != null) ...[
                 const SizedBox(width: 6),
                 topBarTrailingSlot!,
@@ -216,6 +232,13 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
           ],
         ],
       ),
+    );
+    if (onOpenCustomize == null) return header;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: onOpenCustomize,
+      onSecondaryTap: onOpenCustomize,
+      child: header,
     );
   }
 }

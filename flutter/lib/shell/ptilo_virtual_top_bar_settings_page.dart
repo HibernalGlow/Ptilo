@@ -229,12 +229,7 @@ class _PtiloVirtualTopBarSettingsPageState
           });
         }
 
-        const managedPages = [
-          PtiloTopBarPageIds.recommend,
-          PtiloTopBarPageIds.discover,
-          PtiloTopBarPageIds.following,
-          PtiloTopBarPageIds.me,
-        ];
+        const managedPages = PtiloTopBarPageIds.all;
 
         return Scaffold(
           backgroundColor: scheme.surfaceContainerLowest,
@@ -278,7 +273,7 @@ class _PtiloVirtualTopBarSettingsPageState
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        SwitchListTile.adaptive(
+                        VenireSwitchListTile(
                           title: const Text('顶栏嵌入搜索框'),
                           subtitle: const Text('在右上角功能区左侧展示 Material 3 搜索栏'),
                           value: cfg.showSearchBox,
@@ -292,7 +287,7 @@ class _PtiloVirtualTopBarSettingsPageState
                           endIndent: 16,
                           color: scheme.outlineVariant.withValues(alpha: 0.25),
                         ),
-                        SwitchListTile.adaptive(
+                        VenireSwitchListTile(
                           title: const Text('合并功能区为单行'),
                           subtitle: const Text('将分段 Tab 与页面连续按钮组紧凑排布在同一行'),
                           value: cfg.mergeHeaderRows,

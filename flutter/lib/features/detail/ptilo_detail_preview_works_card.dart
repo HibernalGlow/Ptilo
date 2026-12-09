@@ -194,7 +194,7 @@ class _PtiloDetailPreviewWorksCardState
                               ),
                           ],
                         ),
-                        Slider(
+                        VenireSlider(
                           value: (_manualTileSizeDp ?? rowH).clamp(56.0, 200.0),
                           min: 56,
                           max: 200,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_contracts/venire_contracts.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
@@ -253,15 +255,13 @@ Future<CapabilityResult?> handoffIllustToRossi({
   );
   if (request == null) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context
-                .t
-                .ptilo
-                .this_artwork_has_no_original_image_url_yet_the_reader_cannot_be_opened,
-          ),
-        ),
+      VenireToast.show(
+        context,
+        context
+            .t
+            .ptilo
+            .this_artwork_has_no_original_image_url_yet_the_reader_cannot_be_opened,
+        tone: VenireTone.warning,
       );
     }
     return null;
@@ -295,21 +295,19 @@ Future<CapabilityResult?> handoffIllustToRossi({
 
   final res = await dispatcher.dispatch(request);
   if (context.mounted && (!inSwimlane || !res.success)) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          res.success
-              ? t.ptilo
-                    .handed_off_to_res_handledbymoduleid_reader_opened_art_title_page_page_1_losslessly(
-                      ph1: res.handledByModuleId ?? '',
-                      ph2: art.title,
-                      ph3: request.initialPage + 1,
-                    )
-              : t.ptilo.reader_module_not_loaded_res_errormessage(
-                  ph1: res.errorMessage ?? '',
-                ),
-        ),
-      ),
+    VenireToast.show(
+      context,
+      res.success
+          ? t.ptilo
+                .handed_off_to_res_handledbymoduleid_reader_opened_art_title_page_page_1_losslessly(
+                  ph1: res.handledByModuleId ?? '',
+                  ph2: art.title,
+                  ph3: request.initialPage + 1,
+                )
+          : t.ptilo.reader_module_not_loaded_res_errormessage(
+              ph1: res.errorMessage ?? '',
+            ),
+      tone: res.success ? VenireTone.success : VenireTone.error,
     );
   }
   return res;
@@ -374,6 +372,55 @@ ReaderSessionDelegate buildPtiloNovelSessionDelegate(
           )
           .catchError((_) {});
     },
+    marksSync: controller.isLiveBackend
+        ? ReaderMarksSync(
+            loadBookmarks: () async => [
+              for (final row in await controller.client.listReaderBookmarks(
+                accountId: accountId,
+                workKey: 'novel:$novelId',
+              ))
+                if (_decodeMark(row['label']) case final m?) m,
+            ],
+            loadHighlights: () async => [
+              for (final row in await controller.client.listReaderHighlights(
+                accountId: accountId,
+                workKey: 'novel:$novelId',
+              ))
+                if (_decodeMark(row['note']) case final m?) m,
+            ],
+            saveBookmark: (m) => controller.client
+                .addReaderBookmarkWithId(
+                  accountId: accountId,
+                  workKey: 'novel:$novelId',
+                  bookmarkId: '${m['id']}',
+                  position: (m['charOffset'] as num?)?.toInt() ?? 0,
+                  label: jsonEncode(m),
+                  excerpt: '${m['excerpt'] ?? ''}',
+                ),
+            removeBookmark: (id) => controller.client.removeReaderBookmark(
+              accountId: accountId,
+              workKey: 'novel:$novelId',
+              bookmarkId: '$id',
+            ),
+            saveHighlight: (m) => controller.client.saveReaderHighlight(
+              accountId: accountId,
+              workKey: 'novel:$novelId',
+              highlightId: '${m['id']}',
+              chapterIndex: (m['chapterIndex'] as num?)?.toInt() ?? 0,
+              charOffset: (m['charOffset'] as num?)?.toInt() ?? 0,
+              anchor: '${m['anchor'] ?? ''}',
+              quote: '${m['quote'] ?? ''}',
+              color: '${m['color'] ?? 'amber'}',
+              style: '${m['style'] ?? 'fill'}',
+              note: jsonEncode(m),
+            ),
+            removeHighlight: (id) => controller.client.removeReaderHighlight(
+              accountId: accountId,
+              workKey: 'novel:$novelId',
+              highlightId: '$id',
+            ),
+          )
+        : null,
     onToggleBookmark: () async {
       await controller.toggleBookmark(effectiveArt);
       return controller.bookmarkedIds.contains(novelId);
@@ -457,14 +504,12 @@ Future<CapabilityResult?> handoffNovelToFushi({
   final trimmed = contentText.trim();
   if (trimmed.isEmpty) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t
-                .ptilo
-                .this_novel_has_not_loaded_its_body_text_the_novel_reader_cannot_be_handed_off_yet,
-          ),
-        ),
+      VenireToast.show(
+        context,
+        t
+            .ptilo
+            .this_novel_has_not_loaded_its_body_text_the_novel_reader_cannot_be_handed_off_yet,
+        tone: VenireTone.warning,
       );
     }
     return null;
@@ -531,21 +576,31 @@ Future<CapabilityResult?> handoffNovelToFushi({
 
   final res = await dispatcher.dispatch(request);
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          res.success
-              ? t.ptilo
-                    .handed_off_to_res_handledbymoduleid_novel_reader_opened_title(
-                      ph1: res.handledByModuleId ?? '',
-                      ph2: title,
-                    )
-              : t.ptilo.novel_reader_module_not_loaded_res_errormessage(
-                  ph1: res.errorMessage ?? '',
-                ),
-        ),
-      ),
+    VenireToast.show(
+      context,
+      res.success
+          ? t.ptilo
+                .handed_off_to_res_handledbymoduleid_novel_reader_opened_title(
+                  ph1: res.handledByModuleId ?? '',
+                  ph2: title,
+                )
+          : t.ptilo.novel_reader_module_not_loaded_res_errormessage(
+              ph1: res.errorMessage ?? '',
+            ),
+      tone: res.success ? VenireTone.success : VenireTone.error,
     );
   }
   return res;
+}
+
+
+/// Night Reader mark JSON stored alongside the Ptilo row.
+Map<String, Object?>? _decodeMark(Object? raw) {
+  if (raw is! String || raw.isEmpty) return null;
+  try {
+    final v = jsonDecode(raw);
+    return v is Map ? v.cast<String, Object?>() : null;
+  } catch (_) {
+    return null;
+  }
 }

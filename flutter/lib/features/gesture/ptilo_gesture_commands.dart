@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_gesture_commands/venire_gesture_commands.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -288,14 +289,7 @@ class PtiloGestureCommandLayer extends StatelessWidget {
       onShowMessage!(message);
       return;
     }
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(milliseconds: 1600),
-      ),
-    );
+    VenireToast.show(context, message);
   }
 
   Future<bool> _dispatch(

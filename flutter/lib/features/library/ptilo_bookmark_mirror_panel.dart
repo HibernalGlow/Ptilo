@@ -236,10 +236,10 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                   itemBuilder: (context, idx) {
                     final f = _facets[idx];
                     final selected = _activeFacetTag == f.tag;
-                    return FilterChip(
-                      label: Text('#${f.tag} (${f.count})'),
+                    return VenireAnimatedPill(
+                      label: '#${f.tag} (${f.count})',
                       selected: selected,
-                      onSelected: (_) {
+                      onTap: () {
                         setState(() {
                           _activeFacetTag = selected ? null : f.tag;
                         });
@@ -253,7 +253,13 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
             const SizedBox(height: 10),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: LoadingIndicatorM3E(),
+                      ),
+                    )
                   : activeList.isEmpty
                   ? Center(
                       child: Text(

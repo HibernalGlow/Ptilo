@@ -692,48 +692,61 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (isCompact) buildMobileBrandBar(),
-              Row(
-                children: [
-                  if (Theme.of(context).extension<VenireEnergyTheme>() != null)
-                    const VenireEnergyOverlapBadge(
-                      icon: Icons.auto_awesome_rounded,
-                      family: VenireEnergyAccentFamily.blue,
-                      size: 26,
-                    )
-                  else
-                    M3EShapeContainer(
-                      kind: M3EShapeKind.clover4Leaf,
-                      width: 10,
-                      height: 10,
-                      color: scheme.primary,
-                      child: const SizedBox.shrink(),
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onLongPress: store != null ? openDiscoverCustomizer : null,
+                onSecondaryTap: store != null ? openDiscoverCustomizer : null,
+                child: Row(
+                  children: [
+                    if (Theme.of(context).extension<VenireEnergyTheme>() != null)
+                      const VenireEnergyOverlapBadge(
+                        icon: Icons.auto_awesome_rounded,
+                        family: VenireEnergyAccentFamily.blue,
+                        size: 26,
+                      )
+                    else
+                      M3EShapeContainer(
+                        kind: M3EShapeKind.clover4Leaf,
+                        width: 10,
+                        height: 10,
+                        color: scheme.primary,
+                        child: const SizedBox.shrink(),
+                      ),
+                    const SizedBox(width: 8),
+                    Text(
+                      PtiloTab.discover.label,
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
                     ),
-                  const SizedBox(width: 8),
-                  Text(
-                    PtiloTab.discover.label,
-                    style: Theme.of(context).textTheme.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const Spacer(),
-                  Flexible(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: PtiloCustomizableActionGroup(
-                        specs: discoverPageSpecs,
-                        rules: headerConfig.pageActions,
-                        size: ConnectedButtonSize.s,
-                        height: kPtiloActionButtonSize,
-                        maxVisibleItems: isCompact ? 3 : 5,
-                        onOpenCustomize:
-                            store != null ? openDiscoverCustomizer : null,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: () {
+                          final actionGroup = PtiloCustomizableActionGroup(
+                            specs: discoverPageSpecs,
+                            rules: headerConfig.pageActions,
+                            size: ConnectedButtonSize.s,
+                            height: kPtiloActionButtonSize,
+                            maxVisibleItems: isCompact ? 4 : 5,
+                            onOpenCustomize:
+                                store != null ? openDiscoverCustomizer : null,
+                          );
+                          return headerConfig.pageActions.isNotEmpty
+                              ? SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: actionGroup,
+                                )
+                              : actionGroup;
+                        }(),
                       ),
                     ),
-                  ),
-                  if (widget.desktopMoreMenu != null && !isCompact) ...[
-                    const SizedBox(width: 8),
-                    widget.desktopMoreMenu!,
+                    if (widget.desktopMoreMenu != null && !isCompact) ...[
+                      const SizedBox(width: 8),
+                      widget.desktopMoreMenu!,
+                    ],
                   ],
-                ],
+                ),
               ),
               if (Theme.of(context).extension<VenireEnergyTheme>() != null) ...[
                 const SizedBox(height: 10),

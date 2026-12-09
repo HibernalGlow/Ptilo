@@ -19,8 +19,10 @@ extension _PtiloVisualSettingsQuickReviewPanes
 
     void reportError(bool saved, String? error) {
       if (!saved && context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(error ?? t.ptilo.failed)),
+        VenireToast.show(
+          context,
+          error ?? t.ptilo.failed,
+          tone: VenireTone.error,
         );
       }
     }
@@ -354,9 +356,7 @@ extension _PtiloVisualSettingsQuickReviewPanes
                 );
                 if (!saved && context.mounted) {
                   final message = settingsStore.lastError ?? t.ptilo.failed;
-                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                    SnackBar(content: Text(message)),
-                  );
+                  VenireToast.show(context, message, tone: VenireTone.error);
                 }
               },
             ),

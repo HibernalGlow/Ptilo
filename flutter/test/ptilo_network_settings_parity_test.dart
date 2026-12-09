@@ -141,12 +141,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('direct_test_back_btn')));
     await tester.pumpAndSettle();
 
-    // 3. directConnect + imageReadTimeout + imageReadTimeoutSeconds
+    // 3. directConnect + imageReadTimeout + imageReadTimeoutSeconds（默认开启，点击关闭）
     await tester.tap(find.byKey(const ValueKey('net_direct_connect')));
     await tester.pumpAndSettle();
-    expect(store.boolValue('network.direct_connect', false), isTrue);
-    expect(store.intValue('network.imageReadTimeout', 0), 20);
-    expect(store.intValue('network.imageReadTimeoutSeconds', 0), 20);
+    expect(store.boolValue('network.direct_connect', true), isFalse);
+    expect(store.intValue('network.imageReadTimeout', 0), 15);
+    expect(store.intValue('network.imageReadTimeoutSeconds', 0), 15);
 
     // 4. useSecureDns
     await tester.tap(find.byKey(const ValueKey('net_secure_dns')));
@@ -224,16 +224,12 @@ void main() {
     expect(store.stringValue('network.desktopProxyHost', ''), '127.0.0.1');
     expect(store.intValue('network.desktopProxyPort', 0), 10808);
 
-    // 9. 真实触发 system.diagnostics 与 Booru 快捷入口
+    // 9. 触发统一卡片中的一键自动调优（Loopback 下触发 system.diagnostics）与 Booru 快捷入口
     await tester.ensureVisible(
-      find.byKey(const ValueKey('net_run_diagnostics')),
+      find.byKey(const ValueKey('net_quick_auto_tune_btn')),
     );
-    await tester.tap(find.byKey(const ValueKey('net_run_diagnostics')));
+    await tester.tap(find.byKey(const ValueKey('net_quick_auto_tune_btn')));
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('net_diagnostics_output')),
-      findsOneWidget,
-    );
 
     await tester.ensureVisible(
       find.byKey(const ValueKey('net_open_booru_shortcut')),

@@ -400,16 +400,14 @@ class _PtiloSystemSettingsDetailPaneState
                         const SizedBox(width: 8),
                         FilledButton.tonal(
                           onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  ptiloL10n(
-                                    context,
-                                    '翻译引擎探测正常 ($cloudEngine)',
-                                    'Translation probe OK ($cloudEngine)',
-                                  ),
-                                ),
+                            VenireToast.show(
+                              context,
+                              ptiloL10n(
+                                context,
+                                '翻译引擎探测正常 ($cloudEngine)',
+                                'Translation probe OK ($cloudEngine)',
                               ),
+                              tone: VenireTone.success,
                             );
                           },
                           child: Text(

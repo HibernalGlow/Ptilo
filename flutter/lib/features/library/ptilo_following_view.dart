@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_resume_progress_banner.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
@@ -73,7 +74,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
   @override
   void initState() {
     super.initState();
-    loadFollowingQuickBarMode().then((saved) {
+    loadFollowingQuickBarMode(settingsStore: widget.settingsStore).then((saved) {
       if (mounted && saved != _quickBarMode) {
         setState(() => _quickBarMode = saved);
       }
@@ -87,9 +88,13 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
   }
 
   void _selectQuickBarMode(PtiloFollowingQuickBarMode next) {
-    if (_quickBarMode == next) return;
+    if (_quickBarMode == next &&
+        resolveFollowingQuickBarMode(widget.settingsStore, fallback: next) ==
+            next) {
+      return;
+    }
     setState(() => _quickBarMode = next);
-    saveFollowingQuickBarMode(next);
+    saveFollowingQuickBarMode(next, settingsStore: widget.settingsStore);
   }
 
   @override
@@ -104,6 +109,10 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
 
   Widget _buildBody(BuildContext context) {
     final c = widget.controller;
+    final activeQuickBarMode = resolveFollowingQuickBarMode(
+      widget.settingsStore,
+      fallback: _quickBarMode,
+    );
     final scheme = Theme.of(context).colorScheme;
     final allItems = c.activeFollowingList;
     final illustItems = allItems
@@ -117,7 +126,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
       PtiloMediaLens.novel => novelItems,
       _ => illustItems,
     };
-    final items = lensItems
+    final baseItems = lensItems
         .where((a) {
           if (_selectedArtistId != null && a.artistId != _selectedArtistId) {
             return false;
@@ -127,6 +136,11 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
           return true;
         })
         .toList(growable: false);
+    final items = c.filterCollectionWithUnified(
+      scope: 'following',
+      scopeKey: 'following',
+      items: baseItems,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -238,9 +252,11 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
           );
         }
 
-        return CustomScrollView(
-          key: const ValueKey('ptilo_following_page'),
-          restorationId: 'following_scroll',
+        return VenireTopEdgeRefresh(
+          onRefresh: () => c.loadFollowingFeed(refresh: true),
+          child: CustomScrollView(
+            key: const ValueKey('ptilo_following_page'),
+            restorationId: 'following_scroll',
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
@@ -283,7 +299,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                             groupByArtist: _groupByArtist,
                             hideBookmarked: _hideBookmarked,
                             hideAi: _hideAi,
-                            quickBarMode: _quickBarMode,
+                            quickBarMode: activeQuickBarMode,
                             onSelectRestrict: _selectRestrict,
                             onSelectArtistFilter: (artistId) => setState(
                               () => _selectedArtistId = artistId,
@@ -306,7 +322,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                           child: PtiloFollowingQuickFilterStrip(
                             controller: c,
                             items: lensItems,
-                            mode: _quickBarMode,
+                            mode: activeQuickBarMode,
                             restrict: _restrict,
                             selectedArtistId: _selectedArtistId,
                             groupByArtist: _groupByArtist,
@@ -330,6 +346,14 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        PtiloCollectionFilterButton(
+                          controller: c,
+                          scopeKey: 'following',
+                          title: t.ptilo.following_feed,
+                          totalCount: baseItems.length,
+                          compact: isCompact,
+                        ),
+                        const SizedBox(width: 8),
                         _LayoutModeSwitchButton(
                           layoutMode: c.layoutModeFor('following'),
                           compact: isCompact,
@@ -344,6 +368,15 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                         ),
                       ],
                     ),
+                    if (c.collectionFilterFor('following').isActive) ...[
+                      const SizedBox(height: 8),
+                      PtiloCollectionActiveFilterChips(
+                        controller: c,
+                        scopeKey: 'following',
+                        totalCount: baseItems.length,
+                        filteredCount: items.length,
+                      ),
+                    ],
                     PtiloResumeProgressBanner(
                       controller: c,
                       streamKey: 'following:$_restrict',
@@ -476,7 +509,8 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         );
       },
     );

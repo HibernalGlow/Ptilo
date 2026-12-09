@@ -10,11 +10,16 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_stats_widgets.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_reader_view.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 对齐原版 `PtiloStatisticsPage.kt`（`22_statistics.png`）：
@@ -29,6 +34,12 @@ class PtiloStatsView extends StatefulWidget {
     this.onOpenTagSearch,
     this.showBackButton = false,
     this.onBack,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenSearch,
+    this.onSubmitSearch,
+    this.onOpenQuickReview,
+    this.topBarBubble,
   });
 
   final PtiloWorkspaceController controller;
@@ -37,6 +48,12 @@ class PtiloStatsView extends StatefulWidget {
   final ValueChanged<String>? onOpenTagSearch;
   final bool showBackButton;
   final VoidCallback? onBack;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenSearch;
+  final ValueChanged<String>? onSubmitSearch;
+  final VoidCallback? onOpenQuickReview;
+  final Widget? topBarBubble;
 
   @override
   State<PtiloStatsView> createState() => _PtiloStatsViewState();
@@ -115,9 +132,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
       ..writeln('activeStreakDays,${stats.activeStreakDays}');
     await Clipboard.setData(ClipboardData(text: buf.toString()));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('已复制统计 CSV 到剪贴板')),
-    );
+    VenireToast.show(context, '已复制统计 CSV 到剪贴板', tone: VenireTone.success);
   }
 
   Future<void> _exportJson(PtiloStatsSnapshot stats) async {
@@ -138,28 +153,27 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
     final formatted = const JsonEncoder.withIndent('  ').convert(payload);
     await Clipboard.setData(ClipboardData(text: formatted));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('已复制统计 JSON 到剪贴板')),
-    );
+    VenireToast.show(context, '已复制统计 JSON 到剪贴板', tone: VenireTone.success);
   }
 
   Future<void> _confirmCleanup() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showVenireDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('重置数据中心视图'),
-        content: const Text('将恢复数据中心小组件默认布局并重新计算统计数据，不会删除本地收藏或下载记录。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('确认重置'),
-          ),
-        ],
+      icon: Icons.restart_alt_rounded,
+      title: '重置数据中心视图',
+      builder: (_) => const Text(
+        '将恢复数据中心小组件默认布局并重新计算统计数据，不会删除本地收藏或下载记录。',
       ),
+      actionsBuilder: (ctx) => [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('确认重置'),
+        ),
+      ],
     );
     if (confirmed != true || !mounted) return;
     _resetPlacements();
@@ -169,9 +183,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
       _lastStatsSig = -1;
       _isEditingBoard = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('已重置数据中心小组件并刷新统计')),
-    );
+    VenireToast.show(context, '已重置数据中心小组件并刷新统计', tone: VenireTone.success);
   }
 
   Future<void> _syncStatsFromRust() async {
@@ -243,6 +255,15 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.settingsStore;
+    if (store == null) return _buildContent(context);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     _syncStatsFromRust();
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
@@ -262,6 +283,150 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
         ? allPlacements
         : [for (final p in allPlacements) if (filterIds.contains(p.id)) p];
 
+    final store = widget.settingsStore;
+    final hasBrandHost =
+        widget.onSync != null ||
+        widget.onOpenSettings != null ||
+        widget.topBarBubble != null;
+    final headerConfig = store != null
+        ? loadPtiloTopBarCustomization(
+            store,
+          ).resolveForPage(PtiloTopBarPageIds.stats)
+        : null;
+    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+      onSync: widget.onSync,
+      onOpenSettings: widget.onOpenSettings,
+      onOpenSearch: widget.onOpenSearch,
+      onOpenQuickReview: widget.onOpenQuickReview,
+      onRefresh: () => setState(() => _lastStatsSig = -1),
+    );
+    final statsActionSpecs = <PtiloHeaderActionSpec>[
+      PtiloHeaderActionSpec(
+        id: 'exportCsv',
+        label: '导出 CSV',
+        buttonLabel: isPhone ? null : const Text('导出 CSV'),
+        icon: const Icon(Icons.table_chart_outlined, size: 17),
+        onPressed: () => _exportCsv(stats),
+      ),
+      PtiloHeaderActionSpec(
+        id: 'exportJson',
+        label: t.ptilo.export_json,
+        buttonLabel: isPhone ? null : Text(t.ptilo.export_json),
+        icon: const Icon(Icons.data_object_rounded, size: 17),
+        onPressed: () => _exportJson(stats),
+      ),
+      PtiloHeaderActionSpec(
+        id: 'cleanup',
+        label: '清理',
+        buttonLabel: isPhone ? null : const Text('清理'),
+        icon: const Icon(Icons.cleaning_services_outlined, size: 17),
+        onPressed: _confirmCleanup,
+      ),
+    ];
+    const subTabIcons = [
+      Icons.dashboard_rounded,
+      Icons.visibility_rounded,
+      Icons.interests_rounded,
+      Icons.explore_rounded,
+      Icons.photo_library_rounded,
+    ];
+    final subTabOptions = <PtiloHeaderTabOption<int>>[
+      for (var i = 0; i < _subTabs.length; i++)
+        PtiloHeaderTabOption<int>(
+          value: i,
+          label: _subTabs[i],
+          iconBuilder: (_) => Icon(subTabIcons[i], size: 17),
+        ),
+    ];
+    final openStatsCustomizer = store == null
+        ? null
+        : () => showPtiloTopBarCustomizer(
+            context,
+            settingsStore: store,
+            pageId: PtiloTopBarPageIds.stats,
+            pageTitle: t.ptilo.data_center,
+            topBarSpecs: topBarSpecs,
+            pageActionSpecs: statsActionSpecs,
+            sampleTabs: subTabOptions,
+            showBrandBarPreview: isPhone && hasBrandHost,
+            supportsMergeRows: false,
+            brandTitle: t.ptilo.data_center,
+            sectionHeaderTitle: t.ptilo.data_center,
+          );
+    final headerRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.showBackButton && widget.onBack != null) ...[
+          IconButton.filledTonal(
+            onPressed: widget.onBack,
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            tooltip: t.ptilo.back,
+          ),
+          const SizedBox(width: 8),
+        ],
+        M3EShapeContainer(
+          kind: M3EShapeKind.clover4Leaf,
+          width: 14,
+          height: 14,
+          color: scheme.primary,
+          child: const SizedBox.shrink(),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t.ptilo.data_center,
+                style: textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                t.ptilo.data_statistics_performance_monitoring_center,
+                style: textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
+                style: textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (headerConfig != null)
+          PtiloCustomizableActionGroup(
+            specs: statsActionSpecs,
+            rules: headerConfig.pageActions,
+            onOpenCustomize: openStatsCustomizer,
+            size: isPhone ? ConnectedButtonSize.xs : ConnectedButtonSize.s,
+            height: isPhone ? 36 : kPtiloConnectedTabHeight,
+            autoOverflow: headerConfig.pageActions.isEmpty,
+          )
+        else if (!isPhone)
+          ConnectedButtonGroup(
+            size: ConnectedButtonSize.s,
+            items: [
+              ConnectedButtonItem(
+                label: const Text('导出 CSV'),
+                onPressed: () => _exportCsv(stats),
+              ),
+              ConnectedButtonItem(
+                label: Text(t.ptilo.export_json),
+                onPressed: () => _exportJson(stats),
+              ),
+              ConnectedButtonItem(
+                label: const Text('清理'),
+                onPressed: _confirmCleanup,
+              ),
+            ],
+          ),
+      ],
+    );
+
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -269,72 +434,50 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
         child: ListView(
           key: const ValueKey('ptilo_stats_page'),
           restorationId: 'stats_scroll',
-          padding: EdgeInsets.fromLTRB(padH, 16, padH, isPhone ? 110 : 40),
+          padding: EdgeInsets.fromLTRB(
+            padH,
+            isPhone ? 10 : 16,
+            padH,
+            isPhone ? 110 : 40,
+          ),
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (widget.showBackButton && widget.onBack != null) ...[
-                  IconButton.filledTonal(
-                    onPressed: widget.onBack,
-                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                    tooltip: t.ptilo.back,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                M3EShapeContainer(
-                  kind: M3EShapeKind.clover4Leaf,
-                  width: 14,
-                  height: 14,
-                  color: scheme.primary,
-                  child: const SizedBox.shrink(),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
+            if (isPhone && hasBrandHost && headerConfig != null) ...[
+              PtiloMobileBrandTopBar(
+                config: headerConfig,
+                actionSpecs: topBarSpecs,
+                workspaceBubble: widget.topBarBubble,
+                onOpenSearch: widget.onOpenSearch,
+                onSubmitSearch: widget.onSubmitSearch,
+                onOpenCustomize: openStatsCustomizer,
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const PtiloBrandLogo(size: 30),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
                         t.ptilo.data_center,
-                        style: textTheme.headlineMedium?.copyWith(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      Text(
-                        t.ptilo.data_statistics_performance_monitoring_center,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
-                        style: textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                if (!isPhone)
-                  ConnectedButtonGroup(
-                    size: ConnectedButtonSize.s,
-                    items: [
-                      ConnectedButtonItem(
-                        label: const Text('导出 CSV'),
-                        onPressed: () => _exportCsv(stats),
-                      ),
-                      ConnectedButtonItem(
-                        label: Text(t.ptilo.export_json),
-                        onPressed: () => _exportJson(stats),
-                      ),
-                      ConnectedButtonItem(
-                        label: const Text('清理'),
-                        onPressed: _confirmCleanup,
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (openStatsCustomizer != null)
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onLongPress: openStatsCustomizer,
+                onSecondaryTap: openStatsCustomizer,
+                child: headerRow,
+              )
+            else
+              headerRow,
             const SizedBox(height: 10),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -358,18 +501,26 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             const SizedBox(height: 12),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: ConnectedButtonGroup.singleSelect<int>(
-                size: ConnectedButtonSize.s,
-                selected: _subTabIndex,
-                onChanged: (idx) => setState(() => _subTabIndex = idx),
-                options: [
-                  for (var i = 0; i < _subTabs.length; i++)
-                    ConnectedButtonOption<int>(
-                      value: i,
-                      label: Text(_subTabs[i]),
+              child: headerConfig != null
+                  ? PtiloAdaptiveSegmentedTabs<int>(
+                      size: ConnectedButtonSize.s,
+                      mode: headerConfig.tabDisplayMode,
+                      selected: _subTabIndex,
+                      onChanged: (idx) => setState(() => _subTabIndex = idx),
+                      options: subTabOptions,
+                    )
+                  : ConnectedButtonGroup.singleSelect<int>(
+                      size: ConnectedButtonSize.s,
+                      selected: _subTabIndex,
+                      onChanged: (idx) => setState(() => _subTabIndex = idx),
+                      options: [
+                        for (var i = 0; i < _subTabs.length; i++)
+                          ConnectedButtonOption<int>(
+                            value: i,
+                            label: Text(_subTabs[i]),
+                          ),
+                      ],
                     ),
-                ],
-              ),
             ),
             const SizedBox(height: 14),
             VenireWidgetBoardHeader(
@@ -528,13 +679,27 @@ class PtiloDownloadsView extends StatefulWidget {
   const PtiloDownloadsView({
     super.key,
     required this.controller,
+    this.settingsStore,
     this.showBackButton = false,
     this.onBack,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenSearch,
+    this.onSubmitSearch,
+    this.onOpenQuickReview,
+    this.topBarBubble,
   });
 
   final PtiloWorkspaceController controller;
+  final PtiloSettingsStore? settingsStore;
   final bool showBackButton;
   final VoidCallback? onBack;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenSearch;
+  final ValueChanged<String>? onSubmitSearch;
+  final VoidCallback? onOpenQuickReview;
+  final Widget? topBarBubble;
 
   @override
   State<PtiloDownloadsView> createState() => _PtiloDownloadsViewState();
@@ -604,6 +769,15 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.settingsStore;
+    if (store == null) return _buildContent(context);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     _syncQueueFromRust();
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
@@ -627,6 +801,216 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
             _ => tasks,
           };
 
+    void openMergeSheet() {
+      final selectedTasks = _selectedTaskIds.isEmpty
+          ? tasks
+          : tasks
+                .where((t) => _selectedTaskIds.contains(t.taskId))
+                .toList(growable: false);
+      final items = [
+        for (final task in selectedTasks)
+          PtiloNovelMergeItem(
+            id: '${task.workId}',
+            title: task.title,
+            authorName: t.ptilo.unknown_author,
+            content: task.outputPath,
+          ),
+      ];
+      showPtiloNovelMergeStudioSheet(context, items: items, client: c.client);
+    }
+
+    final store = widget.settingsStore;
+    final hasBrandHost =
+        widget.onSync != null ||
+        widget.onOpenSettings != null ||
+        widget.topBarBubble != null;
+    final headerConfig = store != null
+        ? loadPtiloTopBarCustomization(
+            store,
+          ).resolveForPage(PtiloTopBarPageIds.downloads)
+        : null;
+    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+      onSync: widget.onSync,
+      onOpenSettings: widget.onOpenSettings,
+      onOpenSearch: widget.onOpenSearch,
+      onOpenQuickReview: widget.onOpenQuickReview,
+      onRefresh: c.hydrateFromBackend,
+    );
+    final downloadActionSpecs = <PtiloHeaderActionSpec>[
+      PtiloHeaderActionSpec(
+        id: 'refresh',
+        label: t.ptilo.refresh,
+        icon: const Icon(Icons.refresh_rounded, size: 18),
+        onPressed: c.hydrateFromBackend,
+      ),
+      if (failedCount > 0)
+        PtiloHeaderActionSpec(
+          id: 'retryAll',
+          label: '全部重试',
+          buttonLabel: isPhone ? null : const Text('全部重试'),
+          icon: const Icon(Icons.restart_alt_rounded, size: 16),
+          onPressed: c.hydrateFromBackend,
+        ),
+      PtiloHeaderActionSpec(
+        id: 'openFolder',
+        key: const ValueKey('downloads_batch_novel_merge_btn'),
+        label: '打开下载目录',
+        buttonLabel: Text(isPhone ? '目录' : '打开下载目录'),
+        icon: const Icon(Icons.folder_rounded, size: 16),
+        onPressed: openMergeSheet,
+      ),
+      PtiloHeaderActionSpec(
+        id: 'template',
+        label: t.ptilo.downloadpathplanner_path_template,
+        icon: const Icon(Icons.tune_rounded, size: 18),
+        selected: _showTemplateEditor,
+        defaultPlacement: PtiloHeaderItemPlacement.overflow,
+        onPressed: () =>
+            setState(() => _showTemplateEditor = !_showTemplateEditor),
+      ),
+    ];
+    final openDownloadsCustomizer = store == null
+        ? null
+        : () => showPtiloTopBarCustomizer(
+            context,
+            settingsStore: store,
+            pageId: PtiloTopBarPageIds.downloads,
+            pageTitle: PtiloTopBarPageIds.labelOf(PtiloTopBarPageIds.downloads),
+            topBarSpecs: topBarSpecs,
+            pageActionSpecs: downloadActionSpecs,
+            showBrandBarPreview: isPhone && hasBrandHost,
+            supportsMergeRows: false,
+            brandTitle: PtiloTopBarPageIds.labelOf(
+              PtiloTopBarPageIds.downloads,
+            ),
+            sectionHeaderTitle: PtiloTopBarPageIds.labelOf(
+              PtiloTopBarPageIds.downloads,
+            ),
+          );
+    final headerRow = Row(
+      children: [
+        if (widget.showBackButton && widget.onBack != null) ...[
+          IconButton.filledTonal(
+            onPressed: widget.onBack,
+            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            tooltip: t.ptilo.back,
+          ),
+          const SizedBox(width: 8),
+        ],
+        M3EShapeContainer(
+          kind: M3EShapeKind.softBurst,
+          width: 14,
+          height: 14,
+          color: scheme.primary,
+          child: const SizedBox.shrink(),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      '下载中心',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${filteredTasks.length}/${tasks.length}',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: scheme.onSecondaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                t.ptilo.download_center_reversible_template_migration,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (!isPhone) ...[
+          const SizedBox(width: 8),
+          ConnectedButtonGroup.singleSelect<int>(
+            size: ConnectedButtonSize.s,
+            selected: _viewMode,
+            onChanged: (idx) => setState(() => _viewMode = idx),
+            options: const [
+              ConnectedButtonOption<int>(
+                value: 0,
+                label: Text('任务卡片'),
+              ),
+              ConnectedButtonOption<int>(
+                value: 1,
+                label: Text('作品画廊'),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(width: 8),
+        if (headerConfig != null)
+          PtiloCustomizableActionGroup(
+            specs: downloadActionSpecs,
+            rules: headerConfig.pageActions,
+            onOpenCustomize: openDownloadsCustomizer,
+            size: isPhone ? ConnectedButtonSize.xs : ConnectedButtonSize.s,
+            height: isPhone ? 36 : kPtiloConnectedTabHeight,
+            autoOverflow: headerConfig.pageActions.isEmpty,
+          )
+        else ...[
+          IconButton.filledTonal(
+            onPressed: c.hydrateFromBackend,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            tooltip: t.ptilo.refresh,
+          ),
+          const SizedBox(width: 6),
+          if (failedCount > 0 && !isPhone) ...[
+            FilledButton.tonalIcon(
+              onPressed: c.hydrateFromBackend,
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.errorContainer,
+                foregroundColor: scheme.onErrorContainer,
+                shape: const StadiumBorder(),
+              ),
+              icon: const Icon(Icons.restart_alt_rounded, size: 16),
+              label: const Text('全部重试'),
+            ),
+            const SizedBox(width: 6),
+          ],
+          FilledButton.tonalIcon(
+            key: const ValueKey('downloads_batch_novel_merge_btn'),
+            onPressed: openMergeSheet,
+            style: FilledButton.styleFrom(shape: const StadiumBorder()),
+            icon: const Icon(Icons.folder_rounded, size: 16),
+            label: Text(isPhone ? '目录' : '打开下载目录'),
+          ),
+        ],
+      ],
+    );
+
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -634,92 +1018,52 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         child: ListView(
           key: const ValueKey('ptilo_downloads_page'),
           restorationId: 'downloads_scroll',
-          padding: EdgeInsets.fromLTRB(padH, 16, padH, isPhone ? 110 : 40),
+          padding: EdgeInsets.fromLTRB(
+            padH,
+            isPhone ? 10 : 16,
+            padH,
+            isPhone ? 110 : 40,
+          ),
           children: [
-            Row(
-              children: [
-                if (widget.showBackButton && widget.onBack != null) ...[
-                  IconButton.filledTonal(
-                    onPressed: widget.onBack,
-                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                    tooltip: t.ptilo.back,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                M3EShapeContainer(
-                  kind: M3EShapeKind.softBurst,
-                  width: 14,
-                  height: 14,
-                  color: scheme.primary,
-                  child: const SizedBox.shrink(),
-                ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            if (isPhone && hasBrandHost && headerConfig != null) ...[
+              PtiloMobileBrandTopBar(
+                config: headerConfig,
+                actionSpecs: topBarSpecs,
+                workspaceBubble: widget.topBarBubble,
+                onOpenSearch: widget.onOpenSearch,
+                onSubmitSearch: widget.onSubmitSearch,
+                onOpenCustomize: openDownloadsCustomizer,
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Text('下载中心', style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(999)),
-                          child: Text(
-                            '${filteredTasks.length}/${tasks.length}',
-                            style: textTheme.labelSmall?.copyWith(color: scheme.onSecondaryContainer, fontWeight: FontWeight.w700),
-                          ),
+                    const PtiloBrandLogo(size: 30),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        PtiloTopBarPageIds.labelOf(
+                          PtiloTopBarPageIds.downloads,
                         ),
-                      ],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
-                    Text(t.ptilo.download_center_reversible_template_migration, style: textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
                   ],
                 ),
-                const Spacer(),
-                if (!isPhone) ...[
-                  ConnectedButtonGroup.singleSelect<int>(
-                    size: ConnectedButtonSize.s,
-                    selected: _viewMode,
-                    onChanged: (idx) => setState(() => _viewMode = idx),
-                    options: const [
-                      ConnectedButtonOption<int>(
-                        value: 0,
-                        label: Text('任务卡片'),
-                      ),
-                      ConnectedButtonOption<int>(
-                        value: 1,
-                        label: Text('作品画廊'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                IconButton.filledTonal(onPressed: c.hydrateFromBackend, icon: const Icon(Icons.refresh_rounded, size: 18), tooltip: t.ptilo.refresh),
-                const SizedBox(width: 6),
-                if (failedCount > 0 && !isPhone) ...[
-                  FilledButton.tonalIcon(
-                    onPressed: c.hydrateFromBackend,
-                    style: FilledButton.styleFrom(backgroundColor: scheme.errorContainer, foregroundColor: scheme.onErrorContainer, shape: const StadiumBorder()),
-                    icon: const Icon(Icons.restart_alt_rounded, size: 16),
-                    label: const Text('全部重试'),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                FilledButton.tonalIcon(
-                  key: const ValueKey('downloads_batch_novel_merge_btn'),
-                  onPressed: () {
-                    final selectedTasks = _selectedTaskIds.isEmpty ? tasks : tasks.where((t) => _selectedTaskIds.contains(t.taskId)).toList(growable: false);
-                    final items = [
-                      for (final task in selectedTasks)
-                        PtiloNovelMergeItem(id: '${task.workId}', title: task.title, authorName: t.ptilo.unknown_author, content: task.outputPath),
-                    ];
-                    showPtiloNovelMergeStudioSheet(context, items: items, client: c.client);
-                  },
-                  style: FilledButton.styleFrom(shape: const StadiumBorder()),
-                  icon: const Icon(Icons.folder_rounded, size: 16),
-                  label: Text(isPhone ? '目录' : '打开下载目录'),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (openDownloadsCustomizer != null)
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onLongPress: openDownloadsCustomizer,
+                onSecondaryTap: openDownloadsCustomizer,
+                child: headerRow,
+              )
+            else
+              headerRow,
             const SizedBox(height: 12),
             Row(
               children: [

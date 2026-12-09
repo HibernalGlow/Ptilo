@@ -62,38 +62,47 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
 
   List<PtiloArtworkItem> _applyFilterAndSort(
     List<PtiloArtworkItem> source,
-    String sort,
-  ) {
+    String sort, {
+    required String scopeKey,
+  }) {
     final byId = {for (final a in source) a.id: a};
+    List<PtiloArtworkItem> list;
     if (_rustMatchedIds != null) {
       final out = <PtiloArtworkItem>[
         for (final id in _rustMatchedIds!)
           if (byId.containsKey(id)) byId[id]!,
       ];
       if (out.isNotEmpty || _searchQuery.isNotEmpty || _selectedTag != null) {
-        return out;
+        list = out;
+      } else {
+        list = source;
+      }
+    } else {
+      final q = _searchQuery.trim().toLowerCase();
+      list = source.where((a) {
+        if (_selectedTag != null &&
+            !a.tags.any((t) => t.toLowerCase() == _selectedTag!.toLowerCase())) {
+          return false;
+        }
+        if (q.isEmpty) return true;
+        return a.title.toLowerCase().contains(q) ||
+            a.artistName.toLowerCase().contains(q) ||
+            a.id.toLowerCase().contains(q) ||
+            a.tags.any((t) => t.toLowerCase().contains(q));
+      }).toList();
+      if (sort == 'oldest') {
+        list = list.reversed.toList();
+      } else if (sort == 'bookmarks') {
+        list.sort((a, b) => b.bookmarkCount.compareTo(a.bookmarkCount));
+      } else if (sort == 'title') {
+        list.sort((a, b) => a.title.compareTo(b.title));
       }
     }
-    final q = _searchQuery.trim().toLowerCase();
-    var list = source.where((a) {
-      if (_selectedTag != null &&
-          !a.tags.any((t) => t.toLowerCase() == _selectedTag!.toLowerCase())) {
-        return false;
-      }
-      if (q.isEmpty) return true;
-      return a.title.toLowerCase().contains(q) ||
-          a.artistName.toLowerCase().contains(q) ||
-          a.id.toLowerCase().contains(q) ||
-          a.tags.any((t) => t.toLowerCase().contains(q));
-    }).toList();
-    if (sort == 'oldest') {
-      list = list.reversed.toList();
-    } else if (sort == 'bookmarks') {
-      list.sort((a, b) => b.bookmarkCount.compareTo(a.bookmarkCount));
-    } else if (sort == 'title') {
-      list.sort((a, b) => a.title.compareTo(b.title));
-    }
-    return list;
+    return widget.controller.filterCollectionWithUnified(
+      scope: 'library',
+      scopeKey: scopeKey,
+      items: list,
+    );
   }
 
   List<PtiloArtworkItem> _watchLaterAsArtworks(PtiloWorkspaceController c) {

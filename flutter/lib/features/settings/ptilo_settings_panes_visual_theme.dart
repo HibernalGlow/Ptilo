@@ -415,14 +415,12 @@ extension _PtiloVisualSettingsThemeAppearancePanes
               );
               if (context.mounted) {
                 final t = ptiloSettingTranslations(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      ok
-                          ? t.ptilo.current_appearance_saved
-                          : t.ptilo.current_appearance_save_failed,
-                    ),
-                  ),
+                VenireToast.show(
+                  context,
+                  ok
+                      ? t.ptilo.current_appearance_saved
+                      : t.ptilo.current_appearance_save_failed,
+                  tone: ok ? VenireTone.success : VenireTone.error,
                 );
               }
             },
@@ -546,14 +544,14 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                 runSpacing: 8,
                 children: [
                   for (final preset in VenirePalettePreset.values)
-                    ChoiceChip(
+                    VenireAnimatedPill(
                       key: ValueKey('ptilo_settings_preset_${preset.name}'),
-                      label: Text(preset.label(VenireUiStringsScope.of(context))),
+                      label: preset.label(VenireUiStringsScope.of(context)),
                       selected:
                           (shell?.preset ??
                               resolveVenirePalettePreset(activePresetId)) ==
                           preset,
-                      onSelected: (_) => settingsStore.updateAppearance(
+                      onTap: () => settingsStore.updateAppearance(
                         shell: shell,
                         preset: preset,
                       ),
@@ -855,12 +853,16 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                 runSpacing: 6,
                 children: [
                   for (final src in DanmakuSource.values)
-                    FilterChip(
-                      label: Text(src.label),
+                    VenireAnimatedPill(
+                      label: src.label,
                       selected: controller.danmakuSources.contains(src),
-                      onSelected: (v) {
-                        controller.toggleDanmakuSource(src, v);
-                        settingsStore.setValue('danmaku.source.${src.name}', v);
+                      onTap: () {
+                        final next = !controller.danmakuSources.contains(src);
+                        controller.toggleDanmakuSource(src, next);
+                        settingsStore.setValue(
+                          'danmaku.source.${src.name}',
+                          next,
+                        );
                       },
                     ),
                 ],

@@ -1,12 +1,13 @@
 part of 'ptilo_workspace_controller.dart';
 
 extension PtiloWorkspaceRecommendations on PtiloWorkspaceController {
-  bool get routesRecommendationHistory => switch (client.transport) {
-    final PtiloBackendRouter router => router.config.isRustOnly(
-      'recommendation_history.feed',
-    ),
-    final transport => transport.transportName.startsWith('rust-frb'),
-  };
+  bool get routesRecommendationHistory =>
+      client.transport is PtiloRustFrbTransport ||
+      client.transport.transportName.startsWith('rust-frb') ||
+      (client.transport is PtiloBackendRouter &&
+          (client.transport as PtiloBackendRouter).config.isRustOnly(
+            'recommendation_history.feed',
+          ));
 
   void resetRecommendationAccount(int account) {
     if (recommendHistory.accountId == account) return;

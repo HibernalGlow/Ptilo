@@ -646,8 +646,10 @@ class MeQuickReviewWidget extends StatelessWidget {
         settingsStore, controller.quickReview, mode,
       );
       if (!saved && context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(settingsStore.lastError ?? t.ptilo.failed)),
+        VenireToast.show(
+          context,
+          settingsStore.lastError ?? t.ptilo.failed,
+          tone: VenireTone.error,
         );
       }
     }
