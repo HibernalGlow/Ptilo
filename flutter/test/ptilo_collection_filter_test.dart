@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_unified_collection_filter_sheet.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
 
 class _FakeCollectionTransport implements PtiloCoreTransport {
@@ -195,7 +197,7 @@ void main() {
       );
       expect(call.params['scope'], 'following');
       expect(call.params['query'], 'landscape');
-      expect(call.params['workType'], 'illust');
+      expect(call.params['mediaType'], 'illust');
       expect(call.params['sort'], 'popular_desc');
       expect(call.params['usersThreshold'], '5000');
       expect(call.params['minBookmarks'], 300);
@@ -227,6 +229,94 @@ void main() {
         ),
         items,
       );
+    },
+  );
+
+  test(
+    'search filter settings store roundtrips losslessly with PtiloUnifiedFilter',
+    () {
+      final transport = _FakeCollectionTransport();
+      final store = PtiloSettingsStore(
+        client: PtiloCoreClient(transport: transport),
+      );
+      addTearDown(store.dispose);
+
+      const input = PtiloUnifiedFilter(
+        sort: 'date_desc',
+        usersThreshold: '10000',
+        minBookmarks: 250,
+        maxBookmarks: 5000,
+        timeRange: 'custom',
+        startDate: '2026-01-01',
+        endDate: '2026-12-01',
+        ratioPattern: 'landscape',
+        resolutionBucket: 'gt3000',
+        workType: 'manga',
+        aiMode: 'hide_ai',
+        r18Mode: 'safe',
+        hideBookmarked: true,
+        applyMutes: false,
+      );
+
+      syncUnifiedFilterToSearchStore(store, input);
+      expect(store.stringValue('search.aiMode', ''), 'EXCLUDE_AI');
+      expect(store.stringValue('search.r18Mode', ''), 'SAFE');
+      expect(store.stringValue('search.minBookmarks', ''), '250');
+      expect(store.stringValue('search.maxBookmarks', ''), '5000');
+      expect(store.stringValue('search.startDate', ''), '2026-01-01');
+      expect(store.stringValue('search.endDate', ''), '2026-12-01');
+
+      final restored = ptiloUnifiedFilterFromSearchStore(store);
+      expect(restored, input);
+    },
+  );
+
+  test(
+    'unified filter forwards custom bookmark & date ranges across newly wired scopes',
+    () async {
+      final transport = _FakeCollectionTransport();
+      final c = PtiloWorkspaceController(
+        client: PtiloCoreClient(transport: transport),
+      );
+      addTearDown(c.dispose);
+      final items = PtiloWorkspaceController.catalog.take(3).toList();
+      transport.keepId = items[1].id;
+
+      const customFilter = PtiloUnifiedFilter(
+        query: 'ptilopsis',
+        minBookmarks: 100,
+        maxBookmarks: 2000,
+        timeRange: 'custom',
+        startDate: '2026-06-01',
+        endDate: '2026-12-09',
+        workType: 'novel',
+      );
+
+      for (final (scope, scopeKey) in const [
+        ('external_search', 'ext_search:danbooru'),
+        ('r18', 'r18'),
+        ('profile', 'profile:3'),
+        ('related', 'related:101'),
+        ('mirror', 'mirror:pixiv'),
+        ('discover_latest', 'discover_ch:latest'),
+      ]) {
+        c.setCollectionFilter(scopeKey, customFilter);
+        c.filterCollectionWithUnified(
+          scope: scope,
+          scopeKey: scopeKey,
+          items: items,
+        );
+        await pumpEventQueue();
+        final call = transport.calls.lastWhere(
+          (e) => e.method == 'collection.filter',
+        );
+        expect(call.params['scope'], scope);
+        expect(call.params['minBookmarks'], 100);
+        expect(call.params['maxBookmarks'], 2000);
+        expect(call.params['startDate'], '2026-06-01');
+        expect(call.params['endDate'], '2026-12-09');
+        expect(call.params['mediaType'], 'novel');
+      }
     },
   );
 }

@@ -205,6 +205,13 @@ const List<PtiloSettingSearchEntry> kPtiloSettingSearchIndex = [
     section: PtiloSettingSection.navigation,
   ),
   PtiloSettingSearchEntry(
+    title: '工作空间切换与恢复预设',
+    description: '切换 Ptilo / BooruFlow / 统一工作空间，管理或恢复默认预设',
+    keywords:
+        'workspace switch reset restore 工作空间 切换 恢复 默认 预设 推荐页 ptilo booruflow',
+    section: PtiloSettingSection.navigation,
+  ),
+  PtiloSettingSearchEntry(
     title: '第三种气泡（特殊界面）',
     description: '推荐画师、快速回顾、搜索与设置以悬浮气泡打开',
     keywords: 'bubble special panel 气泡 第三种气泡 特殊界面 悬浮',

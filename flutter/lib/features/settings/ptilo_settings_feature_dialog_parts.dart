@@ -576,6 +576,8 @@ Future<String?> showPtiloRankingDatePickerDialog(
                         Expanded(
                           child: Text(
                             '${displayedMonth.year}${ptiloL10n(ctx, '年 ', '-')}${displayedMonth.month}${ptiloL10n(ctx, '月', '')}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: tt.titleMedium?.copyWith(
                               color: scheme.primary,

@@ -1154,6 +1154,17 @@
     "pawchive_err_credentials": "Wrong username or password",
     "pawchive_err_expired": "Session expired, sign in again",
     "pawchive_err_server": "Pawchive server error",
-    "pawchive_err_network": "Network error"
+    "pawchive_err_network": "Network error",
+    "preset_gallery_layout_list": "List",
+    "preset_gallery_layout_masonry": "Masonry",
+    "preset_gallery_layout_feed": "Feed",
+    "preset_gallery_carousel_title": "Hottest collected",
+    "preset_gallery_carousel_empty": "No collected works yet",
+    "preset_gallery_carousel_count": "${ph1} slides",
+    "preset_gallery_carousel_decrease": "Fewer slides",
+    "preset_gallery_carousel_increase": "More slides",
+    "preset_gallery_collected": "${ph1} collected",
+    "preset_gallery_layout_switch": "Switch layout",
+    "preset_gallery_layout_switch_tooltip": "Switch layout (long-press for density)"
   }
 }

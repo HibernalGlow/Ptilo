@@ -4,100 +4,181 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_spatial_dock.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 详情页顶部悬浮按钮与覆盖层自定义配置（读写 `PtiloSettingsStore` 持久化）。
-class PtiloDetailOverlayConfig {
-  const PtiloDetailOverlayConfig({
-    this.placement = 'TOP_RIGHT',
-    this.showBubbleButton = true,
-    this.showStyleButton = true,
-    this.hideCloseButton = false,
-    this.compactButtons = false,
-    this.buttonOpacity = 0.92,
-  });
-
-  /// `TOP_RIGHT` | `TOP_LEFT` | `QUICK_STRIP` | `MORE_MENU` | `HIDDEN`
-  final String placement;
-  final bool showBubbleButton;
-  final bool showStyleButton;
-  final bool hideCloseButton;
-  final bool compactButtons;
-  final double buttonOpacity;
-
-  bool get showOnCanvas => placement == 'TOP_RIGHT' || placement == 'TOP_LEFT';
-  bool get showInQuickStrip => placement == 'QUICK_STRIP';
-  bool get routeToMoreMenu => placement == 'MORE_MENU';
-  bool get showCloseButton => !hideCloseButton;
-
-  factory PtiloDetailOverlayConfig.fromStore(PtiloSettingsStore? store) {
-    if (store == null) return const PtiloDetailOverlayConfig();
-    return PtiloDetailOverlayConfig(
-      placement: store.stringValue(
-        'cards.detailOverlayActionsPlacement',
-        'TOP_RIGHT',
-      ),
-      showBubbleButton: store.boolValue('cards.detailShowBubbleButton', true),
-      showStyleButton: store.boolValue('cards.detailShowStyleButton', true),
-      hideCloseButton: store.boolValue('cards.detailHideTopCloseButton', false),
-      compactButtons: store.boolValue(
-        'cards.detailOverlayCompactButtons',
-        false,
-      ),
-      buttonOpacity: store
-          .doubleValue('cards.detailOverlayButtonOpacity', 0.92)
-          .clamp(0.35, 1.0),
-    );
-  }
-}
-
-/// 在作品详情页内直接从「⋮ 更多」菜单打开的实时可视化设置面板：
-/// - 每一项调整均实时写入 `PtiloSettingsStore`，后方真实详情页与面板内预览舞台同步变化；
-/// - 支持一键开/关弹幕、弹幕样式/区域/透明度/数据源；
-/// - 支持自定义右上角 3 枚按钮位置（右上/左上/下方快捷条/收纳至更多菜单/隐藏）、单个按钮显隐、紧凑尺寸与不透明度。
+/// 打开「作品详情页与工具区」统一自定义面板：
+/// - 参考顶部功能区自定义（`PtiloTopBarCustomizer`），支持「全局默认」与按上下文
+///   （推荐 / 动态 / 快速回顾 / 画师页 / 发现 / 搜索 / 榜单 / 收藏）独立覆盖；
+/// - 整合展开方式（左/右侧栏、悬浮居中、圆顶展开）、固定/悬浮、侧栏宽度、
+///   图片下方工具区按钮排序与显示/更多/隐藏、按钮形态与画布弹幕；
+/// - 每项调整均实时持久化至 `PtiloSettingsStore`，后方真实详情页与上方预览舞台同步更新。
 Future<void> showPtiloDetailLiveSettingsSheet(
   BuildContext context, {
   required PtiloWorkspaceController controller,
   required PtiloSettingsStore settingsStore,
-  required PtiloDetailPresentationStyle presentationStyle,
-  required PtiloDetailSidebarSide sidebarSide,
-  required void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)
+  String? contextId,
+  PtiloDetailPresentationStyle? presentationStyle,
+  PtiloDetailSidebarSide? sidebarSide,
+  void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)?
   onChangeStyle,
 }) {
   return VenireAdaptiveSheet.show<void>(
     context: context,
-    detents: const [0.58, 0.92],
+    detents: const [0.68, 0.94],
     builder: (ctx, scrollController) => _PtiloDetailLiveSettingsBody(
       controller: controller,
       settingsStore: settingsStore,
-      presentationStyle: presentationStyle,
-      sidebarSide: sidebarSide,
+      initialContextId: contextId,
       onChangeStyle: onChangeStyle,
       scrollController: scrollController,
     ),
   );
 }
 
-class _PtiloDetailLiveSettingsBody extends StatelessWidget {
+enum _DetailLayoutChoice {
+  sideLeft,
+  sideRight,
+  floatingCenter,
+  domeSheet;
+
+  String get label => switch (this) {
+    sideLeft => '左侧栏',
+    sideRight => '右侧栏',
+    floatingCenter => '悬浮居中',
+    domeSheet => '圆顶展开',
+  };
+
+  IconData get icon => switch (this) {
+    sideLeft => Icons.dock_rounded,
+    sideRight => Icons.view_sidebar_rounded,
+    floatingCenter => Icons.picture_in_picture_alt_rounded,
+    domeSheet => Icons.vertical_align_top_rounded,
+  };
+
+  (PtiloDetailPresentationStyle, PtiloDetailSidebarSide) get pair =>
+      switch (this) {
+        sideLeft => (
+          PtiloDetailPresentationStyle.sidePanel,
+          PtiloDetailSidebarSide.left,
+        ),
+        sideRight => (
+          PtiloDetailPresentationStyle.sidePanel,
+          PtiloDetailSidebarSide.right,
+        ),
+        floatingCenter => (
+          PtiloDetailPresentationStyle.floatingCenter,
+          PtiloDetailSidebarSide.right,
+        ),
+        domeSheet => (
+          PtiloDetailPresentationStyle.domeSheet,
+          PtiloDetailSidebarSide.right,
+        ),
+      };
+
+  static _DetailLayoutChoice fromConfig(PtiloDetailZoneConfig cfg) =>
+      switch (cfg.presentationStyle) {
+        PtiloDetailPresentationStyle.sidePanel =>
+          cfg.sidebarSide == PtiloDetailSidebarSide.left
+              ? sideLeft
+              : sideRight,
+        PtiloDetailPresentationStyle.floatingCenter => floatingCenter,
+        PtiloDetailPresentationStyle.domeSheet => domeSheet,
+      };
+}
+
+class _PtiloDetailLiveSettingsBody extends StatefulWidget {
   const _PtiloDetailLiveSettingsBody({
     required this.controller,
     required this.settingsStore,
-    required this.presentationStyle,
-    required this.sidebarSide,
+    required this.initialContextId,
     required this.onChangeStyle,
     required this.scrollController,
   });
 
   final PtiloWorkspaceController controller;
   final PtiloSettingsStore settingsStore;
-  final PtiloDetailPresentationStyle presentationStyle;
-  final PtiloDetailSidebarSide sidebarSide;
-  final void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)
+  final String? initialContextId;
+  final void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)?
   onChangeStyle;
   final ScrollController? scrollController;
+
+  @override
+  State<_PtiloDetailLiveSettingsBody> createState() =>
+      _PtiloDetailLiveSettingsBodyState();
+}
+
+class _PtiloDetailLiveSettingsBodyState
+    extends State<_PtiloDetailLiveSettingsBody> {
+  /// `null` 表示编辑「全局默认」，非空表示编辑对应上下文 ID。
+  String? _selectedContextId;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedContextId = widget.initialContextId;
+  }
+
+  void _mutateConfig(
+    PtiloDetailCustomization current,
+    PtiloDetailZoneConfig Function(PtiloDetailZoneConfig cfg) transform,
+  ) {
+    final ctxId = _selectedContextId;
+    final next = ctxId == null
+        ? current.withDefault(transform(current.defaultConfig))
+        : current.withContextOverride(
+            ctxId,
+            transform(current.resolveForContext(ctxId)),
+          );
+    savePtiloDetailCustomization(widget.settingsStore, next);
+    if (widget.onChangeStyle != null) {
+      final effectiveId = widget.initialContextId ?? PtiloDetailContextIds.other;
+      final resolved = next.resolveForContext(effectiveId);
+      widget.onChangeStyle!(resolved.presentationStyle, resolved.sidebarSide);
+    }
+  }
+
+  void _setRulePlacement(
+    PtiloDetailCustomization current,
+    String actionId,
+    PtiloHeaderItemPlacement placement,
+  ) {
+    _mutateConfig(current, (cfg) {
+      final rules = cfg.normalizedToolbarRules();
+      return cfg.copyWith(
+        toolbarActions: [
+          for (final r in rules)
+            if (r.id == actionId) r.copyWith(placement: placement) else r,
+        ],
+      );
+    });
+  }
+
+  void _moveRule(PtiloDetailCustomization current, int index, int delta) {
+    _mutateConfig(current, (cfg) {
+      final rules = List<PtiloHeaderItemRule>.of(cfg.normalizedToolbarRules());
+      final target = index + delta;
+      if (target < 0 || target >= rules.length) return cfg;
+      final item = rules.removeAt(index);
+      rules.insert(target, item);
+      return cfg.copyWith(toolbarActions: rules);
+    });
+  }
+
+  IconData _iconForAction(String id) => switch (id) {
+    PtiloDetailToolbarActionIds.pin => Icons.push_pin_rounded,
+    PtiloDetailToolbarActionIds.bubble => Icons.picture_in_picture_alt_rounded,
+    PtiloDetailToolbarActionIds.layout => Icons.view_sidebar_rounded,
+    PtiloDetailToolbarActionIds.danmaku => Icons.subtitles_rounded,
+    PtiloDetailToolbarActionIds.close => Icons.close_rounded,
+    PtiloDetailToolbarActionIds.customize => Icons.tune_rounded,
+    _ => Icons.circle_outlined,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -106,19 +187,30 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
 
     return VenireExpressiveThemeBridge(
       child: ListenableBuilder(
-        listenable: Listenable.merge([settingsStore, controller]),
+        listenable: Listenable.merge([widget.settingsStore, widget.controller]),
         builder: (context, _) {
-          final overlay = PtiloDetailOverlayConfig.fromStore(settingsStore);
-          final danmaku = PtiloDanmakuConfig.fromStore(settingsStore);
+          final customization = loadPtiloDetailCustomization(
+            widget.settingsStore,
+          );
+          final ctxId = _selectedContextId;
+          final isGlobal = ctxId == null;
+          final isOverridden = !isGlobal && customization.hasOverride(ctxId);
+          final cfg = isGlobal
+              ? customization.defaultConfig
+              : customization.resolveForContext(ctxId);
+          final rules = cfg.normalizedToolbarRules();
+          final layoutChoice = _DetailLayoutChoice.fromConfig(cfg);
+          final danmaku = PtiloDanmakuConfig.fromStore(widget.settingsStore);
           final danmakuActive = danmaku.enabled && danmaku.showInDetail;
 
           return Material(
             key: const ValueKey('ptilo_detail_live_settings_sheet'),
             color: ptiloSettingsPaneBackground(scheme),
             child: ListView(
-              controller: scrollController,
+              controller: widget.scrollController,
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
               children: [
+                // 标题栏
                 Row(
                   children: [
                     M3EShapeContainer(
@@ -140,8 +232,8 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                           Text(
                             ptiloL10n(
                               context,
-                              '详情页实时自定义',
-                              'Detail Page Live Customization',
+                              '自定义详情页与工具区',
+                              'Customize Detail Layout & Toolbar',
                             ),
                             style: tt.titleMedium?.copyWith(
                               fontWeight: FontWeight.w800,
@@ -150,8 +242,8 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                           Text(
                             ptiloL10n(
                               context,
-                              '调整立即生效 · 可关闭弹幕、移动或收纳右上角 3 个按钮防止遮挡',
-                              'Applies live · toggle danmaku or relocate the 3 top buttons to prevent occlusion',
+                              '支持全局默认与按场景独立覆盖，修改即时持久化生效',
+                              'Global default + per-context overrides, persisted immediately',
                             ),
                             style: tt.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
@@ -169,63 +261,393 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
 
-                // 1. 实时联动预览舞台（直观看到按钮位置与弹幕是否遮挡画面）
+                // 作用域切换（全局默认 + 各页面/工作区上下文）
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      VenireAnimatedPill(
+                        key: const ValueKey('detail_scope_global'),
+                        label: ptiloL10n(context, '全局默认', 'Global Default'),
+                        selected: isGlobal,
+                        onTap: () => setState(() => _selectedContextId = null),
+                      ),
+                      for (final id in PtiloDetailContextIds.all) ...[
+                        const SizedBox(width: 6),
+                        VenireAnimatedPill(
+                          key: ValueKey('detail_scope_$id'),
+                          label: customization.hasOverride(id)
+                              ? '${PtiloDetailContextIds.labelOf(id)} · 独立'
+                              : PtiloDetailContextIds.labelOf(id),
+                          selected: ctxId == id,
+                          onTap: () => setState(() => _selectedContextId = id),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // 上下文继承 / 独立覆盖状态提示条
+                if (!isGlobal)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isOverridden
+                          ? scheme.primaryContainer.withValues(alpha: 0.45)
+                          : scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isOverridden
+                              ? Icons.layers_rounded
+                              : Icons.link_rounded,
+                          size: 16,
+                          color: isOverridden
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            isOverridden
+                                ? '「${PtiloDetailContextIds.labelOf(ctxId)}」已启用独立覆盖'
+                                : '「${PtiloDetailContextIds.labelOf(ctxId)}」当前继承全局默认，修改任意项将自动独立覆盖',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.labelMedium?.copyWith(
+                              color: isOverridden
+                                  ? scheme.onSurface
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (isOverridden)
+                          TextButton(
+                            key: const ValueKey(
+                              'detail_scope_clear_override_btn',
+                            ),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                            onPressed: () {
+                              final next = customization.clearContextOverride(
+                                ctxId,
+                              );
+                              savePtiloDetailCustomization(
+                                widget.settingsStore,
+                                next,
+                              );
+                            },
+                            child: const Text('恢复跟随默认'),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                // 1. 实时联动预览舞台
                 VenirePreviewStage(
                   key: const ValueKey('detail_live_settings_preview'),
                   title: ptiloL10n(
                     context,
-                    '画布遮挡实时预览',
-                    'Live Canvas Occlusion Preview',
+                    '详情页与工具区实时预览',
+                    'Live Detail & Toolbar Preview',
                   ),
-                  subtitle: ptiloL10n(
-                    context,
-                    '上方画布与下方详情页实时同步更新',
-                    'Synced live with the active detail page behind this sheet',
-                  ),
+                  subtitle:
+                      '${layoutChoice.label}'
+                      '${cfg.presentationStyle == PtiloDetailPresentationStyle.sidePanel ? (cfg.sidebarPinned ? ' · 固定 ${cfg.sidebarWidth.round()}dp' : ' · 悬浮 ${cfg.sidebarWidth.round()}dp') : ' · 左上角悬停返回'}',
                   icon: Icons.visibility_rounded,
                   stageMinHeight: 132,
                   showTestHint: false,
-                  stage: _LiveDetailMiniPreview(
-                    overlay: overlay,
+                  stage: _LiveDetailToolbarPreview(
+                    config: cfg,
                     danmaku: danmaku,
-                    enabledSources: controller.danmakuSources,
+                    enabledSources: widget.controller.danmakuSources,
                   ),
                   actions: [
-                    FilledButton.tonalIcon(
-                      key: const ValueKey('detail_live_preset_clean_canvas'),
-                      onPressed: () => settingsStore.setValues({
-                        'danmaku.enabled': false,
-                        'cards.detailOverlayActionsPlacement': 'MORE_MENU',
-                      }),
-                      icon: const Icon(Icons.cleaning_services_rounded, size: 15),
-                      label: Text(
-                        ptiloL10n(
-                          context,
-                          '一键纯净无遮挡画布',
-                          'Clean Canvas Preset',
-                        ),
-                      ),
-                    ),
                     TextButton.icon(
                       key: const ValueKey('detail_live_preset_restore'),
-                      onPressed: () => settingsStore.setValues({
-                        'danmaku.enabled': true,
-                        'danmaku.showInDetail': true,
-                        'cards.detailOverlayActionsPlacement': 'TOP_RIGHT',
-                        'cards.detailShowBubbleButton': true,
-                        'cards.detailShowStyleButton': true,
-                        'cards.detailHideTopCloseButton': false,
-                        'cards.detailOverlayCompactButtons': false,
-                        'cards.detailOverlayButtonOpacity': 0.92,
-                      }),
+                      onPressed: () {
+                        if (isGlobal) {
+                          savePtiloDetailCustomization(
+                            widget.settingsStore,
+                            customization.withDefault(
+                              PtiloDetailZoneConfig.globalDefault,
+                            ),
+                          );
+                        } else {
+                          savePtiloDetailCustomization(
+                            widget.settingsStore,
+                            customization.clearContextOverride(ctxId),
+                          );
+                        }
+                      },
                       icon: const Icon(Icons.restart_alt_rounded, size: 15),
-                      label: Text(ptiloL10n(context, '恢复默认', 'Reset')),
+                      label: Text(
+                        isGlobal
+                            ? ptiloL10n(context, '重置全局默认', 'Reset Default')
+                            : ptiloL10n(context, '恢复跟随默认', 'Follow Default'),
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
 
-                // 2. 弹幕一键开关与快捷调优
+                // 2. 展开方式、固定与侧栏宽度（持久化）
+                PtiloSettingsGroupCard(
+                  title: ptiloL10n(
+                    context,
+                    '展开方式与固定（持久化）',
+                    'Presentation & Pinning',
+                  ),
+                  subtitle: ptiloL10n(
+                    context,
+                    '侧栏 / 居中 / 圆顶与固定状态均按当前作用域持久保存；居中时悬停返回统一固定在左上角',
+                    'Persisted per context or globally; centered mode keeps hover back at top-left',
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PtiloConnectedPillGroup<_DetailLayoutChoice>(
+                        keyPrefix: 'detail_live_layout_choice',
+                        expand: false,
+                        selectedValue: layoutChoice,
+                        onSelected: (choice) {
+                          final (style, side) = choice.pair;
+                          _mutateConfig(
+                            customization,
+                            (c) => c.copyWith(
+                              presentationStyle: style,
+                              sidebarSide: side,
+                            ),
+                          );
+                        },
+                        options: [
+                          for (final opt in _DetailLayoutChoice.values)
+                            (value: opt, label: opt.label, icon: opt.icon),
+                        ],
+                      ),
+                      if (cfg.presentationStyle ==
+                          PtiloDetailPresentationStyle.sidePanel) ...[
+                        const SizedBox(height: 10),
+                        PtiloSegmentedSwitchTile(
+                          tileKey: const ValueKey('detail_live_pin_sidebar'),
+                          index: 0,
+                          count: 1,
+                          icon: Icons.push_pin_rounded,
+                          title: ptiloL10n(context, '固定侧栏 (Pin)', 'Pin Sidebar'),
+                          subtitle: ptiloL10n(
+                            context,
+                            '开启时停靠在内容旁；关闭后以悬浮侧栏覆盖显示',
+                            'Dock beside content when pinned; float over otherwise',
+                          ),
+                          value: cfg.sidebarPinned,
+                          onChanged: (v) => _mutateConfig(
+                            customization,
+                            (c) => c.copyWith(sidebarPinned: v),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        PtiloLabeledSliderRow(
+                          label: ptiloL10n(context, '侧栏宽度', 'Sidebar Width'),
+                          valueText: '${cfg.sidebarWidth.round()}dp',
+                          value: cfg.sidebarWidth.clamp(280.0, 640.0),
+                          min: 280,
+                          max: 640,
+                          divisions: 18,
+                          onChanged: (v) => _mutateConfig(
+                            customization,
+                            (c) => c.copyWith(sidebarWidth: v.roundToDouble()),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // 3. 窗口与模式控制按钮自定义（排序 + 显示 / 更多 / 隐藏，保留第一行原版「作者·推荐 / 阅读 / 更多」）
+                PtiloSettingsGroupCard(
+                  title: ptiloL10n(
+                    context,
+                    '窗口与模式控制按钮',
+                    'Window & Mode Controls',
+                  ),
+                  subtitle: ptiloL10n(
+                    context,
+                    '管理「固定 / 悬浮气泡 / 展开方式 / 弹幕 / 关闭」的顺序与显隐；原第一行「作者·推荐 / 阅读 / 更多」始终保留',
+                    'Configure Pin, Bubble, Layout, Danmaku, and Close; the primary Author / Read / More row stays intact',
+                  ),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < rules.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            color: scheme.outlineVariant.withValues(
+                              alpha: 0.25,
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 26,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(6),
+                                      onTap: i > 0
+                                          ? () => _moveRule(
+                                              customization,
+                                              i,
+                                              -1,
+                                            )
+                                          : null,
+                                      child: Icon(
+                                        Icons.keyboard_arrow_up_rounded,
+                                        size: 16,
+                                        color: i > 0
+                                            ? scheme.onSurfaceVariant
+                                            : scheme.onSurface.withValues(
+                                                alpha: 0.2,
+                                              ),
+                                      ),
+                                    ),
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(6),
+                                      onTap: i < rules.length - 1
+                                          ? () => _moveRule(
+                                              customization,
+                                              i,
+                                              1,
+                                            )
+                                          : null,
+                                      child: Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 16,
+                                        color: i < rules.length - 1
+                                            ? scheme.onSurfaceVariant
+                                            : scheme.onSurface.withValues(
+                                                alpha: 0.2,
+                                              ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Icon(
+                                _iconForAction(rules[i].id),
+                                size: 17,
+                                color:
+                                    rules[i].placement ==
+                                        PtiloHeaderItemPlacement.hidden
+                                    ? scheme.onSurface.withValues(alpha: 0.35)
+                                    : scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  PtiloDetailToolbarActionIds.labelOf(
+                                    rules[i].id,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tt.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color:
+                                        rules[i].placement ==
+                                            PtiloHeaderItemPlacement.hidden
+                                        ? scheme.onSurface.withValues(
+                                            alpha: 0.45,
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              ConnectedButtonGroup.singleSelect<
+                                PtiloHeaderItemPlacement
+                              >(
+                                key: ValueKey(
+                                  'detail_toolbar_rule_${rules[i].id}',
+                                ),
+                                size: ConnectedButtonSize.xs,
+                                height: 28,
+                                selected: rules[i].placement,
+                                options: [
+                                  for (final p in PtiloHeaderItemPlacement.values)
+                                    ConnectedButtonOption(
+                                      value: p,
+                                      label: Text(p.label),
+                                    ),
+                                ],
+                                onChanged: (next) => _setRulePlacement(
+                                  customization,
+                                  rules[i].id,
+                                  next,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      PtiloSegmentedSwitchTile(
+                        tileKey: const ValueKey('detail_live_compact_buttons'),
+                        index: 0,
+                        count: 2,
+                        icon: Icons.compress_rounded,
+                        title: ptiloL10n(
+                          context,
+                          '工具区紧凑图标模式',
+                          'Compact Icon-Only Toolbar',
+                        ),
+                        subtitle: ptiloL10n(
+                          context,
+                          '省略文字标签，单行可容纳更多快捷按钮',
+                          'Hide text labels to fit more actions in a single row',
+                        ),
+                        value: cfg.compactButtons,
+                        onChanged: (v) => _mutateConfig(
+                          customization,
+                          (c) => c.copyWith(compactButtons: v),
+                        ),
+                      ),
+                      PtiloSegmentedSwitchTile(
+                        tileKey: const ValueKey('detail_live_show_drag_handle'),
+                        index: 1,
+                        count: 2,
+                        icon: Icons.drag_handle_rounded,
+                        title: ptiloL10n(
+                          context,
+                          '显示工具区顶部拖动手柄',
+                          'Show Toolbar Drag Handle',
+                        ),
+                        value: cfg.showDragHandle,
+                        onChanged: (v) => _mutateConfig(
+                          customization,
+                          (c) => c.copyWith(showDragHandle: v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // 4. 画布弹幕快捷控制
                 PtiloSettingsGroupCard(
                   title: ptiloL10n(context, '画布弹幕控制', 'Canvas Danmaku'),
                   subtitle: ptiloL10n(
@@ -239,7 +661,7 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                       PtiloConnectedPillGroup<bool>(
                         keyPrefix: 'detail_live_danmaku_toggle',
                         selectedValue: danmakuActive,
-                        onSelected: (enabled) => settingsStore.setValues({
+                        onSelected: (enabled) => widget.settingsStore.setValues({
                           'danmaku.enabled': enabled,
                           if (enabled) 'danmaku.showInDetail': true,
                         }),
@@ -262,8 +684,10 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                           keyPrefix: 'detail_live_danmaku_area',
                           expand: false,
                           selectedValue: danmaku.displayArea,
-                          onSelected: (v) =>
-                              settingsStore.setValue('danmaku.displayArea', v),
+                          onSelected: (v) => widget.settingsStore.setValue(
+                            'danmaku.displayArea',
+                            v,
+                          ),
                           options: [
                             (
                               value: 'TOP_QUARTER',
@@ -295,8 +719,10 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                           min: 0.25,
                           max: 1.0,
                           divisions: 15,
-                          onChanged: (v) =>
-                              settingsStore.setValue('danmaku.globalAlpha', v),
+                          onChanged: (v) => widget.settingsStore.setValue(
+                            'danmaku.globalAlpha',
+                            v,
+                          ),
                         ),
                         Wrap(
                           spacing: 6,
@@ -305,15 +731,13 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                             for (final src in DanmakuSource.values)
                               VenireAnimatedPill(
                                 label: src.label,
-                                selected: controller.danmakuSources.contains(
-                                  src,
-                                ),
+                                selected: widget.controller.danmakuSources
+                                    .contains(src),
                                 onTap: () {
-                                  final v = !controller.danmakuSources.contains(
-                                    src,
-                                  );
-                                  controller.toggleDanmakuSource(src, v);
-                                  settingsStore.setValue(
+                                  final v = !widget.controller.danmakuSources
+                                      .contains(src);
+                                  widget.controller.toggleDanmakuSource(src, v);
+                                  widget.settingsStore.setValue(
                                     'danmaku.source.${src.name}',
                                     v,
                                   );
@@ -322,190 +746,6 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                           ],
                         ),
                       ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // 3. 右上角 3 个控制按钮自定义（位置 / 移入快捷条 / 收纳至更多菜单 / 独立显隐 / 透明度）
-                PtiloSettingsGroupCard(
-                  title: ptiloL10n(
-                    context,
-                    '右上角 3 枚控制按钮位置与显隐',
-                    'Top 3 Action Buttons Placement & Visibility',
-                  ),
-                  subtitle: ptiloL10n(
-                    context,
-                    '可移到左上角、下方快捷操作条，或直接收纳进「⋮ 更多」菜单彻底避免遮挡画面',
-                    'Move to top-left, quick strip, or More menu to keep the artwork unobstructed',
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      PtiloConnectedPillGroup<String>(
-                        keyPrefix: 'detail_live_overlay_pos',
-                        expand: false,
-                        selectedValue: overlay.placement,
-                        onSelected: (v) => settingsStore.setValue(
-                          'cards.detailOverlayActionsPlacement',
-                          v,
-                        ),
-                        options: [
-                          (
-                            value: 'TOP_RIGHT',
-                            label: ptiloL10n(context, '右上角', 'Top Right'),
-                            icon: Icons.north_east_rounded,
-                          ),
-                          (
-                            value: 'TOP_LEFT',
-                            label: ptiloL10n(context, '左上角', 'Top Left'),
-                            icon: Icons.north_west_rounded,
-                          ),
-                          (
-                            value: 'QUICK_STRIP',
-                            label: ptiloL10n(context, '下方快捷条', 'Quick Strip'),
-                            icon: Icons.view_stream_rounded,
-                          ),
-                          (
-                            value: 'MORE_MENU',
-                            label: ptiloL10n(context, '收纳至更多菜单', 'More Menu'),
-                            icon: Icons.more_vert_rounded,
-                          ),
-                          (
-                            value: 'HIDDEN',
-                            label: ptiloL10n(context, '隐藏', 'Hidden'),
-                            icon: Icons.visibility_off_outlined,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      PtiloSegmentedSwitchTile(
-                        tileKey: const ValueKey('detail_live_show_bubble_btn'),
-                        index: 0,
-                        count: 4,
-                        icon: Icons.picture_in_picture_alt_rounded,
-                        title: ptiloL10n(
-                          context,
-                          '显示「悬浮气泡」按钮',
-                          'Show Pop-Out Bubble Button',
-                        ),
-                        value: overlay.showBubbleButton,
-                        onChanged: (v) => settingsStore.setValue(
-                          'cards.detailShowBubbleButton',
-                          v,
-                        ),
-                      ),
-                      PtiloSegmentedSwitchTile(
-                        tileKey: const ValueKey('detail_live_show_style_btn'),
-                        index: 1,
-                        count: 4,
-                        icon: Icons.view_sidebar_rounded,
-                        title: ptiloL10n(
-                          context,
-                          '显示「布局切换」按钮',
-                          'Show Layout Switcher Button',
-                        ),
-                        value: overlay.showStyleButton,
-                        onChanged: (v) => settingsStore.setValue(
-                          'cards.detailShowStyleButton',
-                          v,
-                        ),
-                      ),
-                      PtiloSegmentedSwitchTile(
-                        tileKey: const ValueKey('detail_live_show_close_btn'),
-                        index: 2,
-                        count: 4,
-                        icon: Icons.close_rounded,
-                        title: ptiloL10n(
-                          context,
-                          '显示「关闭详情」按钮',
-                          'Show Close Detail Button',
-                        ),
-                        subtitle: ptiloL10n(
-                          context,
-                          '关闭后仍可通过系统返回键或「⋮ 更多 → 关闭作品详情」退出',
-                          'System back or More -> Close Detail still exits',
-                        ),
-                        value: overlay.showCloseButton,
-                        onChanged: (v) => settingsStore.setValue(
-                          'cards.detailHideTopCloseButton',
-                          !v,
-                        ),
-                      ),
-                      PtiloSegmentedSwitchTile(
-                        index: 3,
-                        count: 4,
-                        icon: Icons.compress_rounded,
-                        title: ptiloL10n(
-                          context,
-                          '按钮紧凑小尺寸（减少画面占用）',
-                          'Compact Button Size',
-                        ),
-                        value: overlay.compactButtons,
-                        onChanged: (v) => settingsStore.setValue(
-                          'cards.detailOverlayCompactButtons',
-                          v,
-                        ),
-                      ),
-                      if (overlay.showOnCanvas) ...[
-                        const SizedBox(height: 8),
-                        PtiloLabeledSliderRow(
-                          label: ptiloL10n(
-                            context,
-                            '画布悬浮按钮透明度',
-                            'Canvas Button Opacity',
-                          ),
-                          valueText: '${(overlay.buttonOpacity * 100).round()}%',
-                          value: overlay.buttonOpacity,
-                          min: 0.35,
-                          max: 1.0,
-                          divisions: 13,
-                          onChanged: (v) => settingsStore.setValue(
-                            'cards.detailOverlayButtonOpacity',
-                            v,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // 4. 详情页展开方式实时切换
-                PtiloSettingsGroupCard(
-                  title: ptiloL10n(context, '详情页展开方式', 'Detail Presentation'),
-                  child: PtiloConnectedPillGroup<PtiloDetailPresentationStyle>(
-                    keyPrefix: 'detail_live_presentation',
-                    selectedValue: presentationStyle,
-                    onSelected: (style) {
-                      onChangeStyle(style, sidebarSide);
-                      final stored = switch (style) {
-                        PtiloDetailPresentationStyle.floatingCenter =>
-                          'floating_center',
-                        PtiloDetailPresentationStyle.domeSheet => 'dome_expand',
-                        PtiloDetailPresentationStyle.sidePanel => 'docked_right',
-                      };
-                      settingsStore.setValue(
-                        'cards.detailPresentationStyle',
-                        stored,
-                      );
-                    },
-                    options: [
-                      (
-                        value: PtiloDetailPresentationStyle.floatingCenter,
-                        label: ptiloL10n(context, '悬浮居中', 'Floating'),
-                        icon: null,
-                      ),
-                      (
-                        value: PtiloDetailPresentationStyle.sidePanel,
-                        label: ptiloL10n(context, '停靠侧栏', 'Side Panel'),
-                        icon: null,
-                      ),
-                      (
-                        value: PtiloDetailPresentationStyle.domeSheet,
-                        label: ptiloL10n(context, '穹顶展开', 'Dome'),
-                        icon: null,
-                      ),
                     ],
                   ),
                 ),
@@ -518,61 +758,28 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
   }
 }
 
-class _LiveDetailMiniPreview extends StatelessWidget {
-  const _LiveDetailMiniPreview({
-    required this.overlay,
+class _LiveDetailToolbarPreview extends StatelessWidget {
+  const _LiveDetailToolbarPreview({
+    required this.config,
     required this.danmaku,
     required this.enabledSources,
   });
 
-  final PtiloDetailOverlayConfig overlay;
+  final PtiloDetailZoneConfig config;
   final PtiloDanmakuConfig danmaku;
   final Set<DanmakuSource> enabledSources;
-
-  Widget _miniActionDots(ColorScheme scheme) {
-    final icons = <IconData>[
-      if (overlay.showBubbleButton) Icons.picture_in_picture_alt_rounded,
-      if (overlay.showStyleButton) Icons.view_sidebar_rounded,
-      if (overlay.showCloseButton) Icons.close_rounded,
-    ];
-    if (icons.isEmpty) return const SizedBox.shrink();
-    final size = overlay.compactButtons ? 18.0 : 22.0;
-    return Opacity(
-      opacity: overlay.showOnCanvas ? overlay.buttonOpacity : 1.0,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < icons.length; i++) ...[
-            if (i > 0) const SizedBox(width: 3),
-            Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icons[i],
-                size: overlay.compactButtons ? 10 : 12,
-                color: scheme.onSecondaryContainer,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
     final danmakuOn = danmaku.enabled && danmaku.showInDetail;
+    final isCentered =
+        config.presentationStyle == PtiloDetailPresentationStyle.floatingCenter;
 
     return Column(
       children: [
         SizedBox(
-          height: 84,
+          height: 76,
           width: double.infinity,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
@@ -595,12 +802,41 @@ class _LiveDetailMiniPreview extends StatelessWidget {
                       maxLanes: 2,
                     ),
                   ),
-                if (overlay.showOnCanvas)
+                if (isCentered)
                   Positioned(
                     top: 6,
-                    right: overlay.placement == 'TOP_RIGHT' ? 6 : null,
-                    left: overlay.placement == 'TOP_LEFT' ? 6 : null,
-                    child: _miniActionDots(scheme),
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest.withValues(
+                          alpha: 0.9,
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.arrow_back_rounded,
+                            size: 11,
+                            color: scheme.onSurface,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            '返回',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -608,58 +844,27 @@ class _LiveDetailMiniPreview extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
             color: scheme.surfaceBright,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
-          child: Row(
-            children: [
-              VenireStageStatusChip(
-                label: ptiloL10n(context, '作者 ›', 'Artist ›'),
-              ),
-              const Spacer(),
-              if (overlay.showInQuickStrip) ...[
-                _miniActionDots(scheme),
-                const SizedBox(width: 4),
-              ],
-              VenireStageStatusChip(
-                label: ptiloL10n(context, '阅读', 'Read'),
-                emphasized: true,
-              ),
-              const SizedBox(width: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: overlay.routeToMoreMenu
-                      ? scheme.primaryContainer
-                      : scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.more_vert_rounded,
-                      size: 12,
-                      color: overlay.routeToMoreMenu
-                          ? scheme.onPrimaryContainer
-                          : scheme.onSurfaceVariant,
-                    ),
-                    if (overlay.routeToMoreMenu)
-                      Text(
-                        '+3',
-                        style: tt.labelSmall?.copyWith(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+          child: PtiloDetailQuickStripRow(
+            onOpenArtist: () {},
+            onOpenReader: () {},
+            onToggleExpand: () {},
+            toolbarConfig: config,
+            presentationStyle: config.presentationStyle,
+            sidebarSide: config.sidebarSide,
+            sidebarPinned: config.sidebarPinned,
+            onTogglePinned: () {},
+            onPinToBubble: () {},
+            onChangeStyle: (_, _) {},
+            onToggleDanmaku: () {},
+            onClose: () {},
+            onCustomize: () {},
+            danmakuEnabled: danmakuOn,
+            previewOnly: true,
           ),
         ),
       ],

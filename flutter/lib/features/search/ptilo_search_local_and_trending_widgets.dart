@@ -232,60 +232,83 @@ class _PtiloSearchLocalTabContentState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (heroPreset != null && _entered) ...[
-          PtiloLocalRankingPresetStrip(
-            controller: controller,
-            selected: heroPreset,
-            onBackToList: () => setState(() => _entered = false),
+        // 「按需标签池小库」置顶并紧凑化（移除已废弃的 Kotlin 倒排索引文案）
+        Container(
+          key: const ValueKey('local_tag_pools_card'),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.35),
+            ),
           ),
-          const SizedBox(height: 8),
-          PtiloLocalRankingCollectedBoard(
-            controller: controller,
-            preset: heroPreset,
-            onOpenDetail: widget.onOpenDetail,
-            onOpenArtist: widget.onOpenArtist,
-          ),
-        ] else
-          PtiloSearchWidgetCardShell(
-            widgetId: 'local_ranking_strip',
-            icon: Icons.leaderboard_rounded,
-            title: '选择本地热度预设',
-            subtitle: '先选定预设再加载榜单与恢复阅读进度',
-            badgeText: presets.isNotEmpty ? '${presets.length} 个' : null,
-            accentRole: WidgetAccentRole.secondary,
-            child: presets.isEmpty
-                ? Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '暂无搜索预设。请先在「搜索」中保存预设，即可在此切换并生成本地热度榜。',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                      FilledButton.tonal(
-                        onPressed: onGoToSearch,
-                        child: const Text('去搜索'),
-                      ),
-                    ],
-                  )
-                : PtiloLocalRankingPresetSelector(
-                    controller: controller,
-                    heroPreset: heroPreset!,
-                    onSelected: (_) => setState(() => _entered = true),
-                  ),
-          ),
-        const SizedBox(height: 12),
-        PtiloSearchWidgetCardShell(
-          widgetId: 'local_tag_pools',
-          icon: Icons.storage_rounded,
-          title: '按需标签池小库',
-          subtitle: '纯血 Kotlin 5 表倒排索引 · 绕开 Danbooru/Moebooru 标签上限',
-          badgeText: '${controller.localPools.length} 个池',
-          accentRole: WidgetAccentRole.primary,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: scheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.storage_rounded,
+                      size: 16,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              '按需标签池小库',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${controller.localPools.length} 个池',
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '本地倒排索引 · 绕开 Danbooru/Moebooru 标签上限',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () =>
+                        showSharedLocalCollectionPoolSheet(context, controller),
+                    icon: const Icon(Icons.layers_rounded, size: 15),
+                    label: const Text('管理全部'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
@@ -294,10 +317,14 @@ class _PtiloSearchLocalTabContentState
                       controller: poolSeedController,
                       decoration: InputDecoration(
                         isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         hintText:
                             t.ptilo.enter_a_seed_tag_e_g_ptilopsis_arknights,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                       ),
                     ),
@@ -317,38 +344,78 @@ class _PtiloSearchLocalTabContentState
                     },
                     child: Text(t.ptilo.create_tag_pool),
                   ),
-                  const SizedBox(width: 6),
-                  TextButton.icon(
-                    onPressed: () =>
-                        showSharedLocalCollectionPoolSheet(context, controller),
-                    icon: const Icon(Icons.layers_rounded, size: 16),
-                    label: const Text('管理全部'),
-                  ),
                 ],
               ),
-              const SizedBox(height: 8),
-              for (final pool in controller.localPools)
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.storage_rounded),
-                  title: Text('${pool.name} (${pool.sourceId})'),
-                  subtitle: Text(
-                    t.ptilo
-                        .seed_pool_seedquery_status_pool_status_collected_pool_artworkcount(
-                          ph1: pool.seedQuery,
-                          ph2: pool.status,
-                          ph3: pool.artworkCount,
+              if (controller.localPools.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final pool in controller.localPools)
+                      InputChip(
+                        avatar: const Icon(Icons.storage_rounded, size: 15),
+                        label: Text(
+                          '${pool.name} (${pool.sourceId}) · ${pool.artworkCount}篇',
+                          style: Theme.of(context).textTheme.labelSmall,
                         ),
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    onPressed: () => controller.deleteLocalPool(pool.poolId),
-                  ),
+                        tooltip: t.ptilo
+                            .seed_pool_seedquery_status_pool_status_collected_pool_artworkcount(
+                              ph1: pool.seedQuery,
+                              ph2: pool.status,
+                              ph3: pool.artworkCount,
+                            ),
+                        onDeleted: () => controller.deleteLocalPool(pool.poolId),
+                      ),
+                  ],
                 ),
+              ],
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        if (heroPreset != null && _entered) ...[
+          PtiloLocalRankingPresetStrip(
+            controller: controller,
+            selected: heroPreset,
+            onBackToList: () => setState(() => _entered = false),
+          ),
+          const SizedBox(height: 10),
+          PtiloLocalRankingCollectedBoard(
+            controller: controller,
+            preset: heroPreset,
+            onOpenDetail: widget.onOpenDetail,
+            onOpenArtist: widget.onOpenArtist,
+          ),
+        ] else
+          PtiloSearchWidgetCardShell(
+            widgetId: 'local_ranking_strip',
+            icon: Icons.leaderboard_rounded,
+            title: '选择本地热度预设',
+            subtitle: '先选定预设再加载榜单与恢复阅读进度',
+            badgeText: presets.isNotEmpty ? '${presets.length} 个' : null,
+            accentRole: WidgetAccentRole.secondary,
+            child: presets.isEmpty
+                ? VenireAdaptiveActionBanner(
+                    breakpoint: 420,
+                    backgroundColor: Colors.transparent,
+                    padding: EdgeInsets.zero,
+                    message: '暂无搜索预设。请先在「搜索」中保存预设，即可在此切换并生成本地热度榜。',
+                    messageStyle: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                    actions: [
+                      FilledButton.tonal(
+                        onPressed: onGoToSearch,
+                        child: const Text('去搜索'),
+                      ),
+                    ],
+                  )
+                : PtiloLocalRankingPresetSelector(
+                    controller: controller,
+                    heroPreset: heroPreset!,
+                    onSelected: (_) => setState(() => _entered = true),
+                  ),
+          ),
       ],
     );
   }
@@ -419,7 +486,7 @@ class _PtiloSearchMatchedArtistsStripState
                 final (artistId, artistName) = artists[idx];
                 final initial = artistName.trim().isEmpty
                     ? '?'
-                    : artistName.trim().substring(0, 1);
+                    : artistName.trim().characters.first;
                 return Material(
                   color: scheme.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(18),
@@ -540,7 +607,7 @@ class PtiloSearchArtistResultsSliver extends StatelessWidget {
         final lead = items.first;
         final initial = lead.artistName.trim().isEmpty
             ? '?'
-            : lead.artistName.trim().substring(0, 1);
+            : lead.artistName.trim().characters.first;
         return M3ECard(
           variant: M3ECardVariant.filled,
           borderRadius: BorderRadius.circular(20),

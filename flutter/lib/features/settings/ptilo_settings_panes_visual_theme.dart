@@ -572,29 +572,30 @@ extension _PtiloVisualSettingsThemeAppearancePanes
     final langCode = savedLang == 'ja'
         ? 'ja'
         : (translations.$meta.locale == AppLocale.enUs ? 'en' : 'zh');
-    final detailMode = settingsStore.stringValue(
-      'cards.detailPresentationStyle',
-      settingsStore.stringValue(
-        'appearance.detailPresentation',
-        'docked_right',
-      ),
+    final detailCustomization = loadPtiloDetailCustomization(settingsStore);
+    final detailDefault = detailCustomization.defaultConfig;
+    final overrideCount = detailCustomization.contextOverrides.length;
+    void updateDetailDefault(
+      PtiloDetailZoneConfig Function(PtiloDetailZoneConfig) transform,
+    ) => savePtiloDetailCustomization(
+      settingsStore,
+      detailCustomization.withDefault(transform(detailDefault)),
     );
-    final sidebarSide = settingsStore.stringValue(
-      'cards.detailSidebarSide',
-      settingsStore.stringValue('appearance.detailSidebarSide', 'right'),
-    );
-    final sidebarWidth = settingsStore.intValue(
-      'cards.detailSidebarWidthDp',
-      settingsStore.intValue('appearance.detailSidebarWidthDp', 332),
-    );
+    final detailMode = switch (detailDefault.presentationStyle) {
+      PtiloDetailPresentationStyle.sidePanel => 'docked_right',
+      PtiloDetailPresentationStyle.floatingCenter => 'floating_center',
+      PtiloDetailPresentationStyle.domeSheet => 'dome_expand',
+    };
+    final sidebarSide =
+        detailDefault.sidebarSide == PtiloDetailSidebarSide.left
+        ? 'left'
+        : 'right';
+    final sidebarWidth = detailDefault.sidebarWidth.round().clamp(280, 640);
     final hideSingleTab = settingsStore.boolValue(
       'appearance.hideSingleArtworkTab',
       true,
     );
-    final pinSidebar = settingsStore.boolValue(
-      'cards.detailSidebarPinned',
-      settingsStore.boolValue('appearance.detailSidebarPinned', true),
-    );
+    final pinSidebar = detailDefault.sidebarPinned;
     final showPlaceholder = settingsStore.boolValue(
       'appearance.showDetailPlaceholder',
       true,
@@ -611,10 +612,6 @@ extension _PtiloVisualSettingsThemeAppearancePanes
       rawTier: settingsStore.stringValue('appearance.motionTier', ''),
       legacyReducedMotion: reducedMotion,
       fallback: shell?.motionTier ?? VenireMotionTier.rich,
-    );
-    final hideDetailTopClose = settingsStore.boolValue(
-      'cards.detailHideTopCloseButton',
-      settingsStore.boolValue('appearance.detailHideTopCloseButton', false),
     );
 
     return [
@@ -665,8 +662,16 @@ extension _PtiloVisualSettingsThemeAppearancePanes
               PtiloConnectedPillGroup<String>(
                 keyPrefix: 'appearance_detail_mode',
                 selectedValue: detailMode,
-                onSelected: (v) =>
-                    settingsStore.setValue('cards.detailPresentationStyle', v),
+                onSelected: (v) => updateDetailDefault(
+                  (c) => c.copyWith(
+                    presentationStyle: switch (v) {
+                      'floating_center' =>
+                        PtiloDetailPresentationStyle.floatingCenter,
+                      'dome_expand' => PtiloDetailPresentationStyle.domeSheet,
+                      _ => PtiloDetailPresentationStyle.sidePanel,
+                    },
+                  ),
+                ),
                 options: [
                   (
                     value: 'docked_right',
@@ -686,9 +691,38 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                 ],
               ),
               const SizedBox(height: 10),
+              PtiloConnectedPillGroup<String>(
+                keyPrefix: 'appearance_sidebar_side',
+                selectedValue: sidebarSide,
+                onSelected: (v) => updateDetailDefault(
+                  (c) => c.copyWith(
+                    sidebarSide: v == 'left'
+                        ? PtiloDetailSidebarSide.left
+                        : PtiloDetailSidebarSide.right,
+                  ),
+                ),
+                options: [
+                  (value: 'right', label: t.ptilo.dock_right, icon: null),
+                  (value: 'left', label: t.ptilo.dock_left, icon: null),
+                ],
+              ),
+              const SizedBox(height: 10),
               PtiloSegmentedSwitchTile(
                 index: 0,
-                count: 1,
+                count: 3,
+                title: ptiloL10n(context, '固定侧栏 (Pin)', 'Pin Sidebar'),
+                subtitle: ptiloL10n(
+                  context,
+                  '开启时详情栏停靠在主内容旁；关闭后以悬浮侧栏覆盖显示',
+                  'Dock beside content when pinned; float over otherwise',
+                ),
+                value: pinSidebar,
+                onChanged: (v) =>
+                    updateDetailDefault((c) => c.copyWith(sidebarPinned: v)),
+              ),
+              PtiloSegmentedSwitchTile(
+                index: 1,
+                count: 3,
                 title: ptiloL10n(
                   context,
                   '只有一个作品标签页时自动隐藏',
@@ -705,34 +739,9 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                   v,
                 ),
               ),
-              const SizedBox(height: 10),
-              PtiloConnectedPillGroup<String>(
-                keyPrefix: 'appearance_sidebar_side',
-                selectedValue: sidebarSide,
-                onSelected: (v) =>
-                    settingsStore.setValue('cards.detailSidebarSide', v),
-                options: [
-                  (value: 'right', label: t.ptilo.dock_right, icon: null),
-                  (value: 'left', label: t.ptilo.dock_left, icon: null),
-                ],
-              ),
-              const SizedBox(height: 10),
               PtiloSegmentedSwitchTile(
-                index: 0,
-                count: 2,
-                title: ptiloL10n(context, '固定侧栏 (Pin)', 'Pin Sidebar'),
-                subtitle: ptiloL10n(
-                  context,
-                  '开启时详情栏停靠在主内容旁；关闭后以悬浮侧栏覆盖显示',
-                  'Dock beside content when pinned; float over otherwise',
-                ),
-                value: pinSidebar,
-                onChanged: (v) =>
-                    settingsStore.setValue('cards.detailSidebarPinned', v),
-              ),
-              PtiloSegmentedSwitchTile(
-                index: 1,
-                count: 2,
+                index: 2,
+                count: 3,
                 title: ptiloL10n(
                   context,
                   '未选中作品时显示占位面板',
@@ -755,11 +764,33 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                 valueText: '${sidebarWidth}dp',
                 value: sidebarWidth.toDouble(),
                 min: 280,
-                max: 520,
-                divisions: 12,
-                onChanged: (v) => settingsStore.setValue(
-                  'cards.detailSidebarWidthDp',
-                  v.round(),
+                max: 640,
+                divisions: 18,
+                onChanged: (v) => updateDetailDefault(
+                  (c) => c.copyWith(sidebarWidth: v.roundToDouble()),
+                ),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                key: const ValueKey('settings_open_detail_toolbar_customizer'),
+                onPressed: () => showPtiloDetailLiveSettingsSheet(
+                  context,
+                  controller: controller,
+                  settingsStore: settingsStore,
+                ),
+                icon: const Icon(Icons.tune_rounded, size: 17),
+                label: Text(
+                  overrideCount > 0
+                      ? ptiloL10n(
+                          context,
+                          '自定义详情工具区与场景覆盖（已独立配置 $overrideCount 个场景）',
+                          'Customize Detail Toolbar & Contexts ($overrideCount overrides)',
+                        )
+                      : ptiloL10n(
+                          context,
+                          '自定义详情工具区与按场景覆盖（全局 / 回顾 / 画师 / 推荐 / 动态）',
+                          'Customize Detail Toolbar & Per-Context Overrides',
+                        ),
                 ),
               ),
             ],
@@ -933,7 +964,7 @@ extension _PtiloVisualSettingsThemeAppearancePanes
             const SizedBox(height: 10),
             PtiloSegmentedSwitchTile(
               index: 0,
-              count: 3,
+              count: 2,
               title: t.ptilo.md3e_shape_morphing_motion,
               value: shapeMorph,
               onChanged: (v) =>
@@ -941,7 +972,7 @@ extension _PtiloVisualSettingsThemeAppearancePanes
             ),
             PtiloSegmentedSwitchTile(
               index: 1,
-              count: 3,
+              count: 2,
               title: t.ptilo.reduce_motion_reduced_motion,
               value: reducedMotion,
               onChanged: (v) => settingsStore.updateAppearance(
@@ -950,24 +981,6 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                     ? VenireMotionTier.reduced
                     : VenireMotionTier.rich,
               ),
-            ),
-            PtiloSegmentedSwitchTile(
-              tileKey: const ValueKey('settings_detail_hide_top_close_btn'),
-              index: 2,
-              count: 3,
-              title: ptiloL10n(
-                context,
-                '隐藏详情页顶部关闭按钮',
-                'Hide Detail Top Close Button',
-              ),
-              subtitle: ptiloL10n(
-                context,
-                '隐藏后可通过系统返回或详情右上角「更多 → 关闭作品详情」退出',
-                'Use system back or More -> Close Detail when hidden',
-              ),
-              value: hideDetailTopClose,
-              onChanged: (v) =>
-                  settingsStore.setValue('cards.detailHideTopCloseButton', v),
             ),
             const SizedBox(height: 12),
             PtiloDanmakuStudioStage(

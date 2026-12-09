@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -185,21 +184,18 @@ void main() {
 
       await tester.tap(find.text('抚云间 · 晨雾中的白面鸮').first);
       await tester.pumpAndSettle();
-      expect(find.text('作品详情'), findsOneWidget);
+      expect(find.text('作品详情'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('ptilo_detail_unified_toolbar_group')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('ptilo_open_full_comments')),
         findsOneWidget,
       );
 
-      // 3. 验证实时多形态切换：悬停顶部显出 Expressive 悬浮顶栏后切换 右侧固定(46a) → 悬浮(46c)
+      // 3. 验证图片下方统一工具区直接切换 右侧固定(46a) → 悬浮(46c)
       expect(find.text('已固定'), findsOneWidget);
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(
-        tester.getCenter(find.byKey(const ValueKey('ptilo_detail_pin_toggle'))),
-      );
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('ptilo_detail_pin_toggle')));
       await tester.pumpAndSettle();
       expect(find.text('悬浮'), findsOneWidget);

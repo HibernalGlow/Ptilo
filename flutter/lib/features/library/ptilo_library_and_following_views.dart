@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
@@ -425,25 +426,40 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
           );
     final headerRow = Row(
       children: [
-        M3EShapeContainer(
-          kind: M3EShapeKind.clover4Leaf,
-          width: 28,
-          height: 28,
-          color: scheme.primaryContainer,
-          child: Icon(
-            Icons.collections_bookmark_rounded,
-            size: 16,
-            color: scheme.onPrimaryContainer,
-          ),
-        ),
-        const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            t.ptilo.bookmarks_local_keep_watch_later_muted,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: (isPhone ? textTheme.titleMedium : textTheme.titleLarge)
-                ?.copyWith(fontWeight: FontWeight.w700),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PtiloWorkspaceTitleAnchor(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  M3EShapeContainer(
+                    kind: M3EShapeKind.clover4Leaf,
+                    width: 28,
+                    height: 28,
+                    color: scheme.primaryContainer,
+                    child: Icon(
+                      Icons.collections_bookmark_rounded,
+                      size: 16,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      t.ptilo.bookmarks_local_keep_watch_later_muted,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          (isPhone
+                                  ? textTheme.titleMedium
+                                  : textTheme.titleLarge)
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
         if (headerConfig != null)

@@ -5,6 +5,9 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻 CMP `SpatialThumbnailDockBar`（顶部停靠缩略图条）：
@@ -155,10 +158,355 @@ class PtiloDetailThumbnailDockBar extends StatelessWidget {
   }
 }
 
+/// 作品详情页窗口/模式控制按钮组（仅收纳「固定·悬浮 / 转为悬浮气泡 / 展开方式 / 弹幕 / 关闭 / 自定义」）：
+/// - 保持原第一行「作者·推荐 / 阅读 / 更多」胶囊独立完整，绝不强行合并进同一 ConnectedButtonGroup；
+/// - 支持按 `PtiloDetailZoneConfig` 自定义排序与显示/更多/隐藏。
+class PtiloDetailUnifiedToolbar extends StatelessWidget {
+  const PtiloDetailUnifiedToolbar({
+    super.key,
+    required this.config,
+    required this.presentationStyle,
+    required this.sidebarSide,
+    required this.sidebarPinned,
+    this.onOpenReader,
+    this.onOpenArtist,
+    this.onTogglePinned,
+    this.onPinToBubble,
+    this.onChangeStyle,
+    this.onToggleExpand,
+    this.onToggleDanmaku,
+    this.onClose,
+    this.onCollapseSide,
+    this.onCustomize,
+    this.isSideDrawerOpen = false,
+    this.isExpanded = false,
+    this.danmakuEnabled = false,
+    this.showArtistDrawerAction = false,
+    this.showOverflowMenu = true,
+    this.moreMenuItemsBuilder,
+    this.previewOnly = false,
+  });
+
+  final PtiloDetailZoneConfig config;
+  final PtiloDetailPresentationStyle presentationStyle;
+  final PtiloDetailSidebarSide sidebarSide;
+  final bool sidebarPinned;
+  final VoidCallback? onOpenReader;
+  final VoidCallback? onOpenArtist;
+  final VoidCallback? onTogglePinned;
+  final VoidCallback? onPinToBubble;
+  final void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)?
+  onChangeStyle;
+  final VoidCallback? onToggleExpand;
+  final VoidCallback? onToggleDanmaku;
+  final VoidCallback? onClose;
+  final VoidCallback? onCollapseSide;
+  final VoidCallback? onCustomize;
+  final bool isSideDrawerOpen;
+  final bool isExpanded;
+  final bool danmakuEnabled;
+  final bool showArtistDrawerAction;
+  final bool showOverflowMenu;
+  final List<VenireMoreMenuItem> Function(BuildContext context)?
+  moreMenuItemsBuilder;
+  final bool previewOnly;
+
+  /// 构建因配置设为「更多」而溢出到菜单中的窗口控制项，供外层 `⋮` 菜单复用。
+  static List<VenireMoreMenuItem> buildOverflowItems({
+    required PtiloDetailZoneConfig config,
+    required PtiloDetailPresentationStyle presentationStyle,
+    required PtiloDetailSidebarSide sidebarSide,
+    required bool sidebarPinned,
+    required bool danmakuEnabled,
+    VoidCallback? onTogglePinned,
+    VoidCallback? onPinToBubble,
+    void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)?
+    onChangeStyle,
+    VoidCallback? onToggleDanmaku,
+    VoidCallback? onClose,
+    VoidCallback? onCustomize,
+    bool previewOnly = false,
+  }) {
+    final overflowItems = <VenireMoreMenuItem>[];
+    final isSidePanel =
+        presentationStyle == PtiloDetailPresentationStyle.sidePanel;
+    for (final rule in config.normalizedToolbarRules()) {
+      if (rule.placement != PtiloHeaderItemPlacement.overflow) continue;
+      switch (rule.id) {
+        case PtiloDetailToolbarActionIds.pin:
+          if (!isSidePanel || onTogglePinned == null) break;
+          final tip = sidebarPinned ? '取消固定（切换为悬浮侧栏）' : '固定侧栏';
+          overflowItems.add(
+            VenireMoreMenuItem(
+              key: const ValueKey('ptilo_detail_pin_toggle'),
+              icon: sidebarPinned
+                  ? Icons.push_pin_rounded
+                  : Icons.push_pin_outlined,
+              label: tip,
+              checked: sidebarPinned,
+              onPressed: previewOnly ? () {} : onTogglePinned,
+            ),
+          );
+        case PtiloDetailToolbarActionIds.bubble:
+          if (onPinToBubble == null) break;
+          overflowItems.add(
+            VenireMoreMenuItem(
+              key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
+              icon: Icons.picture_in_picture_alt_rounded,
+              label: '转为悬浮气泡',
+              onPressed: previewOnly ? () {} : onPinToBubble,
+            ),
+          );
+        case PtiloDetailToolbarActionIds.layout:
+          if (onChangeStyle == null) break;
+          overflowItems.add(
+            VenireMoreMenuItem(
+              key: const ValueKey('detail_more_cycle_layout'),
+              icon: PtiloDetailStyleSwitcher.activeIconFor(
+                presentationStyle,
+                sidebarSide,
+              ),
+              label: '切换展开方式',
+              detail: PtiloDetailStyleSwitcher.activeLabelFor(
+                presentationStyle,
+                sidebarSide,
+              ),
+              onPressed: previewOnly
+                  ? () {}
+                  : () {
+                      final next = switch (presentationStyle) {
+                        PtiloDetailPresentationStyle.floatingCenter =>
+                          PtiloDetailPresentationStyle.sidePanel,
+                        PtiloDetailPresentationStyle.sidePanel =>
+                          PtiloDetailPresentationStyle.domeSheet,
+                        PtiloDetailPresentationStyle.domeSheet =>
+                          PtiloDetailPresentationStyle.floatingCenter,
+                      };
+                      onChangeStyle(next, sidebarSide);
+                    },
+            ),
+          );
+        case PtiloDetailToolbarActionIds.danmaku:
+          if (onToggleDanmaku == null) break;
+          overflowItems.add(
+            VenireMoreMenuItem(
+              key: const ValueKey('detail_more_toggle_danmaku'),
+              icon: danmakuEnabled
+                  ? Icons.subtitles_rounded
+                  : Icons.subtitles_off_rounded,
+              label: danmakuEnabled ? '关闭画布弹幕' : '开启画布弹幕',
+              checked: danmakuEnabled,
+              onPressed: previewOnly ? () {} : onToggleDanmaku,
+            ),
+          );
+        case PtiloDetailToolbarActionIds.close:
+          if (onClose == null) break;
+          overflowItems.add(
+            VenireMoreMenuItem(
+              key: const ValueKey('ptilo_detail_top_close_btn'),
+              icon: Icons.close_rounded,
+              label: '关闭详情',
+              onPressed: previewOnly ? () {} : onClose,
+            ),
+          );
+        case PtiloDetailToolbarActionIds.customize:
+          if (onCustomize == null) break;
+          overflowItems.add(
+            VenireMoreMenuItem(
+              key: const ValueKey('ptilo_detail_toolbar_customize_btn'),
+              icon: Icons.tune_rounded,
+              label: '自定义详情页工具区',
+              onPressed: previewOnly ? () {} : onCustomize,
+            ),
+          );
+      }
+    }
+    return overflowItems;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.t.ptilo;
+    final compact = config.compactButtons;
+    final height = compact ? 30.0 : 34.0;
+    final rules = config.normalizedToolbarRules();
+
+    final visibleItems = <ConnectedButtonItem>[];
+    final isSidePanel =
+        presentationStyle == PtiloDetailPresentationStyle.sidePanel;
+
+    for (final rule in rules) {
+      if (rule.placement != PtiloHeaderItemPlacement.visible) continue;
+
+      switch (rule.id) {
+        case PtiloDetailToolbarActionIds.pin:
+          if (!isSidePanel || onTogglePinned == null) break;
+          final label = sidebarPinned ? '已固定' : '悬浮';
+          final tip = sidebarPinned ? '取消固定（切换为悬浮侧栏）' : '固定侧栏';
+          final icon = sidebarPinned
+              ? Icons.push_pin_rounded
+              : Icons.push_pin_outlined;
+          visibleItems.add(
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_detail_pin_toggle'),
+              icon: Icon(icon),
+              label: compact ? null : Text(label),
+              tooltip: tip,
+              overflowLabel: tip,
+              selected: sidebarPinned,
+              onPressed: previewOnly ? () {} : onTogglePinned,
+            ),
+          );
+
+        case PtiloDetailToolbarActionIds.bubble:
+          if (onPinToBubble == null) break;
+          visibleItems.add(
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
+              icon: const Icon(Icons.picture_in_picture_alt_rounded),
+              tooltip: '转为悬浮气泡',
+              overflowLabel: '转为悬浮气泡',
+              onPressed: previewOnly ? () {} : onPinToBubble,
+            ),
+          );
+
+        case PtiloDetailToolbarActionIds.layout:
+          if (onChangeStyle == null) break;
+          visibleItems.add(
+            PtiloDetailStyleSwitcher.buildConnectedItem(
+              presentationStyle: presentationStyle,
+              sidebarSide: sidebarSide,
+              onChangeStyle: previewOnly ? (_, _) {} : onChangeStyle!,
+            ),
+          );
+
+        case PtiloDetailToolbarActionIds.danmaku:
+          if (onToggleDanmaku == null) break;
+          final icon = danmakuEnabled
+              ? Icons.subtitles_rounded
+              : Icons.subtitles_off_rounded;
+          final label = danmakuEnabled ? '关闭画布弹幕' : '开启画布弹幕';
+          visibleItems.add(
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_detail_toolbar_danmaku_btn'),
+              icon: Icon(icon),
+              tooltip: label,
+              overflowLabel: label,
+              selected: danmakuEnabled,
+              onPressed: previewOnly ? () {} : onToggleDanmaku,
+            ),
+          );
+
+        case PtiloDetailToolbarActionIds.close:
+          if (onClose == null) break;
+          visibleItems.add(
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_detail_top_close_btn'),
+              icon: const Icon(Icons.close_rounded),
+              tooltip: l10n.detail_close,
+              overflowLabel: l10n.detail_close,
+              onPressed: previewOnly ? () {} : onClose,
+            ),
+          );
+
+        case PtiloDetailToolbarActionIds.customize:
+          if (onCustomize == null) break;
+          visibleItems.add(
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_detail_toolbar_customize_btn'),
+              icon: const Icon(Icons.tune_rounded),
+              tooltip: '自定义详情页工具区',
+              overflowLabel: '自定义详情页工具区',
+              onPressed: previewOnly ? () {} : onCustomize,
+            ),
+          );
+      }
+    }
+
+    if (onCollapseSide != null) {
+      visibleItems.add(
+        ConnectedButtonItem(
+          key: const ValueKey('ptilo_detail_collapse_side_btn'),
+          icon: const Icon(Icons.chevron_right_rounded),
+          tooltip: l10n.collapse,
+          overflowLabel: l10n.collapse,
+          onPressed: previewOnly ? () {} : onCollapseSide,
+        ),
+      );
+    }
+
+    final overflowItems = showOverflowMenu
+        ? buildOverflowItems(
+            config: config,
+            presentationStyle: presentationStyle,
+            sidebarSide: sidebarSide,
+            sidebarPinned: sidebarPinned,
+            danmakuEnabled: danmakuEnabled,
+            onTogglePinned: onTogglePinned,
+            onPinToBubble: onPinToBubble,
+            onChangeStyle: onChangeStyle,
+            onToggleDanmaku: onToggleDanmaku,
+            onClose: onClose,
+            onCustomize: onCustomize,
+            previewOnly: previewOnly,
+          )
+        : const <VenireMoreMenuItem>[];
+
+    final extraMore = showOverflowMenu
+        ? (moreMenuItemsBuilder?.call(context) ?? const <VenireMoreMenuItem>[])
+        : const <VenireMoreMenuItem>[];
+    final mergedOverflow = <VenireMoreMenuItem>[
+      ...overflowItems,
+      if (extraMore.isNotEmpty) ...[
+        if (overflowItems.isNotEmpty)
+          VenireMoreMenuItem(
+            key: extraMore.first.key,
+            icon: extraMore.first.icon,
+            label: extraMore.first.label,
+            subtitle: extraMore.first.subtitle,
+            detail: extraMore.first.detail,
+            checked: extraMore.first.checked,
+            dividerBefore: true,
+            onPressed: extraMore.first.onPressed,
+          )
+        else
+          extraMore.first,
+        ...extraMore.skip(1),
+      ],
+    ];
+
+    if (visibleItems.isEmpty && mergedOverflow.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final group = ConnectedButtonGroup(
+      key: const ValueKey('ptilo_detail_unified_toolbar_group'),
+      size: ConnectedButtonSize.xs,
+      height: height,
+      autoOverflow: showOverflowMenu,
+      overflowKey: showOverflowMenu
+          ? const ValueKey('ptilo_detail_more_menu')
+          : null,
+      overflowTooltip: l10n.more_actions,
+      overflowMenuItems: mergedOverflow,
+      items: visibleItems,
+    );
+
+    if (onCustomize == null || previewOnly) return group;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: onCustomize,
+      child: group,
+    );
+  }
+}
+
 /// 1:1 复刻 CMP `SpatialGestureActionDock`：
 /// - 顶部居中可变形拖动手柄（36dp ↔ 44dp，展开态主色高亮）；
-/// - 左侧独立色调胶囊：「作者·推荐 ›」↔「‹ 收起侧栏」（M3E 圆角形变 + 箭头旋转）；
-/// - 右侧相连双段胶囊（M3E Connected Capsule Pair）：「阅读」+「更多 ⌃ / 收起 ⌄」。
+/// - 第一行始终保留原版 M3E 视觉排布：左侧独立色调胶囊「作者·推荐 ›」↔「‹ 收起侧栏」，
+///   右侧相连双段胶囊「阅读」+「更多 ⌃ / 收起 ⌄」以及「⋮」更多菜单；
+/// - 传入 `toolbarConfig` 时，原悬浮顶栏的「固定 / 气泡 / 展开方式」等窗口控制按钮
+///   作为独立紧凑按钮组置于下方，不与第一行强行合并。
 class PtiloDetailQuickStripRow extends StatelessWidget {
   const PtiloDetailQuickStripRow({
     super.key,
@@ -173,6 +521,18 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
     this.isSideDrawerOpen = false,
     this.isExpanded = false,
     this.extraActions = const <Widget>[],
+    this.toolbarConfig,
+    this.presentationStyle,
+    this.sidebarSide,
+    this.sidebarPinned = true,
+    this.danmakuEnabled = false,
+    this.onTogglePinned,
+    this.onPinToBubble,
+    this.onChangeStyle,
+    this.onToggleDanmaku,
+    this.onClose,
+    this.onCustomize,
+    this.previewOnly = false,
   });
 
   final VoidCallback onOpenArtist;
@@ -187,19 +547,88 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
   final bool isSideDrawerOpen;
   final bool isExpanded;
   final List<Widget> extraActions;
+  final PtiloDetailZoneConfig? toolbarConfig;
+  final PtiloDetailPresentationStyle? presentationStyle;
+  final PtiloDetailSidebarSide? sidebarSide;
+  final bool sidebarPinned;
+  final bool danmakuEnabled;
+  final VoidCallback? onTogglePinned;
+  final VoidCallback? onPinToBubble;
+  final void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)?
+  onChangeStyle;
+  final VoidCallback? onToggleDanmaku;
+  final VoidCallback? onClose;
+  final VoidCallback? onCustomize;
+  final bool previewOnly;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.t.ptilo;
     final scheme = Theme.of(context).colorScheme;
+    final effectiveShowHandle =
+        showDragHandle && (toolbarConfig?.showDragHandle ?? true);
+    final hasWindowToolbar =
+        toolbarConfig != null &&
+        presentationStyle != null &&
+        sidebarSide != null;
+
+    Widget handle = AnimatedContainer(
+      duration: VenireMotion.fastEffects,
+      curve: VenireMotion.standardSpatialCurve,
+      width: isExpanded ? 44 : 36,
+      height: 4,
+      decoration: BoxDecoration(
+        color: isExpanded
+            ? scheme.primary.withValues(alpha: 0.72)
+            : scheme.outlineVariant.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(99),
+      ),
+    );
+
+    List<VenireMoreMenuItem> buildCombinedMoreItems(BuildContext ctx) {
+      final windowOverflow = hasWindowToolbar
+          ? PtiloDetailUnifiedToolbar.buildOverflowItems(
+              config: toolbarConfig!,
+              presentationStyle: presentationStyle!,
+              sidebarSide: sidebarSide!,
+              sidebarPinned: sidebarPinned,
+              danmakuEnabled: danmakuEnabled,
+              onTogglePinned: onTogglePinned,
+              onPinToBubble: onPinToBubble,
+              onChangeStyle: onChangeStyle,
+              onToggleDanmaku: onToggleDanmaku,
+              onClose: onClose,
+              onCustomize: onCustomize,
+              previewOnly: previewOnly,
+            )
+          : const <VenireMoreMenuItem>[];
+      final base = moreMenuItemsBuilder?.call(ctx) ?? const [];
+      if (windowOverflow.isEmpty) return base;
+      if (base.isEmpty) return windowOverflow;
+      return [
+        ...windowOverflow,
+        VenireMoreMenuItem(
+          key: base.first.key,
+          icon: base.first.icon,
+          label: base.first.label,
+          subtitle: base.first.subtitle,
+          detail: base.first.detail,
+          checked: base.first.checked,
+          dividerBefore: true,
+          onPressed: base.first.onPressed,
+        ),
+        ...base.skip(1),
+      ];
+    }
+
     final textStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
       fontWeight: FontWeight.w700,
     );
-    final more = moreMenuItemsBuilder != null
+    final more = (moreMenuItemsBuilder != null || hasWindowToolbar)
         ? VenireMoreMenuButton(
             key: const ValueKey('ptilo_detail_more_menu'),
             tooltip: l10n.more_actions,
-            itemsBuilder: moreMenuItemsBuilder!,
+            itemsBuilder: buildCombinedMoreItems,
             size: 32,
           )
         : moreMenuBuilder != null
@@ -231,23 +660,30 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
         ? scheme.onTertiaryContainer
         : scheme.onSurfaceVariant;
 
-    Widget handle = AnimatedContainer(
-      duration: VenireMotion.fastEffects,
-      curve: VenireMotion.standardSpatialCurve,
-      width: isExpanded ? 44 : 36,
-      height: 4,
-      decoration: BoxDecoration(
-        color: isExpanded
-            ? scheme.primary.withValues(alpha: 0.72)
-            : scheme.outlineVariant.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(99),
-      ),
-    );
+    final secondaryActions = <Widget>[
+      if (hasWindowToolbar)
+        PtiloDetailUnifiedToolbar(
+          config: toolbarConfig!,
+          presentationStyle: presentationStyle!,
+          sidebarSide: sidebarSide!,
+          sidebarPinned: sidebarPinned,
+          onTogglePinned: onTogglePinned,
+          onPinToBubble: onPinToBubble,
+          onChangeStyle: onChangeStyle,
+          onToggleDanmaku: onToggleDanmaku,
+          onClose: onClose,
+          onCustomize: onCustomize,
+          danmakuEnabled: danmakuEnabled,
+          showOverflowMenu: false,
+          previewOnly: previewOnly,
+        ),
+      ...extraActions,
+    ];
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (showDragHandle)
+        if (effectiveShowHandle)
           SizedBox(
             height: 20,
             child: onToggleExpand == null
@@ -280,7 +716,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    onTap: onOpenArtist,
+                    onTap: previewOnly ? () {} : onOpenArtist,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
                       child: Row(
@@ -348,7 +784,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: onOpenReader,
+                      onTap: previewOnly ? () {} : onOpenReader,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(11, 6, 10, 6),
                         child: Row(
@@ -390,7 +826,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: onToggleExpand,
+                        onTap: previewOnly ? () {} : onToggleExpand,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
                           child: Row(
@@ -424,7 +860,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
             ],
           ),
         ),
-        if (extraActions.isNotEmpty)
+        if (secondaryActions.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Align(
@@ -434,7 +870,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                 spacing: 4,
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                children: extraActions,
+                children: secondaryActions,
               ),
             ),
           ),

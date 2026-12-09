@@ -291,6 +291,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
                   artwork: detailArt,
                   controller: c,
                   settingsStore: widget.settingsStore,
+                  detailContextId: PtiloDetailContextIds.fromBubble(current),
                   isPhone: isPhone,
                   initialPage:
                       c.bubbleDetail(current.workspaceId, detailArt.id)?.page ??

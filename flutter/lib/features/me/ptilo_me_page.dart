@@ -15,6 +15,7 @@ import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -174,7 +175,25 @@ class _PtiloMePageState extends State<PtiloMePage> {
                       Expanded(child: settingsTile),
                     ],
                   ),
-                ] else
+                ] else ...[
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: PtiloWorkspaceTitleAnchor(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const PtiloBrandLogo(size: 26),
+                          const SizedBox(width: 8),
+                          Text(
+                            PtiloTab.me.label,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -185,6 +204,7 @@ class _PtiloMePageState extends State<PtiloMePage> {
                       ],
                     ),
                   ),
+                ],
                 SizedBox(height: isPhone ? 16 : 18),
                 VenireWidgetBoardHeader(
                   title: '我的工作台',

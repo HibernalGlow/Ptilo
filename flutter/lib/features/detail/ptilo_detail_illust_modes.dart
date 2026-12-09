@@ -11,9 +11,10 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
-import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -48,13 +49,17 @@ class PtiloIllustInspectorPane extends StatefulWidget {
     required this.artwork,
     required this.controller,
     this.settingsStore,
+    this.detailContextId = PtiloDetailContextIds.other,
     required this.presentationStyle,
     required this.sidebarSide,
     required this.sidebarPinned,
+    this.danmakuEnabled = false,
     required this.isPhone,
     required this.onChangeStyle,
     required this.onTogglePinned,
     this.onPinToBubble,
+    this.onToggleDanmaku,
+    this.onCustomizeToolbar,
     required this.onClose,
     required this.onOpenArtwork,
     required this.onOpenArtist,
@@ -78,14 +83,18 @@ class PtiloIllustInspectorPane extends StatefulWidget {
   final PtiloArtworkItem artwork;
   final PtiloWorkspaceController controller;
   final PtiloSettingsStore? settingsStore;
+  final String detailContextId;
   final PtiloDetailPresentationStyle presentationStyle;
   final PtiloDetailSidebarSide sidebarSide;
   final bool sidebarPinned;
+  final bool danmakuEnabled;
   final bool isPhone;
   final void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)
   onChangeStyle;
   final VoidCallback onTogglePinned;
   final VoidCallback? onPinToBubble;
+  final VoidCallback? onToggleDanmaku;
+  final VoidCallback? onCustomizeToolbar;
   final VoidCallback onClose;
   final ValueChanged<PtiloArtworkItem> onOpenArtwork;
   final VoidCallback onOpenArtist;
@@ -739,74 +748,91 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       onRestoreToFull: _collapseAllAxes,
     );
 
-    Widget buildGestureQuickStrip() => Listener(
-      onPointerSignal: (event) => _onScrollSignal(event, fromCanvas: false),
-      child: GestureDetector(
-        key: const ValueKey('ptilo_detail_quick_strip_gesture'),
-        dragStartBehavior: DragStartBehavior.down,
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragStart: (_) => _beginDrag(fromCanvas: false),
-        onVerticalDragUpdate: (d) => _updateDrag(d.delta.dy, horizontal: false),
-        onVerticalDragEnd: (d) => _endDrag(d.primaryVelocity ?? 0),
-        onVerticalDragCancel: () {
-          if (_dragLock == SpatialAxisLock.verticalY ||
-              _dragLock == SpatialAxisLock.flipFold) {
-            _cancelDrag();
-          }
-        },
-        onHorizontalDragStart: (_) => _beginDrag(fromCanvas: false),
-        onHorizontalDragUpdate: (d) =>
-            _updateDrag(d.delta.dx, horizontal: true),
-        onHorizontalDragEnd: (d) => _endDrag(d.primaryVelocity ?? 0),
-        onHorizontalDragCancel: () {
-          if (_dragLock == SpatialAxisLock.horizontalX ||
-              _dragLock == SpatialAxisLock.openViewer) {
-            _cancelDrag();
-          }
-        },
-        child: PtiloDetailQuickStripRow(
-          isSideDrawerOpen: _expandX >= 0.1,
-          isExpanded: _hasAnyExpandedAxis,
-          onOpenArtist: () => _animateAxes(
-            x: _expandX > 0.1
-                ? 0
-                : (_compact ? 1 : SpatialAdaptiveEngine.snapDock),
+    Widget buildGestureQuickStrip(PtiloDetailZoneConfig toolbarConfig) =>
+        Listener(
+          onPointerSignal: (event) => _onScrollSignal(event, fromCanvas: false),
+          child: GestureDetector(
+            key: const ValueKey('ptilo_detail_quick_strip_gesture'),
+            dragStartBehavior: DragStartBehavior.down,
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragStart: (_) => _beginDrag(fromCanvas: false),
+            onVerticalDragUpdate: (d) =>
+                _updateDrag(d.delta.dy, horizontal: false),
+            onVerticalDragEnd: (d) => _endDrag(d.primaryVelocity ?? 0),
+            onVerticalDragCancel: () {
+              if (_dragLock == SpatialAxisLock.verticalY ||
+                  _dragLock == SpatialAxisLock.flipFold) {
+                _cancelDrag();
+              }
+            },
+            onHorizontalDragStart: (_) => _beginDrag(fromCanvas: false),
+            onHorizontalDragUpdate: (d) =>
+                _updateDrag(d.delta.dx, horizontal: true),
+            onHorizontalDragEnd: (d) => _endDrag(d.primaryVelocity ?? 0),
+            onHorizontalDragCancel: () {
+              if (_dragLock == SpatialAxisLock.horizontalX ||
+                  _dragLock == SpatialAxisLock.openViewer) {
+                _cancelDrag();
+              }
+            },
+            child: PtiloDetailQuickStripRow(
+              isSideDrawerOpen: _expandX >= 0.1,
+              isExpanded: _hasAnyExpandedAxis,
+              onOpenArtist: () => _animateAxes(
+                x: _expandX > 0.1
+                    ? 0
+                    : (_compact ? 1 : SpatialAdaptiveEngine.snapDock),
+              ),
+              onOpenReader: () => widget.onOpenReader(_activePage),
+              onToggleExpand: () =>
+                  _hasAnyExpandedAxis ? _collapseAllAxes() : _animateAxes(y: 1),
+              toolbarConfig: toolbarConfig,
+              presentationStyle: widget.presentationStyle,
+              sidebarSide: widget.sidebarSide,
+              sidebarPinned: widget.sidebarPinned,
+              danmakuEnabled: widget.danmakuEnabled,
+              onTogglePinned: widget.onTogglePinned,
+              onPinToBubble: widget.onPinToBubble,
+              onChangeStyle: widget.onChangeStyle,
+              onToggleDanmaku: widget.onToggleDanmaku,
+              onClose: widget.onClose,
+              onCustomize: widget.onCustomizeToolbar,
+              moreMenuBuilder: widget.moreMenuBuilder,
+              moreMenuItemsBuilder: widget.moreMenuItemsBuilder,
+              onSelectMoreAction: widget.onSelectMoreAction,
+            ),
           ),
-          onOpenReader: () => widget.onOpenReader(_activePage),
-          onToggleExpand: () =>
-              _hasAnyExpandedAxis ? _collapseAllAxes() : _animateAxes(y: 1),
-          extraActions: _buildQuickStripExtraActions(context),
-          moreMenuBuilder: widget.moreMenuBuilder,
-          moreMenuItemsBuilder: widget.moreMenuItemsBuilder,
-          onSelectMoreAction: widget.onSelectMoreAction,
-        ),
-      ),
-    );
+        );
 
-    Widget buildBody(BuildContext ctx) => Focus(
-      autofocus: !widget.isPhone,
-      onKeyEvent: _handleDetailKey,
-      child: _buildDetailLayout(
-        ctx,
-        art: art,
-        pageUrls: pageUrls,
-        totalPages: totalPages,
-        related: related,
-        buildCanvas: buildCanvas,
-        buildGestureQuickStrip: buildGestureQuickStrip,
-        buildTopThumbnailDockBar: buildTopThumbnailDockBar,
-        thumbDock: thumbDock,
-        buildIdentityCard: buildIdentityCard,
-        tagsCard: tagsCard,
-        statsCard: statsCard,
-        cloudLinksCard: cloudLinksCard,
-        commentaryCard: commentaryCard,
-        externalExtras: extExtras,
-        buildArtistMoreCard: buildArtistMoreCard,
-        buildRelatedCard: buildRelatedCard,
-        buildCommentsCard: buildCommentsCard,
-      ),
-    );
+    Widget buildBody(BuildContext ctx) {
+      final toolbarConfig = loadPtiloDetailCustomization(widget.settingsStore)
+          .resolveForContext(widget.detailContextId);
+      return Focus(
+        autofocus: !widget.isPhone,
+        onKeyEvent: _handleDetailKey,
+        child: _buildDetailLayout(
+          ctx,
+          art: art,
+          pageUrls: pageUrls,
+          totalPages: totalPages,
+          related: related,
+          toolbarConfig: toolbarConfig,
+          buildCanvas: buildCanvas,
+          buildGestureQuickStrip: () => buildGestureQuickStrip(toolbarConfig),
+          buildTopThumbnailDockBar: buildTopThumbnailDockBar,
+          thumbDock: thumbDock,
+          buildIdentityCard: buildIdentityCard,
+          tagsCard: tagsCard,
+          statsCard: statsCard,
+          cloudLinksCard: cloudLinksCard,
+          commentaryCard: commentaryCard,
+          externalExtras: extExtras,
+          buildArtistMoreCard: buildArtistMoreCard,
+          buildRelatedCard: buildRelatedCard,
+          buildCommentsCard: buildCommentsCard,
+        ),
+      );
+    }
 
     final store = widget.settingsStore;
     if (store == null) return buildBody(context);
@@ -814,54 +840,6 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       listenable: store,
       builder: (ctx, _) => buildBody(ctx),
     );
-  }
-
-  List<Widget> _buildQuickStripExtraActions(BuildContext context) {
-    final overlay = PtiloDetailOverlayConfig.fromStore(widget.settingsStore);
-    if (!overlay.showInQuickStrip) return const <Widget>[];
-    return _buildCustomizableOverlayActionWidgets(
-      context,
-      overlay: overlay,
-      forceCompact: true,
-    );
-  }
-
-  List<Widget> _buildCustomizableOverlayActionWidgets(
-    BuildContext context, {
-    required PtiloDetailOverlayConfig overlay,
-    bool forceCompact = false,
-  }) {
-    final compact = forceCompact || overlay.compactButtons;
-    final items = <ConnectedButtonItem>[
-      if (overlay.showBubbleButton && widget.onPinToBubble != null)
-        ConnectedButtonItem(
-          key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-          onPressed: widget.onPinToBubble,
-          tooltip: '转为悬浮气泡',
-          icon: const Icon(Icons.picture_in_picture_alt_rounded),
-        ),
-      if (overlay.showStyleButton)
-        PtiloDetailStyleSwitcher.buildConnectedItem(
-          presentationStyle: widget.presentationStyle,
-          sidebarSide: widget.sidebarSide,
-          onChangeStyle: widget.onChangeStyle,
-        ),
-      if (overlay.showCloseButton)
-        ConnectedButtonItem(
-          key: const ValueKey('ptilo_detail_top_close_btn'),
-          onPressed: widget.onClose,
-          tooltip: context.t.ptilo.close,
-          icon: const Icon(Icons.close),
-        ),
-    ];
-    if (items.isEmpty) return const <Widget>[];
-    return [
-      ConnectedButtonGroup(
-        size: ConnectedButtonSize.xs,
-        height: compact ? 30 : 34,
-        items: items,
-      ),
-    ];
   }
 
   Widget _wrapDetailDanmaku(

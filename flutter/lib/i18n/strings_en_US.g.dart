@@ -1203,6 +1203,17 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get pawchive_err_expired => 'Session expired, sign in again';
 	@override String get pawchive_err_server => 'Pawchive server error';
 	@override String get pawchive_err_network => 'Network error';
+	@override String get preset_gallery_layout_list => 'List';
+	@override String get preset_gallery_layout_masonry => 'Masonry';
+	@override String get preset_gallery_layout_feed => 'Feed';
+	@override String get preset_gallery_carousel_title => 'Hottest collected';
+	@override String get preset_gallery_carousel_empty => 'No collected works yet';
+	@override String preset_gallery_carousel_count({required Object ph1}) => '${ph1} slides';
+	@override String get preset_gallery_carousel_decrease => 'Fewer slides';
+	@override String get preset_gallery_carousel_increase => 'More slides';
+	@override String preset_gallery_collected({required Object ph1}) => '${ph1} collected';
+	@override String get preset_gallery_layout_switch => 'Switch layout';
+	@override String get preset_gallery_layout_switch_tooltip => 'Switch layout (long-press for density)';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -2371,6 +2382,17 @@ extension on TranslationsEnUs {
 			'ptilo.pawchive_err_expired' => 'Session expired, sign in again',
 			'ptilo.pawchive_err_server' => 'Pawchive server error',
 			'ptilo.pawchive_err_network' => 'Network error',
+			'ptilo.preset_gallery_layout_list' => 'List',
+			'ptilo.preset_gallery_layout_masonry' => 'Masonry',
+			'ptilo.preset_gallery_layout_feed' => 'Feed',
+			'ptilo.preset_gallery_carousel_title' => 'Hottest collected',
+			'ptilo.preset_gallery_carousel_empty' => 'No collected works yet',
+			'ptilo.preset_gallery_carousel_count' => ({required Object ph1}) => '${ph1} slides',
+			'ptilo.preset_gallery_carousel_decrease' => 'Fewer slides',
+			'ptilo.preset_gallery_carousel_increase' => 'More slides',
+			'ptilo.preset_gallery_collected' => ({required Object ph1}) => '${ph1} collected',
+			'ptilo.preset_gallery_layout_switch' => 'Switch layout',
+			'ptilo.preset_gallery_layout_switch_tooltip' => 'Switch layout (long-press for density)',
 			_ => null,
 		};
 	}

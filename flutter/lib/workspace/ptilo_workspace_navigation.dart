@@ -13,7 +13,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     );
   }
 
-  void _onSelectTab(PtiloTab tab, {bool asRoot = false}) {
+  void _onSelectTab(PtiloTab tab, {bool asRoot = false, bool prepare = true}) {
     _controller.bubbles.unfocusToMain();
     final isChangingTab = tab != _activeTab;
     setState(() {
@@ -25,7 +25,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
       _activeTab = tab;
     });
     _persistActiveTab();
-    if (isChangingTab) _prepareTab(tab);
+    if (isChangingTab && prepare) _prepareTab(tab);
   }
 
   void _prepareTab(PtiloTab tab) {
@@ -105,15 +105,20 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
                 (savedSrc == 'all_prisma' && enabledIds.length > 1)))
         ? savedSrc
         : scopeDefault;
+    final savedFeedMode = (session['activeExternalFeedMode'] as num?)?.toInt();
     if (targetSrc != null &&
         targetSrc.isNotEmpty &&
         targetSrc != _controller.activeSearchSourceId) {
-      unawaited(_controller.selectSearchSource(targetSrc));
-    }
-    final savedFeedMode = (session['activeExternalFeedMode'] as num?)?.toInt();
-    if (savedFeedMode != null &&
+      unawaited(
+        _controller.selectSearchSource(
+          targetSrc,
+          refresh: false,
+          feedMode: savedFeedMode ?? 0,
+        ),
+      );
+    } else if (savedFeedMode != null &&
         savedFeedMode != _controller.activeExternalFeedMode) {
-      _controller.activeExternalFeedMode = savedFeedMode;
+      _controller.activeExternalFeedMode = savedFeedMode.clamp(0, 3);
     }
 
     // 2. 无损恢复目标空间上次激活 Tab，若被空间门控则回落至空间 homeTabName
@@ -136,24 +141,10 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
           orElse: () => PtiloTab.discover,
         );
     if (targetTab != _activeTab) {
-      _onSelectTab(targetTab, asRoot: true);
+      _onSelectTab(targetTab, asRoot: true, prepare: false);
     }
 
-    // 3. 按新空间重载当前 Tab 数据，避免切换后画面停留在旧空间内容。
-    switch (_activeTab) {
-      case PtiloTab.recommend:
-        if (active.hasPixiv) {
-          unawaited(_controller.loadRecommendFeed(refresh: true));
-        }
-      case PtiloTab.discover:
-        if (active.hasPixiv) unawaited(_controller.refreshDiscoverShelves());
-      case PtiloTab.ranking:
-        unawaited(
-          _controller.loadRankingFeed(_controller.activeRanking, refresh: true),
-        );
-      default:
-        _prepareTab(_activeTab);
-    }
+    // 切换工作空间仅恢复空间上下文与导航状态，不自动触发任何站点的远端刷新。
   }
 
   void _backToPreviousTab() {

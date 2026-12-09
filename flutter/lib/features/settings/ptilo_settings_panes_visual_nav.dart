@@ -716,6 +716,7 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
           ),
         ),
       ],
+      const PtiloSettingsWorkspaceCard(),
       PtiloNavigationChromeStage(settingsStore: settingsStore),
     ];
   }

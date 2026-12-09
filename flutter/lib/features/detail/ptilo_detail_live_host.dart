@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_novel_inspector.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_manga_series_workspace_host.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
@@ -39,6 +40,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
     this.onHandoffWorks,
     required this.onHandoffNovel,
     this.settingsStore,
+    this.detailContextId = PtiloDetailContextIds.other,
   });
 
   final PtiloArtworkItem artwork;
@@ -63,6 +65,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
   })
   onHandoffNovel;
   final PtiloSettingsStore? settingsStore;
+  final String detailContextId;
 
   @override
   State<PtiloLiveDetailHost> createState() => _PtiloLiveDetailHostState();
@@ -81,43 +84,64 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   bool _showFullComments = false;
   late int _activePage;
 
+  PtiloDetailZoneConfig get _resolvedZoneConfig =>
+      loadPtiloDetailCustomization(widget.settingsStore)
+          .resolveForContext(widget.detailContextId);
+
+  void _syncPresentationFromStore({bool notify = false}) {
+    final cfg = _resolvedZoneConfig;
+    final nextStyle = widget.isPhone
+        ? (cfg.presentationStyle == PtiloDetailPresentationStyle.domeSheet
+              ? PtiloDetailPresentationStyle.domeSheet
+              : PtiloDetailPresentationStyle.floatingCenter)
+        : cfg.presentationStyle;
+    final nextSide = cfg.sidebarSide;
+    final nextPinned = cfg.sidebarPinned;
+    final nextWidth = cfg.sidebarWidth.clamp(280.0, 820.0);
+    if (!notify) {
+      _presentationStyle = nextStyle;
+      _sidebarSide = nextSide;
+      _sidebarPinned = nextPinned;
+      _sidebarWidth = nextWidth;
+      return;
+    }
+    if (nextStyle != _presentationStyle ||
+        nextSide != _sidebarSide ||
+        nextPinned != _sidebarPinned ||
+        (nextWidth - _sidebarWidth).abs() >= 1.0) {
+      setState(() {
+        _presentationStyle = nextStyle;
+        _sidebarSide = nextSide;
+        _sidebarPinned = nextPinned;
+        _sidebarWidth = nextWidth;
+      });
+    }
+  }
+
+  void _onSettingsChanged() {
+    if (!mounted) return;
+    _syncPresentationFromStore(notify: true);
+  }
+
   @override
   void initState() {
     super.initState();
     _activePage = widget.initialPage;
-    final store = widget.settingsStore;
-    final rawPresentation = store?.stringValue(
-      'cards.detailPresentationStyle',
-      '',
-    );
-    _presentationStyle = widget.isPhone
-        ? (rawPresentation == 'dome_expand'
-              ? PtiloDetailPresentationStyle.domeSheet
-              : PtiloDetailPresentationStyle.floatingCenter)
-        : switch (rawPresentation) {
-            'floating_center' => PtiloDetailPresentationStyle.floatingCenter,
-            'dome_expand' => PtiloDetailPresentationStyle.domeSheet,
-            _ => PtiloDetailPresentationStyle.sidePanel,
-          };
-    if (store?.stringValue('cards.detailSidebarSide', 'right') == 'left') {
-      _sidebarSide = PtiloDetailSidebarSide.left;
-    }
-    if (store != null && store.hasKey('cards.detailSidebarPinned')) {
-      _sidebarPinned = store.boolValue('cards.detailSidebarPinned', true);
-    }
-    final savedWidth = store?.doubleValue(
-      'cards.detailSidebarWidthDp',
-      store.doubleValue('detail.sidebarWidth', 420.0),
-    );
-    if (savedWidth != null && savedWidth >= 280.0 && savedWidth <= 820.0) {
-      _sidebarWidth = savedWidth;
-    }
+    _syncPresentationFromStore();
+    widget.settingsStore?.addListener(_onSettingsChanged);
     _loadDetail();
   }
 
   @override
   void didUpdateWidget(covariant PtiloLiveDetailHost oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.settingsStore != widget.settingsStore) {
+      oldWidget.settingsStore?.removeListener(_onSettingsChanged);
+      widget.settingsStore?.addListener(_onSettingsChanged);
+      _syncPresentationFromStore();
+    } else if (oldWidget.detailContextId != widget.detailContextId) {
+      _syncPresentationFromStore();
+    }
     if (oldWidget.artwork.id != widget.artwork.id ||
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
       _showFullComments = false;
@@ -148,6 +172,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
 
   @override
   void dispose() {
+    widget.settingsStore?.removeListener(_onSettingsChanged);
     _commentController.dispose();
     super.dispose();
   }
@@ -185,69 +210,55 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       _presentationStyle = style;
       _sidebarSide = side;
     });
+    final store = widget.settingsStore;
+    if (store != null) {
+      final current = loadPtiloDetailCustomization(store);
+      final next = current.updateEffectiveForContext(
+        widget.detailContextId,
+        (c) => c.copyWith(presentationStyle: style, sidebarSide: side),
+      );
+      savePtiloDetailCustomization(store, next);
+    }
+  }
+
+  void _handleTogglePinned() {
+    final nextPinned = !_sidebarPinned;
+    setState(() => _sidebarPinned = nextPinned);
+    final store = widget.settingsStore;
+    if (store != null) {
+      final current = loadPtiloDetailCustomization(store);
+      final next = current.updateEffectiveForContext(
+        widget.detailContextId,
+        (c) => c.copyWith(sidebarPinned: nextPinned),
+      );
+      savePtiloDetailCustomization(store, next);
+    }
+  }
+
+  void _openCustomizeSheet(BuildContext context) {
+    final store = widget.settingsStore;
+    if (store == null) return;
+    showPtiloDetailLiveSettingsSheet(
+      context,
+      controller: widget.controller,
+      settingsStore: store,
+      contextId: widget.detailContextId,
+      presentationStyle: _presentationStyle,
+      sidebarSide: _sidebarSide,
+      onChangeStyle: _handleChangeStyle,
+    );
   }
 
   List<VenireMoreMenuItem> _buildMoreMenuItems(BuildContext context) {
     final store = widget.settingsStore;
-    final overlay = PtiloDetailOverlayConfig.fromStore(store);
-    final danmaku = store == null
-        ? const PtiloDanmakuConfig()
-        : PtiloDanmakuConfig.fromStore(store);
-    final danmakuOn = danmaku.enabled && danmaku.showInDetail;
     return [
       if (store != null)
         VenireMoreMenuItem(
           key: const ValueKey('detail_more_open_live_settings'),
           icon: Icons.tune_rounded,
-          label: '详情页布局与外观设置',
-          detail: '实时预览',
-          onPressed: () => showPtiloDetailLiveSettingsSheet(
-            context,
-            controller: widget.controller,
-            settingsStore: store,
-            presentationStyle: _presentationStyle,
-            sidebarSide: _sidebarSide,
-            onChangeStyle: _handleChangeStyle,
-          ),
-        ),
-      if (store != null)
-        VenireMoreMenuItem(
-          key: const ValueKey('detail_more_toggle_danmaku'),
-          icon: danmakuOn
-              ? Icons.subtitles_off_rounded
-              : Icons.subtitles_rounded,
-          label: danmakuOn ? '关闭画布弹幕' : '开启画布弹幕',
-          checked: danmakuOn,
-          onPressed: () => store.setValues({
-            'danmaku.enabled': !danmakuOn,
-            if (!danmakuOn) 'danmaku.showInDetail': true,
-          }),
-        ),
-      if (overlay.routeToMoreMenu || !overlay.showStyleButton)
-        VenireMoreMenuItem(
-          key: const ValueKey('detail_more_cycle_layout'),
-          icon: Icons.view_sidebar_rounded,
-          label: '切换详情布局',
-          detail: _presentationStyle.name,
-          onPressed: () {
-            final next = switch (_presentationStyle) {
-              PtiloDetailPresentationStyle.floatingCenter =>
-                PtiloDetailPresentationStyle.sidePanel,
-              PtiloDetailPresentationStyle.sidePanel =>
-                PtiloDetailPresentationStyle.domeSheet,
-              PtiloDetailPresentationStyle.domeSheet =>
-                PtiloDetailPresentationStyle.floatingCenter,
-            };
-            _handleChangeStyle(next, _sidebarSide);
-          },
-        ),
-      if (widget.onPinToBubble != null)
-        VenireMoreMenuItem(
-          icon: Icons.picture_in_picture_alt_rounded,
-          label: widget.artwork.mediaType == PtiloMediaLens.novel
-              ? '挂入阅读气泡栏'
-              : '转为悬浮气泡',
-          onPressed: widget.onPinToBubble!,
+          label: '自定义详情页与工具区',
+          detail: PtiloDetailContextIds.labelOf(widget.detailContextId),
+          onPressed: () => _openCustomizeSheet(context),
         ),
       if (widget.onHandoffToRossi != null &&
           widget.artwork.mediaType != PtiloMediaLens.novel)
@@ -443,13 +454,20 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       final resolvedIllustSeriesTitle =
           (art.seriesTitle ?? detail?.summary.seriesTitle ?? '').trim();
       final resolvedIllustSeriesId = detail?.summary.seriesId?.toString();
+      final store = widget.settingsStore;
+      final danmaku = store == null
+          ? const PtiloDanmakuConfig()
+          : PtiloDanmakuConfig.fromStore(store);
+      final danmakuOn = danmaku.enabled && danmaku.showInDetail;
       detailPane = PtiloIllustInspectorPane(
         artwork: art,
         controller: c,
-        settingsStore: widget.settingsStore,
+        settingsStore: store,
+        detailContextId: widget.detailContextId,
         presentationStyle: _presentationStyle,
         sidebarSide: _sidebarSide,
         sidebarPinned: _sidebarPinned,
+        danmakuEnabled: danmakuOn,
         isPhone: widget.isPhone,
         initialPage: _activePage,
         onPageChanged: (page) {
@@ -461,8 +479,17 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           );
         },
         onChangeStyle: _handleChangeStyle,
-        onTogglePinned: () => setState(() => _sidebarPinned = !_sidebarPinned),
+        onTogglePinned: _handleTogglePinned,
         onPinToBubble: widget.onPinToBubble,
+        onToggleDanmaku: store == null
+            ? null
+            : () => store.setValues({
+                'danmaku.enabled': !danmakuOn,
+                if (!danmakuOn) 'danmaku.showInDetail': true,
+              }),
+        onCustomizeToolbar: store == null
+            ? null
+            : () => _openCustomizeSheet(context),
         onClose: widget.onClose,
         onOpenArtwork: (item) => widget.onOpenArtwork(item),
         onOpenArtist: () {
@@ -509,10 +536,16 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       onResizeSidebarDelta: (delta) => setState(
         () => _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0),
       ),
-      onResizeSidebarEnd: () => widget.settingsStore?.setValue(
-        'detail.sidebarWidth',
-        _sidebarWidth.round(),
-      ),
+      onResizeSidebarEnd: () {
+        final store = widget.settingsStore;
+        if (store == null) return;
+        final current = loadPtiloDetailCustomization(store);
+        final next = current.updateEffectiveForContext(
+          widget.detailContextId,
+          (c) => c.copyWith(sidebarWidth: _sidebarWidth),
+        );
+        savePtiloDetailCustomization(store, next);
+      },
       onClose: widget.onClose,
       background: widget.background,
       detail: KeyedSubtree(

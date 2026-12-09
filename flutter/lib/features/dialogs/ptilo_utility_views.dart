@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:flutter/services.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
@@ -364,37 +365,49 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
           ),
           const SizedBox(width: 8),
         ],
-        M3EShapeContainer(
-          kind: M3EShapeKind.clover4Leaf,
-          width: 14,
-          height: 14,
-          color: scheme.primary,
-          child: const SizedBox.shrink(),
-        ),
-        const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t.ptilo.data_center,
-                style: textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PtiloWorkspaceTitleAnchor(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  M3EShapeContainer(
+                    kind: M3EShapeKind.clover4Leaf,
+                    width: 14,
+                    height: 14,
+                    color: scheme.primary,
+                    child: const SizedBox.shrink(),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t.ptilo.data_center,
+                          style: textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          t.ptilo.data_statistics_performance_monitoring_center,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                t.ptilo.data_statistics_performance_monitoring_center,
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              Text(
-                cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
-                style: textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         if (headerConfig != null)
@@ -912,12 +925,14 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
               Row(
                 children: [
                   Flexible(
-                    child: Text(
-                      '下载中心',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    child: PtiloWorkspaceTitleAnchor(
+                      child: Text(
+                        '下载中心',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),

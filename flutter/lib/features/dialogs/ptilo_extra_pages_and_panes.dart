@@ -11,6 +11,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
@@ -166,6 +167,11 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
         final width = VenireViewportScope.widthOf(context);
         final isPhone = width < 600;
         final padH = isPhone ? 12.0 : 22.0;
+        final filteredItems = c.filterCollectionWithUnified(
+          scope: 'r18',
+          scopeKey: 'r18',
+          items: _items,
+        );
 
         final strings = ptiloSettingTranslations(context).ptilo;
         if (!_enabled) {
@@ -298,6 +304,15 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        PtiloCollectionFilterButton(
+                          controller: c,
+                          scopeKey: 'r18',
+                          title: strings.r18_channel,
+                          subtitle: '共享搜索筛选全部能力，在 R-18 专区结果内即时过滤',
+                          totalCount: _items.length,
+                          compact: isPhone,
+                        ),
+                        const SizedBox(width: 6),
                         Builder(
                           builder: (context) {
                             final layout = c.layoutModeFor('r18');
@@ -356,6 +371,15 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                         ),
                       ],
                     ),
+                    if (c.collectionFilterFor('r18').isActive) ...[
+                      const SizedBox(height: 8),
+                      PtiloCollectionActiveFilterChips(
+                        controller: c,
+                        scopeKey: 'r18',
+                        totalCount: _items.length,
+                        filteredCount: filteredItems.length,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -369,7 +393,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                   if (layout == PtiloFeedLayoutMode.stream) {
                     return buildPtiloStandardSocialFeedSliver(
                       context,
-                      items: _items,
+                      items: filteredItems,
                       width: constraints.crossAxisExtent,
                       spacing: spacing,
                       client: c.client,
@@ -398,7 +422,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                     densityOffset: c.densityOffset,
                   );
                   return PtiloSliverMasonryGrid<PtiloArtworkItem>(
-                    items: _items,
+                    items: filteredItems,
                     columnCount: cols,
                     mainAxisSpacing: spacing,
                     crossAxisSpacing: spacing,

@@ -8,6 +8,12 @@ extension _PtiloDetailRelatedFocusLayout on _PtiloIllustInspectorPaneState {
     required List<PtiloArtworkItem> related,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final relatedScopeKey = 'related:${art.id}';
+    final filteredRelated = widget.controller.filterCollectionWithUnified(
+      scope: 'related',
+      scopeKey: relatedScopeKey,
+      items: related,
+    );
     return Positioned.fill(
       child: GestureDetector(
         key: const ValueKey('ptilo_detail_related_focus_stage'),
@@ -83,7 +89,7 @@ extension _PtiloDetailRelatedFocusLayout on _PtiloIllustInspectorPaneState {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Text(
-                                                '${context.t.ptilo.detail_related} · ${related.length}',
+                                                '${context.t.ptilo.detail_related} · ${filteredRelated.length}',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: Theme.of(context)
@@ -116,6 +122,15 @@ extension _PtiloDetailRelatedFocusLayout on _PtiloIllustInspectorPaneState {
                               ),
                             ),
                             const SizedBox(width: 8),
+                            PtiloCollectionFilterButton(
+                              controller: widget.controller,
+                              scopeKey: relatedScopeKey,
+                              title: context.t.ptilo.detail_related,
+                              subtitle: '共享搜索筛选全部能力，在相关作品中即时过滤',
+                              totalCount: related.length,
+                              compact: true,
+                            ),
+                            const SizedBox(width: 6),
                             IconButton.filledTonal(
                               onPressed: _closeRelatedFocusStage,
                               tooltip: '返回原图',
@@ -123,6 +138,20 @@ extension _PtiloDetailRelatedFocusLayout on _PtiloIllustInspectorPaneState {
                             ),
                           ],
                         ),
+                        if (widget.controller
+                            .collectionFilterFor(relatedScopeKey)
+                            .isActive) ...[
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: PtiloCollectionActiveFilterChips(
+                              controller: widget.controller,
+                              scopeKey: relatedScopeKey,
+                              totalCount: related.length,
+                              filteredCount: filteredRelated.length,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         Expanded(
                           child: LayoutBuilder(
@@ -138,9 +167,9 @@ extension _PtiloDetailRelatedFocusLayout on _PtiloIllustInspectorPaneState {
                                       crossAxisSpacing: 10,
                                       childAspectRatio: 0.85,
                                     ),
-                                itemCount: related.length,
+                                itemCount: filteredRelated.length,
                                 itemBuilder: (context, idx) {
-                                  final item = related[idx];
+                                  final item = filteredRelated[idx];
                                   return Material(
                                     color: scheme.surfaceContainerHigh,
                                     borderRadius: BorderRadius.circular(16),

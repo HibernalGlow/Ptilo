@@ -279,6 +279,7 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
     }
     if (selected.startsWith('switch:')) {
       final targetId = selected.substring('switch:'.length);
+      if (targetId == registry.activeWorkspaceId) return;
       await registry.switchTo(
         targetId,
         currentSessionSnapshot: {
@@ -313,6 +314,270 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
         workspaceController: workspaceController,
       ),
       child: child,
+    );
+  }
+}
+
+/// 将工作空间注册表与切换回调注入整个 Ptilo 交互树，供任意页面标题栏及设置入口使用。
+class PtiloWorkspaceSwitcherScope extends InheritedWidget {
+  const PtiloWorkspaceSwitcherScope({
+    super.key,
+    required this.registry,
+    required this.workspaceController,
+    required this.onSwitchWorkspace,
+    required this.onWorkspaceSwitched,
+    required super.child,
+  });
+
+  final PtiloWorkspaceRegistryController registry;
+  final PtiloWorkspaceController workspaceController;
+  final Future<void> Function(String targetWorkspaceId) onSwitchWorkspace;
+  final Future<void> Function(PtiloWorkspaceDef active) onWorkspaceSwitched;
+
+  static PtiloWorkspaceSwitcherScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PtiloWorkspaceSwitcherScope>();
+
+  @override
+  bool updateShouldNotify(PtiloWorkspaceSwitcherScope oldWidget) =>
+      registry != oldWidget.registry ||
+      workspaceController != oldWidget.workspaceController;
+}
+
+/// 将任意页面标题包装为工作空间切换锚点（单击弹出切换菜单，长按/右键打开管理弹窗）。
+/// 若当前上下文未注入 [PtiloWorkspaceSwitcherScope]（例如独立预览或单页测试），则原样返回 [child]。
+class PtiloWorkspaceTitleAnchor extends StatelessWidget {
+  const PtiloWorkspaceTitleAnchor({
+    super.key,
+    required this.child,
+    this.anchorKey,
+    this.enabled = true,
+  });
+
+  final Widget child;
+  final Key? anchorKey;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
+    if (scope == null) return child;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: PtiloWorkspaceSwitcherAnchor(
+        key: anchorKey,
+        registry: scope.registry,
+        workspaceController: scope.workspaceController,
+        onWorkspaceSwitched: scope.onWorkspaceSwitched,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// 设置内「工作空间切换与预设恢复」保底入口卡片（导航与气泡 / 关于 Ptilo 共用）。
+class PtiloSettingsWorkspaceCard extends StatelessWidget {
+  const PtiloSettingsWorkspaceCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
+    if (scope == null) return const SizedBox.shrink();
+    final registry = scope.registry;
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+
+    return ListenableBuilder(
+      listenable: registry,
+      builder: (context, _) {
+        final ordered = registry.orderedWorkspaces.isNotEmpty
+            ? registry.orderedWorkspaces
+            : registry.workspaces;
+        final active = registry.activeWorkspace;
+
+        return Container(
+          key: const ValueKey('ptilo_settings_workspace_card'),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.workspaces_rounded,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '工作空间切换与恢复预设',
+                          style: tt.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          active != null
+                              ? '当前空间：${active.name}${active.subtitle.isNotEmpty ? ' · ${active.subtitle}' : ''}'
+                              : '切换 Ptilo 内部工作空间，或一键恢复默认预设',
+                          style: tt.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (final ws in ordered)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _SettingsWorkspaceTile(
+                    ws: ws,
+                    isActive: ws.id == registry.activeWorkspaceId,
+                    onSelect: () => scope.onSwitchWorkspace(ws.id),
+                  ),
+                ),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('settings_ws_manage_btn'),
+                    onPressed: () => showPtiloWorkspaceManagerDialog(
+                      context,
+                      registry: registry,
+                      workspaceController: scope.workspaceController,
+                    ),
+                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    label: Text(t.ptilo.ws_manage_title),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('settings_ws_reset_presets_btn'),
+                    onPressed: () async {
+                      await registry.resetPresets();
+                      final targetId =
+                          registry.workspaces.any((w) => w.id == 'ptilo')
+                          ? 'ptilo'
+                          : registry.activeWorkspaceId;
+                      await scope.onSwitchWorkspace(targetId);
+                      if (context.mounted) {
+                        VenireToast.show(
+                          context,
+                          '已恢复默认工作空间预设并切换至 Ptilo',
+                          tone: VenireTone.success,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                    label: const Text('恢复默认工作空间'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SettingsWorkspaceTile extends StatelessWidget {
+  const _SettingsWorkspaceTile({
+    required this.ws,
+    required this.isActive,
+    required this.onSelect,
+  });
+
+  final PtiloWorkspaceDef ws;
+  final bool isActive;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final accent = ws.resolvedAccentColor ?? scheme.primary;
+    final shortIcon = ws.icon
+        .substring(0, ws.icon.length.clamp(0, 2))
+        .toUpperCase();
+
+    return Material(
+      key: ValueKey('settings_ws_tile_${ws.id}'),
+      color: isActive ? scheme.primaryContainer : scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: isActive ? null : onSelect,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 15,
+                backgroundColor: isActive
+                    ? accent
+                    : accent.withValues(alpha: 0.2),
+                child: Text(
+                  shortIcon,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isActive ? scheme.onPrimary : accent,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${ws.name}${ws.pinned ? ' ★' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.bodyMedium?.copyWith(
+                        fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      ws.subtitle.isNotEmpty
+                          ? ws.subtitle
+                          : t.ptilo.ws_provider_count(
+                              ph1: ws.enabledInstanceIds.length,
+                            ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isActive)
+                Chip(label: Text(t.ptilo.current))
+              else
+                FilledButton.tonal(
+                  key: ValueKey('settings_ws_switch_${ws.id}'),
+                  onPressed: onSelect,
+                  child: Text(t.ptilo.s_switch),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

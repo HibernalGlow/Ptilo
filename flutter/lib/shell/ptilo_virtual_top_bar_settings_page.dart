@@ -303,34 +303,30 @@ class _PtiloVirtualTopBarSettingsPageState
                         ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Tab 展开样式',
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                          child: VenireAdaptiveLabeledControlRow(
+                            label: Text(
+                              'Tab 展开样式',
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            control: ConnectedButtonGroup.singleSelect<
+                              PtiloTopBarTabMode
+                            >(
+                              size: ConnectedButtonSize.xs,
+                              height: 32,
+                              selected: cfg.tabDisplayMode,
+                              options: [
+                                for (final m in PtiloTopBarTabMode.values)
+                                  ConnectedButtonOption(
+                                    value: m,
+                                    label: Text(m.label),
                                   ),
-                                ),
+                              ],
+                              onChanged: (mode) => _updateDefaultConfig(
+                                (c) => c.copyWith(tabDisplayMode: mode),
                               ),
-                              ConnectedButtonGroup.singleSelect<
-                                PtiloTopBarTabMode
-                              >(
-                                size: ConnectedButtonSize.xs,
-                                height: 32,
-                                selected: cfg.tabDisplayMode,
-                                options: [
-                                  for (final m in PtiloTopBarTabMode.values)
-                                    ConnectedButtonOption(
-                                      value: m,
-                                      label: Text(m.label),
-                                    ),
-                                ],
-                                onChanged: (mode) => _updateDefaultConfig(
-                                  (c) => c.copyWith(tabDisplayMode: mode),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                         Divider(
@@ -341,51 +337,47 @@ class _PtiloVirtualTopBarSettingsPageState
                         ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '工作区气泡摆位',
-                                      style: textTheme.bodyMedium?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      '选择「嵌入顶栏」时将占用下方气泡虚位',
-                                      style: textTheme.labelSmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
+                          child: VenireAdaptiveLabeledControlRow(
+                            label: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '工作区气泡摆位',
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              ConnectedButtonGroup.singleSelect<
-                                MobileBubblePlacement
-                              >(
-                                size: ConnectedButtonSize.xs,
-                                height: 32,
-                                selected: bubblePlacement,
-                                options: const [
-                                  ConnectedButtonOption(
-                                    value: MobileBubblePlacement.inTopBar,
-                                    label: Text('嵌入顶栏'),
+                                Text(
+                                  '选择「嵌入顶栏」时将占用下方气泡虚位',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
                                   ),
-                                  ConnectedButtonOption(
-                                    value: MobileBubblePlacement.inBottomDock,
-                                    label: Text('嵌入底栏'),
-                                  ),
-                                  ConnectedButtonOption(
-                                    value:
-                                        MobileBubblePlacement.floatingAboveDock,
-                                    label: Text('悬浮上方'),
-                                  ),
-                                ],
-                                onChanged: _setBubblePlacement,
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
+                            control: ConnectedButtonGroup.singleSelect<
+                              MobileBubblePlacement
+                            >(
+                              size: ConnectedButtonSize.xs,
+                              height: 32,
+                              selected: bubblePlacement,
+                              options: const [
+                                ConnectedButtonOption(
+                                  value: MobileBubblePlacement.inTopBar,
+                                  label: Text('嵌入顶栏'),
+                                ),
+                                ConnectedButtonOption(
+                                  value: MobileBubblePlacement.inBottomDock,
+                                  label: Text('嵌入底栏'),
+                                ),
+                                ConnectedButtonOption(
+                                  value:
+                                      MobileBubblePlacement.floatingAboveDock,
+                                  label: Text('悬浮上方'),
+                                ),
+                              ],
+                              onChanged: _setBubblePlacement,
+                            ),
                           ),
                         ),
                       ],

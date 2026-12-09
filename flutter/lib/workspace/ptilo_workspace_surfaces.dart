@@ -130,6 +130,7 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
                   artwork: entry.value.artwork,
                   controller: _controller,
                   settingsStore: _settingsStore,
+                  detailContextId: PtiloDetailContextIds.fromMainTab(entry.key),
                   isPhone: isPhone,
                   initialPage: entry.value.page,
                   background: entry.key == activeTab

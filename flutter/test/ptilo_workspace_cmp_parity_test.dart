@@ -1,8 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
+
+final class _NoOpDispatcher implements CapabilityDispatcher {
+  @override
+  Future<CapabilityResult> dispatch(CapabilityRequest request) async =>
+      const CapabilityResult.ok(handledByModuleId: 'rossi');
+}
+
+final class _LiveRecordingPtiloTransport implements PtiloCoreTransport {
+  _LiveRecordingPtiloTransport(this._inner);
+
+  final PtiloCoreTransport _inner;
+  final List<String> methods = [];
+
+  @override
+  String get transportName => 'rust-frb-recording';
+
+  @override
+  bool get isConnected => _inner.isConnected;
+
+  @override
+  Future<void> connect() => _inner.connect();
+
+  @override
+  Future<PtiloBridgeResponse> invoke(
+    String method, [
+    Map<String, Object?> params = const {},
+  ]) {
+    methods.add(method);
+    return _inner.invoke(method, params);
+  }
+
+  @override
+  Future<void> disconnect() => _inner.disconnect();
+}
 
 void main() {
   group('CMP Workspace Domain & Registry Parity', () {
@@ -189,6 +227,205 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(registry.workspaces.length, 4);
+      },
+    );
+
+    testWidgets(
+      'PtiloWorkspaceTitleAnchor switches workspace from any page title and PtiloMobileBrandTopBar',
+      (tester) async {
+        final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+        final registry = PtiloWorkspaceRegistryController(client: client);
+        final controller = PtiloWorkspaceController(
+          client: client,
+          sourceRegistry: ContentSourceRegistry(),
+        );
+        addTearDown(() {
+          registry.dispose();
+          controller.dispose();
+        });
+
+        await registry.switchTo('booruflow');
+        expect(registry.activeWorkspaceId, 'booruflow');
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PtiloWorkspaceSwitcherScope(
+              registry: registry,
+              workspaceController: controller,
+              onSwitchWorkspace: (id) async {
+                await registry.switchTo(id);
+              },
+              onWorkspaceSwitched: (_) async {},
+              child: Scaffold(
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    PtiloMobileBrandTopBar(
+                      config: const PtiloTopBarZoneConfig(),
+                      actionSpecs: const [],
+                      leading: const Text('发现标题'),
+                    ),
+                    const PtiloWorkspaceTitleAnchor(
+                      child: Text('设置标题'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Tap mobile top bar title to switch to unified
+        await tester.tap(find.text('发现标题'));
+        await tester.pumpAndSettle();
+        expect(find.text('全源聚合'), findsOneWidget);
+        await tester.tap(find.text('全源聚合'));
+        await tester.pumpAndSettle();
+        expect(registry.activeWorkspaceId, 'unified');
+
+        // Tap desktop page title to switch back to ptilo
+        await tester.tap(find.text('设置标题'));
+        await tester.pumpAndSettle();
+        expect(find.text('Ptilo ★'), findsOneWidget);
+        await tester.tap(find.text('Ptilo ★'));
+        await tester.pumpAndSettle();
+        expect(registry.activeWorkspaceId, 'ptilo');
+      },
+    );
+
+    testWidgets(
+      'PtiloSettingsWorkspaceCard switches workspace and restores default presets',
+      (tester) async {
+        final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+        final registry = PtiloWorkspaceRegistryController(client: client);
+        final controller = PtiloWorkspaceController(
+          client: client,
+          sourceRegistry: ContentSourceRegistry(),
+        );
+        addTearDown(() {
+          registry.dispose();
+          controller.dispose();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PtiloWorkspaceSwitcherScope(
+              registry: registry,
+              workspaceController: controller,
+              onSwitchWorkspace: (id) async {
+                await registry.switchTo(id);
+              },
+              onWorkspaceSwitched: (_) async {},
+              child: const Scaffold(
+                body: SingleChildScrollView(
+                  child: PtiloSettingsWorkspaceCard(),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Switch to BooruFlow via Settings card tile
+        await tester.tap(
+          find.byKey(const ValueKey('settings_ws_tile_booruflow')),
+        );
+        await tester.pumpAndSettle();
+        expect(registry.activeWorkspaceId, 'booruflow');
+
+        // Restore default presets via Settings card button -> switches back to ptilo
+        await tester.tap(
+          find.byKey(const ValueKey('settings_ws_reset_presets_btn')),
+        );
+        await tester.pumpAndSettle();
+        expect(registry.activeWorkspaceId, 'ptilo');
+        expect(registry.workspaces.map((w) => w.id), contains('ptilo'));
+      },
+    );
+
+    test(
+      'selectSearchSource(refresh: false) switches source without triggering site fetches',
+      () async {
+        final transport = _LiveRecordingPtiloTransport(
+          LoopbackPtiloTransport(),
+        );
+        final client = PtiloCoreClient(transport: transport);
+        final controller = PtiloWorkspaceController(
+          client: client,
+          sourceRegistry: ContentSourceRegistry(),
+        );
+        addTearDown(controller.dispose);
+
+        await controller.selectSearchSource(
+          'danbooru',
+          refresh: false,
+          feedMode: 2,
+        );
+        expect(controller.activeSearchSourceId, 'danbooru');
+        expect(controller.activeExternalFeedMode, 2);
+        expect(
+          transport.methods.where((m) => m.startsWith('booru.')),
+          isEmpty,
+        );
+      },
+    );
+
+    testWidgets(
+      'switching workspaces in PtiloInteractiveWorkspace never triggers website auto-refresh',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final transport = _LiveRecordingPtiloTransport(
+          LoopbackPtiloTransport(),
+        );
+        final client = PtiloCoreClient(transport: transport);
+        final dispatcher = _NoOpDispatcher();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: VenireTheme.build(
+              brightness: Brightness.light,
+              preset: VenirePalettePreset.ptiloSage,
+            ),
+            home: PtiloInteractiveWorkspace(
+              dispatcher: dispatcher,
+              client: client,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Clear initial bootstrap calls; only inspect calls triggered by switching workspaces.
+        transport.methods.clear();
+
+        bool isSiteRefreshRpc(String method) =>
+            method.startsWith('feed.') ||
+            method.startsWith('ranking.') ||
+            method.startsWith('spotlight.') ||
+            method.startsWith('booru.') ||
+            method.startsWith('novel.') ||
+            method.startsWith('recommendation.') ||
+            method == 'bookmark.list' ||
+            method == 'search.trending_tags' ||
+            method == 'search.illustrations' ||
+            method == 'search.users' ||
+            method == 'search.novels';
+
+        // Switch ptilo -> booruflow -> unified -> ptilo via sidebar quick strip.
+        for (final targetId in const ['booruflow', 'unified', 'ptilo']) {
+          await tester.tap(
+            find.byKey(ValueKey('venire_sidebar_ws_quick_$targetId')),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        expect(
+          transport.methods.where(isSiteRefreshRpc).toList(),
+          isEmpty,
+          reason:
+              'Workspace switching must not trigger any Pixiv/Booru/external website refresh RPCs',
+        );
       },
     );
   });

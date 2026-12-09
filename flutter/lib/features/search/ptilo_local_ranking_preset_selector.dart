@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/search/ptilo_search_preset_edit_dialog.dart';
+import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_gallery.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 本地热度榜「先选预设」列表（对齐 CMP `PtiloLocalRankingPresetSelector`）：
@@ -221,6 +222,8 @@ class _PtiloLocalRankingPresetSelectorState
           ),
         ],
         const SizedBox(height: 12),
+        PtiloPresetGalleryHeader(controller: controller),
+        const SizedBox(height: 12),
         Text(
           '全部预设',
           style: textTheme.labelMedium?.copyWith(
@@ -241,6 +244,14 @@ class _PtiloLocalRankingPresetSelectorState
               ),
             ),
           ),
+        if (controller.presetGalleryLayout != PtiloPresetGalleryLayout.list && filtered.isNotEmpty)
+          PtiloPresetGalleryGrid(
+            controller: controller,
+            presets: filtered,
+            layout: controller.presetGalleryLayout,
+            onSelect: _select,
+          ),
+        if (controller.presetGalleryLayout == PtiloPresetGalleryLayout.list)
         for (final preset in filtered)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),

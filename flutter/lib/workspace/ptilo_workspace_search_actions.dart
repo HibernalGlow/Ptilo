@@ -475,42 +475,16 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     }
   }
 
-  /// 立即从 Pixiv 采集指定搜索预设的作品并持久化至本地热度榜库。
-  Future<void> collectLocalRankingForPreset(
-    String presetId, {
-    int maxPages = 3,
-  }) async {
+  /// 从 Pixiv 按日期窗口增量采集指定搜索预设的全部作品并持久化至本地热度榜库。
+  /// 页预算用尽自动续采，断流 / 限流按 retryAt 退避后续采（见 `_driveLocalRankingCollect`）。
+  Future<void> collectLocalRankingForPreset(String presetId) async {
     if (collectingLocalRanking) return;
     activeSearchPresetId = presetId;
-    lastLocalRankingError = null;
     if (!isLiveBackend) {
       await loadLocalRankingForPreset(presetId);
       return;
     }
-    collectingLocalRanking = true;
-    _notifyWorkspaceListeners();
-    try {
-      final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
-      final res = await client.collectLocalRankingPresetRust(
-        presetId: presetId,
-        query: preset?.query,
-        maxPages: maxPages,
-      );
-      localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
-      localRankingItems = _mapLocalRankingItems(res['items']);
-      final idx = searchPresets.indexWhere((p) => p.id == presetId);
-      if (idx >= 0) {
-        searchPresets[idx] = searchPresets[idx].copyWith(
-          collectedCount: localRankingTotalCount,
-          unreadNewCount: 0,
-        );
-      }
-    } catch (e) {
-      lastLocalRankingError = '$e';
-    } finally {
-      collectingLocalRanking = false;
-      _notifyWorkspaceListeners();
-    }
+    await _driveLocalRankingCollect(presetId);
   }
 
   Future<void> clearLocalRankingForPreset(String presetId) async {
@@ -824,7 +798,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     if (searchSort == 'popular_desc') {
       filtered.sort((a, b) => b.bookmarkCount.compareTo(a.bookmarkCount));
     }
-    return filtered;
+    return refineSearchResults(filtered);
   }
 
   List<PtiloArtworkItem> get searchResultNovels {

@@ -314,4 +314,58 @@ void main() {
     expect((await handedOff!.at(0))?.id, '5001');
     expect((await handedOff!.at(1))?.id, '5002');
   });
+
+  testWidgets('小说详情页在窄侧栏宽度下自动折叠为单列且开始阅读按钮不竖排换行', (tester) async {
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+    );
+    addTearDown(controller.dispose);
+
+    final novel = _sampleNovel(
+      id: 'novel:29840123',
+      title: '这是一段很长的轻小说标题用于验证窄侧栏下的封面与元信息排布不会挤压变形',
+    );
+
+    for (final width in [420.0, 280.0]) {
+      await tester.pumpWidget(
+        _wrapTestApp(
+          Center(
+            child: SizedBox(
+              width: width,
+              height: 820,
+              child: PtiloNovelInspectorPane(
+                novel: novel,
+                controller: controller,
+                presentationStyle: PtiloDetailPresentationStyle.sidePanel,
+                sidebarSide: PtiloDetailSidebarSide.right,
+                isPhone: false,
+                onChangeStyle: (_, _) {},
+                onStartReading: () {},
+                onOpenArtist: () {},
+                onOpenSeries: () {},
+                onToggleFollow: () {},
+                onTapTag: (_) {},
+                onToggleBookmark: () {},
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final startBtnRect = tester.getRect(
+        find.byKey(const ValueKey('ptilo_novel_start_reading_btn')),
+      );
+      final startTextRect = tester.getRect(find.text('开始阅读'));
+      expect(startTextRect.height, lessThan(26));
+      expect(startBtnRect.height, lessThanOrEqualTo(44));
+
+      final commentsRect = tester.getRect(
+        find.byType(PtiloDetailCommentsBentoCard),
+      );
+      expect(commentsRect.top, greaterThan(startBtnRect.bottom));
+    }
+  });
 }
