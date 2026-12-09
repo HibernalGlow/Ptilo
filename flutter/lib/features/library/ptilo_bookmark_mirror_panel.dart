@@ -3,6 +3,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻 CMP `PtiloBookmarkMirrorView.kt` + 跨源本地书签书架：
@@ -157,44 +158,69 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final activeList = _tab == 0 ? _mirrorItems : _sourceBookmarks;
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final activeList = _tab == 0 ? _mirrorItems : _sourceBookmarks;
+        final mirrorScopeKey = 'mirror:${_tab == 0 ? 'pixiv' : 'cross_source'}';
+        final mappedRows = [
+          for (final row in activeList)
+            (row: row, art: _mapRowToArtwork(row, scheme)),
+        ];
+        final filteredArtworks = widget.controller.filterCollectionWithUnified(
+          scope: 'mirror',
+          scopeKey: mirrorScopeKey,
+          items: [for (final e in mappedRows) e.art],
+        );
+        final rowById = {for (final e in mappedRows) e.art.id: e};
+        final filteredRows = [
+          for (final art in filteredArtworks)
+            if (rowById[art.id] != null) rowById[art.id]!,
+        ];
 
-    return SafeArea(
-      child: Padding(
-        key: const ValueKey('ptilo_bookmark_mirror_sheet'),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+        return SafeArea(
+          child: Padding(
+            key: const ValueKey('ptilo_bookmark_mirror_sheet'),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(Icons.bookmarks_rounded, color: scheme.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '本地书签镜像 & 跨源书签书架',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                Row(
+                  children: [
+                    Icon(Icons.bookmarks_rounded, color: scheme.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '本地书签镜像 & 跨源书签书架',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          Text(
+                            '镜像索引 $_mirrorCount 件 · 跨源本地书签 ${_sourceBookmarks.length} 件',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '镜像索引 $_mirrorCount 件 · 跨源本地书签 ${_sourceBookmarks.length} 件',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    PtiloCollectionFilterButton(
+                      controller: widget.controller,
+                      scopeKey: mirrorScopeKey,
+                      title: _tab == 0 ? '书签镜像筛选' : '跨源书签筛选',
+                      subtitle: '共享搜索筛选全部能力，在本地书签中即时过滤',
+                      totalCount: mappedRows.length,
+                      compact: true,
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      onPressed: _loading ? null : _loadAll,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  onPressed: _loading ? null : _loadAll,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-              ],
-            ),
             const SizedBox(height: 10),
             ConnectedButtonGroup.singleSelect<int>(
               size: ConnectedButtonSize.s,
@@ -250,6 +276,15 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                 ),
               ),
             ],
+            if (widget.controller.collectionFilterFor(mirrorScopeKey).isActive) ...[
+              const SizedBox(height: 8),
+              PtiloCollectionActiveFilterChips(
+                controller: widget.controller,
+                scopeKey: mirrorScopeKey,
+                totalCount: mappedRows.length,
+                filteredCount: filteredRows.length,
+              ),
+            ],
             const SizedBox(height: 10),
             Expanded(
               child: _loading
@@ -260,7 +295,7 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                         child: LoadingIndicatorM3E(),
                       ),
                     )
-                  : activeList.isEmpty
+                  : filteredRows.isEmpty
                   ? Center(
                       child: Text(
                         _tab == 0
@@ -270,11 +305,12 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                       ),
                     )
                   : ListView.separated(
-                      itemCount: activeList.length,
+                      itemCount: filteredRows.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (context, idx) {
-                        final row = activeList[idx];
-                        final art = _mapRowToArtwork(row, scheme);
+                        final entry = filteredRows[idx];
+                        final row = entry.row;
+                        final art = entry.art;
                         return ListTile(
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -317,6 +353,8 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
           ],
         ),
       ),
+    );
+      },
     );
   }
 }

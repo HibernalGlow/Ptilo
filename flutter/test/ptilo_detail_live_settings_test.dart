@@ -4,20 +4,64 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
-import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+
+Widget _buildHostApp({
+  required PtiloArtworkItem artwork,
+  required PtiloWorkspaceController controller,
+  required PtiloSettingsStore store,
+  required bool isPhone,
+  String detailContextId = PtiloDetailContextIds.recommend,
+  VoidCallback? onClose,
+  VoidCallback? onPinToBubble,
+}) {
+  return TranslationProvider(
+    child: MaterialApp(
+      theme: VenireTheme.build(
+        brightness: Brightness.dark,
+        preset: VenirePalettePreset.ptiloSage,
+      ),
+      home: Scaffold(
+        body: PtiloLiveDetailHost(
+          artwork: artwork,
+          controller: controller,
+          settingsStore: store,
+          detailContextId: detailContextId,
+          isPhone: isPhone,
+          initialPage: 0,
+          background: const ColoredBox(color: Colors.black),
+          onClose: onClose ?? () {},
+          onPinToBubble: onPinToBubble ?? () {},
+          onOpenArtwork: (_, {page = 0}) {},
+          onOpenTagSearch: (_) {},
+          onHandoffNovel: ({
+            required String novelId,
+            required String title,
+            required String contentText,
+            String? authorName,
+            String? seriesId,
+            String? seriesTitle,
+          }) async {},
+        ),
+      ),
+    ),
+  );
+}
 
 void main() {
   setUpAll(() => LocaleSettings.setLocale(AppLocale.zhCn));
 
-  testWidgets('详情页更多菜单打开实时设置：一键关弹幕、移动右上角 3 按钮至快捷条或更多菜单实时生效', (tester) async {
+  testWidgets('详情页侧栏/居中与固定状态持久化，且无作品详情悬停顶栏', (tester) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(1280, 840);
     addTearDown(tester.view.reset);
 
     final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
@@ -31,51 +75,105 @@ void main() {
     final art = PtiloWorkspaceController.catalog.first;
 
     await tester.pumpWidget(
-      TranslationProvider(
-        child: MaterialApp(
-          theme: VenireTheme.build(
-            brightness: Brightness.dark,
-            preset: VenirePalettePreset.ptiloSage,
-          ),
-          home: Scaffold(
-            body: PtiloLiveDetailHost(
-              artwork: art,
-              controller: controller,
-              settingsStore: store,
-              isPhone: true,
-              initialPage: 0,
-              background: const ColoredBox(color: Colors.black),
-              onClose: () {},
-              onPinToBubble: () {},
-              onOpenArtwork: (_, {page = 0}) {},
-              onOpenTagSearch: (_) {},
-              onHandoffNovel: ({
-                required String novelId,
-                required String title,
-                required String contentText,
-                String? authorName,
-                String? seriesId,
-                String? seriesTitle,
-              }) async {},
-            ),
-          ),
-        ),
+      _buildHostApp(
+        artwork: art,
+        controller: controller,
+        store: store,
+        isPhone: false,
+        detailContextId: PtiloDetailContextIds.recommend,
       ),
     );
     await tester.pumpAndSettle();
 
-    // 1. 默认状态：画布上有弹幕与右上角 3 个按钮
-    expect(find.byKey(const ValueKey('ptilo_danmaku_overlay')), findsOneWidget);
+    // 1. 已移除「作品详情」悬停顶栏与画布顶部叠层按钮；
+    //    原第一行「作者·推荐 / 阅读 / 更多」胶囊独立保留，仅窗口控制（固定/气泡/展开方式）在独立按钮组中
     expect(
-      find.byKey(const ValueKey('ptilo_detail_canvas_overlay_actions')),
+      find.byKey(const ValueKey('ptilo_detail_pane_header_hover_overlay')),
+      findsNothing,
+    );
+    expect(find.text('作品详情'), findsNothing);
+    final windowToolbar = find.byKey(
+      const ValueKey('ptilo_detail_unified_toolbar_group'),
+    );
+    expect(windowToolbar, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_expand_toggle_segment')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('ptilo_detail_quick_strip_extra_actions')),
+      find.descendant(
+        of: windowToolbar,
+        matching: find.byKey(
+          const ValueKey('ptilo_detail_expand_toggle_segment'),
+        ),
+      ),
       findsNothing,
     );
 
-    // 2. 点击详情页更多菜单（⋮）-> 打开「详情页布局与外观设置」实时设置面板
+    // 2. 在统一工具区点击「已固定」切换为「悬浮」，应立即持久化到 settingsStore
+    final pinBtn = find.byKey(const ValueKey('ptilo_detail_pin_toggle'));
+    expect(pinBtn, findsOneWidget);
+    expect(find.text('已固定'), findsOneWidget);
+    await tester.tap(pinBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('悬浮'), findsOneWidget);
+    expect(
+      loadPtiloDetailCustomization(store)
+          .resolveForContext(PtiloDetailContextIds.recommend)
+          .sidebarPinned,
+      isFalse,
+    );
+
+    // 3. 销毁并重建详情宿主，验证固定状态与展开方式均持久化恢复
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      _buildHostApp(
+        artwork: art,
+        controller: controller,
+        store: store,
+        isPhone: false,
+        detailContextId: PtiloDetailContextIds.recommend,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('悬浮'), findsOneWidget);
+  });
+
+  testWidgets('自定义详情页与工具区：全局默认与按上下文独立覆盖、按钮显隐与一键关弹幕实时生效', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 860);
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(() {
+      controller.dispose();
+      store.dispose();
+    });
+
+    final art = PtiloWorkspaceController.catalog.first;
+
+    await tester.pumpWidget(
+      _buildHostApp(
+        artwork: art,
+        controller: controller,
+        store: store,
+        isPhone: false,
+        detailContextId: PtiloDetailContextIds.quickReview,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. 默认画布有弹幕且工具区有转为悬浮气泡按钮
+    expect(find.byKey(const ValueKey('ptilo_danmaku_overlay')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_pop_out_bubble_btn')),
+      findsOneWidget,
+    );
+
+    // 2. 通过更多菜单打开自定义详情页与工具区面板（自动定位到「快速回顾」上下文）
     await tester.tap(find.byKey(const ValueKey('ptilo_detail_more_menu')));
     await tester.pumpAndSettle();
     expect(
@@ -91,7 +189,47 @@ void main() {
       findsOneWidget,
     );
 
-    // 3. 点「关」关闭弹幕 -> 立即持久写入且画布弹幕消失
+    // 3. 在「快速回顾」上下文中切换为「悬浮居中」→ 仅覆盖 quickReview，不影响全局默认和推荐页
+    final centerChoice = find.byKey(
+      const ValueKey('detail_live_layout_choice_floatingCenter'),
+    );
+    await tester.ensureVisible(centerChoice);
+    await tester.tap(centerChoice);
+    await tester.pumpAndSettle();
+
+    final saved = loadPtiloDetailCustomization(store);
+    expect(saved.hasOverride(PtiloDetailContextIds.quickReview), isTrue);
+    expect(
+      saved.resolveForContext(PtiloDetailContextIds.quickReview).presentationStyle,
+      PtiloDetailPresentationStyle.floatingCenter,
+    );
+    expect(
+      saved.resolveForContext(PtiloDetailContextIds.recommend).presentationStyle,
+      PtiloDetailPresentationStyle.sidePanel,
+    );
+    expect(
+      saved.defaultConfig.presentationStyle,
+      PtiloDetailPresentationStyle.sidePanel,
+    );
+
+    // 4. 在快速回顾上下文中将「悬浮气泡」按钮设为「隐藏」→ 仅在快速回顾中隐藏
+    final bubbleRule = find.byKey(
+      const ValueKey('detail_toolbar_rule_bubble'),
+    );
+    await tester.ensureVisible(bubbleRule);
+    await tester.tap(
+      find.descendant(of: bubbleRule, matching: find.text('隐藏')),
+    );
+    await tester.pumpAndSettle();
+
+    final bubblePlacement = loadPtiloDetailCustomization(store)
+        .resolveForContext(PtiloDetailContextIds.quickReview)
+        .normalizedToolbarRules()
+        .firstWhere((r) => r.id == PtiloDetailToolbarActionIds.bubble)
+        .placement;
+    expect(bubblePlacement, PtiloHeaderItemPlacement.hidden);
+
+    // 5. 关闭画布弹幕 → 持久化并立即生效
     final offBtn = find.byKey(
       const ValueKey('detail_live_danmaku_toggle_false'),
     );
@@ -101,45 +239,100 @@ void main() {
     expect(store.boolValue('danmaku.enabled', true), isFalse);
     expect(find.byKey(const ValueKey('ptilo_danmaku_overlay')), findsNothing);
 
-    // 4. 将右上角 3 个按钮移至「下方快捷条」-> 画布无遮挡，按钮出现在快捷条
-    final toQuickStrip = find.byKey(
-      const ValueKey('detail_live_overlay_pos_QUICK_STRIP'),
+    // 6. 点击「恢复跟随默认」→ 清除快速回顾独立覆盖，恢复继承全局默认
+    final clearOverrideBtn = find.byKey(
+      const ValueKey('detail_scope_clear_override_btn'),
     );
-    await tester.ensureVisible(toQuickStrip);
-    await tester.tap(toQuickStrip);
+    await tester.ensureVisible(clearOverrideBtn);
+    await tester.tap(clearOverrideBtn);
     await tester.pumpAndSettle();
     expect(
-      store.stringValue('cards.detailOverlayActionsPlacement', ''),
-      'QUICK_STRIP',
-    );
-    expect(
-      find.byKey(const ValueKey('ptilo_detail_canvas_overlay_actions')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey('ptilo_detail_quick_strip_extra_actions')),
-      findsOneWidget,
-    );
-
-    // 5. 将 3 个按钮收纳至「更多菜单」-> 画布与快捷条均无按钮
-    final toMoreMenu = find.byKey(
-      const ValueKey('detail_live_overlay_pos_MORE_MENU'),
-    );
-    await tester.ensureVisible(toMoreMenu);
-    await tester.tap(toMoreMenu);
-    await tester.pumpAndSettle();
-    expect(PtiloDetailOverlayConfig.fromStore(store).routeToMoreMenu, isTrue);
-    expect(
-      find.byKey(const ValueKey('ptilo_detail_canvas_overlay_actions')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey('ptilo_detail_quick_strip_extra_actions')),
-      findsNothing,
+      loadPtiloDetailCustomization(store)
+          .hasOverride(PtiloDetailContextIds.quickReview),
+      isFalse,
     );
   });
 
-  testWidgets('画师页气泡内打开的作品详情页与主详情页完全统一，具备实时设置与弹幕开关', (tester) async {
+  testWidgets('居中模式下悬停返回按钮统一固定在左上角（窄屏堆叠与超宽三栏翼式均在左上角）', (tester) async {
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(() {
+      controller.dispose();
+      store.dispose();
+    });
+
+    await savePtiloDetailCustomization(
+      store,
+      PtiloDetailCustomization(
+        defaultConfig: PtiloDetailZoneConfig.globalDefault.copyWith(
+          presentationStyle: PtiloDetailPresentationStyle.floatingCenter,
+        ),
+      ),
+    );
+    final art = PtiloWorkspaceController.catalog.first;
+
+    // 场景 A：宽屏居中（三栏翼式布局，左侧有翼板，悬停返回按钮仍必须在整体左上角而非中间画布列）
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.reset);
+
+    var closed = false;
+    await tester.pumpWidget(
+      _buildHostApp(
+        artwork: art,
+        controller: controller,
+        store: store,
+        isPhone: false,
+        onClose: () => closed = true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final overlayFinder = find.byKey(
+      const ValueKey('ptilo_detail_centered_hover_back_overlay'),
+    );
+    final backBtn = find.byKey(
+      const ValueKey('ptilo_detail_canvas_hover_back_btn'),
+    );
+    expect(overlayFinder, findsOneWidget);
+    expect(backBtn, findsOneWidget);
+
+    final overlayRect = tester.getRect(overlayFinder);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(
+      location: Offset(overlayRect.left + 24, overlayRect.top + 24),
+    );
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+
+    final wideBackRect = tester.getRect(backBtn);
+    expect(wideBackRect.left - overlayRect.left, lessThan(40));
+    expect(wideBackRect.top - overlayRect.top, lessThan(40));
+
+    await tester.tap(backBtn);
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
+
+    // 场景 B：窄屏居中（堆叠布局，悬停返回按钮同样在左上角）
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(
+      _buildHostApp(
+        artwork: art,
+        controller: controller,
+        store: store,
+        isPhone: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final narrowOverlayRect = tester.getRect(overlayFinder);
+    final narrowBackRect = tester.getRect(backBtn);
+    expect(narrowBackRect.left - narrowOverlayRect.left, lessThan(40));
+    expect(narrowBackRect.top - narrowOverlayRect.top, lessThan(40));
+  });
+
+  testWidgets('画师页气泡内打开的作品详情页与主详情页完全统一，具备自定义入口与弹幕开关', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -256,82 +449,5 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(opened, isNotNull);
-  });
-
-  testWidgets('桌面窄屏移动端视图悬停顶部触发区浮现返回胶囊并可点击关闭，且避让左上角控制按钮', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
-    addTearDown(tester.view.reset);
-
-    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
-    final controller = PtiloWorkspaceController(client: client);
-    final store = PtiloSettingsStore(client: client);
-    addTearDown(() {
-      controller.dispose();
-      store.dispose();
-    });
-
-    await store.setValue('cards.detailOverlayActionsPlacement', 'HIDDEN');
-    var closed = false;
-    final art = PtiloWorkspaceController.catalog.first;
-
-    await tester.pumpWidget(
-      TranslationProvider(
-        child: MaterialApp(
-          theme: VenireTheme.build(
-            brightness: Brightness.dark,
-            preset: VenirePalettePreset.ptiloSage,
-          ),
-          home: Scaffold(
-            body: PtiloLiveDetailHost(
-              artwork: art,
-              controller: controller,
-              settingsStore: store,
-              isPhone: true,
-              initialPage: 0,
-              background: const ColoredBox(color: Colors.black),
-              onClose: () => closed = true,
-              onPinToBubble: () {},
-              onOpenArtwork: (_, {page = 0}) {},
-              onOpenTagSearch: (_) {},
-              onHandoffNovel: ({
-                required String novelId,
-                required String title,
-                required String contentText,
-                String? authorName,
-                String? seriesId,
-                String? seriesTitle,
-              }) async {},
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final backBtn = find.byKey(
-      const ValueKey('ptilo_detail_canvas_hover_back_btn'),
-    );
-    expect(backBtn, findsOneWidget);
-
-    // 悬停顶部触发带后，返回胶囊浮现并可点击关闭
-    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: const Offset(180, 24));
-    addTearDown(mouse.removePointer);
-    await tester.pumpAndSettle();
-
-    await tester.tap(backBtn);
-    await tester.pumpAndSettle();
-    expect(closed, isTrue);
-
-    // 当 3 枚画布按钮放在左上角时，悬停返回胶囊自动让位至右上角避免重叠
-    await store.setValue('cards.detailOverlayActionsPlacement', 'TOP_LEFT');
-    await tester.pumpAndSettle();
-
-    final overlayActionsRect = tester.getRect(
-      find.byKey(const ValueKey('ptilo_detail_canvas_overlay_actions')),
-    );
-    final backRect = tester.getRect(backBtn);
-    expect(backRect.left, greaterThan(overlayActionsRect.right));
   });
 }

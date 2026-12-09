@@ -8,6 +8,10 @@ import 'package:venire_quick_review/venire_quick_review.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
+import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';

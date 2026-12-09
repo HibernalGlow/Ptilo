@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
@@ -274,10 +275,15 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
                 const SizedBox(width: 8),
               ],
               Expanded(
-                child: Text(
-                  t.ptilo.settings,
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PtiloWorkspaceTitleAnchor(
+                    child: Text(
+                      t.ptilo.settings,
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ),
               ),
               if (_store.loading)

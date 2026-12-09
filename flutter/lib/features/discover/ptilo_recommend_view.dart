@@ -13,8 +13,10 @@ import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -194,6 +196,17 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                           onLongPressAnchored: widget.onOpenLayoutPopover,
                         ),
                       PtiloHeaderActionSpec(
+                        id: 'search',
+                        key: const ValueKey('ptilo_recommend_search_button'),
+                        label: t.ptilo.search,
+                        tooltip: t.ptilo.search,
+                        icon: PtiloVectorIcon(
+                          PtiloVectorIconData.search,
+                          size: 18,
+                        ),
+                        onPressed: widget.onOpenSearch,
+                      ),
+                      PtiloHeaderActionSpec(
                         id: 'quickReview',
                         label: t.ptilo.quick_review,
                         tooltip: t.ptilo.quick_review,
@@ -297,6 +310,23 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                     return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        PtiloWorkspaceTitleAnchor(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 4, right: 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const PtiloBrandLogo(size: 24),
+                                const SizedBox(width: 6),
+                                Text(
+                                  PtiloTab.recommend.label,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w800),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                         Expanded(
                           child: PtiloUnifiedControlRow<int>(
                             config: headerConfig,

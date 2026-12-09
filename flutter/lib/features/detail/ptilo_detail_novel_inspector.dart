@@ -77,185 +77,10 @@ class PtiloNovelInspectorPane extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      PtiloDetailTranslationScope.display(context, novel.title),
-                      style: textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        const PtiloDetailTranslateAction(),
-                        Material(
-                          color: scheme.surfaceContainerHigh,
-                          shape: VenireShapeTokens.pill(),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            key: const ValueKey('ptilo_novel_artist_btn'),
-                            onTap: onOpenArtist,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  VenireShapedBox(
-                                    surface: VenireShapeSurface.avatar,
-                                    salt: 1,
-                                    width: 24,
-                                    height: 24,
-                                    color: scheme.primaryContainer,
-                                    child: Text(
-                                      novel.artistName.isNotEmpty
-                                          ? novel.artistName.characters.first
-                                          : '作',
-                                      style: textTheme.labelSmall?.copyWith(
-                                        color: scheme.onPrimaryContainer,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      PtiloDetailTranslationScope.display(
-                                        context,
-                                        novel.artistName.trim(),
-                                        separator: ' / ',
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.labelLarge?.copyWith(
-                                        color: scheme.primary,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 15,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Material(
-                          color: isFollowed
-                              ? scheme.tertiaryContainer
-                              : scheme.surfaceContainerHigh,
-                          shape: VenireShapeTokens.pill(),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            key: const ValueKey('ptilo_novel_follow_btn'),
-                            onTap: onToggleFollow,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 6,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    isFollowed ? '已关注' : '+ 关注',
-                                    style: textTheme.labelMedium?.copyWith(
-                                      color: isFollowed
-                                          ? scheme.onTertiaryContainer
-                                          : scheme.onSurface,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  if (isFollowed) ...[
-                                    const SizedBox(width: 3),
-                                    Icon(
-                                      Icons.check_rounded,
-                                      size: 13,
-                                      color: scheme.onTertiaryContainer,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (seriesTitle.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Material(
-                        color: scheme.tertiaryContainer.withValues(alpha: 0.82),
-                        shape: VenireShapeTokens.pill(),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          key: const ValueKey('ptilo_novel_series_btn'),
-                          onTap: onOpenSeries,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 6,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.collections_bookmark_rounded,
-                                  size: 14,
-                                  color: scheme.onTertiaryContainer,
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    '系列 · 《$seriesTitle》',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.labelMedium?.copyWith(
-                                      color: scheme.onTertiaryContainer,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 3),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 14,
-                                  color: scheme.onTertiaryContainer,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        DetailMiniPill(label: '$textLength 字'),
-                        DetailMiniPill(
-                          label: '收藏 ${novel.bookmarkCount}',
-                          highlighted: true,
-                        ),
-                        DetailMiniPill(label: '#${novel.id}'),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              // 右侧封面小卡 + 底部「⌃ 封面」胶囊（超椭圆）
+              // 左侧封面小卡 + 底部「⌃ 封面」胶囊（超椭圆）；标题占剩余宽度，避免被挤成逐字换行
               SizedBox(
-                width: 84,
-                height: 112,
+                width: 72,
+                height: 96,
                 child: Material(
                   color: const Color(0xFFBFE9EE),
                   shape: VenireShapeTokens.all(18),
@@ -308,72 +133,272 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                   ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
+              const SizedBox(width: 12),
               Expanded(
-                child: SizedBox(
-                  height: 42,
-                  child: FilledButton.icon(
-                    key: const ValueKey('ptilo_novel_start_reading_btn'),
-                    onPressed: onStartReading,
-                    style: FilledButton.styleFrom(
-                      shape: VenireShapeTokens.pill(),
-                    ),
-                    icon: const Icon(Icons.menu_book_rounded, size: 17),
-                    label: const Text('开始阅读'),
+                child: Text(
+                  PtiloDetailTranslationScope.display(context, novel.title),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              VenireShapedButton(
-                surface: VenireShapeSurface.mediaAccent,
-                salt: 1,
-                size: 40,
-                tooltip: isBookmarked ? '取消收藏' : '收藏小说',
-                backgroundColor: isBookmarked
-                    ? scheme.primaryContainer
-                    : scheme.surfaceContainerHigh,
-                foregroundColor: isBookmarked
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
-                onPressed: onToggleBookmark,
-                icon: Icon(
-                  isBookmarked
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  size: 18,
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const PtiloDetailTranslateAction(),
+              Material(
+                color: scheme.surfaceContainerHigh,
+                shape: VenireShapeTokens.pill(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const ValueKey('ptilo_novel_artist_btn'),
+                  onTap: onOpenArtist,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        VenireShapedBox(
+                          surface: VenireShapeSurface.avatar,
+                          salt: 1,
+                          width: 24,
+                          height: 24,
+                          color: scheme.primaryContainer,
+                          child: Text(
+                            novel.artistName.isNotEmpty
+                                ? novel.artistName.characters.first
+                                : '作',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: scheme.onPrimaryContainer,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            PtiloDetailTranslationScope.display(
+                              context,
+                              novel.artistName.trim(),
+                              separator: ' / ',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelLarge?.copyWith(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 15,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 6),
-              VenireShapedButton(
-                surface: VenireShapeSurface.mediaAccent,
-                salt: 2,
-                size: 40,
-                tooltip: '打开阅读器',
-                backgroundColor: scheme.surfaceContainerHigh,
-                foregroundColor: scheme.onSurfaceVariant,
-                onPressed: onStartReading,
-                icon: const Icon(Icons.public_rounded, size: 18),
-              ),
-              const SizedBox(width: 6),
-              VenireShapedButton(
-                key: const ValueKey('ptilo_novel_pin_bubble_btn'),
-                surface: VenireShapeSurface.mediaAccent,
-                salt: 3,
-                size: 40,
-                tooltip: '挂入阅读气泡栏',
-                backgroundColor: scheme.surfaceContainerHigh,
-                foregroundColor: scheme.onSurfaceVariant,
-                onPressed: onPinToBubble ?? onStartReading,
-                icon: const Icon(
-                  Icons.picture_in_picture_alt_rounded,
-                  size: 18,
+              Material(
+                color: isFollowed
+                    ? scheme.tertiaryContainer
+                    : scheme.surfaceContainerHigh,
+                shape: VenireShapeTokens.pill(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const ValueKey('ptilo_novel_follow_btn'),
+                  onTap: onToggleFollow,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          isFollowed ? '已关注' : '+ 关注',
+                          style: textTheme.labelMedium?.copyWith(
+                            color: isFollowed
+                                ? scheme.onTertiaryContainer
+                                : scheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (isFollowed) ...[
+                          const SizedBox(width: 3),
+                          Icon(
+                            Icons.check_rounded,
+                            size: 13,
+                            color: scheme.onTertiaryContainer,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ],
+          ),
+          if (seriesTitle.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Material(
+                color: scheme.tertiaryContainer.withValues(alpha: 0.82),
+                shape: VenireShapeTokens.pill(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  key: const ValueKey('ptilo_novel_series_btn'),
+                  onTap: onOpenSeries,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.collections_bookmark_rounded,
+                          size: 14,
+                          color: scheme.onTertiaryContainer,
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            '系列 · 《$seriesTitle》',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: scheme.onTertiaryContainer,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 14,
+                          color: scheme.onTertiaryContainer,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              DetailMiniPill(label: '$textLength 字'),
+              DetailMiniPill(
+                label: '收藏 ${novel.bookmarkCount}',
+                highlighted: true,
+              ),
+              DetailMiniPill(label: '#${novel.id}'),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, actionBox) {
+              final startReadingButton = SizedBox(
+                height: 42,
+                child: FilledButton.icon(
+                  key: const ValueKey('ptilo_novel_start_reading_btn'),
+                  onPressed: onStartReading,
+                  style: FilledButton.styleFrom(
+                    shape: VenireShapeTokens.pill(),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    minimumSize: const Size(0, 42),
+                  ),
+                  icon: const Icon(Icons.menu_book_rounded, size: 17),
+                  label: const Text(
+                    '开始阅读',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              );
+              final secondaryButtons = [
+                VenireShapedButton(
+                  surface: VenireShapeSurface.mediaAccent,
+                  salt: 1,
+                  size: 40,
+                  tooltip: isBookmarked ? '取消收藏' : '收藏小说',
+                  backgroundColor: isBookmarked
+                      ? scheme.primaryContainer
+                      : scheme.surfaceContainerHigh,
+                  foregroundColor: isBookmarked
+                      ? scheme.onPrimaryContainer
+                      : scheme.onSurfaceVariant,
+                  onPressed: onToggleBookmark,
+                  icon: Icon(
+                    isBookmarked
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                VenireShapedButton(
+                  surface: VenireShapeSurface.mediaAccent,
+                  salt: 2,
+                  size: 40,
+                  tooltip: '打开阅读器',
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  foregroundColor: scheme.onSurfaceVariant,
+                  onPressed: onStartReading,
+                  icon: const Icon(Icons.public_rounded, size: 18),
+                ),
+                const SizedBox(width: 6),
+                VenireShapedButton(
+                  key: const ValueKey('ptilo_novel_pin_bubble_btn'),
+                  surface: VenireShapeSurface.mediaAccent,
+                  salt: 3,
+                  size: 40,
+                  tooltip: '挂入阅读气泡栏',
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  foregroundColor: scheme.onSurfaceVariant,
+                  onPressed: onPinToBubble ?? onStartReading,
+                  icon: const Icon(
+                    Icons.picture_in_picture_alt_rounded,
+                    size: 18,
+                  ),
+                ),
+              ];
+              // 次级按钮固定占约 140dp；低于 320dp 时主按钮独占一行，防止文字被挤成竖排
+              if (actionBox.maxWidth < 320) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    startReadingButton,
+                    const SizedBox(height: 8),
+                    Row(children: secondaryButtons),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: startReadingButton),
+                  const SizedBox(width: 8),
+                  ...secondaryButtons,
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -412,47 +437,55 @@ class PtiloNovelInspectorPane extends StatelessWidget {
     final isPhoneDome =
         isPhone && presentationStyle == PtiloDetailPresentationStyle.domeSheet;
 
-    final scrollBody = SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-      child: isPhone
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PtiloDetailQuickStripRow(
-                  showDragHandle: false,
-                  onOpenArtist: onOpenArtist,
-                  onOpenReader: onStartReading,
-                ),
-                const SizedBox(height: 10),
-                heroCard,
-                const SizedBox(height: 10),
-                tagsCard,
-                const SizedBox(height: 10),
-                commentsCard,
-                const SizedBox(height: 10),
-                captionCard,
-              ],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 56,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      heroCard,
+    final scrollBody = LayoutBuilder(
+      builder: (context, constraints) {
+        final useTwoColumns = !isPhone && constraints.maxWidth >= 640;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
+          child: useTwoColumns
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 左列只放主信息卡，右列依次堆叠标签/简介/评论，评论卡不再独占一列留白
+                    Expanded(flex: 50, child: heroCard),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 50,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          tagsCard,
+                          const SizedBox(height: 10),
+                          captionCard,
+                          const SizedBox(height: 10),
+                          commentsCard,
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (isPhone) ...[
+                      PtiloDetailQuickStripRow(
+                        showDragHandle: false,
+                        onOpenArtist: onOpenArtist,
+                        onOpenReader: onStartReading,
+                      ),
                       const SizedBox(height: 10),
-                      tagsCard,
-                      const SizedBox(height: 10),
-                      captionCard,
                     ],
-                  ),
+                    heroCard,
+                    const SizedBox(height: 10),
+                    tagsCard,
+                    const SizedBox(height: 10),
+                    commentsCard,
+                    const SizedBox(height: 10),
+                    captionCard,
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(flex: 44, child: commentsCard),
-              ],
-            ),
+        );
+      },
     );
 
     if (isPhoneDome) {

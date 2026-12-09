@@ -415,6 +415,73 @@ void main() {
       expect(tester.getRect(searchBtn).right, lessThanOrEqualTo(390.0));
     },
   );
+
+  testWidgets(
+    'hiding customize action removes forced overflow button when no other items overflow',
+    (tester) async {
+      final specs = [
+        PtiloHeaderActionSpec(
+          id: 'a',
+          label: 'A',
+          icon: const Icon(Icons.star_rounded),
+          onPressed: () {},
+        ),
+        PtiloHeaderActionSpec(
+          id: 'b',
+          label: 'B',
+          icon: const Icon(Icons.bolt_rounded),
+          onPressed: () {},
+        ),
+      ];
+
+      Future<void> pumpWithRules(List<PtiloHeaderItemRule> rules) async {
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: PtiloCustomizableActionGroup(
+                    specs: specs,
+                    rules: rules,
+                    onOpenCustomize: () {},
+                    overflowKey: const ValueKey('test_overflow_btn'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      // 默认未配置：自定义入口默认进入「更多」菜单，因此存在更多按钮
+      await pumpWithRules(const []);
+      expect(find.byKey(const ValueKey('test_overflow_btn')), findsOneWidget);
+
+      // 将自定义入口设为「隐藏」，且其余按钮均为显示/隐藏：不再强制显示「更多」按钮
+      await pumpWithRules(const [
+        PtiloHeaderItemRule(id: 'a', placement: PtiloHeaderItemPlacement.visible),
+        PtiloHeaderItemRule(id: 'b', placement: PtiloHeaderItemPlacement.hidden),
+        PtiloHeaderItemRule(
+          id: PtiloTopBarActionIds.customize,
+          placement: PtiloHeaderItemPlacement.hidden,
+        ),
+      ]);
+      expect(find.byKey(const ValueKey('test_overflow_btn')), findsNothing);
+      expect(find.byIcon(Icons.tune_rounded), findsNothing);
+
+      // 将自定义入口设为「显示」：直接展示调参图标按钮，且不显示「更多」按钮
+      await pumpWithRules(const [
+        PtiloHeaderItemRule(id: 'a', placement: PtiloHeaderItemPlacement.visible),
+        PtiloHeaderItemRule(
+          id: PtiloTopBarActionIds.customize,
+          placement: PtiloHeaderItemPlacement.visible,
+        ),
+      ]);
+      expect(find.byKey(const ValueKey('test_overflow_btn')), findsNothing);
+      expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+    },
+  );
 }
 
 final class _NoopDispatcher implements CapabilityDispatcher {

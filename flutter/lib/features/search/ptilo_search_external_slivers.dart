@@ -7,6 +7,7 @@ import 'package:ptilo_flutter/workspace/ptilo_bulk_download_manager.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_local_and_trending_widgets.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_web_challenge_dialog.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -31,6 +32,26 @@ List<Widget> buildPtiloSearchExternalSlivers({
   final isBooru =
       c.activeSearchSourceId.startsWith('booru') ||
       activeSrc?.descriptor.category == ContentSourceCategory.booru;
+  final extScopeKey = 'ext_search:${c.activeSearchSourceId}';
+  final rawExternalItems = [
+    for (final work in c.activeExternalWorks)
+      (work: work, art: c.externalWorkToArtworkItem(work)),
+  ];
+  final rawExternalArtworks = [
+    for (final e in rawExternalItems) e.art,
+  ];
+  final filteredExternalArtworks = c.filterCollectionWithUnified(
+    scope: 'external_search',
+    scopeKey: extScopeKey,
+    items: rawExternalArtworks,
+  );
+  final extEntryById = {
+    for (final e in rawExternalItems) e.art.id: e,
+  };
+  final externalItems = [
+    for (final art in filteredExternalArtworks)
+      if (extEntryById[art.id] != null) extEntryById[art.id]!,
+  ];
   return [
     SliverPadding(
       padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 10),
@@ -79,46 +100,47 @@ List<Widget> buildPtiloSearchExternalSlivers({
                 },
               ),
             if (c.activeTranslatedQuery != null) ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t.ptilo
-                          .dialect_translation_c_activetranslatedquery_requestpreview(
-                            ph1: c.activeTranslatedQuery!.requestPreview,
-                          ),
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: scheme.primary),
-                    ),
-                    for (final note in c.activeTranslatedQuery!.notes)
-                      Text(
-                        '• $note',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant),
+              Row(
+                children: [
+                  Expanded(
+                    child: Tooltip(
+                      message: [
+                        c.activeTranslatedQuery!.requestPreview,
+                        for (final note in c.activeTranslatedQuery!.notes)
+                          '• $note',
+                      ].join('\n'),
+                      child: Container(
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        alignment: Alignment.centerLeft,
+                        decoration: ShapeDecoration(
+                          color: scheme.surfaceContainerHigh,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          t.ptilo
+                              .dialect_translation_c_activetranslatedquery_requestpreview(
+                                ph1: c.activeTranslatedQuery!.requestPreview,
+                              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: scheme.primary),
+                        ),
                       ),
-                  ],
-                ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filledTonal(
+                    key: const ValueKey('ptilo_prisma_to_pool_btn'),
+                    tooltip:
+                        t.ptilo.one_click_save_as_a_pure_kotlin_local_tag_pool,
+                    onPressed: c.createLocalPoolFromActiveSource,
+                    icon: const Icon(Icons.storage_rounded, size: 18),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.tonalIcon(
-                  key: const ValueKey('ptilo_prisma_to_pool_btn'),
-                  onPressed: c.createLocalPoolFromActiveSource,
-                  icon: const Icon(Icons.storage_rounded, size: 16),
-                  label: Text(
-                    t.ptilo.one_click_save_as_a_pure_kotlin_local_tag_pool,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
             ],
             if (c.activeExternalError != null) ...[
               VenireStatusBanner(
@@ -155,54 +177,6 @@ List<Widget> buildPtiloSearchExternalSlivers({
               ),
               const SizedBox(height: 10),
             ],
-            if (onQuickReview != null || onHandoffResults != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (onQuickReview != null) ...[
-                      Tooltip(
-                        message: t.ptilo.quick_review,
-                        child: FilledButton.tonal(
-                          key: const ValueKey(
-                            'ptilo_external_search_quick_review_btn',
-                          ),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(34, 34),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: onQuickReview,
-                          child: const Icon(Icons.style_rounded, size: 17),
-                        ),
-                      ),
-                      if (onHandoffResults != null) const SizedBox(width: 6),
-                    ],
-                    if (onHandoffResults != null)
-                      Tooltip(
-                        message: t.ptilo.reader_handoff_search,
-                        child: FilledButton.tonal(
-                          key: const ValueKey(
-                            'ptilo_external_search_handoff_rossi',
-                          ),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(34, 34),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: onHandoffResults,
-                          child: const Icon(
-                            Icons.collections_bookmark_outlined,
-                            size: 17,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -221,6 +195,13 @@ List<Widget> buildPtiloSearchExternalSlivers({
                   spacing: 6,
                   runSpacing: 6,
                   children: [
+                    PtiloCollectionFilterButton(
+                      controller: c,
+                      scopeKey: extScopeKey,
+                      title: '跨源结果筛选',
+                      subtitle: '共享搜索筛选全部能力，在当前跨源结果集内即时过滤',
+                      totalCount: rawExternalItems.length,
+                    ),
                     if (c.activeSearchSourceId != 'all_prisma')
                       VenireSelectablePill(
                         key: const ValueKey('ptilo_external_web_challenge_btn'),
@@ -255,6 +236,27 @@ List<Widget> buildPtiloSearchExternalSlivers({
                         ],
                       ),
                     ),
+                    if (onQuickReview != null)
+                      IconButton.filledTonal(
+                        key: const ValueKey(
+                          'ptilo_external_search_quick_review_btn',
+                        ),
+                        tooltip: t.ptilo.quick_review,
+                        onPressed: onQuickReview,
+                        icon: const Icon(Icons.style_rounded, size: 18),
+                      ),
+                    if (onHandoffResults != null)
+                      IconButton.filledTonal(
+                        key: const ValueKey(
+                          'ptilo_external_search_handoff_rossi',
+                        ),
+                        tooltip: t.ptilo.reader_handoff_search,
+                        onPressed: onHandoffResults,
+                        icon: const Icon(
+                          Icons.collections_bookmark_outlined,
+                          size: 18,
+                        ),
+                      ),
                   ],
                 ),
               ],
@@ -288,6 +290,15 @@ List<Widget> buildPtiloSearchExternalSlivers({
                 ],
               ),
             ],
+            if (c.collectionFilterFor(extScopeKey).isActive) ...[
+              const SizedBox(height: 6),
+              PtiloCollectionActiveFilterChips(
+                controller: c,
+                scopeKey: extScopeKey,
+                totalCount: rawExternalItems.length,
+                filteredCount: externalItems.length,
+              ),
+            ],
           ],
         ),
       ),
@@ -302,10 +313,6 @@ List<Widget> buildPtiloSearchExternalSlivers({
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
           final spacing = resolvePtiloGridSpacing(context);
-          final externalItems = [
-            for (final work in c.activeExternalWorks)
-              (work: work, art: c.externalWorkToArtworkItem(work)),
-          ];
           Widget buildExternalCard(
             ({MediaWork work, PtiloArtworkItem art}) entry,
           ) {

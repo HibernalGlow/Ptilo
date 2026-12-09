@@ -4,6 +4,7 @@ import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 /// 顶部功能区中任意可自定义按钮的描述模型。
@@ -57,6 +58,19 @@ class PtiloHeaderTabOption<T> {
   final String? tooltip;
   final Key? key;
 }
+
+/// 构造可自定义位置与显隐的「自定义顶部功能区」动作项。
+PtiloHeaderActionSpec buildPtiloCustomizeActionSpec({
+  VoidCallback? onOpenCustomize,
+  PtiloHeaderItemPlacement defaultPlacement = PtiloHeaderItemPlacement.overflow,
+}) => PtiloHeaderActionSpec(
+  id: PtiloTopBarActionIds.customize,
+  label: '自定义顶部功能区',
+  tooltip: '自定义顶部功能区',
+  icon: const Icon(Icons.tune_rounded, size: 17),
+  onPressed: onOpenCustomize,
+  defaultPlacement: defaultPlacement,
+);
 
 /// 构造顶栏右上角通用快捷动作目录（不同页面可按需传入回调，缺省动作自动忽略）。
 List<PtiloHeaderActionSpec> buildPtiloDefaultTopBarSpecs({
@@ -207,11 +221,24 @@ class PtiloCustomizableActionGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final specById = {for (final s in specs) s.id: s};
+    final effectiveSpecs =
+        showCustomizeInOverflow &&
+            onOpenCustomize != null &&
+            !specs.any((s) => s.id == PtiloTopBarActionIds.customize)
+        ? [
+            ...specs,
+            buildPtiloCustomizeActionSpec(
+              onOpenCustomize: onOpenCustomize,
+              defaultPlacement: PtiloHeaderItemPlacement.overflow,
+            ),
+          ]
+        : specs;
+    final specById = {for (final s in effectiveSpecs) s.id: s};
     final normalized = const PtiloTopBarZoneConfig().normalizedRules(
       configured: rules,
       available: [
-        for (final s in specs) (id: s.id, defaultPlacement: s.defaultPlacement),
+        for (final s in effectiveSpecs)
+          (id: s.id, defaultPlacement: s.defaultPlacement),
       ],
     );
 
@@ -243,6 +270,9 @@ class PtiloCustomizableActionGroup extends StatelessWidget {
               leading: spec.icon,
               label: spec.label,
               checked: spec.selected ? true : null,
+              dividerBefore:
+                  rule.id == PtiloTopBarActionIds.customize &&
+                  overflowItems.isNotEmpty,
               onPressed: spec.enabled ? spec.onPressed : null,
             ),
           );
@@ -272,17 +302,6 @@ class PtiloCustomizableActionGroup extends StatelessWidget {
               : extra,
         );
       }
-    }
-
-    if (showCustomizeInOverflow && onOpenCustomize != null) {
-      overflowItems.add(
-        VenireMoreMenuItem(
-          icon: Icons.tune_rounded,
-          label: '自定义顶部功能区',
-          dividerBefore: overflowItems.isNotEmpty,
-          onPressed: onOpenCustomize,
-        ),
-      );
     }
 
     if (visibleItems.isEmpty && overflowItems.isEmpty) {
@@ -468,11 +487,22 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showSearch = config.showSearchBox;
+    final effectiveSpecs =
+        showCustomizeInOverflow &&
+            onOpenCustomize != null &&
+            !actionSpecs.any((s) => s.id == PtiloTopBarActionIds.customize)
+        ? [
+            ...actionSpecs,
+            buildPtiloCustomizeActionSpec(
+              onOpenCustomize: onOpenCustomize,
+              defaultPlacement: PtiloHeaderItemPlacement.overflow,
+            ),
+          ]
+        : actionSpecs;
     final normalized = config.normalizedRules(
       configured: config.topBarActions,
       available: [
-        for (final s in actionSpecs)
+        for (final s in effectiveSpecs)
           (id: s.id, defaultPlacement: s.defaultPlacement),
       ],
     );
@@ -487,17 +517,17 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
     final trailingWidgets = <Widget>[];
     if (!showBubbleHere) {
       final group = PtiloCustomizableActionGroup(
-        specs: actionSpecs,
+        specs: effectiveSpecs,
         rules: normalized,
         size: ConnectedButtonSize.xs,
         height: kPtiloTopBarActionSize,
         autoOverflow: false,
         onOpenCustomize: onOpenCustomize,
-        showCustomizeInOverflow: showCustomizeInOverflow,
+        showCustomizeInOverflow: false,
       );
       trailingWidgets.add(group);
     } else {
-      final specById = {for (final s in actionSpecs) s.id: s};
+      final specById = {for (final s in effectiveSpecs) s.id: s};
       final beforeRules = normalized.sublist(0, bubbleIndex);
       final afterRules = normalized.sublist(bubbleIndex + 1);
       final beforeVisible = beforeRules
@@ -524,9 +554,7 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
                 !specById[r.id]!.isSlotPlaceholder,
           )
           .toList(growable: false);
-      final hasTrailingOverflow =
-          allOverflow.isNotEmpty ||
-          (showCustomizeInOverflow && onOpenCustomize != null);
+      final hasTrailingOverflow = allOverflow.isNotEmpty;
 
       if (beforeVisible.isNotEmpty) {
         trailingWidgets.add(
@@ -555,38 +583,24 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
             height: kPtiloTopBarActionSize,
             autoOverflow: false,
             onOpenCustomize: onOpenCustomize,
-            showCustomizeInOverflow: showCustomizeInOverflow,
+            showCustomizeInOverflow: false,
           ),
         );
       }
     }
 
+    final effectiveLeading = (!previewOnly && leading is! PtiloWorkspaceSwitcherAnchor)
+        ? PtiloWorkspaceTitleAnchor(child: leading)
+        : leading;
+
     final row = Row(
       children: [
-        if (showSearch) ...[
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 112),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: leading,
-            ),
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: effectiveLeading,
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: PtiloInlineSearchPill(
-              readOnly: previewOnly,
-              onOpenSearch: previewOnly ? null : onOpenSearch,
-              onSubmitSearch: previewOnly ? null : onSubmitSearch,
-            ),
-          ),
-        ] else
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: leading,
-            ),
-          ),
+        ),
         for (final w in trailingWidgets) ...[
           const SizedBox(width: 6),
           w,

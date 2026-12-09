@@ -144,17 +144,21 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     return null;
   }
 
-  Future<void> selectSearchSource(String sourceId) async {
+  Future<void> selectSearchSource(
+    String sourceId, {
+    bool refresh = true,
+    int feedMode = 0,
+  }) async {
     activeSearchSourceId = sourceId;
     activeCreatorService = CreatorArchiveService.all;
-    activeExternalFeedMode = 0;
+    activeExternalFeedMode = feedMode.clamp(0, 3);
     activeExternalPage = 0;
     activeExternalHasNextPage = false;
     activeExternalError = null;
     activeExternalBlacklistHiddenCount = 0;
     activeFanoutStats = const [];
     await onSearchSourceSelected(sourceId);
-    if (sourceId == 'pixiv') {
+    if (sourceId == 'pixiv' || !refresh) {
       activeTranslatedQuery = null;
       activeExternalWorks = const [];
       notifyListeners();

@@ -71,15 +71,17 @@ class PtiloSearchChipTrayRow extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 12),
-        Text(
-          resultTitle,
-          key: const ValueKey('ptilo_search_results_title'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        if (resultTitle.isNotEmpty) ...[
+          const SizedBox(width: 12),
+          Text(
+            resultTitle,
+            key: const ValueKey('ptilo_search_results_title'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ],
         if (onQuickReview != null) ...[
           const SizedBox(width: 6),
           Tooltip(

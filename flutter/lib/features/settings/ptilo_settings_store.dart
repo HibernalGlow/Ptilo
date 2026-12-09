@@ -52,6 +52,15 @@ abstract final class PtiloDiscoverWidgetIds {
   ];
 }
 
+/// 「动态 (Following)」小组件标准 ID（与「我的」「发现」「数据中心」共用同一套小组件看板契约）。
+abstract final class PtiloFollowingWidgetIds {
+  static const String recommendedArtists = 'following_recommended_artists';
+
+  static const List<String> all = [
+    recommendedArtists,
+  ];
+}
+
 /// 「数据中心 (Stats)」小组件标准 ID（1:1 复刻原版 CMP 8 枚核心 + 4 枚 Rossi 风格趣味组件）。
 abstract final class PtiloStatsWidgetIds {
   static const String views = 'stats_views';
@@ -210,6 +219,17 @@ const List<PtiloMeWidgetPlacement> kDefaultDiscoverWidgetPlacements = [
   ),
 ];
 
+/// 动态页默认小组件布局（与发现页共用同一套 VenireWidgetBoard 完整编辑与持久化契约）。
+const List<PtiloMeWidgetPlacement> kDefaultFollowingWidgetPlacements = [
+  PtiloMeWidgetPlacement(
+    id: PtiloFollowingWidgetIds.recommendedArtists,
+    span: WidgetSpan.full4x1,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
+    shapeToken: 'clover4Leaf',
+  ),
+];
+
 /// 兼容旧名：直接复用 Venire 全项目共用的 [VenireWidgetPlacement]。
 typedef PtiloMeWidgetPlacement = VenireWidgetPlacement;
 
@@ -321,6 +341,9 @@ class PtiloSettingsStore extends ChangeNotifier {
   List<PtiloMeWidgetPlacement> _discoverPlacements = List.of(
     kDefaultDiscoverWidgetPlacements,
   );
+  List<PtiloMeWidgetPlacement> _followingPlacements = List.of(
+    kDefaultFollowingWidgetPlacements,
+  );
   List<PtiloMeWidgetPlacement> _statsPlacements = List.of(
     kDefaultStatsWidgetPlacements,
   );
@@ -334,6 +357,8 @@ class PtiloSettingsStore extends ChangeNotifier {
       List.unmodifiable(_mePlacements);
   List<PtiloMeWidgetPlacement> get discoverPlacements =>
       List.unmodifiable(_discoverPlacements);
+  List<PtiloMeWidgetPlacement> get followingPlacements =>
+      List.unmodifiable(_followingPlacements);
   List<PtiloMeWidgetPlacement> get statsPlacements =>
       List.unmodifiable(_statsPlacements);
 
@@ -718,6 +743,17 @@ class PtiloSettingsStore extends ChangeNotifier {
   Future<void> resetDiscoverPlacements() =>
       updateDiscoverPlacements(kDefaultDiscoverWidgetPlacements);
 
+  /// 更新「动态」小组件布局，与「我的」「发现」「数据中心」共用同一套看板持久化契约。
+  Future<void> updateFollowingPlacements(
+    List<PtiloMeWidgetPlacement> next,
+  ) async {
+    _followingPlacements = List.of(next);
+    await _persistWidgetBoards();
+  }
+
+  Future<void> resetFollowingPlacements() =>
+      updateFollowingPlacements(kDefaultFollowingWidgetPlacements);
+
   /// 更新「数据中心」小组件布局，与「我的」「发现」共用同一套看板持久化契约。
   Future<void> updateStatsPlacements(
     List<PtiloMeWidgetPlacement> next,
@@ -737,6 +773,9 @@ class PtiloSettingsStore extends ChangeNotifier {
     final discoverJson = _discoverPlacements
         .map((e) => e.toJson())
         .toList(growable: false);
+    final followingJson = _followingPlacements
+        .map((e) => e.toJson())
+        .toList(growable: false);
     final statsJson = _statsPlacements
         .map((e) => e.toJson())
         .toList(growable: false);
@@ -752,6 +791,11 @@ class PtiloSettingsStore extends ChangeNotifier {
     );
     _writeNested(
       _rawSnapshot,
+      'ptiloExtensions.widgetBoards.following.items',
+      followingJson,
+    );
+    _writeNested(
+      _rawSnapshot,
       'ptiloExtensions.widgetBoards.stats.items',
       statsJson,
     );
@@ -760,6 +804,7 @@ class PtiloSettingsStore extends ChangeNotifier {
       'widgetBoards': {
         'me': {'items': meJson},
         'discover': {'items': discoverJson},
+        'following': {'items': followingJson},
         'stats': {'items': statsJson},
       },
     });
@@ -784,6 +829,7 @@ class PtiloSettingsStore extends ChangeNotifier {
     await setValues({
       'ptiloExtensions.widgetBoards.me.items': meJson,
       'ptiloExtensions.widgetBoards.discover.items': discoverJson,
+      'ptiloExtensions.widgetBoards.following.items': followingJson,
       'ptiloExtensions.widgetBoards.stats.items': statsJson,
     });
   }
@@ -810,6 +856,10 @@ class PtiloSettingsStore extends ChangeNotifier {
           final discover = boards['discover'];
           if (discover is Map && discover['items'] is List) {
             _applyParsedDiscoverPlacements(discover['items'] as List);
+          }
+          final following = boards['following'];
+          if (following is Map && following['items'] is List) {
+            _applyParsedFollowingPlacements(following['items'] as List);
           }
           final stats = boards['stats'];
           if (stats is Map && stats['items'] is List) {
@@ -851,6 +901,25 @@ class PtiloSettingsStore extends ChangeNotifier {
         } catch (_) {}
       }
     }
+    final followingRaw = _readNested(
+      'ptiloExtensions.widgetBoards.following.items',
+    );
+    if (followingRaw is List && followingRaw.isNotEmpty) {
+      _applyParsedFollowingPlacements(followingRaw);
+    } else {
+      final legacyStyle = stringValue(
+        'following.recommendedArtistsWidgetStyle',
+        '',
+      );
+      if (legacyStyle.trim().isNotEmpty) {
+        try {
+          final decoded = jsonDecode(legacyStyle);
+          if (decoded is Map) {
+            _applyParsedFollowingPlacements([decoded]);
+          }
+        } catch (_) {}
+      }
+    }
     final statsRaw = _readNested('ptiloExtensions.widgetBoards.stats.items');
     if (statsRaw is List && statsRaw.isNotEmpty) {
       _applyParsedStatsPlacements(statsRaw);
@@ -876,6 +945,17 @@ class PtiloSettingsStore extends ChangeNotifier {
     );
     if (parsed.isNotEmpty) {
       _discoverPlacements = parsed;
+    }
+  }
+
+  void _applyParsedFollowingPlacements(List<dynamic> raw) {
+    final parsed = _parseBoardPlacements(
+      raw,
+      allowedIds: PtiloFollowingWidgetIds.all,
+      defaults: kDefaultFollowingWidgetPlacements,
+    );
+    if (parsed.isNotEmpty) {
+      _followingPlacements = parsed;
     }
   }
 

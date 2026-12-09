@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pie_menu/pie_menu.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';

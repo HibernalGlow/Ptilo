@@ -1,0 +1,70 @@
+import 'package:flutter/material.dart';
+import 'package:module_prisma/module_prisma.dart'
+    show canOpenPrismaArtistsCatalog, openPrismaArtistsCatalog;
+
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+/// 搜索页可自定义功能区中的工具入口（与发现 / 推荐顶部功能区同一套自定义器）。
+///
+/// 原先硬编码在 `PtiloSearchSourceScopeStrip` 中的「本地采集池 / 图源显隐 /
+/// 标签工作台 / 关注与订阅」以及 Prisma「创作者」子页面入口，统一以
+/// [PtiloHeaderActionSpec] 暴露，由用户决定显示、排序或收进溢出菜单。
+List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
+  required BuildContext context,
+  required PtiloWorkspaceController controller,
+  VoidCallback? onOpenLocalPools,
+  VoidCallback? onOpenVisibilitySettings,
+  required VoidCallback onOpenTagWorkspace,
+  required VoidCallback onOpenSubscriptions,
+}) {
+  return [
+    if (canOpenPrismaArtistsCatalog(controller.sourceRegistry))
+      PtiloHeaderActionSpec(
+        id: 'artists',
+        key: const ValueKey('ptilo_search_artists_btn'),
+        label: '创作者',
+        tooltip: '创作者目录',
+        icon: const Icon(Icons.person_search_rounded, size: 18),
+        onPressed: () => openPrismaArtistsCatalog(
+          context,
+          registry: controller.sourceRegistry,
+        ),
+      ),
+    if (onOpenLocalPools != null)
+      PtiloHeaderActionSpec(
+        id: 'localPools',
+        key: const ValueKey('ptilo_search_pools_sheet_btn'),
+        label: '本地采集池',
+        icon: const Icon(Icons.inventory_outlined, size: 18),
+        defaultPlacement: PtiloHeaderItemPlacement.overflow,
+        onPressed: onOpenLocalPools,
+      ),
+    if (onOpenVisibilitySettings != null)
+      PtiloHeaderActionSpec(
+        id: 'sourceVisibility',
+        key: const ValueKey('ptilo_search_provider_visibility_btn'),
+        label: '图源显隐',
+        icon: const Icon(Icons.visibility_outlined, size: 18),
+        defaultPlacement: PtiloHeaderItemPlacement.overflow,
+        onPressed: onOpenVisibilitySettings,
+      ),
+    PtiloHeaderActionSpec(
+      id: 'tagWorkspace',
+      key: const ValueKey('ptilo_search_tag_workspace_btn'),
+      label: '标签工作台',
+      icon: const Icon(Icons.sell_outlined, size: 18),
+      defaultPlacement: PtiloHeaderItemPlacement.overflow,
+      onPressed: onOpenTagWorkspace,
+    ),
+    PtiloHeaderActionSpec(
+      id: 'subscriptions',
+      key: const ValueKey('ptilo_search_subscriptions_btn'),
+      label: '关注与订阅',
+      icon: const Icon(Icons.notifications_outlined, size: 18),
+      defaultPlacement: PtiloHeaderItemPlacement.overflow,
+      onPressed: onOpenSubscriptions,
+    ),
+  ];
+}

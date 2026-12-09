@@ -47,6 +47,7 @@ part 'ptilo_workspace_rust_review_bubbles.dart';
 part 'ptilo_workspace_recommend_actions.dart';
 part 'ptilo_workspace_external_artist_loads.dart';
 part 'ptilo_workspace_artist_mix_loads.dart';
+part 'ptilo_workspace_preset_gallery_actions.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
     with PtiloExternalSourcesMixin, PtiloCardPresentationSettings {
@@ -436,6 +437,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
         'ranking',
         'recommendations',
         'recommendationHistory',
+        'localRankingPresets',
       ]) {
         final layoutRes = await _safeCall(
           () => client.getFeedLayoutModeRust(dest),

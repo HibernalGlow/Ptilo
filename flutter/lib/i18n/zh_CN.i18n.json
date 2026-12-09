@@ -1154,6 +1154,17 @@
     "pawchive_err_credentials": "用户名或密码错误",
     "pawchive_err_expired": "会话已过期，请重新登录",
     "pawchive_err_server": "Pawchive 服务器错误",
-    "pawchive_err_network": "网络错误"
+    "pawchive_err_network": "网络错误",
+    "preset_gallery_layout_list": "列表",
+    "preset_gallery_layout_masonry": "瀑布流",
+    "preset_gallery_layout_feed": "信息流",
+    "preset_gallery_carousel_title": "已采集最热门",
+    "preset_gallery_carousel_empty": "暂无已采集作品",
+    "preset_gallery_carousel_count": "轮播 ${ph1} 张",
+    "preset_gallery_carousel_decrease": "减少轮播数量",
+    "preset_gallery_carousel_increase": "增加轮播数量",
+    "preset_gallery_collected": "已采集 ${ph1} 篇",
+    "preset_gallery_layout_switch": "切换布局",
+    "preset_gallery_layout_switch_tooltip": "切换布局（长按调整密度）"
   }
 }

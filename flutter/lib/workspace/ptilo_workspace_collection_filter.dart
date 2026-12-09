@@ -96,6 +96,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
       hideBookmarked: f.hideBookmarked,
       applyMutes: f.applyMutes,
       sort: f.sort,
+      sortRules: f.sortRules,
+      formulaWeights: f.usesFormula ? f.formulaWeights : null,
     );
   }
 
@@ -123,6 +125,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
     bool hideBookmarked = false,
     bool applyMutes = false,
     String? sort,
+    List<PtiloSortRule> sortRules = const [],
+    PtiloFormulaWeights? formulaWeights,
   }) {
     bool blank(String? s) => s == null || s.trim().isEmpty;
     final inactive =
@@ -142,7 +146,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         (mediaType == null || mediaType == 'all') &&
         !hideBookmarked &&
         !applyMutes &&
-        (blank(sort) || sort == 'default');
+        (blank(sort) || sort == 'default') &&
+        sortRules.isEmpty;
     if (items.isEmpty || inactive) return items;
 
     final signature = Object.hashAll([
@@ -174,6 +179,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         mutedWorkIds.length,
       ],
       sort,
+      ...sortRules,
+      formulaWeights,
       if (features != null)
         ...features.entries.map((e) => '${e.key}=${e.value}'),
     ]);
@@ -206,6 +213,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         hideBookmarked: hideBookmarked,
         applyMutes: applyMutes,
         sort: sort,
+        sortRules: sortRules,
+        formulaWeights: formulaWeights,
       );
     }
     // 结果返回前沿用上一次结果，避免列表闪回全集。
@@ -236,6 +245,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
     bool hideBookmarked = false,
     bool applyMutes = false,
     String? sort,
+    List<PtiloSortRule> sortRules = const [],
+    PtiloFormulaWeights? formulaWeights,
   }) async {
     final payload = [
       for (final art in items)
@@ -286,6 +297,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         mutedUserIds: applyMutes ? mutedUserIds.toList(growable: false) : const [],
         mutedWorkIds: applyMutes ? mutedWorkIds.toList(growable: false) : const [],
         sort: sort,
+        sortRules: [for (final r in sortRules) r.toJson()],
+        formulaWeights: formulaWeights?.toJson(),
       ),
     );
     final state = _cfState;

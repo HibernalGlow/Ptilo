@@ -54,75 +54,35 @@ class _PtiloArtistWorkspaceProfileState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: [
-              DetailBentoSurface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 12,
-                  children: [
-                    if (p.backgroundImageUrl.trim().isNotEmpty)
-                      ClipRSuperellipse(
-                        borderRadius: BorderRadius.circular(VenireShapes.large),
-                        child: SizedBox(
-                          height: 108,
-                          width: double.infinity,
-                          child: PtiloAsyncImage(
-                            url: p.backgroundImageUrl,
-                            client: c.client,
-                          ),
-                        ),
+              VenireCreatorHeaderCard(
+                name: p.name,
+                subtitle: p.account.trim().isEmpty
+                    ? 'UID ${p.id}'
+                    : 'UID ${p.id} · @${p.account}',
+                banner: p.backgroundImageUrl.trim().isEmpty
+                    ? null
+                    : PtiloAsyncImage(
+                        url: p.backgroundImageUrl,
+                        client: c.client,
                       ),
-                    Row(
-                      spacing: 12,
-                      children: [
-                        PtiloAvatarImage(
-                          url: p.avatarUrl,
-                          name: p.name,
-                          client: c.client,
-                          size: 60,
-                        ),
-                        Expanded(
-                          child: SelectionArea(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 5,
-                              children: [
-                                Text(p.name, style: theme.textTheme.titleLarge),
-                                Text(
-                                  p.account.trim().isEmpty
-                                      ? 'UID ${p.id}'
-                                      : 'UID ${p.id} · @${p.account}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                if (p.isPremium)
-                                  const DetailMiniPill(
-                                    label: 'Premium',
-                                    leadingIcon: Icons.star_rounded,
-                                    highlighted: true,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final (label, count) in metrics)
-                          DetailMiniPill(
-                            label: labels.artist_workspace_count(
-                              label: label,
-                              count: count,
-                            ),
-                            highlighted: label == labels.illustrations,
-                          ),
-                      ],
-                    ),
-                  ],
+                avatar: PtiloAvatarImage(
+                  url: p.avatarUrl,
+                  name: p.name,
+                  client: c.client,
+                  size: 60,
                 ),
+                badgeLabel: p.isPremium ? 'Premium' : null,
+                badgeIcon: p.isPremium ? Icons.star_rounded : null,
+                metrics: [
+                  for (final (label, count) in metrics)
+                    (
+                      label: labels.artist_workspace_count(
+                        label: label,
+                        count: count,
+                      ),
+                      highlighted: label == labels.illustrations,
+                    ),
+                ],
               ),
               if (bio.isNotEmpty)
                 DetailBentoSurface(

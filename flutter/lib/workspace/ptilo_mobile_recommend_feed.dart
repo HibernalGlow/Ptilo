@@ -58,6 +58,14 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
         onLongPressAnchored: _showLayoutDensityPopover,
       ),
       PtiloHeaderActionSpec(
+        id: 'search',
+        key: const ValueKey('ptilo_recommend_search_button'),
+        label: t.ptilo.search,
+        tooltip: t.ptilo.search,
+        icon: PtiloVectorIcon(PtiloVectorIconData.search, size: 18),
+        onPressed: () => _onSelectTab(PtiloTab.search),
+      ),
+      PtiloHeaderActionSpec(
         id: 'quickReview',
         label: t.ptilo.quick_review,
         tooltip: t.ptilo.quick_review,

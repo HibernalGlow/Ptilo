@@ -47,12 +47,31 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
   }
 
   /// 自定义范围补采（from/to 为 `yyyy-MM-dd`；unrestricted 表示不限时间）。
+  /// 页预算由 Rust 读取预设配置，Dart 只驱动续采循环。
   Future<void> backfillLocalRankingForPreset(
     String presetId, {
     String? fromDate,
     String? toDate,
     bool unrestricted = false,
-    int maxPages = 20,
+  }) => _driveLocalRankingCollect(
+    presetId,
+    mode: 'BACKFILL',
+    fromDate: unrestricted ? null : fromDate,
+    toDate: unrestricted ? null : toDate,
+    unrestricted: unrestricted,
+    resumeFirst: false,
+  );
+
+  /// 自动续采驱动（对齐 CMP 调度）：PARTIAL/page_budget 立即续采；
+  /// PAUSED + retryAt 等到点后续采；其余终态或用户手动暂停/取消即停止。
+  Future<void> _driveLocalRankingCollect(
+    String presetId, {
+    String mode = 'INCREMENTAL',
+    String? fromDate,
+    String? toDate,
+    bool unrestricted = false,
+    bool resumeFirst = true,
+    int maxRounds = 50,
   }) async {
     if (collectingLocalRanking || !isLiveBackend) return;
     collectingLocalRanking = true;
@@ -60,20 +79,48 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
     try {
       final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
-      final res = await client.collectLocalRankingPresetRust(
-        presetId: presetId,
-        query: preset?.query,
-        maxPages: maxPages,
-        mode: 'BACKFILL',
-        fromDate: unrestricted ? null : fromDate,
-        toDate: unrestricted ? null : toDate,
-        unrestricted: unrestricted,
-        resume: false,
-      );
-      localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
-      localRankingItems = _mapLocalRankingItems(res['items']);
-      final run = res['run'];
-      if (run is Map) localRankingRun = run.cast<String, Object?>();
+      var resume = resumeFirst;
+      for (var round = 0; round < maxRounds; round++) {
+        final res = await client.collectLocalRankingPresetRust(
+          presetId: presetId,
+          query: preset?.query,
+          mode: mode,
+          fromDate: fromDate,
+          toDate: toDate,
+          unrestricted: unrestricted,
+          resume: resume,
+        );
+        resume = true;
+        localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
+        localRankingItems = _mapLocalRankingItems(res['items']);
+        final run = res['run'];
+        if (run is Map) localRankingRun = run.cast<String, Object?>();
+        _notifyWorkspaceListeners();
+        final status = localRankingRun?['status'] as String?;
+        final reason = localRankingRun?['reason'] as String?;
+        if (status == 'PARTIAL' && reason == 'page_budget') continue;
+        final retryAt = (localRankingRun?['retryAt'] as num?)?.toInt();
+        if (status == 'PAUSED' && retryAt != null) {
+          final wait = retryAt - DateTime.now().millisecondsSinceEpoch;
+          if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
+          // 等待期间用户可能手动暂停/取消：以最新状态为准。
+          await refreshLocalRankingRun(presetId);
+          final latest = localRankingRun;
+          if (latest?['status'] != 'PAUSED' ||
+              (latest?['retryAt'] as num?)?.toInt() != retryAt) {
+            break;
+          }
+          continue;
+        }
+        break;
+      }
+      final idx = searchPresets.indexWhere((p) => p.id == presetId);
+      if (idx >= 0) {
+        searchPresets[idx] = searchPresets[idx].copyWith(
+          collectedCount: localRankingTotalCount,
+          unreadNewCount: 0,
+        );
+      }
     } catch (e) {
       lastLocalRankingError = '$e';
     } finally {

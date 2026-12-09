@@ -1,8 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide WidgetSpan;
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_widget_board/venire_widget_board.dart';
+import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/core/ptilo_glyph_icons.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
@@ -68,8 +72,61 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
   bool _groupByArtist = false;
   bool _hideBookmarked = false;
   bool _hideAi = false;
+  bool _isReordering = false;
+  int _shapeShuffleSeed = 0;
+  List<PtiloMeWidgetPlacement> _fallbackPlacements = List.of(
+    kDefaultFollowingWidgetPlacements,
+  );
   PtiloFollowingQuickBarMode _quickBarMode =
       PtiloFollowingQuickBarMode.groupAndArtists;
+
+  static const List<WidgetSpan> _followingCycleSpans = [
+    WidgetSpan.wide2x1,
+    WidgetSpan.medium2x2,
+    WidgetSpan.full4x1,
+    WidgetSpan.expanded4x2,
+  ];
+
+  List<PtiloMeWidgetPlacement> get _activePlacements =>
+      widget.settingsStore?.followingPlacements ?? _fallbackPlacements;
+
+  void _updatePlacements(List<PtiloMeWidgetPlacement> next) {
+    final store = widget.settingsStore;
+    if (store != null) {
+      store.updateFollowingPlacements(next);
+    } else {
+      setState(() => _fallbackPlacements = List.of(next));
+    }
+  }
+
+  void _resetPlacements() {
+    final store = widget.settingsStore;
+    if (store != null) {
+      store.resetFollowingPlacements();
+    } else {
+      setState(
+        () => _fallbackPlacements = List.of(kDefaultFollowingWidgetPlacements),
+      );
+    }
+  }
+
+  void _shuffleShapes() {
+    final nextSeed = _shapeShuffleSeed + 1;
+    setState(() => _shapeShuffleSeed = nextSeed);
+    _updatePlacements(
+      VenireWidgetBoard.assignUniqueRandomShapes(
+        _activePlacements,
+        seed: nextSeed,
+      ),
+    );
+  }
+
+  void _setCardVisible(String id, bool visible) {
+    final next = _activePlacements
+        .map((p) => p.id == id ? p.copyWith(visible: visible) : p)
+        .toList(growable: false);
+    _updatePlacements(next);
+  }
 
   @override
   void initState() {
@@ -168,6 +225,19 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
             icon: PtiloVectorIcon(PtiloVectorIconData.play, size: 18),
             onPressed: widget.onOpenQuickReview ?? () {},
           ),
+          if (widget.onOpenRecommendedArtists != null)
+            PtiloHeaderActionSpec(
+              id: 'reorder',
+              key: const ValueKey('ptilo_following_reorder_btn'),
+              label: '定制小组件布局',
+              tooltip: '定制小组件布局',
+              icon: Icon(
+                _isReordering ? Icons.check_rounded : Icons.edit_outlined,
+                size: 18,
+              ),
+              selected: _isReordering,
+              onPressed: () => setState(() => _isReordering = !_isReordering),
+            ),
           PtiloHeaderActionSpec(
             id: 'refresh',
             key: const ValueKey('following_refresh_btn'),
@@ -389,20 +459,133 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                         }
                       },
                     ),
+                    if (widget.onOpenRecommendedArtists != null &&
+                        _isReordering) ...[
+                      const SizedBox(height: 10),
+                      VenireAdaptiveActionBanner(
+                        leading: Icon(
+                          Icons.dashboard_customize_rounded,
+                          size: 16,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                        message:
+                            '编辑模式：点击小组件或「外观」可自定义无边框、透明与异形容器（常态右键也可直达）',
+                        actions: [
+                          FilledButton.tonalIcon(
+                            onPressed: _shuffleShapes,
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(Icons.shuffle_rounded, size: 14),
+                            label: const Text('随机换形'),
+                          ),
+                          TextButton(
+                            key: const ValueKey('ptilo_following_reorder_reset'),
+                            onPressed: _resetPlacements,
+                            child: const Text('重置默认'),
+                          ),
+                          FilledButton.tonal(
+                            key: const ValueKey('ptilo_following_reorder_done'),
+                            onPressed: () =>
+                                setState(() => _isReordering = false),
+                            child: const Text('完成'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
-            if (widget.onOpenRecommendedArtists != null)
+            if (widget.onOpenRecommendedArtists != null &&
+                (_isReordering || _activePlacements.any((p) => p.visible)))
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(hPad, 0, hPad, spacing + 2),
                 sliver: SliverToBoxAdapter(
-                  child: PtiloRecommendedArtistsWidget(
-                    controller: c,
-                    settingsStore: widget.settingsStore,
-                    onOpenDetail: widget.onOpenDetail,
-                    onOpenArtist: widget.onOpenArtist,
-                    onOpenFullView: widget.onOpenRecommendedArtists,
+                  child: VenireWidgetBoard(
+                    gridKey: const ValueKey('ptilo_following_super_grid'),
+                    slotKeyPrefix: 'following_slot_',
+                    placements: _activePlacements,
+                    isEditing: _isReordering,
+                    columns: isCompact ? 2 : 4,
+                    cellHeight: isCompact ? 210.0 : 216.0,
+                    spacing: spacing,
+                    shapeShuffleSeed: _shapeShuffleSeed,
+                    moveUpTooltip: t.ptilo.move_forward,
+                    moveDownTooltip: t.ptilo.move_back,
+                    titleResolver: (id) => switch (id) {
+                      PtiloFollowingWidgetIds.recommendedArtists =>
+                        t.ptilo.recommend_artists,
+                      _ => id,
+                    },
+                    cycleSpans: _followingCycleSpans,
+                    hiddenCards: [
+                      for (final p in _activePlacements)
+                        if (!p.visible)
+                          (
+                            id: p.id,
+                            title: p.id ==
+                                    PtiloFollowingWidgetIds.recommendedArtists
+                                ? t.ptilo.recommend_artists
+                                : p.id,
+                            icon: AppGlyphs.account,
+                          ),
+                    ],
+                    canRemoveCard: (_) => true,
+                    onRemoveCard: (id) => _setCardVisible(id, false),
+                    onRestoreCard: (id) => _setCardVisible(id, true),
+                    asyncPacker: (items, cols) async {
+                      final res = await c.client.packWidgetSlotsRust(
+                        items: [for (final p in items) p.toJson()],
+                        columns: cols,
+                      );
+                      final rawRects =
+                          res['rects'] as List<Object?>? ?? const [];
+                      final rects = <WidgetSlotRect>[
+                        for (final item
+                            in rawRects.whereType<Map<String, Object?>>())
+                          WidgetSlotRect(
+                            id: (item['id'] as String?) ?? '',
+                            index: (item['index'] as num?)?.toInt() ?? 0,
+                            col: (item['col'] as num?)?.toInt() ?? 0,
+                            row: (item['row'] as num?)?.toInt() ?? 0,
+                            colSpan: (item['colSpan'] as num?)?.toInt() ?? 1,
+                            rowSpan: (item['rowSpan'] as num?)?.toInt() ?? 1,
+                          ),
+                      ];
+                      if (rects.isEmpty) return null;
+                      return WidgetPackResult(
+                        rects: rects,
+                        totalRows: (res['totalRows'] as num?)?.toInt() ?? 0,
+                        columns: (res['columns'] as num?)?.toInt() ?? cols,
+                      );
+                    },
+                    onUpdatePlacements: (next) {
+                      final updatedById = {for (final p in next) p.id: p};
+                      final merged = <VenireWidgetPlacement>[
+                        for (final p in next) p,
+                        for (final p in _activePlacements)
+                          if (!updatedById.containsKey(p.id)) p,
+                      ];
+                      _updatePlacements(merged);
+                    },
+                    onToggleEditing: () =>
+                        setState(() => _isReordering = !_isReordering),
+                    itemBuilder: (context, scope, editControls) =>
+                        switch (scope.id) {
+                      PtiloFollowingWidgetIds.recommendedArtists =>
+                        PtiloRecommendedArtistsWidget(
+                          controller: c,
+                          settingsStore: widget.settingsStore,
+                          onOpenDetail: widget.onOpenDetail,
+                          onOpenArtist: widget.onOpenArtist,
+                          onOpenFullView: widget.onOpenRecommendedArtists,
+                          scope: scope,
+                          editControls: editControls,
+                        ),
+                      _ => const SizedBox.shrink(),
+                    },
                   ),
                 ),
               ),
@@ -715,7 +898,7 @@ class _PtiloFollowingHeader extends StatelessWidget {
 
     return Row(
       children: [
-        titleRow,
+        PtiloWorkspaceTitleAnchor(child: titleRow),
         const Spacer(),
         PtiloAdaptiveSegmentedTabs<PtiloMediaLens>(
           options: tabs,

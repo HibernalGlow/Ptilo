@@ -6,6 +6,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_source_scope_sheet.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻原版 `PtiloSearchBar.kt` + `PtiloSearchTypeUi.kt`：
@@ -575,7 +576,7 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                 buttonKey: const ValueKey('ptilo_source_scope_expand_btn'),
                 icon: Icons.tune_rounded,
                 activeIcon: Icons.tune_rounded,
-                label: '全部',
+                label: '图源',
                 tooltip: '展开图源、媒体类型与搜索工具',
                 active:
                     controller.activeSearchSourceId != 'pixiv' ||
@@ -585,144 +586,16 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                 iconSize: 16,
                 sheetTitle: '图源与搜索工具',
                 sheetBuilder: (sheetContext, scrollController) =>
-                    StatefulBuilder(
-                      builder: (ctx, setSheetState) => ListView(
-                        controller: scrollController,
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        children: [
-                          Text(
-                            '搜索图源',
-                            style: Theme.of(ctx).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: Theme.of(ctx)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              VenireAnimatedPill(
-                                label: 'Pixiv',
-                                selected:
-                                    controller.activeSearchSourceId == 'pixiv',
-                                onTap: () {
-                                  controller.selectSearchSource('pixiv');
-                                  setSheetState(() {});
-                                },
-                              ),
-                              if (hasExternal) ...[
-                                VenireAnimatedPill(
-                                  label: '跨源统一',
-                                  selected:
-                                      controller.activeSearchSourceId ==
-                                      'all_prisma',
-                                  onTap: () {
-                                    controller.selectSearchSource('all_prisma');
-                                    setSheetState(() {});
-                                  },
-                                ),
-                                for (final src
-                                    in controller.enabledExternalSources)
-                                  VenireAnimatedPill(
-                                    label: src.descriptor.displayName,
-                                    selected:
-                                        controller.activeSearchSourceId ==
-                                        src.descriptor.id,
-                                    onTap: () {
-                                      controller.selectSearchSource(
-                                        src.descriptor.id,
-                                      );
-                                      setSheetState(() {});
-                                    },
-                                  ),
-                              ],
-                            ],
-                          ),
-                          if (showMediaFilter) ...[
-                            const SizedBox(height: 14),
-                            Text(
-                              '媒体类型',
-                              style: Theme.of(ctx).textTheme.labelMedium
-                                  ?.copyWith(
-                                    color: Theme.of(ctx)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final lens in PtiloMediaLens.values)
-                                  VenireAnimatedPill(
-                                    label: switch (lens) {
-                                      PtiloMediaLens.all => t.ptilo.all,
-                                      PtiloMediaLens.illust =>
-                                        t.ptilo.search_media_illust,
-                                      PtiloMediaLens.manga => t.ptilo.manga,
-                                      PtiloMediaLens.ugoira =>
-                                        t.ptilo.search_media_ugoira,
-                                      PtiloMediaLens.novel => t.ptilo.novel,
-                                    },
-                                    selected:
-                                        controller.searchMediaType == lens,
-                                    onTap: () {
-                                      controller.setSearchMediaType(lens);
-                                      setSheetState(() {});
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 12),
-                          const Divider(height: 1),
-                          if (onOpenLocalPools != null)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.inventory_outlined),
-                              title: const Text('本地采集池'),
-                              onTap: () {
-                                Navigator.of(sheetContext).pop();
-                                onOpenLocalPools!();
-                              },
-                            ),
-                          if (onOpenVisibilitySettings != null)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.visibility_outlined),
-                              title: const Text('图源显隐'),
-                              onTap: () {
-                                Navigator.of(sheetContext).pop();
-                                onOpenVisibilitySettings!();
-                              },
-                            ),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.sell_outlined),
-                            title: const Text('标签工作台'),
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              onOpenTagWorkspace();
-                            },
-                          ),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.notifications_outlined),
-                            title: const Text('关注与订阅'),
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              onOpenSubscriptions();
-                            },
-                          ),
-                        ],
-                      ),
+                    PtiloSearchSourceScopeSheet(
+                      controller: controller,
+                      sheetContext: sheetContext,
+                      scrollController: scrollController,
+                      hasExternal: hasExternal,
+                      showMediaFilter: showMediaFilter,
+                      onOpenLocalPools: onOpenLocalPools,
+                      onOpenVisibilitySettings: onOpenVisibilitySettings,
+                      onOpenTagWorkspace: onOpenTagWorkspace,
+                      onOpenSubscriptions: onOpenSubscriptions,
                     ),
               ),
               const SizedBox(width: 8),
@@ -813,42 +686,6 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                   ),
                 ),
               ],
-              if (onOpenLocalPools != null) ...[
-                const SizedBox(width: 8),
-                VenireSelectablePill(
-                  key: const ValueKey('ptilo_search_pools_sheet_btn'),
-                  selected: false,
-                  icon: Icons.inventory_outlined,
-                  label: '本地采集池',
-                  onTap: onOpenLocalPools!,
-                ),
-              ],
-              if (onOpenVisibilitySettings != null) ...[
-                const SizedBox(width: 8),
-                VenireSelectablePill(
-                  key: const ValueKey('ptilo_search_provider_visibility_btn'),
-                  selected: false,
-                  icon: Icons.visibility_outlined,
-                  label: '图源显隐',
-                  onTap: onOpenVisibilitySettings!,
-                ),
-              ],
-              const SizedBox(width: 8),
-              VenireSelectablePill(
-                key: const ValueKey('ptilo_search_tag_workspace_btn'),
-                selected: false,
-                icon: Icons.sell_outlined,
-                label: '标签工作台',
-                onTap: onOpenTagWorkspace,
-              ),
-              const SizedBox(width: 8),
-              VenireSelectablePill(
-                key: const ValueKey('ptilo_search_subscriptions_btn'),
-                selected: false,
-                icon: Icons.notifications_outlined,
-                label: '关注与订阅',
-                onTap: onOpenSubscriptions,
-              ),
               if (showMediaFilter) ...[
                 const SizedBox(width: 12),
                 for (final (lensIdx, lens)

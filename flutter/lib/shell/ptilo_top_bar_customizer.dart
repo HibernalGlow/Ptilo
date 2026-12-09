@@ -123,11 +123,42 @@ class _PtiloTopBarCustomizerSheetState
     });
   }
 
+  List<PtiloHeaderActionSpec> get _effectiveTopBarSpecs {
+    final includeCustomize =
+        widget.pageActionSpecs.isEmpty &&
+        widget.showBrandBarPreview &&
+        !widget.topBarSpecs.any((s) => s.id == PtiloTopBarActionIds.customize);
+    return includeCustomize
+        ? [
+            ...widget.topBarSpecs,
+            buildPtiloCustomizeActionSpec(
+              defaultPlacement: PtiloHeaderItemPlacement.overflow,
+            ),
+          ]
+        : widget.topBarSpecs;
+  }
+
+  List<PtiloHeaderActionSpec> get _effectivePageActionSpecs {
+    final includeCustomize =
+        widget.pageActionSpecs.isNotEmpty &&
+        !widget.pageActionSpecs.any(
+          (s) => s.id == PtiloTopBarActionIds.customize,
+        );
+    return includeCustomize
+        ? [
+            ...widget.pageActionSpecs,
+            buildPtiloCustomizeActionSpec(
+              defaultPlacement: PtiloHeaderItemPlacement.overflow,
+            ),
+          ]
+        : widget.pageActionSpecs;
+  }
+
   List<PtiloHeaderItemRule> _normalizedTopRules(PtiloTopBarZoneConfig cfg) =>
       cfg.normalizedRules(
         configured: cfg.topBarActions,
         available: [
-          for (final s in widget.topBarSpecs)
+          for (final s in _effectiveTopBarSpecs)
             (id: s.id, defaultPlacement: s.defaultPlacement),
         ],
       );
@@ -136,7 +167,7 @@ class _PtiloTopBarCustomizerSheetState
       cfg.normalizedRules(
         configured: cfg.pageActions,
         available: [
-          for (final s in widget.pageActionSpecs)
+          for (final s in _effectivePageActionSpecs)
             (id: s.id, defaultPlacement: s.defaultPlacement),
         ],
       );
@@ -230,35 +261,40 @@ class _PtiloTopBarCustomizerSheetState
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 16, 10),
-            child: Row(
-              children: [
-                Icon(Icons.tune_rounded, size: 20, color: scheme.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '自定义顶部功能区',
-                    style: textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+            child: VenireAdaptiveLabeledControlRow(
+              breakpoint: 360,
+              label: Row(
+                children: [
+                  Icon(Icons.tune_rounded, size: 20, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '自定义顶部功能区',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
-                ),
-                ConnectedButtonGroup.singleSelect<_CustomizerScope>(
-                  size: ConnectedButtonSize.xs,
-                  height: 32,
-                  selected: _scope,
-                  options: [
-                    ConnectedButtonOption(
-                      value: _CustomizerScope.currentPage,
-                      label: Text(widget.pageTitle),
-                    ),
-                    const ConnectedButtonOption(
-                      value: _CustomizerScope.globalDefault,
-                      label: Text('全局默认'),
-                    ),
-                  ],
-                  onChanged: (next) => setState(() => _scope = next),
-                ),
-              ],
+                ],
+              ),
+              control: ConnectedButtonGroup.singleSelect<_CustomizerScope>(
+                size: ConnectedButtonSize.xs,
+                height: 32,
+                selected: _scope,
+                options: [
+                  ConnectedButtonOption(
+                    value: _CustomizerScope.currentPage,
+                    label: Text(widget.pageTitle),
+                  ),
+                  const ConnectedButtonOption(
+                    value: _CustomizerScope.globalDefault,
+                    label: Text('全局默认'),
+                  ),
+                ],
+                onChanged: (next) => setState(() => _scope = next),
+              ),
             ),
           ),
           if (_scope == _CustomizerScope.currentPage)
@@ -323,8 +359,8 @@ class _PtiloTopBarCustomizerSheetState
               brandTitle: widget.brandTitle,
               sectionHeaderTitle: widget.sectionHeaderTitle,
               showBrandBarPreview: widget.showBrandBarPreview,
-              topBarSpecs: widget.topBarSpecs,
-              pageActionSpecs: widget.pageActionSpecs,
+              topBarSpecs: _effectiveTopBarSpecs,
+              pageActionSpecs: _effectivePageActionSpecs,
               sampleTabs: widget.sampleTabs,
               selectedTab: _previewSelectedTab,
               onSelectTab: (idx) => setState(() => _previewSelectedTab = idx),
@@ -354,55 +390,51 @@ class _PtiloTopBarCustomizerSheetState
                         ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '工作区气泡摆位',
-                                      style: textTheme.bodyMedium?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      '选择「嵌入顶栏」时将占用气泡虚位',
-                                      style: textTheme.labelSmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
+                          child: VenireAdaptiveLabeledControlRow(
+                            label: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '工作区气泡摆位',
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                              ConnectedButtonGroup.singleSelect<
-                                MobileBubblePlacement
-                              >(
-                                size: ConnectedButtonSize.xs,
-                                height: 30,
-                                selected: _draftBubblePlacement,
-                                options: const [
-                                  ConnectedButtonOption(
-                                    value: MobileBubblePlacement.inTopBar,
-                                    label: Text('嵌入顶栏'),
+                                Text(
+                                  '选择「嵌入顶栏」时将占用气泡虚位',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
                                   ),
-                                  ConnectedButtonOption(
-                                    value: MobileBubblePlacement.inBottomDock,
-                                    label: Text('嵌入底栏'),
-                                  ),
-                                  ConnectedButtonOption(
-                                    value:
-                                        MobileBubblePlacement.floatingAboveDock,
-                                    label: Text('悬浮上方'),
-                                  ),
-                                ],
-                                onChanged: (next) {
-                                  if (!_saving) {
-                                    setState(() => _draftBubblePlacement = next);
-                                  }
-                                },
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
+                            control: ConnectedButtonGroup.singleSelect<
+                              MobileBubblePlacement
+                            >(
+                              size: ConnectedButtonSize.xs,
+                              height: 30,
+                              selected: _draftBubblePlacement,
+                              options: const [
+                                ConnectedButtonOption(
+                                  value: MobileBubblePlacement.inTopBar,
+                                  label: Text('嵌入顶栏'),
+                                ),
+                                ConnectedButtonOption(
+                                  value: MobileBubblePlacement.inBottomDock,
+                                  label: Text('嵌入底栏'),
+                                ),
+                                ConnectedButtonOption(
+                                  value:
+                                      MobileBubblePlacement.floatingAboveDock,
+                                  label: Text('悬浮上方'),
+                                ),
+                              ],
+                              onChanged: (next) {
+                                if (!_saving) {
+                                  setState(() => _draftBubblePlacement = next);
+                                }
+                              },
+                            ),
                           ),
                         ),
                       ],
@@ -419,45 +451,41 @@ class _PtiloTopBarCustomizerSheetState
                       if (hasTabs)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Tab 展开样式',
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                          child: VenireAdaptiveLabeledControlRow(
+                            label: Text(
+                              'Tab 展开样式',
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            control: ConnectedButtonGroup.singleSelect<
+                              PtiloTopBarTabMode
+                            >(
+                              size: ConnectedButtonSize.xs,
+                              height: 32,
+                              selected: cfg.tabDisplayMode,
+                              options: [
+                                for (final m in PtiloTopBarTabMode.values)
+                                  ConnectedButtonOption(
+                                    value: m,
+                                    label: Text(m.label),
                                   ),
-                                ),
+                              ],
+                              onChanged: (mode) => _updateActiveConfig(
+                                (c) => c.copyWith(tabDisplayMode: mode),
                               ),
-                              ConnectedButtonGroup.singleSelect<
-                                PtiloTopBarTabMode
-                              >(
-                                size: ConnectedButtonSize.xs,
-                                height: 32,
-                                selected: cfg.tabDisplayMode,
-                                options: [
-                                  for (final m in PtiloTopBarTabMode.values)
-                                    ConnectedButtonOption(
-                                      value: m,
-                                      label: Text(m.label),
-                                    ),
-                                ],
-                                onChanged: (mode) => _updateActiveConfig(
-                                  (c) => c.copyWith(tabDisplayMode: mode),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                     ],
                   ),
                 ),
-                if (widget.showBrandBarPreview && widget.topBarSpecs.isNotEmpty) ...[
+                if (widget.showBrandBarPreview && _effectiveTopBarSpecs.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   _SectionTitle(title: '右上角顶栏按钮组'),
                   const SizedBox(height: 6),
                   _ActionRuleListCard(
-                    specs: widget.topBarSpecs,
+                    specs: _effectiveTopBarSpecs,
                     rules: topRules,
                     onChangePlacement: (id, p) => _setRulePlacement(
                       isTopBar: true,
@@ -476,7 +504,7 @@ class _PtiloTopBarCustomizerSheetState
                   _SectionTitle(title: '「${widget.pageTitle}」页面按钮组'),
                   const SizedBox(height: 6),
                   _ActionRuleListCard(
-                    specs: widget.pageActionSpecs,
+                    specs: _effectivePageActionSpecs,
                     rules: pageRules,
                     onChangePlacement: (id, p) => _setRulePlacement(
                       isTopBar: false,

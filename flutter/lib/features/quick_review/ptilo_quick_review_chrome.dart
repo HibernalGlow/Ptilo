@@ -108,17 +108,19 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Semantics(
-                            header: true,
-                            child: Text(
-                              t.ptilo.quick_review,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style:
-                                  (isPhone
-                                          ? textTheme.titleMedium
-                                          : textTheme.titleLarge)
-                                      ?.copyWith(fontWeight: FontWeight.w900),
+                          child: PtiloWorkspaceTitleAnchor(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                t.ptilo.quick_review,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style:
+                                    (isPhone
+                                            ? textTheme.titleMedium
+                                            : textTheme.titleLarge)
+                                        ?.copyWith(fontWeight: FontWeight.w900),
+                              ),
                             ),
                           ),
                         ),

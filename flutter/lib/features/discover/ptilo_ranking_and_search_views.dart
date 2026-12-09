@@ -3,6 +3,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
@@ -216,35 +217,47 @@ class PtiloRankingView extends StatelessWidget {
     final headerRow = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        M3EShapeContainer(
-          kind: M3EShapeKind.clover4Leaf,
-          width: 10,
-          height: 10,
-          color: scheme.primary,
-          child: const SizedBox.shrink(),
-        ),
-        const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t.ptilo.ranking,
-                style: textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PtiloWorkspaceTitleAnchor(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  M3EShapeContainer(
+                    kind: M3EShapeKind.clover4Leaf,
+                    width: 10,
+                    height: 10,
+                    color: scheme.primary,
+                    child: const SizedBox.shrink(),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t.ptilo.ranking,
+                          style: textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          controller.rankingDate != null
+                              ? '回溯日期: ${controller.rankingDate} · ${t.ptilo.s_12_dimension_rankings_local_popularity_ranking}'
+                              : t.ptilo.s_12_dimension_rankings_local_popularity_ranking,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                controller.rankingDate != null
-                    ? '回溯日期: ${controller.rankingDate} · ${t.ptilo.s_12_dimension_rankings_local_popularity_ranking}'
-                    : t.ptilo.s_12_dimension_rankings_local_popularity_ranking,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         if (controller.loadingRanking) ...[

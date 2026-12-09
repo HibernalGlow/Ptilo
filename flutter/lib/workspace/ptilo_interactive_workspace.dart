@@ -18,6 +18,7 @@ import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
@@ -499,7 +500,12 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
           isQuickHubOpen: _quickHubOpen,
           hideForExpandedBubbles: mobileBubbleDecision.hideBottomDock,
         );
-        final shellContent = PopScope(
+        final shellContent = PtiloWorkspaceSwitcherScope(
+          registry: _workspaceRegistry,
+          workspaceController: _controller,
+          onSwitchWorkspace: _switchActiveWorkspace,
+          onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
+          child: PopScope(
           canPop: backAction == null,
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop && backAction != null) {
@@ -1021,6 +1027,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                 },
               ),
             ),
+          ),
           ),
         );
         final gestureWrapped = PtiloGestureCommandLayer(

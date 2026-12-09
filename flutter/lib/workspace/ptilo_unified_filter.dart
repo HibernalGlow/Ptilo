@@ -1,12 +1,123 @@
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
-/// 统一的集合筛选模型：与搜索筛选完全共享全部维度，适用于搜索结果二次筛选、
-/// 画师作品、本地热度榜、Pixiv 榜单、收藏/镜像/留存/稍后再看、关注动态、推荐流等所有局部集合。
+/// 单条排序优先级规则（按顺序组合构成多条件优先级排序链）。
+final class PtiloSortRule {
+  const PtiloSortRule({required this.field, this.descending = true});
+
+  /// 支持字段：`bookmarks` | `views` | `rate` | `published` | `pages` | `title` | `formula`。
+  final String field;
+  final bool descending;
+
+  static const supportedFields = <(String, String)>[
+    ('bookmarks', '收藏数'),
+    ('rate', '收藏率'),
+    ('views', '浏览量'),
+    ('published', '发布时间'),
+    ('pages', '页数'),
+    ('title', '标题'),
+    ('formula', '综合公式'),
+  ];
+
+  String get fieldLabel => switch (field) {
+    'bookmarks' || 'popular_desc' || 'bookmarks_desc' => '收藏',
+    'views' || 'views_desc' => '浏览',
+    'rate' || 'bookmark_rate_desc' => '收藏率',
+    'published' || 'date_desc' || 'date_asc' => '时间',
+    'pages' || 'pages_desc' => '页数',
+    'title' || 'title_asc' => '标题',
+    'formula' => '公式',
+    _ => field,
+  };
+
+  String get shortLabel => '$fieldLabel${descending ? '↓' : '↑'}';
+
+  PtiloSortRule copyWith({String? field, bool? descending}) => PtiloSortRule(
+    field: field ?? this.field,
+    descending: descending ?? this.descending,
+  );
+
+  Map<String, Object?> toJson() => {'field': field, 'descending': descending};
+
+  @override
+  bool operator ==(Object other) =>
+      other is PtiloSortRule &&
+      field == other.field &&
+      descending == other.descending;
+
+  @override
+  int get hashCode => Object.hash(field, descending);
+}
+
+/// 自定义热度综合公式权重（1:1 对齐 CMP `PresetRankWeights`）。
+final class PtiloFormulaWeights {
+  const PtiloFormulaWeights({
+    this.bookmarks = 1.0,
+    this.views = 0.01,
+    this.rate = 100.0,
+  });
+
+  static const balanced = PtiloFormulaWeights(
+    bookmarks: 1.0,
+    views: 0.01,
+    rate: 100.0,
+  );
+  static const bookmarksOnly = PtiloFormulaWeights(
+    bookmarks: 1.0,
+    views: 0.0,
+    rate: 0.0,
+  );
+  static const exposureOnly = PtiloFormulaWeights(
+    bookmarks: 0.0,
+    views: 1.0,
+    rate: 0.0,
+  );
+  static const conversionOnly = PtiloFormulaWeights(
+    bookmarks: 0.0,
+    views: 0.0,
+    rate: 100.0,
+  );
+
+  final double bookmarks;
+  final double views;
+  final double rate;
+
+  PtiloFormulaWeights copyWith({
+    double? bookmarks,
+    double? views,
+    double? rate,
+  }) => PtiloFormulaWeights(
+    bookmarks: bookmarks ?? this.bookmarks,
+    views: views ?? this.views,
+    rate: rate ?? this.rate,
+  );
+
+  Map<String, double> toJson() => {
+    'bookmarks': bookmarks,
+    'views': views,
+    'rate': rate,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is PtiloFormulaWeights &&
+      bookmarks == other.bookmarks &&
+      views == other.views &&
+      rate == other.rate;
+
+  @override
+  int get hashCode => Object.hash(bookmarks, views, rate);
+}
+
+/// 统一的集合筛选模型：与搜索筛选完全共享全部维度，并支持多条件优先级排序链与综合公式权重，
+/// 适用于搜索结果二次筛选、画师作品、本地热度榜、Pixiv 榜单、收藏/镜像/留存/稍后再看、
+/// 关注动态、推荐流等所有局部集合。
 final class PtiloUnifiedFilter {
   const PtiloUnifiedFilter({
     this.query = '',
     this.tag,
     this.sort = 'default',
+    this.sortRules = const [],
+    this.formulaWeights = PtiloFormulaWeights.balanced,
     this.usersThreshold = 'none',
     this.minBookmarks,
     this.maxBookmarks,
@@ -30,8 +141,14 @@ final class PtiloUnifiedFilter {
   /// 单标签快速筛选（如画师页/稍后再看高频标签胶囊）。
   final String? tag;
 
-  /// 排序：`default`（保持原序）| `popular_desc` | `date_desc` | `date_asc` | `views_desc` | `bookmark_rate_desc` | `pages_desc` | `title_asc`。
+  /// 单条件排序（向后兼容）；当 [sortRules] 非空时以多条件优先级链为准。
   final String sort;
+
+  /// 多条件优先级排序链（按索引从高到低依次比较，相等时向下级回落）。
+  final List<PtiloSortRule> sortRules;
+
+  /// 自定义热度公式权重（在 `formula` 排序维度生效）。
+  final PtiloFormulaWeights formulaWeights;
 
   /// users入り 热度门槛：`none` | `1000` | `5000` | `10000` | `50000` | `100000`。
   final String usersThreshold;
@@ -63,6 +180,39 @@ final class PtiloUnifiedFilter {
   final bool hideBookmarked;
   final bool applyMutes;
 
+  bool get usesFormula =>
+      sort == 'formula' || sortRules.any((r) => r.field == 'formula');
+
+  /// 解析当前有效排序链（兼容旧单选 `sort`）。
+  List<PtiloSortRule> get effectiveSortRules {
+    if (sortRules.isNotEmpty) return sortRules;
+    return switch (sort) {
+      'popular_desc' || 'bookmarks_desc' || 'bookmarks' => const [
+        PtiloSortRule(field: 'bookmarks', descending: true),
+      ],
+      'date_desc' || 'published' || 'recent' => const [
+        PtiloSortRule(field: 'published', descending: true),
+      ],
+      'date_asc' || 'oldest' => const [
+        PtiloSortRule(field: 'published', descending: false),
+      ],
+      'views_desc' || 'views' => const [
+        PtiloSortRule(field: 'views', descending: true),
+      ],
+      'bookmark_rate_desc' || 'rate' => const [
+        PtiloSortRule(field: 'rate', descending: true),
+      ],
+      'pages_desc' || 'pages' => const [
+        PtiloSortRule(field: 'pages', descending: true),
+      ],
+      'title_asc' || 'title' => const [
+        PtiloSortRule(field: 'title', descending: false),
+      ],
+      'formula' => const [PtiloSortRule(field: 'formula', descending: true)],
+      _ => const [],
+    };
+  }
+
   bool get isActive => activeCount > 0;
 
   int get activeCount => summaryChips.length;
@@ -76,7 +226,12 @@ final class PtiloUnifiedFilter {
     if (tag != null && tag!.trim().isNotEmpty) {
       chips.add(('tag', '#${tag!.trim()}'));
     }
-    if (sort != 'default' && sort.isNotEmpty) {
+    if (sortRules.isNotEmpty) {
+      chips.add((
+        'sort',
+        '排序: ${sortRules.map((r) => r.shortLabel).join(' › ')}',
+      ));
+    } else if (sort != 'default' && sort.isNotEmpty) {
       final label = switch (sort) {
         'popular_desc' || 'bookmarks_desc' || 'bookmarks' => '按收藏热度',
         'date_desc' || 'published' || 'recent' => '最新排序',
@@ -85,6 +240,7 @@ final class PtiloUnifiedFilter {
         'bookmark_rate_desc' || 'rate' => '按收藏率',
         'pages_desc' || 'pages' => '按页数',
         'title_asc' || 'title' => '按标题',
+        'formula' => '按综合公式',
         _ => sort,
       };
       chips.add(('sort', label));
@@ -96,9 +252,7 @@ final class PtiloUnifiedFilter {
         (maxBookmarks != null && maxBookmarks! > 0)) {
       final min = minBookmarks ?? 0;
       final max = maxBookmarks;
-      final label = max != null && max > 0
-          ? '收藏 $min~$max'
-          : '收藏≥$min';
+      final label = max != null && max > 0 ? '收藏 $min~$max' : '收藏≥$min';
       chips.add(('bookmarks', label));
     }
     if (timeRange != 'all' && timeRange.isNotEmpty) {
@@ -108,8 +262,7 @@ final class PtiloUnifiedFilter {
         '1m' => '1月内',
         '6m' => '半年内',
         '1y' => '1年内',
-        'custom' =>
-          '${startDate ?? '...'} ~ ${endDate ?? '...'}',
+        'custom' => '${startDate ?? '...'} ~ ${endDate ?? '...'}',
         _ => timeRange,
       };
       chips.add(('time', label));
@@ -168,7 +321,7 @@ final class PtiloUnifiedFilter {
   PtiloUnifiedFilter clearDimension(String dimKey) => switch (dimKey) {
     'query' => copyWith(query: ''),
     'tag' => copyWith(clearTag: true),
-    'sort' => copyWith(sort: 'default'),
+    'sort' => copyWith(sort: 'default', sortRules: const []),
     'users' => copyWith(usersThreshold: 'none'),
     'bookmarks' => copyWith(clearMinBookmarks: true, clearMaxBookmarks: true),
     'time' => copyWith(
@@ -191,6 +344,8 @@ final class PtiloUnifiedFilter {
     String? tag,
     bool clearTag = false,
     String? sort,
+    List<PtiloSortRule>? sortRules,
+    PtiloFormulaWeights? formulaWeights,
     String? usersThreshold,
     int? minBookmarks,
     bool clearMinBookmarks = false,
@@ -212,6 +367,8 @@ final class PtiloUnifiedFilter {
     query: query ?? this.query,
     tag: clearTag ? null : (tag ?? this.tag),
     sort: sort ?? this.sort,
+    sortRules: sortRules ?? this.sortRules,
+    formulaWeights: formulaWeights ?? this.formulaWeights,
     usersThreshold: usersThreshold ?? this.usersThreshold,
     minBookmarks: clearMinBookmarks
         ? null
@@ -231,12 +388,23 @@ final class PtiloUnifiedFilter {
     applyMutes: applyMutes ?? this.applyMutes,
   );
 
+  static bool _rulesEqual(List<PtiloSortRule> a, List<PtiloSortRule> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PtiloUnifiedFilter &&
       query == other.query &&
       tag == other.tag &&
       sort == other.sort &&
+      _rulesEqual(sortRules, other.sortRules) &&
+      formulaWeights == other.formulaWeights &&
       usersThreshold == other.usersThreshold &&
       minBookmarks == other.minBookmarks &&
       maxBookmarks == other.maxBookmarks &&
@@ -256,6 +424,8 @@ final class PtiloUnifiedFilter {
     query,
     tag,
     sort,
+    Object.hashAll(sortRules),
+    formulaWeights,
     usersThreshold,
     minBookmarks,
     maxBookmarks,

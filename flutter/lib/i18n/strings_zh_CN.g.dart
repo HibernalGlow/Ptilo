@@ -3513,6 +3513,39 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '网络错误'
 	String get pawchive_err_network => '网络错误';
+
+	/// zh-CN: '列表'
+	String get preset_gallery_layout_list => '列表';
+
+	/// zh-CN: '瀑布流'
+	String get preset_gallery_layout_masonry => '瀑布流';
+
+	/// zh-CN: '信息流'
+	String get preset_gallery_layout_feed => '信息流';
+
+	/// zh-CN: '已采集最热门'
+	String get preset_gallery_carousel_title => '已采集最热门';
+
+	/// zh-CN: '暂无已采集作品'
+	String get preset_gallery_carousel_empty => '暂无已采集作品';
+
+	/// zh-CN: '轮播 ${ph1} 张'
+	String preset_gallery_carousel_count({required Object ph1}) => '轮播 ${ph1} 张';
+
+	/// zh-CN: '减少轮播数量'
+	String get preset_gallery_carousel_decrease => '减少轮播数量';
+
+	/// zh-CN: '增加轮播数量'
+	String get preset_gallery_carousel_increase => '增加轮播数量';
+
+	/// zh-CN: '已采集 ${ph1} 篇'
+	String preset_gallery_collected({required Object ph1}) => '已采集 ${ph1} 篇';
+
+	/// zh-CN: '切换布局'
+	String get preset_gallery_layout_switch => '切换布局';
+
+	/// zh-CN: '切换布局（长按调整密度）'
+	String get preset_gallery_layout_switch_tooltip => '切换布局（长按调整密度）';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -4681,6 +4714,17 @@ extension on Translations {
 			'ptilo.pawchive_err_expired' => '会话已过期，请重新登录',
 			'ptilo.pawchive_err_server' => 'Pawchive 服务器错误',
 			'ptilo.pawchive_err_network' => '网络错误',
+			'ptilo.preset_gallery_layout_list' => '列表',
+			'ptilo.preset_gallery_layout_masonry' => '瀑布流',
+			'ptilo.preset_gallery_layout_feed' => '信息流',
+			'ptilo.preset_gallery_carousel_title' => '已采集最热门',
+			'ptilo.preset_gallery_carousel_empty' => '暂无已采集作品',
+			'ptilo.preset_gallery_carousel_count' => ({required Object ph1}) => '轮播 ${ph1} 张',
+			'ptilo.preset_gallery_carousel_decrease' => '减少轮播数量',
+			'ptilo.preset_gallery_carousel_increase' => '增加轮播数量',
+			'ptilo.preset_gallery_collected' => ({required Object ph1}) => '已采集 ${ph1} 篇',
+			'ptilo.preset_gallery_layout_switch' => '切换布局',
+			'ptilo.preset_gallery_layout_switch_tooltip' => '切换布局（长按调整密度）',
 			_ => null,
 		};
 	}

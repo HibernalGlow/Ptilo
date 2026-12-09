@@ -207,6 +207,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
 
     return [
       ?VenireHostSettings.maybeBuild(context),
+      const PtiloSettingsWorkspaceCard(),
       // 1:1 复刻原版 AboutPtiloDetailPane Hero 徽章卡片
       M3ECard(
         variant: M3ECardVariant.filled,

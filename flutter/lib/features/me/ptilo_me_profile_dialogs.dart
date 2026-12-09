@@ -11,6 +11,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 对齐原版 `PtiloPersonalProfileDialog`（`57_dialog_personal_profile.png`）。
@@ -87,6 +88,9 @@ class _PtiloPersonalProfileDialogState
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final c = widget.controller;
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
     final auth = c.authStatus;
     final width = VenireViewportScope.widthOf(context);
     final isPhone = width < 600;
@@ -119,12 +123,18 @@ class _PtiloPersonalProfileDialogState
         ),
     ];
 
-    final activeItems = switch (_activeTab) {
+    final profileScopeKey = 'profile:$_activeTab';
+    final rawActiveItems = switch (_activeTab) {
       0 => bookmarks,
       1 => ownWorks,
       2 => watchLater,
       _ => history,
     };
+    final activeItems = c.filterCollectionWithUnified(
+      scope: 'profile',
+      scopeKey: profileScopeKey,
+      items: rawActiveItems,
+    );
 
     return Dialog(
       key: const ValueKey('ptilo_personal_profile_dialog'),
@@ -331,38 +341,62 @@ class _PtiloPersonalProfileDialogState
                 ),
               ),
               const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConnectedButtonGroup.singleSelect<int>(
-                  size: ConnectedButtonSize.s,
-                  selected: _activeTab,
-                  onChanged: (idx) => setState(() => _activeTab = idx),
-                  options: [
-                    ConnectedButtonOption<int>(
-                      value: 0,
-                      label: Text(
-                        '${t.ptilo.cloud_bookmark} (${bookmarks.length})',
+              Row(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConnectedButtonGroup.singleSelect<int>(
+                        size: ConnectedButtonSize.s,
+                        selected: _activeTab,
+                        onChanged: (idx) => setState(() => _activeTab = idx),
+                        options: [
+                          ConnectedButtonOption<int>(
+                            value: 0,
+                            label: Text(
+                              '${t.ptilo.cloud_bookmark} (${bookmarks.length})',
+                            ),
+                          ),
+                          ConnectedButtonOption<int>(
+                            value: 1,
+                            label: Text(
+                              '${t.ptilo.illustrations} (${ownWorks.length})',
+                            ),
+                          ),
+                          ConnectedButtonOption<int>(
+                            value: 2,
+                            label: Text(t.ptilo.watch_later),
+                          ),
+                          ConnectedButtonOption<int>(
+                            value: 3,
+                            label: Text(
+                              '${t.ptilo.browse_history} (${history.length})',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    ConnectedButtonOption<int>(
-                      value: 1,
-                      label: Text(
-                        '${t.ptilo.illustrations} (${ownWorks.length})',
-                      ),
-                    ),
-                    ConnectedButtonOption<int>(
-                      value: 2,
-                      label: Text(t.ptilo.watch_later),
-                    ),
-                    ConnectedButtonOption<int>(
-                      value: 3,
-                      label: Text(
-                        '${t.ptilo.browse_history} (${history.length})',
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  PtiloCollectionFilterButton(
+                    controller: c,
+                    scopeKey: profileScopeKey,
+                    title: '个人收藏与历史筛选',
+                    subtitle: '共享搜索筛选全部能力，在当前列表内即时过滤',
+                    totalCount: rawActiveItems.length,
+                    compact: isPhone,
+                  ),
+                ],
               ),
+              if (c.collectionFilterFor(profileScopeKey).isActive) ...[
+                const SizedBox(height: 8),
+                PtiloCollectionActiveFilterChips(
+                  controller: c,
+                  scopeKey: profileScopeKey,
+                  totalCount: rawActiveItems.length,
+                  filteredCount: activeItems.length,
+                ),
+              ],
               const SizedBox(height: 12),
               Expanded(
                 child: activeItems.isEmpty
@@ -473,6 +507,8 @@ class _PtiloPersonalProfileDialogState
           ),
         ),
       ),
+    );
+      },
     );
   }
 }

@@ -7,6 +7,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
     required List<String> pageUrls,
     required int totalPages,
     required List<PtiloArtworkItem> related,
+    required PtiloDetailZoneConfig toolbarConfig,
     required Widget Function(double? fullWidth) buildCanvas,
     required Widget Function() buildGestureQuickStrip,
     required Widget Function() buildTopThumbnailDockBar,
@@ -27,19 +28,26 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
     buildCommentsCard,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    final isSidePanel =
-        widget.presentationStyle == PtiloDetailPresentationStyle.sidePanel;
-    final isDome =
-        widget.presentationStyle == PtiloDetailPresentationStyle.domeSheet;
 
-    Widget controls() => PtiloDetailFloatingTopMiniHeader(
-      presentationStyle: widget.presentationStyle,
-      sidebarSide: widget.sidebarSide,
-      onChangeStyle: widget.onChangeStyle,
-      onPinToBubble: widget.onPinToBubble,
-      onCollapseSide: () => _animateAxes(x: 1),
-      moreMenuItemsBuilder: widget.moreMenuItemsBuilder,
-      onClose: widget.onClose,
+    Widget controls() => Align(
+      alignment: Alignment.centerRight,
+      child: PtiloDetailUnifiedToolbar(
+        config: toolbarConfig,
+        presentationStyle: widget.presentationStyle,
+        sidebarSide: widget.sidebarSide,
+        sidebarPinned: widget.sidebarPinned,
+        onOpenReader: () => widget.onOpenReader(_activePage),
+        onTogglePinned: widget.onTogglePinned,
+        onPinToBubble: widget.onPinToBubble,
+        onChangeStyle: widget.onChangeStyle,
+        onToggleDanmaku: widget.onToggleDanmaku,
+        onClose: widget.onClose,
+        onCollapseSide: () => _animateAxes(x: 1),
+        onCustomize: widget.onCustomizeToolbar,
+        danmakuEnabled: widget.danmakuEnabled,
+        showArtistDrawerAction: false,
+        moreMenuItemsBuilder: widget.moreMenuItemsBuilder,
+      ),
     );
 
     Widget cards(
@@ -167,8 +175,6 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                     context,
                     box: box,
                     geometry: geometry,
-                    isSidePanel: isSidePanel,
-                    isDome: isDome,
                     totalPages: totalPages,
                     cards: cards,
                     thumbDock: thumbDock,
@@ -349,23 +355,18 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
       ),
     );
 
-    if (isSidePanel || isDome) {
+    if (widget.presentationStyle ==
+        PtiloDetailPresentationStyle.floatingCenter) {
       return VenireHoverRevealOverlay(
-        overlayKey: const ValueKey('ptilo_detail_pane_header_hover_overlay'),
+        overlayKey: const ValueKey('ptilo_detail_centered_hover_back_overlay'),
         triggerHeight: 88,
-        alwaysVisible: widget.isPhone,
-        alignment: Alignment.topCenter,
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-        hiddenOffset: const Offset(0, -0.22),
-        overlay: PtiloDetailPaneHeaderBar(
-          title: context.t.ptilo.detail_title,
-          presentationStyle: widget.presentationStyle,
-          sidebarSide: widget.sidebarSide,
-          sidebarPinned: widget.sidebarPinned,
-          onChangeStyle: widget.onChangeStyle,
-          onTogglePinned: isSidePanel ? widget.onTogglePinned : null,
-          onPinToBubble: widget.onPinToBubble,
-          onClose: widget.onClose,
+        alignment: Alignment.topLeft,
+        padding: const EdgeInsets.all(12),
+        hiddenOffset: const Offset(-0.12, 0),
+        overlay: VenireHoverBackPill(
+          key: const ValueKey('ptilo_detail_canvas_hover_back_btn'),
+          label: context.t.ptilo.back,
+          onTap: widget.onClose,
         ),
         child: detailBody,
       );
@@ -432,17 +433,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: VenireHoverRevealOverlay(
-                    alignment: Alignment.topLeft,
-                    padding: const EdgeInsets.all(12),
-                    hiddenOffset: const Offset(-0.12, 0),
-                    overlay: VenireHoverBackPill(
-                      key: const ValueKey('ptilo_detail_canvas_hover_back_btn'),
-                      label: context.t.ptilo.back,
-                      onTap: widget.onClose,
-                    ),
-                    child: buildCanvas(null),
-                  ),
+                  child: buildCanvas(null),
                 ),
               ),
               if (rightWidth >= 208)
@@ -542,8 +533,6 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
     BuildContext context, {
     required BoxConstraints box,
     required SpatialCanvasGeometry geometry,
-    required bool isSidePanel,
-    required bool isDome,
     required int totalPages,
     required Widget Function(List<Widget>, {bool boost, bool bottom}) cards,
     required Widget? thumbDock,
@@ -584,20 +573,8 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
       compactTeaser: !ample && !foldCommentsFirst,
       maxListHeight: 200,
     );
-    final overlayConfig = PtiloDetailOverlayConfig.fromStore(
-      widget.settingsStore,
-    );
-    final hasTopLeftOverlayActions =
-        !isSidePanel &&
-        !isDome &&
-        geometry.thumbnailDockAlpha < 0.35 &&
-        overlayConfig.showOnCanvas &&
-        overlayConfig.placement == 'TOP_LEFT' &&
-        ((overlayConfig.showBubbleButton && widget.onPinToBubble != null) ||
-            overlayConfig.showStyleButton ||
-            overlayConfig.showCloseButton);
 
-    final stackedContent = Stack(
+    return Stack(
       fit: StackFit.expand,
       children: [
         // Keep the canvas mounted as it fades, so the drag can reverse
@@ -763,33 +740,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
             ),
           ),
 
-        // 层 4：悬浮居中顶部控制按钮（支持自定义位置、独立显隐、紧凑尺寸与透明度，或移入下方快捷条/更多菜单）
-        if (!isSidePanel && !isDome && geometry.thumbnailDockAlpha < 0.35)
-          Builder(
-            builder: (context) {
-              if (!overlayConfig.showOnCanvas) return const SizedBox.shrink();
-              final actions = _buildCustomizableOverlayActionWidgets(
-                context,
-                overlay: overlayConfig,
-              );
-              if (actions.isEmpty) return const SizedBox.shrink();
-              return Positioned(
-                top: 8,
-                right: overlayConfig.placement == 'TOP_RIGHT' ? 8 : null,
-                left: overlayConfig.placement == 'TOP_LEFT' ? 8 : null,
-                child: Opacity(
-                  opacity: overlayConfig.buttonOpacity,
-                  child: Row(
-                    key: const ValueKey('ptilo_detail_canvas_overlay_actions'),
-                    mainAxisSize: MainAxisSize.min,
-                    children: actions,
-                  ),
-                ),
-              );
-            },
-          ),
-
-        // 层 5：X 轴右滑展开的「作者与属性」侧栏抽屉（1:1 CMP SpatialCompactSideDrawer）
+        // 层 4：X 轴右滑展开的「作者与属性」侧栏抽屉（1:1 CMP SpatialCompactSideDrawer）
         if (geometry.sidePanelRect.width > 2)
           Positioned(
             left: geometry.sidePanelRect.left,
@@ -895,23 +846,6 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
             ),
           ),
       ],
-    );
-
-    if (isSidePanel || isDome) return stackedContent;
-    return VenireHoverRevealOverlay(
-      overlayKey: const ValueKey('ptilo_detail_stacked_hover_back_overlay'),
-      triggerHeight: 88,
-      alignment: hasTopLeftOverlayActions
-          ? Alignment.topRight
-          : Alignment.topLeft,
-      padding: const EdgeInsets.all(12),
-      hiddenOffset: Offset(hasTopLeftOverlayActions ? 0.12 : -0.12, 0),
-      overlay: VenireHoverBackPill(
-        key: const ValueKey('ptilo_detail_canvas_hover_back_btn'),
-        label: context.t.ptilo.back,
-        onTap: widget.onClose,
-      ),
-      child: stackedContent,
     );
   }
 }

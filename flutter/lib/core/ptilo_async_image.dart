@@ -566,42 +566,21 @@ class PtiloAvatarImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final bg = backgroundColor ?? scheme.primaryContainer;
-    final fg = foregroundColor ?? scheme.onPrimaryContainer;
-    final initial = name.trim().isEmpty ? '?' : name.trim().characters.first;
-    final trimmedUrl = url.trim();
-    final lowerUrl = trimmedUrl.toLowerCase();
-
-    if (lowerUrl.startsWith('http://') || lowerUrl.startsWith('https://')) {
-      return ClipOval(
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: PtiloAsyncImage(
-            url: trimmedUrl,
-            isThumbnail: true,
-            client: client,
-            fit: BoxFit.cover,
-            fallbackTopColor: bg,
-            fallbackBottomColor: bg,
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: fg,
-          fontSize: (size * 0.48).clamp(8.5, 16.0),
-          fontWeight: FontWeight.w700,
-        ),
+    final bg =
+        backgroundColor ?? Theme.of(context).colorScheme.primaryContainer;
+    return VenireCreatorAvatar(
+      name: name,
+      imageUrl: url,
+      size: size,
+      backgroundColor: backgroundColor,
+      foregroundColor: foregroundColor,
+      imageBuilder: (context, resolvedUrl, resolvedSize) => PtiloAsyncImage(
+        url: resolvedUrl,
+        isThumbnail: true,
+        client: client,
+        fit: BoxFit.cover,
+        fallbackTopColor: bg,
+        fallbackBottomColor: bg,
       ),
     );
   }
