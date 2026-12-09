@@ -56,65 +56,93 @@ const List<PtiloMeWidgetPlacement> kDefaultDiscoverWidgetPlacements = [
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.hottest,
     span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.hotTags,
     span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.ambient,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.latest,
     span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.monthly,
     span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloDiscoverWidgetIds.pixivision,
     span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
   ),
 ];
 
 /// 兼容旧名：直接复用 Venire 全项目共用的 [VenireWidgetPlacement]。
 typedef PtiloMeWidgetPlacement = VenireWidgetPlacement;
 
-/// 桌面 4 列非对称 Bento 拼合（Row 0-1: 2×2 + 2×1 + 1×1 + 1×1；Row 2-3: 2×2 + 2×1 + 2×1；Row 4: 2×1 + 2×1，0 空隙）。
+/// 桌面 4 列非对称 Bento 拼合（ADR-0027：融合异形 Ambient 徽章、无边框画布与柔和色调岛，0 空隙）。
 const List<PtiloMeWidgetPlacement> kDefaultMeWidgetPlacements = [
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.library,
     span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.downloads,
     span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.statistics,
     span: WidgetSpan.compact1x1,
+    surfaceStyle: WidgetSurfaceStyle.expressiveShape,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'cookie9Sided',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.followingArtists,
     span: WidgetSpan.compact1x1,
+    surfaceStyle: WidgetSurfaceStyle.expressiveShape,
+    chromeMode: WidgetChromeMode.ambient,
+    shapeToken: 'clover4Leaf',
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.appearance,
     span: WidgetSpan.medium2x2,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.cardStyle,
     span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.dockNav,
     span: WidgetSpan.wide2x1,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.systemQuick,
     span: WidgetSpan.wide2x1,
+    chromeMode: WidgetChromeMode.minimal,
   ),
   PtiloMeWidgetPlacement(
     id: PtiloMeWidgetIds.quickReview,
     span: WidgetSpan.wide2x1,
+    surfaceStyle: WidgetSurfaceStyle.tinted,
+    chromeMode: WidgetChromeMode.minimal,
   ),
 ];
 
@@ -753,13 +781,27 @@ class PtiloSettingsStore extends ChangeNotifier {
     required List<String> allowedIds,
     required List<PtiloMeWidgetPlacement> defaults,
   }) {
+    final defaultsById = {for (final d in defaults) d.id: d};
     final parsed = <PtiloMeWidgetPlacement>[];
     final seen = <String>{};
     for (final entry in raw) {
       if (entry is Map) {
-        final p = PtiloMeWidgetPlacement.fromJson(
-          entry.cast<String, Object?>(),
-        );
+        final map = entry.cast<String, Object?>();
+        var p = PtiloMeWidgetPlacement.fromJson(map);
+        // 旧版持久化快照未包含 ADR-0027 外观字段时，继承新版默认无边框/异形/Ambient 风格，同时保留用户跨度与顺序。
+        final def = defaultsById[p.id];
+        if (def != null) {
+          final hasExplicitStyle = map.containsKey('surfaceStyle');
+          final hasExplicitChrome = map.containsKey('chromeMode');
+          final hasExplicitShape = map.containsKey('shapeToken');
+          if (!hasExplicitStyle || !hasExplicitChrome) {
+            p = p.copyWith(
+              surfaceStyle: hasExplicitStyle ? p.surfaceStyle : def.surfaceStyle,
+              chromeMode: hasExplicitChrome ? p.chromeMode : def.chromeMode,
+              shapeToken: hasExplicitShape ? p.shapeToken : def.shapeToken,
+            );
+          }
+        }
         if (allowedIds.contains(p.id) && seen.add(p.id)) {
           parsed.add(p);
         }

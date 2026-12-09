@@ -50,9 +50,11 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
       'navigation.compactTopBar',
       false,
     );
-    final showBubbleBar = settingsStore.boolValue(
-      'navigation.showWorkspaceBubbleBar',
-      true,
+    final mobileBubblePlacement = MobileBubblePlacement.fromSetting(
+      settingsStore.stringValue(
+        'navigation.mobileBubblePlacement',
+        MobileBubblePlacement.floatingAboveDock.settingValue,
+      ),
     );
 
     final platformLabel = targetPlatform == 'mobile'
@@ -458,43 +460,90 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
           ),
         ),
       ] else if (navTabIndex == 1) ...[
-        Column(
-          children: [
-            PtiloSegmentedSwitchTile(
-              index: 0,
-              count: 2,
-              icon: Icons.view_headline_rounded,
-              title: ptiloL10n(context, '紧凑顶栏样式', 'Compact Top Bar'),
-              subtitle: ptiloL10n(
-                context,
-                '收紧主界面顶部标签栏与搜索条高度',
-                'Compact height for main top bar',
+        PtiloSettingsGroupCard(
+          title: ptiloL10n(context, '顶部功能区与气泡虚位', 'Top Action Zone & Bubble Slot'),
+          subtitle: ptiloL10n(
+            context,
+            '统一管理顶栏搜索框、按钮排序与各页面独立覆盖；选择「嵌入顶栏」时工作区气泡会自动填充顶栏虚位',
+            'Configure top-bar search box, action ordering, per-page overrides, and the inline workspace bubble slot',
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PtiloSegmentedSwitchTile(
+                index: 0,
+                count: 1,
+                icon: Icons.view_headline_rounded,
+                title: ptiloL10n(context, '紧凑顶栏样式', 'Compact Top Bar'),
+                subtitle: ptiloL10n(
+                  context,
+                  '收紧主界面顶部标签栏与搜索条高度',
+                  'Compact height for main top bar',
+                ),
+                value: compactTopBar,
+                onChanged: (v) =>
+                    settingsStore.setValue('navigation.compactTopBar', v),
               ),
-              value: compactTopBar,
-              onChanged: (v) =>
-                  settingsStore.setValue('navigation.compactTopBar', v),
-            ),
-            PtiloSegmentedSwitchTile(
-              index: 1,
-              count: 2,
-              icon: Icons.workspaces_rounded,
-              title: ptiloL10n(
-                context,
-                '在顶栏展示工作区气泡胶囊',
-                'Show Workspace Bubble Pills in Top Bar',
+              const SizedBox(height: 12),
+              Text(
+                ptiloL10n(context, '移动端气泡摆位', 'Mobile Bubble Placement'),
+                style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
-              subtitle: ptiloL10n(
-                context,
-                '一键切换已打开的画师、搜索与回顾工作区',
-                'Quick-switch open artist/search/review workspaces',
+              const SizedBox(height: 6),
+              PtiloConnectedPillGroup<MobileBubblePlacement>(
+                keyPrefix: 'nav_topbar_bubble_placement',
+                selectedValue: mobileBubblePlacement,
+                onSelected: (v) => settingsStore.setValue(
+                  'navigation.mobileBubblePlacement',
+                  v.settingValue,
+                ),
+                options: [
+                  (
+                    value: MobileBubblePlacement.inTopBar,
+                    label: ptiloL10n(context, '嵌入顶部功能区', 'In Top Bar'),
+                    icon: Icons.vertical_align_top_rounded,
+                  ),
+                  (
+                    value: MobileBubblePlacement.inBottomDock,
+                    label: ptiloL10n(context, '嵌入底部导航栏', 'In Bottom Dock'),
+                    icon: Icons.dock_rounded,
+                  ),
+                  (
+                    value: MobileBubblePlacement.floatingAboveDock,
+                    label: ptiloL10n(context, '底栏右上方悬浮', 'Floating Above Dock'),
+                    icon: Icons.bubble_chart_rounded,
+                  ),
+                ],
               ),
-              value: showBubbleBar,
-              onChanged: (v) => settingsStore.setValue(
-                'navigation.showWorkspaceBubbleBar',
-                v,
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                key: const ValueKey('settings_open_top_bar_customize'),
+                onPressed: () => showPtiloTopBarCustomizer(
+                  context,
+                  settingsStore: settingsStore,
+                  pageId: PtiloTopBarPageIds.recommend,
+                  pageTitle: PtiloTopBarPageIds.labelOf(
+                    PtiloTopBarPageIds.recommend,
+                  ),
+                  topBarSpecs: buildPtiloDefaultTopBarSpecs(
+                    onSync: () {},
+                    onOpenSettings: () {},
+                    onOpenSearch: () {},
+                    onOpenQuickReview: () {},
+                    onRefresh: () {},
+                  ),
+                ),
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: Text(
+                  ptiloL10n(
+                    context,
+                    '自定义顶部功能区与气泡虚位排序',
+                    'Customize Top Action Zone & Bubble Slot',
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ] else if (navTabIndex == 2) ...[
         PtiloSettingsGroupCard(
@@ -505,6 +554,37 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                ptiloL10n(context, '移动端气泡摆位', 'Mobile Bubble Placement'),
+                style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              PtiloConnectedPillGroup<MobileBubblePlacement>(
+                keyPrefix: 'settings_mobile_bubble_placement',
+                selectedValue: mobileBubblePlacement,
+                onSelected: (v) => settingsStore.setValue(
+                  'navigation.mobileBubblePlacement',
+                  v.settingValue,
+                ),
+                options: [
+                  (
+                    value: MobileBubblePlacement.inTopBar,
+                    label: ptiloL10n(context, '嵌入顶栏', 'In Top Bar'),
+                    icon: Icons.vertical_align_top_rounded,
+                  ),
+                  (
+                    value: MobileBubblePlacement.inBottomDock,
+                    label: ptiloL10n(context, '嵌入底栏', 'In Bottom Dock'),
+                    icon: Icons.dock_rounded,
+                  ),
+                  (
+                    value: MobileBubblePlacement.floatingAboveDock,
+                    label: ptiloL10n(context, '底栏右上方悬浮', 'Floating Above Dock'),
+                    icon: Icons.bubble_chart_rounded,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               PtiloConnectedPillGroup<String>(
                 keyPrefix: 'settings_floating_stage',
                 selectedValue: floatingStageStyle,
@@ -634,6 +714,17 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
                   settingsStore.setValue('navigation.confirmExitEnabled', v),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        PtiloQuickReviewControlDialCustomizer(
+          key: const ValueKey('settings_nav_control_dial_customizer'),
+          keyPrefix: 'settings_nav_dial',
+          title: ptiloL10n(context, '悬浮操控轮盘自定义', 'Floating Control Dial'),
+          subtitle: ptiloL10n(
+            context,
+            'Venire 公共径向轮盘：自定义停靠形态、扇叶半径/尺寸与 5 个方向快捷动作',
+            'Shared Venire radial dial: customize placement, petal sizing, and 5 directional bindings',
+          ),
         ),
       ],
       PtiloNavigationChromeStage(settingsStore: settingsStore),
