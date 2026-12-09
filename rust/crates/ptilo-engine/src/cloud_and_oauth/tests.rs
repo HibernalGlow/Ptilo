@@ -567,3 +567,225 @@ fn hlc_clock_skew_protection_keeps_subsequent_local_writes_ahead_of_remote() {
         "local HLC write timestamp ({local_key_ts}) must advance past skewed remote ({remote_ahead_ms})"
     );
 }
+
+#[test]
+fn phase2_ten_domains_snapshot_roundtrip_merge_and_flags() {
+    let src = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    src.save_account_session(29371886, "Alice", "alice", "atk", "rtk")
+        .unwrap();
+
+    let seeded = json!({
+        "version": 2,
+        "timestamp": 1000,
+        "settings": {},
+        "workspaces": {
+            "activeWorkspaceId": "ws_1",
+            "workspaces": [{ "id": "ws_1", "name": "Default", "updatedAt": 1000 }]
+        },
+        "feedProgress": {
+            "checkpoints": [{ "accountId": 29371886, "streamKey": "following", "payloadJson": "{\"page\":3}", "updatedAt": 1000 }],
+            "tombstones": []
+        },
+        "keeps": {
+            "accountKeeps": [{ "accountId": 29371886, "sourceId": "pixiv", "nativeId": "111", "createdAt": 1000 }],
+            "multiSourceKeeps": [{ "canonicalKey": "danbooru:222", "sourceId": "danbooru", "nativeId": "222", "createdAt": 1000 }]
+        },
+        "subscriptions": [{
+            "id": "sub_1",
+            "name": "Blue Sky",
+            "kind": "tag",
+            "query": "sky",
+            "sourceIdsJson": "[\"pixiv\"]",
+            "cadenceMode": "auto",
+            "effectiveIntervalMinutes": 60,
+            "paused": false,
+            "lastCheckedAt": 1000,
+            "lastNewCount": 2,
+            "unreadNewCount": 2,
+            "totalDiscoveredCount": 10,
+            "totalKeptCount": 1,
+            "seenKeysJson": "[]",
+            "consecutiveFailures": 0,
+            "lastError": null,
+            "createdAt": 900
+        }],
+        "readerArchive": {
+            "progress": [{ "accountId": 29371886, "workKey": "novel:99", "workType": "novel", "position": 120, "total": 500, "chapterIndex": 1, "scrollRatio": 0.24, "updatedAt": 1000 }],
+            "bookmarks": [{ "accountId": 29371886, "workKey": "novel:99", "bookmarkId": "bm_1", "label": "Ch2", "position": 120, "excerpt": "hello", "createdAt": 1000 }]
+        },
+        "workspaceBubbles": {
+            "29371886": { "bubbles": [{ "id": "b1", "title": "Search" }], "updatedAt": 1000 }
+        },
+        "discoveryProfile": {
+            "tagWeights": { "sky": 1.5 },
+            "artistWeights": { "42": 2.0 },
+            "dismissedArtworkKeys": ["pixiv:77"],
+            "updatedAt": 1000
+        },
+        "providerVisibility": [{
+            "providerId": "danbooru",
+            "entryMode": "visible",
+            "historyMode": "record",
+            "updatedAt": 1000
+        }],
+        "feedLayouts": {
+            "layouts": { "home": { "value": "waterfall", "updatedAt": 1000 } },
+            "mediaFilters": { "home": { "value": "illust", "updatedAt": 1000 } }
+        },
+        "presetInspector": [{
+            "presetId": "p_1",
+            "snapshotIds": ["s1"],
+            "readIds": ["r1"],
+            "resetWatermarkMs": 500,
+            "updatedAt": 1000
+        }]
+    });
+    src.apply_merged_sync_snapshot(&seeded).unwrap();
+    let (_, _, snap_json) = src.load_sync_state().unwrap();
+    let snap: Value = serde_json::from_str(&snap_json).unwrap();
+    assert_eq!(snap["workspaces"]["activeWorkspaceId"], "ws_1");
+    assert_eq!(snap["feedProgress"]["checkpoints"][0]["streamKey"], "following");
+    assert_eq!(snap["keeps"]["accountKeeps"][0]["nativeId"], "111");
+    assert_eq!(snap["subscriptions"][0]["id"], "sub_1");
+    assert_eq!(snap["readerArchive"]["progress"][0]["workKey"], "novel:99");
+    assert_eq!(snap["workspaceBubbles"]["29371886"]["updatedAt"], 1000);
+    assert_eq!(snap["discoveryProfile"]["dismissedArtworkKeys"][0], "pixiv:77");
+    assert_eq!(snap["providerVisibility"][0]["providerId"], "danbooru");
+    assert_eq!(snap["feedLayouts"]["layouts"]["home"]["value"], "waterfall");
+    assert_eq!(snap["presetInspector"][0]["presetId"], "p_1");
+
+    // 3-way merge combines local & remote additions across new domains
+    let remote = json!({
+        "version": 2,
+        "timestamp": 2000,
+        "settings": {},
+        "workspaces": {
+            "activeWorkspaceId": "ws_2",
+            "workspaces": [
+                { "id": "ws_1", "name": "Default", "updatedAt": 1000 },
+                { "id": "ws_2", "name": "Manga", "updatedAt": 2000 }
+            ]
+        },
+        "subscriptions": [{
+            "id": "sub_2",
+            "name": "Night",
+            "kind": "tag",
+            "query": "night",
+            "sourceIdsJson": "[\"pixiv\"]",
+            "cadenceMode": "auto",
+            "effectiveIntervalMinutes": 60,
+            "paused": false,
+            "lastCheckedAt": 2000,
+            "lastNewCount": 0,
+            "unreadNewCount": 0,
+            "totalDiscoveredCount": 0,
+            "totalKeptCount": 0,
+            "seenKeysJson": "[]",
+            "consecutiveFailures": 0,
+            "lastError": null,
+            "createdAt": 2000
+        }],
+        "discoveryProfile": {
+            "tagWeights": { "night": 2.0 },
+            "artistWeights": {},
+            "dismissedArtworkKeys": ["pixiv:88"],
+            "updatedAt": 2000
+        }
+    });
+    let merged = merge_sync_snapshots(
+        None,
+        &snap,
+        Some(&remote),
+        SyncConflictPolicy::MergeThreeWay,
+        3000,
+    );
+    assert_eq!(merged.merged_snapshot["workspaces"]["activeWorkspaceId"], "ws_2");
+    assert_eq!(merged.merged_snapshot["workspaces"]["workspaces"].as_array().unwrap().len(), 2);
+    let sub_ids: std::collections::BTreeSet<&str> = merged.merged_snapshot["subscriptions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v["id"].as_str())
+        .collect();
+    assert!(sub_ids.contains("sub_1") && sub_ids.contains("sub_2"));
+    assert_eq!(
+        merged.merged_snapshot["discoveryProfile"]["dismissedArtworkKeys"],
+        json!(["pixiv:77", "pixiv:88"])
+    );
+
+    // Flags gating strips disabled domains from merged_snapshot but preserves remote on wire
+    let flags = crate::sync_backup_domains::SyncIncludeFlags {
+        settings: false,
+        search_presets: false,
+        history: false,
+        watch_later: true,
+        mutes: true,
+        collections: false,
+        widget_layouts: true,
+        downloads_in_zip: false,
+        account: false,
+    };
+    let (flagged_out, wire) = merge_sync_snapshots_with_flags(
+        None,
+        &snap,
+        Some(&remote),
+        SyncConflictPolicy::PreferLocal,
+        flags,
+        4000,
+    );
+    assert!(flagged_out.merged_snapshot.get("workspaces").is_none());
+    assert!(flagged_out.merged_snapshot.get("subscriptions").is_none());
+    assert!(flagged_out.merged_snapshot.get("readerArchive").is_none());
+    assert_eq!(wire["workspaces"]["activeWorkspaceId"], "ws_2");
+    assert_eq!(wire["subscriptions"][0]["id"], "sub_2");
+}
+
+#[test]
+fn pinned_authors_three_way_merge_dedups_sorts_and_caps_at_60() {
+    let base_list: Vec<Value> = (1..=30)
+        .map(|i| json!({ "userId": i, "name": format!("U{i}"), "pinnedAt": i * 10 }))
+        .collect();
+    let mut local_list = base_list.clone();
+    for i in 31..=50 {
+        local_list.push(json!({ "userId": i, "name": format!("U{i}"), "pinnedAt": i * 100 }));
+    }
+    let mut remote_list = base_list.clone();
+    for i in 51..=75 {
+        remote_list.push(json!({ "userId": i, "name": format!("U{i}"), "pinnedAt": i * 100 }));
+    }
+    // Update user 1 on remote with newer pinnedAt
+    remote_list[0] = json!({ "userId": 1, "name": "U1-new", "pinnedAt": 999999 });
+
+    let base = json!({
+        "timestamp": 100,
+        "settings": { "bookmark.pinnedAuthors": serde_json::to_string(&base_list).unwrap() }
+    });
+    let local = json!({
+        "timestamp": 200,
+        "settings": { "bookmark.pinnedAuthors": serde_json::to_string(&local_list).unwrap() }
+    });
+    let remote = json!({
+        "timestamp": 250,
+        "settings": { "bookmark.pinnedAuthors": serde_json::to_string(&remote_list).unwrap() }
+    });
+
+    let out = merge_sync_snapshots(
+        Some(&base),
+        &local,
+        Some(&remote),
+        SyncConflictPolicy::MergeThreeWay,
+        300,
+    );
+    let merged_str = out.merged_snapshot["settings"]["bookmark.pinnedAuthors"]
+        .as_str()
+        .unwrap();
+    let merged_arr: Vec<Value> = serde_json::from_str(merged_str).unwrap();
+    assert_eq!(merged_arr.len(), 60);
+    assert_eq!(merged_arr[0]["userId"], 1);
+    assert_eq!(merged_arr[0]["pinnedAt"], 999999);
+    // Descending order by pinnedAt
+    assert!(
+        merged_arr[1]["pinnedAt"].as_i64().unwrap()
+            >= merged_arr[59]["pinnedAt"].as_i64().unwrap()
+    );
+}

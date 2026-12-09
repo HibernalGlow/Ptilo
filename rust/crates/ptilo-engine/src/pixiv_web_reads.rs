@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use pixiv_client::models::novel::NovelDetail;
 use pixiv_client::{ClientConfig, Config, PixivError};
@@ -14,7 +15,10 @@ use crate::cloud_and_oauth::{
 use crate::direct_config::{
     APP_API_HOST, DesktopProxyType, OAUTH_HOST, PixivNetworkTarget, rewrite_app_api_base,
 };
-use crate::direct_tls::{PixivDirectTransport, extract_ech_rejection};
+use crate::direct_tls::PixivDirectTransport;
+use crate::direct_tuner::{
+    RouteTier, TransportFailureKind, classify_reqwest_error, is_failover_eligible,
+};
 use crate::local_store::LocalEngine;
 
 /// Ptilo-owned App API extensions for paths not implemented by the upstream library.
@@ -58,13 +62,22 @@ impl PixivWebReads {
         local: &LocalEngine,
         target: PixivNetworkTarget,
     ) -> Result<(Client, String), PtiloError> {
+        let (client, base, _) = self.client_base_and_tier(local, target).await?;
+        Ok((client, base))
+    }
+
+    async fn client_base_and_tier(
+        &self,
+        local: &LocalEngine,
+        target: PixivNetworkTarget,
+    ) -> Result<(Client, String, RouteTier), PtiloError> {
         if self.is_local_test_host {
             let base = if target == PixivNetworkTarget::OAuth {
                 self.auth_host.to_string()
             } else {
                 self.host.to_string()
             };
-            return Ok((self.fallback_client.clone(), base));
+            return Ok((self.fallback_client.clone(), base, RouteTier::DirectSystem));
         }
         let mut cfg = local.load_effective_network_config();
         if let Some(proxy) = &self.proxy_override
@@ -79,7 +92,10 @@ impl PixivWebReads {
             cfg.desktop_proxy_host = proxy.clone();
             cfg.desktop_proxy_port = 1;
         }
-        let (client, _, _) = self.transport.client_for(target, &cfg, false).await?;
+        let (client, _, _, tier) = self
+            .transport
+            .client_for_best_tier(target, &cfg, false)
+            .await?;
         let base = match target {
             PixivNetworkTarget::OAuth => rewrite_app_api_base(OAUTH_HOST, &cfg.app_api_proxy)
                 .unwrap_or_else(|| self.auth_host.to_string()),
@@ -88,7 +104,7 @@ impl PixivWebReads {
             PixivNetworkTarget::Web => "https://www.pixiv.net".to_string(),
             PixivNetworkTarget::Image => "https://i.pximg.net".to_string(),
         };
-        Ok((client, base))
+        Ok((client, base, tier))
     }
 
     pub async fn exchange_pkce(
@@ -106,27 +122,54 @@ impl PixivWebReads {
             });
         }
 
-        let (client, base) = self.client_and_base(local, PixivNetworkTarget::OAuth).await?;
-        let resp = match send_pkce_token_post(&client, config, &base, &code, verifier).await {
-            Ok(r) => r,
-            Err(err)
-                if !self.is_local_test_host && extract_ech_rejection(&err).is_some() =>
-            {
-                self.transport
-                    .handle_ech_rejection(extract_ech_rejection(&err).flatten())
-                    .await;
-                let (client2, base2) =
-                    self.client_and_base(local, PixivNetworkTarget::OAuth).await?;
-                send_pkce_token_post(&client2, config, &base2, &code, verifier)
-                    .await
-                    .map_err(|e| PtiloError::Internal {
-                        message: format!("PKCE token exchange request failed: {e}"),
-                    })?
-            }
-            Err(err) => {
-                return Err(PtiloError::Internal {
-                    message: format!("PKCE token exchange request failed: {err}"),
-                });
+        let mut ech_retried = false;
+        let mut attempts = 0u8;
+        let resp = loop {
+            let (client, base, tier) = self
+                .client_base_and_tier(local, PixivNetworkTarget::OAuth)
+                .await?;
+            let started = Instant::now();
+            match send_pkce_token_post(&client, config, &base, &code, verifier).await {
+                Ok(r) => {
+                    if !self.is_local_test_host {
+                        let ms = (started.elapsed().as_millis() as u64).max(1);
+                        self.transport
+                            .tuner()
+                            .record_success(PixivNetworkTarget::OAuth, tier, ms);
+                    }
+                    break r;
+                }
+                Err(err) if !self.is_local_test_host => {
+                    let kind = classify_reqwest_error(&err);
+                    if let TransportFailureKind::EchRejected(ref retry_configs) = kind
+                        && !ech_retried
+                    {
+                        ech_retried = true;
+                        self.transport
+                            .handle_ech_rejection(retry_configs.clone())
+                            .await;
+                        continue;
+                    }
+                    let is_stall = matches!(kind, TransportFailureKind::Timeout);
+                    self.transport.tuner().record_failure(
+                        PixivNetworkTarget::OAuth,
+                        tier,
+                        is_stall,
+                        Some(err.to_string()),
+                    );
+                    attempts += 1;
+                    if attempts < 3 && is_failover_eligible(&kind, false) {
+                        continue;
+                    }
+                    return Err(PtiloError::Internal {
+                        message: format!("PKCE token exchange request failed: {err}"),
+                    });
+                }
+                Err(err) => {
+                    return Err(PtiloError::Internal {
+                        message: format!("PKCE token exchange request failed: {err}"),
+                    });
+                }
             }
         };
         parse_pkce_token_response(resp).await
@@ -139,10 +182,6 @@ impl PixivWebReads {
         path: &str,
         params: &[(&str, &str)],
     ) -> pixiv_client::Result<Response> {
-        let (client, base) = self
-            .client_and_base(local, PixivNetworkTarget::AppApi)
-            .await
-            .map_err(|e| PixivError::Other(e.to_string()))?;
         let build_url = |b: &str| -> pixiv_client::Result<Url> {
             let mut url = Url::parse(&format!("{}{path}", b.trim_end_matches('/')))
                 .map_err(|_| PixivError::Other("invalid Pixiv API URL".into()))?;
@@ -162,21 +201,50 @@ impl PixivWebReads {
             request.send().await
         };
 
-        let response = match send_req(client, build_url(&base)?).await {
-            Ok(r) => r,
-            Err(err)
-                if !self.is_local_test_host && extract_ech_rejection(&err).is_some() =>
-            {
-                self.transport
-                    .handle_ech_rejection(extract_ech_rejection(&err).flatten())
-                    .await;
-                let (client2, base2) = self
-                    .client_and_base(local, PixivNetworkTarget::AppApi)
-                    .await
-                    .map_err(|e| PixivError::Other(e.to_string()))?;
-                send_req(client2, build_url(&base2)?).await?
+        let mut ech_retried = false;
+        let mut attempts = 0u8;
+        let response = loop {
+            let (client, base, tier) = self
+                .client_base_and_tier(local, PixivNetworkTarget::AppApi)
+                .await
+                .map_err(|e| PixivError::Other(e.to_string()))?;
+            let started = Instant::now();
+            match send_req(client, build_url(&base)?).await {
+                Ok(r) => {
+                    if !self.is_local_test_host {
+                        let ms = (started.elapsed().as_millis() as u64).max(1);
+                        self.transport
+                            .tuner()
+                            .record_success(PixivNetworkTarget::AppApi, tier, ms);
+                    }
+                    break r;
+                }
+                Err(err) if !self.is_local_test_host => {
+                    let kind = classify_reqwest_error(&err);
+                    if let TransportFailureKind::EchRejected(ref retry_configs) = kind
+                        && !ech_retried
+                    {
+                        ech_retried = true;
+                        self.transport
+                            .handle_ech_rejection(retry_configs.clone())
+                            .await;
+                        continue;
+                    }
+                    let is_stall = matches!(kind, TransportFailureKind::Timeout);
+                    self.transport.tuner().record_failure(
+                        PixivNetworkTarget::AppApi,
+                        tier,
+                        is_stall,
+                        Some(err.to_string()),
+                    );
+                    attempts += 1;
+                    if attempts < 3 && is_failover_eligible(&kind, true) {
+                        continue;
+                    }
+                    return Err(err.into());
+                }
+                Err(err) => return Err(err.into()),
             }
-            Err(err) => return Err(err.into()),
         };
         let status = response.status();
         if !status.is_success() {

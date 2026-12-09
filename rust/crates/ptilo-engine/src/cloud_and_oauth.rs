@@ -503,12 +503,17 @@ pub fn merge_sync_snapshots(
                     conflicts_resolved += 1;
                     match (lv, rv) {
                         (Some(l_val), Some(r_val)) => {
-                            let (win, win_ts, chose_remote) = crdt_merge::merge_lww_value(
-                                l_val,
-                                l_key_ts,
-                                r_val,
-                                r_key_ts,
-                            );
+                            let (win, win_ts, chose_remote) = if key == "bookmark.pinnedAuthors" {
+                                let (w, cr) = crate::ptilo_compat_sync::merge_pinned_authors_setting_values(
+                                    bv,
+                                    l_val,
+                                    r_val,
+                                    r_key_ts > l_key_ts,
+                                );
+                                (w, l_key_ts.max(r_key_ts), cr)
+                            } else {
+                                crdt_merge::merge_lww_value(l_val, l_key_ts, r_val, r_key_ts)
+                            };
                             if chose_remote {
                                 remote_changed += 1;
                             } else {
@@ -638,6 +643,16 @@ pub fn merge_sync_snapshots(
         "collections",
         "presetCollections",
         "quickReviewStates",
+        "workspaces",
+        "feedProgress",
+        "keeps",
+        "subscriptions",
+        "readerArchive",
+        "workspaceBubbles",
+        "discoveryProfile",
+        "providerVisibility",
+        "feedLayouts",
+        "presetInspector",
     ] {
         let lv = local.get(domain);
         let rv = remote_val.get(domain);
@@ -892,6 +907,11 @@ fn disabled_domain_keys(flags: crate::sync_backup_domains::SyncIncludeFlags) -> 
         disabled.push("settings");
         disabled.push("settingsJson");
         disabled.push("settingsUpdatedAt");
+        disabled.push("workspaces");
+        disabled.push("workspaceBubbles");
+        disabled.push("discoveryProfile");
+        disabled.push("providerVisibility");
+        disabled.push("feedLayouts");
     }
     if !flags.widget_layouts {
         disabled.push("widgetBoards");
@@ -902,9 +922,12 @@ fn disabled_domain_keys(flags: crate::sync_backup_domains::SyncIncludeFlags) -> 
         disabled.push("searchHistory");
         disabled.push("favoriteTags");
         disabled.push("presetCollections");
+        disabled.push("presetInspector");
     }
     if !flags.history {
         disabled.push("history");
+        disabled.push("feedProgress");
+        disabled.push("readerArchive");
     }
     if !flags.watch_later {
         disabled.push("watchLater");
@@ -914,6 +937,8 @@ fn disabled_domain_keys(flags: crate::sync_backup_domains::SyncIncludeFlags) -> 
     }
     if !flags.collections {
         disabled.push("collections");
+        disabled.push("keeps");
+        disabled.push("subscriptions");
     }
     if !(flags.history || flags.settings) {
         disabled.push("quickReviewStates");
