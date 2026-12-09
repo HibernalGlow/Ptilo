@@ -6,111 +6,108 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 void main() {
   group('CMP Workspace Domain & Registry Parity', () {
-    test(
-      'default presets, FeatureId tab gating, session isolation, reorder, duplicate, and instance removal',
-      () async {
-        final registry = PtiloWorkspaceRegistryController(
-          client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
-        );
-        addTearDown(registry.dispose);
+    test('default presets, FeatureId tab gating, session isolation, reorder, duplicate, and instance removal', () async {
+      final registry = PtiloWorkspaceRegistryController(
+        client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+      );
+      addTearDown(registry.dispose);
 
-        // 1. Default 3 CMP presets exist immediately offline
-        expect(registry.workspaces.map((w) => w.id), [
-          'ptilo',
-          'booruflow',
-          'unified',
-        ]);
-        expect(registry.activeWorkspaceId, 'ptilo');
+      // 1. Default 3 CMP presets exist immediately offline
+      expect(registry.workspaces.map((w) => w.id), [
+        'ptilo',
+        'booruflow',
+        'unified',
+      ]);
+      expect(registry.activeWorkspaceId, 'ptilo');
 
-        // 2. BooruFlow gates Pixiv-only tabs (following & ranking), allows discover/search/library
-        final booruWs = registry.workspaces.firstWhere(
-          (w) => w.id == 'booruflow',
-        );
-        expect(booruWs.allowsTabName('following'), isFalse);
-        expect(booruWs.allowsTabName('ranking'), isFalse);
-        expect(booruWs.allowsTabName('discover'), isTrue);
-        expect(booruWs.allowsTabName('search'), isTrue);
-        expect(booruWs.allowsTabName('library'), isTrue);
+      // 2. BooruFlow gates Pixiv-only tabs (following & ranking), allows discover/search/library
+      final booruWs = registry.workspaces.firstWhere(
+        (w) => w.id == 'booruflow',
+      );
+      expect(booruWs.allowsTabName('following'), isFalse);
+      expect(booruWs.allowsTabName('ranking'), isFalse);
+      expect(booruWs.allowsTabName('discover'), isTrue);
+      expect(booruWs.allowsTabName('search'), isTrue);
+      expect(booruWs.allowsTabName('library'), isTrue);
 
-        // 3. Explicit visibleTabNames whitelist overrides feature gating
-        final customWs = PtiloWorkspaceDef(
-          id: 'ws_wallpaper',
-          name: '壁纸精选',
-          icon: 'WP',
-          subtitle: 'Danbooru + Wallhaven',
-          providers: const [
-            {
-              'providerId': 'danbooru_v2',
-              'instanceId': 'danbooru',
-              'enabled': true,
-            },
-            {
-              'providerId': 'wallhaven',
-              'instanceId': 'wallhaven',
-              'enabled': true,
-            },
-          ],
-          visibleTabNames: const ['DISCOVER', 'SEARCH', 'DOWNLOADS'],
-          homeTabName: 'SEARCH',
-          defaultGalleryScope: PtiloWorkspaceGalleryScopes.multiple,
-          defaultSearchInstanceId: 'wallhaven',
-          accentColorArgb: 0xFF2B6CB0,
-        );
-        await registry.upsert(customWs);
-        expect(registry.workspaces.length, 4);
-        expect(customWs.allowsTabName('search'), isTrue);
-        expect(customWs.allowsTabName('recommend'), isFalse);
-        expect(customWs.resolvedAccentColor, const Color(0xFF2B6CB0));
-
-        // 4. Switch saves & restores per-workspace session snapshots losslessly
-        await registry.switchTo(
-          'ws_wallpaper',
-          currentSessionSnapshot: {
-            'activeTab': 'recommend',
-            'searchQuery': 'ptilopsis',
-            'activeSearchSourceId': 'pixiv',
+      // 3. Explicit visibleTabNames whitelist overrides feature gating
+      final customWs = PtiloWorkspaceDef(
+        id: 'ws_wallpaper',
+        name: '壁纸精选',
+        icon: 'WP',
+        subtitle: 'Danbooru + Wallhaven',
+        providers: const [
+          {
+            'providerId': 'danbooru_v2',
+            'instanceId': 'danbooru',
+            'enabled': true,
           },
-        );
-        expect(registry.activeWorkspaceId, 'ws_wallpaper');
-
-        final restoredPtiloSession = await registry.switchTo(
-          'ptilo',
-          currentSessionSnapshot: {
-            'activeTab': 'search',
-            'searchQuery': 'landscape',
-            'activeSearchSourceId': 'wallhaven',
+          {
+            'providerId': 'wallhaven',
+            'instanceId': 'wallhaven',
+            'enabled': true,
           },
-        );
-        expect(restoredPtiloSession?['activeTab'], 'recommend');
-        expect(restoredPtiloSession?['searchQuery'], 'ptilopsis');
+        ],
+        visibleTabNames: const ['DISCOVER', 'SEARCH', 'DOWNLOADS'],
+        homeTabName: 'SEARCH',
+        defaultGalleryScope: PtiloWorkspaceGalleryScopes.multiple,
+        defaultSearchInstanceId: 'wallhaven',
+        accentColorArgb: 0xFF2B6CB0,
+      );
+      await registry.upsert(customWs);
+      expect(registry.workspaces.length, 4);
+      expect(customWs.allowsTabName('search'), isTrue);
+      expect(customWs.allowsTabName('recommend'), isFalse);
+      expect(customWs.resolvedAccentColor, const Color(0xFF2B6CB0));
 
-        final restoredWpSession = await registry.switchTo('ws_wallpaper');
-        expect(restoredWpSession?['activeTab'], 'search');
-        expect(restoredWpSession?['searchQuery'], 'landscape');
-        expect(restoredWpSession?['activeSearchSourceId'], 'wallhaven');
+      // 4. Switch saves & restores per-workspace session snapshots losslessly
+      await registry.switchTo(
+        'ws_wallpaper',
+        currentSessionSnapshot: {
+          'activeTab': 'recommend',
+          'searchQuery': 'ptilopsis',
+          'activeSearchSourceId': 'pixiv',
+        },
+      );
+      expect(registry.activeWorkspaceId, 'ws_wallpaper');
 
-        // 5. Removing a provider instance everywhere repairs defaultSearchInstanceId
-        await registry.removeProviderInstanceEverywhere('wallhaven');
-        final repaired = registry.workspaces.firstWhere(
-          (w) => w.id == 'ws_wallpaper',
-        );
-        expect(repaired.enabledInstanceIds, ['danbooru']);
-        expect(repaired.resolveDefaultSearchInstanceId(), 'danbooru');
+      final restoredPtiloSession = await registry.switchTo(
+        'ptilo',
+        currentSessionSnapshot: {
+          'activeTab': 'search',
+          'searchQuery': 'landscape',
+          'activeSearchSourceId': 'wallhaven',
+        },
+      );
+      expect(restoredPtiloSession?['activeTab'], 'recommend');
+      expect(restoredPtiloSession?['searchQuery'], 'ptilopsis');
 
-        // 6. Duplicate, move, togglePin, delete, resetPresets
-        await registry.duplicateWorkspace('ws_wallpaper');
-        expect(registry.workspaces.length, 5);
-        await registry.move(4, 1);
-        expect(registry.workspaces[1].name, '壁纸精选 副本');
-        await registry.togglePin('booruflow');
-        expect(
-          registry.workspaces.firstWhere((w) => w.id == 'booruflow').pinned,
-          isTrue,
-        );
-        await registry.delete('ws_wallpaper');
-        expect(registry.workspaces.any((w) => w.id == 'ws_wallpaper'), isFalse);
-      },
-    );
+      final restoredWpSession = await registry.switchTo('ws_wallpaper');
+      expect(restoredWpSession?['activeTab'], 'search');
+      expect(restoredWpSession?['searchQuery'], 'landscape');
+      expect(restoredWpSession?['activeSearchSourceId'], 'wallhaven');
+
+      // 5. Removing a provider instance everywhere repairs defaultSearchInstanceId
+      await registry.removeProviderInstanceEverywhere('wallhaven');
+      final repaired = registry.workspaces.firstWhere(
+        (w) => w.id == 'ws_wallpaper',
+      );
+      expect(repaired.enabledInstanceIds, ['danbooru']);
+      expect(repaired.resolveDefaultSearchInstanceId(), 'danbooru');
+
+      // 6. Duplicate, move, togglePin, delete, resetPresets
+      await registry.duplicateWorkspace('ws_wallpaper');
+      expect(registry.workspaces.length, 5);
+      await registry.move(4, 1);
+      expect(registry.workspaces[1].name, '壁纸精选 副本');
+      await registry.togglePin('booruflow');
+      expect(
+        registry.workspaces.firstWhere((w) => w.id == 'booruflow').pinned,
+        isTrue,
+      );
+      await registry.delete('ws_wallpaper');
+      expect(registry.workspaces.any((w) => w.id == 'ws_wallpaper'), isFalse);
+    });
   });
 
   group('CMP Workspace × Rossi VenireSidebar Integration', () {

@@ -503,10 +503,7 @@ void main() {
             comment: '太好看了！',
           ),
         ];
-        final related = [
-          _fixture(title: '相关作品 A'),
-          _fixture(title: '相关作品 B'),
-        ];
+        final related = [_fixture(title: '相关作品 A'), _fixture(title: '相关作品 B')];
 
         await tester.pumpWidget(
           _wrapTest(

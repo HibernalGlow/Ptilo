@@ -8,92 +8,86 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 void main() {
-  test(
-    '开启启动恢复开关时：冷启动恢复气泡并收起窗口，后续变更防抖落盘',
-    () async {
-      final savedState = <String, Object?>{
-        'workspaces': [
-          {
-            'workspaceId': 'artist:1001',
-            'displayTitle': '白面鸮画师',
-            'kind': 'artist',
-            'artistId': '1001',
-            'lastUsedAt': 3,
-            'pinnedAsBubble': true,
-            'preferredWindowMode': 'fullscreen',
-          },
-        ],
-        'selectedWorkspaceId': 'artist:1001',
-        'focusStack': ['artist:1001'],
-        'windowMode': 'fullscreen',
-        'barState': 'expanded',
-      };
-      final transport = _BubblePersistenceTransport(
-        settings: {'navigation.restoreBubblesOnStartup': 'true'},
-        persistedBubbles: savedState,
-      );
-      final client = PtiloCoreClient(transport: transport);
-      final controller = PtiloWorkspaceController(client: client);
-      addTearDown(controller.dispose);
+  test('开启启动恢复开关时：冷启动恢复气泡并收起窗口，后续变更防抖落盘', () async {
+    final savedState = <String, Object?>{
+      'workspaces': [
+        {
+          'workspaceId': 'artist:1001',
+          'displayTitle': '白面鸮画师',
+          'kind': 'artist',
+          'artistId': '1001',
+          'lastUsedAt': 3,
+          'pinnedAsBubble': true,
+          'preferredWindowMode': 'fullscreen',
+        },
+      ],
+      'selectedWorkspaceId': 'artist:1001',
+      'focusStack': ['artist:1001'],
+      'windowMode': 'fullscreen',
+      'barState': 'expanded',
+    };
+    final transport = _BubblePersistenceTransport(
+      settings: {'navigation.restoreBubblesOnStartup': 'true'},
+      persistedBubbles: savedState,
+    );
+    final client = PtiloCoreClient(transport: transport);
+    final controller = PtiloWorkspaceController(client: client);
+    addTearDown(controller.dispose);
 
-      await controller.syncBubblesForActiveAccount();
-      expect(controller.restoreBubblesOnStartup, isTrue);
-      expect(controller.bubbles.workspaces.length, 1);
-      expect(controller.bubbles.workspaces.first.workspaceId, 'artist:1001');
-      expect(controller.bubbles.windowMode, WorkspaceWindowMode.collapsed);
-      expect(controller.bubbles.barState, BubbleBarVisualState.collapsed);
-      expect(controller.bubbles.isWorkspaceFocused, isFalse);
+    await controller.syncBubblesForActiveAccount();
+    expect(controller.restoreBubblesOnStartup, isTrue);
+    expect(controller.bubbles.workspaces.length, 1);
+    expect(controller.bubbles.workspaces.first.workspaceId, 'artist:1001');
+    expect(controller.bubbles.windowMode, WorkspaceWindowMode.collapsed);
+    expect(controller.bubbles.barState, BubbleBarVisualState.collapsed);
+    expect(controller.bubbles.isWorkspaceFocused, isFalse);
 
-      // 新增气泡后等待 600ms 防抖保存
-      controller.bubbles.openArtist(artistId: '2002', artistName: '新画师');
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-      expect(transport.saveCalls, 1);
-      final savedList =
-          (transport.persistedBubbles?['workspaces'] as List?) ?? const [];
-      expect(savedList.length, 2);
-    },
-  );
+    // 新增气泡后等待 600ms 防抖保存
+    controller.bubbles.openArtist(artistId: '2002', artistName: '新画师');
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(transport.saveCalls, 1);
+    final savedList =
+        (transport.persistedBubbles?['workspaces'] as List?) ?? const [];
+    expect(savedList.length, 2);
+  });
 
-  test(
-    '关闭启动恢复开关时：冷启动跳过恢复且不向后端覆写持久化快照',
-    () async {
-      final savedState = <String, Object?>{
-        'workspaces': [
-          {
-            'workspaceId': 'artist:1001',
-            'displayTitle': '旧画师',
-            'kind': 'artist',
-            'artistId': '1001',
-            'lastUsedAt': 2,
-            'pinnedAsBubble': true,
-            'preferredWindowMode': 'fullscreen',
-          },
-        ],
-        'selectedWorkspaceId': 'artist:1001',
-        'focusStack': ['artist:1001'],
-        'windowMode': 'fullscreen',
-        'barState': 'collapsed',
-      };
-      final transport = _BubblePersistenceTransport(
-        settings: {'navigation.restoreBubblesOnStartup': 'false'},
-        persistedBubbles: savedState,
-      );
-      final client = PtiloCoreClient(transport: transport);
-      final controller = PtiloWorkspaceController(client: client);
-      addTearDown(controller.dispose);
+  test('关闭启动恢复开关时：冷启动跳过恢复且不向后端覆写持久化快照', () async {
+    final savedState = <String, Object?>{
+      'workspaces': [
+        {
+          'workspaceId': 'artist:1001',
+          'displayTitle': '旧画师',
+          'kind': 'artist',
+          'artistId': '1001',
+          'lastUsedAt': 2,
+          'pinnedAsBubble': true,
+          'preferredWindowMode': 'fullscreen',
+        },
+      ],
+      'selectedWorkspaceId': 'artist:1001',
+      'focusStack': ['artist:1001'],
+      'windowMode': 'fullscreen',
+      'barState': 'collapsed',
+    };
+    final transport = _BubblePersistenceTransport(
+      settings: {'navigation.restoreBubblesOnStartup': 'false'},
+      persistedBubbles: savedState,
+    );
+    final client = PtiloCoreClient(transport: transport);
+    final controller = PtiloWorkspaceController(client: client);
+    addTearDown(controller.dispose);
 
-      await controller.syncBubblesForActiveAccount();
-      expect(controller.restoreBubblesOnStartup, isFalse);
-      expect(controller.bubbles.restoreOnStartup, isFalse);
-      expect(controller.bubbles.workspaces, isEmpty);
-      expect(transport.loadCalls, 0);
+    await controller.syncBubblesForActiveAccount();
+    expect(controller.restoreBubblesOnStartup, isFalse);
+    expect(controller.bubbles.restoreOnStartup, isFalse);
+    expect(controller.bubbles.workspaces, isEmpty);
+    expect(transport.loadCalls, 0);
 
-      // 关闭期间打开气泡不应触发后台保存
-      controller.bubbles.openArtist(artistId: '3003', artistName: '临时画师');
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-      expect(transport.saveCalls, 0);
-    },
-  );
+    // 关闭期间打开气泡不应触发后台保存
+    controller.bubbles.openArtist(artistId: '3003', artistName: '临时画师');
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    expect(transport.saveCalls, 0);
+  });
 
   test('设置存储水合同步 navigation.restoreBubblesOnStartup 至工作区控制器', () async {
     final transport = _BubblePersistenceTransport(
@@ -168,7 +162,9 @@ final class _BubblePersistenceTransport implements PtiloCoreTransport {
                 : (entry.value == 'false' ? false : entry.value);
           }
         }
-        return ok({'json': jsonEncode({'navigation': nav})});
+        return ok({
+          'json': jsonEncode({'navigation': nav}),
+        });
       case 'bubbles.load':
         loadCalls++;
         return ok({
@@ -178,9 +174,7 @@ final class _BubblePersistenceTransport implements PtiloCoreTransport {
       case 'bubbles.save':
         saveCalls++;
         final raw = params['state'];
-        persistedBubbles = raw is Map
-            ? Map<String, Object?>.from(raw)
-            : null;
+        persistedBubbles = raw is Map ? Map<String, Object?>.from(raw) : null;
         return ok({'saved': true});
       default:
         return ok();

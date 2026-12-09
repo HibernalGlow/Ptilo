@@ -42,10 +42,7 @@ Future<void> _ensureGoldenFontsLoaded() async {
 }
 
 final class _SettingsHostModule implements VenireUiModule {
-  _SettingsHostModule({
-    required this.controller,
-    required this.settingsStore,
-  });
+  _SettingsHostModule({required this.controller, required this.settingsStore});
 
   final PtiloWorkspaceController controller;
   final PtiloSettingsStore settingsStore;
@@ -225,9 +222,8 @@ void main() {
       expect(shell.isDarkMode, isFalse);
 
       // Step 5: Pop back to Settings and confirm real Expressive + Light is active
-      Navigator.of(
-        tester.element(find.byType(VenireEnergyPlaygroundView)),
-      ).pop();
+      Navigator.of(tester.element(find.byType(VenireEnergyPlaygroundView)))
+          .pop();
       await _settle(tester);
       expect(find.byType(PtiloSettingsView), findsOneWidget);
       settingsCtx = tester.element(find.byType(PtiloSettingsView));

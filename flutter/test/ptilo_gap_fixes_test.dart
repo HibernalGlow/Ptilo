@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -49,10 +50,7 @@ void main() {
   setUpAll(() => LocaleSettings.setLocale(AppLocale.zhCn));
   test('GAP-NAV-002: desktop expanded sidebar width aligns to 220dp', () {
     expect(PtiloSidebarMetrics.expandedDesktopWidth, 220.0);
-    expect(
-      PtiloSidebarMetrics.width(expanded: true, isTablet: false),
-      220.0,
-    );
+    expect(PtiloSidebarMetrics.width(expanded: true, isTablet: false), 220.0);
   });
 
   test('GAP-ME-002: PtiloBrowseHistoryItem preserves multi-source tags and sourceId', () {
@@ -166,7 +164,10 @@ void main() {
       await tester.longPress(tagFinder);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('ptilo_tag_menu_search')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_menu_search')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('ptilo_tag_menu_search')));
       await tester.pumpAndSettle();
 
@@ -203,7 +204,10 @@ void main() {
       // Single tap opens tag action menu -> search routes to onSearchTagFromMenu
       await tester.tap(find.byKey(const ValueKey('ptilo_tag_region_白面鸮')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('ptilo_tag_menu_search')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_menu_search')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('ptilo_tag_menu_search')));
       await tester.pumpAndSettle();
       expect(menuSearched, '白面鸮');
@@ -218,7 +222,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('ptilo_tag_region_厚涂')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('ptilo_detail_tags_batch_bar')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_detail_tags_batch_bar')),
+        findsOneWidget,
+      );
       expect(find.text('2/3'), findsOneWidget);
 
       // Collapse pill hides tags
@@ -227,6 +234,179 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ptilo_tag_region_白面鸮')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'CMP-TAG-PARITY: tri-state sort/visuals, M3E multi-select morph, hover copy, and didUpdateWidget pruning',
+    (tester) async {
+      var currentTags = const ['NormalTag', 'blocked_tag', 'FavTag'];
+      final favs = <String>{' favtag '};
+      final muted = <String>{'BLOCKED_TAG'};
+      late StateSetter hostSetState;
+
+      await tester.pumpWidget(
+        _wrapTestApp(
+          StatefulBuilder(
+            builder: (context, setState) {
+              hostSetState = setState;
+              return PtiloDetailTagsBentoCard(
+                tags: currentTags,
+                favoriteTags: favs,
+                mutedTags: muted,
+                onTapTag: (_) {},
+                onToggleFavoriteTag: (t) => setState(() {
+                  if (!favs.remove(t)) favs.add(t);
+                }),
+                onToggleMuteTag: (t) => setState(() {
+                  if (!muted.remove(t)) muted.add(t);
+                }),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Case-insensitive & trimmed sorting: favorite > blocked > normal
+      final favLeft = tester
+          .getTopLeft(find.byKey(const ValueKey('ptilo_detail_tag_chip_FavTag')))
+          .dx;
+      final blockedLeft = tester
+          .getTopLeft(
+            find.byKey(const ValueKey('ptilo_detail_tag_chip_blocked_tag')),
+          )
+          .dx;
+      final normalLeft = tester
+          .getTopLeft(
+            find.byKey(const ValueKey('ptilo_detail_tag_chip_NormalTag')),
+          )
+          .dx;
+      expect(favLeft, lessThan(blockedLeft));
+      expect(blockedLeft, lessThan(normalLeft));
+
+      // Tri-state status icons & superellipse resting radii (18 / 5 / 8)
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_mark_fav_FavTag')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_mark_blocked_blocked_tag')),
+        findsOneWidget,
+      );
+      ShapeDecoration chipDeco(String clean) {
+        final container = tester.widget<AnimatedContainer>(
+          find.byKey(ValueKey('ptilo_detail_tag_chip_$clean')),
+        );
+        return container.decoration! as ShapeDecoration;
+      }
+      double chipRadius(String clean) {
+        final shape = chipDeco(clean).shape as RoundedSuperellipseBorder;
+        return shape.borderRadius.resolve(TextDirection.ltr).topLeft.x;
+      }
+      BorderSide chipBorder(String clean) {
+        final shape = chipDeco(clean).shape as RoundedSuperellipseBorder;
+        return shape.side;
+      }
+
+      expect(chipRadius('FavTag'), 18.0);
+      expect(chipRadius('blocked_tag'), 5.0);
+      expect(chipRadius('NormalTag'), 8.0);
+      expect(chipBorder('blocked_tag').width, 1.0);
+      expect(chipBorder('NormalTag'), BorderSide.none);
+
+      // 2. Desktop hover reveals inline copy button and 1400ms check feedback
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(
+        tester.getCenter(
+          find.byKey(const ValueKey('ptilo_detail_tag_chip_NormalTag')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final copyFinder = find.byKey(
+        const ValueKey('ptilo_tag_hover_copy_NormalTag'),
+      );
+      expect(copyFinder, findsOneWidget);
+      await tester.tap(copyFinder);
+      await tester.pump();
+      // Copy button turns into check icon without opening tag menu
+      expect(find.byKey(const ValueKey('ptilo_tag_menu_search')), findsNothing);
+      expect(
+        find.descendant(
+          of: copyFinder,
+          matching: find.byIcon(Icons.check_rounded),
+        ),
+        findsOneWidget,
+      );
+      await mouse.moveTo(Offset.zero);
+      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pumpAndSettle();
+      expect(copyFinder, findsNothing);
+
+      // 3. Multi-select mode: immediate guidance row, 40dp touch height, 1dp outlineVariant border
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_detail_tags_multiselect_pill')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('ptilo_detail_tags_selection_status')),
+        findsOneWidget,
+      );
+      expect(find.text('点选要操作的标签'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_detail_tags_batch_bar')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSize(
+              find.byKey(const ValueKey('ptilo_detail_tag_chip_NormalTag')),
+            )
+            .height,
+        greaterThanOrEqualTo(40.0),
+      );
+      expect(chipBorder('NormalTag').width, 1.0);
+
+      // 4. Selecting normal & favorite tags: 2dp border, check icon, radius morph, preserved favorite container
+      final scheme = Theme.of(
+        tester.element(find.byType(PtiloDetailTagsBentoCard)),
+      ).colorScheme;
+      await tester.tap(find.byKey(const ValueKey('ptilo_tag_region_NormalTag')));
+      await tester.tap(find.byKey(const ValueKey('ptilo_tag_region_FavTag')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('已选 2 个标签'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_selected_check_NormalTag')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_selected_check_FavTag')),
+        findsOneWidget,
+      );
+      expect(chipRadius('NormalTag'), 6.0);
+      expect(chipRadius('FavTag'), 12.0);
+      expect(chipBorder('NormalTag').width, 2.0);
+      expect(chipBorder('FavTag').width, 2.0);
+      expect(chipDeco('NormalTag').color, scheme.primaryContainer);
+      expect(chipDeco('FavTag').color, scheme.tertiaryContainer);
+
+      // 5. Switching artwork prunes stale selected tags via didUpdateWidget
+      hostSetState(() {
+        currentTags = const ['FavTag', 'NewWorkTag'];
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('已选 1 个标签'), findsOneWidget);
+      expect(find.text('1/2'), findsOneWidget);
+
+      // 6. Clear button resets selection cleanly
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_detail_tags_clear_selection')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('点选要操作的标签'), findsOneWidget);
     },
   );
 
@@ -278,9 +458,7 @@ void main() {
             brightness: Brightness.light,
             preset: VenirePalettePreset.ptiloSage,
           ),
-          home: PtiloInteractiveWorkspace(
-            dispatcher: _NoopDispatcher(),
-          ),
+          home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
@@ -297,79 +475,85 @@ void main() {
     },
   );
 
-  test(
-    'GAP-SET-002 & GAP-SET-003 & GAP-NET-005: flat KV hydrate, first-class widget boards, and network.diagnose',
-    () async {
-      final recordedMethods = <String>[];
-      final kv = <String, String>{
-        'appearance.reducedMotion': 'true',
-        'detail.sidebarWidth': '540',
-      };
-      String savedBoardsJson = '';
+  test('GAP-SET-002 & GAP-SET-003 & GAP-NET-005: flat KV hydrate, first-class widget boards, and network.diagnose', () async {
+    final recordedMethods = <String>[];
+    final kv = <String, String>{
+      'appearance.reducedMotion': 'true',
+      'detail.sidebarWidth': '540',
+    };
+    String savedBoardsJson = '';
 
-      final transport = _RecordingPtiloTransport((method, params) {
-        recordedMethods.add(method);
-        switch (method) {
-          case 'settings.export':
-            return _okResp({'ok': true, 'data': {'json': jsonEncode(kv)}});
-          case 'settings.set':
-            kv[params['key'] as String] = params['value'].toString();
-            return _okResp({'ok': true, 'data': {'ok': true}});
-          case 'settings.get':
-            return _okResp({
-              'ok': true,
-              'data': {
-                'key': params['key'],
-                'value': kv[params['key']],
-              },
-            });
-          case 'sync.widget_boards.import':
-            savedBoardsJson = (params['json'] as String?) ?? '';
-            return _okResp({'ok': true, 'data': {'ok': true}});
-          case 'sync.widget_boards.export':
-            return _okResp({'ok': true, 'data': {'json': savedBoardsJson}});
-          case 'network.diagnose':
-            return _okResp({
-              'ok': true,
-              'data': {
-                'items': [
-                  {'name': 'App API', 'success': true, 'message': '12ms'},
-                ],
-              },
-            });
-          default:
-            return _okResp({});
-        }
-      });
-      final client = PtiloCoreClient(transport: transport);
-      final store1 = PtiloSettingsStore(client: client);
-      await store1.hydrate();
+    final transport = _RecordingPtiloTransport((method, params) {
+      recordedMethods.add(method);
+      switch (method) {
+        case 'settings.export':
+          return _okResp({
+            'ok': true,
+            'data': {'json': jsonEncode(kv)},
+          });
+        case 'settings.set':
+          kv[params['key'] as String] = params['value'].toString();
+          return _okResp({
+            'ok': true,
+            'data': {'ok': true},
+          });
+        case 'settings.get':
+          return _okResp({
+            'ok': true,
+            'data': {'key': params['key'], 'value': kv[params['key']]},
+          });
+        case 'sync.widget_boards.import':
+          savedBoardsJson = (params['json'] as String?) ?? '';
+          return _okResp({
+            'ok': true,
+            'data': {'ok': true},
+          });
+        case 'sync.widget_boards.export':
+          return _okResp({
+            'ok': true,
+            'data': {'json': savedBoardsJson},
+          });
+        case 'network.diagnose':
+          return _okResp({
+            'ok': true,
+            'data': {
+              'items': [
+                {'name': 'App API', 'success': true, 'message': '12ms'},
+              ],
+            },
+          });
+        default:
+          return _okResp({});
+      }
+    });
+    final client = PtiloCoreClient(transport: transport);
+    final store1 = PtiloSettingsStore(client: client);
+    await store1.hydrate();
 
-      expect(store1.boolValue('appearance.reducedMotion', false), isTrue);
-      expect(store1.intValue('detail.sidebarWidth', 420), 540);
+    expect(store1.boolValue('appearance.reducedMotion', false), isTrue);
+    expect(store1.intValue('detail.sidebarWidth', 420), 540);
 
-      await store1.updateMePlacements(const [
-        PtiloMeWidgetPlacement(
-          id: PtiloMeWidgetIds.statistics,
-          span: WidgetSpan.wide2x1,
-        ),
-      ]);
-      expect(recordedMethods, contains('sync.widget_boards.import'));
+    await store1.updateMePlacements(const [
+      PtiloMeWidgetPlacement(
+        id: PtiloMeWidgetIds.statistics,
+        span: WidgetSpan.wide2x1,
+      ),
+    ]);
+    expect(recordedMethods, contains('sync.widget_boards.import'));
 
-      final store2 = PtiloSettingsStore(client: client);
-      await store2.hydrate();
-      expect(store2.mePlacements.first.id, PtiloMeWidgetIds.statistics);
-      expect(store2.mePlacements.first.span, WidgetSpan.wide2x1);
+    final store2 = PtiloSettingsStore(client: client);
+    await store2.hydrate();
+    expect(store2.mePlacements.first.id, PtiloMeWidgetIds.statistics);
+    expect(store2.mePlacements.first.span, WidgetSpan.wide2x1);
 
-      await store2.runDiagnostics();
-      expect(recordedMethods, contains('network.diagnose'));
-      expect(recordedMethods, isNot(contains('system.diagnostics')));
-      expect(store2.lastDiagnosticsJson, contains('App API'));
+    await store2.runDiagnostics();
+    expect(recordedMethods, contains('network.diagnose'));
+    expect(recordedMethods, isNot(contains('system.diagnostics')));
+    expect(store2.lastDiagnosticsJson, contains('App API'));
 
-      store1.dispose();
-      store2.dispose();
-    },
-  );
+    store1.dispose();
+    store2.dispose();
+  });
 
   testWidgets(
     'GAP-NET-001 & GAP-NET-002: network pane uses schema camelCase keys and per-target modes stay independent',
@@ -378,10 +562,16 @@ void main() {
       final transport = _RecordingPtiloTransport((method, params) {
         if (method == 'settings.set') {
           kv[params['key'] as String] = params['value'].toString();
-          return _okResp({'ok': true, 'data': {'ok': true}});
+          return _okResp({
+            'ok': true,
+            'data': {'ok': true},
+          });
         }
         if (method == 'settings.export') {
-          return _okResp({'ok': true, 'data': {'json': jsonEncode(kv)}});
+          return _okResp({
+            'ok': true,
+            'data': {'json': jsonEncode(kv)},
+          });
         }
         return _okResp({});
       });
@@ -460,7 +650,9 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('novel_merge_smart_sort_btn')));
+      await tester.tap(
+        find.byKey(const ValueKey('novel_merge_smart_sort_btn')),
+      );
       await tester.pumpAndSettle();
 
       final y2 = tester.getTopLeft(find.text('第2章 起步')).dy;
@@ -469,35 +661,38 @@ void main() {
     },
   );
 
-  test('GAP-SRCH-005: ranking catalog matches 19 CMP/Rust modes with R-18 filter', () {
-    final nonLocal = PtiloRankingDimension.forCategory(
-      includeR18: true,
-      includeLocal: false,
-    );
-    expect(nonLocal.length, 19);
-    expect(
-      PtiloRankingDimension.forCategory(
-        manga: false,
+  test(
+    'GAP-SRCH-005: ranking catalog matches 19 CMP/Rust modes with R-18 filter',
+    () {
+      final nonLocal = PtiloRankingDimension.forCategory(
         includeR18: true,
         includeLocal: false,
-      ).length,
-      14,
-    );
-    expect(
-      PtiloRankingDimension.forCategory(
-        manga: true,
-        includeR18: true,
+      );
+      expect(nonLocal.length, 19);
+      expect(
+        PtiloRankingDimension.forCategory(
+          manga: false,
+          includeR18: true,
+          includeLocal: false,
+        ).length,
+        14,
+      );
+      expect(
+        PtiloRankingDimension.forCategory(
+          manga: true,
+          includeR18: true,
+          includeLocal: false,
+        ).length,
+        5,
+      );
+      final safeOnly = PtiloRankingDimension.forCategory(
+        includeR18: false,
         includeLocal: false,
-      ).length,
-      5,
-    );
-    final safeOnly = PtiloRankingDimension.forCategory(
-      includeR18: false,
-      includeLocal: false,
-    );
-    expect(safeOnly.every((d) => !d.isR18), isTrue);
-    expect(safeOnly.length, 12);
-  });
+      );
+      expect(safeOnly.every((d) => !d.isR18), isTrue);
+      expect(safeOnly.length, 12);
+    },
+  );
 
   test('GAP-REV-001/002/003: QuickReview persists per account and scoped reset preserves other batches & clears undo', () async {
     final persisted = <int, Map<String, Object?>>{};
@@ -539,25 +734,28 @@ void main() {
     qr.dispose();
   });
 
-  testWidgets('GAP-DET-013: DanmakuOverlay filters spam when filterSpam is enabled', (tester) async {
-    const entries = [
-      DanmakuEntry(text: '构图太棒了', source: DanmakuSource.comments),
-      DanmakuEntry(text: '12345!!!', source: DanmakuSource.comments),
-      DanmakuEntry(text: 'wwwwwwww', source: DanmakuSource.comments),
-    ];
-    await tester.pumpWidget(
-      _wrapTestApp(
-        const DanmakuOverlay(
-          entries: entries,
-          enabledSources: {DanmakuSource.comments},
-          filterSpam: true,
+  testWidgets(
+    'GAP-DET-013: DanmakuOverlay filters spam when filterSpam is enabled',
+    (tester) async {
+      const entries = [
+        DanmakuEntry(text: '构图太棒了', source: DanmakuSource.comments),
+        DanmakuEntry(text: '12345!!!', source: DanmakuSource.comments),
+        DanmakuEntry(text: 'wwwwwwww', source: DanmakuSource.comments),
+      ];
+      await tester.pumpWidget(
+        _wrapTestApp(
+          const DanmakuOverlay(
+            entries: entries,
+            enabledSources: {DanmakuSource.comments},
+            filterSpam: true,
+          ),
         ),
-      ),
-    );
-    expect(find.textContaining('构图太棒了'), findsOneWidget);
-    expect(find.textContaining('12345!!!'), findsNothing);
-    expect(find.textContaining('wwwwwwww'), findsNothing);
-  });
+      );
+      expect(find.textContaining('构图太棒了'), findsOneWidget);
+      expect(find.textContaining('12345!!!'), findsNothing);
+      expect(find.textContaining('wwwwwwww'), findsNothing);
+    },
+  );
 
   test('GAP-READ-001 & GAP-READ-011 & GAP-TAG-008: single-point reader mode, illust+manga lens, case-insensitive mute', () {
     final store = PtiloSettingsStore(client: PtiloCoreClient());
@@ -571,44 +769,55 @@ void main() {
     expect(visible.any((a) => a.mediaType == PtiloMediaLens.manga), isTrue);
     expect(visible.any((a) => a.mediaType == PtiloMediaLens.novel), isFalse);
     expect(visible.any((a) => a.id == '120002'), isFalse);
-    expect(controller.isArtworkMuted(PtiloWorkspaceController.catalog.first), isFalse);
+    expect(
+      controller.isArtworkMuted(PtiloWorkspaceController.catalog.first),
+      isFalse,
+    );
     controller.mutedTags = ['白面鸮'.toUpperCase(), 'ARKNIGHTS'];
-    expect(controller.isArtworkMuted(PtiloWorkspaceController.catalog.first), isTrue);
+    expect(
+      controller.isArtworkMuted(PtiloWorkspaceController.catalog.first),
+      isTrue,
+    );
     controller.dispose();
   });
 
-  test(
-    'GAP-SET-007: PtiloSettingsStore hydrates nested Shaft JSON into kvCache and supports opt-in account export',
-    () async {
-      Map<String, Object?>? lastExportParams;
-      final nestedShaft = {
-        'autoFuckChina': true,
-        'appearance': {'appTheme': 'dark', 'reducedMotion': true},
-        'download': {'maxConcurrentDownloads': 6},
-        'ptiloExtensions': {'detailSidebarWidthDp': 600},
-      };
-      final transport = _RecordingPtiloTransport((method, params) {
-        if (method == 'settings.export') {
-          lastExportParams = Map<String, Object?>.from(params);
-          return _okResp({'ok': true, 'data': {'json': jsonEncode(nestedShaft)}});
-        }
-        if (method == 'settings.import') {
-          return _okResp({'ok': true, 'data': {'importedCount': 4, 'restoredAccounts': 1}});
-        }
-        return _okResp({});
-      });
-      final store = PtiloSettingsStore(client: PtiloCoreClient(transport: transport));
-      await store.hydrate();
-      expect(store.stringValue('appearance.appTheme', 'system'), 'dark');
-      expect(store.boolValue('appearance.reducedMotion', false), isTrue);
-      expect(store.intValue('download.maxConcurrentDownloads', 3), 6);
-      expect(store.intValue('ptiloExtensions.detailSidebarWidthDp', 420), 600);
+  test('GAP-SET-007: PtiloSettingsStore hydrates nested Shaft JSON into kvCache and supports opt-in account export', () async {
+    Map<String, Object?>? lastExportParams;
+    final nestedShaft = {
+      'autoFuckChina': true,
+      'appearance': {'appTheme': 'dark', 'reducedMotion': true},
+      'download': {'maxConcurrentDownloads': 6},
+      'ptiloExtensions': {'detailSidebarWidthDp': 600},
+    };
+    final transport = _RecordingPtiloTransport((method, params) {
+      if (method == 'settings.export') {
+        lastExportParams = Map<String, Object?>.from(params);
+        return _okResp({
+          'ok': true,
+          'data': {'json': jsonEncode(nestedShaft)},
+        });
+      }
+      if (method == 'settings.import') {
+        return _okResp({
+          'ok': true,
+          'data': {'importedCount': 4, 'restoredAccounts': 1},
+        });
+      }
+      return _okResp({});
+    });
+    final store = PtiloSettingsStore(
+      client: PtiloCoreClient(transport: transport),
+    );
+    await store.hydrate();
+    expect(store.stringValue('appearance.appTheme', 'system'), 'dark');
+    expect(store.boolValue('appearance.reducedMotion', false), isTrue);
+    expect(store.intValue('download.maxConcurrentDownloads', 3), 6);
+    expect(store.intValue('ptiloExtensions.detailSidebarWidthDp', 420), 600);
 
-      await store.exportFullJson(includeAccount: true);
-      expect(lastExportParams?['includeAccount'], isTrue);
-      store.dispose();
-    },
-  );
+    await store.exportFullJson(includeAccount: true);
+    expect(lastExportParams?['includeAccount'], isTrue);
+    store.dispose();
+  });
 
   testWidgets(
     'GAP-SYNC-002: PtiloSyncSettingsPane renders 6 domain include switches and persists via sync.config.save',
@@ -645,23 +854,28 @@ void main() {
 
       await tester.pumpWidget(
         _wrapTestApp(
-          PtiloSyncSettingsPane(
-            controller: controller,
-            settingsStore: store,
-          ),
+          PtiloSyncSettingsPane(controller: controller, settingsStore: store),
         ),
       );
       await tester.pumpAndSettle();
 
-      final histSwitch = find.byKey(const ValueKey('sync_include_history_switch'));
+      final histSwitch = find.byKey(
+        const ValueKey('sync_include_history_switch'),
+      );
       await tester.scrollUntilVisible(
         histSwitch,
         300,
         scrollable: find.byType(Scrollable).first,
       );
       expect(histSwitch, findsOneWidget);
-      expect(find.byKey(const ValueKey('sync_include_mutes_switch')), findsOneWidget);
-      expect(find.byKey(const ValueKey('sync_include_collections_switch')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('sync_include_mutes_switch')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('sync_include_collections_switch')),
+        findsOneWidget,
+      );
 
       await tester.tap(histSwitch);
       await tester.pumpAndSettle();
@@ -671,11 +885,29 @@ void main() {
   );
 
   test('GAP-SRCH-012 & GAP-SET-001: smart route covers pixivision/series/tag/url and Dock order/hidden resolver works', () async {
-    expect(PtiloSearchSmartRoute.parse('https://www.pixivision.net/zh/a/9876')?.kind, PtiloSearchSmartRouteKind.pixivision);
-    expect(PtiloSearchSmartRoute.parse('https://www.pixiv.net/novel/series/123456')?.kind, PtiloSearchSmartRouteKind.novelSeries);
-    expect(PtiloSearchSmartRoute.parse('https://www.pixiv.net/tags/Arknights/artworks')?.kind, PtiloSearchSmartRouteKind.tag);
-    expect(PtiloSearchSmartRoute.parse('#白面鸮')?.kind, PtiloSearchSmartRouteKind.tag);
-    expect(PtiloSearchSmartRoute.parse('https://example.com/page')?.kind, PtiloSearchSmartRouteKind.externalUrl);
+    expect(
+      PtiloSearchSmartRoute.parse('https://www.pixivision.net/zh/a/9876')?.kind,
+      PtiloSearchSmartRouteKind.pixivision,
+    );
+    expect(
+      PtiloSearchSmartRoute.parse('https://www.pixiv.net/novel/series/123456')
+          ?.kind,
+      PtiloSearchSmartRouteKind.novelSeries,
+    );
+    expect(
+      PtiloSearchSmartRoute.parse(
+        'https://www.pixiv.net/tags/Arknights/artworks',
+      )?.kind,
+      PtiloSearchSmartRouteKind.tag,
+    );
+    expect(
+      PtiloSearchSmartRoute.parse('#白面鸮')?.kind,
+      PtiloSearchSmartRouteKind.tag,
+    );
+    expect(
+      PtiloSearchSmartRoute.parse('https://example.com/page')?.kind,
+      PtiloSearchSmartRouteKind.externalUrl,
+    );
 
     final kv = <String, String>{
       'navigation.dockTabOrder': jsonEncode(['me', 'discover']),
@@ -683,11 +915,16 @@ void main() {
     };
     final transport = _RecordingPtiloTransport((method, params) {
       if (method == 'settings.export') {
-        return _okResp({'ok': true, 'data': {'json': jsonEncode(kv)}});
+        return _okResp({
+          'ok': true,
+          'data': {'json': jsonEncode(kv)},
+        });
       }
       return _okResp({});
     });
-    final store = PtiloSettingsStore(client: PtiloCoreClient(transport: transport));
+    final store = PtiloSettingsStore(
+      client: PtiloCoreClient(transport: transport),
+    );
     await store.hydrate();
     final visible = resolvePtiloDockVisibleTabs(store);
     expect(visible.first, PtiloTab.me);
@@ -789,11 +1026,14 @@ void main() {
 
     // Verify switching back to system preset also persists
     final store2 = PtiloSettingsStore(client: client);
-    expect(await store2.updateAppearance(
-      preset: VenirePalettePreset.system,
-      mode: ThemeMode.dark,
-      amoledBlack: false,
-    ), isTrue);
+    expect(
+      await store2.updateAppearance(
+        preset: VenirePalettePreset.system,
+        mode: ThemeMode.dark,
+        amoledBlack: false,
+      ),
+      isTrue,
+    );
     store2.dispose();
     final loaded2 = await loadSavedPtiloAppearance(client: client);
     expect(loaded2.preset, VenirePalettePreset.system);

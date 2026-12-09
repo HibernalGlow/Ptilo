@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
-import 'package:ptilo_flutter/features/dialogs/ptilo_layout_density_sheet.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -68,9 +70,7 @@ void main() {
         }
         final overshot = detectOvershootInWindow(prev, f);
         recorder.captureCheckpoint(
-          state: f == 0.0
-              ? 'start'
-              : (f >= 1.0 ? 'settled' : 'animating'),
+          state: f == 0.0 ? 'start' : (f >= 1.0 ? 'settled' : 'animating'),
           progress: f,
           overshootDetected: overshot,
         );
@@ -92,6 +92,8 @@ void main() {
 
       final controller = PtiloWorkspaceController();
       addTearDown(controller.dispose);
+      final store = PtiloSettingsStore(client: controller.client);
+      addTearDown(store.dispose);
       final recorder = FlutterBehavioralParityRecorder(
         tester: tester,
         scenario: '02_layout_density_bottom_sheet',
@@ -110,8 +112,12 @@ void main() {
               builder: (context) => Center(
                 child: FilledButton(
                   key: const ValueKey('open_density_sheet'),
-                  onPressed: () =>
-                      showPtiloLayoutDensitySheet(context, controller),
+                  onPressed: () => showPtiloFeedDensityPopover(
+                    context: context,
+                    anchorOf: () => _anchorOf(context),
+                    controller: controller,
+                    store: store,
+                  ),
                   child: const Text('打开密度面板'),
                 ),
               ),
@@ -123,8 +129,8 @@ void main() {
 
       final tracked = {
         'feed_surface': find.byKey(const ValueKey('feed_surface')),
-        'density_sheet': find.textContaining('瀑布流布局与卡片外观'),
-        'density_compact': find.text('紧凑'),
+        'density_sheet': find.textContaining('形态与显示样式'),
+        'density_title': find.text('形态与显示样式'),
       };
 
       // 1. 初始隐藏态
@@ -142,18 +148,20 @@ void main() {
       );
 
       // 3. 交互状态：点击「紧凑」切换列密度
-      await recorder.tapTarget('density_compact', find.text('紧凑'));
+      await recorder.tapTarget('layout_social', find.text('信息流'));
+      await tester.pumpAndSettle();
+      expect(controller.layoutMode, PtiloFeedLayoutMode.stream);
       recorder.captureCheckpoint(
         state: 'interactive_updated',
         trackedNodes: tracked,
-        metrics: {'density_offset': controller.densityOffset.toDouble()},
+        metrics: {'layout_stream': 1.0},
       );
 
       // 4. 关闭动画并验证底层恢复交互
       recorder.recordAction(
         const ParityAction(type: 'back', target: 'dismiss_sheet'),
       );
-      Navigator.of(tester.element(find.text('紧凑'))).pop();
+      Navigator.of(tester.element(find.text('形态与显示样式'))).pop();
       await recorder.advanceClock(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       recorder.captureCheckpoint(state: 'closed', trackedNodes: tracked);
@@ -250,9 +258,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('quickReview:false')));
       await tester.pumpAndSettle();
 
-      final tracked = {
-        'quick_review_card': find.textContaining('下滑切换 / 深拉展开'),
-      };
+      final tracked = {'quick_review_card': find.textContaining('下滑切换 / 深拉展开')};
 
       double currentIndex() =>
           find.textContaining('快速回顾 · 2/').evaluate().isNotEmpty ? 1.0 : 0.0;
@@ -383,6 +389,8 @@ void main() {
       final controller = PtiloWorkspaceController();
       addTearDown(themeMode.dispose);
       addTearDown(controller.dispose);
+      final store = PtiloSettingsStore(client: controller.client);
+      addTearDown(store.dispose);
 
       final recorder = FlutterBehavioralParityRecorder(
         tester: tester,
@@ -409,8 +417,12 @@ void main() {
                 builder: (ctx) => Center(
                   child: FilledButton(
                     key: const ValueKey('open_density_sheet'),
-                    onPressed: () =>
-                        showPtiloLayoutDensitySheet(ctx, controller),
+                    onPressed: () => showPtiloFeedDensityPopover(
+                      context: ctx,
+                      anchorOf: () => _anchorOf(ctx),
+                      controller: controller,
+                      store: store,
+                    ),
                     child: const Text('打开密度面板'),
                   ),
                 ),
@@ -421,9 +433,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final tracked = {
-        'density_sheet': find.textContaining('瀑布流布局与卡片外观'),
-      };
+      final tracked = {'density_sheet': find.textContaining('形态与显示样式')};
 
       await recorder.tapTarget(
         'open_density_sheet',
@@ -432,7 +442,7 @@ void main() {
       await tester.pumpAndSettle();
 
       double sheetIsDark() {
-        final ctx = tester.element(find.textContaining('瀑布流布局与卡片外观'));
+        final ctx = tester.element(find.textContaining('形态与显示样式'));
         return Theme.of(ctx).brightness == Brightness.dark ? 1.0 : 0.0;
       }
 
@@ -501,7 +511,10 @@ void main() {
         ),
       };
 
-      recorder.captureCheckpoint(state: 'collapsed_idle', trackedNodes: tracked);
+      recorder.captureCheckpoint(
+        state: 'collapsed_idle',
+        trackedNodes: tracked,
+      );
 
       // 深拉超过展开阈值（460px）并释放
       await recorder.dragTarget(
@@ -512,8 +525,9 @@ void main() {
       await recorder.advanceClock(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
 
-      final expandedExists =
-          tracked['stack_expanded_space']!.evaluate().isNotEmpty;
+      final expandedExists = tracked['stack_expanded_space']!
+          .evaluate()
+          .isNotEmpty;
       recorder.captureCheckpoint(
         state: expandedExists ? 'expanded_cards_space' : 'stayed_collapsed',
         trackedNodes: tracked,
@@ -565,12 +579,16 @@ void main() {
         metrics: {
           'workspace_focused': bubbles.isWorkspaceFocused ? 1.0 : 0.0,
           'local_detail_id':
-              double.tryParse(bubbles.activeWorkspace?.activeLocalDetailId ?? '') ??
+              double.tryParse(
+                bubbles.activeWorkspace?.activeLocalDetailId ?? '',
+              ) ??
               0.0,
         },
       );
 
-      recorder.recordAction(const ParityAction(type: 'back', target: 'detail_402'));
+      recorder.recordAction(
+        const ParityAction(type: 'back', target: 'detail_402'),
+      );
       bubbles.popOneLevel();
       await recorder.advanceClock(const Duration(milliseconds: 100));
       recorder.captureCheckpoint(
@@ -578,12 +596,16 @@ void main() {
         metrics: {
           'workspace_focused': bubbles.isWorkspaceFocused ? 1.0 : 0.0,
           'local_detail_id':
-              double.tryParse(bubbles.activeWorkspace?.activeLocalDetailId ?? '') ??
+              double.tryParse(
+                bubbles.activeWorkspace?.activeLocalDetailId ?? '',
+              ) ??
               0.0,
         },
       );
 
-      recorder.recordAction(const ParityAction(type: 'back', target: 'detail_401'));
+      recorder.recordAction(
+        const ParityAction(type: 'back', target: 'detail_401'),
+      );
       bubbles.popOneLevel();
       await recorder.advanceClock(const Duration(milliseconds: 100));
       recorder.captureCheckpoint(
@@ -591,7 +613,9 @@ void main() {
         metrics: {
           'workspace_focused': bubbles.isWorkspaceFocused ? 1.0 : 0.0,
           'local_detail_id':
-              double.tryParse(bubbles.activeWorkspace?.activeLocalDetailId ?? '') ??
+              double.tryParse(
+                bubbles.activeWorkspace?.activeLocalDetailId ?? '',
+              ) ??
               0.0,
         },
       );
@@ -614,191 +638,205 @@ void main() {
       );
     });
 
-    testWidgets('09_bubble_unpinned_novel_vs_pinned_back: 未固定小说返回销毁 vs 固定小说保留', (
-      tester,
-    ) async {
-      const viewport = Size(1280, 800);
-      final recorder = FlutterBehavioralParityRecorder(
-        tester: tester,
-        scenario: '09_bubble_unpinned_novel_vs_pinned_back',
-        viewport: viewport,
-        exploratory: true,
-      );
+    testWidgets(
+      '09_bubble_unpinned_novel_vs_pinned_back: 未固定小说返回销毁 vs 固定小说保留',
+      (tester) async {
+        const viewport = Size(1280, 800);
+        final recorder = FlutterBehavioralParityRecorder(
+          tester: tester,
+          scenario: '09_bubble_unpinned_novel_vs_pinned_back',
+          viewport: viewport,
+          exploratory: true,
+        );
 
-      final bubbles = WorkspaceBubbleController();
-      addTearDown(bubbles.dispose);
+        final bubbles = WorkspaceBubbleController();
+        addTearDown(bubbles.dispose);
 
-      bubbles.openOrFocus(
-        const WorkspaceBubbleItem(
-          workspaceId: 'novel:9001',
-          displayTitle: '直接阅读的小说',
-          kind: WorkspaceBubbleKind.novel,
-          pinnedAsBubble: false,
-        ),
-      );
-      recorder.recordAction(
-        const ParityAction(type: 'back', target: 'unpinned_novel'),
-      );
-      bubbles.popOneLevel();
-      recorder.captureCheckpoint(
-        state: 'unpinned_novel_dismissed',
-        metrics: {
-          'workspace_focused': bubbles.isWorkspaceFocused ? 1.0 : 0.0,
-          'bubble_count': bubbles.workspaces.length.toDouble(),
-        },
-      );
-
-      bubbles.openOrFocus(
-        const WorkspaceBubbleItem(
-          workspaceId: 'novel:9002',
-          displayTitle: '主动挂起的小说',
-          kind: WorkspaceBubbleKind.novel,
-          pinnedAsBubble: false,
-        ),
-      );
-      bubbles.pinWorkspaceAsBubble('novel:9002');
-      bubbles.selectWorkspace('novel:9002');
-      recorder.recordAction(
-        const ParityAction(type: 'back', target: 'pinned_novel'),
-      );
-      bubbles.popOneLevel();
-      await recorder.advanceClock(const Duration(milliseconds: 150));
-      recorder.captureCheckpoint(
-        state: 'pinned_novel_minimized_kept',
-        metrics: {
-          'workspace_focused': bubbles.isWorkspaceFocused ? 1.0 : 0.0,
-          'bubble_count': bubbles.workspaces.length.toDouble(),
-        },
-      );
-
-      recorder.recordAction(
-        const ParityAction(type: 'dismiss', target: 'pinned_novel'),
-      );
-      bubbles.dismissWorkspace('novel:9002');
-      await recorder.advanceClock(const Duration(milliseconds: 150));
-      recorder.captureCheckpoint(
-        state: 'pinned_novel_explicit_dismissed',
-        metrics: {'bubble_count': bubbles.workspaces.length.toDouble()},
-      );
-
-      recorder.writeTraceToFile(
-        '$_traceOutDir/09_bubble_unpinned_novel_vs_pinned_back.json',
-      );
-    });
-
-    testWidgets('10_quick_review_history_undo_and_expand_select: 快速回顾撤销栈与多卡展开点选聚焦', (
-      tester,
-    ) async {
-      const viewport = Size(1280, 800);
-      tester.view.physicalSize = viewport;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      final recorder = FlutterBehavioralParityRecorder(
-        tester: tester,
-        scenario: '10_quick_review_history_undo_and_expand_select',
-        viewport: viewport,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: VenireTheme.build(
-            brightness: Brightness.dark,
-            preset: VenirePalettePreset.ptiloSage,
+        bubbles.openOrFocus(
+          const WorkspaceBubbleItem(
+            workspaceId: 'novel:9001',
+            displayTitle: '直接阅读的小说',
+            kind: WorkspaceBubbleKind.novel,
+            pinnedAsBubble: false,
           ),
-          home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        recorder.recordAction(
+          const ParityAction(type: 'back', target: 'unpinned_novel'),
+        );
+        bubbles.popOneLevel();
+        recorder.captureCheckpoint(
+          state: 'unpinned_novel_dismissed',
+          metrics: {
+            'workspace_focused': bubbles.isWorkspaceFocused ? 1.0 : 0.0,
+            'bubble_count': bubbles.workspaces.length.toDouble(),
+          },
+        );
 
-      await tester.tap(find.byKey(const ValueKey('quickReview:false')));
-      await tester.pumpAndSettle();
+        bubbles.openOrFocus(
+          const WorkspaceBubbleItem(
+            workspaceId: 'novel:9002',
+            displayTitle: '主动挂起的小说',
+            kind: WorkspaceBubbleKind.novel,
+            pinnedAsBubble: false,
+          ),
+        );
+        bubbles.pinWorkspaceAsBubble('novel:9002');
+        bubbles.selectWorkspace('novel:9002');
+        recorder.recordAction(
+          const ParityAction(type: 'back', target: 'pinned_novel'),
+        );
+        bubbles.popOneLevel();
+        await recorder.advanceClock(const Duration(milliseconds: 150));
+        recorder.captureCheckpoint(
+          state: 'pinned_novel_minimized_kept',
+          metrics: {
+            'workspace_focused': bubbles.isWorkspaceFocused ? 1.0 : 0.0,
+            'bubble_count': bubbles.workspaces.length.toDouble(),
+          },
+        );
 
-      double currentCardIndex() {
-        for (var i = 0; i < 6; i++) {
-          if (find.textContaining('快速回顾 · ${i + 1}/').evaluate().isNotEmpty) {
-            return i.toDouble();
+        recorder.recordAction(
+          const ParityAction(type: 'dismiss', target: 'pinned_novel'),
+        );
+        bubbles.dismissWorkspace('novel:9002');
+        await recorder.advanceClock(const Duration(milliseconds: 150));
+        recorder.captureCheckpoint(
+          state: 'pinned_novel_explicit_dismissed',
+          metrics: {'bubble_count': bubbles.workspaces.length.toDouble()},
+        );
+
+        recorder.writeTraceToFile(
+          '$_traceOutDir/09_bubble_unpinned_novel_vs_pinned_back.json',
+        );
+      },
+    );
+
+    testWidgets(
+      '10_quick_review_history_undo_and_expand_select: 快速回顾撤销栈与多卡展开点选聚焦',
+      (tester) async {
+        const viewport = Size(1280, 800);
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final recorder = FlutterBehavioralParityRecorder(
+          tester: tester,
+          scenario: '10_quick_review_history_undo_and_expand_select',
+          viewport: viewport,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: VenireTheme.build(
+              brightness: Brightness.dark,
+              preset: VenirePalettePreset.ptiloSage,
+            ),
+            home: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('quickReview:false')));
+        await tester.pumpAndSettle();
+
+        double currentCardIndex() {
+          for (var i = 0; i < 6; i++) {
+            if (find.textContaining('快速回顾 · ${i + 1}/').evaluate().isNotEmpty) {
+              return i.toDouble();
+            }
           }
+          return -1.0;
         }
-        return -1.0;
-      }
 
-      double canUndoMetric() {
-        final btn = tester.widget<IconButton>(
+        double canUndoMetric() {
+          final btn = tester.widget<IconButton>(
+            find.byKey(const ValueKey('ptilo_quick_review_undo_btn')),
+          );
+          return btn.onPressed != null ? 1.0 : 0.0;
+        }
+
+        recorder.captureCheckpoint(
+          state: 'initial_no_undo',
+          metrics: {
+            'card_index': currentCardIndex(),
+            'can_undo': canUndoMetric(),
+          },
+        );
+
+        await recorder.tapTarget(
+          'next_btn',
+          find.byKey(const ValueKey('ptilo_quick_review_next_btn')),
+        );
+        await recorder.advanceClock(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        recorder.captureCheckpoint(
+          state: 'switched_to_1_can_undo',
+          metrics: {
+            'card_index': currentCardIndex(),
+            'can_undo': canUndoMetric(),
+          },
+        );
+
+        await recorder.tapTarget(
+          'undo_btn',
           find.byKey(const ValueKey('ptilo_quick_review_undo_btn')),
         );
-        return btn.onPressed != null ? 1.0 : 0.0;
-      }
-
-      recorder.captureCheckpoint(
-        state: 'initial_no_undo',
-        metrics: {'card_index': currentCardIndex(), 'can_undo': canUndoMetric()},
-      );
-
-      await recorder.tapTarget(
-        'next_btn',
-        find.byKey(const ValueKey('ptilo_quick_review_next_btn')),
-      );
-      await recorder.advanceClock(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      recorder.captureCheckpoint(
-        state: 'switched_to_1_can_undo',
-        metrics: {'card_index': currentCardIndex(), 'can_undo': canUndoMetric()},
-      );
-
-      await recorder.tapTarget(
-        'undo_btn',
-        find.byKey(const ValueKey('ptilo_quick_review_undo_btn')),
-      );
-      await recorder.advanceClock(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-      recorder.captureCheckpoint(
-        state: 'undone_to_0_no_undo',
-        metrics: {'card_index': currentCardIndex(), 'can_undo': canUndoMetric()},
-      );
-
-      await recorder.dragTarget(
-        'stack_review_engine',
-        find.text('抚云间 · 晨雾中的白面鸮'),
-        const Offset(0, 460),
-      );
-      await recorder.advanceClock(const Duration(milliseconds: 400));
-      await tester.pumpAndSettle();
-
-      final thirdCardId = PtiloWorkspaceController.catalog[2].id;
-      final thirdFinder = find.byKey(
-        ValueKey('ptilo_stack_expanded_card_$thirdCardId'),
-      );
-      await tester.drag(
-        find.byType(ListView).last,
-        const Offset(0, -220),
-      );
-      await tester.pumpAndSettle();
-      if (thirdFinder.evaluate().isNotEmpty) {
-        await tester.ensureVisible(thirdFinder);
+        await recorder.advanceClock(const Duration(milliseconds: 400));
         await tester.pumpAndSettle();
-        await recorder.tapTarget('select_card_2', thirdFinder);
-        await recorder.advanceClock(const Duration(milliseconds: 300));
+        recorder.captureCheckpoint(
+          state: 'undone_to_0_no_undo',
+          metrics: {
+            'card_index': currentCardIndex(),
+            'can_undo': canUndoMetric(),
+          },
+        );
+
+        await recorder.dragTarget(
+          'stack_review_engine',
+          find.text('抚云间 · 晨雾中的白面鸮'),
+          const Offset(0, 460),
+        );
+        await recorder.advanceClock(const Duration(milliseconds: 400));
         await tester.pumpAndSettle();
-      }
 
-      final tracked = {
-        'stack_review_engine': find.byKey(
-          const ValueKey('ptilo_stack_review_engine'),
-        ),
-        'stack_expanded_space': find.byKey(
-          const ValueKey('ptilo_stack_expanded_space'),
-        ),
-      };
-      recorder.captureCheckpoint(
-        state: 'expanded_selected_card_2',
-        trackedNodes: tracked,
-        metrics: {'card_index': currentCardIndex()},
-      );
+        final thirdCardId = PtiloWorkspaceController.catalog[2].id;
+        final thirdFinder = find.byKey(
+          ValueKey('ptilo_stack_expanded_card_$thirdCardId'),
+        );
+        await tester.drag(find.byType(ListView).last, const Offset(0, -220));
+        await tester.pumpAndSettle();
+        if (thirdFinder.evaluate().isNotEmpty) {
+          await tester.ensureVisible(thirdFinder);
+          await tester.pumpAndSettle();
+          await recorder.tapTarget('select_card_2', thirdFinder);
+          await recorder.advanceClock(const Duration(milliseconds: 300));
+          await tester.pumpAndSettle();
+        }
 
-      recorder.writeTraceToFile(
-        '$_traceOutDir/10_quick_review_history_undo_and_expand_select.json',
-      );
-    });
+        final tracked = {
+          'stack_review_engine': find.byKey(
+            const ValueKey('ptilo_stack_review_engine'),
+          ),
+          'stack_expanded_space': find.byKey(
+            const ValueKey('ptilo_stack_expanded_space'),
+          ),
+        };
+        recorder.captureCheckpoint(
+          state: 'expanded_selected_card_2',
+          trackedNodes: tracked,
+          metrics: {'card_index': currentCardIndex()},
+        );
+
+        recorder.writeTraceToFile(
+          '$_traceOutDir/10_quick_review_history_undo_and_expand_select.json',
+        );
+      },
+    );
   });
+}
+
+Rect? _anchorOf(BuildContext context) {
+  final box = context.findRenderObject() as RenderBox?;
+  if (box == null || !box.hasSize) return null;
+  return box.localToGlobal(Offset.zero) & box.size;
 }

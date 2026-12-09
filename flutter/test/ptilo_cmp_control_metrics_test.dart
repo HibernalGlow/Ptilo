@@ -221,9 +221,7 @@ void main() {
           preset: VenirePalettePreset.ptiloSage,
         ).copyWith(platform: platform),
         home: VenireExpressiveThemeBridge(
-          child: Scaffold(
-            body: VenireResponsiveContainer(child: surface),
-          ),
+          child: Scaffold(body: VenireResponsiveContainer(child: surface)),
         ),
       ),
     );
@@ -275,10 +273,10 @@ void main() {
 
         final segments = find.byType(PtiloDiscoverSegments);
         expect(tester.getSize(segments).height, 40.0);
-        final recLabel = find.descendant(
-          of: segments,
-          matching: find.text(t.ptilo.recommended),
-        ).hitTestable().first;
+        final recLabel = find
+            .descendant(of: segments, matching: find.text(t.ptilo.recommended))
+            .hitTestable()
+            .first;
         expect(
           DefaultTextStyle.of(tester.element(recLabel)).style.fontSize,
           // 跟随设计系统 ConnectedButtonSize.s 档字号（dcbdc9a 起为 13）。
@@ -311,34 +309,35 @@ void main() {
     );
   }
 
-  testWidgets('PtiloRecommendView uses 40dp segments and 44dp actions at 1280px', (
-    tester,
-  ) async {
-    final controller = PtiloWorkspaceController();
-    addTearDown(controller.dispose);
-    await pumpExpressive(
-      tester,
-      PtiloRecommendView(
-        controller: controller,
-        onOpenDetail: (_, {page = 0}) {},
-        onOpenArtist: (_, _) {},
-        onOpenTagSearch: (_) {},
-        onOpenRanking: () {},
-        onOpenR18: () {},
-        onOpenQuickReview: () {},
-        onOpenSearch: () {},
-        onOpenSettings: () {},
-        onOpenLayoutPopover: () {},
-      ),
-      width: 1280,
-    );
-    expect(tester.getSize(_key('ptilo_recommend_segments')).height, 40.0);
-    expect(
-      tester.getSize(_key('ptilo_recommend_r18_toggle')),
-      const Size.square(44),
-    );
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'PtiloRecommendView uses 40dp segments and 44dp actions at 1280px',
+    (tester) async {
+      final controller = PtiloWorkspaceController();
+      addTearDown(controller.dispose);
+      await pumpExpressive(
+        tester,
+        PtiloRecommendView(
+          controller: controller,
+          onOpenDetail: (_, {page = 0}) {},
+          onOpenArtist: (_, _) {},
+          onOpenTagSearch: (_) {},
+          onOpenRanking: () {},
+          onOpenR18: () {},
+          onOpenQuickReview: () {},
+          onOpenSearch: () {},
+          onOpenSettings: () {},
+          onOpenLayoutPopover: (_) {},
+        ),
+        width: 1280,
+      );
+      expect(tester.getSize(_key('ptilo_recommend_segments')).height, 40.0);
+      expect(
+        tester.getSize(_key('ptilo_recommend_r18_toggle')),
+        const Size.square(44),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final (width, expectCompactSquare) in [(390.0, true), (960.0, false)]) {
     testWidgets(
@@ -428,7 +427,7 @@ void main() {
           onOpenSearch: () {},
           onOpenQuickReview: () {},
           onOpenSettings: () {},
-          onOpenLayoutPopover: () {},
+          onOpenLayoutPopover: (_) {},
         ),
         width: 400,
         platform: TargetPlatform.android,

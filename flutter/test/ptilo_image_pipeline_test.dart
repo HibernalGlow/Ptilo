@@ -263,68 +263,69 @@ void main() {
   });
 
   group('Feed cards & reader pipeline integration', () {
-    testWidgets('PtiloOverlayArtworkCard 单卡优先使用 previewUrl、按卡片宽度计算 cacheWidth 且 Kotlin 失败回退带 Pixiv headers', (
-      tester,
-    ) async {
-      tester.view.devicePixelRatio = 2.0;
-      tester.view.physicalSize = const Size(1200, 1800);
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'PtiloOverlayArtworkCard 单卡优先使用 previewUrl、按卡片宽度计算 cacheWidth 且 Kotlin 失败回退带 Pixiv headers',
+      (tester) async {
+        tester.view.devicePixelRatio = 2.0;
+        tester.view.physicalSize = const Size(1200, 1800);
+        addTearDown(tester.view.reset);
 
-      const preview = 'https://i.pximg.net/c/540x540_70/42_p0_master1200.jpg';
-      const orig0 = 'https://i.pximg.net/img-original/42_p0.jpg';
-      const orig1 = 'https://i.pximg.net/img-original/42_p1.jpg';
-      final art = _makeArtwork(
-        previewUrl: preview,
-        pageUrls: const [orig0, orig1],
-      );
-      final transport = _FakeKotlinImageTransport(
-        onFetchImage: (_) async => const PtiloBridgeResponse(
-          id: '1',
-          ok: false,
-          error: PtiloBridgeError(code: 'ERR', message: 'cache miss'),
-        ),
-      );
-      final client = PtiloCoreClient(transport: transport);
-      final httpRequests = <_RecordedHttpRequest>[];
-      debugNetworkImageHttpClientProvider = () =>
-          _FakeHttpClient(requests: httpRequests);
-      addTearDown(() => debugNetworkImageHttpClientProvider = null);
-
-      final cue = BookmarkArtistCueStore();
-      addTearDown(cue.dispose);
-
-      await tester.pumpWidget(
-        _wrapBox(
-          width: 210,
-          height: 280,
-          child: PtiloOverlayArtworkCard(
-            artwork: art,
-            sourcePrefix: 'test',
-            bookmarkCue: cue,
-            bookmarked: false,
-            favoriteTags: const {},
-            blockedTags: const {},
-            client: client,
-            enableMultiCarousel: false,
-            onOpenDetail: () {},
-            onToggleBookmark: () {},
-            onOpenArtist: () {},
+        const preview = 'https://i.pximg.net/c/540x540_70/42_p0_master1200.jpg';
+        const orig0 = 'https://i.pximg.net/img-original/42_p0.jpg';
+        const orig1 = 'https://i.pximg.net/img-original/42_p1.jpg';
+        final art = _makeArtwork(
+          previewUrl: preview,
+          pageUrls: const [orig0, orig1],
+        );
+        final transport = _FakeKotlinImageTransport(
+          onFetchImage: (_) async => const PtiloBridgeResponse(
+            id: '1',
+            ok: false,
+            error: PtiloBridgeError(code: 'ERR', message: 'cache miss'),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
+        );
+        final client = PtiloCoreClient(transport: transport);
+        final httpRequests = <_RecordedHttpRequest>[];
+        debugNetworkImageHttpClientProvider = () =>
+            _FakeHttpClient(requests: httpRequests);
+        addTearDown(() => debugNetworkImageHttpClientProvider = null);
 
-      expect(transport.fetchedUrls, [preview]);
-      expect(httpRequests, hasLength(1));
-      expect(httpRequests.single.uri.toString(), preview);
-      expect(
-        httpRequests.single.headers['referer'],
-        'https://app-api.pixiv.net/',
-      );
-      final image = tester.widget<Image>(find.byType(Image));
-      expect((image.image as ResizeImage).width, 420); // 210 * 2.0
-    });
+        final cue = BookmarkArtistCueStore();
+        addTearDown(cue.dispose);
+
+        await tester.pumpWidget(
+          _wrapBox(
+            width: 210,
+            height: 280,
+            child: PtiloOverlayArtworkCard(
+              artwork: art,
+              sourcePrefix: 'test',
+              bookmarkCue: cue,
+              bookmarked: false,
+              favoriteTags: const {},
+              blockedTags: const {},
+              client: client,
+              enableMultiCarousel: false,
+              onOpenDetail: () {},
+              onToggleBookmark: () {},
+              onOpenArtist: () {},
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(transport.fetchedUrls, [preview]);
+        expect(httpRequests, hasLength(1));
+        expect(httpRequests.single.uri.toString(), preview);
+        expect(
+          httpRequests.single.headers['referer'],
+          'https://app-api.pixiv.net/',
+        );
+        final image = tester.widget<Image>(find.byType(Image));
+        expect((image.image as ResizeImage).width, 420); // 210 * 2.0
+      },
+    );
 
     testWidgets('PtiloOverlayArtworkCard 启用多图轮播时首图优先 previewUrl，并保留多页标识', (
       tester,
@@ -395,100 +396,101 @@ void main() {
       expect((images.first.image as ResizeImage).width, 380); // 190 * 2.0
     });
 
-    testWidgets('handoffIllustToRossi 保留分页原图 pageUrls、传递有效 headers 并正确门控 Kotlin 缓存解析', (
-      tester,
-    ) async {
-      final pixivArt = _makeArtwork(
-        previewUrl: 'https://i.pximg.net/c/540x540_70/42_p0_master1200.jpg',
-        pageUrls: const [
-          'https://i.pximg.net/img-original/42_p0.jpg',
-          'https://i.pximg.net/img-original/42_p1.jpg',
-        ],
-      );
-      final pawchiveArt = _makeArtwork(
-        previewUrl: 'https://img.pawchive.pw/thumbnail/data/ab/cd/abcd1.png',
-        pageUrls: const [
-          'https://file.pawchive.pw/data/ab/cd/abcd1.png',
-          'https://file.pawchive.pw/data/ef/12/ef122.png',
-        ],
-        sourceId: 'pawchive',
-        mediaHeaders: const {
-          'Referer': 'https://pawchive.pw/',
-          'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
-        },
-      );
+    testWidgets(
+      'handoffIllustToRossi 保留分页原图 pageUrls、传递有效 headers 并正确门控 Kotlin 缓存解析',
+      (tester) async {
+        final pixivArt = _makeArtwork(
+          previewUrl: 'https://i.pximg.net/c/540x540_70/42_p0_master1200.jpg',
+          pageUrls: const [
+            'https://i.pximg.net/img-original/42_p0.jpg',
+            'https://i.pximg.net/img-original/42_p1.jpg',
+          ],
+        );
+        final pawchiveArt = _makeArtwork(
+          previewUrl: 'https://img.pawchive.pw/thumbnail/data/ab/cd/abcd1.png',
+          pageUrls: const [
+            'https://file.pawchive.pw/data/ab/cd/abcd1.png',
+            'https://file.pawchive.pw/data/ef/12/ef122.png',
+          ],
+          sourceId: 'pawchive',
+          mediaHeaders: const {
+            'Referer': 'https://pawchive.pw/',
+            'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
+          },
+        );
 
-      final transport = _FakeKotlinImageTransport(
-        onFetchImage: (_) async => const PtiloBridgeResponse(
-          id: '1',
-          ok: false,
-          error: PtiloBridgeError(code: 'ERR', message: 'fail'),
-        ),
-      );
-      final client = PtiloCoreClient(transport: transport);
-      final dispatcher = _RecordingDispatcher();
+        final transport = _FakeKotlinImageTransport(
+          onFetchImage: (_) async => const PtiloBridgeResponse(
+            id: '1',
+            ok: false,
+            error: PtiloBridgeError(code: 'ERR', message: 'fail'),
+          ),
+        );
+        final client = PtiloCoreClient(transport: transport);
+        final dispatcher = _RecordingDispatcher();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: _testTheme(),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => Column(
-                children: [
-                  TextButton(
-                    onPressed: () => handoffIllustToRossi(
-                      context: context,
-                      dispatcher: dispatcher,
-                      art: pixivArt,
-                      client: client,
-                      page: 1,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _testTheme(),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    TextButton(
+                      onPressed: () => handoffIllustToRossi(
+                        context: context,
+                        dispatcher: dispatcher,
+                        art: pixivArt,
+                        client: client,
+                        page: 1,
+                      ),
+                      child: const Text('handoff-pixiv'),
                     ),
-                    child: const Text('handoff-pixiv'),
-                  ),
-                  TextButton(
-                    onPressed: () => handoffIllustToRossi(
-                      context: context,
-                      dispatcher: dispatcher,
-                      art: pawchiveArt,
-                      client: client,
-                      page: 0,
+                    TextButton(
+                      onPressed: () => handoffIllustToRossi(
+                        context: context,
+                        dispatcher: dispatcher,
+                        art: pawchiveArt,
+                        client: client,
+                        page: 0,
+                      ),
+                      child: const Text('handoff-pawchive'),
                     ),
-                    child: const Text('handoff-pawchive'),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('handoff-pixiv'));
-      await tester.pump();
-      await tester.tap(find.text('handoff-pawchive'));
-      await tester.pump();
+        await tester.tap(find.text('handoff-pixiv'));
+        await tester.pump();
+        await tester.tap(find.text('handoff-pawchive'));
+        await tester.pump();
 
-      expect(dispatcher.requests, hasLength(2));
-      final pixivReq = dispatcher.requests[0] as OpenMediaRequest;
-      expect(pixivReq.pageUrls, pixivArt.resolvedMediaUrls);
-      expect(pixivReq.initialPage, 1);
-      expect(pixivReq.coverUrl, pixivArt.cardThumbnailUrl);
-      expect(pixivReq.headers, PtiloAsyncImage.pixivHeaders);
-      expect(
-        await pixivReq.imageFileResolver!(pixivArt.resolvedMediaUrls.first),
-        isNull,
-      );
-      expect(transport.fetchedUrls, [pixivArt.resolvedMediaUrls.first]);
+        expect(dispatcher.requests, hasLength(2));
+        final pixivReq = dispatcher.requests[0] as OpenMediaRequest;
+        expect(pixivReq.pageUrls, pixivArt.resolvedMediaUrls);
+        expect(pixivReq.initialPage, 1);
+        expect(pixivReq.coverUrl, pixivArt.cardThumbnailUrl);
+        expect(pixivReq.headers, PtiloAsyncImage.pixivHeaders);
+        expect(
+          await pixivReq.imageFileResolver!(pixivArt.resolvedMediaUrls.first),
+          isNull,
+        );
+        expect(transport.fetchedUrls, [pixivArt.resolvedMediaUrls.first]);
 
-      final pawReq = dispatcher.requests[1] as OpenMediaRequest;
-      expect(pawReq.pageUrls, pawchiveArt.resolvedMediaUrls);
-      expect(pawReq.coverUrl, pawchiveArt.cardThumbnailUrl);
-      expect(pawReq.headers, pawchiveArt.mediaHeaders);
-      expect(
-        await pawReq.imageFileResolver!(pawchiveArt.resolvedMediaUrls.first),
-        isNull,
-      );
-      expect(transport.fetchedUrls, hasLength(1));
-    });
+        final pawReq = dispatcher.requests[1] as OpenMediaRequest;
+        expect(pawReq.pageUrls, pawchiveArt.resolvedMediaUrls);
+        expect(pawReq.coverUrl, pawchiveArt.cardThumbnailUrl);
+        expect(pawReq.headers, pawchiveArt.mediaHeaders);
+        expect(
+          await pawReq.imageFileResolver!(pawchiveArt.resolvedMediaUrls.first),
+          isNull,
+        );
+        expect(transport.fetchedUrls, hasLength(1));
+      },
+    );
 
     testWidgets('PtiloMangaReaderView 保留分页原图 URL、透传 headers 且按显示宽度解码', (
       tester,
@@ -540,117 +542,122 @@ void main() {
       expect((image.image as ResizeImage).width, 800); // 400 * 2.0
     });
 
-    testWidgets('PtiloMobileRankMiniCard 优先缩略图并透传 Pawchive Referer 与 User-Agent', (
-      tester,
-    ) async {
-      tester.view.devicePixelRatio = 2.0;
-      tester.view.physicalSize = const Size(1200, 1800);
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'PtiloMobileRankMiniCard 优先缩略图并透传 Pawchive Referer 与 User-Agent',
+      (tester) async {
+        tester.view.devicePixelRatio = 2.0;
+        tester.view.physicalSize = const Size(1200, 1800);
+        addTearDown(tester.view.reset);
 
-      const preview = 'https://img.pawchive.pw/thumbnail/data/rank/1.png';
-      const orig = 'https://file.pawchive.pw/data/rank/1.png';
-      final art = _makeArtwork(
-        previewUrl: preview,
-        pageUrls: const [orig],
-        sourceId: 'pawchive',
-        mediaHeaders: const {
-          'Referer': 'https://pawchive.pw/',
-          'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
-        },
-      );
-      final transport = _FakeKotlinImageTransport(
-        onFetchImage: (_) async => throw StateError('should not invoke Kotlin'),
-      );
-      final client = PtiloCoreClient(transport: transport);
-      final httpRequests = <_RecordedHttpRequest>[];
-      debugNetworkImageHttpClientProvider = () =>
-          _FakeHttpClient(requests: httpRequests);
-      addTearDown(() => debugNetworkImageHttpClientProvider = null);
+        const preview = 'https://img.pawchive.pw/thumbnail/data/rank/1.png';
+        const orig = 'https://file.pawchive.pw/data/rank/1.png';
+        final art = _makeArtwork(
+          previewUrl: preview,
+          pageUrls: const [orig],
+          sourceId: 'pawchive',
+          mediaHeaders: const {
+            'Referer': 'https://pawchive.pw/',
+            'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
+          },
+        );
+        final transport = _FakeKotlinImageTransport(
+          onFetchImage: (_) async =>
+              throw StateError('should not invoke Kotlin'),
+        );
+        final client = PtiloCoreClient(transport: transport);
+        final httpRequests = <_RecordedHttpRequest>[];
+        debugNetworkImageHttpClientProvider = () =>
+            _FakeHttpClient(requests: httpRequests);
+        addTearDown(() => debugNetworkImageHttpClientProvider = null);
 
-      await tester.pumpWidget(
-        _wrapBox(
-          width: 118,
-          height: 150,
-          child: PtiloMobileRankMiniCard(
-            rank: 1,
-            artwork: art,
-            client: client,
-            onTap: () {},
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(transport.fetchedUrls, isEmpty);
-      expect(httpRequests, hasLength(1));
-      expect(httpRequests.single.uri.toString(), preview);
-      expect(httpRequests.single.headers['referer'], 'https://pawchive.pw/');
-      expect(
-        httpRequests.single.headers['user-agent'],
-        'Prisma/4.2.4-beta.2 Flutter local booru browser',
-      );
-      final image = tester.widget<Image>(find.byType(Image));
-      expect((image.image as ResizeImage).width, 236); // 118 * 2.0
-    });
-
-    testWidgets('PtiloBentoDetailView 详情页保留原图 resolvedMediaUrls 并完整透传 Pawchive 请求头', (
-      tester,
-    ) async {
-      tester.view.devicePixelRatio = 2.0;
-      tester.view.physicalSize = const Size(1280, 900);
-      addTearDown(tester.view.reset);
-
-      const preview = 'https://img.pawchive.pw/thumbnail/data/detail/1.png';
-      const orig0 = 'https://file.pawchive.pw/data/detail/1.png';
-      const orig1 = 'https://file.pawchive.pw/data/detail/2.png';
-      final art = _makeArtwork(
-        previewUrl: preview,
-        pageUrls: const [orig0, orig1],
-        sourceId: 'pawchive',
-        mediaHeaders: const {
-          'Referer': 'https://pawchive.pw/',
-          'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
-        },
-      );
-      final controller = PtiloWorkspaceController(
-        client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
-        sourceRegistry: ContentSourceRegistry(),
-      );
-      addTearDown(controller.dispose);
-
-      final httpRequests = <_RecordedHttpRequest>[];
-      debugNetworkImageHttpClientProvider = () =>
-          _FakeHttpClient(requests: httpRequests);
-      addTearDown(() => debugNetworkImageHttpClientProvider = null);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: _testTheme(),
-          home: Scaffold(
-            body: PtiloBentoDetailView(
+        await tester.pumpWidget(
+          _wrapBox(
+            width: 118,
+            height: 150,
+            child: PtiloMobileRankMiniCard(
+              rank: 1,
               artwork: art,
-              controller: controller,
-              initialPage: 0,
-              onClose: () {},
-              onOpenArtwork: (_, {int page = 0}) {},
-              onOpenTagSearch: (_) {},
-              onHandoffToRossi: (_, {int page = 0}) {},
+              client: client,
+              onTap: () {},
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
+        );
+        await tester.pump();
 
-      expect(httpRequests.any((r) => r.uri.toString() == orig0), isTrue);
-      expect(httpRequests.any((r) => r.uri.toString() == preview), isFalse);
-      for (final req in httpRequests.where((r) => r.uri.toString() == orig0)) {
-        expect(req.headers['referer'], 'https://pawchive.pw/');
+        expect(transport.fetchedUrls, isEmpty);
+        expect(httpRequests, hasLength(1));
+        expect(httpRequests.single.uri.toString(), preview);
+        expect(httpRequests.single.headers['referer'], 'https://pawchive.pw/');
         expect(
-          req.headers['user-agent'],
+          httpRequests.single.headers['user-agent'],
           'Prisma/4.2.4-beta.2 Flutter local booru browser',
         );
-      }
-    });
+        final image = tester.widget<Image>(find.byType(Image));
+        expect((image.image as ResizeImage).width, 236); // 118 * 2.0
+      },
+    );
+
+    testWidgets(
+      'PtiloBentoDetailView 详情页保留原图 resolvedMediaUrls 并完整透传 Pawchive 请求头',
+      (tester) async {
+        tester.view.devicePixelRatio = 2.0;
+        tester.view.physicalSize = const Size(1280, 900);
+        addTearDown(tester.view.reset);
+
+        const preview = 'https://img.pawchive.pw/thumbnail/data/detail/1.png';
+        const orig0 = 'https://file.pawchive.pw/data/detail/1.png';
+        const orig1 = 'https://file.pawchive.pw/data/detail/2.png';
+        final art = _makeArtwork(
+          previewUrl: preview,
+          pageUrls: const [orig0, orig1],
+          sourceId: 'pawchive',
+          mediaHeaders: const {
+            'Referer': 'https://pawchive.pw/',
+            'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
+          },
+        );
+        final controller = PtiloWorkspaceController(
+          client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+          sourceRegistry: ContentSourceRegistry(),
+        );
+        addTearDown(controller.dispose);
+
+        final httpRequests = <_RecordedHttpRequest>[];
+        debugNetworkImageHttpClientProvider = () =>
+            _FakeHttpClient(requests: httpRequests);
+        addTearDown(() => debugNetworkImageHttpClientProvider = null);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _testTheme(),
+            home: Scaffold(
+              body: PtiloBentoDetailView(
+                artwork: art,
+                controller: controller,
+                initialPage: 0,
+                onClose: () {},
+                onOpenArtwork: (_, {int page = 0}) {},
+                onOpenTagSearch: (_) {},
+                onHandoffToRossi: (_, {int page = 0}) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(httpRequests.any((r) => r.uri.toString() == orig0), isTrue);
+        expect(httpRequests.any((r) => r.uri.toString() == preview), isFalse);
+        for (final req in httpRequests.where(
+          (r) => r.uri.toString() == orig0,
+        )) {
+          expect(req.headers['referer'], 'https://pawchive.pw/');
+          expect(
+            req.headers['user-agent'],
+            'Prisma/4.2.4-beta.2 Flutter local booru browser',
+          );
+        }
+      },
+    );
   });
 }

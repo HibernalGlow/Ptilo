@@ -32,7 +32,8 @@ Widget _wrapWithBridge(
       preset: VenirePalettePreset.ptiloSage,
     ),
     builder: (context, inner) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(disableAnimations: disableAnimations),
+      data: MediaQuery.of(context)
+          .copyWith(disableAnimations: disableAnimations),
       child: VenireExpressiveThemeBridge(child: Scaffold(body: inner)),
     ),
     home: child,
@@ -277,7 +278,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // Quick review & refresh squircle buttons use M3EButton.
-        await tester.tap(find.byKey(const ValueKey('following_open_recall_btn')));
+        await tester.tap(
+          find.byKey(const ValueKey('following_open_recall_btn')),
+        );
         await tester.pumpAndSettle();
         expect(recallOpened, 1);
 
@@ -323,7 +326,10 @@ void main() {
         // Compact (< 600dp) renders compact layout toggle without overflow.
         await tester.binding.setSurfaceSize(const Size(390, 820));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('following_layout_mode_toggle')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('following_layout_mode_toggle')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );
@@ -497,15 +503,24 @@ void main() {
 
         // Shortest-column placement: item 0 (220) is left, item 1 (80) is right,
         // so item 2 must be placed below item 1 in the right column.
-        final rect0 = tester.getRect(find.byKey(const ValueKey('sliver_item_0')));
-        final rect1 = tester.getRect(find.byKey(const ValueKey('sliver_item_1')));
-        final rect2 = tester.getRect(find.byKey(const ValueKey('sliver_item_2')));
+        final rect0 = tester.getRect(
+          find.byKey(const ValueKey('sliver_item_0')),
+        );
+        final rect1 = tester.getRect(
+          find.byKey(const ValueKey('sliver_item_1')),
+        );
+        final rect2 = tester.getRect(
+          find.byKey(const ValueKey('sliver_item_2')),
+        );
         expect(rect2.left, closeTo(rect1.left, 0.1));
         expect(rect2.top, closeTo(rect1.bottom + 10, 0.1));
         expect(rect0.left, lessThan(rect1.left));
 
         // Scrolling down builds later items on demand.
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1800));
+        await tester.drag(
+          find.byType(CustomScrollView),
+          const Offset(0, -1800),
+        );
         await tester.pumpAndSettle();
         expect(builtIndices.any((i) => i >= 20), isTrue);
         expect(tester.takeException(), isNull);

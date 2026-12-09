@@ -25,9 +25,7 @@ Widget _wrap(Widget child, {Size size = const Size(1024, 820)}) {
 }
 
 void main() {
-  testWidgets('搜索页与本地热度榜顶栏均提供「转为悬浮气泡」按钮并可弹出对应气泡', (
-    tester,
-  ) async {
+  testWidgets('搜索页与本地热度榜顶栏均提供「转为悬浮气泡」按钮并可弹出对应气泡', (tester) async {
     final c = PtiloWorkspaceController();
     addTearDown(c.dispose);
     SpecialPanelKind? poppedKind;
@@ -104,15 +102,14 @@ void main() {
           onOpenArtwork: (_, {int page = 0}) {},
           onOpenTagSearch: (_) {},
           onHandoffToRossi: (_, {int page = 0}) {},
-          onHandoffNovel:
-              ({
-                required novelId,
-                required title,
-                required contentText,
-                authorName,
-                seriesId,
-                seriesTitle,
-              }) async {},
+          onHandoffNovel: ({
+            required novelId,
+            required title,
+            required contentText,
+            authorName,
+            seriesId,
+            seriesTitle,
+          }) async {},
         ),
       ),
     );
@@ -144,21 +141,22 @@ void main() {
           onOpenArtwork: (_, {int page = 0}) {},
           onOpenTagSearch: (_) {},
           onHandoffToRossi: (_, {int page = 0}) {},
-          onHandoffNovel:
-              ({
-                required novelId,
-                required title,
-                required contentText,
-                authorName,
-                seriesId,
-                seriesTitle,
-              }) async {},
+          onHandoffNovel: ({
+            required novelId,
+            required title,
+            required contentText,
+            authorName,
+            seriesId,
+            seriesTitle,
+          }) async {},
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    final novelPinBtn = find.byKey(const ValueKey('ptilo_novel_pin_bubble_btn'));
+    final novelPinBtn = find.byKey(
+      const ValueKey('ptilo_novel_pin_bubble_btn'),
+    );
     expect(novelPinBtn, findsOneWidget);
     await tester.tap(novelPinBtn);
     await tester.pumpAndSettle();
@@ -167,9 +165,7 @@ void main() {
     expect(c.bubbles.windowMode, WorkspaceWindowMode.floating);
   });
 
-  testWidgets('设置页、快速回顾与推荐画师均支持弹出气泡并在气泡宿主完整渲染', (
-    tester,
-  ) async {
+  testWidgets('设置页、快速回顾与推荐画师均支持弹出气泡并在气泡宿主完整渲染', (tester) async {
     tester.view.physicalSize = const Size(1280, 820);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -196,7 +192,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('special_panel_pop_out_bubble')));
+    await tester.tap(
+      find.byKey(const ValueKey('special_panel_pop_out_bubble')),
+    );
     await tester.pumpAndSettle();
     expect(
       c.bubbles.activeWorkspace?.specialPanelKind,
@@ -231,7 +229,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('special_panel_pop_out_bubble')));
+    await tester.tap(
+      find.byKey(const ValueKey('special_panel_pop_out_bubble')),
+    );
     await tester.pumpAndSettle();
     expect(
       c.bubbles.activeWorkspace?.specialPanelKind,

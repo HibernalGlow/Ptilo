@@ -58,59 +58,63 @@ class _FakeLiveRustTransport implements PtiloCoreTransport {
         'lastTimestamp': 1000,
         'lastSummary': 'synced',
       },
-      'sync.import_zip' => {
-        'message': 'zip restored',
-        'widgetBoardCount': 0,
-      },
+      'sync.import_zip' => {'message': 'zip restored', 'widgetBoardCount': 0},
       'settings.export' => {'json': '{}'},
       'history.list' || 'watch_later.list' || 'pool.list' => <Object?>[],
-      'search.history.list' => syncedDataAvailable
-          ? {
-              'history': ['オリジナル', '風景'],
-              'pinned': ['オリジナル'],
-            }
-          : {'history': <String>[], 'pinned': <String>[]},
-      'search.presets.list' => syncedDataAvailable
-          ? {
-              'items': [
-                {
-                  'id': 'preset_real_1',
-                  'name': '原创 5000+',
-                  'query': 'オリジナル 5000users入り',
-                  'autoCheckEnabled': true,
-                  'unreadNewCount': 2,
-                  'collectedCount': 12,
-                  'hideAi': true,
-                  'hideR18': true,
-                  'sort': 'popular_desc',
-                },
-              ],
-              'lastLocalRankingPresetId': 'preset_real_1',
-            }
-          : {'items': <Object?>[], 'lastLocalRankingPresetId': null},
+      'search.history.list' =>
+        syncedDataAvailable
+            ? {
+                'history': ['オリジナル', '風景'],
+                'pinned': ['オリジナル'],
+              }
+            : {'history': <String>[], 'pinned': <String>[]},
+      'search.presets.list' =>
+        syncedDataAvailable
+            ? {
+                'items': [
+                  {
+                    'id': 'preset_real_1',
+                    'name': '原创 5000+',
+                    'query': 'オリジナル 5000users入り',
+                    'autoCheckEnabled': true,
+                    'unreadNewCount': 2,
+                    'collectedCount': 12,
+                    'hideAi': true,
+                    'hideR18': true,
+                    'sort': 'popular_desc',
+                  },
+                ],
+                'lastLocalRankingPresetId': 'preset_real_1',
+              }
+            : {'items': <Object?>[], 'lastLocalRankingPresetId': null},
       'tags.favorites.list' => {
         'tags': syncedDataAvailable ? ['厚塗り'] : <String>[],
       },
-      'local_ranking.list' => syncedDataAvailable
-          ? {
-              'presetId': params['presetId'],
-              'totalCount': 1,
-              'items': [
-                {
-                  'id': 90001,
-                  'title': 'Synced Local Work',
-                  'authorId': 55,
-                  'authorName': 'Tester',
-                  'width': 800,
-                  'height': 1200,
-                  'pageCount': 1,
-                  'totalBookmarks': 4200,
-                  'tags': ['オリジナル'],
-                  'previewUrl': '',
-                },
-              ],
-            }
-          : {'presetId': params['presetId'], 'totalCount': 0, 'items': <Object?>[]},
+      'local_ranking.list' =>
+        syncedDataAvailable
+            ? {
+                'presetId': params['presetId'],
+                'totalCount': 1,
+                'items': [
+                  {
+                    'id': 90001,
+                    'title': 'Synced Local Work',
+                    'authorId': 55,
+                    'authorName': 'Tester',
+                    'width': 800,
+                    'height': 1200,
+                    'pageCount': 1,
+                    'totalBookmarks': 4200,
+                    'tags': ['オリジナル'],
+                    'previewUrl': '',
+                  },
+                ],
+              }
+            : {
+                'presetId': params['presetId'],
+                'totalCount': 0,
+                'items': <Object?>[],
+              },
       _ => {'ok': true},
     };
     return PtiloBridgeResponse(
@@ -211,65 +215,58 @@ void main() {
       expect(controller.favoriteTags, isEmpty);
     });
 
-    test(
-      'hydrates search history, presets, favorites, and local ranking from backend',
-      () async {
-        final transport = _FakeLiveRustTransport();
-        final controller = PtiloWorkspaceController(
-          client: PtiloCoreClient(transport: transport),
-        );
-        addTearDown(controller.dispose);
+    test('hydrates search history, presets, favorites, and local ranking from backend', () async {
+      final transport = _FakeLiveRustTransport();
+      final controller = PtiloWorkspaceController(
+        client: PtiloCoreClient(transport: transport),
+      );
+      addTearDown(controller.dispose);
 
-        await controller.hydrateSearchAndPresetsFromBackend();
+      await controller.hydrateSearchAndPresetsFromBackend();
 
-        expect(controller.searchHistory, ['オリジナル', '風景']);
-        expect(controller.pinnedKeywords, ['オリジナル']);
-        expect(controller.searchPresets.length, 1);
-        expect(controller.searchPresets.first.id, 'preset_real_1');
-        expect(controller.favoriteTags, contains('厚塗り'));
-        expect(controller.localRankingTotalCount, 1);
-        expect(controller.localRankingItems.first.id, '90001');
-      },
-    );
+      expect(controller.searchHistory, ['オリジナル', '風景']);
+      expect(controller.pinnedKeywords, ['オリジナル']);
+      expect(controller.searchPresets.length, 1);
+      expect(controller.searchPresets.first.id, 'preset_real_1');
+      expect(controller.favoriteTags, contains('厚塗り'));
+      expect(controller.localRankingTotalCount, 1);
+      expect(controller.localRankingItems.first.id, '90001');
+    });
 
-    test(
-      'setSearchDraft does not pollute searchHistory while setSearchQuery persists it',
-      () async {
-        final transport = _FakeLiveRustTransport();
-        final controller = PtiloWorkspaceController(
-          client: PtiloCoreClient(transport: transport),
-        );
-        addTearDown(controller.dispose);
+    test('setSearchDraft does not pollute searchHistory while setSearchQuery persists it', () async {
+      final transport = _FakeLiveRustTransport();
+      final controller = PtiloWorkspaceController(
+        client: PtiloCoreClient(transport: transport),
+      );
+      addTearDown(controller.dispose);
 
-        controller.setSearchDraft('f');
-        controller.setSearchDraft('fr');
-        controller.setSearchDraft('frieren');
-        expect(controller.searchHistory, isEmpty);
-        expect(
-          transport.calls.where((e) => e.$1 == 'search.history.record'),
-          isEmpty,
-        );
+      controller.setSearchDraft('f');
+      controller.setSearchDraft('fr');
+      controller.setSearchDraft('frieren');
+      expect(controller.searchHistory, isEmpty);
+      expect(
+        transport.calls.where((e) => e.$1 == 'search.history.record'),
+        isEmpty,
+      );
 
-        controller.setSearchQuery('frieren');
-        expect(controller.searchHistory, ['frieren']);
-        expect(
-          transport.calls.any(
-            (e) =>
-                e.$1 == 'search.history.record' && e.$2['term'] == 'frieren',
-          ),
-          isTrue,
-        );
+      controller.setSearchQuery('frieren');
+      expect(controller.searchHistory, ['frieren']);
+      expect(
+        transport.calls.any(
+          (e) => e.$1 == 'search.history.record' && e.$2['term'] == 'frieren',
+        ),
+        isTrue,
+      );
 
-        await controller.toggleFavoriteTag('frieren');
-        expect(controller.favoriteTags, contains('frieren'));
-        expect(
-          transport.calls.any(
-            (e) => e.$1 == 'tags.favorites.toggle' && e.$2['tag'] == 'frieren',
-          ),
-          isTrue,
-        );
-      },
-    );
+      await controller.toggleFavoriteTag('frieren');
+      expect(controller.favoriteTags, contains('frieren'));
+      expect(
+        transport.calls.any(
+          (e) => e.$1 == 'tags.favorites.toggle' && e.$2['tag'] == 'frieren',
+        ),
+        isTrue,
+      );
+    });
 
     testWidgets(
       'PtiloSyncSettingsPane refreshes search history, presets, and local ranking after sync.now and sync.import_zip',
@@ -328,7 +325,9 @@ void main() {
         await controller.refreshLocalStateAfterSync();
         expect(controller.searchPresets, isEmpty);
 
-        final importZipTile = find.byKey(const ValueKey('ptilo_sync_import_zip_tile'));
+        final importZipTile = find.byKey(
+          const ValueKey('ptilo_sync_import_zip_tile'),
+        );
         await tester.scrollUntilVisible(
           importZipTile,
           -300,
@@ -350,7 +349,9 @@ void main() {
           find.byKey(const ValueKey('ptilo_sync_path_dialog_input')),
           '/tmp/fake_cmp_backup.zip',
         );
-        await tester.tap(find.byKey(const ValueKey('ptilo_sync_path_dialog_confirm')));
+        await tester.tap(
+          find.byKey(const ValueKey('ptilo_sync_path_dialog_confirm')),
+        );
         await tester.pumpAndSettle();
 
         expect(controller.searchHistory, ['オリジナル', '風景']);
@@ -478,7 +479,10 @@ void main() {
 
         await tester.pumpWidget(buildPhoneShell(dockVisible: true));
         await tester.pumpAndSettle();
-        expect(find.text(PtiloTab.discover.label).hitTestable(), findsOneWidget);
+        expect(
+          find.text(PtiloTab.discover.label).hitTestable(),
+          findsOneWidget,
+        );
 
         await tester.pumpWidget(buildPhoneShell(dockVisible: false));
         await tester.pumpAndSettle();

@@ -39,7 +39,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('settings_pane_permissions')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings_pane_permissions')),
+      findsOneWidget,
+    );
     expect(find.text('所有文件访问权限 (All Files Access)'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('ptilo_permission_btn_allFilesAccess')),
@@ -54,7 +57,9 @@ void main() {
     expect(requested, ['allFilesAccess']);
 
     // 模拟返回后刷新状态，验证权限状态同步更新
-    await tester.tap(find.byKey(const ValueKey('ptilo_permission_refresh_btn')));
+    await tester.tap(
+      find.byKey(const ValueKey('ptilo_permission_refresh_btn')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Android 权限状态总览（已授予 3/5）'), findsOneWidget);
   });

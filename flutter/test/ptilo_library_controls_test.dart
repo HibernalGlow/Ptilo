@@ -23,9 +23,7 @@ Widget _wrapTestPage(Widget child, {Size size = const Size(1280, 800)}) {
         preset: VenirePalettePreset.ptiloSage,
       ),
       home: VenireExpressiveThemeBridge(
-        child: Scaffold(
-          body: VenireResponsiveContainer(child: child),
-        ),
+        child: Scaffold(body: VenireResponsiveContainer(child: child)),
       ),
     ),
   );
@@ -153,7 +151,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('ptilo_library_page')), findsOneWidget);
-      expect(find.byKey(const ValueKey('ptilo_mirror_control_bar')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_mirror_control_bar')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('ptilo_library_keep_chip')));
       await tester.pumpAndSettle();
@@ -162,7 +163,9 @@ void main() {
       await tester.tap(find.text('最早留存').hitTestable().first);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('ptilo_library_watch_later_chip')));
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_library_watch_later_chip')),
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('稍后再看'), findsWidgets);
 
@@ -200,7 +203,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('ptilo_downloads_page')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_downloads_page')),
+        findsOneWidget,
+      );
       expect(find.text('下载中心'), findsOneWidget);
       expect(find.text('任务卡片'), findsWidgets);
       expect(find.text('作品画廊'), findsWidgets);
@@ -309,11 +315,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('完成布局'), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const ValueKey('me_header_auth_button')));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('me_header_auth_button')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('me_header_auth_button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('ptilo_auth_manage_dialog')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_auth_manage_dialog')),
+        findsOneWidget,
+      );
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
