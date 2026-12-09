@@ -191,6 +191,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     }
     watchLaterItems = await client.listWatchLater(accountId: aid);
     _notifyWorkspaceListeners();
+    scheduleDebouncedCloudAutoSync();
   }
 
   /// GAP-ME-005: 切号前清空个人库三项本地缓存，防止跨号串数据。
@@ -263,12 +264,14 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     await client.addMuteTag(trimmed);
     mutedTags = (await client.getMutes()).tags;
     _notifyWorkspaceListeners();
+    scheduleDebouncedCloudAutoSync();
   }
 
   Future<void> removeMuteTag(String tag) async {
     await client.removeMuteTag(tag);
     mutedTags = (await client.getMutes()).tags;
     _notifyWorkspaceListeners();
+    scheduleDebouncedCloudAutoSync();
   }
 
   /// GAP-TAG-009: 用户/作品屏蔽读写并同步 Rust 引擎。
@@ -277,12 +280,14 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     mutedUserIds.add(userId);
     _notifyWorkspaceListeners();
     await _safeCall(() => client.addMuteUser(userId, userName: userName));
+    scheduleDebouncedCloudAutoSync();
   }
 
   Future<void> removeMuteUser(int userId) async {
     mutedUserIds.remove(userId);
     _notifyWorkspaceListeners();
     await _safeCall(() => client.removeMuteUser(userId));
+    scheduleDebouncedCloudAutoSync();
   }
 
   Future<void> muteUser(int userId, {String userName = ''}) =>
@@ -301,12 +306,14 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     await _safeCall(
       () => client.addMuteWork(workId, title: title, workType: workType),
     );
+    scheduleDebouncedCloudAutoSync();
   }
 
   Future<void> removeMuteWork(int workId, {String workType = 'illust'}) async {
     mutedWorkIds.remove(workId);
     _notifyWorkspaceListeners();
     await _safeCall(() => client.removeMuteWork(workId, workType: workType));
+    scheduleDebouncedCloudAutoSync();
   }
 
   Future<void> muteWork(
@@ -322,5 +329,6 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     await client.deleteLocalPool(poolId);
     localPools = await client.listLocalPools();
     _notifyWorkspaceListeners();
+    scheduleDebouncedCloudAutoSync();
   }
 }
