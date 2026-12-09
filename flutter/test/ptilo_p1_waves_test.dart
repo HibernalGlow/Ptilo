@@ -48,11 +48,21 @@ void main() {
   test('Wave A: QuickReview composite key, page-seen transition, and busy finally cleanup', () async {
     final qr = QuickReviewController(accountId: 7);
     expect(
-      QuickReviewController.compositeWorkKey('99', sourceId: 'danbooru', workType: 'illust'),
+      QuickReviewController.compositeWorkKey(
+        '99',
+        sourceId: 'danbooru',
+        workType: 'illust',
+      ),
       'danbooru:illust:99',
     );
-    expect(qr.markPageSeen('99', 0, 2, sourceId: 'danbooru'), QuickReviewReadState.viewed);
-    expect(qr.markPageSeen('99', 1, 2, sourceId: 'danbooru'), QuickReviewReadState.read);
+    expect(
+      qr.markPageSeen('99', 0, 2, sourceId: 'danbooru'),
+      QuickReviewReadState.viewed,
+    );
+    expect(
+      qr.markPageSeen('99', 1, 2, sourceId: 'danbooru'),
+      QuickReviewReadState.read,
+    );
 
     await qr.runBusyAction(() async => throw StateError('network down'));
     expect(qr.busy, isFalse);
@@ -67,13 +77,21 @@ void main() {
       const DirectTransportConfig(mode: DirectTransportMode.rhttpEch),
     );
     final roundTrip = PerTargetDirectTransportPolicy.fromJson(next.toJson());
-    expect(roundTrip.configFor(PixivTransportTarget.appApi).mode, DirectTransportMode.rhttpEch);
-    expect(roundTrip.configFor(PixivTransportTarget.oauth).mode, DirectTransportMode.rhttpSniBypass);
+    expect(
+      roundTrip.configFor(PixivTransportTarget.appApi).mode,
+      DirectTransportMode.rhttpEch,
+    );
+    expect(
+      roundTrip.configFor(PixivTransportTarget.oauth).mode,
+      DirectTransportMode.rhttpSniBypass,
+    );
 
     final transport = _MockTransport((m, p) {
       if (m == 'network.validate_proxy') {
         final u = p['url']?.toString() ?? '';
-        return _ok({'valid': u.startsWith('socks5://') || u.startsWith('http://')});
+        return _ok({
+          'valid': u.startsWith('socks5://') || u.startsWith('http://'),
+        });
       }
       return _ok({});
     });
@@ -104,7 +122,10 @@ void main() {
     final store = PtiloSettingsStore(client: client);
 
     // GAP-SET-001
-    await store.setValue('navigation.dockTabOrder', jsonEncode(['ranking', 'discover', 'ranking']));
+    await store.setValue(
+      'navigation.dockTabOrder',
+      jsonEncode(['ranking', 'discover', 'ranking']),
+    );
     await store.setValue('navigation.dockHiddenTabs', jsonEncode(['stats']));
     final resolved = resolvePtiloDockTabs(store);
     expect(resolved.first, PtiloTab.ranking);
@@ -138,7 +159,10 @@ void main() {
 
     // GAP-SRCH-007 & GAP-SRCH-008
     expect(
-      PtiloCoreClientP1Ext.resolveSearchSortForAccount(requestedSort: 'popular_desc', isPremium: false),
+      PtiloCoreClientP1Ext.resolveSearchSortForAccount(
+        requestedSort: 'popular_desc',
+        isPremium: false,
+      ),
       'popular_preview',
     );
     final hist = PtiloProviderSearchHistory(client: client, maxPerProvider: 2);
@@ -155,7 +179,16 @@ void main() {
       isKept: true,
       isInWatchLater: false,
     );
-    expect(feedMenu, containsAll(['bookmark', 'unkeep', 'add_watch_later', 'mute_artist', 'mute_work']));
+    expect(
+      feedMenu,
+      containsAll([
+        'bookmark',
+        'unkeep',
+        'add_watch_later',
+        'mute_artist',
+        'mute_work',
+      ]),
+    );
     store.dispose();
   });
 
@@ -173,7 +206,9 @@ void main() {
       }
       return _ok({});
     });
-    final store = PtiloSettingsStore(client: PtiloCoreClient(transport: transport));
+    final store = PtiloSettingsStore(
+      client: PtiloCoreClient(transport: transport),
+    );
 
     // GAP-DET-002
     final widths = PtiloWorkspaceSidebarWidthStore(store);
@@ -183,9 +218,19 @@ void main() {
 
     // GAP-DET-004
     final spotlight = PtiloSpotlightPolicy(store);
-    await spotlight.setSpotlightEnabled(contextKey: 'discover', isPhone: false, enabled: true);
-    expect(spotlight.isSpotlightEnabled(contextKey: 'discover', isPhone: false), isTrue);
-    expect(spotlight.isSpotlightEnabled(contextKey: 'discover', isPhone: true), isFalse);
+    await spotlight.setSpotlightEnabled(
+      contextKey: 'discover',
+      isPhone: false,
+      enabled: true,
+    );
+    expect(
+      spotlight.isSpotlightEnabled(contextKey: 'discover', isPhone: false),
+      isTrue,
+    );
+    expect(
+      spotlight.isSpotlightEnabled(contextKey: 'discover', isPhone: true),
+      isFalse,
+    );
 
     // GAP-DET-016
     final ugoira = PtiloUgoiraPlaybackController(frameDelaysMs: [50, 50, 50]);
@@ -204,7 +249,9 @@ void main() {
     await session.commit(store);
     expect(boardImports, 1);
     expect(
-      store.mePlacements.firstWhere((e) => e.id == PtiloMeWidgetIds.downloads).visible,
+      store.mePlacements
+          .firstWhere((e) => e.id == PtiloMeWidgetIds.downloads)
+          .visible,
       isFalse,
     );
     session.dispose();

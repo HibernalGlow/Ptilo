@@ -19,7 +19,9 @@ Future<void> _ensureFonts() async {
   final cjkFile = File('/System/Library/Fonts/Hiragino Sans GB.ttc');
   if (cjkFile.existsSync()) {
     final loader = FontLoader(_goldenFontFamily);
-    loader.addFont(Future.value(ByteData.sublistView(await cjkFile.readAsBytes())));
+    loader.addFont(
+      Future.value(ByteData.sublistView(await cjkFile.readAsBytes())),
+    );
     await loader.load();
   }
   final iconsFile = File(
@@ -86,9 +88,7 @@ Future<void> _snap(WidgetTester tester, String name) async {
   final image = boundary.toImageSync(pixelRatio: 2.0);
   final bytes = await image.toByteData(format: ImageByteFormat.png);
   image.dispose();
-  File('/tmp/stage_$name.png').writeAsBytesSync(
-    bytes!.buffer.asUint8List(),
-  );
+  File('/tmp/stage_$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
 }
 
 Future<void> _renderOne(
@@ -116,19 +116,31 @@ void main() {
 
   testWidgets(
     'browse',
-    (t) => _renderOne(t, 'browse', (s) => PtiloBrowseSandboxStage(settingsStore: s)),
+    (t) => _renderOne(
+      t,
+      'browse',
+      (s) => PtiloBrowseSandboxStage(settingsStore: s),
+    ),
     timeout: const Timeout(Duration(seconds: 60)),
   );
 
   testWidgets(
     'pulse',
-    (t) => _renderOne(t, 'pulse', (s) => PtiloPulseNotificationStage(settingsStore: s)),
+    (t) => _renderOne(
+      t,
+      'pulse',
+      (s) => PtiloPulseNotificationStage(settingsStore: s),
+    ),
     timeout: const Timeout(Duration(seconds: 60)),
   );
 
   testWidgets(
     'qr',
-    (t) => _renderOne(t, 'qr', (s) => PtiloQuickReviewBatchStage(settingsStore: s)),
+    (t) => _renderOne(
+      t,
+      'qr',
+      (s) => PtiloQuickReviewBatchStage(settingsStore: s),
+    ),
     timeout: const Timeout(Duration(seconds: 60)),
   );
 }

@@ -247,8 +247,10 @@ final class _DummyDanbooruSource implements ContentSource {
   );
 
   @override
-  Future<List<String>> autocompleteTags(String prefix, {int limit = 10}) async =>
-      const [];
+  Future<List<String>> autocompleteTags(
+    String prefix, {
+    int limit = 10,
+  }) async => const [];
 
   @override
   Future<MediaWork?> fetchWorkDetail(String workId) async => null;
@@ -308,7 +310,9 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('ptilo_notes_overlay_toggle')));
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_notes_overlay_toggle')),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ptilo_note_box_n1')), findsNothing);
     });
@@ -373,68 +377,65 @@ void main() {
   });
 
   group('Wave 3 Controller Rust Wiring', () {
-    test(
-      'wires autocomplete, popular, blacklist, fanout, and detail extras to Rust RPCs',
-      () async {
-        final transport = _Wave3MockLiveTransport();
-        final registry = ContentSourceRegistry()
-          ..register(_DummyDanbooruSource());
-        final controller = PtiloWorkspaceController(
-          client: PtiloCoreClient(transport: transport),
-          sourceRegistry: registry,
-        );
-        addTearDown(controller.dispose);
-        controller.mutedTags = ['bad_tag'];
+    test('wires autocomplete, popular, blacklist, fanout, and detail extras to Rust RPCs', () async {
+      final transport = _Wave3MockLiveTransport();
+      final registry = ContentSourceRegistry()
+        ..register(_DummyDanbooruSource());
+      final controller = PtiloWorkspaceController(
+        client: PtiloCoreClient(transport: transport),
+        sourceRegistry: registry,
+      );
+      addTearDown(controller.dispose);
+      controller.mutedTags = ['bad_tag'];
 
-        await controller.selectSearchSource('danbooru');
-        final suggestions = await controller.autocompleteExternalTags('pt');
-        expect(suggestions, contains('ptilopsis_(arknights)'));
+      await controller.selectSearchSource('danbooru');
+      final suggestions = await controller.autocompleteExternalTags('pt');
+      expect(suggestions, contains('ptilopsis_(arknights)'));
 
-        await controller.setExternalFeedMode(1);
-        expect(controller.activeExternalWorks.length, 1);
-        expect(controller.activeExternalWorks.first.id, '9001');
-        expect(controller.activeExternalBlacklistHiddenCount, 1);
+      await controller.setExternalFeedMode(1);
+      expect(controller.activeExternalWorks.length, 1);
+      expect(controller.activeExternalWorks.first.id, '9001');
+      expect(controller.activeExternalBlacklistHiddenCount, 1);
 
-        await controller.selectSearchSource('all_prisma');
-        expect(controller.activeExternalWorks.length, 1);
-        expect(controller.activeExternalWorks.first.id, '7001');
-        expect(controller.activeFanoutStats.length, 1);
-        expect(controller.activeFanoutStats.first.sourceId, 'danbooru');
-        expect(controller.activeExternalBlacklistHiddenCount, 2);
+      await controller.selectSearchSource('all_prisma');
+      expect(controller.activeExternalWorks.length, 1);
+      expect(controller.activeExternalWorks.first.id, '7001');
+      expect(controller.activeFanoutStats.length, 1);
+      expect(controller.activeFanoutStats.first.sourceId, 'danbooru');
+      expect(controller.activeExternalBlacklistHiddenCount, 2);
 
-        final art = PtiloArtworkItem(
-          id: '9001',
-          sourceId: 'danbooru',
-          title: 'Popular Ptilopsis',
-          translatedTitle: 'Popular Ptilopsis',
-          artistId: 'rhine_artist',
-          artistName: 'rhine_artist',
-          translatedArtistName: 'rhine_artist',
-          width: 1000,
-          height: 1400,
-          pageCount: 1,
-          bookmarkCount: 520,
-          tags: const ['ptilopsis_(arknights)', 'highres'],
-          caption: 'Download: https://cloud.example.invalid/u/AbC_123',
-          topColor: const Color(0xFF356859),
-          bottomColor: const Color(0xFF162E27),
-          artistStatus: const ArtistStatusSnapshot(
-            state: ArtistRelationshipState.neutral,
-          ),
-        );
-        await controller.loadArtworkDetailExtras(art);
+      final art = PtiloArtworkItem(
+        id: '9001',
+        sourceId: 'danbooru',
+        title: 'Popular Ptilopsis',
+        translatedTitle: 'Popular Ptilopsis',
+        artistId: 'rhine_artist',
+        artistName: 'rhine_artist',
+        translatedArtistName: 'rhine_artist',
+        width: 1000,
+        height: 1400,
+        pageCount: 1,
+        bookmarkCount: 520,
+        tags: const ['ptilopsis_(arknights)', 'highres'],
+        caption: 'Download: https://cloud.example.invalid/u/AbC_123',
+        topColor: const Color(0xFF356859),
+        bottomColor: const Color(0xFF162E27),
+        artistStatus: const ArtistStatusSnapshot(
+          state: ArtistRelationshipState.neutral,
+        ),
+      );
+      await controller.loadArtworkDetailExtras(art);
 
-        final extras = controller.externalExtrasCache['9001'];
-        expect(extras, isNotNull);
-        expect(extras!.notes.length, 1);
-        expect(extras.notes.first.plainBody, 'Good morning!');
-        expect(extras.cloudLinks.length, 1);
-        expect(extras.cloudLinks.first.detectedCode, 'abcd');
-        expect(extras.commentary?.translatedTitle, 'Ptilopsis');
-        expect(extras.dtextCaptionMarkdown, contains('## Notes'));
-        expect(controller.relatedCache['9001']?.length, 1);
-        expect(controller.commentsCache['9001']?.length, 1);
-      },
-    );
+      final extras = controller.externalExtrasCache['9001'];
+      expect(extras, isNotNull);
+      expect(extras!.notes.length, 1);
+      expect(extras.notes.first.plainBody, 'Good morning!');
+      expect(extras.cloudLinks.length, 1);
+      expect(extras.cloudLinks.first.detectedCode, 'abcd');
+      expect(extras.commentary?.translatedTitle, 'Ptilopsis');
+      expect(extras.dtextCaptionMarkdown, contains('## Notes'));
+      expect(controller.relatedCache['9001']?.length, 1);
+      expect(controller.commentsCache['9001']?.length, 1);
+    });
   });
 }

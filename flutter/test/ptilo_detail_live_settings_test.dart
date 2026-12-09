@@ -15,9 +15,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 void main() {
   setUpAll(() => LocaleSettings.setLocale(AppLocale.zhCn));
 
-  testWidgets('详情页更多菜单打开实时设置：一键关弹幕、移动右上角 3 按钮至快捷条或更多菜单实时生效', (
-    tester,
-  ) async {
+  testWidgets('详情页更多菜单打开实时设置：一键关弹幕、移动右上角 3 按钮至快捷条或更多菜单实时生效', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -51,15 +49,14 @@ void main() {
               onPinToBubble: () {},
               onOpenArtwork: (_, {page = 0}) {},
               onOpenTagSearch: (_) {},
-              onHandoffNovel:
-                  ({
-                    required String novelId,
-                    required String title,
-                    required String contentText,
-                    String? authorName,
-                    String? seriesId,
-                    String? seriesTitle,
-                  }) async {},
+              onHandoffNovel: ({
+                required String novelId,
+                required String title,
+                required String contentText,
+                String? authorName,
+                String? seriesId,
+                String? seriesTitle,
+              }) async {},
             ),
           ),
         ),
@@ -95,7 +92,9 @@ void main() {
     );
 
     // 3. 点「关」关闭弹幕 -> 立即持久写入且画布弹幕消失
-    final offBtn = find.byKey(const ValueKey('detail_live_danmaku_toggle_false'));
+    final offBtn = find.byKey(
+      const ValueKey('detail_live_danmaku_toggle_false'),
+    );
     await tester.ensureVisible(offBtn);
     await tester.tap(offBtn);
     await tester.pumpAndSettle();
@@ -129,10 +128,7 @@ void main() {
     await tester.ensureVisible(toMoreMenu);
     await tester.tap(toMoreMenu);
     await tester.pumpAndSettle();
-    expect(
-      PtiloDetailOverlayConfig.fromStore(store).routeToMoreMenu,
-      isTrue,
-    );
+    expect(PtiloDetailOverlayConfig.fromStore(store).routeToMoreMenu, isTrue);
     expect(
       find.byKey(const ValueKey('ptilo_detail_canvas_overlay_actions')),
       findsNothing,
@@ -143,9 +139,7 @@ void main() {
     );
   });
 
-  testWidgets('画师页气泡内打开的作品详情页与主详情页完全统一，具备实时设置与弹幕开关', (
-    tester,
-  ) async {
+  testWidgets('画师页气泡内打开的作品详情页与主详情页完全统一，具备实时设置与弹幕开关', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -201,9 +195,7 @@ void main() {
     expect(find.byKey(const ValueKey('ptilo_danmaku_overlay')), findsNothing);
   });
 
-  testWidgets('发现页当前最热小组件内直接点击作品卡片可直达详情页（无需先展开）', (
-    tester,
-  ) async {
+  testWidgets('发现页当前最热小组件内直接点击作品卡片可直达详情页（无需先展开）', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(430, 932);
     addTearDown(tester.view.reset);
@@ -237,7 +229,7 @@ void main() {
               onOpenSearch: () {},
               onOpenQuickReview: () {},
               onOpenSettings: () {},
-              onOpenLayoutPopover: () {},
+              onOpenLayoutPopover: (_) {},
             ),
           ),
         ),
@@ -266,9 +258,7 @@ void main() {
     expect(opened, isNotNull);
   });
 
-  testWidgets('桌面窄屏移动端视图悬停顶部触发区浮现返回胶囊并可点击关闭，且避让左上角控制按钮', (
-    tester,
-  ) async {
+  testWidgets('桌面窄屏移动端视图悬停顶部触发区浮现返回胶囊并可点击关闭，且避让左上角控制按钮', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -304,15 +294,14 @@ void main() {
               onPinToBubble: () {},
               onOpenArtwork: (_, {page = 0}) {},
               onOpenTagSearch: (_) {},
-              onHandoffNovel:
-                  ({
-                    required String novelId,
-                    required String title,
-                    required String contentText,
-                    String? authorName,
-                    String? seriesId,
-                    String? seriesTitle,
-                  }) async {},
+              onHandoffNovel: ({
+                required String novelId,
+                required String title,
+                required String contentText,
+                String? authorName,
+                String? seriesId,
+                String? seriesTitle,
+              }) async {},
             ),
           ),
         ),

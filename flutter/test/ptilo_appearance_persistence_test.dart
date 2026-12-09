@@ -198,48 +198,45 @@ void main() {
     },
   );
 
-  test(
-    'motionTier persistence round-trips and falls back cleanly from reducedMotion',
-    () async {
-      final transport = _SettingsTransport();
-      final client = PtiloCoreClient(transport: transport);
-      final settings = PtiloSettingsStore(client: client);
-      addTearDown(settings.dispose);
+  test('motionTier persistence round-trips and falls back cleanly from reducedMotion', () async {
+    final transport = _SettingsTransport();
+    final client = PtiloCoreClient(transport: transport);
+    final settings = PtiloSettingsStore(client: client);
+    addTearDown(settings.dispose);
 
-      expect(
-        (await loadSavedPtiloAppearance(client: client)).motionTier,
-        VenireMotionTier.rich,
-      );
+    expect(
+      (await loadSavedPtiloAppearance(client: client)).motionTier,
+      VenireMotionTier.rich,
+    );
 
-      transport.kv['appearance.reducedMotion'] = 'true';
-      expect(
-        (await loadSavedPtiloAppearance(client: client)).motionTier,
-        VenireMotionTier.reduced,
-      );
+    transport.kv['appearance.reducedMotion'] = 'true';
+    expect(
+      (await loadSavedPtiloAppearance(client: client)).motionTier,
+      VenireMotionTier.reduced,
+    );
 
-      expect(
-        await settings.updateAppearance(motionTier: VenireMotionTier.standard),
-        isTrue,
-      );
-      expect(transport.kv['appearance.motionTier'], 'standard');
-      expect(transport.kv['appearance.reducedMotion'], 'false');
-      expect(
-        (await loadSavedPtiloAppearance(client: client)).motionTier,
-        VenireMotionTier.standard,
-      );
+    expect(
+      await settings.updateAppearance(motionTier: VenireMotionTier.standard),
+      isTrue,
+    );
+    expect(transport.kv['appearance.motionTier'], 'standard');
+    expect(transport.kv['appearance.reducedMotion'], 'false');
+    expect(
+      (await loadSavedPtiloAppearance(client: client)).motionTier,
+      VenireMotionTier.standard,
+    );
 
-      expect(
-        await settings.updateAppearance(motionTier: VenireMotionTier.off),
-        isTrue,
-      );
-      expect(transport.kv['appearance.motionTier'], 'off');
-      expect(transport.kv['appearance.reducedMotion'], 'true');
-      expect(
-        (await loadSavedPtiloAppearance(client: client)).motionTier,
-        VenireMotionTier.off,
-      );
-    },
-  );
+    expect(
+      await settings.updateAppearance(motionTier: VenireMotionTier.off),
+      isTrue,
+    );
+    expect(transport.kv['appearance.motionTier'], 'off');
+    expect(transport.kv['appearance.reducedMotion'], 'true');
+    expect(
+      (await loadSavedPtiloAppearance(client: client)).motionTier,
+      VenireMotionTier.off,
+    );
+  });
 
   testWidgets(
     'selecting motion tier pill in appearance pane updates store, reducedMotion, and shell live',

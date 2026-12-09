@@ -289,10 +289,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('novel_stage_card_850')));
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('novel_stage_tap_trace')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('novel_stage_tap_trace')), findsOneWidget);
 
     // Download pipeline simulation
     await tester.ensureVisible(

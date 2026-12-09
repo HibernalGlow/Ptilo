@@ -8,55 +8,51 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 
 void main() {
-  testWidgets(
-    '发现页排行榜子频道点击「加载更多作品」走 ranking.feed 而非推荐流 feed.home',
-    (tester) async {
-      final transport = _RankingIsolationTransport();
-      final client = PtiloCoreClient(transport: transport);
-      final controller = PtiloWorkspaceController(client: client);
-      addTearDown(controller.dispose);
+  testWidgets('发现页排行榜子频道点击「加载更多作品」走 ranking.feed 而非推荐流 feed.home', (
+    tester,
+  ) async {
+    final transport = _RankingIsolationTransport();
+    final client = PtiloCoreClient(transport: transport);
+    final controller = PtiloWorkspaceController(client: client);
+    addTearDown(controller.dispose);
 
-      await controller.loadRankingFeed(PtiloRankingDimension.day, refresh: true);
-      expect(controller.rankingItems.map((e) => e.title), ['日榜作品-1']);
+    await controller.loadRankingFeed(PtiloRankingDimension.day, refresh: true);
+    expect(controller.rankingItems.map((e) => e.title), ['日榜作品-1']);
 
-      await tester.pumpWidget(
-        TranslationProvider(
-          child: MaterialApp(
-            home: Scaffold(
-              body: PtiloDiscoverView(
-                controller: controller,
-                initialSubChannel: PtiloDiscoverChannel.ranking,
-                onOpenDetail: (_, {int page = 0}) {},
-                onOpenArtist: (_, _) {},
-                onOpenTagSearch: (_) {},
-                onOpenRecommend: () {},
-                onOpenRanking: () {},
-                onOpenSearch: () {},
-                onOpenQuickReview: () {},
-                onOpenSettings: () {},
-                onOpenLayoutPopover: () {},
-              ),
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PtiloDiscoverView(
+              controller: controller,
+              initialSubChannel: PtiloDiscoverChannel.ranking,
+              onOpenDetail: (_, {int page = 0}) {},
+              onOpenArtist: (_, _) {},
+              onOpenTagSearch: (_) {},
+              onOpenRecommend: () {},
+              onOpenRanking: () {},
+              onOpenSearch: () {},
+              onOpenQuickReview: () {},
+              onOpenSettings: () {},
+              onOpenLayoutPopover: (_) {},
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final loadMore = find.byKey(
-        const ValueKey('ptilo_discover_subchannel_load_more'),
-      );
-      await tester.ensureVisible(loadMore);
-      await tester.tap(loadMore);
-      await tester.pumpAndSettle();
+    final loadMore = find.byKey(
+      const ValueKey('ptilo_discover_subchannel_load_more'),
+    );
+    await tester.ensureVisible(loadMore);
+    await tester.tap(loadMore);
+    await tester.pumpAndSettle();
 
-      expect(transport.homeFeedCalls, 0);
-      expect(transport.rankingCalls, 2);
-      expect(
-        controller.rankingItems.map((e) => e.title),
-        ['日榜作品-1', '日榜作品-2'],
-      );
-    },
-  );
+    expect(transport.homeFeedCalls, 0);
+    expect(transport.rankingCalls, 2);
+    expect(controller.rankingItems.map((e) => e.title), ['日榜作品-1', '日榜作品-2']);
+  });
 
   test('快速切换榜单维度时旧响应不会覆盖新维度排行榜数据', () async {
     final dayGate = Completer<void>();

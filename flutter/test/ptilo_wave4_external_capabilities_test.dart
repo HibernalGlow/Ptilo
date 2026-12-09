@@ -187,54 +187,51 @@ void main() {
     );
   });
 
-  test(
-    'Wave 4 bridge & mixin wire web_links, bulk download plan, and challenge session sync',
-    () async {
-      final transport = _Wave4MockTransport();
-      final client = PtiloCoreClient(transport: transport);
-      final controller = PtiloWorkspaceController(client: client);
-      addTearDown(controller.dispose);
+  test('Wave 4 bridge & mixin wire web_links, bulk download plan, and challenge session sync', () async {
+    final transport = _Wave4MockTransport();
+    final client = PtiloCoreClient(transport: transport);
+    final controller = PtiloWorkspaceController(client: client);
+    addTearDown(controller.dispose);
 
-      final links = await controller.fetchCanonicalWebLinksForArtwork(
-        _sampleArtwork,
-        tag: 'owl',
-      );
-      expect(links?['postUrl'], 'https://shimmie.example/post/view/4201');
-      expect(transport.invokedMethods, contains('booru.web_links'));
+    final links = await controller.fetchCanonicalWebLinksForArtwork(
+      _sampleArtwork,
+      tag: 'owl',
+    );
+    expect(links?['postUrl'], 'https://shimmie.example/post/view/4201');
+    expect(transport.invokedMethods, contains('booru.web_links'));
 
-      final bulkPlan = await controller.planExternalBulkDownload(
-        artworks: const [_sampleArtwork],
-        rootDir: '/tmp/ptilo_bulk',
-        template: '{source}/{id}.{ext}',
-        conflictPolicy: 'rename',
-      );
-      expect((bulkPlan?['summary'] as Map?)?['toDownload'], 1);
-      expect(transport.invokedMethods, contains('booru_download.plan_bulk'));
-      expect(
-        transport
-            .lastParamsByMethod['booru_download.plan_bulk']?['conflictPolicy'],
-        'rename',
-      );
+    final bulkPlan = await controller.planExternalBulkDownload(
+      artworks: const [_sampleArtwork],
+      rootDir: '/tmp/ptilo_bulk',
+      template: '{source}/{id}.{ext}',
+      conflictPolicy: 'rename',
+    );
+    expect((bulkPlan?['summary'] as Map?)?['toDownload'], 1);
+    expect(transport.invokedMethods, contains('booru_download.plan_bulk'));
+    expect(
+      transport
+          .lastParamsByMethod['booru_download.plan_bulk']?['conflictPolicy'],
+      'rename',
+    );
 
-      final challenge = await controller.planWebChallengeForSource(
-        'booru.danbooru',
-      );
-      expect(challenge?['hasActiveSession'], isFalse);
-      expect(transport.invokedMethods, contains('booru.challenge_plan'));
+    final challenge = await controller.planWebChallengeForSource(
+      'booru.danbooru',
+    );
+    expect(challenge?['hasActiveSession'], isFalse);
+    expect(transport.invokedMethods, contains('booru.challenge_plan'));
 
-      final saved = await controller.syncWebViewSessionForSource(
-        sourceId: 'booru.danbooru',
-        cookie: 'cf_clearance=demo_token_123',
-        userAgent: 'Custom-WebView-UA/1.0',
-      );
-      expect(saved?['challengeCleared'], isTrue);
-      expect(transport.invokedMethods, contains('booru.session.save'));
-      expect(
-        transport.lastParamsByMethod['booru.session.save']?['cookie'],
-        'cf_clearance=demo_token_123',
-      );
-    },
-  );
+    final saved = await controller.syncWebViewSessionForSource(
+      sourceId: 'booru.danbooru',
+      cookie: 'cf_clearance=demo_token_123',
+      userAgent: 'Custom-WebView-UA/1.0',
+    );
+    expect(saved?['challengeCleared'], isTrue);
+    expect(transport.invokedMethods, contains('booru.session.save'));
+    expect(
+      transport.lastParamsByMethod['booru.session.save']?['cookie'],
+      'cf_clearance=demo_token_123',
+    );
+  });
 
   testWidgets(
     'PtiloWebChallengePanel loads plan, runs native WebView capture, and syncs session to Rust',
@@ -253,14 +250,15 @@ void main() {
               controller: controller,
               sourceId: 'booru.danbooru',
               sourceDisplayName: 'Danbooru',
-              nativeWebViewLauncher: ({
-                required url,
-                required recommendedUserAgent,
-                required expectedCookies,
-              }) async => const PtiloWebViewCaptureResult(
-                cookie: 'cf_clearance=demo_token_123',
-                userAgent: 'Custom-WebView-UA/1.0',
-              ),
+              nativeWebViewLauncher:
+                  ({
+                    required url,
+                    required recommendedUserAgent,
+                    required expectedCookies,
+                  }) async => const PtiloWebViewCaptureResult(
+                    cookie: 'cf_clearance=demo_token_123',
+                    userAgent: 'Custom-WebView-UA/1.0',
+                  ),
               onSessionSynced: () => syncedCallbackFired = true,
             ),
           ),

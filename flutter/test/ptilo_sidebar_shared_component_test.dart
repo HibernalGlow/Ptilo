@@ -35,11 +35,7 @@ class _RecordingTransport implements PtiloCoreTransport {
   ]) async {
     if (method == 'settings.set') {
       kv[params['key'] as String] = params['value'].toString();
-      return const PtiloBridgeResponse(
-        id: '1',
-        ok: true,
-        result: {'ok': true},
-      );
+      return const PtiloBridgeResponse(id: '1', ok: true, result: {'ok': true});
     }
     if (method == 'settings.export') {
       return PtiloBridgeResponse(
@@ -122,7 +118,9 @@ void main() {
       // 触发底部快捷动作
       await tester.tap(
         find.byKey(
-          const ValueKey('venire_sidebar_action_${PtiloSidebarActionIds.quickHub}'),
+          const ValueKey(
+            'venire_sidebar_action_${PtiloSidebarActionIds.quickHub}',
+          ),
         ),
       );
       expect(invokedAction, PtiloSidebarActionIds.quickHub);
@@ -136,7 +134,9 @@ void main() {
       // 再次展开；长按切换按钮不再切换形态
       await tester.tap(find.byKey(const ValueKey('ptilo_sidebar_toggle')));
       await tester.pumpAndSettle();
-      await tester.longPress(find.byKey(const ValueKey('ptilo_sidebar_toggle')));
+      await tester.longPress(
+        find.byKey(const ValueKey('ptilo_sidebar_toggle')),
+      );
       await tester.pumpAndSettle();
       expect(longPressed, isFalse);
 
@@ -196,7 +196,10 @@ void main() {
       await store.hydrate();
 
       // 未设置 desktopActionIds 返回默认两条；写入空数组 '[]' 返回空
-      expect(resolvePtiloDesktopActionIds(store), kDefaultPtiloDesktopActionIds);
+      expect(
+        resolvePtiloDesktopActionIds(store),
+        kDefaultPtiloDesktopActionIds,
+      );
       await store.setValue('navigation.desktopActionIds', '[]');
       expect(resolvePtiloDesktopActionIds(store), isEmpty);
 
@@ -222,10 +225,7 @@ void main() {
         find.byKey(const ValueKey('ptilo_dock_customization_dialog')),
         findsOneWidget,
       );
-      expect(
-        find.byType(VenireNavigationCustomizationDialog),
-        findsOneWidget,
-      );
+      expect(find.byType(VenireNavigationCustomizationDialog), findsOneWidget);
       expect(find.text('桌面侧栏'), findsOneWidget);
       expect(find.text('移动端 Dock'), findsOneWidget);
       expect(find.text('主导航区'), findsOneWidget);
@@ -255,19 +255,20 @@ void main() {
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
 
-      expect(
-        jsonDecode(kv['navigation.dockTabOrder']!),
-        [for (final t in PtiloTab.values) t.name],
-      );
+      expect(jsonDecode(kv['navigation.dockTabOrder']!), [
+        for (final t in PtiloTab.values) t.name,
+      ]);
       expect(jsonDecode(kv['navigation.dockHiddenTabs']!), isEmpty);
       expect(
         jsonDecode(kv['navigation.desktopActionIds']!),
         kDefaultPtiloDesktopActionIds,
       );
-      expect(
-        jsonDecode(kv['navigation.mobileDockTabOrder']!),
-        const ['recommend', 'discover', 'following', 'me'],
-      );
+      expect(jsonDecode(kv['navigation.mobileDockTabOrder']!), const [
+        'recommend',
+        'discover',
+        'following',
+        'me',
+      ]);
       expect(jsonDecode(kv['navigation.mobileActionIds']!), isEmpty);
 
       final cfg = PtiloDockConfig.fromSettings(store);

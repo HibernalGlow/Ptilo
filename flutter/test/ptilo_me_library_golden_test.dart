@@ -10,7 +10,8 @@ import 'package:ptilo_flutter/features/library/ptilo_library_and_following_views
 import 'package:ptilo_flutter/features/me/ptilo_me_control_widgets.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_page.dart';
-import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart' show PtiloLibTabPill;
+import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart'
+    show PtiloLibTabPill;
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_utility_views.dart';

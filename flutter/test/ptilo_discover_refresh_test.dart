@@ -112,7 +112,7 @@ Future<_RefreshTransport> _pumpDiscover(WidgetTester tester) async {
           onOpenSearch: () {},
           onOpenQuickReview: () {},
           onOpenSettings: () {},
-          onOpenLayoutPopover: () {},
+          onOpenLayoutPopover: (_) {},
         ),
       ),
     ),

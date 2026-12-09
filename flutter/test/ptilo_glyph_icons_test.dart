@@ -9,14 +9,16 @@ import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 void main() {
   test('所有 PtiloTab 均绑定了共享 FlClash Glyph', () {
     for (final tab in PtiloTab.values) {
-      expect(tab.icon.glyph, isNotNull, reason: '${tab.name} 应映射至 FlClash Glyph');
+      expect(
+        tab.icon.glyph,
+        isNotNull,
+        reason: '${tab.name} 应映射至 FlClash Glyph',
+      );
       expect(tab.glyph, same(tab.icon.glyph));
     }
   });
 
-  testWidgets('PtiloVectorIcon 渲染共享 FlClash Glyph 并支持未选中/填充双态', (
-    tester,
-  ) async {
+  testWidgets('PtiloVectorIcon 渲染共享 FlClash Glyph 并支持未选中/填充双态', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: VenireMotionScope(
@@ -82,9 +84,7 @@ void main() {
     expect(glyphs[1].fill, 1.0);
   });
 
-  testWidgets('PtiloNavigationShell 桌面侧栏与移动底栏选中项填满、未选中项描边', (
-    tester,
-  ) async {
+  testWidgets('PtiloNavigationShell 桌面侧栏与移动底栏选中项填满、未选中项描边', (tester) async {
     final bubbles = WorkspaceBubbleController();
     addTearDown(bubbles.dispose);
 
