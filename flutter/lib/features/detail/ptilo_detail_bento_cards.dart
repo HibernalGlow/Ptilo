@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'translation/ptilo_detail_translation_scope.dart';
 
@@ -215,6 +216,8 @@ class PtiloDetailIdentityActionCard extends StatefulWidget {
     required this.onToggleBookmark,
     required this.onToggleKeep,
     required this.onOpenReader,
+    this.seriesTitle,
+    this.onOpenSeries,
     this.isWatchLater = false,
     this.onToggleWatchLater,
     this.showCompactHeader = true,
@@ -230,6 +233,8 @@ class PtiloDetailIdentityActionCard extends StatefulWidget {
       onToggleBookmark,
       onToggleKeep,
       onOpenReader;
+  final String? seriesTitle;
+  final VoidCallback? onOpenSeries;
   final VoidCallback? onToggleWatchLater;
 
   @override
@@ -374,10 +379,8 @@ class _PtiloDetailIdentityActionCardState
                           ? scheme.onTertiaryContainer
                           : scheme.onPrimaryContainer,
                       shape: widget.isFollowed
-                          ? const StadiumBorder()
-                          : RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                          ? VenireShapeTokens.pill()
+                          : VenireShapeTokens.all(12),
                       minimumSize: const Size(0, 32),
                       tapTargetSize: target,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -393,6 +396,52 @@ class _PtiloDetailIdentityActionCardState
                           )
                         : Text('+ ${l10n.detail_follow}'),
                   ),
+                  if ((widget.seriesTitle ?? artwork.seriesTitle ?? '')
+                      .trim()
+                      .isNotEmpty)
+                    Material(
+                      color: scheme.secondaryContainer.withValues(alpha: 0.85),
+                      shape: VenireShapeTokens.pill(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const ValueKey('ptilo_illust_series_btn'),
+                        onTap: widget.onOpenSeries,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.auto_stories_rounded,
+                                size: 14,
+                                color: scheme.onSecondaryContainer,
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  '系列 · 《${(widget.seriesTitle ?? artwork.seriesTitle ?? '').trim()}》',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: scheme.onSecondaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 14,
+                                color: scheme.onSecondaryContainer,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

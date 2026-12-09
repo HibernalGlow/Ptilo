@@ -67,6 +67,24 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   bool _selecting = false;
   bool _followBusy = false;
   final _selected = <String>{};
+  final _densityBtnKey = GlobalKey();
+
+  void _openDensityPopover() {
+    final store =
+        PtiloCardSettingsScope.storeOf(context) ??
+        PtiloSettingsStore(client: _controller.client);
+    showPtiloFeedDensityPopover(
+      context: context,
+      anchorOf: () {
+        final box = _densityBtnKey.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.hasSize) return null;
+        return box.localToGlobal(Offset.zero) & box.size;
+      },
+      controller: _controller,
+      store: store,
+      destination: _destination,
+    );
+  }
 
   PtiloWorkspaceController get _controller => widget.controller;
   String get _id => widget.workspace.workspaceId;
@@ -254,6 +272,30 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
               }),
               onPressed: () => c.setLayoutModeFor(_destination, layout.next),
             ),
+            ConnectedButtonItem(
+              key: _densityBtnKey,
+              tooltip: '形态与密度自定义',
+              icon: const Icon(Icons.tune_rounded),
+              onPressed: _openDensityPopover,
+            ),
+            if (works.isNotEmpty)
+              ConnectedButtonItem(
+                key: const ValueKey('ptilo_artist_quick_review_btn'),
+                tooltip: labels.quick_review,
+                icon: const Icon(Icons.style_rounded),
+                onPressed: () => openPtiloScopedQuickReview(
+                  context,
+                  controller: c,
+                  works: works,
+                  title: name,
+                  settingsStore: PtiloCardSettingsScope.storeOf(context),
+                  onOpenDetail: (art) => c.openBubbleDetail(_id, art),
+                  onOpenArtist: (id, artistName) {
+                    if (id != _id) c.openArtistBubble(id, artistName);
+                  },
+                  onHandoffWorks: widget.onHandoffWorks,
+                ),
+              ),
             ConnectedButtonItem(
               key: const ValueKey('ptilo_artist_select_mode_btn'),
               tooltip: labels.artist_workspace_select,
@@ -553,6 +595,19 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                           controller: c,
                         ),
                       ),
+                    if ((isAll || tab == _ArtistWorkspaceTab.manga) &&
+                        works.isNotEmpty)
+                      ...buildPtiloArtistMangaSeriesSlivers(
+                        context,
+                        controller: c,
+                        workspaceId: _id,
+                        artistId: _artistId,
+                        authorName: _profile?.name.isNotEmpty == true
+                            ? _profile!.name
+                            : widget.workspace.displayTitle,
+                        works: works,
+                        onHandoffWorks: widget.onHandoffWorks,
+                      ),
                     if (works.isNotEmpty)
                       SliverPadding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -579,12 +634,22 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                         ),
                       ),
                     if (novels.isNotEmpty) ...[
+                      ...buildPtiloArtistNovelSeriesSlivers(
+                        context,
+                        controller: c,
+                        artistId: _artistId,
+                        authorName: _profile?.name.isNotEmpty == true
+                            ? _profile!.name
+                            : widget.workspace.displayTitle,
+                        novels: novels,
+                      ),
                       if (isAll)
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
                           sliver: SliverToBoxAdapter(
                             child: DetailBentoSectionHeader(
                               title: context.t.ptilo.novels,
+                              trailing: [DetailMiniPill(label: '${novels.length} 篇')],
                             ),
                           ),
                         ),
@@ -593,7 +658,8 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                         sliver: SliverList.separated(
                           itemCount: novels.length,
                           separatorBuilder: (_, _) => const SizedBox(height: 6),
-                          itemBuilder: (_, index) => _novelTile(novels[index]),
+                          itemBuilder: (_, index) =>
+                              _novelTile(novels[index], novels),
                         ),
                       ),
                     ],
@@ -788,31 +854,69 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       );
     }
 
-    if (layout == PtiloFeedLayoutMode.stream) {
-      return SliverList.separated(
-        itemCount: works.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) => Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: buildCard(context, works[index]),
-          ),
-        ),
-      );
-    }
-    if (layout == PtiloFeedLayoutMode.grid) {
-      return SliverGrid.builder(
-        gridDelegate: VenireAdaptiveSliverGridDelegate(
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.crossAxisExtent;
+        final spacing = resolvePtiloGridSpacing(context);
+        if (layout == PtiloFeedLayoutMode.stream && !_selecting) {
+          return buildPtiloStandardSocialFeedSliver(
+            context,
+            items: works,
+            width: width,
+            spacing: spacing,
+            client: c.client,
+            sourcePrefix: 'artist_ws',
+            bookmarkCue: c.bookmarkCue,
+            isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
+            isKept: c.isArtworkKept,
+            postKeyOf: (art) => ValueKey('ptilo_artist_work_${art.id}'),
+            metaBadgeOf: (art) => ptiloArtistMixAlsoOnBadge(context, c, _artistId, art),
+            favoriteTags: c.favoriteTags,
+            blockedTags: blockedTags,
+            onOpenDetail: (art) => c.openBubbleDetail(_id, art),
+            onOpenPage: (art, page) => c.openBubbleDetail(_id, art, page: page),
+            onToggleBookmark: c.toggleBookmark,
+            onToggleKeep: c.toggleKeep,
+            onQuickDownload: c.enqueueDownload,
+            onToggleFavoriteTag: c.toggleFavoriteTag,
+            onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
+                ? c.removeMuteTag(tag)
+                : c.addMuteTag(tag),
+            onSearchTagFromMenu: (tag) => _openSearch(tag: tag),
+            onOpenArtist: (artistId, artistName) {
+              if (artistId != _id) c.openArtistBubble(artistId, artistName);
+            },
+            onOpenInBubble: c.pinArtworkToBubble,
+          );
+        }
+        final cols = resolvePtiloWaterfallColumns(
+          context,
+          width: width,
+          layoutMode: layout == PtiloFeedLayoutMode.stream
+              ? PtiloFeedLayoutMode.masonry
+              : layout,
           densityOffset: c.densityOffset,
-        ),
-        itemCount: works.length,
-        itemBuilder: (context, index) => buildCard(context, works[index]),
-      );
-    }
-    return PtiloSliverMasonryGrid<PtiloArtworkItem>.adaptive(
-      items: works,
-      densityOffset: c.densityOffset,
-      itemBuilder: (context, artwork, _) => buildCard(context, artwork),
+        );
+        if (layout == PtiloFeedLayoutMode.grid) {
+          return SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: cols,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
+              childAspectRatio: 1,
+            ),
+            itemCount: works.length,
+            itemBuilder: (context, index) => buildCard(context, works[index]),
+          );
+        }
+        return PtiloSliverMasonryGrid<PtiloArtworkItem>(
+          items: works,
+          columnCount: cols,
+          mainAxisSpacing: spacing,
+          crossAxisSpacing: spacing,
+          itemBuilder: (context, artwork, _) => buildCard(context, artwork),
+        );
+      },
     );
   }
 
@@ -856,32 +960,16 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     );
   }
 
-  Widget _novelTile(PtiloArtworkItem novel) => Card.filled(
-    margin: EdgeInsets.zero,
-    child: ListTile(
-      key: ValueKey('ptilo_artist_novel_${novel.id}'),
-      leading: SizedBox(
-        width: 38,
-        height: 48,
-        child: PtiloAsyncImage(
-          url: novel.previewUrl,
-          client: _controller.client,
-          fallbackIcon: Icons.menu_book_rounded,
-        ),
-      ),
-      title: Text(novel.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: novel.tags.isEmpty
-          ? null
-          : Text(
-              novel.tags.take(4).join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => _controller.openNovelBubble(
-        novel,
-        initialWindowMode: _controller.bubbles.windowMode,
-      ),
-    ),
+  Widget _novelTile(
+    PtiloArtworkItem novel,
+    List<PtiloArtworkItem> allNovels,
+  ) => PtiloArtistExpressiveNovelTile(
+    controller: _controller,
+    artistId: _artistId,
+    authorName: _profile?.name.isNotEmpty == true
+        ? _profile!.name
+        : widget.workspace.displayTitle,
+    novel: novel,
+    allNovels: allNovels,
   );
 }
