@@ -1,0 +1,213 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_novel_series_section.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_novel_inspector.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
+
+PtiloArtworkItem _sampleNovel({
+  required String id,
+  required String title,
+  String artistId = 'artist:42',
+  String artistName = '灯塔作者',
+  String? seriesTitle = '防波堤物语',
+}) {
+  return PtiloArtworkItem(
+    id: id,
+    title: title,
+    translatedTitle: title,
+    artistId: artistId,
+    artistName: artistName,
+    translatedArtistName: artistName,
+    artistStatus: const ArtistStatusSnapshot(
+      state: ArtistRelationshipState.neutral,
+    ),
+    mediaType: PtiloMediaLens.novel,
+    tags: const ['日常', '短篇'],
+    width: 600,
+    height: 800,
+    pageCount: 1,
+    bookmarkCount: 128,
+    topColor: const Color(0xFF3A4A3A),
+    bottomColor: const Color(0xFF1F2B20),
+    seriesTitle: seriesTitle,
+    caption: '傍晚六点的防波堤。',
+  );
+}
+
+Widget _wrapTestApp(Widget child) {
+  return TranslationProvider(
+    child: VenireShapeScope(
+      config: VenireShapeConfig.defaults,
+      child: MaterialApp(home: Scaffold(body: child)),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('小说详情页系列、关注与作者按钮均可点击触发回调', (tester) async {
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+    );
+    addTearDown(controller.dispose);
+
+    var openedSeries = false;
+    var toggledFollow = false;
+    var openedArtist = false;
+
+    final novel = _sampleNovel(id: 'novel:1001', title: '第一章 黄昏');
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        PtiloNovelInspectorPane(
+          novel: novel,
+          controller: controller,
+          presentationStyle: PtiloDetailPresentationStyle.floatingCenter,
+          sidebarSide: PtiloDetailSidebarSide.right,
+          isPhone: false,
+          onChangeStyle: (_, _) {},
+          onStartReading: () {},
+          onOpenArtist: () => openedArtist = true,
+          onOpenSeries: () => openedSeries = true,
+          onToggleFollow: () => toggledFollow = true,
+          onTapTag: (_) {},
+          onToggleBookmark: () {},
+          onClose: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('ptilo_novel_series_btn')), findsOneWidget);
+    expect(find.textContaining('系列 · 《防波堤物语》'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_series_btn')));
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_follow_btn')));
+    await tester.tap(find.byKey(const ValueKey('ptilo_novel_artist_btn')));
+    await tester.pump();
+
+    expect(openedSeries, isTrue);
+    expect(toggledFollow, isTrue);
+    expect(openedArtist, isTrue);
+  });
+
+  testWidgets('小说系列工作区自动合并同画师缓存章节并支持正倒序与直达阅读', (tester) async {
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+    );
+    addTearDown(controller.dispose);
+
+    controller.artistNovelsCache['artist:42'] = [
+      _sampleNovel(id: 'novel:1001', title: '第一章 黄昏'),
+      _sampleNovel(id: 'novel:1002', title: '第二章 潮汐'),
+      _sampleNovel(
+        id: 'novel:2001',
+        title: '另一系列的番外',
+        seriesTitle: '其他系列',
+      ),
+    ];
+
+    PtiloNovelSeriesChapter? opened;
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        PtiloNovelSeriesWorkspaceHost(
+          controller: controller,
+          seriesTitle: '防波堤物语',
+          artistId: 'artist:42',
+          authorName: '灯塔作者',
+          currentNovelId: 'novel:1001',
+          initialChapters: const [
+            PtiloNovelSeriesChapter(
+              novelId: 'novel:1001',
+              title: '第一章 黄昏',
+              authorName: '灯塔作者',
+              textLength: 2400,
+              seriesTitle: '防波堤物语',
+            ),
+          ],
+          onOpenChapter: (ch) => opened = ch,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('共 2 章'), findsOneWidget);
+    expect(find.text('第一章 黄昏'), findsOneWidget);
+    expect(find.text('第二章 潮汐'), findsOneWidget);
+    expect(find.text('另一系列的番外'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('novel_series_toggle_order_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('倒序'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('novel_series_read_latest_btn')));
+    await tester.pumpAndSettle();
+    expect(opened?.novelId, 'novel:1002');
+  });
+
+  testWidgets('画师工作区小说系列横滑书架与条目系列胶囊可打开系列工作区', (tester) async {
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+    );
+    addTearDown(controller.dispose);
+
+    final novels = [
+      _sampleNovel(id: 'novel:1001', title: '第一章 黄昏'),
+      _sampleNovel(id: 'novel:1002', title: '第二章 潮汐'),
+    ];
+    controller.artistNovelsCache['artist:42'] = novels;
+
+    await tester.pumpWidget(
+      _wrapTestApp(
+        Builder(
+          builder: (context) => CustomScrollView(
+            slivers: [
+              ...buildPtiloArtistNovelSeriesSlivers(
+                context,
+                controller: controller,
+                artistId: 'artist:42',
+                authorName: '灯塔作者',
+                novels: novels,
+              ),
+              SliverToBoxAdapter(
+                child: PtiloArtistExpressiveNovelTile(
+                  controller: controller,
+                  artistId: 'artist:42',
+                  authorName: '灯塔作者',
+                  novel: novels.first,
+                  allNovels: novels,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('小说系列'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_artist_novel_series_0')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('ptilo_artist_novel_series_pill_novel:1001')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('ptilo_artist_novel_series_0')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('ptilo_novel_series_workspace_host')),
+      findsOneWidget,
+    );
+    expect(find.text('第二章 潮汐'), findsOneWidget);
+  });
+}
