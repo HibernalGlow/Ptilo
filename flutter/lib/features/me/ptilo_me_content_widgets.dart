@@ -8,6 +8,7 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
+import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_presentation.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -594,21 +595,31 @@ class MeQuickReviewWidget extends StatelessWidget {
     super.key,
     required this.scope,
     required this.settingsStore,
+    required this.controller,
     required this.onOpenQuickReview,
     this.editControls,
   });
 
   final VenireWidgetScope scope;
   final PtiloSettingsStore settingsStore;
+  final PtiloWorkspaceController controller;
   final VoidCallback onOpenQuickReview;
   final Widget? editControls;
 
   @override
   Widget build(BuildContext context) {
-    final useStack = settingsStore.boolValue(
-      'ptiloExtensions.quickReviewUseStackMode',
-      true,
-    );
+    final useStack =
+        ptiloQuickReviewPresentation(settingsStore, controller.quickReview) == 'stack';
+    Future<void> saveLayout(String mode) async {
+      final saved = await savePtiloQuickReviewPresentation(
+        settingsStore, controller.quickReview, mode,
+      );
+      if (!saved && context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(settingsStore.lastError ?? t.ptilo.failed)),
+        );
+      }
+    }
     return PtiloMeWidgetCardShell(
       scope: scope,
       icon: Icons.play_circle_fill_rounded,
@@ -630,10 +641,7 @@ class MeQuickReviewWidget extends StatelessWidget {
               child: MeSelectablePill(
                 text: t.ptilo.card_stack,
                 selected: useStack,
-                onTap: () => settingsStore.setValue(
-                  'ptiloExtensions.quickReviewUseStackMode',
-                  true,
-                ),
+                onTap: () => saveLayout('stack'),
               ),
             ),
             const SizedBox(width: 6),
@@ -641,10 +649,7 @@ class MeQuickReviewWidget extends StatelessWidget {
               child: MeSelectablePill(
                 text: t.ptilo.standard_feed,
                 selected: !useStack,
-                onTap: () => settingsStore.setValue(
-                  'ptiloExtensions.quickReviewUseStackMode',
-                  false,
-                ),
+                onTap: () => saveLayout('masonry'),
               ),
             ),
             const SizedBox(width: 8),

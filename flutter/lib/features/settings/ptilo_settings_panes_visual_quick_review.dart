@@ -3,23 +3,42 @@ part of 'ptilo_settings_panes_visual.dart';
 extension _PtiloVisualSettingsQuickReviewPanes
     on _PtiloVisualSettingsDetailPaneState {
   List<Widget> _buildQuickReviewPane(BuildContext context) {
-    final layout = settingsStore.stringValue('quickReview.layout', 'FEED');
-    final openDetail = settingsStore.boolValue(
-      'quickReview.openDetailOnTap',
-      true,
-    );
+    final review = controller.quickReview;
+    final prefs = review.preferences;
+    final layout = ptiloQuickReviewPresentation(settingsStore, review);
+    final legacy = PtiloQuickReviewControlConfigStore.instance;
     final autoAdvance = settingsStore.boolValue(
       ptiloCompleteBatchAdvancesKey,
-      controller.quickReview.autoAdvance,
+      legacy.savedAutoAdvance ?? review.autoAdvance,
     );
-    final media = settingsStore.stringValue(
-      'quickReview.mediaType',
-      'ILLUSTRATIONS',
+    final autoEnterReview = settingsStore.boolValue(
+      'quickReview.autoEnterReview',
+      legacy.savedAutoEnterReview ?? true,
     );
-    final source = settingsStore.stringValue('quickReview.source', 'FOLLOWING');
-    final filterRead = settingsStore.boolValue('quickReview.filterRead', true);
-    final review = controller.quickReview;
-    final batchSize = review.preferences.batchSize;
+    final batchSize = prefs.batchSize;
+
+    void reportError(bool saved, String? error) {
+      if (!saved && context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(error ?? t.ptilo.failed)),
+        );
+      }
+    }
+
+    Future<void> savePreferences(Map<String, Object?> patch) async {
+      final saved = await controller.saveQuickReviewPreferencePatch(patch);
+      reportError(saved, review.error);
+    }
+
+    Future<void> saveSetting(String key, bool value) async {
+      final saved = await settingsStore.setValues({key: value}, optimistic: false);
+      reportError(saved, settingsStore.lastError);
+    }
+
+    Future<void> saveLayout(String value) async {
+      final saved = await savePtiloQuickReviewPresentation(settingsStore, review, value);
+      reportError(saved, settingsStore.lastError);
+    }
 
     return [
       KeyedSubtree(
@@ -32,7 +51,7 @@ extension _PtiloVisualSettingsQuickReviewPanes
         children: [
           PtiloSegmentedTile(
             index: 0,
-            count: 3,
+            count: 4,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -57,12 +76,12 @@ extension _PtiloVisualSettingsQuickReviewPanes
                   child: PtiloConnectedPillGroup<String>(
                     keyPrefix: 'qr_layout',
                     selectedValue: layout,
-                    onSelected: (v) =>
-                        settingsStore.setValue('quickReview.layout', v),
+                    onSelected: saveLayout,
                     options: [
-                      (value: 'MASONRY', label: t.ptilo.waterfall, icon: null),
-                      (value: 'FEED', label: t.ptilo.feed, icon: null),
-                      (value: 'STACK', label: t.ptilo.card_stack, icon: null),
+                      (value: 'masonry', label: t.ptilo.waterfall, icon: null),
+                      (value: 'grid', label: t.ptilo.grid, icon: null),
+                      (value: 'social', label: t.ptilo.feed, icon: null),
+                      (value: 'stack', label: t.ptilo.card_stack, icon: null),
                     ],
                   ),
                 ),
@@ -71,7 +90,7 @@ extension _PtiloVisualSettingsQuickReviewPanes
           ),
           PtiloSegmentedSwitchTile(
             index: 1,
-            count: 3,
+            count: 4,
             icon: Icons.view_day_outlined,
             title: ptiloL10n(context, '点击图片进入详情页', 'Open Detail on Image Tap'),
             subtitle: ptiloL10n(
@@ -79,13 +98,12 @@ extension _PtiloVisualSettingsQuickReviewPanes
               '关闭后点击图片只标记为已看，留在当前回顾批次',
               'When off, tapping marks read and stays in current batch',
             ),
-            value: openDetail,
-            onChanged: (v) =>
-                settingsStore.setValue('quickReview.openDetailOnTap', v),
+            value: prefs.openDetailOnImageTap,
+            onChanged: (v) => savePreferences({'openDetailOnImageTap': v}),
           ),
           PtiloSegmentedSwitchTile(
             index: 2,
-            count: 3,
+            count: 4,
             icon: Icons.refresh_rounded,
             title: ptiloL10n(context, '完成后进入下一批', 'Auto Advance to Next Batch'),
             subtitle: ptiloL10n(
@@ -94,18 +112,20 @@ extension _PtiloVisualSettingsQuickReviewPanes
               'Mark batch read and advance to the next batch automatically',
             ),
             value: autoAdvance,
-            onChanged: (v) async {
-              final saved = await settingsStore.setValues({
-                ptiloCompleteBatchAdvancesKey: v,
-              }, optimistic: false);
-              if (!saved &&
-                  context.mounted &&
-                  settingsStore.lastError != null) {
-                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                  SnackBar(content: Text(settingsStore.lastError!)),
-                );
-              }
-            },
+            onChanged: (v) => saveSetting(ptiloCompleteBatchAdvancesKey, v),
+          ),
+          PtiloSegmentedSwitchTile(
+            index: 3,
+            count: 4,
+            icon: Icons.play_circle_outline_rounded,
+            title: ptiloL10n(context, '进入时直接开始回顾', 'Auto-Start Review on Entry'),
+            subtitle: ptiloL10n(
+              context,
+              '开启后进入回顾页若无活跃批次，自动开始回顾，跳过初始引导页',
+              'Automatically start a review batch on entry without the intro screen',
+            ),
+            value: autoEnterReview,
+            onChanged: (v) => saveSetting('quickReview.autoEnterReview', v),
           ),
         ],
       ),
@@ -141,24 +161,23 @@ extension _PtiloVisualSettingsQuickReviewPanes
                 const SizedBox(height: 10),
                 Padding(
                   padding: const EdgeInsets.only(left: 34),
-                  child: PtiloConnectedPillGroup<String>(
+                  child: PtiloConnectedPillGroup<QuickReviewMedia>(
                     keyPrefix: 'qr_media',
-                    selectedValue: media,
-                    onSelected: (v) =>
-                        settingsStore.setValue('quickReview.mediaType', v),
+                    selectedValue: prefs.media,
+                    onSelected: (v) => savePreferences({'media': v.name}),
                     options: [
                       (
-                        value: 'ILLUSTRATIONS',
+                        value: QuickReviewMedia.illustrations,
                         label: ptiloL10n(context, '仅图片', 'Images Only'),
                         icon: null,
                       ),
                       (
-                        value: 'NOVELS',
+                        value: QuickReviewMedia.novels,
                         label: ptiloL10n(context, '仅小说', 'Novels Only'),
                         icon: null,
                       ),
                       (
-                        value: 'BOTH',
+                        value: QuickReviewMedia.both,
                         label: ptiloL10n(context, '图片与小说', 'Images & Novels'),
                         icon: null,
                       ),
@@ -192,25 +211,24 @@ extension _PtiloVisualSettingsQuickReviewPanes
                 const SizedBox(height: 10),
                 Padding(
                   padding: const EdgeInsets.only(left: 34),
-                  child: PtiloConnectedPillGroup<String>(
+                  child: PtiloConnectedPillGroup<QuickReviewSource>(
                     keyPrefix: 'qr_source',
-                    selectedValue: source,
-                    onSelected: (v) =>
-                        settingsStore.setValue('quickReview.source', v),
+                    selectedValue: prefs.source,
+                    onSelected: (v) => savePreferences({'source': v.name}),
                     options: [
                       (
-                        value: 'FOLLOWING',
+                        value: QuickReviewSource.following,
                         label: t.ptilo.following_feed,
                         icon: null,
                       ),
-                      (value: 'BOOKMARKS', label: t.ptilo.bookmark, icon: null),
+                      (value: QuickReviewSource.bookmarks, label: t.ptilo.bookmark, icon: null),
                       (
-                        value: 'HISTORY',
+                        value: QuickReviewSource.history,
                         label: ptiloL10n(context, '浏览历史', 'History'),
                         icon: null,
                       ),
                       (
-                        value: 'BOOKMARKS_AND_HISTORY',
+                        value: QuickReviewSource.both,
                         label: ptiloL10n(
                           context,
                           '收藏与历史',
@@ -234,15 +252,16 @@ extension _PtiloVisualSettingsQuickReviewPanes
               '跳过已看过的作品，仅展示未读内容',
               'Skip seen artworks and show unread only',
             ),
-            value: filterRead,
-            onChanged: (v) =>
-                settingsStore.setValue('quickReview.filterRead', v),
+            value: prefs.filterRead,
+            onChanged: (v) => savePreferences({'filterRead': v}),
           ),
         ],
       ),
       // 批次预览：布局 / 批次数量 / 已读过滤即时反映在下方缩略图。
       PtiloQuickReviewBatchStage(
-        settingsStore: settingsStore,
+        layout: layout,
+        filterRead: prefs.filterRead,
+        onLayoutSelected: saveLayout,
         batchSize: batchSize,
       ),
       KeyedSubtree(
@@ -260,11 +279,8 @@ extension _PtiloVisualSettingsQuickReviewPanes
                 controller.quickReviewReady &&
                 !review.busy,
             onSave: (size) async {
-              await controller.saveQuickReviewBatchSize(size);
-              if (context.mounted && review.error != null) {
-                ScaffoldMessenger.maybeOf(context)
-                    ?.showSnackBar(SnackBar(content: Text(review.error!)));
-              }
+              final saved = await controller.saveQuickReviewBatchSize(size);
+              reportError(saved, review.error);
             },
           ),
         ),
@@ -309,10 +325,8 @@ extension _PtiloVisualSettingsQuickReviewPanes
   }
 
   List<Widget> _buildStackReviewPane(BuildContext context) {
-    final enabled = settingsStore.boolValue(
-      'ptiloExtensions.quickReviewUseStackMode',
-      true,
-    );
+    final review = controller.quickReview;
+    final enabled = ptiloQuickReviewPresentation(settingsStore, review) == 'stack';
     final switchThreshold = settingsStore.doubleValue(
       'stackReview.switchThresholdFraction',
       0.22,
@@ -334,10 +348,17 @@ extension _PtiloVisualSettingsQuickReviewPanes
               count: 1,
               title: t.ptilo.enable_card_stack_spatial_review_mode,
               value: enabled,
-              onChanged: (v) => settingsStore.setValue(
-                'ptiloExtensions.quickReviewUseStackMode',
-                v,
-              ),
+              onChanged: (v) async {
+                final saved = await savePtiloQuickReviewPresentation(
+                  settingsStore, review, v ? 'stack' : 'masonry',
+                );
+                if (!saved && context.mounted) {
+                  final message = settingsStore.lastError ?? t.ptilo.failed;
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    SnackBar(content: Text(message)),
+                  );
+                }
+              },
             ),
             const SizedBox(height: 10),
             PtiloLabeledSliderRow(

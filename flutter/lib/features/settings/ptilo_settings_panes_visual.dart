@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
+import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_presentation.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';

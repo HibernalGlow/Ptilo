@@ -99,7 +99,53 @@ fn load_state(conn: &Connection, aid: i64) -> Result<Map<String, Value>, PtiloEr
             m.insert(k.into(), d);
         }
     }
+    apply_legacy_preferences(conn, &mut m);
     Ok(m)
+}
+
+// The old Flutter settings pane wrote these global keys, whereas the review
+// engine has always used per-account preferences. Explicit account choices
+// take precedence; legacy values only seed fields this account never saved.
+pub(crate) fn apply_legacy_preferences(conn: &Connection, state: &mut Map<String, Value>) {
+    use crate::settings_compat::read_string_setting;
+    let read = |key| read_string_setting(conn, key, "");
+    let source = match read("quickReview.source").to_ascii_lowercase().as_str() {
+        "following" => Some("following"),
+        "bookmarks" => Some("bookmarks"),
+        "history" => Some("history"),
+        "bookmarks_and_history" | "both" => Some("both"),
+        _ => None,
+    };
+    let media = match read("quickReview.mediaType").to_ascii_lowercase().as_str() {
+        "illustrations" => Some("illustrations"),
+        "novels" => Some("novels"),
+        "both" => Some("both"),
+        _ => None,
+    };
+    let read_bool = |key| match read(key).to_ascii_lowercase().as_str() {
+        "true" | "1" => Some(true),
+        "false" | "0" => Some(false),
+        _ => None,
+    };
+    let legacy = [
+        ("source", source.map(|v| json!(v))),
+        ("media", media.map(|v| json!(v))),
+        ("filterRead", read_bool("quickReview.filterRead").map(|v| json!(v))),
+        ("openDetailOnImageTap", read_bool("quickReview.openDetailOnTap").map(|v| json!(v))),
+    ];
+    if legacy.iter().all(|(_, value)| value.is_none()) {
+        return;
+    }
+    let preferences = state.entry("preferences").or_insert_with(|| json!({}));
+    if !preferences.is_object() {
+        *preferences = json!({});
+    }
+    let prefs = preferences.as_object_mut().expect("preferences object");
+    for (key, value) in legacy {
+        if let Some(value) = value {
+            prefs.entry(key).or_insert(value);
+        }
+    }
 }
 
 fn save_state(conn: &Connection, aid: i64, m: &Map<String, Value>, now_ms: i64) -> Result<(), PtiloError> {
@@ -451,18 +497,24 @@ pub fn try_dispatch_quick_review_store(
         }
         "quick_review.save_preferences" => {
             let next = params.get("preferences").and_then(Value::as_object).cloned().unwrap_or_default();
-            let mut merged = m.get("preferences").and_then(Value::as_object).cloned().unwrap_or_default();
+            let previous = m.get("preferences").and_then(Value::as_object).cloned().unwrap_or_default();
+            let mut merged = previous.clone();
             for (k, v) in next {
                 merged.insert(k, v);
             }
             if let Some(n) = merged.get("batchSize").and_then(Value::as_i64) {
                 merged.insert("batchSize".into(), json!(n.max(0)));
             }
-            if m.get("preferences") != Some(&Value::Object(merged.clone())) {
+            if previous != merged {
+                let changes_candidates = ["source", "media", "batchSize", "filterRead", "includePartialImages"]
+                    .iter()
+                    .any(|key| previous.get(*key) != merged.get(*key));
                 m.insert("preferences".into(), Value::Object(merged));
-                m.remove("sourceOfferedIds");
-                m.insert("batchHistory".into(), json!([]));
-                m.insert("batchHistoryIndex".into(), json!(-1));
+                if changes_candidates {
+                    m.remove("sourceOfferedIds");
+                    m.insert("batchHistory".into(), json!([]));
+                    m.insert("batchHistoryIndex".into(), json!(-1));
+                }
                 changed = true;
             }
         }
@@ -511,6 +563,44 @@ mod tests {
         assert_eq!(d["currentBatch"]["workIds"], json!(["b","3"]));
         assert_eq!(d["batchIndex"], json!(1));
         assert!(d["error"].is_null());
+    }
+
+    #[test]
+    fn legacy_settings_seed_missing_fields_in_engine_and_ui_without_overriding_account_edits() {
+        let c = mem_conn();
+        c.execute_batch(
+            "CREATE TABLE ptilo_settings_kv (key TEXT PRIMARY KEY, value TEXT, updatedAt INTEGER);
+             INSERT INTO ptilo_settings_kv VALUES
+               ('quickReview.source', 'BOOKMARKS_AND_HISTORY', 1),
+               ('quickReview.mediaType', 'BOTH', 1),
+               ('quickReview.filterRead', 'false', 1),
+               ('quickReview.openDetailOnTap', '0', 1);",
+        ).unwrap();
+        let query = json!({"accountId": 1});
+        let prefs = json!({"source": "both", "media": "both", "filterRead": false,
+                           "openDetailOnImageTap": false});
+        let loaded = || crate::desktop_storage_ext::try_dispatch_desktop_storage_ext(
+            &c, "quick_review.load", &query, 1000,
+        ).unwrap().unwrap()["data"]["state"]["preferences"].clone();
+        assert_eq!(loaded(), prefs);
+        assert_eq!(call(&c, "quick_review.page_state", query.clone())["preferences"], prefs);
+        call(&c, "quick_review.save_preferences", json!({"accountId": 1,
+            "preferences": {"source": "bookmarks", "filterRead": true}}));
+        c.execute("UPDATE ptilo_settings_kv SET value = 'HISTORY' WHERE key = 'quickReview.source'", []).unwrap();
+        assert_eq!(loaded(), json!({"source": "bookmarks", "media": "both", "filterRead": true,
+                                  "openDetailOnImageTap": false}));
+        assert_eq!(call(&c, "quick_review.page_state", json!({"accountId": 2}))
+                   ["preferences"]["source"], "history");
+    }
+
+    #[test]
+    fn image_tap_preference_updates_without_discarding_active_batch() {
+        let c = mem_conn();
+        let batch = call(&c, "quick_review.start_batch", json!({"accountId": 1, "candidates": ["a", "b"]}));
+        let saved = call(&c, "quick_review.save_preferences", json!({"accountId": 1,
+            "preferences": {"openDetailOnImageTap": false}}));
+        assert_eq!(saved["currentBatch"], batch["currentBatch"]);
+        assert_eq!(saved["preferences"]["openDetailOnImageTap"], false);
     }
 
     #[test]

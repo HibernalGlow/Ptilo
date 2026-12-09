@@ -488,13 +488,23 @@ pub fn try_dispatch_desktop_storage_ext(
             let key = aid.to_string();
             let primary = get_blob(conn, "quick_review_primary", &key)?;
             let backup = get_blob(conn, "quick_review_backup", &key)?;
-            let (state_val, recovered) = match primary.as_deref().and_then(|s| serde_json::from_str::<Value>(s).ok()) {
+            let (mut state_val, recovered) = match primary.as_deref().and_then(|s| serde_json::from_str::<Value>(s).ok()) {
                 Some(v) => (Some(v), false),
                 None => match backup.as_deref().and_then(|s| serde_json::from_str::<Value>(s).ok()) {
                     Some(v) => (Some(v), primary.is_some()),
                     None => (None, false),
                 },
             };
+            if let Some(state) = state_val.as_mut().and_then(Value::as_object_mut) {
+                crate::quick_review_store::apply_legacy_preferences(conn, state);
+            } else if state_val.is_none() {
+                let mut state = serde_json::Map::new();
+                crate::quick_review_store::apply_legacy_preferences(conn, &mut state);
+                if !state.is_empty() {
+                    state.insert("accountId".into(), json!(aid));
+                    state_val = Some(Value::Object(state));
+                }
+            }
             json!({
                 "ok": true,
                 "data": {
