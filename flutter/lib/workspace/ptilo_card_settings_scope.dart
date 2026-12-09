@@ -127,6 +127,11 @@ class PtiloCardSettingsScope extends InheritedNotifier<PtiloSettingsStore> {
     required super.child,
   }) : super(notifier: store);
 
+  /// 直接取设置存储（信息流单列 / 双列 / 合并等布局键）；无 Scope 时返回 null。
+  static PtiloSettingsStore? storeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<PtiloCardSettingsScope>()
+      ?.notifier;
+
   /// 无 Scope（独立测试 / 预览）时回落默认偏好。
   static PtiloCardInformation of(BuildContext context) {
     final store = context

@@ -1,6 +1,18 @@
 part of 'ptilo_interactive_workspace.dart';
 
 extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
+  /// 溢出菜单等无按钮锚点的入口：锚定在视图顶部居中。
+  Rect? _fallbackDensityAnchor() {
+    if (!mounted) return null;
+    final size = MediaQuery.sizeOf(context);
+    final top = MediaQuery.paddingOf(context).top + 56;
+    return Rect.fromCenter(
+      center: Offset(size.width / 2, top),
+      width: 1,
+      height: 1,
+    );
+  }
+
   void _onSelectTab(PtiloTab tab, {bool asRoot = false}) {
     _controller.bubbles.unfocusToMain();
     final isChangingTab = tab != _activeTab;
@@ -32,6 +44,8 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
         if (_controller.rankingItems.isEmpty) {
           _controller.loadRankingFeed(_controller.activeRanking, refresh: true);
         }
+      case PtiloTab.quickReview:
+        unawaited(_controller.syncQuickReviewCloudSilently());
       default:
         break;
     }

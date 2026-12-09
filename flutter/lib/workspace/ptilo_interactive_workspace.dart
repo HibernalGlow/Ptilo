@@ -23,12 +23,17 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.d
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
-import 'package:ptilo_flutter/features/dialogs/ptilo_layout_density_sheet.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/gesture/ptilo_gesture_commands.dart';
 import 'package:ptilo_flutter/features/library/ptilo_library_and_following_views.dart';
 import 'package:ptilo_flutter/features/library/ptilo_pawchive_creators_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
+import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/core/ptilo_performance.dart';
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
@@ -87,7 +92,7 @@ class PtiloInteractiveWorkspace extends StatefulWidget {
 }
 
 class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
-    with RestorationMixin {
+    with RestorationMixin, WidgetsBindingObserver {
   late final PtiloWorkspaceController _controller;
   late final PtiloSettingsStore _settingsStore;
   late final PtiloWorkspaceRegistryController _workspaceRegistry;
@@ -99,6 +104,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   final _bubbleHostKey = GlobalKey();
   final _recommendLayouts = <bool>{};
   bool _visitedRecommendR18 = false;
+  bool _visitedPawchiveCreators = false;
 
   final _tabName = RestorableString(PtiloTab.discover.name);
   PtiloTab get _activeTab =>
@@ -166,6 +172,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = PtiloWorkspaceController(
       client: widget.client,
       dispatcher: widget.dispatcher,
@@ -178,6 +185,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
     _syncBubbleRestoreSetting();
     _settingsStore.addListener(_syncBubbleRestoreSetting);
+    unawaited(PtiloQuickReviewControlConfigStore.instance.ensureHydrated());
     Future.wait([
       _controller.hydrateFromBackend(),
       _workspaceRegistry.refresh(),
@@ -185,6 +193,13 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       if (!mounted) return;
       setState(() => _viewportIdentityReady = true);
       _prepareTab(_activeTab);
+      unawaited(
+        _controller.refreshCloudSyncSchedule().then((_) {
+          if (mounted) {
+            unawaited(_controller.syncQuickReviewCloudSilently(force: true));
+          }
+        }),
+      );
     });
     _settingsStore.hydrate().then((_) {
       if (!mounted) return;
@@ -193,11 +208,11 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         controller: _controller,
       );
       unawaited(_controller.gestureStore.hydrate());
-    });
       // 旧版明文 booru.site.<id>.* 迁入钥匙串后清空，并回灌 registry。
       unawaited(
         _controller.siteCredentialVault.hydrate(legacyStore: _settingsStore),
       );
+    });
     // 延迟优化：首帧后静默预热 Rossi 图片阅读器与 Fushi 小说阅读器引擎，消除首次打开冷启动等待。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -208,7 +223,15 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_controller.syncQuickReviewCloudSilently());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _settingsStore.removeListener(_syncBubbleRestoreSetting);
     if (widget.settingsStore == null) _settingsStore.dispose();
     _workspaceRegistry.dispose();
@@ -358,8 +381,13 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     _onSelectTab(tab);
   }
 
-  void _showLayoutDensityPopover() {
-    showPtiloLayoutDensitySheet(context, _controller);
+  void _showLayoutDensityPopover([Rect? Function()? anchorOf]) {
+    showPtiloFeedDensityPopover(
+      context: context,
+      anchorOf: anchorOf ?? _fallbackDensityAnchor,
+      controller: _controller,
+      store: _settingsStore,
+    );
   }
 
   void _toggleSidebarExpanded(bool currentExpanded) {
@@ -390,6 +418,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         _controller.bubbles,
         _settingsStore,
         _workspaceRegistry,
+        PtiloQuickReviewControlConfigStore.instance,
       ]),
       builder: (context, _) {
         final dockConfig = PtiloDockConfig.fromSettings(
@@ -577,6 +606,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         ),
                         onOpenLayoutPopover: _showLayoutDensityPopover,
                         onSync: _controller.triggerCloudSync,
+                        topBarBubble: _buildMobileTopBarBubble(),
                         desktopMoreMenu: isPhone
                             ? null
                             : _buildDesktopMoreMenu(),
@@ -623,6 +653,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         onOpenArtist: _controller.openArtistBubble,
                       ),
                       PtiloQuickReviewPage(
+                        onOpenInBubble: (art) =>
+                            _controller.pinArtworkToBubble(art),
                         onHandoffWorks: _handoffWorks,
                         artworks: reviewPool,
                         ready: !liveReview || _controller.quickReviewReady,
@@ -630,6 +662,11 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                             _activeTab == PtiloTab.quickReview &&
                             _controller.bubbles.activeWorkspace == null,
                         settingsStore: liveReview ? _settingsStore : null,
+                        workspaceController: _controller,
+                        onOpenDetailPage: _openDetail,
+                        onOpenBubbles: _controller.bubbles.toggleBarExpanded,
+                        bubbleCount: _controller.bubbles.workspaces.length,
+                        onOpenLayoutPopover: _showLayoutDensityPopover,
                         enableDragFollow: _controller.cardDragFollow,
                         onRetryRestore: liveReview
                             ? _controller.syncQuickReviewForActiveAccount
@@ -693,6 +730,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                             _toggleSidebarExpanded(effectiveSidebarExpanded),
                         onNavigateTab: _onSelectTab,
                         onOpenDetail: _openDetail,
+                        topBarBubble: _buildMobileTopBarBubble(),
                       ),
                       PtiloDownloadsView(
                         controller: _controller,
@@ -758,7 +796,12 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                             hasSideRail: !isPhone,
                             sideRailInset: _sidebarExpanded ? 244.0 : 96.0,
                             hideCollapsedPhoneBubble:
-                                !mobileBubbleDecision.showFloatingCapsule,
+                                !mobileBubbleDecision.showFloatingCapsule ||
+                                (_activeTab == PtiloTab.quickReview &&
+                                    isPhone &&
+                                    PtiloQuickReviewControlConfigStore
+                                        .instance
+                                        .usesDialOnPhone),
                             mobileBubblePlacement: mobileBubblePlacement,
                             predictiveBackEnabled: predictiveBackEnabled,
                             imageBuilder: _buildBubbleAvatarImage,
@@ -968,6 +1011,17 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       barState: _controller.bubbles.barState,
       isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
     ).showInTopBar;
+  }
+
+  Widget? _buildMobileTopBarBubble() {
+    if (!_shouldShowMobileTopBarBubble()) return null;
+    return TopBarInPlaceWorkspaceBubble(
+      controller: _controller.bubbles,
+      imageBuilder: _buildBubbleAvatarImage,
+      onOpenDiscoverFeed: () => _onSelectTab(PtiloTab.discover),
+      onSelectWorkspace: _selectAndHydrateBubble,
+      onDismissWorkspace: _controller.bubbles.dismissWorkspace,
+    );
   }
 
   void _selectAndHydrateBubble(String id) {
