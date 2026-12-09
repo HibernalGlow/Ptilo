@@ -204,30 +204,38 @@ fn apply_snapshot_domains(
         applied(crate::sync_backup_domains::restore_search_presets(
             conn, v, now_ms,
         ))?;
+        let _ = crate::sync_backup_domains::prune_synced_search_presets(conn, v);
     }
     if let Some(v) = merged.get("searchHistory") {
         applied(crate::sync_backup_domains::restore_search_history_terms(
             conn, v, now_ms,
         ))?;
+        let _ = crate::sync_backup_domains::prune_synced_search_history_terms(conn, v);
     }
     if let Some(v) = merged.get("favoriteTags") {
         applied(crate::search_presets_and_ranking::restore_favorite_tags(
             conn, v, now_ms,
         ))?;
+        let _ = crate::sync_backup_domains::prune_synced_favorite_tags(conn, v);
     }
     if let Some(v) = merged
         .get("history")
         .or_else(|| merged.get("browseHistory"))
     {
         let _ = crate::sync_backup_domains::restore_history(conn, v, now_ms);
+        if !delta {
+            let _ = crate::sync_backup_domains::prune_synced_history(conn, v);
+        }
     }
     if let Some(v) = merged.get("watchLater") {
         applied(crate::sync_backup_domains::restore_watch_later(
             conn, v, now_ms,
         ))?;
+        let _ = crate::sync_backup_domains::prune_synced_watch_later(conn, v);
     }
     if let Some(v) = merged.get("mutes") {
         applied(crate::sync_backup_domains::restore_mutes(conn, v, now_ms))?;
+        let _ = crate::sync_backup_domains::prune_synced_mutes(conn, v);
     } else if merged.get("mutedTags").is_some()
         || merged.get("mutedUsers").is_some()
         || merged.get("mutedWorks").is_some()
@@ -238,11 +246,13 @@ fn apply_snapshot_domains(
             "works": merged.get("mutedWorks").cloned().unwrap_or_else(|| json!([])),
         });
         let _ = crate::sync_backup_domains::restore_mutes(conn, &mutes_obj, now_ms);
+        let _ = crate::sync_backup_domains::prune_synced_mutes(conn, &mutes_obj);
     }
     if let Some(v) = merged.get("collections") {
         applied(crate::sync_backup_domains::restore_collections(
             conn, v, now_ms,
         ))?;
+        let _ = crate::sync_backup_domains::prune_synced_collections(conn, v);
     }
     if let Some(v) = merged.get("presetCollections").or_else(|| {
         merged
