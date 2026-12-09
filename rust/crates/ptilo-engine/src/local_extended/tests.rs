@@ -174,3 +174,37 @@ fn settings_effective_reflects_typed_defaults_and_clamped_updates() {
     assert_eq!(updated["data"]["download"]["maxConcurrentDownloads"], json!(16));
     assert_eq!(updated["data"]["navigation"]["searchInBubble"], json!(true));
 }
+
+#[test]
+fn top_bar_settings_survive_snapshot_round_trip() {
+    let conn = mem_conn();
+    let layout = json!({
+        "version": 1,
+        "default": { "showSearchBox": false },
+        "pages": {
+            "discover": {
+                "showSearchBox": true,
+                "pageActions": [{ "id": "feed", "placement": "hidden" }]
+            },
+            "following": { "mergeHeaderRows": false }
+        }
+    });
+    let values = [
+        ("navigation.topBarCustomization", layout.to_string()),
+        ("navigation.mobileBubblePlacement", "IN_TOP_BAR".to_owned()),
+    ];
+    for (key, value) in &values {
+        try_dispatch_extended(&conn, "settings.set", &json!({ "key": key, "value": value }), 1000)
+            .unwrap().unwrap();
+    }
+    let exported = try_dispatch_extended(&conn, "settings.export", &json!({}), 1100)
+        .unwrap().unwrap();
+    let restored = mem_conn();
+    try_dispatch_extended(&restored, "settings.import", &json!({ "json": exported["data"]["json"] }), 1200)
+        .unwrap().unwrap();
+    for (key, value) in values {
+        let actual = try_dispatch_extended(&restored, "settings.get", &json!({ "key": key }), 1300)
+            .unwrap().unwrap();
+        assert_eq!(actual["data"]["value"], value);
+    }
+}

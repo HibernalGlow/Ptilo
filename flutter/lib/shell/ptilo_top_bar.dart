@@ -539,7 +539,11 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
         if (showSearch) ...[
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 112),
-            child: leading,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: leading,
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(
