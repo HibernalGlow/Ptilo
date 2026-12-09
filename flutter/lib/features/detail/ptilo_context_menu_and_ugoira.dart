@@ -30,6 +30,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
     this.onCopyLink,
     this.onMuteWork,
     this.onScrollToTop,
+    this.onOpenInBubble,
     required this.child,
   });
 
@@ -47,6 +48,9 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
   final VoidCallback? onCopyLink;
   final VoidCallback? onMuteWork;
   final VoidCallback? onScrollToTop;
+
+  /// 在气泡中打开（插画/漫画进画师悬浮气泡、小说进阅读气泡）；为空不显示。
+  final VoidCallback? onOpenInBubble;
   final Widget child;
 
   @override
@@ -85,6 +89,13 @@ class _PtiloSceneContextMenuRegionState
               icon: Icons.open_in_new_rounded,
               label: '查看详情',
               onPressed: widget.onOpenDetail,
+            ),
+          if (widget.onOpenInBubble != null)
+            VenireMoreMenuItem(
+              key: const ValueKey('ptilo_ctx_open_in_bubble'),
+              icon: Icons.bubble_chart_outlined,
+              label: t.ptilo.open_in_bubble,
+              onPressed: widget.onOpenInBubble,
             ),
           VenireMoreMenuItem(
             icon: widget.bookmarked
