@@ -391,21 +391,23 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 ],
               ),
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
+              ConnectedButtonGroup.singleSelect<String>(
+                size: ConnectedButtonSize.s,
+                selected: _provider,
+                options: [
                   for (final p in _providers)
-                    ChoiceChip(
-                      key: ValueKey('sync_provider_${p}'),
-                      label: Text(_providerLabel(p)),
-                      selected: _provider == p,
-                      onSelected: (_) async {
-                        setState(() => _provider = p);
-                        await _persistFromUi(overrideProvider: p);
-                      },
+                    ConnectedButtonOption(
+                      value: p,
+                      label: Text(
+                        _providerLabel(p),
+                        key: ValueKey('sync_provider_$p'),
+                      ),
                     ),
                 ],
+                onChanged: (p) async {
+                  setState(() => _provider = p);
+                  await _persistFromUi(overrideProvider: p);
+                },
               ),
             ],
           ),
@@ -717,21 +719,23 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
+              ConnectedButtonGroup.singleSelect<String>(
+                size: ConnectedButtonSize.s,
+                selected: _conflictPolicy,
+                options: [
                   for (final pol in _conflictPolicies)
-                    ChoiceChip(
-                      key: ValueKey('sync_conflict_${pol}'),
-                      label: Text(_conflictPolicyLabel(pol)),
-                      selected: _conflictPolicy == pol,
-                      onSelected: (_) async {
-                        setState(() => _conflictPolicy = pol);
-                        await _persistFromUi();
-                      },
+                    ConnectedButtonOption(
+                      value: pol,
+                      label: Text(
+                        _conflictPolicyLabel(pol),
+                        key: ValueKey('sync_conflict_$pol'),
+                      ),
                     ),
                 ],
+                onChanged: (pol) async {
+                  setState(() => _conflictPolicy = pol);
+                  await _persistFromUi();
+                },
               ),
             ],
           ),
@@ -907,17 +911,9 @@ class _PtiloSyncPathDialogState extends State<_PtiloSyncPathDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      title: Text(widget.title),
-      content: TextField(
-        key: const ValueKey('ptilo_sync_path_dialog_input'),
-        controller: _ctrl,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          border: const OutlineInputBorder(),
-        ),
-      ),
+    return VenireDialogShell(
+      icon: Icons.folder_open_rounded,
+      title: widget.title,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -929,6 +925,14 @@ class _PtiloSyncPathDialogState extends State<_PtiloSyncPathDialog> {
           child: Text(widget.confirmLabel),
         ),
       ],
+      child: TextField(
+        key: const ValueKey('ptilo_sync_path_dialog_input'),
+        controller: _ctrl,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          border: const OutlineInputBorder(),
+        ),
+      ),
     );
   }
 }

@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/search/ptilo_search_view.dart';
@@ -17,14 +23,37 @@ class PtiloRankingView extends StatelessWidget {
     required this.controller,
     required this.onOpenDetail,
     required this.onOpenArtist,
+    this.settingsStore,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenSearch,
+    this.onSubmitSearch,
+    this.onOpenQuickReview,
+    this.topBarBubble,
   });
 
   final PtiloWorkspaceController controller;
   final ValueChanged<PtiloArtworkItem> onOpenDetail;
   final void Function(String artistId, String artistName) onOpenArtist;
+  final PtiloSettingsStore? settingsStore;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenSearch;
+  final ValueChanged<String>? onSubmitSearch;
+  final VoidCallback? onOpenQuickReview;
+  final Widget? topBarBubble;
 
   @override
   Widget build(BuildContext context) {
+    final store = settingsStore;
+    if (store == null) return _buildContent(context);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final items = controller.filteredRankingArtworks;
@@ -109,9 +138,167 @@ class PtiloRankingView extends StatelessWidget {
       ],
     );
 
-    return CustomScrollView(
-      key: const ValueKey('ptilo_ranking_page'),
-      restorationId: 'ranking_scroll',
+    final store = settingsStore;
+    final hasBrandHost =
+        onSync != null || onOpenSettings != null || topBarBubble != null;
+    final headerConfig = store != null
+        ? loadPtiloTopBarCustomization(
+            store,
+          ).resolveForPage(PtiloTopBarPageIds.ranking)
+        : null;
+    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+      onSync: onSync,
+      onOpenSettings: onOpenSettings,
+      onOpenSearch: onOpenSearch,
+      onOpenQuickReview: onOpenQuickReview,
+      onRefresh: () => controller.loadRankingFeed(
+        controller.activeRanking,
+        refresh: true,
+      ),
+    );
+    final rankingActionSpecs = <PtiloHeaderActionSpec>[
+      if (controller.rankingDate != null)
+        PtiloHeaderActionSpec(
+          id: 'clearDate',
+          key: const ValueKey('ptilo_ranking_date_clear_btn'),
+          label: '重置为今日',
+          icon: const Icon(Icons.today_rounded, size: 18),
+          onPressed: () => controller.setRankingDate(null),
+        ),
+      PtiloHeaderActionSpec(
+        id: 'pickDate',
+        key: const ValueKey('ptilo_ranking_date_picker_btn'),
+        label: controller.rankingDate ?? '今日榜单',
+        buttonLabel: isCompact
+            ? null
+            : Text(controller.rankingDate ?? '今日榜单'),
+        icon: const Icon(Icons.calendar_today_rounded, size: 17),
+        selected: controller.rankingDate != null,
+        onPressed: pickRankingDate,
+      ),
+      PtiloHeaderActionSpec(
+        id: 'layout',
+        label: controller.layoutMode.label,
+        icon: Icon(
+          controller.layoutMode == PtiloFeedLayoutMode.stream
+              ? Icons.view_agenda_rounded
+              : Icons.dashboard_rounded,
+          size: 18,
+        ),
+        defaultPlacement: PtiloHeaderItemPlacement.overflow,
+        onPressed: controller.cycleLayoutMode,
+      ),
+      PtiloHeaderActionSpec(
+        id: 'refresh',
+        label: t.ptilo.refresh,
+        icon: const Icon(Icons.refresh_rounded, size: 18),
+        onPressed: () => controller.loadRankingFeed(
+          controller.activeRanking,
+          refresh: true,
+        ),
+      ),
+    ];
+    final openRankingCustomizer = store == null
+        ? null
+        : () => showPtiloTopBarCustomizer(
+            context,
+            settingsStore: store,
+            pageId: PtiloTopBarPageIds.ranking,
+            pageTitle: t.ptilo.ranking,
+            topBarSpecs: topBarSpecs,
+            pageActionSpecs: rankingActionSpecs,
+            showBrandBarPreview: isCompact && hasBrandHost,
+            supportsMergeRows: false,
+            brandTitle: t.ptilo.ranking,
+            sectionHeaderTitle: t.ptilo.ranking,
+          );
+
+    final headerRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        M3EShapeContainer(
+          kind: M3EShapeKind.clover4Leaf,
+          width: 10,
+          height: 10,
+          color: scheme.primary,
+          child: const SizedBox.shrink(),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t.ptilo.ranking,
+                style: textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                controller.rankingDate != null
+                    ? '回溯日期: ${controller.rankingDate} · ${t.ptilo.s_12_dimension_rankings_local_popularity_ranking}'
+                    : t.ptilo.s_12_dimension_rankings_local_popularity_ranking,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (controller.loadingRanking) ...[
+          const SizedBox(
+            width: 18,
+            height: 18,
+            child: FittedBox(child: M3EProgressIndicator.circular()),
+          ),
+          const SizedBox(width: 8),
+        ],
+        if (headerConfig != null)
+          PtiloCustomizableActionGroup(
+            specs: rankingActionSpecs,
+            rules: headerConfig.pageActions,
+            onOpenCustomize: openRankingCustomizer,
+            size: isCompact ? ConnectedButtonSize.xs : ConnectedButtonSize.s,
+            height: isCompact
+                ? kPtiloCompactConnectedTabHeight
+                : kPtiloConnectedTabHeight,
+            autoOverflow: headerConfig.pageActions.isEmpty,
+          )
+        else ...[
+          if (!isCompact) ...[
+            dateControls,
+            const SizedBox(width: 8),
+          ],
+          M3EIconButton(
+            icon: const Icon(
+              Icons.refresh_rounded,
+              size: kPtiloActionIconSize,
+            ),
+            semanticLabel: t.ptilo.refresh,
+            variant: M3EIconButtonVariant.tonal,
+            shape: M3EIconButtonShapeVariant.square,
+            size: M3EIconButtonSize.sm,
+            visualSize: const Size.square(kPtiloActionButtonSize),
+            inflateHitTarget: false,
+            onPressed: () => controller.loadRankingFeed(
+              controller.activeRanking,
+              refresh: true,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    return VenireTopEdgeRefresh(
+      onRefresh: () => controller.loadRankingFeed(
+        controller.activeRanking,
+        refresh: true,
+      ),
+      child: CustomScrollView(
+        key: const ValueKey('ptilo_ranking_page'),
+        restorationId: 'ranking_scroll',
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -124,71 +311,44 @@ class PtiloRankingView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    M3EShapeContainer(
-                      kind: M3EShapeKind.clover4Leaf,
-                      width: 10,
-                      height: 10,
-                      color: scheme.primary,
-                      child: const SizedBox.shrink(),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
+                if (isCompact && hasBrandHost && headerConfig != null) ...[
+                  PtiloMobileBrandTopBar(
+                    config: headerConfig,
+                    actionSpecs: topBarSpecs,
+                    workspaceBubble: topBarBubble,
+                    onOpenSearch: onOpenSearch,
+                    onSubmitSearch: onSubmitSearch,
+                    onOpenCustomize: openRankingCustomizer,
+                    leading: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const PtiloBrandLogo(size: 30),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
                             t.ptilo.ranking,
-                            style: textTheme.headlineSmall?.copyWith(
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          Text(
-                            controller.rankingDate != null
-                                ? '回溯日期: ${controller.rankingDate} · ${t.ptilo.s_12_dimension_rankings_local_popularity_ranking}'
-                                : t.ptilo.s_12_dimension_rankings_local_popularity_ranking,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    if (controller.loadingRanking) ...[
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: FittedBox(child: M3EProgressIndicator.circular()),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    if (!isCompact) ...[
-                      dateControls,
-                      const SizedBox(width: 8),
-                    ],
-                    M3EIconButton(
-                      icon: const Icon(
-                        Icons.refresh_rounded,
-                        size: kPtiloActionIconSize,
-                      ),
-                      semanticLabel: t.ptilo.refresh,
-                      variant: M3EIconButtonVariant.tonal,
-                      shape: M3EIconButtonShapeVariant.square,
-                      size: M3EIconButtonSize.sm,
-                      visualSize: const Size.square(kPtiloActionButtonSize),
-                      inflateHitTarget: false,
-                      onPressed: () => controller.loadRankingFeed(
-                        controller.activeRanking,
-                        refresh: true,
-                      ),
-                    ),
-                  ],
-                ),
-                if (isCompact) ...[
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (openRankingCustomizer != null)
+                  GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onLongPress: openRankingCustomizer,
+                    onSecondaryTap: openRankingCustomizer,
+                    child: headerRow,
+                  )
+                else
+                  headerRow,
+                if (isCompact && headerConfig == null) ...[
                   const SizedBox(height: 8),
                   dateControls,
                 ],
@@ -271,10 +431,23 @@ class PtiloRankingView extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 10),
+                        PtiloCollectionFilterButton(
+                          controller: controller,
+                          scopeKey: 'ranking',
+                          title: '榜单筛选 · ${controller.activeRanking.label}',
+                          subtitle: '复用搜索筛选全部能力，不改变榜单源数据',
+                          totalCount: controller.rankingItems.isNotEmpty
+                              ? controller.rankingItems.length
+                              : PtiloWorkspaceController.catalog.length,
+                          label: '全部筛选',
+                        ),
+                        const SizedBox(width: 6),
                         for (final lens in PtiloMediaLens.values) ...[
                           _RankingFilterPill(
                             label: lens.label,
-                            selected: controller.secondaryMediaType == lens,
+                            selected:
+                                controller.collectionFilterFor('ranking').workType ==
+                                lens.apiValue,
                             onTap: () => controller.updateSecondaryFilter(
                               mediaType: lens,
                             ),
@@ -283,17 +456,23 @@ class PtiloRankingView extends StatelessWidget {
                         ],
                         _RankingFilterPill(
                           label: t.ptilo.hide_ai,
-                          selected: controller.secondaryHideAi,
+                          selected:
+                              controller.collectionFilterFor('ranking').aiMode ==
+                              'hide_ai',
                           onTap: () => controller.updateSecondaryFilter(
-                            hideAi: !controller.secondaryHideAi,
+                            hideAi:
+                                controller.collectionFilterFor('ranking').aiMode !=
+                                'hide_ai',
                           ),
                         ),
                         const SizedBox(width: 6),
                         _RankingFilterPill(
                           label: t.ptilo.hide_bookmarked,
-                          selected: controller.secondaryHideBookmarked,
+                          selected:
+                              controller.collectionFilterFor('ranking').hideBookmarked,
                           onTap: () => controller.updateSecondaryFilter(
-                            hideBookmarked: !controller.secondaryHideBookmarked,
+                            hideBookmarked:
+                                !controller.collectionFilterFor('ranking').hideBookmarked,
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -318,6 +497,17 @@ class PtiloRankingView extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (controller.collectionFilterFor('ranking').isActive) ...[
+                  const SizedBox(height: 8),
+                  PtiloCollectionActiveFilterChips(
+                    controller: controller,
+                    scopeKey: 'ranking',
+                    totalCount: controller.rankingItems.isNotEmpty
+                        ? controller.rankingItems.length
+                        : PtiloWorkspaceController.catalog.length,
+                    filteredCount: items.length,
+                  ),
+                ],
               ],
             ),
           ),
@@ -447,7 +637,8 @@ class PtiloRankingView extends StatelessWidget {
               ),
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 }

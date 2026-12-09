@@ -10,6 +10,7 @@ import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_local_ranking_board.dart';
 import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_selector.dart';
+import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_strip.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -184,7 +185,7 @@ class _TrendingTagCoverTile extends StatelessWidget {
 }
 
 /// Tab 2: 「本地」离线热度采集榜与按需标签池小库（对齐 CMP `PtiloLocalRankingContent` + `SharedLocalCollectionPoolDialog`）。
-class PtiloSearchLocalTabContent extends StatelessWidget {
+class PtiloSearchLocalTabContent extends StatefulWidget {
   const PtiloSearchLocalTabContent({
     super.key,
     required this.controller,
@@ -203,9 +204,23 @@ class PtiloSearchLocalTabContent extends StatelessWidget {
   final void Function(String artistId, String artistName)? onOpenArtist;
 
   @override
+  State<PtiloSearchLocalTabContent> createState() =>
+      _PtiloSearchLocalTabContentState();
+}
+
+class _PtiloSearchLocalTabContentState
+    extends State<PtiloSearchLocalTabContent> {
+  /// 对齐 CMP `selectedRankingPreset`：null 时整页显示预设选择器，选中后切到榜单。
+  bool _entered = false;
+
+  PtiloWorkspaceController get controller => widget.controller;
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final presets = controller.searchPresets;
+    final poolSeedController = widget.poolSeedController;
+    final onGoToSearch = widget.onGoToSearch;
 
     final heroPreset = presets.isEmpty
         ? null
@@ -217,43 +232,49 @@ class PtiloSearchLocalTabContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PtiloSearchWidgetCardShell(
-          widgetId: 'local_ranking_strip',
-          icon: Icons.leaderboard_rounded,
-          title: '选择本地热度预设',
-          subtitle: '先选定预设再加载榜单与恢复阅读进度',
-          badgeText: presets.isNotEmpty ? '${presets.length} 个' : null,
-          accentRole: WidgetAccentRole.secondary,
-          child: presets.isEmpty
-              ? Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '暂无搜索预设。请先在「搜索」中保存预设，即可在此切换并生成本地热度榜。',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ),
-                    FilledButton.tonal(
-                      onPressed: onGoToSearch,
-                      child: const Text('去搜索'),
-                    ),
-                  ],
-                )
-              : PtiloLocalRankingPresetSelector(
-                  controller: controller,
-                  heroPreset: heroPreset!,
-                ),
-        ),
-        if (heroPreset != null) ...[
-          const SizedBox(height: 12),
+        if (heroPreset != null && _entered) ...[
+          PtiloLocalRankingPresetStrip(
+            controller: controller,
+            selected: heroPreset,
+            onBackToList: () => setState(() => _entered = false),
+          ),
+          const SizedBox(height: 8),
           PtiloLocalRankingCollectedBoard(
             controller: controller,
             preset: heroPreset,
-            onOpenDetail: onOpenDetail,
-            onOpenArtist: onOpenArtist,
+            onOpenDetail: widget.onOpenDetail,
+            onOpenArtist: widget.onOpenArtist,
           ),
-        ],
+        ] else
+          PtiloSearchWidgetCardShell(
+            widgetId: 'local_ranking_strip',
+            icon: Icons.leaderboard_rounded,
+            title: '选择本地热度预设',
+            subtitle: '先选定预设再加载榜单与恢复阅读进度',
+            badgeText: presets.isNotEmpty ? '${presets.length} 个' : null,
+            accentRole: WidgetAccentRole.secondary,
+            child: presets.isEmpty
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '暂无搜索预设。请先在「搜索」中保存预设，即可在此切换并生成本地热度榜。',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                      FilledButton.tonal(
+                        onPressed: onGoToSearch,
+                        child: const Text('去搜索'),
+                      ),
+                    ],
+                  )
+                : PtiloLocalRankingPresetSelector(
+                    controller: controller,
+                    heroPreset: heroPreset!,
+                    onSelected: (_) => setState(() => _entered = true),
+                  ),
+          ),
         const SizedBox(height: 12),
         PtiloSearchWidgetCardShell(
           widgetId: 'local_tag_pools',

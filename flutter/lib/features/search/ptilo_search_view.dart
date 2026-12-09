@@ -17,14 +17,19 @@ import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_chip_tray_row.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_compact_and_results.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_external_slivers.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
+import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_special_panel_bubble_actions.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -47,6 +52,10 @@ class PtiloSearchView extends StatefulWidget {
     this.onCloseBubble,
     this.onToggleFloating,
     this.isFloatingWindow = false,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenQuickReview,
+    this.topBarBubble,
   });
 
   final PtiloWorkspaceController controller;
@@ -62,6 +71,10 @@ class PtiloSearchView extends StatefulWidget {
   final VoidCallback? onCloseBubble;
   final VoidCallback? onToggleFloating;
   final bool isFloatingWindow;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenQuickReview;
+  final Widget? topBarBubble;
 
   @override
   State<PtiloSearchView> createState() => _PtiloSearchViewState();
@@ -74,6 +87,9 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
   bool _isLocalTab = false;
   bool _showSearchResults = false;
   bool _isEditingBoard = false;
+
+  /// 搜索输入框默认收起为功能区按钮，点击后展开（已有查询时保持展开）。
+  bool _searchFieldOpen = false;
   int _searchMode = 0; // 0: 插画, 1: 画师, 2: 小说
   int _booruFeedMode = 0; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
   PtiloSearchType _searchType = PtiloSearchType.smart;
@@ -86,6 +102,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       text: widget.controller.searchQuery,
     );
     _showSearchResults = widget.controller.searchQuery.trim().isNotEmpty;
+    _searchFieldOpen = _showSearchResults;
   }
 
   @override
@@ -172,8 +189,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       case PtiloSearchSmartRouteKind.tag:
         _searchWithTerm(id);
       case PtiloSearchSmartRouteKind.externalUrl:
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('外部链接：$id')));
+        VenireToast.show(context, '外部链接：$id');
     }
   }
 
@@ -366,17 +382,24 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
         'mode': '$_searchMode',
       },
     );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          alreadyPinned ? '已更新气泡：$label' : '已保存到气泡栏：$label',
-        ),
-      ),
+    VenireToast.show(
+      context,
+      alreadyPinned ? '已更新气泡：$label' : '已保存到气泡栏：$label',
+      tone: VenireTone.success,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.settingsStore;
+    if (store == null) return _buildContent(context);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final width = MediaQuery.sizeOf(context).width;
@@ -501,6 +524,123 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
     final canPredictiveBack =
         c.autocompleteSuggestions.isNotEmpty ||
         (!_isLocalTab && showResultsMode && !isExternalSource);
+    final store = widget.settingsStore;
+    final hasBrandHost =
+        widget.onSync != null ||
+        widget.onOpenSettings != null ||
+        widget.topBarBubble != null;
+    final headerConfig = store != null
+        ? loadPtiloTopBarCustomization(store)
+              .resolveForPage(PtiloTopBarPageIds.search)
+        : null;
+    // 无顶栏配置（无法自定义功能区）时搜索框常驻，避免无入口。
+    final searchFieldShown = _searchFieldOpen || headerConfig == null;
+    Future<void> refreshSearchPage() async {
+      if (_isLocalTab) {
+        final targetId =
+            c.activeSearchPresetId ?? c.searchPresets.firstOrNull?.id;
+        if (targetId != null) {
+          await c.loadLocalRankingForPreset(targetId);
+        }
+      } else if (showResultsMode) {
+        await c.executeRemoteSearch(refresh: true, mode: _searchMode);
+      } else {
+        await c.hydrateFromBackend();
+      }
+    }
+
+    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+      onSync: widget.onSync,
+      onOpenSettings: widget.onOpenSettings,
+      onOpenQuickReview: widget.onOpenQuickReview,
+      onRefresh: () => refreshSearchPage(),
+    );
+    final isSavedInBubble = c.bubbles.workspaces.any(
+      (w) => w.workspaceId == _pinnedSearchWorkspaceId(c),
+    );
+    final effectivePopOut = _isLocalTab
+        ? (widget.onPopOutLocalRankingToBubble ?? widget.onPopOutToBubble)
+        : widget.onPopOutToBubble;
+    final hasFloatingWindowControls =
+        widget.onMinimizeBubble != null ||
+        widget.onCloseBubble != null ||
+        widget.onToggleFloating != null;
+    final searchActionSpecs = <PtiloHeaderActionSpec>[
+      if (!_isLocalTab)
+        PtiloHeaderActionSpec(
+          id: 'searchField',
+          key: const ValueKey('ptilo_search_field_toggle_btn'),
+          label: t.ptilo.search,
+          icon: const PtiloVectorIcon(PtiloVectorIconData.search, size: 18),
+          tooltip: t.ptilo.search,
+          selected: _searchFieldOpen,
+          onPressed: () => setState(() => _searchFieldOpen = !_searchFieldOpen),
+        ),
+      if (showResultsMode)
+        PtiloHeaderActionSpec(
+          id: 'saveToBubble',
+          key: const ValueKey('ptilo_search_save_bubble_btn'),
+          label: isSavedInBubble ? '已在气泡' : '保存到气泡',
+          icon: Icon(
+            isSavedInBubble
+                ? Icons.check_circle_outline_rounded
+                : Icons.bubble_chart_outlined,
+            size: 18,
+          ),
+          selected: isSavedInBubble,
+          onPressed: () =>
+              _saveCurrentSearchToBubble(context, c, activeResultCount),
+        ),
+      if (!hasFloatingWindowControls && effectivePopOut != null)
+        PtiloHeaderActionSpec(
+          id: 'popOutBubble',
+          key: const ValueKey('special_panel_pop_out_bubble'),
+          label: t.ptilo.pop_out_to_bubble,
+          icon: const Icon(Icons.bubble_chart_outlined, size: 18),
+          onPressed: effectivePopOut,
+        ),
+      if (!_isLocalTab && !isExternalSource)
+        PtiloHeaderActionSpec(
+          id: 'filter',
+          label: activeFilters > 0 ? '筛选 ($activeFilters)' : '筛选',
+          icon: const Icon(Icons.tune_rounded, size: 18),
+          selected: activeFilters > 0,
+          defaultPlacement: PtiloHeaderItemPlacement.overflow,
+          onPressed: () => _openFilterSheet(context, c),
+        ),
+      PtiloHeaderActionSpec(
+        id: 'refresh',
+        label: t.ptilo.refresh,
+        icon: const PtiloVectorIcon(PtiloVectorIconData.refresh, size: 18),
+        defaultPlacement: PtiloHeaderItemPlacement.overflow,
+        onPressed: () => refreshSearchPage(),
+      ),
+    ];
+    final openSearchCustomizer = store == null
+        ? null
+        : () => showPtiloTopBarCustomizer(
+            context,
+            settingsStore: store,
+            pageId: PtiloTopBarPageIds.search,
+            pageTitle: t.ptilo.search,
+            topBarSpecs: topBarSpecs,
+            pageActionSpecs: searchActionSpecs,
+            sampleTabs: [
+              PtiloHeaderTabOption<int>(
+                value: 0,
+                label: '搜索',
+                iconBuilder: (_) => const Icon(Icons.search_rounded, size: 18),
+              ),
+              PtiloHeaderTabOption<int>(
+                value: 1,
+                label: '本地',
+                iconBuilder: (_) =>
+                    const Icon(Icons.view_day_rounded, size: 18),
+              ),
+            ],
+            showBrandBarPreview: isCompact && hasBrandHost,
+            brandTitle: t.ptilo.search,
+          );
 
     return VenirePredictiveBackContainer(
       enabled:
@@ -517,92 +657,96 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
           setState(() => _showSearchResults = false);
         }
       },
-      child: CustomScrollView(
-        key: const ValueKey('ptilo_search_page'),
-        restorationId: 'search_scroll',
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPad,
-              isCompact ? 10 : 16,
-              horizontalPad,
-              10,
-            ),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PtiloSearchTopTabsRow(
-                    isLocalTab: _isLocalTab,
-                    isCompact: isCompact,
-                    showResultsMode: showResultsMode,
-                    isExternalSource: isExternalSource,
-                    loadingSearch: c.loadingSearch,
-                    onSelectLocalTab: (toLocal) {
-                      setState(() {
-                        _isLocalTab = toLocal;
-                        _isEditingBoard = false;
-                      });
-                      if (toLocal && c.searchPresets.isNotEmpty) {
-                        final targetId =
-                            c.activeSearchPresetId ?? c.searchPresets.first.id;
-                        c.loadLocalRankingForPreset(targetId);
-                      }
-                    },
-                    isSavedInBubble: c.bubbles.workspaces.any(
-                      (w) => w.workspaceId == _pinnedSearchWorkspaceId(c),
-                    ),
-                    onSaveToBubble: () => _saveCurrentSearchToBubble(
-                      context,
-                      c,
-                      activeResultCount,
-                    ),
-                    bubbleActions: PtiloSpecialPanelBubbleActions(
-                      onPopOutToBubble: _isLocalTab
-                          ? (widget.onPopOutLocalRankingToBubble ??
-                                widget.onPopOutToBubble)
-                          : widget.onPopOutToBubble,
-                      onMinimizeBubble: widget.onMinimizeBubble,
-                      onCloseBubble: widget.onCloseBubble,
-                      onToggleFloating: widget.onToggleFloating,
-                      isFloating: widget.isFloatingWindow,
-                    ),
-                  ),
-                  if (!_isLocalTab && !(isCompact && showResultsMode)) ...[
-                    const SizedBox(height: 10),
-                    PtiloSearchSourceScopeStrip(
-                      controller: c,
-                      onOpenLocalPools: () =>
-                          showSharedLocalCollectionPoolSheet(context, c),
-                      onOpenVisibilitySettings: () =>
-                          _openVisibilityDialog(context, c),
-                      onOpenTagWorkspace: () => showPtiloTagWorkspaceDialog(
+      child: VenireTopEdgeRefresh(
+        onRefresh: refreshSearchPage,
+        child: CustomScrollView(
+          key: const ValueKey('ptilo_search_page'),
+          restorationId: 'search_scroll',
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPad,
+                isCompact ? 10 : 16,
+                horizontalPad,
+                10,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (isCompact &&
+                        !widget.isFloatingWindow &&
+                        hasBrandHost &&
+                        headerConfig != null) ...[
+                      PtiloMobileBrandTopBar(
+                        config: headerConfig,
+                        actionSpecs: topBarSpecs,
+                        workspaceBubble: widget.topBarBubble,
+                        onSubmitSearch: _searchWithTerm,
+                        onOpenCustomize: openSearchCustomizer,
+                        leading: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const PtiloBrandLogo(size: 30),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                t.ptilo.search,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    PtiloSearchTopTabsRow(
+                      isLocalTab: _isLocalTab,
+                      isCompact: isCompact,
+                      showResultsMode: showResultsMode,
+                      isExternalSource: isExternalSource,
+                      loadingSearch: c.loadingSearch,
+                      headerConfig: headerConfig,
+                      actionSpecs: headerConfig != null
+                          ? searchActionSpecs
+                          : const [],
+                      onOpenCustomize: openSearchCustomizer,
+                      onSelectLocalTab: (toLocal) {
+                        setState(() {
+                          _isLocalTab = toLocal;
+                          _isEditingBoard = false;
+                        });
+                        if (toLocal && c.searchPresets.isNotEmpty) {
+                          final targetId =
+                              c.activeSearchPresetId ??
+                              c.searchPresets.first.id;
+                          c.loadLocalRankingForPreset(targetId);
+                        }
+                      },
+                      isSavedInBubble: isSavedInBubble,
+                      onSaveToBubble: () => _saveCurrentSearchToBubble(
                         context,
                         c,
-                        onSearchTag: _searchWithTerm,
+                        activeResultCount,
                       ),
-                      onOpenSubscriptions: () =>
-                          showPtiloSubscriptionCenterDialog(context, c),
+                      bubbleActions:
+                          headerConfig != null && !hasFloatingWindowControls
+                          ? null
+                          : PtiloSpecialPanelBubbleActions(
+                              onPopOutToBubble: effectivePopOut,
+                              onMinimizeBubble: widget.onMinimizeBubble,
+                              onCloseBubble: widget.onCloseBubble,
+                              onToggleFloating: widget.onToggleFloating,
+                              isFloating: widget.isFloatingWindow,
+                            ),
                     ),
-                  ],
-                  if (showResultsMode) ...[
-                    const SizedBox(height: 10),
-                    if (isCompact) ...[
-                      buildSearchBarWidget(showChipTray: false),
-                      const SizedBox(height: 8),
-                      PtiloSearchCompactContextStrip(
+                    if (!_isLocalTab && !(isCompact && showResultsMode)) ...[
+                      const SizedBox(height: 10),
+                      PtiloSearchSourceScopeStrip(
                         controller: c,
-                        searchMode: _searchMode,
-                        onSelectSearchMode: _selectSearchMode,
-                        activeFilterCount: activeFilters,
-                        onCycleLayout: () => _cycleSearchLayout(c),
-                        onOpenLayoutPopover: (anchorOf) =>
-                            _openLayoutDensityPopover(context, anchorOf),
-                        searchChips: _searchType.supportsTagChips
-                            ? chips
-                            : const <String>[],
-                        onRemoveSearchChip: handleRemoveSearchChip,
-                        onOpenFilter: () => _openFilterSheet(context, c),
                         onOpenLocalPools: () =>
                             showSharedLocalCollectionPoolSheet(context, c),
                         onOpenVisibilitySettings: () =>
@@ -614,528 +758,619 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         ),
                         onOpenSubscriptions: () =>
                             showPtiloSubscriptionCenterDialog(context, c),
-                        onBackToBoard: !isExternalSource
-                            ? () => setState(() => _showSearchResults = false)
-                            : null,
-                        onSavePreset: savePresetCallback(),
-                        showArtistScope: !isExternalSource && _searchMode == 0,
                       ),
-                    ] else ...[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          PtiloSearchModeTabs(
-                            selectedMode: _searchMode,
-                            onSelectMode: _selectSearchMode,
+                    ],
+                    if (showResultsMode) ...[
+                      const SizedBox(height: 10),
+                      if (isCompact) ...[
+                        if (searchFieldShown) ...[
+                          buildSearchBarWidget(showChipTray: false),
+                          const SizedBox(height: 8),
+                        ],
+                        PtiloSearchCompactContextStrip(
+                          controller: c,
+                          searchMode: _searchMode,
+                          onSelectSearchMode: _selectSearchMode,
+                          activeFilterCount: activeFilters,
+                          onCycleLayout: () => _cycleSearchLayout(c),
+                          onOpenLayoutPopover: (anchorOf) =>
+                              _openLayoutDensityPopover(context, anchorOf),
+                          searchChips: _searchType.supportsTagChips
+                              ? chips
+                              : const <String>[],
+                          onRemoveSearchChip: handleRemoveSearchChip,
+                          onOpenFilter: () => _openFilterSheet(context, c),
+                          onOpenLocalPools: () =>
+                              showSharedLocalCollectionPoolSheet(context, c),
+                          onOpenVisibilitySettings: () =>
+                              _openVisibilityDialog(context, c),
+                          onOpenTagWorkspace: () => showPtiloTagWorkspaceDialog(
+                            context,
+                            c,
+                            onSearchTag: _searchWithTerm,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: buildSearchBarWidget(showChipTray: false),
-                          ),
-                          if (_searchMode == 0 && !isExternalSource) ...[
+                          onOpenSubscriptions: () =>
+                              showPtiloSubscriptionCenterDialog(context, c),
+                          onBackToBoard: !isExternalSource
+                              ? () => setState(() => _showSearchResults = false)
+                              : null,
+                          onSavePreset: savePresetCallback(),
+                          showArtistScope:
+                              !isExternalSource && _searchMode == 0,
+                        ),
+                      ] else ...[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            PtiloSearchModeTabs(
+                              selectedMode: _searchMode,
+                              onSelectMode: _selectSearchMode,
+                            ),
                             const SizedBox(width: 10),
-                            SizedBox(
-                              height: 44,
-                              child: FilledButton.tonalIcon(
-                                key: const ValueKey(
-                                  'ptilo_search_filter_sheet_btn',
+                            if (searchFieldShown)
+                              Expanded(
+                                child: buildSearchBarWidget(
+                                  showChipTray: false,
                                 ),
-                                onPressed: () => _openFilterSheet(context, c),
-                                style: FilledButton.styleFrom(
-                                  shape: const StadiumBorder(),
-                                  backgroundColor: activeFilters > 0
-                                      ? scheme.primaryContainer
-                                      : null,
-                                  foregroundColor: activeFilters > 0
-                                      ? scheme.onPrimaryContainer
-                                      : null,
-                                ),
-                                icon: const Icon(Icons.tune_rounded, size: 16),
-                                label: Text(
-                                  activeFilters > 0
-                                      ? '全部筛选 ($activeFilters)'
-                                      : '全部筛选',
+                              )
+                            else
+                              const Spacer(),
+                            if (_searchMode == 0 && !isExternalSource) ...[
+                              const SizedBox(width: 10),
+                              SizedBox(
+                                height: 44,
+                                child: FilledButton.tonalIcon(
+                                  key: const ValueKey(
+                                    'ptilo_search_filter_sheet_btn',
+                                  ),
+                                  onPressed: () => _openFilterSheet(context, c),
+                                  style: FilledButton.styleFrom(
+                                    shape: const StadiumBorder(),
+                                    backgroundColor: activeFilters > 0
+                                        ? scheme.primaryContainer
+                                        : null,
+                                    foregroundColor: activeFilters > 0
+                                        ? scheme.onPrimaryContainer
+                                        : null,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.tune_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    activeFilters > 0
+                                        ? '全部筛选 ($activeFilters)'
+                                        : '全部筛选',
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
+                            if (_searchMode == 0) ...[
+                              const SizedBox(width: 8),
+                              PtiloSearchLayoutToggleButton(
+                                layoutMode: c.layoutModeFor('search'),
+                                onCycleLayout: () => _cycleSearchLayout(c),
+                                onOpenLayoutPopover: (anchorOf) =>
+                                    _openLayoutDensityPopover(
+                                      context,
+                                      anchorOf,
+                                    ),
+                              ),
+                            ],
                           ],
-                          if (_searchMode == 0) ...[
-                            const SizedBox(width: 8),
-                            PtiloSearchLayoutToggleButton(
-                              layoutMode: c.layoutModeFor('search'),
-                              onCycleLayout: () => _cycleSearchLayout(c),
-                              onOpenLayoutPopover: (anchorOf) =>
-                                  _openLayoutDensityPopover(context, anchorOf),
-                            ),
-                          ],
+                        ),
+                        if (!isExternalSource &&
+                            _searchMode == 0 &&
+                            c.searchArtistFilters.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          PtiloSearchArtistScopeBar(controller: c),
                         ],
-                      ),
-                      if (!isExternalSource &&
-                          _searchMode == 0 &&
-                          c.searchArtistFilters.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        PtiloSearchArtistScopeBar(controller: c),
-                      ],
-                      const SizedBox(height: 8),
-                      PtiloSearchChipTrayRow(
-                        chips: _searchType.supportsTagChips ? chips : const [],
-                        onRemoveChip: handleRemoveSearchChip,
-                        onSavePreset: savePresetCallback(),
-                        resultTitle: t.ptilo.search_results_results_length(
-                          ph1: activeResultCount,
-                        ),
-                        leadingChips: [
-                          if (!isExternalSource &&
+                        PtiloSearchChipTrayRow(
+                          chips: _searchType.supportsTagChips
+                              ? chips
+                              : const [],
+                          onRemoveChip: handleRemoveSearchChip,
+                          onSavePreset: savePresetCallback(),
+                          resultTitle: t.ptilo.search_results_results_length(
+                            ph1: activeResultCount,
+                          ),
+                          leadingChips: [
+                            if (!isExternalSource &&
+                                _searchMode == 0 &&
+                                activeFilters > 0)
+                              PtiloActiveFilterChipsBar(
+                                controller: c,
+                                onOpenFilter: () =>
+                                    _openFilterSheet(context, c),
+                              ),
+                            if (_searchMode == 0 && results.isNotEmpty)
+                              PtiloCollectionFilterButton(
+                                controller: c,
+                                scopeKey: 'search_refine',
+                                title: '结果内二次筛选',
+                                subtitle: '共享搜索筛选全部能力，在当前结果集内即时过滤且不重发请求',
+                                totalCount: results.length,
+                                label: '结果内筛选',
+                              ),
+                            if (_searchMode == 0 &&
+                                c.searchRefineFilter.isActive)
+                              PtiloCollectionActiveFilterChips(
+                                controller: c,
+                                scopeKey: 'search_refine',
+                              ),
+                          ],
+                          quickReviewLabel: t.ptilo.quick_review,
+                          onQuickReview:
                               _searchMode == 0 &&
-                              activeFilters > 0)
-                            PtiloActiveFilterChipsBar(
-                              controller: c,
-                              onOpenFilter: () => _openFilterSheet(context, c),
-                            ),
-                        ],
-                        quickReviewLabel: t.ptilo.quick_review,
-                        onQuickReview:
-                            _searchMode == 0 &&
-                                results.isNotEmpty &&
-                                !c.loadingSearch
-                            ? () => openPtiloScopedQuickReview(
-                                context,
-                                controller: c,
-                                works: results,
-                                title: c.searchQuery.isEmpty
-                                    ? t.ptilo.quick_review
-                                    : c.searchQuery,
-                                onOpenDetail: widget.onOpenDetail,
-                              )
-                            : null,
-                        handoffLabel: t.ptilo.reader_handoff_search,
-                        onHandoff:
-                            _searchMode == 0 &&
-                                results.isNotEmpty &&
-                                !c.loadingSearch &&
-                                widget.onHandoffWorks != null
-                            ? () => widget.onHandoffWorks!(
-                                PtiloReaderWorks(
-                                  title: c.searchQuery,
-                                  items: results,
-                                  cursor: c.searchNextCursor,
-                                  loadPage: c.captureReaderSearchPages(),
-                                ),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ],
-                ],
-              ),
-            ),
-          ),
-          if (_isLocalTab)
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 96),
-              sliver: SliverToBoxAdapter(
-                child: PtiloSearchLocalTabContent(
-                  controller: c,
-                  poolSeedController: _poolSeedController,
-                  onGoToSearch: () => setState(() => _isLocalTab = false),
-                  onOpenDetail: widget.onOpenDetail,
-                  onOpenArtist: widget.onOpenArtist,
-                  onApplyPreset: (preset) {
-                    c.applySearchPreset(preset);
-                    _queryController.text = preset.query;
-                    setState(() {
-                      _isLocalTab = false;
-                      _showSearchResults = true;
-                    });
-                  },
-                ),
-              ),
-            )
-          else if (!showResultsMode)
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 96),
-              sliver: SliverToBoxAdapter(
-                child: PtiloSearchSuperBoard(
-                  isCompact: isCompact,
-                  isEditing: _isEditingBoard,
-                  onToggleEditing: () =>
-                      setState(() => _isEditingBoard = !_isEditingBoard),
-                  buildCard: (widgetId) => switch (widgetId) {
-                    'search_bar' => PtiloSearchBarWidgetCard(
-                      controller: c,
-                      queryTextController: _queryController,
-                      searchType: _searchType,
-                      searchMode: _searchMode,
-                      isCompact: isCompact,
-                      chips: chips,
-                      smartSuggestions: smartSuggestions,
-                      activeFilterCount: activeFilters,
-                      onSearchTypeChange: (next) =>
-                          setState(() => _searchType = next),
-                      onSearchModeChange: _selectSearchMode,
-                      onDraftChanged: (val) {
-                        c.setSearchDraft(val);
-                        c.fetchAutocomplete(val);
-                        setState(() {});
-                      },
-                      onClear: () {
-                        _queryController.clear();
-                        c.autocompleteSuggestions = [];
-                        c.setSearchDraft('');
-                        setState(() {});
-                      },
-                      onSubmit: () => _submitSearch(_queryController.text),
-                      onRemoveChip: handleRemoveSearchChip,
-                      onSelectAutocomplete: _searchWithTerm,
-                      onAppendAutocomplete: (tag) {
-                        final next = commitDraftIntoChips(chips, tag).join(' ');
-                        _queryController.text = next;
-                        c.autocompleteSuggestions = [];
-                        c.setSearchDraft(next);
-                        setState(() {});
-                      },
-                      onSelectSmartSuggestion: handleSmartSuggestion,
-                      onOpenFilter: () => _openFilterSheet(context, c),
-                      onSavePreset: savePresetCallback(),
-                      isEditing: _isEditingBoard,
-                    ),
-                    'search_preset_bar' => PtiloSearchPresetWidgetCard(
-                      controller: c,
-                      isCompact: isCompact,
-                      canOverwrite: canSavePreset,
-                      onApplyPreset: (preset) {
-                        c.applySearchPreset(preset);
-                        _queryController.text = preset.query;
-                        setState(() => _showSearchResults = true);
-                      },
-                      isEditing: _isEditingBoard,
-                    ),
-                    'search_history_pinned' => PtiloSearchHistoryWidgetCard(
-                      controller: c,
-                      isCompact: isCompact,
-                      onSearchTerm: _searchWithTerm,
-                      onOpenVisibilitySettings: () =>
-                          _openVisibilityDialog(context, c),
-                      isEditing: _isEditingBoard,
-                    ),
-                    'search_favorite_tags' => PtiloSearchFavoriteTagsWidgetCard(
-                      tags: c.favoriteTags.toList(growable: false),
-                      onSearchTag: _searchWithTerm,
-                      isEditing: _isEditingBoard,
-                    ),
-                    _ => PtiloSearchTrendingTagsWidgetCard(
-                      controller: c,
-                      isCompact: isCompact,
-                      onSearchTag: _searchWithTerm,
-                      isEditing: _isEditingBoard,
-                    ),
-                  },
-                ),
-              ),
-            )
-          else if (!isExternalSource) ...[
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 10),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (c.lastSearchError != null) ...[
-                      VenireStatusBanner(
-                        key: const ValueKey('ptilo_pixiv_search_error_card'),
-                        tone: VenireTone.error,
-                        icon: Icons.error_outline_rounded,
-                        title: c.lastSearchError!,
-                        action: FilledButton.tonal(
-                          key: const ValueKey('ptilo_pixiv_search_retry_btn'),
-                          onPressed: c.loadingSearch
-                              ? null
-                              : () => c.executeRemoteSearch(
-                                  refresh: true,
-                                  mode: _searchMode,
-                                ),
-                          child: Text(t.ptilo.retry),
+                                  results.isNotEmpty &&
+                                  !c.loadingSearch
+                              ? () => openPtiloScopedQuickReview(
+                                  context,
+                                  controller: c,
+                                  works: results,
+                                  title: c.searchQuery.isEmpty
+                                      ? t.ptilo.quick_review
+                                      : c.searchQuery,
+                                  onOpenDetail: widget.onOpenDetail,
+                                )
+                              : null,
+                          handoffLabel: t.ptilo.reader_handoff_search,
+                          onHandoff:
+                              _searchMode == 0 &&
+                                  results.isNotEmpty &&
+                                  !c.loadingSearch &&
+                                  widget.onHandoffWorks != null
+                              ? () => widget.onHandoffWorks!(
+                                  PtiloReaderWorks(
+                                    title: c.searchQuery,
+                                    items: results,
+                                    cursor: c.searchNextCursor,
+                                    loadPage: c.captureReaderSearchPages(),
+                                  ),
+                                )
+                              : null,
                         ),
-                      ),
-                      const SizedBox(height: 8),
+                      ],
                     ],
-                    if (isCompact)
-                      PtiloSearchResultsTitleRow(
-                        title: t.ptilo.search_results_results_length(
-                          ph1: activeResultCount,
-                        ),
-                        quickReviewLabel: t.ptilo.quick_review,
-                        onQuickReview:
-                            _searchMode == 0 &&
-                                results.isNotEmpty &&
-                                !c.loadingSearch
-                            ? () => openPtiloScopedQuickReview(
-                                context,
-                                controller: c,
-                                works: results,
-                                title: c.searchQuery.isEmpty
-                                    ? t.ptilo.quick_review
-                                    : c.searchQuery,
-                                onOpenDetail: widget.onOpenDetail,
-                              )
-                            : null,
-                        handoffLabel: t.ptilo.reader_handoff_search,
-                        onHandoff:
-                            _searchMode == 0 &&
-                                results.isNotEmpty &&
-                                !c.loadingSearch &&
-                                widget.onHandoffWorks != null
-                            ? () => widget.onHandoffWorks!(
-                                PtiloReaderWorks(
-                                  title: c.searchQuery,
-                                  items: results,
-                                  cursor: c.searchNextCursor,
-                                  loadPage: c.captureReaderSearchPages(),
-                                ),
-                              )
-                            : null,
-                      ),
                   ],
                 ),
               ),
             ),
-            if (_searchMode == 1)
+            if (_isLocalTab)
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   horizontalPad,
                   0,
-                  horizontalPad,
-                  activeNextCursor != null ? 10 : 96,
-                ),
-                sliver: c.loadingSearch && c.remoteSearchUsers.isEmpty
-                    ? const SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.all(36),
-                          child: Center(child: M3EProgressIndicator.circular()),
-                        ),
-                      )
-                    : PtiloSearchUserResultsSliver(
-                        users: c.remoteSearchUsers,
-                        fallbackArtworks: results,
-                        controller: c,
-                        onOpenArtist: handleOpenArtist,
-                        onFilterByArtist: (artistId, artistName) {
-                          c.addSearchArtistFilter(artistId, artistName);
-                          _selectSearchMode(0);
-                        },
-                      ),
-              )
-            else if (_searchMode == 2)
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPad,
-                  0,
-                  horizontalPad,
-                  activeNextCursor != null ? 10 : 96,
-                ),
-                sliver: c.loadingSearch && c.searchResultNovels.isEmpty
-                    ? const SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.all(36),
-                          child: Center(child: M3EProgressIndicator.circular()),
-                        ),
-                      )
-                    : PtiloSearchNovelResultsSliver(
-                        novels: c.searchResultNovels,
-                        controller: c,
-                        onOpenNovel: (novel) {
-                          c.loadNovelContent(novel.id);
-                          widget.onOpenDetail(novel);
-                        },
-                        onSearchTag: _searchWithTerm,
-                      ),
-              )
-            else if (c.loadingSearch && results.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(40),
-                  child: Center(child: M3EProgressIndicator.circular()),
-                ),
-              )
-            else if (results.isEmpty && c.lastSearchError == null)
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPad,
-                  8,
                   horizontalPad,
                   96,
                 ),
                 sliver: SliverToBoxAdapter(
-                  child: PtiloSearchEmptyStateCard(
-                    onBackToBoard: () =>
-                        setState(() => _showSearchResults = false),
+                  child: PtiloSearchLocalTabContent(
+                    controller: c,
+                    poolSeedController: _poolSeedController,
+                    onGoToSearch: () => setState(() => _isLocalTab = false),
+                    onOpenDetail: widget.onOpenDetail,
+                    onOpenArtist: widget.onOpenArtist,
+                    onApplyPreset: (preset) {
+                      c.applySearchPreset(preset);
+                      _queryController.text = preset.query;
+                      setState(() {
+                        _isLocalTab = false;
+                        _showSearchResults = true;
+                      });
+                    },
                   ),
                 ),
               )
-            else ...[
+            else if (!showResultsMode)
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   horizontalPad,
                   0,
                   horizontalPad,
-                  results.isEmpty && activeNextCursor == null ? 96 : 12,
+                  96,
                 ),
-                sliver: SliverLayoutBuilder(
-                  builder: (context, constraints) {
-                    final layout = c.layoutModeFor('search');
-                    final spacing = resolvePtiloGridSpacing(context);
-                    Widget buildCard(PtiloArtworkItem art) =>
-                        PtiloOverlayArtworkCard(
-                          artwork: art,
-                          onOpenInBubble: () => c.pinArtworkToBubble(art),
-                          client: c.client,
-                          sourcePrefix: 'search',
-                          bookmarkCue: c.bookmarkCue,
-                          bookmarked: c.bookmarkedIds.contains(art.id),
-                          isKept: c.keptIds.contains(art.numericId),
-                          infoStyle: c.cardInfoStyle,
-                          enableMultiCarousel: c.masonryMultiImageCarousel,
-                          enableDragFollow: c.cardDragFollow,
-                          aspectRatio: computePtiloAspectRatio(
-                            width: art.width,
-                            height: art.height,
-                            mode: layout == PtiloFeedLayoutMode.grid
-                                ? PtiloCardAspectMode.portrait
-                                : c.cardAspectMode,
+                sliver: SliverToBoxAdapter(
+                  child: PtiloSearchSuperBoard(
+                    isCompact: isCompact,
+                    isEditing: _isEditingBoard,
+                    onToggleEditing: () =>
+                        setState(() => _isEditingBoard = !_isEditingBoard),
+                    hiddenIds: searchFieldShown || _isEditingBoard
+                        ? const <String>{}
+                        : const <String>{'search_bar'},
+                    buildCard: (widgetId) => switch (widgetId) {
+                      'search_bar' => PtiloSearchBarWidgetCard(
+                        controller: c,
+                        queryTextController: _queryController,
+                        searchType: _searchType,
+                        searchMode: _searchMode,
+                        isCompact: isCompact,
+                        chips: chips,
+                        smartSuggestions: smartSuggestions,
+                        activeFilterCount: activeFilters,
+                        onSearchTypeChange: (next) =>
+                            setState(() => _searchType = next),
+                        onSearchModeChange: _selectSearchMode,
+                        onDraftChanged: (val) {
+                          c.setSearchDraft(val);
+                          c.fetchAutocomplete(val);
+                          setState(() {});
+                        },
+                        onClear: () {
+                          _queryController.clear();
+                          c.autocompleteSuggestions = [];
+                          c.setSearchDraft('');
+                          setState(() {});
+                        },
+                        onSubmit: () => _submitSearch(_queryController.text),
+                        onRemoveChip: handleRemoveSearchChip,
+                        onSelectAutocomplete: _searchWithTerm,
+                        onAppendAutocomplete: (tag) {
+                          final next = commitDraftIntoChips(
+                            chips,
+                            tag,
+                          ).join(' ');
+                          _queryController.text = next;
+                          c.autocompleteSuggestions = [];
+                          c.setSearchDraft(next);
+                          setState(() {});
+                        },
+                        onSelectSmartSuggestion: handleSmartSuggestion,
+                        onOpenFilter: () => _openFilterSheet(context, c),
+                        onSavePreset: savePresetCallback(),
+                        isEditing: _isEditingBoard,
+                      ),
+                      'search_preset_bar' => PtiloSearchPresetWidgetCard(
+                        controller: c,
+                        isCompact: isCompact,
+                        canOverwrite: canSavePreset,
+                        onApplyPreset: (preset) {
+                          c.applySearchPreset(preset);
+                          _queryController.text = preset.query;
+                          setState(() => _showSearchResults = true);
+                        },
+                        isEditing: _isEditingBoard,
+                      ),
+                      'search_history_pinned' => PtiloSearchHistoryWidgetCard(
+                        controller: c,
+                        isCompact: isCompact,
+                        onSearchTerm: _searchWithTerm,
+                        onOpenVisibilitySettings: () =>
+                            _openVisibilityDialog(context, c),
+                        isEditing: _isEditingBoard,
+                      ),
+                      'search_favorite_tags' =>
+                        PtiloSearchFavoriteTagsWidgetCard(
+                          tags: c.favoriteTags.toList(growable: false),
+                          onSearchTag: _searchWithTerm,
+                          isEditing: _isEditingBoard,
+                        ),
+                      _ => PtiloSearchTrendingTagsWidgetCard(
+                        controller: c,
+                        isCompact: isCompact,
+                        onSearchTag: _searchWithTerm,
+                        isEditing: _isEditingBoard,
+                      ),
+                    },
+                  ),
+                ),
+              )
+            else if (!isExternalSource) ...[
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPad,
+                  0,
+                  horizontalPad,
+                  10,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (c.lastSearchError != null) ...[
+                        VenireStatusBanner(
+                          key: const ValueKey('ptilo_pixiv_search_error_card'),
+                          tone: VenireTone.error,
+                          icon: Icons.error_outline_rounded,
+                          title: c.lastSearchError!,
+                          action: FilledButton.tonal(
+                            key: const ValueKey('ptilo_pixiv_search_retry_btn'),
+                            onPressed: c.loadingSearch
+                                ? null
+                                : () => c.executeRemoteSearch(
+                                    refresh: true,
+                                    mode: _searchMode,
+                                  ),
+                            child: Text(t.ptilo.retry),
                           ),
-                          favoriteTags: c.favoriteTags,
-                          blockedTags: c.mutedTags.toSet(),
-                          onOpenDetail: () => widget.onOpenDetail(art),
-                          onToggleBookmark: () => c.toggleBookmark(art),
-                          onOpenArtist: () =>
-                              handleOpenArtist(art.artistId, art.artistName),
-                          onQuickDownload: () => c.enqueueDownload(art),
-                        );
-                    if (layout == PtiloFeedLayoutMode.stream) {
-                      return buildPtiloStandardSocialFeedSliver(
-                        context,
-                        items: results,
-                        width: constraints.crossAxisExtent,
-                        spacing: spacing,
-                        client: c.client,
-                        sourcePrefix: 'search',
-                        bookmarkCue: c.bookmarkCue,
-                        isBookmarked: (art) =>
-                            c.bookmarkedIds.contains(art.id),
-                        isKept: (art) => c.keptIds.contains(art.numericId),
-                        favoriteTags: c.favoriteTags,
-                        blockedTags: c.mutedTags.toSet(),
-                        onOpenDetail: widget.onOpenDetail,
-                        onToggleBookmark: c.toggleBookmark,
-                        onOpenArtist: handleOpenArtist,
-                        onQuickDownload: c.enqueueDownload,
-                        onOpenInBubble: c.pinArtworkToBubble,
-                      );
-                    }
-                    final cols = resolvePtiloWaterfallColumns(
-                      context,
-                      width: constraints.crossAxisExtent,
-                      layoutMode: layout,
-                      densityOffset: c.densityOffset,
-                    );
-                    return PtiloSliverMasonryGrid<PtiloArtworkItem>(
-                      items: results,
-                      columnCount: cols,
-                      mainAxisSpacing: spacing,
-                      crossAxisSpacing: spacing,
-                      itemBuilder: (context, art, _) => buildCard(art),
-                    );
-                  },
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (isCompact)
+                        PtiloSearchResultsTitleRow(
+                          title: t.ptilo.search_results_results_length(
+                            ph1: activeResultCount,
+                          ),
+                          quickReviewLabel: t.ptilo.quick_review,
+                          onQuickReview:
+                              _searchMode == 0 &&
+                                  results.isNotEmpty &&
+                                  !c.loadingSearch
+                              ? () => openPtiloScopedQuickReview(
+                                  context,
+                                  controller: c,
+                                  works: results,
+                                  title: c.searchQuery.isEmpty
+                                      ? t.ptilo.quick_review
+                                      : c.searchQuery,
+                                  onOpenDetail: widget.onOpenDetail,
+                                )
+                              : null,
+                          handoffLabel: t.ptilo.reader_handoff_search,
+                          onHandoff:
+                              _searchMode == 0 &&
+                                  results.isNotEmpty &&
+                                  !c.loadingSearch &&
+                                  widget.onHandoffWorks != null
+                              ? () => widget.onHandoffWorks!(
+                                  PtiloReaderWorks(
+                                    title: c.searchQuery,
+                                    items: results,
+                                    cursor: c.searchNextCursor,
+                                    loadPage: c.captureReaderSearchPages(),
+                                  ),
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
                 ),
               ),
-              if (results.isNotEmpty)
+              if (_searchMode == 1)
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     horizontalPad,
-                    4,
+                    0,
                     horizontalPad,
                     activeNextCursor != null ? 10 : 96,
                   ),
+                  sliver: c.loadingSearch && c.remoteSearchUsers.isEmpty
+                      ? const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.all(36),
+                            child: Center(
+                              child: M3EProgressIndicator.circular(),
+                            ),
+                          ),
+                        )
+                      : PtiloSearchUserResultsSliver(
+                          users: c.remoteSearchUsers,
+                          fallbackArtworks: results,
+                          controller: c,
+                          onOpenArtist: handleOpenArtist,
+                          onFilterByArtist: (artistId, artistName) {
+                            c.addSearchArtistFilter(artistId, artistName);
+                            _selectSearchMode(0);
+                          },
+                        ),
+                )
+              else if (_searchMode == 2)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    0,
+                    horizontalPad,
+                    activeNextCursor != null ? 10 : 96,
+                  ),
+                  sliver: c.loadingSearch && c.searchResultNovels.isEmpty
+                      ? const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.all(36),
+                            child: Center(
+                              child: M3EProgressIndicator.circular(),
+                            ),
+                          ),
+                        )
+                      : PtiloSearchNovelResultsSliver(
+                          novels: c.searchResultNovels,
+                          controller: c,
+                          onOpenNovel: (novel) {
+                            c.loadNovelContent(novel.id);
+                            widget.onOpenDetail(novel);
+                          },
+                          onSearchTag: _searchWithTerm,
+                        ),
+                )
+              else if (c.loadingSearch && results.isEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(child: M3EProgressIndicator.circular()),
+                  ),
+                )
+              else if (results.isEmpty && c.lastSearchError == null)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    8,
+                    horizontalPad,
+                    96,
+                  ),
                   sliver: SliverToBoxAdapter(
-                    child: PtiloSearchMatchedArtistsStrip(
-                      artworks: results,
-                      onOpenArtist: handleOpenArtist,
+                    child: PtiloSearchEmptyStateCard(
+                      onBackToBoard: () =>
+                          setState(() => _showSearchResults = false),
                     ),
                   ),
+                )
+              else ...[
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    0,
+                    horizontalPad,
+                    results.isEmpty && activeNextCursor == null ? 96 : 12,
+                  ),
+                  sliver: SliverLayoutBuilder(
+                    builder: (context, constraints) {
+                      final layout = c.layoutModeFor('search');
+                      final spacing = resolvePtiloGridSpacing(context);
+                      Widget buildCard(PtiloArtworkItem art) =>
+                          PtiloOverlayArtworkCard(
+                            artwork: art,
+                            onOpenInBubble: () => c.pinArtworkToBubble(art),
+                            client: c.client,
+                            sourcePrefix: 'search',
+                            bookmarkCue: c.bookmarkCue,
+                            bookmarked: c.bookmarkedIds.contains(art.id),
+                            isKept: c.keptIds.contains(art.numericId),
+                            infoStyle: c.cardInfoStyle,
+                            enableMultiCarousel: c.masonryMultiImageCarousel,
+                            enableDragFollow: c.cardDragFollow,
+                            aspectRatio: computePtiloAspectRatio(
+                              width: art.width,
+                              height: art.height,
+                              mode: layout == PtiloFeedLayoutMode.grid
+                                  ? PtiloCardAspectMode.portrait
+                                  : c.cardAspectMode,
+                            ),
+                            favoriteTags: c.favoriteTags,
+                            blockedTags: c.mutedTags.toSet(),
+                            onOpenDetail: () => widget.onOpenDetail(art),
+                            onToggleBookmark: () => c.toggleBookmark(art),
+                            onOpenArtist: () =>
+                                handleOpenArtist(art.artistId, art.artistName),
+                            onQuickDownload: () => c.enqueueDownload(art),
+                          );
+                      if (layout == PtiloFeedLayoutMode.stream) {
+                        return buildPtiloStandardSocialFeedSliver(
+                          context,
+                          items: results,
+                          width: constraints.crossAxisExtent,
+                          spacing: spacing,
+                          client: c.client,
+                          sourcePrefix: 'search',
+                          bookmarkCue: c.bookmarkCue,
+                          isBookmarked: (art) =>
+                              c.bookmarkedIds.contains(art.id),
+                          isKept: (art) => c.keptIds.contains(art.numericId),
+                          favoriteTags: c.favoriteTags,
+                          blockedTags: c.mutedTags.toSet(),
+                          onOpenDetail: widget.onOpenDetail,
+                          onToggleBookmark: c.toggleBookmark,
+                          onOpenArtist: handleOpenArtist,
+                          onQuickDownload: c.enqueueDownload,
+                          onOpenInBubble: c.pinArtworkToBubble,
+                        );
+                      }
+                      final cols = resolvePtiloWaterfallColumns(
+                        context,
+                        width: constraints.crossAxisExtent,
+                        layoutMode: layout,
+                        densityOffset: c.densityOffset,
+                      );
+                      return PtiloSliverMasonryGrid<PtiloArtworkItem>(
+                        items: results,
+                        columnCount: cols,
+                        mainAxisSpacing: spacing,
+                        crossAxisSpacing: spacing,
+                        itemBuilder: (context, art, _) => buildCard(art),
+                      );
+                    },
+                  ),
                 ),
-            ],
-          ] else
-            ...buildPtiloSearchExternalSlivers(
-              context: context,
-              controller: c,
-              horizontalPad: horizontalPad,
-              booruFeedMode: _booruFeedMode,
-              onSelectBooruFeedMode: (m) {
-                setState(() => _booruFeedMode = m);
-                c.setExternalFeedMode(m);
-              },
-              onQuickReview:
-                  c.activeExternalWorks.isEmpty || c.loadingSearch
-                  ? null
-                  : () => openPtiloScopedQuickReview(
-                      context,
-                      controller: c,
-                      works: [
-                        for (final w in c.activeExternalWorks)
-                          c.externalWorkToArtworkItem(w),
-                      ],
-                      title: c.searchQuery.isEmpty
-                          ? c.activeSearchSourceId
-                          : c.searchQuery,
-                      onOpenDetail: widget.onOpenDetail,
+                if (results.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPad,
+                      4,
+                      horizontalPad,
+                      activeNextCursor != null ? 10 : 96,
                     ),
-              onOpenLayoutPopover: (anchorOf) =>
-                  _openLayoutDensityPopover(context, anchorOf),
-              onHandoffResults:
-                  c.activeExternalWorks.isEmpty ||
-                      c.loadingSearch ||
-                      widget.onHandoffWorks == null
-                  ? null
-                  : () => widget.onHandoffWorks!(
-                      PtiloReaderWorks(
+                    sliver: SliverToBoxAdapter(
+                      child: PtiloSearchMatchedArtistsStrip(
+                        artworks: results,
+                        onOpenArtist: handleOpenArtist,
+                      ),
+                    ),
+                  ),
+              ],
+            ] else
+              ...buildPtiloSearchExternalSlivers(
+                context: context,
+                controller: c,
+                horizontalPad: horizontalPad,
+                booruFeedMode: _booruFeedMode,
+                onSelectBooruFeedMode: (m) {
+                  setState(() => _booruFeedMode = m);
+                  c.setExternalFeedMode(m);
+                },
+                onQuickReview: c.activeExternalWorks.isEmpty || c.loadingSearch
+                    ? null
+                    : () => openPtiloScopedQuickReview(
+                        context,
+                        controller: c,
+                        works: [
+                          for (final w in c.activeExternalWorks)
+                            c.externalWorkToArtworkItem(w),
+                        ],
                         title: c.searchQuery.isEmpty
                             ? c.activeSearchSourceId
                             : c.searchQuery,
-                        items: c.activeExternalWorks.map(
-                          c.externalWorkToArtworkItem,
-                        ),
-                        cursor: c.activeExternalHasNextPage
-                            ? '${c.activeExternalPage}'
-                            : null,
-                        loadPage: c.captureExternalReaderSearchPages(),
+                        onOpenDetail: widget.onOpenDetail,
                       ),
-                    ),
-              onOpenDetail: widget.onOpenDetail,
-              onOpenArtist: widget.onOpenArtist,
-            ),
-          if (showResultsMode && !isExternalSource && activeNextCursor != null)
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPad,
-                16,
-                horizontalPad,
-                96,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: Center(
-                  child: FilledButton.tonal(
-                    onPressed: c.loadingSearch
-                        ? null
-                        : () => c.executeRemoteSearch(
-                            refresh: false,
-                            mode: _searchMode,
+                onOpenLayoutPopover: (anchorOf) =>
+                    _openLayoutDensityPopover(context, anchorOf),
+                onHandoffResults:
+                    c.activeExternalWorks.isEmpty ||
+                        c.loadingSearch ||
+                        widget.onHandoffWorks == null
+                    ? null
+                    : () => widget.onHandoffWorks!(
+                        PtiloReaderWorks(
+                          title: c.searchQuery.isEmpty
+                              ? c.activeSearchSourceId
+                              : c.searchQuery,
+                          items: c.activeExternalWorks.map(
+                            c.externalWorkToArtworkItem,
                           ),
-                    child: const Text('加载更多搜索结果'),
+                          cursor: c.activeExternalHasNextPage
+                              ? '${c.activeExternalPage}'
+                              : null,
+                          loadPage: c.captureExternalReaderSearchPages(),
+                        ),
+                      ),
+                onOpenDetail: widget.onOpenDetail,
+                onOpenArtist: widget.onOpenArtist,
+              ),
+            if (showResultsMode &&
+                !isExternalSource &&
+                activeNextCursor != null)
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPad,
+                  16,
+                  horizontalPad,
+                  96,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Center(
+                    child: FilledButton.tonal(
+                      onPressed: c.loadingSearch
+                          ? null
+                          : () => c.executeRemoteSearch(
+                              refresh: false,
+                              mode: _searchMode,
+                            ),
+                      child: const Text('加载更多搜索结果'),
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

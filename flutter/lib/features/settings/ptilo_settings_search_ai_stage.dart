@@ -315,42 +315,39 @@ class _PtiloSearchV3DefaultsStageState
           spacing: 6,
           runSpacing: 6,
           children: [
-            FilterChip(
-              label: Text(
-                '${ptiloL10n(context, 'AI 记忆', 'AI Persist')}: $aiPersist',
-              ),
+            VenireAnimatedPill(
+              label:
+                  '${ptiloL10n(context, 'AI 记忆', 'AI Persist')}: $aiPersist',
               selected: aiPersist == 'Global',
-              onSelected: (v) => _store.setValue(
+              onTap: () => _store.setValue(
                 'search.aiModePersist',
-                v ? 'Global' : 'Session',
+                aiPersist == 'Global' ? 'Session' : 'Global',
               ),
             ),
-            FilterChip(
-              label: Text(
-                '${ptiloL10n(context, 'R18 记忆', 'R18 Persist')}: $r18Persist',
-              ),
+            VenireAnimatedPill(
+              label:
+                  '${ptiloL10n(context, 'R18 记忆', 'R18 Persist')}: $r18Persist',
               selected: r18Persist == 'Global',
-              onSelected: (v) => _store.setValue(
+              onTap: () => _store.setValue(
                 'search.r18ModePersist',
-                v ? 'Global' : 'Session',
+                r18Persist == 'Global' ? 'Session' : 'Global',
               ),
             ),
-            FilterChip(
-              label: Text(
-                '${ptiloL10n(context, '排序记忆', 'Sort Persist')}: $sortPersist',
-              ),
+            VenireAnimatedPill(
+              label:
+                  '${ptiloL10n(context, '排序记忆', 'Sort Persist')}: $sortPersist',
               selected: sortPersist == 'Global',
-              onSelected: (v) => _store.setValue(
+              onTap: () => _store.setValue(
                 'search.sortPersist',
-                v ? 'Global' : 'Session',
+                sortPersist == 'Global' ? 'Session' : 'Global',
               ),
             ),
-            FilterChip(
-              label: Text(ptiloL10n(context, '仅高清大图', 'Large Only')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '仅高清大图', 'Large Only'),
               selected: sizeFilter == 'LARGE',
-              onSelected: (v) => _store.setValue(
+              onTap: () => _store.setValue(
                 'search.searchSizeFilter',
-                v ? 'LARGE' : 'ALL',
+                sizeFilter == 'LARGE' ? 'ALL' : 'LARGE',
               ),
             ),
           ],

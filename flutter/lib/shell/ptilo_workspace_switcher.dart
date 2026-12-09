@@ -328,60 +328,18 @@ Future<void> showPtiloWorkspaceManagerDialog(
     await registry.refresh();
   }
   if (!context.mounted) return;
-  await showDialog<void>(
+  await showVenireOverlay<void>(
     context: context,
     builder: (dialogCtx) {
       return ListenableBuilder(
         listenable: registry,
         builder: (context, _) {
-          final scheme = Theme.of(context).colorScheme;
-          final textTheme = Theme.of(context).textTheme;
-          return AlertDialog(
+          return VenireDialogShell(
             key: const ValueKey('ptilo_workspace_manager_dialog'),
-            title: Text(t.ptilo.ws_manage_title),
-            content: SizedBox(
-              width: 500,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t.ptilo.ws_manage_desc,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    for (var i = 0; i < registry.workspaces.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 8),
-                      _WorkspaceManagerRow(
-                        ws: registry.workspaces[i],
-                        isActive:
-                            registry.workspaces[i].id ==
-                            registry.activeWorkspaceId,
-                        onMoveUp: i > 0 ? () => registry.move(i, i - 1) : null,
-                        onMoveDown: i < registry.workspaces.length - 1
-                            ? () => registry.move(i, i + 1)
-                            : null,
-                        onTogglePin: () =>
-                            registry.togglePin(registry.workspaces[i].id),
-                        onDuplicate: () => registry.duplicateWorkspace(
-                          registry.workspaces[i].id,
-                        ),
-                        onEdit: () => showPtiloWorkspaceEditorDialog(
-                          context,
-                          registry: registry,
-                          workspaceController: workspaceController,
-                          initial: registry.workspaces[i],
-                          isNew: false,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            icon: Icons.workspaces_outline,
+            title: t.ptilo.ws_manage_title,
+            subtitle: t.ptilo.ws_manage_desc,
+            maxWidth: 540,
             actions: [
               TextButton(
                 key: const ValueKey('ptilo_ws_reset_presets_btn'),
@@ -421,6 +379,35 @@ Future<void> showPtiloWorkspaceManagerDialog(
                 child: Text(t.ptilo.done),
               ),
             ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < registry.workspaces.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _WorkspaceManagerRow(
+                    ws: registry.workspaces[i],
+                    isActive:
+                        registry.workspaces[i].id == registry.activeWorkspaceId,
+                    onMoveUp: i > 0 ? () => registry.move(i, i - 1) : null,
+                    onMoveDown: i < registry.workspaces.length - 1
+                        ? () => registry.move(i, i + 1)
+                        : null,
+                    onTogglePin: () =>
+                        registry.togglePin(registry.workspaces[i].id),
+                    onDuplicate: () =>
+                        registry.duplicateWorkspace(registry.workspaces[i].id),
+                    onEdit: () => showPtiloWorkspaceEditorDialog(
+                      context,
+                      registry: registry,
+                      workspaceController: workspaceController,
+                      initial: registry.workspaces[i],
+                      isNew: false,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           );
         },
       );
@@ -578,7 +565,7 @@ Future<void> showPtiloWorkspaceEditorDialog(
     }
   }
 
-  await showDialog<void>(
+  await showVenireOverlay<void>(
     context: context,
     builder: (dialogCtx) {
       return StatefulBuilder(
@@ -595,20 +582,83 @@ Future<void> showPtiloWorkspaceEditorDialog(
           final canSave =
               nameCtrl.text.trim().isNotEmpty && selectedIds.isNotEmpty;
 
-          return AlertDialog(
+          return VenireDialogShell(
             key: const ValueKey('ptilo_workspace_editor_dialog'),
-            title: Text(
-              isNew
-                  ? t.ptilo.ws_create_new
-                  : '${t.ptilo.ws_edit_title}: ${initial.name}',
-            ),
-            content: SizedBox(
-              width: 480,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            icon: isNew ? Icons.add_box_outlined : Icons.tune_rounded,
+            title: isNew
+                ? t.ptilo.ws_create_new
+                : '${t.ptilo.ws_edit_title}: ${initial.name}',
+            maxWidth: 520,
+            actions: [
+              if (!initial.builtIn && !isNew)
+                TextButton(
+                  onPressed: () async {
+                    await registry.delete(initial.id);
+                    if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                  },
+                  child: Text(
+                    t.ptilo.ws_delete,
+                    style: TextStyle(color: scheme.error),
+                  ),
+                ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: Text(t.ptilo.cancel),
+              ),
+              FilledButton(
+                key: const ValueKey('ptilo_ws_editor_save_btn'),
+                onPressed: !canSave
+                    ? null
+                    : () async {
+                        final bindings = [
+                          for (final p in available)
+                            if (selectedIds.contains(p.instanceId))
+                              {
+                                'providerId': p.providerId,
+                                'instanceId': p.instanceId,
+                                'enabled': true,
+                              },
+                        ];
+                        final trimmedName = nameCtrl.text.trim();
+                        final saved = PtiloWorkspaceDef(
+                          id: initial.id,
+                          name: trimmedName,
+                          icon: iconCtrl.text.trim().isEmpty
+                              ? trimmedName.substring(
+                                  0,
+                                  trimmedName.length.clamp(0, 2),
+                                )
+                              : iconCtrl.text.trim(),
+                          subtitle: subtitleCtrl.text.trim(),
+                          providers: bindings,
+                          features: selectedFeatures.isNotEmpty
+                              ? selectedFeatures.toList(growable: false)
+                              : PtiloWorkspaceFeatureIds.defaultCustom,
+                          visibleTabNames: selectedVisibleTabs.toList(
+                            growable: false,
+                          ),
+                          homeTabName: selectedHomeTab,
+                          defaultGalleryScope: selectedScope,
+                          defaultSearchInstanceId:
+                              selectedSearchSource ??
+                              (bindings.isNotEmpty
+                                  ? bindings.first['instanceId']?.toString()
+                                  : null),
+                          accentColorArgb: selectedAccentArgb,
+                          builtIn: initial.builtIn,
+                          pinned: initial.pinned,
+                          lastUsedAt: initial.lastUsedAt,
+                        );
+                        await registry.upsert(saved);
+                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                      },
+                child: Text(t.ptilo.ws_save),
+              ),
+            ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                     TextField(
                       key: const ValueKey('ptilo_ws_editor_name'),
                       controller: nameCtrl,
@@ -804,76 +854,8 @@ Future<void> showPtiloWorkspaceEditorDialog(
                           ),
                       ]),
                     ),
-                  ],
-                ),
-              ),
+              ],
             ),
-            actions: [
-              if (!initial.builtIn && !isNew)
-                TextButton(
-                  onPressed: () async {
-                    await registry.delete(initial.id);
-                    if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
-                  },
-                  child: Text(
-                    t.ptilo.ws_delete,
-                    style: TextStyle(color: scheme.error),
-                  ),
-                ),
-              TextButton(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: Text(t.ptilo.cancel),
-              ),
-              FilledButton(
-                key: const ValueKey('ptilo_ws_editor_save_btn'),
-                onPressed: !canSave
-                    ? null
-                    : () async {
-                        final bindings = [
-                          for (final p in available)
-                            if (selectedIds.contains(p.instanceId))
-                              {
-                                'providerId': p.providerId,
-                                'instanceId': p.instanceId,
-                                'enabled': true,
-                              },
-                        ];
-                        final trimmedName = nameCtrl.text.trim();
-                        final saved = PtiloWorkspaceDef(
-                          id: initial.id,
-                          name: trimmedName,
-                          icon: iconCtrl.text.trim().isEmpty
-                              ? trimmedName.substring(
-                                  0,
-                                  trimmedName.length.clamp(0, 2),
-                                )
-                              : iconCtrl.text.trim(),
-                          subtitle: subtitleCtrl.text.trim(),
-                          providers: bindings,
-                          features: selectedFeatures.isNotEmpty
-                              ? selectedFeatures.toList(growable: false)
-                              : PtiloWorkspaceFeatureIds.defaultCustom,
-                          visibleTabNames: selectedVisibleTabs.toList(
-                            growable: false,
-                          ),
-                          homeTabName: selectedHomeTab,
-                          defaultGalleryScope: selectedScope,
-                          defaultSearchInstanceId:
-                              selectedSearchSource ??
-                              (bindings.isNotEmpty
-                                  ? bindings.first['instanceId']?.toString()
-                                  : null),
-                          accentColorArgb: selectedAccentArgb,
-                          builtIn: initial.builtIn,
-                          pinned: initial.pinned,
-                          lastUsedAt: initial.lastUsedAt,
-                        );
-                        await registry.upsert(saved);
-                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
-                      },
-                child: Text(t.ptilo.ws_save),
-              ),
-            ],
           );
         },
       );

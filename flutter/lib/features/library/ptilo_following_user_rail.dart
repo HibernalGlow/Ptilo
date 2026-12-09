@@ -68,26 +68,27 @@ class PtiloFollowingUserRail extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               if (index == 0) {
-                return FilterChip(
-                  key: const ValueKey('following_group_by_artist_chip'),
-                  avatar: Icon(
-                    groupByArtist
+                return Center(
+                  child: VenireAnimatedPill(
+                    key: const ValueKey('following_group_by_artist_chip'),
+                    icon: groupByArtist
                         ? Icons.workspaces_rounded
                         : Icons.view_stream_outlined,
-                    size: 16,
+                    label: groupByArtist ? '已按画师分组' : '按画师分组',
+                    selected: groupByArtist,
+                    onTap: onToggleGroupByArtist,
                   ),
-                  label: Text(groupByArtist ? '已按画师分组' : '按画师分组'),
-                  selected: groupByArtist,
-                  onSelected: (_) => onToggleGroupByArtist(),
                 );
               }
               if (index == 1) {
                 final isAll = selectedArtistId == null;
-                return ChoiceChip(
-                  key: const ValueKey('following_rail_all_artists'),
-                  label: Text('全部 (${artists.length})'),
-                  selected: isAll,
-                  onSelected: (_) => onSelectArtistFilter(null),
+                return Center(
+                  child: VenireAnimatedPill(
+                    key: const ValueKey('following_rail_all_artists'),
+                    label: '全部 (${artists.length})',
+                    selected: isAll,
+                    onTap: () => onSelectArtistFilter(null),
+                  ),
                 );
               }
               final artist = artists[index - 2];

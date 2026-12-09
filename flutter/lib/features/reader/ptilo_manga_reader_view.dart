@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -37,6 +39,8 @@ class PtiloMangaReaderView extends StatefulWidget {
     required this.pageUrls,
     required this.client,
     required this.settingsStore,
+    this.workKey,
+    this.accountId = 0,
     this.initialPage = 0,
     this.headers,
     this.onClose,
@@ -47,6 +51,8 @@ class PtiloMangaReaderView extends StatefulWidget {
   final List<String> pageUrls;
   final PtiloCoreClient client;
   final PtiloSettingsStore settingsStore;
+  final String? workKey;
+  final int accountId;
   final int initialPage;
   final Map<String, String>? headers;
   final VoidCallback? onClose;
@@ -63,6 +69,12 @@ class _PtiloMangaReaderViewState extends State<PtiloMangaReaderView> {
   late bool _rightToLeft;
   bool _showHud = true;
 
+  String get _resolvedWorkKey {
+    final explicit = widget.workKey?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return 'manga:${widget.title.hashCode}';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -75,10 +87,47 @@ class _PtiloMangaReaderViewState extends State<PtiloMangaReaderView> {
         ? PtiloMangaReadMode.adaptiveStrip
         : PtiloMangaReadMode.paged;
     _rightToLeft = widget.settingsStore.boolValue('reader.rightToLeft', false);
+    unawaited(_restoreSavedPage());
+  }
+
+  Future<void> _restoreSavedPage() async {
+    if (widget.initialPage > 0 || widget.pageUrls.isEmpty) return;
+    try {
+      final progress = await widget.client.getReaderProgress(
+        accountId: widget.accountId,
+        workKey: _resolvedWorkKey,
+      );
+      if (!mounted || progress == null || _currentPage != 0) return;
+      final saved = (progress['position'] as num?)?.toInt() ?? 0;
+      if (saved <= 0) return;
+      final target = saved.clamp(0, widget.pageUrls.length - 1);
+      setState(() => _currentPage = target);
+      if (_mode == PtiloMangaReadMode.paged && _pageController.hasClients) {
+        _pageController.jumpToPage(target);
+      }
+    } catch (_) {}
+  }
+
+  void _persistPage([int? page]) {
+    if (widget.pageUrls.isEmpty) return;
+    final target = (page ?? _currentPage).clamp(0, widget.pageUrls.length - 1);
+    unawaited(
+      widget.client
+          .saveReaderProgress(
+            accountId: widget.accountId,
+            workKey: _resolvedWorkKey,
+            workType: 'manga',
+            position: target,
+            total: widget.pageUrls.length,
+            scrollRatio: (target + 1) / widget.pageUrls.length,
+          )
+          .catchError((_) => false),
+    );
   }
 
   @override
   void dispose() {
+    _persistPage();
     _pageController.dispose();
     super.dispose();
   }
@@ -90,6 +139,7 @@ class _PtiloMangaReaderViewState extends State<PtiloMangaReaderView> {
     if (_mode == PtiloMangaReadMode.paged && _pageController.hasClients) {
       _pageController.jumpToPage(clamped);
     }
+    _persistPage(clamped);
   }
 
   @override
@@ -144,7 +194,10 @@ class _PtiloMangaReaderViewState extends State<PtiloMangaReaderView> {
                     controller: _pageController,
                     reverse: _rightToLeft,
                     itemCount: total,
-                    onPageChanged: (i) => setState(() => _currentPage = i),
+                    onPageChanged: (i) {
+                      setState(() => _currentPage = i);
+                      _persistPage(i);
+                    },
                     itemBuilder: (context, idx) => InteractiveViewer(
                       minScale: 1.0,
                       maxScale: 4.0,

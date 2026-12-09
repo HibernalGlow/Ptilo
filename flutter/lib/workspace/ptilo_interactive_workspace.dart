@@ -200,6 +200,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         controller: _controller,
       );
     };
+    PtiloQuickReviewControlConfigStore.instance.attachSettingsStore(
+      _settingsStore,
+    );
     unawaited(PtiloQuickReviewControlConfigStore.instance.ensureHydrated());
     Future.wait([
       _controller.hydrateFromBackend(),
@@ -249,6 +252,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     WidgetsBinding.instance.removeObserver(this);
     _controller.beforeCloudSyncFlush = null;
     _controller.onCloudSyncApplied = null;
+    PtiloQuickReviewControlConfigStore.instance.detachSettingsStore(
+      _settingsStore,
+    );
     _settingsStore.onSettingsPersisted = null;
     _settingsStore.removeListener(_syncBubbleRestoreSetting);
     if (widget.settingsStore == null) _settingsStore.dispose();
@@ -305,8 +311,10 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     if (!mounted) return;
     final read = r.read;
     if (read == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('novel.read 失败：${r.error}')),
+      VenireToast.show(
+        context,
+        'novel.read 失败：${r.error}',
+        tone: VenireTone.error,
       );
       return;
     }
@@ -632,8 +640,27 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                       ),
                       PtiloRankingView(
                         controller: _controller,
+                        settingsStore: _settingsStore,
                         onOpenDetail: _openDetail,
                         onOpenArtist: _controller.openArtistBubble,
+                        onSync: _controller.triggerCloudSync,
+                        onOpenSettings: () => _openSpecialPanelOrTab(
+                          PtiloTab.settings,
+                          SpecialPanelKind.settings,
+                          'navigation.settingsInBubble',
+                        ),
+                        onOpenSearch: () => _openSpecialPanelOrTab(
+                          PtiloTab.search,
+                          SpecialPanelKind.search,
+                          'navigation.searchInBubble',
+                        ),
+                        onSubmitSearch: _openTagSearch,
+                        onOpenQuickReview: () => _openSpecialPanelOrTab(
+                          PtiloTab.quickReview,
+                          SpecialPanelKind.quickReview,
+                          'navigation.quickReviewInBubble',
+                        ),
+                        topBarBubble: _buildMobileTopBarBubble(),
                       ),
                       _buildFollowingSurface(),
                       PtiloSearchView(
@@ -644,6 +671,18 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         onOpenDetail: _openDetail,
                         onOpenArtist: _controller.openArtistBubble,
                         onHandoffWorks: _handoffWorks,
+                        onSync: _controller.triggerCloudSync,
+                        onOpenSettings: () => _openSpecialPanelOrTab(
+                          PtiloTab.settings,
+                          SpecialPanelKind.settings,
+                          'navigation.settingsInBubble',
+                        ),
+                        onOpenQuickReview: () => _openSpecialPanelOrTab(
+                          PtiloTab.quickReview,
+                          SpecialPanelKind.quickReview,
+                          'navigation.quickReviewInBubble',
+                        ),
+                        topBarBubble: _buildMobileTopBarBubble(),
                         onPopOutToBubble: () {
                           if (_activeTab == PtiloTab.search) {
                             _backToPreviousTab();
@@ -670,6 +709,24 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         settingsStore: _settingsStore,
                         onOpenDetail: _openDetail,
                         onOpenArtist: _controller.openArtistBubble,
+                        onSync: _controller.triggerCloudSync,
+                        onOpenSettings: () => _openSpecialPanelOrTab(
+                          PtiloTab.settings,
+                          SpecialPanelKind.settings,
+                          'navigation.settingsInBubble',
+                        ),
+                        onOpenSearch: () => _openSpecialPanelOrTab(
+                          PtiloTab.search,
+                          SpecialPanelKind.search,
+                          'navigation.searchInBubble',
+                        ),
+                        onSubmitSearch: _openTagSearch,
+                        onOpenQuickReview: () => _openSpecialPanelOrTab(
+                          PtiloTab.quickReview,
+                          SpecialPanelKind.quickReview,
+                          'navigation.quickReviewInBubble',
+                        ),
+                        topBarBubble: _buildMobileTopBarBubble(),
                       ),
                       PtiloQuickReviewPage(
                         onOpenInBubble: (art) =>
@@ -681,7 +738,21 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                             _activeTab == PtiloTab.quickReview &&
                             _controller.bubbles.activeWorkspace == null,
                         settingsStore: liveReview ? _settingsStore : null,
+                        topBarSettingsStore: _settingsStore,
                         workspaceController: _controller,
+                        onSync: _controller.triggerCloudSync,
+                        onOpenSettings: () => _openSpecialPanelOrTab(
+                          PtiloTab.settings,
+                          SpecialPanelKind.settings,
+                          'navigation.settingsInBubble',
+                        ),
+                        onOpenSearch: () => _openSpecialPanelOrTab(
+                          PtiloTab.search,
+                          SpecialPanelKind.search,
+                          'navigation.searchInBubble',
+                        ),
+                        onSubmitSearch: _openTagSearch,
+                        topBarBubble: _buildMobileTopBarBubble(),
                         onOpenDetailPage: _openDetail,
                         onOpenBubbles: _controller.bubbles.toggleBarExpanded,
                         bubbleCount: _controller.bubbles.workspaces.length,
@@ -737,6 +808,24 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         settingsStore: _settingsStore,
                         onOpenDetail: _openDetail,
                         onOpenTagSearch: _openTagSearch,
+                        onSync: _controller.triggerCloudSync,
+                        onOpenSettings: () => _openSpecialPanelOrTab(
+                          PtiloTab.settings,
+                          SpecialPanelKind.settings,
+                          'navigation.settingsInBubble',
+                        ),
+                        onOpenSearch: () => _openSpecialPanelOrTab(
+                          PtiloTab.search,
+                          SpecialPanelKind.search,
+                          'navigation.searchInBubble',
+                        ),
+                        onSubmitSearch: _openTagSearch,
+                        onOpenQuickReview: () => _openSpecialPanelOrTab(
+                          PtiloTab.quickReview,
+                          SpecialPanelKind.quickReview,
+                          'navigation.quickReviewInBubble',
+                        ),
+                        topBarBubble: _buildMobileTopBarBubble(),
                         showBackButton:
                             isPhone &&
                             !dockConfig.mobileVisibleTabs.contains(
@@ -756,6 +845,25 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                       ),
                       PtiloDownloadsView(
                         controller: _controller,
+                        settingsStore: _settingsStore,
+                        onSync: _controller.triggerCloudSync,
+                        onOpenSettings: () => _openSpecialPanelOrTab(
+                          PtiloTab.settings,
+                          SpecialPanelKind.settings,
+                          'navigation.settingsInBubble',
+                        ),
+                        onOpenSearch: () => _openSpecialPanelOrTab(
+                          PtiloTab.search,
+                          SpecialPanelKind.search,
+                          'navigation.searchInBubble',
+                        ),
+                        onSubmitSearch: _openTagSearch,
+                        onOpenQuickReview: () => _openSpecialPanelOrTab(
+                          PtiloTab.quickReview,
+                          SpecialPanelKind.quickReview,
+                          'navigation.quickReviewInBubble',
+                        ),
+                        topBarBubble: _buildMobileTopBarBubble(),
                         showBackButton:
                             isPhone &&
                             !dockConfig.mobileVisibleTabs.contains(

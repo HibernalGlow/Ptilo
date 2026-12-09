@@ -529,10 +529,10 @@ Future<String?> showPtiloRankingDatePickerDialog(
                         runSpacing: 6,
                         children: [
                           for (final p in presets)
-                            ChoiceChip(
-                              label: Text(p.$1),
+                            VenireAnimatedPill(
+                              label: p.$1,
                               selected: fmtIso(selected) == fmtIso(p.$2),
-                              onSelected: (_) => setState(() {
+                              onTap: () => setState(() {
                                 selected = p.$2;
                                 displayedMonth = DateTime(
                                   p.$2.year,

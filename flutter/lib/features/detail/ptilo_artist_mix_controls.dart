@@ -74,15 +74,12 @@ class _PtiloArtistMixToolbarState extends State<_PtiloArtistMixToolbar> {
               ),
             ),
             const SizedBox(width: 8),
-            FilterChip(
+            VenireAnimatedPill(
               key: ValueKey('ptilo_artist_mix_fav_$id'),
-              label: Text(
-                t.artist_mix_favorites_only,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              label: t.artist_mix_favorites_only,
               selected: mix.favoritesOnly,
-              onSelected: (v) => c.setArtistMixOptions(id, favoritesOnly: v),
+              onTap: () =>
+                  c.setArtistMixOptions(id, favoritesOnly: !mix.favoritesOnly),
             ),
           ],
         ),
@@ -137,7 +134,11 @@ class _PtiloArtistMixFooter extends StatelessWidget {
     if (mix.cursor == null) return const SizedBox.shrink();
     return Center(
       child: mix.loading
-          ? const CircularProgressIndicator()
+          ? const SizedBox(
+              width: 24,
+              height: 24,
+              child: LoadingIndicatorM3E(),
+            )
           : FilledButton.tonalIcon(
               key: const ValueKey('ptilo_artist_mix_load_more'),
               icon: const Icon(Icons.expand_more_rounded),

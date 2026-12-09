@@ -13,10 +13,14 @@ class PtiloLocalRankingPresetSelector extends StatefulWidget {
     super.key,
     required this.controller,
     required this.heroPreset,
+    this.onSelected,
   });
 
   final PtiloWorkspaceController controller;
   final PtiloSearchPreset heroPreset;
+
+  /// 选中预设后回调（宿主据此收起列表并切换到榜单界面）。
+  final ValueChanged<String>? onSelected;
 
   @override
   State<PtiloLocalRankingPresetSelector> createState() =>
@@ -26,6 +30,11 @@ class PtiloLocalRankingPresetSelector extends StatefulWidget {
 class _PtiloLocalRankingPresetSelectorState
     extends State<PtiloLocalRankingPresetSelector> {
   final TextEditingController _filter = TextEditingController();
+
+  void _select(String id) {
+    widget.controller.loadLocalRankingForPreset(id);
+    widget.onSelected?.call(id);
+  }
 
   @override
   void dispose() {
@@ -101,7 +110,7 @@ class _PtiloLocalRankingPresetSelectorState
           borderRadius: BorderRadius.circular(18),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => controller.loadLocalRankingForPreset(hero.id),
+            onTap: () => _select(hero.id),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Row(
@@ -241,7 +250,7 @@ class _PtiloLocalRankingPresetSelectorState
               borderRadius: BorderRadius.circular(14),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => controller.loadLocalRankingForPreset(preset.id),
+                onTap: () => _select(preset.id),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
                   child: Row(

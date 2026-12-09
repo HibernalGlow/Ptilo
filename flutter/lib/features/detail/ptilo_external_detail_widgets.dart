@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// Rust `booru.post_notes` 返回的单条翻译注释（按原图像素坐标定位）。
 class PtiloExternalPostNote {
@@ -715,12 +716,10 @@ class PtiloCloudLinksBentoCard extends StatelessWidget {
                               Clipboard.setData(
                                 ClipboardData(text: item.detectedCode!),
                               );
-                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    '已复制提取码: ${item.detectedCode}',
-                                  ),
-                                ),
+                              VenireToast.show(
+                                context,
+                                '已复制提取码: ${item.detectedCode}',
+                                tone: VenireTone.success,
                               );
                             },
                           ),
@@ -735,8 +734,10 @@ class PtiloCloudLinksBentoCard extends StatelessWidget {
                       final target = item.directStreamUrl ?? item.url;
                       Clipboard.setData(ClipboardData(text: target));
                       onOpenUrl?.call(target);
-                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                        const SnackBar(content: Text('已复制外链地址')),
+                      VenireToast.show(
+                        context,
+                        '已复制外链地址',
+                        tone: VenireTone.success,
                       );
                     },
                     icon: const Icon(Icons.copy_rounded, size: 16),

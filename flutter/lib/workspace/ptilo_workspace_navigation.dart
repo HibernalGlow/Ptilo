@@ -225,27 +225,27 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     _showingExitConfirmation = true;
     try {
       final strings = ptiloSettingTranslations(context).ptilo;
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showVenireOverlay<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (dialogCtx) => VenireDialogShell(
           key: const ValueKey('ptilo_confirm_exit_dialog'),
-          icon: const Icon(Icons.info_outline),
-          title: Text(strings.confirm_exit_title),
-          content: Text(strings.confirm_exit_message),
+          icon: Icons.info_outline_rounded,
+          title: strings.confirm_exit_title,
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(dialogCtx, false),
               child: Text(strings.cancel),
             ),
             TextButton(
               key: const ValueKey('ptilo_confirm_exit_action'),
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.pop(dialogCtx, true),
               style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(dialogCtx).colorScheme.error,
               ),
               child: Text(strings.confirm_exit_action),
             ),
           ],
+          child: Text(strings.confirm_exit_message),
         ),
       );
       if (confirmed != true || !mounted) return;

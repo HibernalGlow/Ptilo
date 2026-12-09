@@ -1,10 +1,11 @@
 part of 'ptilo_workspace_controller.dart';
 
-/// 集合内筛选的异步结果缓存（Rust `collection.filter` 为唯一真源）。
+/// 集合内筛选的异步结果缓存与各场景统一筛选状态（Rust `collection.filter` 为唯一真源）。
 final class _CollectionFilterState {
   final Map<String, ({int signature, List<PtiloArtworkItem> items})> results =
       {};
   final Map<String, int> pending = {};
+  final Map<String, PtiloUnifiedFilter> filters = {};
 }
 
 final _collectionFilterStates = Expando<_CollectionFilterState>(
@@ -15,8 +16,79 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
   _CollectionFilterState get _cfState =>
       _collectionFilterStates[this] ??= _CollectionFilterState();
 
+  /// 获取指定场景（如 `artist:123`、`local_ranking:preset_1`、`ranking`、`library:bookmarks`、
+  /// `following`、`recommend`、`recommend_batch:xxx`、`search_refine`）当前的统一筛选条件。
+  PtiloUnifiedFilter collectionFilterFor(String scopeKey) =>
+      _cfState.filters[scopeKey] ?? PtiloUnifiedFilter.empty;
+
+  /// 设置指定场景的统一筛选条件。
+  void setCollectionFilter(String scopeKey, PtiloUnifiedFilter filter) {
+    final prev = collectionFilterFor(scopeKey);
+    if (prev == filter) return;
+    if (!filter.isActive) {
+      _cfState.filters.remove(scopeKey);
+    } else {
+      _cfState.filters[scopeKey] = filter;
+    }
+    // 同步旧的画师单标签字段，保持向后兼容。
+    if (scopeKey.startsWith('artist:')) {
+      final tag = filter.tag?.trim();
+      if (tag == null || tag.isEmpty) {
+        artistActiveTagFilter.remove(scopeKey);
+      } else {
+        artistActiveTagFilter[scopeKey] = tag;
+      }
+    }
+    _notifyWorkspaceListeners();
+  }
+
+  /// 基于当前条件增量更新指定场景的统一筛选条件。
+  void updateCollectionFilter(
+    String scopeKey,
+    PtiloUnifiedFilter Function(PtiloUnifiedFilter current) transform,
+  ) {
+    setCollectionFilter(scopeKey, transform(collectionFilterFor(scopeKey)));
+  }
+
+  /// 清除指定场景的全部筛选条件。
+  void clearCollectionFilter(String scopeKey) =>
+      setCollectionFilter(scopeKey, PtiloUnifiedFilter.empty);
+
+  /// 使用统一筛选模型（与搜索筛选共享全部能力）对任意局部集合执行筛选。
+  List<PtiloArtworkItem> filterCollectionWithUnified({
+    required String scope,
+    required String scopeKey,
+    required List<PtiloArtworkItem> items,
+    PtiloUnifiedFilter? filter,
+    Map<String, bool>? features,
+  }) {
+    final f = filter ?? collectionFilterFor(scopeKey);
+    return filterCollectionCached(
+      scope: scope,
+      key: '$scopeKey:${items.length}',
+      items: items,
+      features: features,
+      tag: f.tag,
+      query: f.query,
+      usersThreshold: f.usersThreshold,
+      minBookmarks: f.minBookmarks ?? 0,
+      maxBookmarks: f.maxBookmarks,
+      timeRange: f.timeRange,
+      startDate: f.startDate,
+      endDate: f.endDate,
+      ratioPattern: f.ratioPattern,
+      resolutionBucket: f.resolutionBucket,
+      r18Mode: f.r18Mode,
+      aiMode: f.aiMode,
+      aiTagAssist: aiTagAssistEnabled,
+      mediaType: f.workType,
+      hideBookmarked: f.hideBookmarked,
+      applyMutes: f.applyMutes,
+      sort: f.sort,
+    );
+  }
+
   /// 同步返回已缓存的筛选结果；条件变化时异步调用 Rust 并在完成后刷新。
-  /// [scope]：`artist` / `search_refine`；[features] 可按场景覆盖能力开关。
   List<PtiloArtworkItem> filterCollectionCached({
     required String scope,
     required String key,
@@ -25,10 +97,20 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
     String? tag,
     String? keyword,
     String? query,
+    String? usersThreshold,
     int minBookmarks = 0,
+    int? maxBookmarks,
+    String? timeRange,
+    String? startDate,
+    String? endDate,
+    String? ratioPattern,
+    String? resolutionBucket,
     String? r18Mode,
     String? aiMode,
+    bool aiTagAssist = true,
     String? mediaType,
+    bool hideBookmarked = false,
+    bool applyMutes = false,
     String? sort,
   }) {
     bool blank(String? s) => s == null || s.trim().isEmpty;
@@ -36,11 +118,20 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         blank(tag) &&
         blank(keyword) &&
         blank(query) &&
+        (blank(usersThreshold) || usersThreshold == 'none') &&
         minBookmarks <= 0 &&
+        (maxBookmarks == null || maxBookmarks <= 0) &&
+        (blank(timeRange) || timeRange == 'all') &&
+        blank(startDate) &&
+        blank(endDate) &&
+        (blank(ratioPattern) || ratioPattern == 'all') &&
+        (blank(resolutionBucket) || resolutionBucket == 'all') &&
         (r18Mode == null || r18Mode == 'all') &&
         (aiMode == null || aiMode == 'all') &&
         (mediaType == null || mediaType == 'all') &&
-        blank(sort);
+        !hideBookmarked &&
+        !applyMutes &&
+        (blank(sort) || sort == 'default');
     if (items.isEmpty || inactive) return items;
 
     final signature = Object.hashAll([
@@ -51,10 +142,26 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
       tag,
       keyword,
       query,
+      usersThreshold,
       minBookmarks,
+      maxBookmarks,
+      timeRange,
+      startDate,
+      endDate,
+      ratioPattern,
+      resolutionBucket,
       r18Mode,
       aiMode,
+      aiTagAssist,
       mediaType,
+      hideBookmarked,
+      if (hideBookmarked) bookmarkedIds.length,
+      applyMutes,
+      if (applyMutes) ...[
+        mutedTags.length,
+        mutedUserIds.length,
+        mutedWorkIds.length,
+      ],
       sort,
       if (features != null)
         ...features.entries.map((e) => '${e.key}=${e.value}'),
@@ -73,10 +180,20 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         tag: tag,
         keyword: keyword,
         query: query,
+        usersThreshold: usersThreshold,
         minBookmarks: minBookmarks,
+        maxBookmarks: maxBookmarks,
+        timeRange: timeRange,
+        startDate: startDate,
+        endDate: endDate,
+        ratioPattern: ratioPattern,
+        resolutionBucket: resolutionBucket,
         r18Mode: r18Mode,
         aiMode: aiMode,
+        aiTagAssist: aiTagAssist,
         mediaType: mediaType,
+        hideBookmarked: hideBookmarked,
+        applyMutes: applyMutes,
         sort: sort,
       );
     }
@@ -93,23 +210,41 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
     String? tag,
     String? keyword,
     String? query,
+    String? usersThreshold,
     int minBookmarks = 0,
+    int? maxBookmarks,
+    String? timeRange,
+    String? startDate,
+    String? endDate,
+    String? ratioPattern,
+    String? resolutionBucket,
     String? r18Mode,
     String? aiMode,
+    bool aiTagAssist = true,
     String? mediaType,
+    bool hideBookmarked = false,
+    bool applyMutes = false,
     String? sort,
   }) async {
     final payload = [
       for (final art in items)
         <String, Object?>{
           'id': art.id,
+          'numericId': art.numericId,
           'title': art.title,
           'translatedTitle': art.translatedTitle,
+          'artistId': art.artistId,
+          'numericArtistId': art.numericArtistId,
           'artistName': art.artistName,
+          'width': art.width,
+          'height': art.height,
+          'pageCount': art.pageCount,
           'totalBookmarks': art.bookmarkCount,
+          'totalViews': art.totalViews,
           'tags': art.tags,
           'isR18': art.isR18,
           'isAi': art.isAi,
+          'isBookmarked': bookmarkedIds.contains(art.id),
           'type': art.mediaType.name,
           'createDate': art.createDate,
         },
@@ -122,10 +257,23 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         tag: tag,
         keyword: keyword,
         query: query,
+        usersThreshold: usersThreshold,
         minBookmarks: minBookmarks,
+        maxBookmarks: maxBookmarks,
+        timeRange: timeRange,
+        startDate: startDate,
+        endDate: endDate,
+        ratioPattern: ratioPattern,
+        resolutionBucket: resolutionBucket,
         r18Mode: r18Mode,
         aiMode: aiMode,
+        aiTagAssist: aiTagAssist,
         mediaType: mediaType,
+        hideBookmarked: hideBookmarked,
+        applyMutes: applyMutes,
+        mutedTags: applyMutes ? mutedTags : const [],
+        mutedUserIds: applyMutes ? mutedUserIds.toList(growable: false) : const [],
+        mutedWorkIds: applyMutes ? mutedWorkIds.toList(growable: false) : const [],
         sort: sort,
       ),
     );
@@ -146,24 +294,28 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
   }
 }
 
-final _searchRefineQueries = Expando<String>('ptiloSearchRefineQuery');
-
-/// 搜索结果二次筛选（结果集内查询，Rust `search_refine` 场景）。
+/// 搜索结果二次筛选（结果集内完整统一筛选，Rust `search_refine` 场景）。
 extension PtiloSearchRefine on PtiloWorkspaceController {
-  String get searchRefineQuery => _searchRefineQueries[this] ?? '';
+  static const _scopeKey = 'search_refine';
+
+  PtiloUnifiedFilter get searchRefineFilter => collectionFilterFor(_scopeKey);
+
+  String get searchRefineQuery => searchRefineFilter.query;
 
   void setSearchRefineQuery(String value) {
     final next = value.trim();
     if (next == searchRefineQuery) return;
-    _searchRefineQueries[this] = next;
-    _notifyWorkspaceListeners();
+    updateCollectionFilter(_scopeKey, (f) => f.copyWith(query: next));
   }
 
+  void setSearchRefineFilter(PtiloUnifiedFilter filter) =>
+      setCollectionFilter(_scopeKey, filter);
+
   List<PtiloArtworkItem> refineSearchResults(List<PtiloArtworkItem> items) =>
-      filterCollectionCached(
+      filterCollectionWithUnified(
         scope: 'search_refine',
-        key: 'search:${searchQuery.trim()}:${items.length}',
+        scopeKey: 'search:${searchQuery.trim()}',
         items: items,
-        query: searchRefineQuery,
+        filter: searchRefineFilter,
       );
 }

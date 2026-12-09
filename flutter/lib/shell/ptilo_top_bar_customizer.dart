@@ -343,7 +343,7 @@ class _PtiloTopBarCustomizerSheetState
                   child: Column(
                     children: [
                       if (widget.showBrandBarPreview) ...[
-                        SwitchListTile.adaptive(
+                        VenireSwitchListTile(
                           dense: true,
                           title: const Text('顶栏嵌入搜索框'),
                           subtitle: const Text('在右上角功能区左侧展示可输入的搜索栏'),
@@ -407,7 +407,7 @@ class _PtiloTopBarCustomizerSheetState
                         ),
                       ],
                       if (widget.supportsMergeRows && (hasTabs || hasPageActions))
-                        SwitchListTile.adaptive(
+                        VenireSwitchListTile(
                           dense: true,
                           title: const Text('合并功能区为单行'),
                           subtitle: const Text('将分段 Tab 与连续动作按钮组紧凑排布在同一行'),
@@ -655,13 +655,21 @@ class _LivePreviewCard extends StatelessWidget {
                 Expanded(
                   child: Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: PtiloCustomizableActionGroup(
-                      specs: _noOpSpecs(pageActionSpecs),
-                      rules: config.pageActions,
-                      size: ConnectedButtonSize.s,
-                      height: 38,
-                      showCustomizeInOverflow: false,
-                    ),
+                    child: () {
+                      final actionGroup = PtiloCustomizableActionGroup(
+                        specs: _noOpSpecs(pageActionSpecs),
+                        rules: config.pageActions,
+                        size: ConnectedButtonSize.s,
+                        height: 38,
+                        showCustomizeInOverflow: false,
+                      );
+                      return config.pageActions.isNotEmpty
+                          ? SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: actionGroup,
+                            )
+                          : actionGroup;
+                    }(),
                   ),
                 ),
               ],

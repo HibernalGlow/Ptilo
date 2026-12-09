@@ -26,29 +26,25 @@ class PtiloArtistTagFilterBar extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          FilterChip(
+          VenireAnimatedPill(
             key: const ValueKey('ptilo_artist_tag_filter_all'),
-            label: Text(t.ptilo.artist_filter_all),
+            label: t.ptilo.artist_filter_all,
             selected: activeLower == null || activeLower.isEmpty,
-            shape: const StadiumBorder(),
-            visualDensity: VisualDensity.compact,
-            onSelected: (_) => onSelectTag(null),
+            onTap: () => onSelectTag(null),
           ),
           for (final facet in facets.take(18)) ...[
             const SizedBox(width: 6),
-            FilterChip(
+            VenireAnimatedPill(
               key: ValueKey('ptilo_artist_tag_filter_${facet.name}'),
-              label: Text(
-                facet.translatedName != null &&
-                        facet.translatedName!.isNotEmpty
-                    ? '#${facet.translatedName} (${facet.count})'
-                    : '#${facet.name} (${facet.count})',
-              ),
+              label: facet.translatedName != null &&
+                      facet.translatedName!.isNotEmpty
+                  ? '#${facet.translatedName} (${facet.count})'
+                  : '#${facet.name} (${facet.count})',
               selected: activeLower == facet.name.toLowerCase(),
-              shape: const StadiumBorder(),
-              visualDensity: VisualDensity.compact,
-              onSelected: (selected) =>
-                  onSelectTag(selected ? facet.name : null),
+              onTap: () {
+                final selected = activeLower == facet.name.toLowerCase();
+                onSelectTag(selected ? null : facet.name);
+              },
             ),
           ],
         ],

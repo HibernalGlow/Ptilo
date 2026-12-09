@@ -285,13 +285,11 @@ class _PtiloBookmarkInteractionStageState
       stage: stage,
       controls: controls,
       actions: [
-        FilterChip(
+        VenireAnimatedPill(
           key: const ValueKey('bookmark_stage_collection_ctx'),
-          label: Text(
-            ptiloL10n(context, '模拟「我的收藏」场景', 'Simulate My Collection'),
-          ),
+          label: ptiloL10n(context, '模拟「我的收藏」场景', 'Simulate My Collection'),
           selected: _inMyCollection,
-          onSelected: (v) => setState(() => _inMyCollection = v),
+          onTap: () => setState(() => _inMyCollection = !_inMyCollection),
         ),
       ],
     );

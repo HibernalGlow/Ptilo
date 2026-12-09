@@ -340,12 +340,14 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
 
   void setArtistTagFilter(String artistId, String? tag) {
     final normalized = tag?.trim();
+    final scopeKey = 'artist:$artistId';
     if (normalized == null || normalized.isEmpty) {
       artistActiveTagFilter.remove(artistId);
+      updateCollectionFilter(scopeKey, (f) => f.copyWith(clearTag: true));
     } else {
       artistActiveTagFilter[artistId] = normalized;
+      updateCollectionFilter(scopeKey, (f) => f.copyWith(tag: normalized));
     }
-    _notifyWorkspaceListeners();
   }
 
   List<({String name, String? translatedName, int count})> artistTagFacetsFor(
@@ -376,11 +378,17 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     String artistId,
     List<PtiloArtworkItem> works,
   ) {
-    return filterCollectionCached(
-      scope: "artist",
-      key: "artist:$artistId:${works.length}",
+    final scopeKey = 'artist:$artistId';
+    final base = collectionFilterFor(scopeKey);
+    final legacyTag = artistActiveTagFilter[artistId];
+    final effective = (base.tag == null && legacyTag != null)
+        ? base.copyWith(tag: legacyTag)
+        : base;
+    return filterCollectionWithUnified(
+      scope: 'artist',
+      scopeKey: scopeKey,
       items: works,
-      tag: artistActiveTagFilter[artistId],
+      filter: effective,
     );
   }
 

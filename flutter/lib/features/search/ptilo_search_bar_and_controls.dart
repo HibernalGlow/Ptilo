@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_search/venire_search.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
@@ -124,49 +125,25 @@ class PtiloSearchBar extends StatelessWidget {
                           ),
                           const SizedBox(width: 6),
                           Expanded(
-                            child: TextField(
-                              key: const ValueKey('ptilo_search_input'),
-                              controller: queryTextController,
-                              style: textTheme.bodyMedium,
-                              maxLines: 1,
-                              textInputAction: TextInputAction.search,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                filled: false,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 10,
-                                ),
+                            child: VenireSearchHost(
+                              child: SearchField(
+                                key: const ValueKey('ptilo_search_input'),
+                                controller: queryTextController,
+                                height: isCompact ? 40 : 42,
                                 hintText: searchType.placeholderForMode(
                                   searchMode,
                                 ),
-                                hintStyle: textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant.withValues(
-                                    alpha: 0.78,
-                                  ),
-                                ),
+                                onChanged: (v) {
+                                  if (v.isEmpty) {
+                                    onClear();
+                                  } else {
+                                    onDraftChanged(v);
+                                  }
+                                },
+                                onSubmitted: onSubmit,
                               ),
-                              onChanged: onDraftChanged,
-                              onSubmitted: (_) => onSubmit(),
                             ),
                           ),
-                          if (hasText)
-                            IconButton(
-                              key: const ValueKey('ptilo_search_clear_btn'),
-                              tooltip: t.ptilo.clear_search_text,
-                              style: IconButton.styleFrom(
-                                fixedSize: const Size.square(28),
-                                minimumSize: Size.zero,
-                                padding: EdgeInsets.zero,
-                                visualDensity: VisualDensity.standard,
-                                tapTargetSize: MaterialTapTargetSize.padded,
-                              ),
-                              icon: const Icon(Icons.close_rounded, size: 15),
-                              onPressed: onClear,
-                            ),
                           const SizedBox(width: 4),
                           if (energy != null)
                             DecoratedBox(
@@ -609,135 +586,144 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                 sheetTitle: '图源与搜索工具',
                 sheetBuilder: (sheetContext, scrollController) =>
                     StatefulBuilder(
-                  builder: (ctx, setSheetState) => ListView(
-                    controller: scrollController,
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    children: [
-                      Text(
-                        '搜索图源',
-                        style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
+                      builder: (ctx, setSheetState) => ListView(
+                        controller: scrollController,
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                         children: [
-                          ChoiceChip(
-                            label: const Text('Pixiv'),
-                            selected: controller.activeSearchSourceId == 'pixiv',
-                            onSelected: (_) {
-                              controller.selectSearchSource('pixiv');
-                              setSheetState(() {});
-                            },
+                          Text(
+                            '搜索图源',
+                            style: Theme.of(ctx).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: Theme.of(ctx)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                  fontWeight: FontWeight.w700,
+                                ),
                           ),
-                          if (hasExternal) ...[
-                            ChoiceChip(
-                              label: const Text('跨源统一'),
-                              selected:
-                                  controller.activeSearchSourceId ==
-                                  'all_prisma',
-                              onSelected: (_) {
-                                controller.selectSearchSource('all_prisma');
-                                setSheetState(() {});
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              VenireAnimatedPill(
+                                label: 'Pixiv',
+                                selected:
+                                    controller.activeSearchSourceId == 'pixiv',
+                                onTap: () {
+                                  controller.selectSearchSource('pixiv');
+                                  setSheetState(() {});
+                                },
+                              ),
+                              if (hasExternal) ...[
+                                VenireAnimatedPill(
+                                  label: '跨源统一',
+                                  selected:
+                                      controller.activeSearchSourceId ==
+                                      'all_prisma',
+                                  onTap: () {
+                                    controller.selectSearchSource('all_prisma');
+                                    setSheetState(() {});
+                                  },
+                                ),
+                                for (final src
+                                    in controller.enabledExternalSources)
+                                  VenireAnimatedPill(
+                                    label: src.descriptor.displayName,
+                                    selected:
+                                        controller.activeSearchSourceId ==
+                                        src.descriptor.id,
+                                    onTap: () {
+                                      controller.selectSearchSource(
+                                        src.descriptor.id,
+                                      );
+                                      setSheetState(() {});
+                                    },
+                                  ),
+                              ],
+                            ],
+                          ),
+                          if (showMediaFilter) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              '媒体类型',
+                              style: Theme.of(ctx).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: Theme.of(ctx)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final lens in PtiloMediaLens.values)
+                                  VenireAnimatedPill(
+                                    label: switch (lens) {
+                                      PtiloMediaLens.all => t.ptilo.all,
+                                      PtiloMediaLens.illust =>
+                                        t.ptilo.search_media_illust,
+                                      PtiloMediaLens.manga => t.ptilo.manga,
+                                      PtiloMediaLens.ugoira =>
+                                        t.ptilo.search_media_ugoira,
+                                      PtiloMediaLens.novel => t.ptilo.novel,
+                                    },
+                                    selected:
+                                        controller.searchMediaType == lens,
+                                    onTap: () {
+                                      controller.setSearchMediaType(lens);
+                                      setSheetState(() {});
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          const Divider(height: 1),
+                          if (onOpenLocalPools != null)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.inventory_outlined),
+                              title: const Text('本地采集池'),
+                              onTap: () {
+                                Navigator.of(sheetContext).pop();
+                                onOpenLocalPools!();
                               },
                             ),
-                            for (final src in controller.enabledExternalSources)
-                              ChoiceChip(
-                                label: Text(src.descriptor.displayName),
-                                selected:
-                                    controller.activeSearchSourceId ==
-                                    src.descriptor.id,
-                                onSelected: (_) {
-                                  controller.selectSearchSource(
-                                    src.descriptor.id,
-                                  );
-                                  setSheetState(() {});
-                                },
-                              ),
-                          ],
+                          if (onOpenVisibilitySettings != null)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.visibility_outlined),
+                              title: const Text('图源显隐'),
+                              onTap: () {
+                                Navigator.of(sheetContext).pop();
+                                onOpenVisibilitySettings!();
+                              },
+                            ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.sell_outlined),
+                            title: const Text('标签工作台'),
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              onOpenTagWorkspace();
+                            },
+                          ),
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.notifications_outlined),
+                            title: const Text('关注与订阅'),
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              onOpenSubscriptions();
+                            },
+                          ),
                         ],
                       ),
-                      if (showMediaFilter) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          '媒体类型',
-                          style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final lens in PtiloMediaLens.values)
-                              ChoiceChip(
-                                label: Text(switch (lens) {
-                                  PtiloMediaLens.all => t.ptilo.all,
-                                  PtiloMediaLens.illust =>
-                                    t.ptilo.search_media_illust,
-                                  PtiloMediaLens.manga => t.ptilo.manga,
-                                  PtiloMediaLens.ugoira =>
-                                    t.ptilo.search_media_ugoira,
-                                  PtiloMediaLens.novel => t.ptilo.novel,
-                                }),
-                                selected: controller.searchMediaType == lens,
-                                onSelected: (_) {
-                                  controller.setSearchMediaType(lens);
-                                  setSheetState(() {});
-                                },
-                              ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      const Divider(height: 1),
-                      if (onOpenLocalPools != null)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.inventory_outlined),
-                          title: const Text('本地采集池'),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            onOpenLocalPools!();
-                          },
-                        ),
-                      if (onOpenVisibilitySettings != null)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.visibility_outlined),
-                          title: const Text('图源显隐'),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            onOpenVisibilitySettings!();
-                          },
-                        ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.sell_outlined),
-                        title: const Text('标签工作台'),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          onOpenTagWorkspace();
-                        },
-                      ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.notifications_outlined),
-                        title: const Text('关注与订阅'),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          onOpenSubscriptions();
-                        },
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
               ),
               const SizedBox(width: 8),
               VenireMoreMenuButton(
@@ -972,91 +958,10 @@ Future<void> showSaveOrUpdatePresetDialog(
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
         final scheme = Theme.of(context).colorScheme;
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-          ),
-          title: Text(updateExisting ? '更新搜索预设' : '保存搜索预设'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (existing.isNotEmpty) ...[
-                  ConnectedButtonGroup.singleSelect<bool>(
-                    equalWidth: true,
-                    size: ConnectedButtonSize.s,
-                    height: kPtiloConnectedTabHeight,
-                    selected: updateExisting,
-                    options: const [
-                      ConnectedButtonOption<bool>(
-                        value: false,
-                        label: Text('新建预设'),
-                      ),
-                      ConnectedButtonOption<bool>(
-                        value: true,
-                        label: Text('更新已有'),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() => updateExisting = v),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (updateExisting && existing.isNotEmpty) ...[
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final p in existing)
-                        VenireSelectablePill(
-                          label: p.name,
-                          selected: p.id == selectedTargetId,
-                          onTap: () => setState(() {
-                            selectedTargetId = p.id;
-                            nameCtrl.text = p.name;
-                          }),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '预设名称',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '自动检查结果数量更新',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          Text(
-                            '进入搜索页时自动静默检查是否有新作品入库',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    VenireSwitch(
-                      value: autoCheck,
-                      onChanged: (v) => setState(() => autoCheck = v),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        return VenireDialogShell(
+          icon: Icons.bookmark_add_outlined,
+          title: updateExisting ? '更新搜索预设' : '保存搜索预设',
+          maxWidth: 460,
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -1079,6 +984,83 @@ Future<void> showSaveOrUpdatePresetDialog(
               child: Text(updateExisting ? '更新预设' : '保存预设'),
             ),
           ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (existing.isNotEmpty) ...[
+                ConnectedButtonGroup.singleSelect<bool>(
+                  equalWidth: true,
+                  size: ConnectedButtonSize.s,
+                  height: kPtiloConnectedTabHeight,
+                  selected: updateExisting,
+                  options: const [
+                    ConnectedButtonOption<bool>(
+                      value: false,
+                      label: Text('新建预设'),
+                    ),
+                    ConnectedButtonOption<bool>(
+                      value: true,
+                      label: Text('更新已有'),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => updateExisting = v),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (updateExisting && existing.isNotEmpty) ...[
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final p in existing)
+                      VenireSelectablePill(
+                        label: p.name,
+                        selected: p.id == selectedTargetId,
+                        onTap: () => setState(() {
+                          selectedTargetId = p.id;
+                          nameCtrl.text = p.name;
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: '预设名称',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '自动检查结果数量更新',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        Text(
+                          '进入搜索页时自动静默检查是否有新作品入库',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  VenireSwitch(
+                    value: autoCheck,
+                    onChanged: (v) => setState(() => autoCheck = v),
+                  ),
+                ],
+              ),
+            ],
+          ),
         );
       },
     ),

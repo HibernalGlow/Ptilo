@@ -11,12 +11,37 @@ abstract final class PtiloTopBarPageIds {
   static const String recommend = 'recommend';
   static const String discover = 'discover';
   static const String following = 'following';
+  static const String search = 'search';
+  static const String quickReview = 'quickReview';
+  static const String ranking = 'ranking';
+  static const String library = 'library';
+  static const String stats = 'stats';
+  static const String downloads = 'downloads';
   static const String me = 'me';
+
+  static const List<String> all = [
+    recommend,
+    discover,
+    following,
+    search,
+    quickReview,
+    ranking,
+    library,
+    stats,
+    downloads,
+    me,
+  ];
 
   static String labelOf(String pageId) => switch (pageId) {
     recommend => '推荐',
     discover => '发现',
     following => '关注动态',
+    search => '搜索',
+    quickReview => '快速回顾',
+    ranking => '榜单',
+    library => '收藏',
+    stats => '数据中心',
+    downloads => '下载中心',
     me => '我的',
     _ => pageId,
   };

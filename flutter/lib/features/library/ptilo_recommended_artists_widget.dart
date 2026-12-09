@@ -167,9 +167,9 @@ class _PtiloRecommendedArtistsWidgetState
                       ),
                 icon: feed.loading
                     ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        width: 16,
+                        height: 16,
+                        child: LoadingIndicatorM3E(),
                       )
                     : const Icon(Icons.refresh_rounded, size: 16),
               ),
@@ -193,7 +193,7 @@ class _PtiloRecommendedArtistsWidgetState
     if (loading && artists.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 16),
-        child: LinearProgressIndicator(),
+        child: M3EProgressIndicator.linear(),
       );
     }
 

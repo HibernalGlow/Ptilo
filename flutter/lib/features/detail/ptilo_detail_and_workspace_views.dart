@@ -23,10 +23,12 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_unified_collection_filter_sheet.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_manga_series_section.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_novel_series_section.dart';
@@ -366,10 +368,9 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       SizedBox(
-                                        width: 14,
-                                        height: 14,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
+                                        width: 16,
+                                        height: 16,
+                                        child: LoadingIndicatorM3E(
                                           color: Colors.white,
                                         ),
                                       ),
@@ -659,6 +660,14 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
+                        onTap: art.sourceId == 'pixiv' && cm.userId > 0
+                            ? () => c.openArtistBubble(
+                                'artist:${cm.userId}',
+                                cm.userName.trim().isEmpty
+                                    ? '用户 #${cm.userId}'
+                                    : cm.userName.trim(),
+                              )
+                            : null,
                         leading: PtiloAvatarImage(
                           url: cm.userAvatarUrl,
                           name: cm.userName,
@@ -695,9 +704,9 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                           ),
                           if (c.loadingMoreRelated)
                             const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              width: 16,
+                              height: 16,
+                              child: LoadingIndicatorM3E(),
                             ),
                         ],
                       ),
@@ -761,6 +770,10 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
           localComments: localComments,
           commentController: _commentController,
           client: c.client,
+          onOpenUser: art.sourceId == 'pixiv'
+              ? (userId, userName) =>
+                    c.openArtistBubble('artist:$userId', userName)
+              : null,
           onBack: () => setState(() => _showFullComments = false),
           onSendComment: () {
             final text = _commentController.text.trim();

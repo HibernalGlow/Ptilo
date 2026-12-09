@@ -23,6 +23,7 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
     required this.commentController,
     required this.onBack,
     required this.onSendComment,
+    this.onOpenUser,
     this.client,
   });
 
@@ -31,11 +32,13 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
   final TextEditingController commentController;
   final VoidCallback onBack;
   final VoidCallback onSendComment;
+  final void Function(int userId, String userName)? onOpenUser;
   final PtiloCoreClient? client;
 
   @override
   Widget build(BuildContext context) {
     final total = comments.length + localComments.length;
+    final scheme = Theme.of(context).colorScheme;
     return VenirePredictiveBackContainer(
       enabled: TickerMode.valuesOf(context).enabled,
       interceptPopScope: true,
@@ -83,28 +86,54 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
                                 subtitle: Text(t.ptilo.just_now),
                               ),
                             for (final cm in comments)
-                              ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                leading: PtiloAvatarImage(
-                                  url: cm.userAvatarUrl,
-                                  name: cm.userName,
-                                  client: client,
-                                  size: 28,
-                                ),
-                                title: Text(
-                                  PtiloDetailTranslationScope.display(
-                                    context,
-                                    cm.userName,
-                                    separator: ' / ',
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  PtiloDetailTranslationScope.display(
-                                    context,
-                                    cm.comment,
-                                  ),
-                                ),
+                              Builder(
+                                builder: (context) {
+                                  final canOpenUser =
+                                      onOpenUser != null && cm.userId > 0;
+                                  final resolvedName =
+                                      cm.userName.trim().isEmpty
+                                      ? '用户 #${cm.userId}'
+                                      : cm.userName.trim();
+                                  return ListTile(
+                                    key: ValueKey(
+                                      'ptilo_full_comment_item_${cm.id}',
+                                    ),
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    onTap: canOpenUser
+                                        ? () => onOpenUser!(
+                                            cm.userId,
+                                            resolvedName,
+                                          )
+                                        : null,
+                                    leading: PtiloAvatarImage(
+                                      url: cm.userAvatarUrl,
+                                      name: resolvedName,
+                                      client: client,
+                                      size: 28,
+                                    ),
+                                    title: Text(
+                                      PtiloDetailTranslationScope.display(
+                                        context,
+                                        resolvedName,
+                                        separator: ' / ',
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      PtiloDetailTranslationScope.display(
+                                        context,
+                                        cm.comment,
+                                      ),
+                                    ),
+                                    trailing: canOpenUser
+                                        ? Icon(
+                                            Icons.chevron_right_rounded,
+                                            size: 18,
+                                            color: scheme.onSurfaceVariant,
+                                          )
+                                        : null,
+                                  );
+                                },
                               ),
                           ],
                         ),

@@ -3,12 +3,14 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_local_ranking_run_controls.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 本地热度榜已采集作品看板：支持离线排序、榜内关键词二次筛选、采集更新与清空。
+/// 本地热度榜已采集作品看板：支持离线排序、统一全能集合筛选、采集更新与清空。
 class PtiloLocalRankingCollectedBoard extends StatelessWidget {
   const PtiloLocalRankingCollectedBoard({
     super.key,
@@ -33,47 +35,32 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final items = controller.localRankingItems;
+    final scopeKey = 'local_ranking:${preset.id}';
+    final rawItems = controller.localRankingItems;
+    final items = controller.filterCollectionWithUnified(
+      scope: 'local_ranking',
+      scopeKey: scopeKey,
+      items: rawItems,
+    );
     final total = controller.localRankingTotalCount > 0
         ? controller.localRankingTotalCount
-        : (preset.collectedCount ?? items.length);
+        : (preset.collectedCount ?? rawItems.length);
     return PtiloSearchWidgetCardShell(
       widgetId: 'local_ranking_collected_board',
       icon: Icons.local_fire_department_rounded,
       title: '本地热度榜 · ${preset.name}',
-      subtitle: '已采集 $total 项 · 可离线排序与二次筛选，并随云同步保存',
-      badgeText: '${items.length} 项',
+      subtitle: '已采集 $total 项 · 可离线排序与统一筛选，并随云同步保存',
+      badgeText: items.length == rawItems.length
+          ? '${items.length} 项'
+          : '${items.length}/${rawItems.length} 项',
       accentRole: WidgetAccentRole.tertiary,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              FilledButton.tonalIcon(
-                key: const ValueKey('ptilo_local_ranking_collect_btn'),
-                onPressed: controller.collectingLocalRanking
-                    ? null
-                    : () => controller.collectLocalRankingForPreset(preset.id),
-                icon: controller.collectingLocalRanking
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.download_for_offline_rounded, size: 16),
-                label: Text(controller.collectingLocalRanking ? '采集中' : '立即采集'),
-              ),
-              if (total > 0) ...[
-                const SizedBox(width: 6),
-                IconButton(
-                  tooltip: '清空本预设本地榜',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () =>
-                      controller.clearLocalRankingForPreset(preset.id),
-                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                ),
-              ],
-            ],
+          PtiloLocalRankingRunControls(
+            controller: controller,
+            preset: preset,
+            total: total,
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -84,10 +71,8 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
               ConnectedButtonGroup.singleSelect<String>(
                 size: ConnectedButtonSize.xs,
                 selected: controller.localRankingSort,
-                onChanged: (key) => controller.loadLocalRankingForPreset(
-                  preset.id,
-                  sort: key,
-                ),
+                onChanged: (key) =>
+                    controller.loadLocalRankingForPreset(preset.id, sort: key),
                 options: [
                   for (final (key, label) in _sorts)
                     ConnectedButtonOption<String>(
@@ -117,15 +102,31 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
                   ),
                 ),
               ),
+              PtiloCollectionFilterButton(
+                controller: controller,
+                scopeKey: scopeKey,
+                title: '本地热度榜筛选 · ${preset.name}',
+                subtitle: '复用搜索筛选全部能力，仅对当前已采集集合生效',
+                totalCount: rawItems.length,
+                label: '全部筛选',
+              ),
             ],
           ),
+          if (controller.collectionFilterFor(scopeKey).isActive) ...[
+            const SizedBox(height: 8),
+            PtiloCollectionActiveFilterChips(
+              controller: controller,
+              scopeKey: scopeKey,
+              totalCount: rawItems.length,
+              filteredCount: items.length,
+            ),
+          ],
           if (controller.lastLocalRankingError != null) ...[
             const SizedBox(height: 8),
             Text(
               '采集/加载失败：${controller.lastLocalRankingError}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.error,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.error),
             ),
           ],
           const SizedBox(height: 10),
@@ -139,9 +140,8 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(
                 '当前预设还没有本地采集作品。点击上方「立即采集」即可从 Pixiv 抓取并纳入云同步。',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             )
           else
@@ -231,8 +231,7 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
                       bookmarked: controller.bookmarkedIds.contains(art.id),
                       isKept: controller.keptIds.contains(art.numericId),
                       infoStyle: controller.cardInfoStyle,
-                      enableMultiCarousel:
-                          controller.masonryMultiImageCarousel,
+                      enableMultiCarousel: controller.masonryMultiImageCarousel,
                       enableDragFollow: controller.cardDragFollow,
                       aspectRatio: computePtiloAspectRatio(
                         width: art.width,

@@ -303,12 +303,15 @@ class _PtiloDetailLiveSettingsBody extends StatelessWidget {
                           runSpacing: 6,
                           children: [
                             for (final src in DanmakuSource.values)
-                              FilterChip(
-                                label: Text(src.label),
+                              VenireAnimatedPill(
+                                label: src.label,
                                 selected: controller.danmakuSources.contains(
                                   src,
                                 ),
-                                onSelected: (v) {
+                                onTap: () {
+                                  final v = !controller.danmakuSources.contains(
+                                    src,
+                                  );
                                   controller.toggleDanmakuSource(src, v);
                                   settingsStore.setValue(
                                     'danmaku.source.${src.name}',

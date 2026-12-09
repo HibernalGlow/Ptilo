@@ -28,8 +28,10 @@ import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controll
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart'
     show buildPtiloMediaRequest;
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
+import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 
 export 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
+export 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 
 part 'ptilo_workspace_controller_actions.dart';
 part 'ptilo_workspace_sync_actions.dart';
@@ -290,7 +292,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   String searchRatioPattern = 'all';
   String searchResolutionBucket = 'all';
   bool searchHideAi = false;
-  bool searchHideR18 = true;
+  bool searchHideR18 = false;
   bool searchHideBookmarked = false;
   bool searchApplyMutes = true;
   final List<({String id, String name})> searchArtistFilters = [];
@@ -799,53 +801,50 @@ final class PtiloWorkspaceController extends ChangeNotifier
     return prefix.isEmpty ? fileName : '${prefix.join('/')}/$fileName';
   }
 
-  List<PtiloArtworkItem> get visibleFeedArtworks => activeRecommendList
-      .where((art) {
-        if (isArtworkMuted(art)) return false;
-        if (isBlockedByAiShield(art)) return false;
-        if (hideBookmarkedInRecommend && bookmarkedIds.contains(art.id)) {
-          return false;
-        }
-        if (mediaLens == PtiloMediaLens.all) return true;
-        if (mediaLens == PtiloMediaLens.illust) {
-          return art.mediaType != PtiloMediaLens.novel;
-        }
-        return art.mediaType == mediaLens;
-      })
-      .toList(growable: false);
+  List<PtiloArtworkItem> get visibleFeedArtworks {
+    final base = activeRecommendList
+        .where((art) {
+          if (isArtworkMuted(art)) return false;
+          if (isBlockedByAiShield(art)) return false;
+          if (hideBookmarkedInRecommend && bookmarkedIds.contains(art.id)) {
+            return false;
+          }
+          if (mediaLens == PtiloMediaLens.all) return true;
+          if (mediaLens == PtiloMediaLens.illust) {
+            return art.mediaType != PtiloMediaLens.novel;
+          }
+          return art.mediaType == mediaLens;
+        })
+        .toList(growable: false);
+    return filterCollectionWithUnified(
+      scope: 'recommend',
+      scopeKey: 'recommend',
+      items: base,
+    );
+  }
 
   List<PtiloArtworkItem> get filteredRankingArtworks {
-    final base = rankingItems.isNotEmpty || isLiveBackend
-        ? rankingItems
-        : catalog;
-    return base
+    final base = (rankingItems.isNotEmpty || isLiveBackend
+            ? rankingItems
+            : catalog)
         .where((art) {
-          if ((secondaryHideBookmarked || hideBookmarkedInRankings) &&
-              bookmarkedIds.contains(art.id)) {
+          if (hideBookmarkedInRankings && bookmarkedIds.contains(art.id)) {
             return false;
           }
-          if ((secondaryHideAi && art.isAi) || isBlockedByAiShield(art)) {
-            return false;
-          }
-          if (secondaryMediaType != PtiloMediaLens.all &&
-              art.mediaType != secondaryMediaType) {
-            return false;
-          }
-          if (secondaryMinBookmarks != null &&
-              art.bookmarkCount < secondaryMinBookmarks!) {
-            return false;
-          }
-          final kw = secondaryKeyword.trim().toLowerCase();
-          if (kw.isNotEmpty) {
-            final match =
-                art.title.toLowerCase().contains(kw) ||
-                art.artistName.toLowerCase().contains(kw) ||
-                art.tags.any((t) => t.toLowerCase().contains(kw));
-            if (!match) return false;
-          }
+          if (isBlockedByAiShield(art)) return false;
           return true;
         })
         .toList(growable: false);
+    final unified = collectionFilterFor('ranking');
+    if (unified.isActive) {
+      return filterCollectionWithUnified(
+        scope: 'ranking',
+        scopeKey: 'ranking',
+        items: base,
+        filter: unified,
+      );
+    }
+    return base;
   }
 
   List<PtiloArtworkItem> get activeFollowingList {

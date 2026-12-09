@@ -197,10 +197,10 @@ class _PtiloSchemaSettingsSectionState
                 emphasized: modifiedCount > 0,
               ),
               if (_expanded)
-                FilterChip(
-                  label: Text(ptiloL10n(context, '仅看已修改', 'Modified Only')),
+                VenireAnimatedPill(
+                  label: ptiloL10n(context, '仅看已修改', 'Modified Only'),
                   selected: _onlyModified,
-                  onSelected: (v) => setState(() => _onlyModified = v),
+                  onTap: () => setState(() => _onlyModified = !_onlyModified),
                 ),
             ],
           ),

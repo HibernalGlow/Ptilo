@@ -66,6 +66,9 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   late _ArtistWorkspaceTab _tab = widget.initialTab ?? _ArtistWorkspaceTab.all;
   bool _selecting = false;
   bool _followBusy = false;
+  bool _userSelectedTab = false;
+  bool _autoRedirectedToBookmarks = false;
+  bool _pendingAutoBookmarksLoad = false;
   final _selected = <String>{};
   final _densityBtnKey = GlobalKey();
 
@@ -111,17 +114,79 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     return tabs.contains(_tab) ? _tab : tabs.first;
   }
 
+  bool get _shouldAutoSwitchToBookmarks {
+    if (_autoRedirectedToBookmarks || _userSelectedTab) return false;
+    if (widget.initialTab != null) return false;
+    if (_externalSource != null) return false;
+    if (_activeTab != _ArtistWorkspaceTab.all) return false;
+    final profile = _profile;
+    if (profile == null) return false;
+    if (profile.totalIllusts > 0 ||
+        profile.totalManga > 0 ||
+        profile.totalNovels > 0) {
+      return false;
+    }
+    if (widget.illustrations.isNotEmpty) return false;
+    if ((_controller.artistMangaCache[_artistId]?.isNotEmpty ?? false) ||
+        (_controller.artistNovelsCache[_artistId]?.isNotEmpty ?? false)) {
+      return false;
+    }
+    if (_controller.artistMix(_artistId).handles.length > 1) return false;
+    return true;
+  }
+
+  void _scheduleAutoBookmarksRedirect() {
+    _autoRedirectedToBookmarks = true;
+    _tab = _ArtistWorkspaceTab.bookmarks;
+    _pendingAutoBookmarksLoad = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _pendingAutoBookmarksLoad = false;
+      widget.onTabChanged(_ArtistWorkspaceTab.bookmarks);
+      _loadTab();
+      if (!_controller.isArtistLoading(
+        _artistId,
+        PtiloArtistContent.bookmarks,
+      )) {
+        setState(() {});
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    final autoSwitch = _shouldAutoSwitchToBookmarks;
+    if (autoSwitch) {
+      _autoRedirectedToBookmarks = true;
+      _tab = _ArtistWorkspaceTab.bookmarks;
+      _pendingAutoBookmarksLoad = true;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (autoSwitch) {
+        _pendingAutoBookmarksLoad = false;
+        widget.onTabChanged(_ArtistWorkspaceTab.bookmarks);
+      }
       _loadTab();
       _controller.resolveArtistIdentity(
         _artistId,
         name: widget.workspace.displayTitle,
       );
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant _PtiloArtistWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artistId != widget.artistId) {
+      _userSelectedTab = false;
+      _autoRedirectedToBookmarks = false;
+      _pendingAutoBookmarksLoad = false;
+    }
+    if (_shouldAutoSwitchToBookmarks) {
+      _scheduleAutoBookmarksRedirect();
+    }
   }
 
   void _loadTab({bool refresh = false}) {
@@ -151,6 +216,8 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   void _selectTab(_ArtistWorkspaceTab tab) {
     if (tab == _activeTab) return;
     setState(() {
+      _userSelectedTab = true;
+      _pendingAutoBookmarksLoad = false;
       _tab = tab;
       _selecting = false;
       _selected.clear();
@@ -278,6 +345,22 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
               icon: const Icon(Icons.tune_rounded),
               onPressed: _openDensityPopover,
             ),
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_artist_collection_filter_btn'),
+              tooltip: '筛选作品',
+              selected: c.collectionFilterFor('artist:$_id').isActive,
+              icon: const Icon(Icons.filter_list_rounded),
+              onPressed: () => showPtiloCollectionFilterSheet(
+                context,
+                initialFilter: c.collectionFilterFor('artist:$_id'),
+                title: name,
+                totalCount: works.length,
+                onApply: (next) {
+                  setState(_selected.clear);
+                  c.setCollectionFilter('artist:$_id', next);
+                },
+              ),
+            ),
             if (works.isNotEmpty)
               ConnectedButtonItem(
                 key: const ValueKey('ptilo_artist_quick_review_btn'),
@@ -395,11 +478,13 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                       spacing: 6,
                       children: [
                         Expanded(child: identity),
-                        Flexible(
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * 0.68,
+                          ),
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             primary: false,
-                            reverse: true,
                             child: actions,
                           ),
                         ),
@@ -477,7 +562,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final sectionItems = section == null
         ? const <Map<String, Object?>>[]
         : c.externalArtistSection(_artistId, section);
-    final canFilter = tab.showsArtwork && tab != _ArtistWorkspaceTab.bookmarks;
+    final canFilter = tab.showsArtwork;
     final facets = !canFilter
         ? null
         : c.artistTagFacetsFor(
@@ -493,6 +578,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         .toList();
     final basicLoading = c.isArtistLoading(_artistId);
     final loading =
+        (_pendingAutoBookmarksLoad && tab == _ArtistWorkspaceTab.bookmarks) ||
         (isAll ||
                 tab == _ArtistWorkspaceTab.illustrations ||
                 tab == _ArtistWorkspaceTab.info) &&
@@ -577,6 +663,19 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                               setState(_selected.clear);
                               c.setArtistTagFilter(_id, tag);
                             },
+                          ),
+                        ),
+                      ),
+                    if (canFilter && c.collectionFilterFor('artist:$_id').isActive)
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        sliver: SliverToBoxAdapter(
+                          child: PtiloCollectionActiveFilterChips(
+                            controller: c,
+                            scopeKey: 'artist:$_id',
+                            totalCount: rawWorks.length,
+                            filteredCount: works.length,
+                            onChanged: () => setState(_selected.clear),
                           ),
                         ),
                       ),
@@ -695,7 +794,14 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       padding: const EdgeInsets.all(24),
       child: Center(
         child: loading
-            ? CircularProgressIndicator(semanticsLabel: labels.loading)
+            ? Semantics(
+                label: labels.loading,
+                child: const SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: LoadingIndicatorM3E(),
+                ),
+              )
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 8,

@@ -6,6 +6,8 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 搜索结果视图布局切换按钮（轻触循环瀑布流 / 网格 / 信息流，长按打开密度面板）。
@@ -245,28 +247,28 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        ChoiceChip(
-                          label: const Text('Pixiv'),
+                        VenireAnimatedPill(
+                          label: 'Pixiv',
                           selected: curSource == 'pixiv',
-                          onSelected: (_) {
+                          onTap: () {
                             controller.selectSearchSource('pixiv');
                             setSheetState(() {});
                           },
                         ),
                         if (hasExternal) ...[
-                          ChoiceChip(
-                            label: const Text('跨源统一'),
+                          VenireAnimatedPill(
+                            label: '跨源统一',
                             selected: curSource == 'all_prisma',
-                            onSelected: (_) {
+                            onTap: () {
                               controller.selectSearchSource('all_prisma');
                               setSheetState(() {});
                             },
                           ),
                           for (final s in controller.enabledExternalSources)
-                            ChoiceChip(
-                              label: Text(s.descriptor.displayName),
+                            VenireAnimatedPill(
+                              label: s.descriptor.displayName,
                               selected: curSource == s.descriptor.id,
-                              onSelected: (_) {
+                              onTap: () {
                                 controller.selectSearchSource(s.descriptor.id);
                                 setSheetState(() {});
                               },
@@ -289,14 +291,12 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                         runSpacing: 6,
                         children: [
                           for (final lens in PtiloMediaLens.values)
-                            ChoiceChip(
-                              label: Text(
-                                lens == PtiloMediaLens.all
-                                    ? t.ptilo.all
-                                    : _mediaLabel(lens),
-                              ),
+                            VenireAnimatedPill(
+                              label: lens == PtiloMediaLens.all
+                                  ? t.ptilo.all
+                                  : _mediaLabel(lens),
                               selected: curMedia == lens,
-                              onSelected: (_) {
+                              onTap: () {
                                 controller.setSearchMediaType(lens);
                                 setSheetState(() {});
                               },
@@ -1290,7 +1290,7 @@ class PtiloSearchEmptyStateCard extends StatelessWidget {
   }
 }
 
-/// 搜索页顶部「搜索 / 本地」连接式胶囊 Tab + 加载指示 + 保存到气泡按钮行。
+/// 搜索页顶部「搜索 / 本地」连接式胶囊 Tab + 加载指示 + 保存到气泡 / 自定义动作组行。
 class PtiloSearchTopTabsRow extends StatelessWidget {
   const PtiloSearchTopTabsRow({
     super.key,
@@ -1303,6 +1303,9 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
     this.onSaveToBubble,
     this.isSavedInBubble = false,
     this.bubbleActions,
+    this.headerConfig,
+    this.actionSpecs = const [],
+    this.onOpenCustomize,
   });
 
   final bool isLocalTab;
@@ -1314,76 +1317,190 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
   final VoidCallback? onSaveToBubble;
   final bool isSavedInBubble;
   final Widget? bubbleActions;
+  final PtiloTopBarZoneConfig? headerConfig;
+  final List<PtiloHeaderActionSpec> actionSpecs;
+  final VoidCallback? onOpenCustomize;
 
   @override
   Widget build(BuildContext context) {
     final isCompactResults = isCompact && showResultsMode;
-    final topTabs = ConnectedButtonGroup.singleSelect<bool>(
-      key: const ValueKey('ptilo_search_top_tabs'),
-      equalWidth: true,
-      size: isCompactResults ? ConnectedButtonSize.xs : ConnectedButtonSize.s,
-      height: isCompactResults
-          ? kPtiloCompactConnectedTabHeight
-          : kPtiloConnectedTabHeight,
-      selected: isLocalTab,
-      options: const [
-        ConnectedButtonOption<bool>(
-          value: false,
-          icon: Icon(Icons.search_rounded, size: 18),
-          label: Text('搜索'),
-        ),
-        ConnectedButtonOption<bool>(
-          value: true,
-          icon: Icon(Icons.view_day_rounded, size: 18),
-          label: Text('本地'),
-        ),
-      ],
-      onChanged: onSelectLocalTab,
-    );
-    return Row(
-      children: [
-        if (isCompact && !showResultsMode)
-          Expanded(child: topTabs)
-        else
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: isCompactResults ? 226 : 320,
+    final useCustomizable =
+        headerConfig != null || actionSpecs.isNotEmpty || onOpenCustomize != null;
+    final tabHeight = isCompactResults
+        ? kPtiloCompactConnectedTabHeight
+        : kPtiloConnectedTabHeight;
+    final buttonSize =
+        isCompactResults ? ConnectedButtonSize.xs : ConnectedButtonSize.s;
+
+    if (!useCustomizable) {
+      final topTabs = ConnectedButtonGroup.singleSelect<bool>(
+        key: const ValueKey('ptilo_search_top_tabs'),
+        equalWidth: true,
+        size: buttonSize,
+        height: tabHeight,
+        selected: isLocalTab,
+        options: const [
+          ConnectedButtonOption<bool>(
+            value: false,
+            icon: Icon(Icons.search_rounded, size: 18),
+            label: Text('搜索'),
+          ),
+          ConnectedButtonOption<bool>(
+            value: true,
+            icon: Icon(Icons.view_day_rounded, size: 18),
+            label: Text('本地'),
+          ),
+        ],
+        onChanged: onSelectLocalTab,
+      );
+      return Row(
+        children: [
+          if (isCompact && !showResultsMode)
+            Expanded(child: topTabs)
+          else
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: isCompactResults ? 226 : 320,
+                  ),
+                  child: topTabs,
                 ),
-                child: topTabs,
               ),
             ),
+          if (loadingSearch) ...[
+            if (isCompact && !showResultsMode) const SizedBox(width: 8),
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: FittedBox(child: M3EProgressIndicator.circular()),
+            ),
+          ],
+          if (showResultsMode && onSaveToBubble != null) ...[
+            const SizedBox(width: 8),
+            VenireSelectablePill(
+              key: const ValueKey('ptilo_search_save_bubble_btn'),
+              selected: isSavedInBubble,
+              icon: isSavedInBubble
+                  ? Icons.check_circle_outline_rounded
+                  : Icons.bubble_chart_outlined,
+              label: isSavedInBubble
+                  ? '已在气泡'
+                  : (isCompact ? '存为气泡' : '保存到气泡'),
+              minHeight: isCompact ? 32 : 40,
+              onTap: onSaveToBubble!,
+            ),
+          ],
+          if (bubbleActions != null) ...[
+            const SizedBox(width: 6),
+            bubbleActions!,
+          ],
+        ],
+      );
+    }
+
+    final cfg = headerConfig ?? PtiloTopBarZoneConfig.globalDefault;
+    final topTabs = KeyedSubtree(
+      key: const ValueKey('ptilo_search_top_tabs'),
+      child: PtiloAdaptiveSegmentedTabs<bool>(
+        options: [
+          PtiloHeaderTabOption<bool>(
+            value: false,
+            label: '搜索',
+            iconBuilder: (_) => const Icon(Icons.search_rounded, size: 18),
           ),
+          PtiloHeaderTabOption<bool>(
+            value: true,
+            label: '本地',
+            iconBuilder: (_) => const Icon(Icons.view_day_rounded, size: 18),
+          ),
+        ],
+        selected: isLocalTab,
+        onChanged: onSelectLocalTab,
+        mode: cfg.tabDisplayMode,
+        size: buttonSize,
+        height: tabHeight,
+      ),
+    );
+
+    final rawActionGroup = PtiloCustomizableActionGroup(
+      specs: actionSpecs,
+      rules: cfg.pageActions,
+      onOpenCustomize: onOpenCustomize,
+      size: buttonSize,
+      height: tabHeight,
+      autoOverflow: cfg.pageActions.isEmpty,
+    );
+    final actionGroup = cfg.pageActions.isNotEmpty
+        ? SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: rawActionGroup,
+          )
+        : rawActionGroup;
+
+    final trailingRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
         if (loadingSearch) ...[
-          if (isCompact && !showResultsMode) const SizedBox(width: 8),
           const SizedBox(
             width: 18,
             height: 18,
             child: FittedBox(child: M3EProgressIndicator.circular()),
           ),
-        ],
-        if (showResultsMode && onSaveToBubble != null) ...[
           const SizedBox(width: 8),
-          VenireSelectablePill(
-            key: const ValueKey('ptilo_search_save_bubble_btn'),
-            selected: isSavedInBubble,
-            icon: isSavedInBubble
-                ? Icons.check_circle_outline_rounded
-                : Icons.bubble_chart_outlined,
-            label: isSavedInBubble
-                ? '已在气泡'
-                : (isCompact ? '存为气泡' : '保存到气泡'),
-            minHeight: isCompact ? 32 : 40,
-            onTap: onSaveToBubble!,
-          ),
         ],
+        Flexible(child: actionGroup),
         if (bubbleActions != null) ...[
           const SizedBox(width: 6),
           bubbleActions!,
         ],
       ],
+    );
+
+    final Widget content;
+    if (cfg.mergeHeaderRows) {
+      content = Row(
+        children: [
+          Flexible(
+            flex: 0,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: topTabs,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: trailingRow,
+            ),
+          ),
+        ],
+      );
+    } else {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: topTabs,
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: trailingRow,
+          ),
+        ],
+      );
+    }
+
+    if (onOpenCustomize == null) return content;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: onOpenCustomize,
+      onSecondaryTap: onOpenCustomize,
+      child: content,
     );
   }
 }

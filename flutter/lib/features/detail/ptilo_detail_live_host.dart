@@ -335,6 +335,12 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     }
   }
 
+  void _openCommentUser(int userId, String userName) {
+    if (userId <= 0) return;
+    widget.onClose();
+    widget.controller.openArtistBubble('artist:$userId', userName);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -423,6 +429,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           _visitedFullComments = true;
           _showFullComments = true;
         }),
+        onOpenCommentUser: art.sourceId == 'pixiv' ? _openCommentUser : null,
         onTapTag: widget.onOpenTagSearch,
         onToggleBookmark: () => c.toggleBookmark(art),
         onPinToBubble: widget.onPinToBubble,
@@ -489,6 +496,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           _visitedFullComments = true;
           _showFullComments = true;
         }),
+        onOpenCommentUser: art.sourceId == 'pixiv' ? _openCommentUser : null,
         // The popup route lives above the Ptilo translations provider.
         moreMenuItemsBuilder: (_) => _buildMoreMenuItems(context),
       );
@@ -528,6 +536,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
                       localComments: localComments,
                       commentController: _commentController,
                       client: c.client,
+                      onOpenUser: art.sourceId == 'pixiv'
+                          ? _openCommentUser
+                          : null,
                       onBack: () => setState(() => _showFullComments = false),
                       onSendComment: () {
                         final text = _commentController.text.trim();

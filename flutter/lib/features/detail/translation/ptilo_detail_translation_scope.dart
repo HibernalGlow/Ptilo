@@ -132,7 +132,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
           store?.stringValue('novelReader.aiTranslateBaseUrl', '') ?? '';
       final savedModel =
           store?.stringValue('novelReader.aiTranslateModel', '') ?? '';
-      final config = await showDialog<PtiloLocalTranslationConfig>(
+      final config = await showVenireOverlay<PtiloLocalTranslationConfig>(
         context: context,
         builder: (_) => _LocalModelDialog(
           strings: _strings(context),
@@ -215,8 +215,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
         _visible = false;
         _failed = true;
       });
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(message)));
+      VenireToast.show(context, message, tone: VenireTone.error);
     }
   }
 

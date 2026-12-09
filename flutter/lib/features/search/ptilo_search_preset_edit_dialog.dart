@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -8,7 +9,7 @@ Future<void> showPtiloSearchPresetEditDialog(
   PtiloWorkspaceController controller,
   PtiloSearchPreset preset,
 ) {
-  return showDialog<void>(
+  return showVenireOverlay<void>(
     context: context,
     builder: (_) =>
         _PtiloSearchPresetEditDialog(controller: controller, preset: preset),
@@ -98,74 +99,9 @@ class _PtiloSearchPresetEditDialogState
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('编辑预设'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const ValueKey('preset_edit_name'),
-              controller: _name,
-              decoration: _deco('预设名称'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('preset_edit_query'),
-              controller: _query,
-              onChanged: (_) => setState(() {}),
-              decoration: _deco('搜索关键词'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('preset_edit_min_bookmarks'),
-              controller: _minBm,
-              keyboardType: TextInputType.number,
-              decoration: _deco('最低收藏数', hint: '留空表示不限'),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('preset_edit_start_date'),
-                    controller: _start,
-                    onChanged: (_) => setState(() {}),
-                    decoration: _deco('开始日期', hint: 'YYYY-MM-DD'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('preset_edit_end_date'),
-                    controller: _end,
-                    onChanged: (_) => setState(() {}),
-                    decoration: _deco('结束日期', hint: '留空表示至今'),
-                  ),
-                ),
-              ],
-            ),
-            if (!_datesValid)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  '日期格式应为 YYYY-MM-DD',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('自动监测更新'),
-              value: _autoCheck,
-              onChanged: (v) => setState(() => _autoCheck = v),
-            ),
-          ],
-        ),
-      ),
+    return VenireDialogShell(
+      title: '编辑预设',
+      icon: Icons.tune_rounded,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -177,6 +113,70 @@ class _PtiloSearchPresetEditDialogState
           child: const Text('保存'),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey('preset_edit_name'),
+            controller: _name,
+            decoration: _deco('预设名称'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('preset_edit_query'),
+            controller: _query,
+            onChanged: (_) => setState(() {}),
+            decoration: _deco('搜索关键词'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('preset_edit_min_bookmarks'),
+            controller: _minBm,
+            keyboardType: TextInputType.number,
+            decoration: _deco('最低收藏数', hint: '留空表示不限'),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('preset_edit_start_date'),
+                  controller: _start,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _deco('开始日期', hint: 'YYYY-MM-DD'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('preset_edit_end_date'),
+                  controller: _end,
+                  onChanged: (_) => setState(() {}),
+                  decoration: _deco('结束日期', hint: '留空表示至今'),
+                ),
+              ),
+            ],
+          ),
+          if (!_datesValid)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                '日期格式应为 YYYY-MM-DD',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          VenireSwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('自动监测更新'),
+            value: _autoCheck,
+            onChanged: (v) => setState(() => _autoCheck = v),
+          ),
+        ],
+      ),
     );
   }
 }

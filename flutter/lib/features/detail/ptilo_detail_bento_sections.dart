@@ -726,6 +726,7 @@ class PtiloDetailCommentsBentoCard extends StatefulWidget {
     super.key,
     required this.comments,
     required this.onOpenAll,
+    this.onOpenUser,
     this.client,
     this.compactTeaser = false,
     this.maxListHeight = 220.0,
@@ -733,6 +734,7 @@ class PtiloDetailCommentsBentoCard extends StatefulWidget {
 
   final List<PtiloIllustComment> comments;
   final VoidCallback onOpenAll;
+  final void Function(int userId, String userName)? onOpenUser;
   final PtiloCoreClient? client;
   final bool compactTeaser;
   final double maxListHeight;
@@ -758,6 +760,7 @@ class _PtiloDetailCommentsBentoCardState
     final scheme = Theme.of(context).colorScheme;
     final comments = widget.comments;
     final onOpenAll = widget.onOpenAll;
+    final onOpenUser = widget.onOpenUser;
     final l10n = context.t.ptilo;
     final ordered = [
       ...comments.where((item) => item.comment.trim().isNotEmpty),
@@ -794,6 +797,17 @@ class _PtiloDetailCommentsBentoCardState
                               onPageChanged: (page) => _page = page,
                               itemBuilder: (context, index) {
                                 final comment = ordered[index];
+                                final canOpenUser =
+                                    onOpenUser != null && comment.userId > 0;
+                                final resolvedName =
+                                    comment.userName.trim().isEmpty
+                                    ? '用户 #${comment.userId}'
+                                    : comment.userName.trim();
+                                final avatar = PtiloAvatarImage(
+                                  url: comment.userAvatarUrl,
+                                  name: resolvedName,
+                                  client: widget.client,
+                                );
                                 return TextButton(
                                   key: ValueKey(
                                     'ptilo_comment_preview_${comment.id}',
@@ -801,11 +815,23 @@ class _PtiloDetailCommentsBentoCardState
                                   onPressed: onOpenAll,
                                   child: Row(
                                     children: [
-                                      PtiloAvatarImage(
-                                        url: comment.userAvatarUrl,
-                                        name: comment.userName,
-                                        client: widget.client,
-                                      ),
+                                      if (canOpenUser)
+                                        Tooltip(
+                                          message: resolvedName,
+                                          child: InkResponse(
+                                            key: ValueKey(
+                                              'ptilo_comment_teaser_user_${comment.id}',
+                                            ),
+                                            radius: 18,
+                                            onTap: () => onOpenUser(
+                                              comment.userId,
+                                              resolvedName,
+                                            ),
+                                            child: avatar,
+                                          ),
+                                        )
+                                      else
+                                        avatar,
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
@@ -912,6 +938,21 @@ class _PtiloDetailCommentsBentoCardState
                         separatorBuilder: (_, _) => const SizedBox(height: 6),
                         itemBuilder: (context, index) {
                           final cm = ordered[index];
+                          final canOpenUser =
+                              onOpenUser != null && cm.userId > 0;
+                          final resolvedName = cm.userName.trim().isEmpty
+                              ? '用户 #${cm.userId}'
+                              : cm.userName.trim();
+                          final avatar = PtiloAvatarImage(
+                            url: cm.userAvatarUrl,
+                            name: PtiloDetailTranslationScope.display(
+                              context,
+                              resolvedName,
+                              separator: ' / ',
+                            ),
+                            client: widget.client,
+                            size: 26,
+                          );
                           return Material(
                             color: scheme.surfaceContainerHigh.withValues(
                               alpha: 0.78,
@@ -928,16 +969,17 @@ class _PtiloDetailCommentsBentoCardState
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    PtiloAvatarImage(
-                                      url: cm.userAvatarUrl,
-                                      name: PtiloDetailTranslationScope.display(
-                                        context,
-                                        cm.userName,
-                                        separator: ' / ',
-                                      ),
-                                      client: widget.client,
-                                      size: 26,
-                                    ),
+                                    if (canOpenUser)
+                                      InkResponse(
+                                        radius: 18,
+                                        onTap: () => onOpenUser(
+                                          cm.userId,
+                                          resolvedName,
+                                        ),
+                                        child: avatar,
+                                      )
+                                    else
+                                      avatar,
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Column(
@@ -947,23 +989,58 @@ class _PtiloDetailCommentsBentoCardState
                                           Row(
                                             children: [
                                               Expanded(
-                                                child: Text(
-                                                  cm.userName.trim().isEmpty
-                                                      ? '用户 #${cm.userId}'
-                                                      : cm.userName,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .labelSmall
-                                                      ?.copyWith(
-                                                        color: scheme
-                                                            .onSurfaceVariant,
-                                                        fontWeight:
-                                                            FontWeight.w700,
+                                                child: canOpenUser
+                                                    ? Align(
+                                                        alignment: Alignment
+                                                            .centerLeft,
+                                                        child: InkWell(
+                                                          key: ValueKey(
+                                                            'ptilo_comment_user_${cm.id}',
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                6,
+                                                              ),
+                                                          onTap: () =>
+                                                              onOpenUser(
+                                                                cm.userId,
+                                                                resolvedName,
+                                                              ),
+                                                          child: Text(
+                                                            resolvedName,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: Theme.of(context)
+                                                                .textTheme
+                                                                .labelSmall
+                                                                ?.copyWith(
+                                                                  color: scheme
+                                                                      .primary,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                      )
+                                                    : Text(
+                                                        resolvedName,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: Theme.of(context)
+                                                            .textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              color: scheme
+                                                                  .onSurfaceVariant,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
                                                       ),
-                                                ),
                                               ),
                                               if (cm.date.isNotEmpty)
                                                 Text(

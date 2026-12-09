@@ -3,7 +3,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_utility_views.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_ranking_and_search_views.dart';
+import 'package:ptilo_flutter/features/library/ptilo_library_and_following_views.dart';
+import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -26,6 +30,153 @@ final _customization = PtiloTopBarCustomization.empty
     );
 
 void main() {
+  test(
+    'PtiloTopBarPageIds.all covers all 10 pages with independent overrides',
+    () {
+      expect(PtiloTopBarPageIds.all, hasLength(10));
+      const newPages = [
+        PtiloTopBarPageIds.search,
+        PtiloTopBarPageIds.quickReview,
+        PtiloTopBarPageIds.ranking,
+        PtiloTopBarPageIds.library,
+        PtiloTopBarPageIds.stats,
+        PtiloTopBarPageIds.downloads,
+      ];
+      var customization = PtiloTopBarCustomization.empty;
+      for (final pageId in PtiloTopBarPageIds.all) {
+        expect(PtiloTopBarPageIds.labelOf(pageId), isNot(pageId));
+      }
+      for (final pageId in newPages) {
+        customization = customization.withPageOverride(
+          pageId,
+          PtiloTopBarZoneConfig.globalDefault.copyWith(
+            showSearchBox: true,
+            tabDisplayMode: PtiloTopBarTabMode.selectedOnly,
+          ),
+        );
+      }
+      final roundTrip = PtiloTopBarCustomization.fromJson(
+        customization.toJson(),
+      );
+      for (final pageId in newPages) {
+        expect(roundTrip.hasOverride(pageId), isTrue);
+        final resolved = roundTrip.resolveForPage(pageId);
+        expect(resolved.showSearchBox, isTrue);
+        expect(resolved.tabDisplayMode, PtiloTopBarTabMode.selectedOnly);
+      }
+      expect(roundTrip.hasOverride(_discover), isFalse);
+      expect(roundTrip.resolveForPage(_discover).showSearchBox, isFalse);
+    },
+  );
+
+  testWidgets(
+    'newly wired pages apply per-page top-bar overrides on phone viewport',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 890);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final rust = _SettingsTransport();
+      final client = PtiloCoreClient(
+        transport: PtiloBackendRouter(
+          rustTransport: rust,
+          kotlinTransport: _SettingsTransport(),
+          config: PtiloBackendRoutingConfig.singleRustFirst,
+        ),
+      );
+      final controller = PtiloWorkspaceController(
+        client: client,
+        dispatcher: _NoopDispatcher(),
+      );
+      addTearDown(controller.dispose);
+      final store = PtiloSettingsStore(client: client);
+      addTearDown(store.dispose);
+      await store.hydrate();
+
+      const customPages = [
+        PtiloTopBarPageIds.ranking,
+        PtiloTopBarPageIds.search,
+        PtiloTopBarPageIds.library,
+        PtiloTopBarPageIds.quickReview,
+        PtiloTopBarPageIds.stats,
+        PtiloTopBarPageIds.downloads,
+      ];
+      var customization = PtiloTopBarCustomization.empty;
+      for (final pageId in customPages) {
+        customization = customization.withPageOverride(
+          pageId,
+          PtiloTopBarZoneConfig.globalDefault.copyWith(
+            showSearchBox: true,
+            tabDisplayMode: PtiloTopBarTabMode.expanded,
+          ),
+        );
+      }
+      await savePtiloTopBarCustomization(store, customization);
+
+      final pages = <Widget>[
+        PtiloRankingView(
+          controller: controller,
+          settingsStore: store,
+          onOpenDetail: (_) {},
+          onOpenArtist: (_, _) {},
+          onSync: () {},
+          onOpenSettings: () {},
+        ),
+        PtiloSearchView(
+          controller: controller,
+          settingsStore: store,
+          onOpenDetail: (_) {},
+          onSync: () {},
+          onOpenSettings: () {},
+        ),
+        PtiloLibraryView(
+          controller: controller,
+          settingsStore: store,
+          onOpenDetail: (_) {},
+          onSync: () {},
+          onOpenSettings: () {},
+        ),
+        PtiloQuickReviewPage(
+          artworks: const [],
+          controller: controller.quickReview,
+          currentIndex: 0,
+          onAdvanceIndex: (_) {},
+          topBarSettingsStore: store,
+          workspaceController: controller,
+          onSync: () {},
+          onOpenSettings: () {},
+        ),
+        PtiloStatsView(
+          controller: controller,
+          settingsStore: store,
+          onSync: () {},
+          onOpenSettings: () {},
+        ),
+        PtiloDownloadsView(
+          controller: controller,
+          settingsStore: store,
+          onSync: () {},
+          onOpenSettings: () {},
+        ),
+      ];
+
+      for (final page in pages) {
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MaterialApp(home: Scaffold(body: page)),
+          ),
+        );
+        await tester.pump();
+        final bar = find.byType(PtiloMobileBrandTopBar);
+        expect(bar, findsOneWidget);
+        expect(
+          tester.widget<PtiloMobileBrandTopBar>(bar).config.showSearchBox,
+          isTrue,
+        );
+      }
+    },
+  );
   testWidgets('Discover restores its saved header on returning and reopening', (
     tester,
   ) async {
@@ -177,6 +328,91 @@ void main() {
         loadPtiloTopBarCustomization(store).hasOverride(_discover),
         isFalse,
       );
+    },
+  );
+
+  testWidgets(
+    'Discover phone header renders 4 visible pageActions within viewport without overflow',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final rust = _SettingsTransport();
+      final client = PtiloCoreClient(
+        transport: PtiloBackendRouter(
+          rustTransport: rust,
+          kotlinTransport: _SettingsTransport(),
+          config: PtiloBackendRoutingConfig.singleRustFirst,
+        ),
+      );
+      final controller = PtiloWorkspaceController(
+        client: client,
+        dispatcher: _NoopDispatcher(),
+      );
+      addTearDown(controller.dispose);
+      final store = PtiloSettingsStore(client: client);
+      addTearDown(store.dispose);
+      await store.hydrate();
+
+      await savePtiloTopBarCustomization(
+        store,
+        PtiloTopBarCustomization.empty.withPageOverride(
+          _discover,
+          PtiloTopBarZoneConfig.globalDefault.copyWith(
+            pageActions: const [
+              PtiloHeaderItemRule(
+                id: 'feed',
+                placement: PtiloHeaderItemPlacement.visible,
+              ),
+              PtiloHeaderItemRule(
+                id: 'reorder',
+                placement: PtiloHeaderItemPlacement.visible,
+              ),
+              PtiloHeaderItemRule(
+                id: 'search',
+                placement: PtiloHeaderItemPlacement.visible,
+              ),
+              PtiloHeaderItemRule(
+                id: 'refresh',
+                placement: PtiloHeaderItemPlacement.visible,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            home: Scaffold(
+              body: PtiloDiscoverView(
+                controller: controller,
+                settingsStore: store,
+                onOpenDetail: (_, {page = 0}) {},
+                onOpenArtist: (_, _) {},
+                onOpenTagSearch: (_) {},
+                onOpenRecommend: () {},
+                onOpenRanking: () {},
+                onOpenSearch: () {},
+                onOpenQuickReview: () {},
+                onOpenSettings: () {},
+                onOpenLayoutPopover: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final reorderBtn = find.byKey(const ValueKey('ptilo_discover_reorder_btn'));
+      final searchBtn = find.byKey(const ValueKey('ptilo_discover_search_button'));
+      expect(reorderBtn, findsOneWidget);
+      expect(searchBtn, findsOneWidget);
+      expect(tester.getRect(reorderBtn).right, lessThanOrEqualTo(390.0));
+      expect(tester.getRect(searchBtn).right, lessThanOrEqualTo(390.0));
     },
   );
 }

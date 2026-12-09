@@ -135,25 +135,22 @@ class PtiloArtistArtworkTabStrip extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           children: [
-            ActionChip(
-              avatar: const Icon(Icons.grid_view_rounded, size: 15),
-              label: const Text('作品墙'),
-              onPressed: onBackToGrid,
+            VenireAnimatedPill(
+              icon: Icons.grid_view_rounded,
+              label: '作品墙',
+              selected: false,
+              onTap: onBackToGrid,
             ),
             const SizedBox(width: 6),
             for (final art in openArtworks) ...[
-              ChoiceChip(
-                key: ValueKey('artist_artwork_tab_${art.id}'),
-                selected: art.id == activeArtworkId,
-                label: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 180),
-                  child: Text(
-                    art.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 180),
+                child: VenireAnimatedPill(
+                  key: ValueKey('artist_artwork_tab_${art.id}'),
+                  selected: art.id == activeArtworkId,
+                  label: art.title,
+                  onTap: () => onSelectArtwork(art.id),
                 ),
-                onSelected: (_) => onSelectArtwork(art.id),
               ),
               const SizedBox(width: 6),
             ],

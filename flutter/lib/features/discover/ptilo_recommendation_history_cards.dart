@@ -549,10 +549,20 @@ class _HistoryLocatorState extends State<_HistoryLocator> {
   @override
   Widget build(BuildContext context) {
     final texts = context.t.ptilo;
-    return AlertDialog(
-      title: Text(texts.recommend_history_locate),
-      scrollable: true,
-      content: Column(
+    return VenireDialogShell(
+      icon: Icons.search_rounded,
+      title: texts.recommend_history_locate,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(texts.cancel),
+        ),
+        FilledButton.tonal(
+          onPressed: _value.trim().isEmpty ? null : _submit,
+          child: Text(texts.recommend_history_locate_submit),
+        ),
+      ],
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -576,16 +586,6 @@ class _HistoryLocatorState extends State<_HistoryLocator> {
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(texts.cancel),
-        ),
-        TextButton(
-          onPressed: _value.trim().isEmpty ? null : _submit,
-          child: Text(texts.recommend_history_locate_submit),
-        ),
-      ],
     );
   }
 }
@@ -609,51 +609,9 @@ class _HistoryRetentionState extends State<_HistoryRetention> {
       ...values,
       current,
     };
-    return AlertDialog(
-      title: Text(texts.recommend_history_retention),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(texts.recommend_history_retention_hint),
-          const SizedBox(height: 12),
-          Text(texts.recommend_history_retention_count(count: _count)),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final value in options([20, 100, 500], widget.count))
-                FilterChip(
-                  label: Text('$value'),
-                  selected: value == _count,
-                  shape: const StadiumBorder(),
-                  onSelected: (_) => setState(() => _count = value),
-                ),
-            ],
-          ),
-          Text(
-            _age == 0
-                ? texts.recommend_history_unlimited
-                : texts.recommend_history_retention_age(days: _age),
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final value in options([7, 30, 90, 0], widget.age))
-                FilterChip(
-                  label: Text(
-                    value == 0
-                        ? texts.recommend_history_unlimited
-                        : texts.recommend_history_days(days: value),
-                  ),
-                  selected: value == _age,
-                  shape: const StadiumBorder(),
-                  onSelected: (_) => setState(() => _age = value),
-                ),
-            ],
-          ),
-        ],
-      ),
+    return VenireDialogShell(
+      icon: Icons.auto_delete_outlined,
+      title: texts.recommend_history_retention,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -664,6 +622,49 @@ class _HistoryRetentionState extends State<_HistoryRetention> {
           child: Text(texts.recommend_history_save_prune),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(texts.recommend_history_retention_hint),
+          const SizedBox(height: 12),
+          Text(texts.recommend_history_retention_count(count: _count)),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final value in options([20, 100, 500], widget.count))
+                VenireAnimatedPill(
+                  label: '$value',
+                  selected: value == _count,
+                  onTap: () => setState(() => _count = value),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _age == 0
+                ? texts.recommend_history_unlimited
+                : texts.recommend_history_retention_age(days: _age),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final value in options([7, 30, 90, 0], widget.age))
+                VenireAnimatedPill(
+                  label: value == 0
+                      ? texts.recommend_history_unlimited
+                      : texts.recommend_history_days(days: value),
+                  selected: value == _age,
+                  onTap: () => setState(() => _age = value),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

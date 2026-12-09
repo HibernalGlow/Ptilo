@@ -383,14 +383,18 @@ class _PtiloNovelSeriesWorkspaceHostState
         text: buf.toString(),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(
+      VenireToast.show(
         context,
-      ).showSnackBar(SnackBar(content: Text('已导出系列 TXT：$dest')));
+        '已导出系列 TXT：$dest',
+        tone: VenireTone.success,
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
+      VenireToast.show(
         context,
-      ).showSnackBar(SnackBar(content: Text('导出系列 TXT 失败：$e')));
+        '导出系列 TXT 失败：$e',
+        tone: VenireTone.error,
+      );
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -398,29 +402,27 @@ class _PtiloNovelSeriesWorkspaceHostState
 
   Future<void> _importLocalTxtDialog() async {
     final pathCtrl = TextEditingController();
-    final path = await showDialog<String>(
+    final path = await showVenireDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: VenireShapeTokens.islandShape,
-        title: const Text('导入本地小说 TXT 到阅读器'),
-        content: TextField(
-          controller: pathCtrl,
-          decoration: const InputDecoration(
-            labelText: '本地 TXT 文件路径',
-            hintText: '/path/to/novel.txt',
-          ),
+      icon: Icons.file_open_outlined,
+      title: '导入本地小说 TXT 到阅读器',
+      builder: (_) => TextField(
+        controller: pathCtrl,
+        decoration: const InputDecoration(
+          labelText: '本地 TXT 文件路径',
+          hintText: '/path/to/novel.txt',
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(pathCtrl.text.trim()),
-            child: const Text('导入并阅读'),
-          ),
-        ],
       ),
+      actionsBuilder: (ctx) => [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(pathCtrl.text.trim()),
+          child: const Text('导入并阅读'),
+        ),
+      ],
     );
     pathCtrl.dispose();
     if (path == null || path.isEmpty || !mounted) return;
@@ -443,9 +445,11 @@ class _PtiloNovelSeriesWorkspaceHostState
       _openChapter(chapter);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
+      VenireToast.show(
         context,
-      ).showSnackBar(SnackBar(content: Text('导入 TXT 失败：$e')));
+        '导入 TXT 失败：$e',
+        tone: VenireTone.error,
+      );
     }
   }
 
@@ -734,7 +738,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                         ? const SizedBox(
                             width: 14,
                             height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: LoadingIndicatorM3E(),
                           )
                         : const Icon(Icons.save_alt_rounded),
                     label: const Text('导出系列 TXT'),
@@ -753,7 +757,7 @@ class _PtiloNovelSeriesWorkspaceHostState
             ),
             if (isLoadingArtistNovels) ...[
               const SizedBox(height: 8),
-              const LinearProgressIndicator(minHeight: 2),
+              const M3EProgressIndicator.linear(),
             ],
             const SizedBox(height: 10),
             Padding(

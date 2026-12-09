@@ -127,31 +127,25 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
     });
     if (!showFeedback) return;
     final nowAllFiles = next?['allFilesAccess'] == true;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
     if (!previousAllFiles && nowAllFiles) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            ptiloL10n(
-              context,
-              '已授予「所有文件访问权限」，共享存储状态已更新',
-              'All Files Access granted and status refreshed',
-            ),
-          ),
+      VenireToast.show(
+        context,
+        ptiloL10n(
+          context,
+          '已授予「所有文件访问权限」，共享存储状态已更新',
+          'All Files Access granted and status refreshed',
         ),
+        tone: VenireTone.success,
       );
     } else if (_lastRequestedKey == 'allFilesAccess' && !nowAllFiles) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            ptiloL10n(
-              context,
-              '尚未授予「所有文件访问权限」，可随时再次点击申请',
-              'All Files Access is still not granted. You can request it again anytime.',
-            ),
-          ),
+      VenireToast.show(
+        context,
+        ptiloL10n(
+          context,
+          '尚未授予「所有文件访问权限」，可随时再次点击申请',
+          'All Files Access is still not granted. You can request it again anytime.',
         ),
+        tone: VenireTone.warning,
       );
     }
   }
@@ -194,16 +188,14 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
     if (!mounted) return;
     if (!launched && _isAndroid) {
       _awaitingReturn = false;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(
-            ptiloL10n(
-              context,
-              '无法自动打开系统权限页，请手动前往系统设置',
-              'Could not open system permission settings automatically',
-            ),
-          ),
+      VenireToast.show(
+        context,
+        ptiloL10n(
+          context,
+          '无法自动打开系统权限页，请手动前往系统设置',
+          'Could not open system permission settings automatically',
         ),
+        tone: VenireTone.warning,
       );
     }
   }

@@ -142,15 +142,41 @@ void main() {
         width: width,
       );
       final submit = _key('ptilo_search_submit_btn');
-      final clear = _key('ptilo_search_clear_btn');
+      final searchInput = _key('ptilo_search_input');
+      final clear = find.descendant(
+        of: searchInput,
+        matching: find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'IconButton',
+        ),
+      );
+      final clearGlyph = find
+          .descendant(
+            of: clear,
+            matching: find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == 'GlyphIcon',
+            ),
+          )
+          .first;
       expect(tester.getSize(_key('ptilo_search_bar_face')).height, height);
       expect(tester.getSize(_face(submit)).height, 34);
       expect(tester.getSize(submit).height, height);
-      expect(tester.getSize(_face(clear)), const Size.square(28));
-      expect(tester.getSize(clear), Size(48, height));
-      expect(tester.getSize(_icon(clear)), const Size.square(15));
-      final input = tester.widget<TextField>(_key('ptilo_search_input'));
-      expect(input.style!.fontSize, 14);
+      // prism_ui SearchField (iOS 27 style): built-in clear button, 49 dp hit
+      // area as tall as the input, 24 dp glyph, no Material face.
+      final inputHeight = compact ? 40.0 : 42.0;
+      expect(clear, findsOneWidget);
+      expect(tester.getSize(searchInput).height, inputHeight);
+      expect(tester.getSize(clear), Size(49, inputHeight));
+      expect(tester.getSize(clearGlyph), const Size.square(24));
+      final field = find.descendant(
+        of: searchInput,
+        matching: find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == 'TextField',
+        ),
+      );
+      expect(
+        ((tester.widget(field) as dynamic).style as TextStyle?)?.fontSize,
+        17,
+      );
       final text = find.descendant(
         of: submit,
         matching: find.text(t.ptilo.search),

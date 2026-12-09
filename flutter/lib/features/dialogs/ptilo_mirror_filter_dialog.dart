@@ -19,7 +19,6 @@ Future<void> showPtiloMirrorFilterSheet(
     builder: (ctx) => ListenableBuilder(
       listenable: store,
       builder: (ctx, _) {
-        final scheme = Theme.of(ctx).colorScheme;
         final tt = Theme.of(ctx).textTheme;
         final isWide = MediaQuery.sizeOf(ctx).width >= 680;
         final sortKey = store.stringValue('mirrorFilter.sort', 'bookmarked');
@@ -53,28 +52,10 @@ Future<void> showPtiloMirrorFilterSheet(
                   runSpacing: 8,
                   children: [
                     for (final it in items)
-                      ChoiceChip(
-                        showCheckmark: false,
-                        shape: const StadiumBorder(),
-                        side: current == it.$1
-                            ? BorderSide.none
-                            : BorderSide(
-                                color: scheme.outlineVariant,
-                                width: 1,
-                              ),
-                        backgroundColor: Colors.transparent,
-                        selectedColor: scheme.primaryContainer,
-                        labelStyle: tt.labelMedium?.copyWith(
-                          fontWeight: current == it.$1
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                          color: current == it.$1
-                              ? scheme.onPrimaryContainer
-                              : scheme.onSurface,
-                        ),
-                        label: Text(it.$2),
+                      VenireAnimatedPill(
+                        label: it.$2,
                         selected: current == it.$1,
-                        onSelected: (_) => store.setValue(key, it.$1),
+                        onTap: () => store.setValue(key, it.$1),
                       ),
                   ],
                 ),

@@ -401,7 +401,11 @@ class _PtiloTagCooccurrenceSheetState extends State<_PtiloTagCooccurrenceSheet> 
               const Center(
                 child: Padding(
                   padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(),
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: LoadingIndicatorM3E(),
+                  ),
                 ),
               )
             else if (_coTags.isEmpty)

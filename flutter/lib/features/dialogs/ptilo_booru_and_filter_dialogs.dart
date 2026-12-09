@@ -8,6 +8,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/dialogs/ptilo_mirror_filter_dialog.dart' show showPtiloMirrorFilterSheet;
+export 'package:ptilo_flutter/features/dialogs/ptilo_unified_collection_filter_sheet.dart' show showPtiloCollectionFilterSheet;
 
 /// 1:1 对齐 `PtiloBooruSiteEditorDialog.kt`：Booru 站点名称、Base URL、账号与 API Key 编辑器。
 Future<void> showPtiloBooruSiteEditorDialog(

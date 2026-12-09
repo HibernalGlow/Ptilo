@@ -339,21 +339,21 @@ class _PtiloSpotlightPreviewStageState
           spacing: 6,
           runSpacing: 6,
           children: [
-            FilterChip(
-              label: Text(ptiloL10n(context, '卡片显示标签', 'Show Card Tags')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '卡片显示标签', 'Show Card Tags'),
               selected: showTags,
-              onSelected: (v) => _store.setValue('cards.cardShowTags', v),
+              onTap: () => _store.setValue('cards.cardShowTags', !showTags),
             ),
-            FilterChip(
-              label: Text(ptiloL10n(context, '卡片显示角标', 'Show Card Badges')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '卡片显示角标', 'Show Card Badges'),
               selected: showBadges,
-              onSelected: (v) => _store.setValue('cards.cardShowBadges', v),
+              onTap: () => _store.setValue('cards.cardShowBadges', !showBadges),
             ),
             for (final ctx in _contexts)
-              ChoiceChip(
-                label: Text(ptiloL10n(context, ctx.zh, ctx.en)),
+              VenireAnimatedPill(
+                label: ptiloL10n(context, ctx.zh, ctx.en),
                 selected: _activeContext == ctx.id,
-                onSelected: (_) => setState(() => _activeContext = ctx.id),
+                onTap: () => setState(() => _activeContext = ctx.id),
               ),
           ],
         ),
@@ -756,39 +756,43 @@ class _PtiloNavigationChromeStageState
           spacing: 6,
           runSpacing: 6,
           children: [
-            FilterChip(
-              label: Text(ptiloL10n(context, '顶栏 Logo', 'Top Logo')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '顶栏 Logo', 'Top Logo'),
               selected: showLogo,
-              onSelected: (v) =>
-                  _store.setValue('navigation.topBarShowLogo', v),
+              onTap: () =>
+                  _store.setValue('navigation.topBarShowLogo', !showLogo),
             ),
-            FilterChip(
-              label: Text(ptiloL10n(context, '顶栏搜索', 'Top Search')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '顶栏搜索', 'Top Search'),
               selected: showSearch,
-              onSelected: (v) =>
-                  _store.setValue('navigation.topBarShowSearch', v),
+              onTap: () =>
+                  _store.setValue('navigation.topBarShowSearch', !showSearch),
             ),
-            FilterChip(
-              label: Text(ptiloL10n(context, '顶栏回顾', 'Top Review')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '顶栏回顾', 'Top Review'),
               selected: showQuickReview,
-              onSelected: (v) =>
-                  _store.setValue('navigation.topBarShowQuickReview', v),
+              onTap: () => _store.setValue(
+                'navigation.topBarShowQuickReview',
+                !showQuickReview,
+              ),
             ),
-            FilterChip(
-              label: Text(ptiloL10n(context, '搜索作为 Tab', 'Search Tab')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '搜索作为 Tab', 'Search Tab'),
               selected: searchAsTab,
-              onSelected: (v) => _store.setValue('navigation.searchAsTab', v),
+              onTap: () =>
+                  _store.setValue('navigation.searchAsTab', !searchAsTab),
             ),
-            FilterChip(
-              label: Text(ptiloL10n(context, '下载作为 Tab', 'Downloads Tab')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '下载作为 Tab', 'Downloads Tab'),
               selected: downloadsAsTab,
-              onSelected: (v) =>
-                  _store.setValue('navigation.downloadsAsTab', v),
+              onTap: () =>
+                  _store.setValue('navigation.downloadsAsTab', !downloadsAsTab),
             ),
-            FilterChip(
-              label: Text(ptiloL10n(context, '设置作为 Tab', 'Settings Tab')),
+            VenireAnimatedPill(
+              label: ptiloL10n(context, '设置作为 Tab', 'Settings Tab'),
               selected: settingsAsTab,
-              onSelected: (v) => _store.setValue('navigation.settingsAsTab', v),
+              onTap: () =>
+                  _store.setValue('navigation.settingsAsTab', !settingsAsTab),
             ),
           ],
         ),

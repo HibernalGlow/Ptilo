@@ -17,12 +17,13 @@ class PtiloSearchWidgetVisualScope extends InheritedWidget {
   final VenireWidgetPlacement placement;
   final Widget? editControls;
 
-  static PtiloSearchWidgetVisualScope? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<PtiloSearchWidgetVisualScope>();
+  static PtiloSearchWidgetVisualScope? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<PtiloSearchWidgetVisualScope>();
 
   @override
   bool updateShouldNotify(PtiloSearchWidgetVisualScope oldWidget) =>
-      placement != oldWidget.placement || editControls != oldWidget.editControls;
+      placement != oldWidget.placement ||
+      editControls != oldWidget.editControls;
 }
 
 /// 通用搜索小组件看板（基于 `venire_widget_grid::SuperGrid`，支持 ADR-0027
@@ -34,7 +35,11 @@ class PtiloSearchSuperBoard extends StatefulWidget {
     required this.isEditing,
     required this.onToggleEditing,
     required this.buildCard,
+    this.hiddenIds = const <String>{},
   });
+
+  /// 暂不参与布局的小组件（如搜索框收起时的 `search_bar`）。
+  final Set<String> hiddenIds;
 
   final bool isCompact;
   final bool isEditing;
@@ -263,8 +268,12 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
                     byId.containsKey((item.key! as ValueKey<String>).value))
                   byId[(item.key! as ValueKey<String>).value]!,
             ];
-            if (next.length == _placements.length) {
-              setState(() => _placements = next);
+            final hidden = [
+              for (final p in _placements)
+                if (widget.hiddenIds.contains(p.id)) p,
+            ];
+            if (next.length + hidden.length == _placements.length) {
+              setState(() => _placements = [...next, ...hidden]);
             }
           },
           onResizeCard: (key, w, h) {
@@ -288,7 +297,8 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
           onToggleEditing: widget.onToggleEditing,
           children: [
             for (final placement in _placements)
-              _buildGridItem(context, placement, columns),
+              if (!widget.hiddenIds.contains(placement.id))
+                _buildGridItem(context, placement, columns),
           ],
         ),
       ],

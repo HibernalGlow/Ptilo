@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/core/ptilo_android_channel_transport.dart';
+import 'package:ptilo_flutter/core/ptilo_network_auto_tuner_hook.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_interactive_workspace.dart';
@@ -18,6 +19,7 @@ export 'package:ptilo_bridge/ptilo_bridge.dart'
         PtiloNdjsonDaemonTransport;
 
 export 'package:ptilo_flutter/core/ptilo_android_channel_transport.dart';
+export 'package:ptilo_flutter/core/ptilo_network_auto_tuner_hook.dart';
 export 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
 export 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 export 'package:ptilo_flutter/features/dialogs/ptilo_web_challenge_dialog.dart';
@@ -41,6 +43,7 @@ final class PtiloModule implements VenireUiModule, VenireEmbeddedPanelModule {
 
   final PtiloCoreClient _client;
   late final settingsStore = PtiloSettingsStore(client: _client);
+  late final _networkAutoTunerHook = PtiloNetworkAutoTunerHook(client: _client);
 
   PtiloCoreClient get client => _client;
 
@@ -63,10 +66,12 @@ final class PtiloModule implements VenireUiModule, VenireEmbeddedPanelModule {
   @override
   Future<void> initialize(CapabilityDispatcher dispatcher) async {
     await _client.connect();
+    _networkAutoTunerHook.start();
   }
 
   @override
   Future<void> dispose() async {
+    await _networkAutoTunerHook.dispose();
     settingsStore.dispose();
     await settingsStore.flushSettingsWrites();
     await _client.disconnect();

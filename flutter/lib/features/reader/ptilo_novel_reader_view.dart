@@ -36,6 +36,8 @@ class PtiloNovelReaderView extends StatefulWidget {
     required this.authorName,
     required this.contentText,
     required this.settingsStore,
+    this.workKey,
+    this.accountId = 0,
     this.tags = const [],
     this.description = '',
     this.comments = const [],
@@ -47,6 +49,8 @@ class PtiloNovelReaderView extends StatefulWidget {
   final String authorName;
   final String contentText;
   final PtiloSettingsStore settingsStore;
+  final String? workKey;
+  final int accountId;
   final List<String> tags;
   final String description;
   final List<String> comments;
@@ -60,11 +64,62 @@ class PtiloNovelReaderView extends StatefulWidget {
 class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
   final ScrollController _scrollController = ScrollController();
   double _progress = 0.0;
+  double _lastPersistedProgress = -1.0;
+
+  String get _resolvedWorkKey =>
+      widget.workKey ?? 'novel:${widget.title.hashCode}';
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _restoreProgressIfEnabled();
+  }
+
+  Future<void> _restoreProgressIfEnabled() async {
+    final autoRestore = widget.settingsStore.boolValue(
+      'novelReader.autoRestoreProgress',
+      true,
+    );
+    if (!autoRestore) return;
+    try {
+      final saved = await widget.settingsStore.client.getReaderProgress(
+        accountId: widget.accountId,
+        workKey: _resolvedWorkKey,
+      );
+      if (!mounted || saved == null) return;
+      final ratio = (saved['scrollRatio'] as num?)?.toDouble() ?? 0.0;
+      if (ratio <= 0.0) return;
+      final clamped = ratio.clamp(0.0, 1.0);
+      setState(() {
+        _progress = clamped;
+        _lastPersistedProgress = clamped;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        final max = _scrollController.position.maxScrollExtent;
+        if (max > 0) {
+          _scrollController.jumpTo(max * clamped);
+        }
+      });
+    } catch (_) {
+      // 离线/测试环境无 Rust 传输层时静默忽略。
+    }
+  }
+
+  void _persistProgress(double ratio) {
+    final clamped = ratio.clamp(0.0, 1.0);
+    _lastPersistedProgress = clamped;
+    widget.settingsStore.client
+        .saveReaderProgress(
+          accountId: widget.accountId,
+          workKey: _resolvedWorkKey,
+          workType: 'novel',
+          position: (clamped * 1000).round(),
+          total: 1000,
+          scrollRatio: clamped,
+        )
+        .catchError((_) {});
   }
 
   void _onScroll() {
@@ -76,10 +131,16 @@ class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
     if ((next - _progress).abs() >= 0.02) {
       setState(() => _progress = next);
     }
+    if ((next - _lastPersistedProgress).abs() >= 0.05) {
+      _persistProgress(next);
+    }
   }
 
   @override
   void dispose() {
+    if ((_progress - _lastPersistedProgress).abs() >= 0.005 && _progress > 0) {
+      _persistProgress(_progress);
+    }
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();

@@ -48,9 +48,11 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
       await _openRossiWork(first, detail: detail, collection: collection);
     } catch (_) {
       if (isCurrent()) {
-        ScaffoldMessenger.of(
+        VenireToast.show(
           context,
-        ).showSnackBar(SnackBar(content: Text(labels.reader_handoff_failed)));
+          labels.reader_handoff_failed,
+          tone: VenireTone.error,
+        );
       }
     }
   }

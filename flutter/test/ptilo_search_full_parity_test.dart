@@ -211,6 +211,7 @@ void main() {
     );
 
     // 输入带 # 前缀的标签关键词并提交搜索
+    await _openSearchField(tester);
     await tester.enterText(
       find.byKey(const ValueKey('ptilo_search_input')),
       '#白面鸮 风景',
@@ -245,6 +246,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openSearchField(tester);
     await tester.enterText(
       find.byKey(const ValueKey('ptilo_search_input')),
       '白面鸮',
@@ -335,6 +337,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openSearchField(tester);
     await tester.enterText(
       find.byKey(const ValueKey('ptilo_search_input')),
       '白面鸮',
@@ -371,4 +374,16 @@ void main() {
       findsNothing,
     );
   });
+}
+
+
+/// 搜索输入框默认收起为功能区按钮：不在树上时先点开。
+Future<void> _openSearchField(WidgetTester tester) async {
+  if (find.byKey(const ValueKey('ptilo_search_input')).evaluate().isNotEmpty) {
+    return;
+  }
+  await tester.tap(
+    find.byKey(const ValueKey('ptilo_search_field_toggle_btn')).first,
+  );
+  await tester.pumpAndSettle();
 }

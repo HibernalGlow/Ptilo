@@ -395,6 +395,7 @@ class PtiloNavigationShell extends StatelessWidget {
       ],
     );
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: scheme.surfaceContainer,
       body: chromeTopInset <= 0
           ? content
@@ -664,6 +665,7 @@ class _PhoneBottomDockScaffoldState extends State<_PhoneBottomDockScaffold> {
     final effectiveVisible =
         widget.bottomDockVisible && (!widget.hideOnScroll || !_scrollHidden);
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           Positioned.fill(

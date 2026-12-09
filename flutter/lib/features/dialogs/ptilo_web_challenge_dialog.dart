@@ -46,7 +46,7 @@ Future<bool?> showPtiloWebChallengeSheet(
     isSheet: !isDesktop,
   );
   if (isDesktop) {
-    return showDialog<bool>(
+    return showVenireOverlay<bool>(
       context: context,
       builder: (_) => Dialog(
         shape: VenireShapes.islandShape,
@@ -355,7 +355,13 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
         const Divider(height: 1),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: LoadingIndicatorM3E(),
+                  ),
+                )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
                   children: [
@@ -461,41 +467,35 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
                       children: [
                         Text('有效时长：', style: textTheme.labelMedium),
                         const SizedBox(width: 8),
-                        for (final entry in const [
-                          (86400, '24 小时'),
-                          (604800, '7 天'),
-                          (2592000, '30 天'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(entry.$2),
-                              selected: _ttlSeconds == entry.$1,
-                              onSelected: (_) =>
-                                  setState(() => _ttlSeconds = entry.$1),
+                        ConnectedButtonGroup.singleSelect<int>(
+                          size: ConnectedButtonSize.xs,
+                          selected: _ttlSeconds,
+                          options: const [
+                            ConnectedButtonOption(
+                              value: 86400,
+                              label: Text('24 小时'),
                             ),
-                          ),
+                            ConnectedButtonOption(
+                              value: 604800,
+                              label: Text('7 天'),
+                            ),
+                            ConnectedButtonOption(
+                              value: 2592000,
+                              label: Text('30 天'),
+                            ),
+                          ],
+                          onChanged: (v) => setState(() => _ttlSeconds = v),
+                        ),
                       ],
                     ),
                     if (_statusMessage != null) ...[
                       const SizedBox(height: 12),
-                      Container(
+                      VenireStatusBanner(
                         key: const ValueKey('ptilo_web_challenge_feedback'),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: _statusIsError
-                              ? scheme.errorContainer
-                              : scheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _statusMessage!,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: _statusIsError
-                                ? scheme.onErrorContainer
-                                : scheme.onSecondaryContainer,
-                          ),
-                        ),
+                        title: _statusMessage!,
+                        tone: _statusIsError
+                            ? VenireTone.error
+                            : VenireTone.success,
                       ),
                     ],
                   ],

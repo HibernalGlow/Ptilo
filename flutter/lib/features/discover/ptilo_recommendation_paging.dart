@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
 
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -43,12 +44,10 @@ Future<void> bookmarkPtiloRecommendation(
   try {
     final count = await controller.bookmarkFromRecommendation(art);
     if (count > 0 && context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(
-            context.t.ptilo.recommend_related_inserted(count: count),
-          ),
-        ),
+      VenireToast.show(
+        context,
+        context.t.ptilo.recommend_related_inserted(count: count),
+        tone: VenireTone.success,
       );
     }
   } catch (error, stackTrace) {

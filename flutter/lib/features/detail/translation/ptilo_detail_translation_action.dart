@@ -36,7 +36,7 @@ class PtiloDetailTranslateAction extends StatelessWidget {
           icon: view.busy
               ? const SizedBox.square(
                   dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: LoadingIndicatorM3E(),
                 )
               : Icon(
                   view.failed ? Icons.refresh_rounded : Icons.translate_rounded,
@@ -96,25 +96,9 @@ class _LocalModelDialogState extends State<_LocalModelDialog> {
   @override
   Widget build(BuildContext context) {
     final t = widget.strings;
-    return AlertDialog(
-      title: Text(t.configureLocal),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(t.localHint),
-          TextField(
-            controller: _url,
-            keyboardType: TextInputType.url,
-            decoration: InputDecoration(labelText: t.endpoint),
-          ),
-          TextField(
-            controller: _model,
-            decoration: InputDecoration(labelText: t.model),
-          ),
-        ],
-      ),
+    return VenireDialogShell(
+      icon: Icons.translate_rounded,
+      title: t.configureLocal,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -127,6 +111,30 @@ class _LocalModelDialogState extends State<_LocalModelDialog> {
           child: Text(t.apply),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t.localHint),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _url,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(
+              labelText: t.endpoint,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _model,
+            decoration: InputDecoration(
+              labelText: t.model,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

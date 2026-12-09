@@ -369,25 +369,23 @@ Future<void> showPtiloMuteDialog(
                 runSpacing: 6,
                 children: [
                   for (final tag in artwork.tags)
-                    FilterChip(
-                      showCheckmark: false,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      side: BorderSide(color: scheme.outlineVariant),
-                      backgroundColor: Colors.transparent,
-                      selectedColor: scheme.errorContainer,
-                      label: Text('#$tag'),
-                      selected: controller.mutedTags.any(
-                        (m) => m.trim().toLowerCase() ==
-                            tag.trim().toLowerCase(),
-                      ),
-                      onSelected: (sel) {
-                        if (sel) {
-                          controller.addMuteTag(tag);
-                        } else {
-                          controller.removeMuteTag(tag);
-                        }
+                    Builder(
+                      builder: (_) {
+                        final muted = controller.mutedTags.any(
+                          (m) => m.trim().toLowerCase() ==
+                              tag.trim().toLowerCase(),
+                        );
+                        return VenireAnimatedPill(
+                          label: '#$tag',
+                          selected: muted,
+                          onTap: () {
+                            if (!muted) {
+                              controller.addMuteTag(tag);
+                            } else {
+                              controller.removeMuteTag(tag);
+                            }
+                          },
+                        );
                       },
                     ),
                 ],
@@ -573,16 +571,14 @@ Future<void> showPtiloReverseSearchDialog(
                   Clipboard.setData(
                     ClipboardData(text: engines.map((e) => e.url).join('\n')),
                   );
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ptiloL10n(
-                          ctx,
-                          '已复制全网 6 大引擎检索链接',
-                          'Copied all 6 reverse search URLs',
-                        ),
-                      ),
+                  VenireToast.show(
+                    ctx,
+                    ptiloL10n(
+                      ctx,
+                      '已复制全网 6 大引擎检索链接',
+                      'Copied all 6 reverse search URLs',
                     ),
+                    tone: VenireTone.success,
                   );
                 },
                 icon: const Icon(Icons.open_in_new_rounded, size: 16),
@@ -675,14 +671,12 @@ Future<void> showPtiloReverseSearchDialog(
                       FilledButton.tonal(
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: engines[i].url));
-                          ScaffoldMessenger.of(ctx).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                t.ptilo.copied_e_1_search_link(
-                                  ph1: engines[i].name,
-                                ),
-                              ),
+                          VenireToast.show(
+                            ctx,
+                            t.ptilo.copied_e_1_search_link(
+                              ph1: engines[i].name,
                             ),
+                            tone: VenireTone.success,
                           );
                         },
                         style: FilledButton.styleFrom(
@@ -847,12 +841,10 @@ Future<void> showPtiloSubscriptionCenterDialog(
                   '${a.artistId}\t${a.artistName}',
               }.join('\n');
               Clipboard.setData(ClipboardData(text: ids));
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    t.ptilo.followed_artist_list_copied_to_clipboard,
-                  ),
-                ),
+              VenireToast.show(
+                context,
+                t.ptilo.followed_artist_list_copied_to_clipboard,
+                tone: VenireTone.success,
               );
             },
             icon: const Icon(Icons.download_rounded, size: 16),
