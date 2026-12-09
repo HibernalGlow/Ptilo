@@ -454,11 +454,16 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     try {
       await _safeCall(() => client.markSearchPresetReadRust(presetId));
       unawaited(refreshLocalRankingRun(presetId));
+      final f = collectionFilterFor('local_ranking:$presetId');
       final res = await client.listLocalRankingWorksRust(
         presetId: presetId,
         sort: localRankingSort,
         keyword: localRankingKeyword,
         limit: 80,
+        timeRange: f.timeRange,
+        startDate: f.startDate,
+        endDate: f.endDate,
+        sortRules: [for (final r in f.effectiveSortRules) r.toJson()],
       );
       localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
       localRankingItems = _mapLocalRankingItems(res['items']);
