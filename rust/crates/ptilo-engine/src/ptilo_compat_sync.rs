@@ -1143,18 +1143,23 @@ fn qr_account_has_syncable_data(obj: &Map<String, Value>) -> bool {
 pub fn export_quick_review_states_map(conn: &Connection) -> Result<Map<String, Value>, PtiloError> {
     let mut stmt = conn
         .prepare(
-            "SELECT key, value FROM ptilo_kv_blob WHERE namespace = 'quick_review_primary' ORDER BY key ASC;",
+            "SELECT key, value, updatedAt FROM ptilo_kv_blob WHERE namespace = 'quick_review_primary' ORDER BY key ASC;",
         )
         .map_err(sql_err)?;
     let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+        })
         .map_err(sql_err)?;
     let mut out = Map::new();
     for row in rows {
-        let (key, raw) = row.map_err(sql_err)?;
-        let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(&raw) else {
+        let (key, raw, row_updated_at) = row.map_err(sql_err)?;
+        let Ok(Value::Object(mut obj)) = serde_json::from_str::<Value>(&raw) else {
             continue;
         };
+        if obj.get("updatedAt").and_then(Value::as_i64).unwrap_or(0) <= 0 && row_updated_at > 0 {
+            obj.insert("updatedAt".into(), json!(row_updated_at));
+        }
         if qr_account_has_syncable_data(&obj) {
             out.insert(key, Value::Object(obj));
         }
@@ -1302,7 +1307,18 @@ fn merge_single_qr_account_state(
         .get("batchHistory")
         .and_then(Value::as_array)
         .is_some_and(|a| !a.is_empty());
-    let base_holder = if local_has_hist { l } else { r };
+    let remote_has_hist = r
+        .get("batchHistory")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
+    let use_remote_hist = remote_has_hist && (!local_has_hist || remote_ts > local_ts);
+    let base_holder = if use_remote_hist {
+        r
+    } else if local_has_hist {
+        l
+    } else {
+        r
+    };
     let mut out = base_holder.clone();
     let aid = acct_key
         .parse::<i64>()
@@ -1310,6 +1326,9 @@ fn merge_single_qr_account_state(
         .or_else(|| out.get("accountId").and_then(Value::as_i64))
         .unwrap_or(0);
     ensure_qr_state_shape(&mut out, aid);
+    let local_seq = l.get("batchSeq").and_then(Value::as_i64).unwrap_or(0);
+    let remote_seq = r.get("batchSeq").and_then(Value::as_i64).unwrap_or(0);
+    out.insert("batchSeq".into(), json!(local_seq.max(remote_seq)));
 
     let local_prefs_non_empty = l
         .get("preferences")
@@ -3212,5 +3231,41 @@ mod tests {
         assert_eq!(acct["novelStatuses"]["501"], "viewed");
         assert_eq!(acct["novelStatuses"]["502"], "read");
         assert_eq!(acct["resetWatermarkMs"], 700);
+    }
+
+    #[test]
+    fn merge_quick_review_prefers_newer_remote_batch_history_and_max_seq() {
+        let local = json!({
+            "29371886": {
+                "accountId": 29371886,
+                "updatedAt": 1000,
+                "batchSeq": 2,
+                "batchHistoryIndex": 0,
+                "batchHistory": [
+                    { "id": "qr-batch-2", "workIds": ["101", "102"] }
+                ],
+                "statuses": { "101": "unread" }
+            }
+        });
+        let remote = json!({
+            "29371886": {
+                "accountId": 29371886,
+                "updatedAt": 2500,
+                "batchSeq": 3,
+                "batchHistoryIndex": 1,
+                "batchHistory": [
+                    { "id": "qr-batch-2", "workIds": ["101", "102"] },
+                    { "id": "qr-batch-3", "workIds": ["201", "202"] }
+                ],
+                "statuses": { "101": "read", "102": "read" }
+            }
+        });
+        let merged = merge_quick_review_state_maps(&local, &remote, 3000);
+        let acct = &merged["29371886"];
+        assert_eq!(acct["batchSeq"], 3);
+        assert_eq!(acct["batchHistoryIndex"], 1);
+        assert_eq!(acct["batchHistory"][1]["id"], "qr-batch-3");
+        assert_eq!(acct["statuses"]["101"], "read");
+        assert_eq!(acct["statuses"]["102"], "read");
     }
 }

@@ -470,6 +470,7 @@ pub fn try_dispatch_quick_review_store(
     }
 
     if changed {
+        m.insert("updatedAt".into(), json!(now_ms));
         save_state(conn, aid, &m, now_ms)?;
     }
     let mut data = page_state(&m);

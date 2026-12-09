@@ -269,6 +269,11 @@ extension _PtiloVisualSettingsQuickReviewPanes
           ),
         ),
       ),
+      // 公共悬浮轮盘与操控自定义（支持实时预览、停靠位置、手感与 5 槽位绑定）
+      const PtiloQuickReviewControlDialCustomizer(
+        key: ValueKey('settings_quick_review_control_dial_customizer'),
+        keyPrefix: 'settings_qr_dial',
+      ),
       KeyedSubtree(
         key: _jumpKeys[3],
         child: PtiloSegmentedTile(

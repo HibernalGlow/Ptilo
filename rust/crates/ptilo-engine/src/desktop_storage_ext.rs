@@ -536,6 +536,9 @@ pub fn try_dispatch_desktop_storage_ext(
                 }
                 upsert_blob(conn, "quick_review_backup", &key, &prev, now_ms)?;
             }
+            if let Some(obj) = state.as_object_mut() {
+                obj.insert("updatedAt".into(), json!(now_ms));
+            }
             let raw = serde_json::to_string(&state).map_err(|e| PtiloError::Internal { message: e.to_string() })?;
             upsert_blob(conn, "quick_review_primary", &key, &raw, now_ms)?;
             json!({ "ok": true, "data": { "accountId": aid, "saved": true } })
@@ -606,6 +609,7 @@ pub fn try_dispatch_desktop_storage_ext(
                 obj.remove("sourceOfferedIds");
                 obj.insert("undoStack".into(), json!([]));
                 obj.insert("lastPage".into(), Value::Null);
+                obj.insert("updatedAt".into(), json!(now_ms));
                 obj.insert("resetWatermarkMs".into(), json!(now_ms));
                 obj.insert("resetTombstones".into(), Value::Object(tombstones));
 
