@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -222,6 +223,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
       _hasWebDavPass = (saved['hasWebDavPassword'] as bool?) ?? _hasWebDavPass;
       _hasGithubToken = (saved['hasGithubToken'] as bool?) ?? _hasGithubToken;
     });
+    unawaited(widget.controller.refreshCloudSyncSchedule());
   }
 
   String _defaultDownloadsDir() {
