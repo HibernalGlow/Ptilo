@@ -224,6 +224,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
       return PtiloOverlayArtworkCard(
         key: ValueKey(art.id),
         artwork: art,
+        onOpenInBubble: () => c.pinArtworkToBubble(art),
         client: c.client,
         sourcePrefix: 'recommendation-history-${_batch.id}',
         bookmarkCue: c.bookmarkCue,
@@ -564,6 +565,7 @@ class _BatchReviewState extends State<_BatchReview> {
 
   @override
   Widget build(BuildContext context) => PtiloQuickReviewPage(
+    onOpenInBubble: (art) => widget.controller.pinArtworkToBubble(art),
     artworks: widget.works,
     controller: widget.review,
     currentIndex: _index,

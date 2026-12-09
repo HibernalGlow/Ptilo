@@ -7,6 +7,7 @@ import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
@@ -47,7 +48,7 @@ class PtiloRecommendView extends StatefulWidget {
   final VoidCallback onOpenQuickReview;
   final VoidCallback onOpenSearch;
   final VoidCallback onOpenSettings;
-  final VoidCallback onOpenLayoutPopover;
+  final void Function(Rect? Function() anchorOf) onOpenLayoutPopover;
   final Widget? desktopMoreMenu;
   final VoidCallback onOpenR18;
 
@@ -149,7 +150,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                           tooltip: '切换布局（长按调整密度）',
                           overflowLabel: '切换布局',
                           onPressed: c.cycleLayoutMode,
-                          onLongPress: widget.onOpenLayoutPopover,
+                          onLongPressAnchored: widget.onOpenLayoutPopover,
                         ),
                       if (effectivePage == 0)
                         ConnectedButtonItem(
@@ -314,57 +315,99 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                   ),
                   sliver: SliverLayoutBuilder(
                     builder: (context, constraints) {
-                      final cols = computeAdaptiveColumnCount(
-                        viewportWidth: constraints.crossAxisExtent,
+                      final spacing = resolvePtiloGridSpacing(
+                        context,
+                        fallback: 10,
+                      );
+                      Widget buildCard(PtiloArtworkItem art) => Column(
+                        key: ValueKey(art.id),
+                        children: [
+                          PtiloRecommendationSource(controller: c, work: art),
+                          PtiloOverlayArtworkCard(
+                            artwork: art,
+                            onOpenInBubble: () => c.pinArtworkToBubble(art),
+                            client: c.client,
+                            sourcePrefix: 'recommend',
+                            bookmarkCue: c.bookmarkCue,
+                            bookmarked: c.bookmarkedIds.contains(art.id),
+                            isKept: c.keptIds.contains(art.numericId),
+                            infoStyle: c.cardInfoStyle,
+                            enableMultiCarousel: c.masonryMultiImageCarousel,
+                            enableDragFollow: c.cardDragFollow,
+                            aspectRatio: computePtiloAspectRatio(
+                              width: art.width,
+                              height: art.height,
+                              mode: c.layoutMode == PtiloFeedLayoutMode.grid
+                                  ? PtiloCardAspectMode.portrait
+                                  : c.cardAspectMode,
+                            ),
+                            favoriteTags: c.favoriteTags,
+                            blockedTags: c.mutedTags.toSet(),
+                            onOpenDetail: () => widget.onOpenDetail(art),
+                            onOpenPage: (idx) =>
+                                widget.onOpenDetail(art, page: idx),
+                            onToggleBookmark: () =>
+                                bookmarkPtiloRecommendation(context, c, art),
+                            onToggleKeep: () => c.toggleKeep(art),
+                            onOpenArtist: () => widget.onOpenArtist(
+                              art.artistId,
+                              art.artistName,
+                            ),
+                            onQuickDownload: () => c.enqueueDownload(art),
+                            onToggleFavoriteTag: c.toggleFavoriteTag,
+                            onToggleMuteTag: (tag) =>
+                                c.mutedTags.contains(tag)
+                                ? c.removeMuteTag(tag)
+                                : c.addMuteTag(tag),
+                            onSearchTagFromMenu: widget.onOpenTagSearch,
+                          ),
+                        ],
+                      );
+                      if (c.layoutMode == PtiloFeedLayoutMode.stream) {
+                        return buildPtiloStandardSocialFeedSliver(
+                          context,
+                          items: works,
+                          width: constraints.crossAxisExtent,
+                          spacing: spacing,
+                          client: c.client,
+                          sourcePrefix: 'recommend',
+                          bookmarkCue: c.bookmarkCue,
+                          isBookmarked: (art) =>
+                              c.bookmarkedIds.contains(art.id),
+                          isKept: (art) => c.keptIds.contains(art.numericId),
+                          favoriteTags: c.favoriteTags,
+                          blockedTags: c.mutedTags.toSet(),
+                          postKeyOf: (art) => ValueKey(art.id),
+                          headerWidgetOf: (art) =>
+                              PtiloRecommendationSource(controller: c, work: art),
+                          onOpenDetail: (art) => widget.onOpenDetail(art),
+                          onOpenPage: (art, idx) =>
+                              widget.onOpenDetail(art, page: idx),
+                          onToggleBookmark: (art) =>
+                              bookmarkPtiloRecommendation(context, c, art),
+                          onToggleKeep: c.toggleKeep,
+                          onOpenArtist: widget.onOpenArtist,
+                          onQuickDownload: c.enqueueDownload,
+                          onToggleFavoriteTag: c.toggleFavoriteTag,
+                          onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
+                              ? c.removeMuteTag(tag)
+                              : c.addMuteTag(tag),
+                          onSearchTagFromMenu: widget.onOpenTagSearch,
+                          onOpenInBubble: c.pinArtworkToBubble,
+                        );
+                      }
+                      final cols = resolvePtiloWaterfallColumns(
+                        context,
+                        width: constraints.crossAxisExtent,
                         layoutMode: c.layoutMode,
                         densityOffset: c.densityOffset,
                       );
                       return PtiloSliverMasonryGrid<PtiloArtworkItem>(
                         items: works,
                         columnCount: cols,
-                        itemBuilder: (context, art, _) => Column(
-                          key: ValueKey(art.id),
-                          children: [
-                            PtiloRecommendationSource(controller: c, work: art),
-                            PtiloOverlayArtworkCard(
-                              artwork: art,
-                              client: c.client,
-                              sourcePrefix: 'recommend',
-                              bookmarkCue: c.bookmarkCue,
-                              bookmarked: c.bookmarkedIds.contains(art.id),
-                              isKept: c.keptIds.contains(art.numericId),
-                              infoStyle: c.cardInfoStyle,
-                              enableMultiCarousel: c.masonryMultiImageCarousel,
-                              enableDragFollow: c.cardDragFollow,
-                              aspectRatio: computePtiloAspectRatio(
-                                width: art.width,
-                                height: art.height,
-                                mode: c.layoutMode == PtiloFeedLayoutMode.grid
-                                    ? PtiloCardAspectMode.portrait
-                                    : c.cardAspectMode,
-                              ),
-                              favoriteTags: c.favoriteTags,
-                              blockedTags: c.mutedTags.toSet(),
-                              onOpenDetail: () => widget.onOpenDetail(art),
-                              onOpenPage: (idx) =>
-                                  widget.onOpenDetail(art, page: idx),
-                              onToggleBookmark: () =>
-                                  bookmarkPtiloRecommendation(context, c, art),
-                              onToggleKeep: () => c.toggleKeep(art),
-                              onOpenArtist: () => widget.onOpenArtist(
-                                art.artistId,
-                                art.artistName,
-                              ),
-                              onQuickDownload: () => c.enqueueDownload(art),
-                              onToggleFavoriteTag: c.toggleFavoriteTag,
-                              onToggleMuteTag: (tag) =>
-                                  c.mutedTags.contains(tag)
-                                  ? c.removeMuteTag(tag)
-                                  : c.addMuteTag(tag),
-                              onSearchTagFromMenu: widget.onOpenTagSearch,
-                            ),
-                          ],
-                        ),
+                        mainAxisSpacing: spacing,
+                        crossAxisSpacing: spacing,
+                        itemBuilder: (context, art, _) => buildCard(art),
                       );
                     },
                   ),
@@ -500,7 +543,6 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
     ];
   }
 }
-
 
 class _RecommendRankingStrip extends StatelessWidget {
   const _RecommendRankingStrip({

@@ -10,6 +10,103 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                 : _controller.activeHotShelfList)
             .take(12)
             .toList(growable: false);
+    final headerConfig = loadPtiloTopBarCustomization(
+      _settingsStore,
+    ).resolveForPage(PtiloTopBarPageIds.recommend);
+    final brandTitle = _workspaceRegistry.activeWorkspace?.name ?? 'Ptilo';
+    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+      onSync: _controller.triggerCloudSync,
+      onOpenSettings: () => _onSelectTab(PtiloTab.settings),
+      onOpenSearch: () => _onSelectTab(PtiloTab.search),
+      onOpenQuickReview: () => _onSelectTab(PtiloTab.quickReview),
+      onRefresh: () => _controller.loadRecommendFeed(refresh: true),
+    );
+    final recommendTabs = [
+      PtiloHeaderTabOption<int>(
+        value: 0,
+        label: t.ptilo.recommended,
+        iconBuilder: (selected) => PtiloVectorIcon(
+          PtiloVectorIconData.recommend,
+          size: 18,
+          filled: selected,
+          animated: true,
+        ),
+      ),
+      PtiloHeaderTabOption<int>(
+        value: 1,
+        label: t.ptilo.hot_tags,
+        iconBuilder: (selected) => PtiloVectorIcon(
+          PtiloVectorIconData.label,
+          size: 18,
+          filled: selected,
+          animated: true,
+        ),
+      ),
+    ];
+    final pageActionSpecs = [
+      PtiloHeaderActionSpec(
+        id: 'layout',
+        label: '切换布局',
+        tooltip: '切换布局（长按调整密度）',
+        icon: PtiloVectorIcon(
+          _controller.layoutMode == PtiloFeedLayoutMode.grid
+              ? PtiloVectorIconData.gridView
+              : PtiloVectorIconData.listView,
+          size: 18,
+        ),
+        onPressed: _controller.cycleLayoutMode,
+        onLongPressAnchored: _showLayoutDensityPopover,
+      ),
+      PtiloHeaderActionSpec(
+        id: 'quickReview',
+        label: t.ptilo.quick_review,
+        tooltip: t.ptilo.quick_review,
+        icon: PtiloVectorIcon(PtiloVectorIconData.play, size: 18),
+        onPressed: () => _onSelectTab(PtiloTab.quickReview),
+      ),
+      PtiloHeaderActionSpec(
+        id: 'r18',
+        key: const ValueKey('ptilo_recommend_r18_toggle'),
+        label: t.ptilo.r18_channel,
+        tooltip: t.ptilo.r18_channel,
+        icon: PtiloVectorIcon(PtiloVectorIconData.r18Badge, size: 18),
+        onPressed: _openRecommendR18,
+      ),
+      PtiloHeaderActionSpec(
+        id: 'refresh',
+        label: t.ptilo.refresh,
+        tooltip: t.ptilo.refresh,
+        icon: PtiloVectorIcon(PtiloVectorIconData.refresh, size: 18),
+        onPressed: () => _controller.loadRecommendFeed(refresh: true),
+      ),
+      PtiloHeaderActionSpec(
+        id: 'density',
+        label: '布局与密度',
+        icon: const Icon(Icons.tune_rounded, size: 18),
+        onPressed: () => _showLayoutDensityPopover(),
+        defaultPlacement: PtiloHeaderItemPlacement.overflow,
+      ),
+      PtiloHeaderActionSpec(
+        id: 'history',
+        label: t.ptilo.recommend_history,
+        icon: const Icon(Icons.history_rounded, size: 18),
+        onPressed: () =>
+            openPtiloRecommendationHistory(context, _controller, _openDetail),
+        defaultPlacement: PtiloHeaderItemPlacement.overflow,
+      ),
+    ];
+
+    void openTopBarCustomizer() => showPtiloTopBarCustomizer(
+      context,
+      settingsStore: _settingsStore,
+      pageId: PtiloTopBarPageIds.recommend,
+      pageTitle: PtiloTopBarPageIds.labelOf(PtiloTopBarPageIds.recommend),
+      topBarSpecs: topBarSpecs,
+      pageActionSpecs: pageActionSpecs,
+      sampleTabs: recommendTabs,
+      brandTitle: brandTitle,
+    );
+
     return PtiloRecommendationPaging(
       enabled:
           _controller.autoLoadMoreRecommendations && _mobileSegmentIndex == 0,
@@ -28,150 +125,50 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        // 左上角品牌区即工作区切换入口（与桌面侧栏品牌区一致）：
-                        // 点击弹出切换菜单，长按 / 右键打开工作区管理。
-                        Flexible(
-                          child: PtiloWorkspaceSwitcherAnchor(
-                            key: const ValueKey(
-                              'ptilo_mobile_top_bar_workspace_anchor',
-                            ),
-                            registry: _workspaceRegistry,
-                            workspaceController: _controller,
-                            onWorkspaceSwitched: (active) =>
-                                _applySwitchedWorkspace(active),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const PtiloBrandLogo(size: 30),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    _workspaceRegistry.activeWorkspace?.name ??
-                                        'Ptilo',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w800),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                    PtiloMobileBrandTopBar(
+                      config: headerConfig,
+                      actionSpecs: topBarSpecs,
+                      onOpenSearch: () => _onSelectTab(PtiloTab.search),
+                      onSubmitSearch: _openTagSearch,
+                      onOpenCustomize: openTopBarCustomizer,
+                      workspaceBubble: _buildMobileTopBarBubble(),
+                      leading: PtiloWorkspaceSwitcherAnchor(
+                        key: const ValueKey(
+                          'ptilo_mobile_top_bar_workspace_anchor',
                         ),
-                        const Spacer(),
-                        if (_shouldShowMobileTopBarBubble()) ...[
-                          TopBarInPlaceWorkspaceBubble(
-                            controller: _controller.bubbles,
-                            imageBuilder: _buildBubbleAvatarImage,
-                            onOpenDiscoverFeed: () =>
-                                _onSelectTab(PtiloTab.discover),
-                            onSelectWorkspace: _selectAndHydrateBubble,
-                            onDismissWorkspace:
-                                _controller.bubbles.dismissWorkspace,
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        ConnectedButtonGroup(
-                          size: ConnectedButtonSize.xs,
-                          height: kPtiloTopBarActionSize,
-                          items: [
-                            ConnectedButtonItem(
-                              icon: PtiloVectorIcon(
-                                PtiloVectorIconData.backup,
-                                size: 17,
+                        registry: _workspaceRegistry,
+                        workspaceController: _controller,
+                        onWorkspaceSwitched: (active) =>
+                            _applySwitchedWorkspace(active),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const PtiloBrandLogo(size: 30),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                brandTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
                               ),
-                              tooltip: t.ptilo.cloud_sync,
-                              onPressed: _controller.triggerCloudSync,
-                            ),
-                            ConnectedButtonItem(
-                              icon: PtiloVectorIcon(
-                                PtiloVectorIconData.settings,
-                                size: 17,
-                              ),
-                              tooltip: t.ptilo.settings,
-                              onPressed: () => _onSelectTab(PtiloTab.settings),
                             ),
                           ],
                         ),
-                      ],
+                      ),
                     ),
                     const SizedBox(height: 10),
-                    PtiloDiscoverSegments(
-                      selectedIndex: _mobileSegmentIndex,
-                      onChanged: _selectMobileSegment,
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: ConnectedButtonGroup(
-                        size: ConnectedButtonSize.s,
-                        height: kPtiloConnectedTabHeight,
-                        maxVisibleItems: 4,
-                        overflowTooltip: t.ptilo.more_actions,
-                        items: [
-                          ConnectedButtonItem(
-                            icon: PtiloVectorIcon(
-                              _controller.layoutMode == PtiloFeedLayoutMode.grid
-                                  ? PtiloVectorIconData.gridView
-                                  : PtiloVectorIconData.listView,
-                              size: 18,
-                            ),
-                            tooltip: '切换布局（长按调整密度）',
-                            overflowLabel: '切换布局',
-                            onPressed: _controller.cycleLayoutMode,
-                            onLongPress: _showLayoutDensityPopover,
-                          ),
-                          ConnectedButtonItem(
-                            icon: PtiloVectorIcon(
-                              PtiloVectorIconData.play,
-                              size: 18,
-                            ),
-                            tooltip: t.ptilo.quick_review,
-                            overflowLabel: t.ptilo.quick_review,
-                            onPressed: () => _onSelectTab(PtiloTab.quickReview),
-                          ),
-                          ConnectedButtonItem(
-                            key: const ValueKey('ptilo_recommend_r18_toggle'),
-                            icon: PtiloVectorIcon(
-                              PtiloVectorIconData.r18Badge,
-                              size: 18,
-                            ),
-                            tooltip: t.ptilo.r18_channel,
-                            overflowLabel: t.ptilo.r18_channel,
-                            onPressed: _openRecommendR18,
-                          ),
-                          ConnectedButtonItem(
-                            icon: PtiloVectorIcon(
-                              PtiloVectorIconData.refresh,
-                              size: 18,
-                            ),
-                            tooltip: t.ptilo.refresh,
-                            overflowLabel: t.ptilo.refresh,
-                            onPressed: () =>
-                                _controller.loadRecommendFeed(refresh: true),
-                          ),
-                        ],
-                        overflowMenuItems: [
-                          VenireMoreMenuItem(
-                            icon: Icons.tune_rounded,
-                            label: '布局与密度',
-                            onPressed: _showLayoutDensityPopover,
-                          ),
-                          VenireMoreMenuItem(
-                            icon: Icons.history_rounded,
-                            label: t.ptilo.recommend_history,
-                            onPressed: () => openPtiloRecommendationHistory(
-                              context,
-                              _controller,
-                              _openDetail,
-                            ),
-                          ),
-                        ],
-                      ),
+                    PtiloUnifiedControlRow<int>(
+                      config: headerConfig,
+                      actionSpecs: pageActionSpecs,
+                      tabs: recommendTabs,
+                      selectedTab: _mobileSegmentIndex,
+                      onTabChanged: _selectMobileSegment,
+                      onOpenCustomize: openTopBarCustomizer,
+                      maxVisibleActions: 4,
                     ),
                     if (_mobileSegmentIndex == 0) ...[
                       const SizedBox(height: 12),
@@ -350,61 +347,115 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
             else
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(14, 6, 14, 88),
-                sliver: PtiloSliverMasonryGrid<PtiloArtworkItem>(
-                  items: works,
-                  columnCount:
-                      _controller.layoutMode == PtiloFeedLayoutMode.stream
-                      ? 1
-                      : 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  itemBuilder: (context, art, _) => Column(
-                    key: ValueKey(art.id),
-                    children: [
-                      PtiloRecommendationSource(
-                        controller: _controller,
-                        work: art,
-                      ),
-                      PtiloOverlayArtworkCard(
-                        artwork: art,
+                sliver: SliverLayoutBuilder(
+                  builder: (sliverContext, constraints) {
+                    final spacing = resolvePtiloGridSpacing(
+                      sliverContext,
+                      fallback: 10,
+                    );
+                    Widget buildCard(PtiloArtworkItem art) => Column(
+                      key: ValueKey(art.id),
+                      children: [
+                        PtiloRecommendationSource(
+                          controller: _controller,
+                          work: art,
+                        ),
+                        PtiloOverlayArtworkCard(
+                          artwork: art,
+                          onOpenInBubble: () =>
+                              _controller.pinArtworkToBubble(art),
+                          client: _controller.client,
+                          sourcePrefix: 'mobile',
+                          bookmarkCue: _controller.bookmarkCue,
+                          bookmarked: _controller.bookmarkedIds.contains(art.id),
+                          isKept: _controller.keptIds.contains(art.numericId),
+                          infoStyle: _controller.cardInfoStyle,
+                          enableMultiCarousel:
+                              _controller.masonryMultiImageCarousel,
+                          enableDragFollow: _controller.cardDragFollow,
+                          aspectRatio: computePtiloAspectRatio(
+                            width: art.width,
+                            height: art.height,
+                            mode: _controller.cardAspectMode,
+                          ),
+                          favoriteTags: _controller.favoriteTags,
+                          blockedTags: _controller.mutedTags.toSet(),
+                          onOpenDetail: () => _openDetail(art),
+                          onOpenPage: (idx) => _openDetail(art, page: idx),
+                          onToggleBookmark: () => bookmarkPtiloRecommendation(
+                            sliverContext,
+                            _controller,
+                            art,
+                          ),
+                          onToggleKeep: () => _controller.toggleKeep(art),
+                          onQuickDownload: () =>
+                              _controller.enqueueDownload(art),
+                          onToggleFavoriteTag: _controller.toggleFavoriteTag,
+                          onToggleMuteTag: (tag) =>
+                              _controller.mutedTags.contains(tag)
+                              ? _controller.removeMuteTag(tag)
+                              : _controller.addMuteTag(tag),
+                          onSearchTagFromMenu: _openTagSearchInBubble,
+                          onOpenArtist: () => _controller.openArtistBubble(
+                            art.artistId,
+                            art.artistName,
+                          ),
+                        ),
+                      ],
+                    );
+                    if (_controller.layoutMode == PtiloFeedLayoutMode.stream) {
+                      return buildPtiloStandardSocialFeedSliver(
+                        sliverContext,
+                        items: works,
+                        width: constraints.crossAxisExtent,
+                        spacing: spacing,
                         client: _controller.client,
                         sourcePrefix: 'mobile',
                         bookmarkCue: _controller.bookmarkCue,
-                        bookmarked: _controller.bookmarkedIds.contains(art.id),
-                        isKept: _controller.keptIds.contains(art.numericId),
-                        infoStyle: _controller.cardInfoStyle,
-                        enableMultiCarousel:
-                            _controller.masonryMultiImageCarousel,
-                        enableDragFollow: _controller.cardDragFollow,
-                        aspectRatio: computePtiloAspectRatio(
-                          width: art.width,
-                          height: art.height,
-                          mode: _controller.cardAspectMode,
-                        ),
+                        isBookmarked: (art) =>
+                            _controller.bookmarkedIds.contains(art.id),
+                        isKept: (art) =>
+                            _controller.keptIds.contains(art.numericId),
                         favoriteTags: _controller.favoriteTags,
                         blockedTags: _controller.mutedTags.toSet(),
-                        onOpenDetail: () => _openDetail(art),
-                        onOpenPage: (idx) => _openDetail(art, page: idx),
-                        onToggleBookmark: () => bookmarkPtiloRecommendation(
-                          context,
+                        postKeyOf: (art) => ValueKey(art.id),
+                        headerWidgetOf: (art) => PtiloRecommendationSource(
+                          controller: _controller,
+                          work: art,
+                        ),
+                        onOpenDetail: _openDetail,
+                        onOpenPage: (art, idx) => _openDetail(art, page: idx),
+                        onToggleBookmark: (art) => bookmarkPtiloRecommendation(
+                          sliverContext,
                           _controller,
                           art,
                         ),
-                        onToggleKeep: () => _controller.toggleKeep(art),
-                        onQuickDownload: () => _controller.enqueueDownload(art),
+                        onToggleKeep: _controller.toggleKeep,
+                        onOpenArtist: _controller.openArtistBubble,
+                        onQuickDownload: _controller.enqueueDownload,
                         onToggleFavoriteTag: _controller.toggleFavoriteTag,
                         onToggleMuteTag: (tag) =>
                             _controller.mutedTags.contains(tag)
                             ? _controller.removeMuteTag(tag)
                             : _controller.addMuteTag(tag),
                         onSearchTagFromMenu: _openTagSearchInBubble,
-                        onOpenArtist: () => _controller.openArtistBubble(
-                          art.artistId,
-                          art.artistName,
-                        ),
-                      ),
-                    ],
-                  ),
+                        onOpenInBubble: _controller.pinArtworkToBubble,
+                      );
+                    }
+                    final cols = resolvePtiloWaterfallColumns(
+                      sliverContext,
+                      width: constraints.crossAxisExtent,
+                      layoutMode: _controller.layoutMode,
+                      densityOffset: _controller.densityOffset,
+                    );
+                    return PtiloSliverMasonryGrid<PtiloArtworkItem>(
+                      items: works,
+                      columnCount: cols,
+                      mainAxisSpacing: spacing,
+                      crossAxisSpacing: spacing,
+                      itemBuilder: (context, art, _) => buildCard(art),
+                    );
+                  },
                 ),
               ),
             if (_mobileSegmentIndex == 0 &&

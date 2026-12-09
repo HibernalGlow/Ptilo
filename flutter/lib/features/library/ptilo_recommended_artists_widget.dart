@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -6,24 +8,27 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 动态页「推荐画师」统一小组件（使用与发现页/我的页一致的 `PtiloUnifiedWidgetCardShell`）。
+/// 动态页「推荐画师」空间小组件（支持 ADR-0027 无边框 / 透明 / 色调 / 异形容器与 Layer 3 外观自定义）。
 ///
 /// - 首次进入自动拉取推荐画师列表，横向展示画师头像、昵称与最多 3 张代表作缩略图；
-/// - 点击画师直达画师工作区，点击作品直达作品详情，右上角支持原地刷新与展开完整面板。
+/// - 默认无边框轻眉标，直接融入动态画布，右上角与右键均可唤出外观检查器自定义样式。
 class PtiloRecommendedArtistsWidget extends StatefulWidget {
   const PtiloRecommendedArtistsWidget({
     super.key,
     required this.controller,
     required this.onOpenDetail,
     required this.onOpenArtist,
+    this.settingsStore,
     this.onOpenFullView,
   });
 
   final PtiloWorkspaceController controller;
   final ValueChanged<PtiloArtworkItem> onOpenDetail;
   final void Function(String artistId, String artistName) onOpenArtist;
+  final PtiloSettingsStore? settingsStore;
   final VoidCallback? onOpenFullView;
 
   @override
@@ -33,12 +38,51 @@ class PtiloRecommendedArtistsWidget extends StatefulWidget {
 
 class _PtiloRecommendedArtistsWidgetState
     extends State<PtiloRecommendedArtistsWidget> {
+  static const String _styleSettingKey =
+      'following.recommendedArtistsWidgetStyle';
+  static const VenireWidgetPlacement _defaultPlacement = VenireWidgetPlacement(
+    id: 'following_recommended_artists',
+    span: WidgetSpan.full4x1,
+    surfaceStyle: WidgetSurfaceStyle.borderless,
+    chromeMode: WidgetChromeMode.minimal,
+  );
+
   bool _autoLoaded = false;
+  VenireWidgetPlacement _placement = _defaultPlacement;
 
   @override
   void initState() {
     super.initState();
+    _loadSavedStyle();
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoLoad());
+  }
+
+  void _loadSavedStyle() {
+    final raw = widget.settingsStore?.stringValue(_styleSettingKey, '') ?? '';
+    if (raw.trim().isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        _placement = VenireWidgetPlacement.fromJson(
+          decoded.cast<String, Object?>(),
+        );
+      }
+    } catch (_) {}
+  }
+
+  void _saveStyle(VenireWidgetPlacement next) {
+    setState(() => _placement = next);
+    widget.settingsStore?.setValue(_styleSettingKey, jsonEncode(next.toJson()));
+  }
+
+  void _openInspector() {
+    showVenireWidgetInspector(
+      context,
+      title: context.t.ptilo.recommend_artists,
+      placement: _placement,
+      availableSpans: const <WidgetSpan>[],
+      onChanged: _saveStyle,
+    );
   }
 
   void _maybeAutoLoad() {
@@ -72,33 +116,64 @@ class _PtiloRecommendedArtistsWidgetState
               : '为你发现风格相近的新画师',
           badgeText: artists.isNotEmpty ? '${artists.length}' : null,
           accentRole: WidgetAccentRole.secondary,
+          surfaceStyle: _placement.surfaceStyle,
+          chromeMode: _placement.chromeMode,
+          surfaceShape: VenireWidgetCardShell.resolveShapeKind(
+            _placement.shapeToken,
+          ),
+          onInspect: _openInspector,
           expandBody: false,
           useCardLayoutScope: false,
           onOpenFullView: widget.onOpenFullView,
           openFullViewTooltip: texts.expand_full_page,
-          extraTrailing: IconButton.filledTonal(
-            key: const ValueKey('following_recommended_artists_refresh'),
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-            style: IconButton.styleFrom(
-              backgroundColor: scheme.surfaceContainerHigh,
-              foregroundColor: scheme.onSurfaceVariant,
-            ),
-            tooltip: texts.refresh,
-            onPressed: feed.loading
-                ? null
-                : () => c.loadAuxiliaryRecommendations(
-                    PtiloRecommendationType.artist,
-                    refresh: true,
-                  ),
-            icon: feed.loading
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh_rounded, size: 16),
+          extraTrailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton.filledTonal(
+                key: const ValueKey('following_recommended_artists_customize'),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 28,
+                  height: 28,
+                ),
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  foregroundColor: scheme.onSurfaceVariant,
+                ),
+                tooltip: '自定义外观',
+                onPressed: _openInspector,
+                icon: const Icon(Icons.palette_outlined, size: 15),
+              ),
+              const SizedBox(width: 4),
+              IconButton.filledTonal(
+                key: const ValueKey('following_recommended_artists_refresh'),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 28,
+                  height: 28,
+                ),
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.surfaceContainerHigh,
+                  foregroundColor: scheme.onSurfaceVariant,
+                ),
+                tooltip: texts.refresh,
+                onPressed: feed.loading
+                    ? null
+                    : () => c.loadAuxiliaryRecommendations(
+                        PtiloRecommendationType.artist,
+                        refresh: true,
+                      ),
+                icon: feed.loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 16),
+              ),
+            ],
           ),
           child: _buildBody(context, loading: feed.loading, artists: artists),
         );

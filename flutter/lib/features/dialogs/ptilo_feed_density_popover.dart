@@ -1,0 +1,445 @@
+import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+/// 对齐原版 `PtiloFeedDensityPopover.kt` 常量。
+const kWaterfallMinWidthMin = 140;
+const kWaterfallMinWidthMax = 320;
+const kWaterfallMinWidthDefault = 210;
+const kWaterfallSpacingMin = 4;
+const kWaterfallSpacingMax = 24;
+const kWaterfallSpacingDefault = 12;
+const kSocialMinWidthMin = 220;
+const kSocialMinWidthMax = 760;
+const kSocialMinWidthDefault = 460;
+const kSocialMultiColumnMin = 320;
+const kSocialMultiColumnMax = 1200;
+const kSocialMultiColumnDefault = 600;
+
+enum _SocialArrangement { single, double, merged }
+
+/// 长按布局切换按钮：锚定在按钮旁的「形态与显示样式」浮层（无全屏遮罩式弹层）。
+/// 推荐页 / 发现页 / 移动端推荐流统一走此入口。
+Future<void> showPtiloFeedDensityPopover({
+  required BuildContext context,
+  required Rect? Function() anchorOf,
+  required PtiloWorkspaceController controller,
+  required PtiloSettingsStore store,
+}) {
+  return showVenireAnchoredPopover<void>(
+    context: context,
+    anchorOf: anchorOf,
+    builder: (_) => ListenableBuilder(
+      listenable: Listenable.merge([controller, store]),
+      builder: (ctx, _) =>
+          PtiloFeedDensityPanel(controller: controller, store: store),
+    ),
+  );
+}
+
+class PtiloFeedDensityPanel extends StatelessWidget {
+  const PtiloFeedDensityPanel({
+    super.key,
+    required this.controller,
+    required this.store,
+  });
+
+  final PtiloWorkspaceController controller;
+  final PtiloSettingsStore store;
+
+  String _tierWaterfall(BuildContext c, int w) => w <= 170
+      ? ptiloL10n(c, '紧凑', 'Compact')
+      : w <= 240
+      ? ptiloL10n(c, '适中', 'Medium')
+      : ptiloL10n(c, '宽松', 'Loose');
+
+  String _tierSocial(BuildContext c, int w) => w <= 380
+      ? ptiloL10n(c, '紧凑', 'Compact')
+      : w <= 540
+      ? ptiloL10n(c, '适中', 'Medium')
+      : ptiloL10n(c, '宽松', 'Loose');
+
+  void _reset() {
+    store.setValues({
+      'cards.cardAspectMode': 'MASONRY',
+      'cards.cardMinWidthDp': kWaterfallMinWidthDefault,
+      'cards.cardGridSpacingDp': kWaterfallSpacingDefault,
+      'cards.masonryMultiImageCarousel': true,
+      'cards.masonrySwipeStepScroll': false,
+      'cards.socialSwipeStepScroll': false,
+      'cards.socialFeedMinWidthDp': kSocialMinWidthDefault,
+      'cards.socialMultiColumnThresholdDp': kSocialMultiColumnDefault,
+      'cards.socialPostColumnMode': 'SINGLE',
+      'cards.mergeSingleImagePosts': false,
+    });
+    controller.setCardAspectMode(PtiloCardAspectMode.masonry);
+    controller.setMasonryMultiImageCarousel(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final waterfallWidth = store
+        .intValue('cards.cardMinWidthDp', kWaterfallMinWidthDefault)
+        .clamp(kWaterfallMinWidthMin, kWaterfallMinWidthMax);
+    final spacing = store
+        .intValue('cards.cardGridSpacingDp', kWaterfallSpacingDefault)
+        .clamp(kWaterfallSpacingMin, kWaterfallSpacingMax);
+    final socialWidth = store
+        .intValue('cards.socialFeedMinWidthDp', kSocialMinWidthDefault)
+        .clamp(kSocialMinWidthMin, kSocialMinWidthMax);
+    final threshold = store
+        .intValue(
+          'cards.socialMultiColumnThresholdDp',
+          kSocialMultiColumnDefault,
+        )
+        .clamp(kSocialMultiColumnMin, kSocialMultiColumnMax);
+    final arrangement = store.boolValue('cards.mergeSingleImagePosts', false)
+        ? _SocialArrangement.merged
+        : store.stringValue('cards.socialPostColumnMode', 'SINGLE') == 'DOUBLE'
+        ? _SocialArrangement.double
+        : _SocialArrangement.single;
+    final isSocial = controller.layoutMode == PtiloFeedLayoutMode.stream;
+
+    return SizedBox(
+      width: 308,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 560),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      ptiloL10n(context, '形态与显示样式', 'Layout & Style'),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('ptilo_density_reset'),
+                    onPressed: _reset,
+                    child: Text(ptiloL10n(context, '重置', 'Reset')),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ConnectedButtonGroup.singleSelect<PtiloFeedLayoutMode>(
+                key: const ValueKey('ptilo_density_layout_tabs'),
+                size: ConnectedButtonSize.s,
+                selected: isSocial
+                    ? PtiloFeedLayoutMode.stream
+                    : PtiloFeedLayoutMode.masonry,
+                onChanged: controller.setLayoutMode,
+                options: [
+                  ConnectedButtonOption(
+                    value: PtiloFeedLayoutMode.masonry,
+                    label: Text(ptiloL10n(context, '瀑布流', 'Masonry')),
+                  ),
+                  ConnectedButtonOption(
+                    value: PtiloFeedLayoutMode.stream,
+                    label: Text(ptiloL10n(context, '信息流', 'Feed')),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _Section(
+                title: ptiloL10n(
+                  context,
+                  '瀑布流样式与密度',
+                  'Masonry Style & Density',
+                ),
+                active: !isSocial,
+                children: [
+                  _SliderRow(
+                    label: ptiloL10n(context, '卡片列宽', 'Card Width'),
+                    valueText:
+                        '${_tierWaterfall(context, waterfallWidth)} · $waterfallWidth dp',
+                    value: waterfallWidth.toDouble(),
+                    min: kWaterfallMinWidthMin.toDouble(),
+                    max: kWaterfallMinWidthMax.toDouble(),
+                    onChanged: (v) =>
+                        store.setValue('cards.cardMinWidthDp', v.round()),
+                  ),
+                  _SliderRow(
+                    label: ptiloL10n(context, '网格间距', 'Grid Spacing'),
+                    valueText: '$spacing dp',
+                    value: spacing.toDouble(),
+                    min: kWaterfallSpacingMin.toDouble(),
+                    max: kWaterfallSpacingMax.toDouble(),
+                    onChanged: (v) =>
+                        store.setValue('cards.cardGridSpacingDp', v.round()),
+                  ),
+                  Text(
+                    ptiloL10n(context, '画幅宽高比', 'Aspect Ratio'),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 4),
+                  ConnectedButtonGroup.singleSelect<PtiloCardAspectMode>(
+                    size: ConnectedButtonSize.xs,
+                    selected: controller.cardAspectMode,
+                    onChanged: (m) {
+                      controller.setCardAspectMode(m);
+                      store.setValue(
+                        'cards.cardAspectMode',
+                        m.name.toUpperCase(),
+                      );
+                    },
+                    options: [
+                      for (final (m, l) in [
+                        (
+                          PtiloCardAspectMode.masonry,
+                          ptiloL10n(context, '原比例', 'Original'),
+                        ),
+                        (PtiloCardAspectMode.square, '1:1'),
+                        (PtiloCardAspectMode.portrait, '3:4'),
+                        (PtiloCardAspectMode.landscape, '4:3'),
+                      ])
+                        ConnectedButtonOption(value: m, label: Text(l)),
+                    ],
+                  ),
+                  _SwitchRow(
+                    title: ptiloL10n(context, '多图轮播预览', 'Multi-image Carousel'),
+                    subtitle: ptiloL10n(
+                      context,
+                      '多图作品使用 Expressive 轮播展示',
+                      'Show multi-page works in an Expressive carousel',
+                    ),
+                    value: controller.masonryMultiImageCarousel,
+                    onChanged: (v) {
+                      controller.setMasonryMultiImageCarousel(v);
+                      store.setValue('cards.masonryMultiImageCarousel', v);
+                    },
+                  ),
+                  _SwitchRow(
+                    title: ptiloL10n(context, '轻滑平滑翻项', 'Swipe Step Scroll'),
+                    subtitle: ptiloL10n(
+                      context,
+                      '上滑一定距离平滑滚到下一项，下滑返回上一项',
+                      'Short swipe scrolls to the next / previous item',
+                    ),
+                    value: store.boolValue(
+                      'cards.masonrySwipeStepScroll',
+                      false,
+                    ),
+                    onChanged: (v) =>
+                        store.setValue('cards.masonrySwipeStepScroll', v),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _Section(
+                title: ptiloL10n(context, '信息流密度', 'Feed Density'),
+                active: isSocial,
+                children: [
+                  _SliderRow(
+                    label: ptiloL10n(context, '帖子列宽', 'Post Width'),
+                    valueText:
+                        '${_tierSocial(context, socialWidth)} · $socialWidth dp',
+                    value: socialWidth.toDouble(),
+                    min: kSocialMinWidthMin.toDouble(),
+                    max: kSocialMinWidthMax.toDouble(),
+                    onChanged: (v) =>
+                        store.setValue('cards.socialFeedMinWidthDp', v.round()),
+                  ),
+                  _SliderRow(
+                    label: ptiloL10n(
+                      context,
+                      '外层多列阈值',
+                      'Multi-column Threshold',
+                    ),
+                    valueText: '$threshold dp',
+                    value: threshold.toDouble(),
+                    min: kSocialMultiColumnMin.toDouble(),
+                    max: kSocialMultiColumnMax.toDouble(),
+                    onChanged: (v) => store.setValue(
+                      'cards.socialMultiColumnThresholdDp',
+                      v.round(),
+                    ),
+                  ),
+                  ConnectedButtonGroup.singleSelect<_SocialArrangement>(
+                    size: ConnectedButtonSize.xs,
+                    selected: arrangement,
+                    onChanged: (a) => store.setValues(switch (a) {
+                      _SocialArrangement.single => {
+                        'cards.mergeSingleImagePosts': false,
+                        'cards.socialPostColumnMode': 'SINGLE',
+                      },
+                      _SocialArrangement.double => {
+                        'cards.mergeSingleImagePosts': false,
+                        'cards.socialPostColumnMode': 'DOUBLE',
+                      },
+                      _SocialArrangement.merged => {
+                        'cards.mergeSingleImagePosts': true,
+                      },
+                    }),
+                    options: [
+                      ConnectedButtonOption(
+                        value: _SocialArrangement.single,
+                        label: Text(ptiloL10n(context, '单列', 'Single')),
+                      ),
+                      ConnectedButtonOption(
+                        value: _SocialArrangement.double,
+                        label: Text(ptiloL10n(context, '双列', 'Double')),
+                      ),
+                      ConnectedButtonOption(
+                        value: _SocialArrangement.merged,
+                        label: Text(ptiloL10n(context, '合并', 'Merged')),
+                      ),
+                    ],
+                  ),
+                  _SwitchRow(
+                    title: ptiloL10n(context, '轻滑平滑翻项', 'Swipe Step Scroll'),
+                    subtitle: ptiloL10n(
+                      context,
+                      '上滑一定距离平滑滚到下一条，下滑返回上一条',
+                      'Short swipe scrolls to the next / previous post',
+                    ),
+                    value: store.boolValue(
+                      'cards.socialSwipeStepScroll',
+                      false,
+                    ),
+                    onChanged: (v) =>
+                        store.setValue('cards.socialSwipeStepScroll', v),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.title,
+    required this.active,
+    required this.children,
+  });
+
+  final String title;
+  final bool active;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Card.filled(
+      margin: EdgeInsets.zero,
+      color: active
+          ? Color.alphaBlend(
+              scheme.secondaryContainer.withValues(alpha: 0.42),
+              scheme.surfaceContainerHigh,
+            )
+          : scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: active
+            ? BorderSide(color: scheme.primary.withValues(alpha: 0.35))
+            : BorderSide.none,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: text.labelLarge?.copyWith(
+                      color: active ? scheme.primary : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (active)
+                  Badge(
+                    backgroundColor: scheme.primaryContainer,
+                    textColor: scheme.onPrimaryContainer,
+                    label: Text(ptiloL10n(context, '当前', 'Current')),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SliderRow extends StatelessWidget {
+  const _SliderRow({
+    required this.label,
+    required this.valueText,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String valueText;
+  final double value;
+  final double min;
+  final double max;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: theme.textTheme.bodySmall)),
+            Text(
+              valueText,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+          ],
+        ),
+        VenireSlider(value: value, min: min, max: max, onChanged: onChanged),
+      ],
+    );
+  }
+}
+
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => VenireSwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+    value: value,
+    onChanged: onChanged,
+  );
+}

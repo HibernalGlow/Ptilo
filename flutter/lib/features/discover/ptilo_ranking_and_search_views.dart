@@ -5,6 +5,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/search/ptilo_search_view.dart';
@@ -363,38 +364,70 @@ class PtiloRankingView extends StatelessWidget {
             ),
             sliver: SliverLayoutBuilder(
               builder: (context, constraints) {
-                final cols = computeAdaptiveColumnCount(
-                  viewportWidth: constraints.crossAxisExtent,
+                final spacing = resolvePtiloGridSpacing(context, fallback: 10);
+                final rankById = <String, int>{
+                  for (var i = 0; i < items.length; i++) items[i].id: i + 1,
+                };
+                Widget buildCard(PtiloArtworkItem art) =>
+                    PtiloOverlayArtworkCard(
+                      artwork: art,
+                      onOpenInBubble: () => controller.pinArtworkToBubble(art),
+                      client: controller.client,
+                      sourcePrefix: 'rank',
+                      rankBadge: rankById[art.id],
+                      bookmarkCue: controller.bookmarkCue,
+                      bookmarked: controller.bookmarkedIds.contains(art.id),
+                      isKept: controller.keptIds.contains(art.numericId),
+                      infoStyle: controller.cardInfoStyle,
+                      enableMultiCarousel: controller.masonryMultiImageCarousel,
+                      enableDragFollow: controller.cardDragFollow,
+                      aspectRatio: computePtiloAspectRatio(
+                        width: art.width,
+                        height: art.height,
+                        mode: controller.cardAspectMode,
+                      ),
+                      favoriteTags: controller.favoriteTags,
+                      blockedTags: controller.mutedTags.toSet(),
+                      onOpenDetail: () => onOpenDetail(art),
+                      onToggleBookmark: () => controller.toggleBookmark(art),
+                      onOpenArtist: () =>
+                          onOpenArtist(art.artistId, art.artistName),
+                      onQuickDownload: () => controller.enqueueDownload(art),
+                    );
+                if (controller.layoutMode == PtiloFeedLayoutMode.stream) {
+                  return buildPtiloStandardSocialFeedSliver(
+                    context,
+                    items: items,
+                    width: constraints.crossAxisExtent,
+                    spacing: spacing,
+                    client: controller.client,
+                    sourcePrefix: 'rank',
+                    bookmarkCue: controller.bookmarkCue,
+                    isBookmarked: (art) =>
+                        controller.bookmarkedIds.contains(art.id),
+                    isKept: (art) => controller.keptIds.contains(art.numericId),
+                    favoriteTags: controller.favoriteTags,
+                    blockedTags: controller.mutedTags.toSet(),
+                    rankBadgeOf: (art) => rankById[art.id],
+                    onOpenDetail: onOpenDetail,
+                    onToggleBookmark: controller.toggleBookmark,
+                    onOpenArtist: onOpenArtist,
+                    onQuickDownload: controller.enqueueDownload,
+                    onOpenInBubble: controller.pinArtworkToBubble,
+                  );
+                }
+                final cols = resolvePtiloWaterfallColumns(
+                  context,
+                  width: constraints.crossAxisExtent,
                   layoutMode: controller.layoutMode,
                   densityOffset: controller.densityOffset,
                 );
                 return PtiloSliverMasonryGrid<PtiloArtworkItem>(
                   items: items,
                   columnCount: cols,
-                  itemBuilder: (context, art, index) => PtiloOverlayArtworkCard(
-                    artwork: art,
-                    client: controller.client,
-                    sourcePrefix: 'rank',
-                    rankBadge: index + 1,
-                    bookmarkCue: controller.bookmarkCue,
-                    bookmarked: controller.bookmarkedIds.contains(art.id),
-                    isKept: controller.keptIds.contains(art.numericId),
-                    infoStyle: controller.cardInfoStyle,
-                    enableMultiCarousel: controller.masonryMultiImageCarousel,
-                    enableDragFollow: controller.cardDragFollow,
-                    aspectRatio: computePtiloAspectRatio(
-                      width: art.width,
-                      height: art.height,
-                      mode: controller.cardAspectMode,
-                    ),
-                    favoriteTags: controller.favoriteTags,
-                    blockedTags: controller.mutedTags.toSet(),
-                    onOpenDetail: () => onOpenDetail(art),
-                    onToggleBookmark: () => controller.toggleBookmark(art),
-                    onOpenArtist: () =>
-                        onOpenArtist(art.artistId, art.artistName),
-                    onQuickDownload: () => controller.enqueueDownload(art),
-                  ),
+                  mainAxisSpacing: spacing,
+                  crossAxisSpacing: spacing,
+                  itemBuilder: (context, art, _) => buildCard(art),
                 );
               },
             ),
