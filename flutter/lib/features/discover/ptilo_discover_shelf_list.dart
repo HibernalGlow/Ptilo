@@ -22,6 +22,7 @@ class _DiscoverHorizontalShelfList extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget buildCard(PtiloArtworkItem art) => PtiloOverlayArtworkCard(
       artwork: art,
+      onOpenInBubble: () => controller.pinArtworkToBubble(art),
       client: controller.client,
       sourcePrefix: sourcePrefix,
       bookmarkCue: controller.bookmarkCue,

@@ -175,6 +175,7 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
           itemBuilder: (context, art, _) {
             final card = PtiloOverlayArtworkCard(
               artwork: art,
+              onOpenInBubble: () => c.pinArtworkToBubble(art),
               client: c.client,
               sourcePrefix: prefix,
               bookmarkCue: c.bookmarkCue,

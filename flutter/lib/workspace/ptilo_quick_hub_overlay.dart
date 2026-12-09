@@ -40,7 +40,9 @@ class _PtiloQuickHubOverlay extends StatelessWidget {
             ),
           ),
           Align(
-            alignment: isPhone ? Alignment.bottomCenter : Alignment.bottomCenter,
+            alignment: isPhone
+                ? Alignment.bottomCenter
+                : Alignment.bottomCenter,
             child: SafeArea(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
@@ -97,9 +99,11 @@ class _PtiloQuickHubOverlay extends StatelessWidget {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      for (var i = 0;
-                                          i < layoutLabels.length;
-                                          i++)
+                                      for (
+                                        var i = 0;
+                                        i < layoutLabels.length;
+                                        i++
+                                      )
                                         GestureDetector(
                                           onTap: () => onChangeLayout(i),
                                           child: AnimatedContainer(
@@ -139,156 +143,167 @@ class _PtiloQuickHubOverlay extends StatelessWidget {
                                     ],
                                   ),
                                 ),
-                              const SizedBox(width: 6),
-                              Material(
-                                color: scheme.surfaceContainerHigh,
-                                shape: const CircleBorder(),
-                                clipBehavior: Clip.antiAlias,
-                                child: InkWell(
-                                  onTap: onDismiss,
-                                  child: const SizedBox(
-                                    width: 28,
-                                    height: 28,
-                                    child: Icon(Icons.close_rounded, size: 14),
+                                const SizedBox(width: 6),
+                                Material(
+                                  color: scheme.surfaceContainerHigh,
+                                  shape: const CircleBorder(),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: onDismiss,
+                                    child: const SizedBox(
+                                      width: 28,
+                                      height: 28,
+                                      child: Icon(
+                                        Icons.close_rounded,
+                                        size: 14,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '上下文菜单',
-                                      style: textTheme.labelSmall?.copyWith(
-                                        color: scheme.primary,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      '当前页面暂无额外操作',
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          '工作区气泡 (${workspaces.length})',
-                                          style: textTheme.labelSmall?.copyWith(
-                                            color: scheme.tertiary,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '上下文菜单',
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: scheme.primary,
+                                          fontWeight: FontWeight.w700,
                                         ),
-                                        const Spacer(),
-                                        Material(
-                                          color: scheme.surfaceContainerHigh,
-                                          shape: const CircleBorder(),
-                                          clipBehavior: Clip.antiAlias,
-                                          child: InkWell(
-                                            onTap: onOpenDiscoverFeed,
-                                            child: const Padding(
-                                              padding: EdgeInsets.all(4),
-                                              child: Icon(
-                                                Icons.add_rounded,
-                                                size: 14,
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        '当前页面暂无额外操作',
+                                        style: textTheme.bodySmall?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            '工作区气泡 (${workspaces.length})',
+                                            style: textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: scheme.tertiary,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          const Spacer(),
+                                          Material(
+                                            color: scheme.surfaceContainerHigh,
+                                            shape: const CircleBorder(),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: InkWell(
+                                              onTap: onOpenDiscoverFeed,
+                                              child: const Padding(
+                                                padding: EdgeInsets.all(4),
+                                                child: Icon(
+                                                  Icons.add_rounded,
+                                                  size: 14,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      for (final ws in workspaces) ...[
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 6,
+                                          ),
+                                          child: Material(
+                                            color:
+                                                controller
+                                                        .bubbles
+                                                        .isWorkspaceFocused &&
+                                                    ws.workspaceId ==
+                                                        controller
+                                                            .bubbles
+                                                            .selectedWorkspaceId
+                                                ? scheme.primaryContainer
+                                                : scheme.surfaceContainerHigh,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: InkWell(
+                                              onTap: () => onSelectWorkspace(
+                                                ws.workspaceId,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 7,
+                                                    ),
+                                                child: Row(
+                                                  children: [
+                                                    WorkspaceBubbleAvatar(
+                                                      workspace: ws,
+                                                      selected:
+                                                          controller
+                                                              .bubbles
+                                                              .isWorkspaceFocused &&
+                                                          ws.workspaceId ==
+                                                              controller
+                                                                  .bubbles
+                                                                  .selectedWorkspaceId,
+                                                      size: 26,
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Expanded(
+                                                      child: Text(
+                                                        ws.displayTitle,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: textTheme
+                                                            .labelMedium,
+                                                      ),
+                                                    ),
+                                                    GestureDetector(
+                                                      onTap: () =>
+                                                          onDismissWorkspace(
+                                                            ws.workspaceId,
+                                                          ),
+                                                      child: Icon(
+                                                        Icons.close_rounded,
+                                                        size: 16,
+                                                        color: scheme
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
                                           ),
                                         ),
                                       ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    for (final ws in workspaces) ...[
-                                      Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 6),
-                                        child: Material(
-                                          color: controller
-                                                      .bubbles
-                                                      .isWorkspaceFocused &&
-                                                  ws.workspaceId ==
-                                                      controller
-                                                          .bubbles
-                                                          .selectedWorkspaceId
-                                              ? scheme.primaryContainer
-                                              : scheme.surfaceContainerHigh,
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          clipBehavior: Clip.antiAlias,
-                                          child: InkWell(
-                                            onTap: () => onSelectWorkspace(
-                                              ws.workspaceId,
-                                            ),
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 7,
-                                              ),
-                                              child: Row(
-                                                children: [
-                                                  WorkspaceBubbleAvatar(
-                                                    workspace: ws,
-                                                    selected: controller
-                                                            .bubbles
-                                                            .isWorkspaceFocused &&
-                                                        ws.workspaceId ==
-                                                            controller
-                                                                .bubbles
-                                                                .selectedWorkspaceId,
-                                                    size: 26,
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Expanded(
-                                                    child: Text(
-                                                      ws.displayTitle,
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style:
-                                                          textTheme.labelMedium,
-                                                    ),
-                                                  ),
-                                                  GestureDetector(
-                                                    onTap: () =>
-                                                        onDismissWorkspace(
-                                                      ws.workspaceId,
-                                                    ),
-                                                    child: Icon(
-                                                      Icons.close_rounded,
-                                                      size: 16,
-                                                      color: scheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -296,7 +311,6 @@ class _PtiloQuickHubOverlay extends StatelessWidget {
               ),
             ),
           ),
-        ),
         ],
       ),
     );

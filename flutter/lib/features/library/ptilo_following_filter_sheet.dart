@@ -210,49 +210,21 @@ class PtiloFollowingFilterButton extends StatelessWidget {
         groupByArtist ||
         hideBookmarked ||
         hideAi;
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          active ? Icons.filter_alt_rounded : Icons.filter_alt_outlined,
-          size: 18,
-        ),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            _summary(artists),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
+    return VenireExpandableSheetButton(
+      buttonKey: const ValueKey('following_filter_button'),
+      label: _summary(artists),
+      icon: Icons.filter_alt_outlined,
+      activeIcon: Icons.filter_alt_rounded,
+      active: active,
+      sheetTitle: '筛选关注动态',
+      sheetBuilder: (sheetContext, scrollController) =>
+          _buildSheetContent(sheetContext, scrollController, artists),
     );
-    void open() => _openSheet(context, artists);
-    return active
-        ? FilledButton.tonal(
-            key: const ValueKey('following_filter_button'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: open,
-            child: child,
-          )
-        : OutlinedButton(
-            key: const ValueKey('following_filter_button'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: open,
-            child: child,
-          );
   }
 
-  void _openSheet(
-    BuildContext context,
+  Widget _buildSheetContent(
+    BuildContext sheetContext,
+    ScrollController? scrollController,
     List<PtiloFollowingActiveArtist> artists,
   ) {
     var localRestrict = restrict;
@@ -262,11 +234,8 @@ class PtiloFollowingFilterButton extends StatelessWidget {
     var localHideAi = hideAi;
     var localQuickBarMode = quickBarMode;
     var query = '';
-    VenireAdaptiveSheet.show<void>(
-      context: context,
-      title: '筛选关注动态',
-      builder: (sheetContext, scrollController) => StatefulBuilder(
-        builder: (context, setState) {
+    return StatefulBuilder(
+      builder: (context, setState) {
           final q = query.trim().toLowerCase();
           final shown = q.isEmpty
               ? artists
@@ -419,8 +388,7 @@ class PtiloFollowingFilterButton extends StatelessWidget {
             ],
           );
         },
-      ),
-    );
+      );
   }
 }
 

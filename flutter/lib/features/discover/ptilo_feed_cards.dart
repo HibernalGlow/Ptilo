@@ -52,6 +52,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
     this.onToggleFavoriteTag,
     this.onToggleMuteTag,
     this.onSearchTagFromMenu,
+    this.onOpenInBubble,
   });
 
   final PtiloArtworkItem artwork;
@@ -80,6 +81,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
   final ValueChanged<String>? onToggleFavoriteTag;
   final ValueChanged<String>? onToggleMuteTag;
   final ValueChanged<String>? onSearchTagFromMenu;
+  final VoidCallback? onOpenInBubble;
 
   @override
   State<PtiloOverlayArtworkCard> createState() =>
@@ -201,27 +203,33 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                     }
                   },
                   children: [
-                    for (final url in cardUrls)
-                      RepaintBoundary(
-                        child: OverflowBox(
-                          minWidth: constraints.maxWidth >= 112
-                              ? constraints.maxWidth * 0.8
-                              : constraints.maxWidth,
-                          maxWidth: constraints.maxWidth >= 112
-                              ? constraints.maxWidth * 0.8
-                              : constraints.maxWidth,
-                          alignment: Alignment.center,
-                          child: PtiloAsyncImage(
-                            isThumbnail: true,
-                            decodeLogicalWidth: constraints.maxWidth,
-                            url: url,
-                            client: widget.client,
-                            fit: BoxFit.cover,
-                            headers: art.mediaHeaders.isEmpty
-                                ? null
-                                : art.mediaHeaders,
-                            fallbackTopColor: art.topColor,
-                            fallbackBottomColor: art.bottomColor,
+                    // CarouselView 离屏缓存为 0，离屏页立即销毁；保活当前页前后 N 页，
+                    // 避免滑回时图片重建闪烁，窗口外仍正常回收控制内存。
+                    for (var i = 0; i < cardUrls.length; i++)
+                      VenireCarouselKeepAlive(
+                        // 固定保活：动态切换 keepAlive 会在 CarouselView 布局期改写 KeepAlive parentData，
+                        // 触发 semantics.parentDataDirty 断言刷屏并导致搜索结果页黑屏。
+                        child: RepaintBoundary(
+                          child: OverflowBox(
+                            minWidth: constraints.maxWidth >= 112
+                                ? constraints.maxWidth * 0.8
+                                : constraints.maxWidth,
+                            maxWidth: constraints.maxWidth >= 112
+                                ? constraints.maxWidth * 0.8
+                                : constraints.maxWidth,
+                            alignment: Alignment.center,
+                            child: PtiloAsyncImage(
+                              isThumbnail: true,
+                              decodeLogicalWidth: constraints.maxWidth,
+                              url: cardUrls[i],
+                              client: widget.client,
+                              fit: BoxFit.cover,
+                              headers: art.mediaHeaders.isEmpty
+                                  ? null
+                                  : art.mediaHeaders,
+                              fallbackTopColor: art.topColor,
+                              fallbackBottomColor: art.bottomColor,
+                            ),
                           ),
                         ),
                       ),
@@ -476,6 +484,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
       onToggleKeep: widget.onToggleKeep,
       onOpenArtist: widget.onOpenArtist,
       onQuickDownload: widget.onQuickDownload,
+      onOpenInBubble: widget.onOpenInBubble,
       child: VenireElasticPress(
         enabled: widget.enableDragFollow,
         child: PtiloCardSettingsScope.of(context).borderWidth <= 0
@@ -599,88 +608,127 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         ],
       ],
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    // 画师身份行在窄卡上会被右侧快捷操作挤到 50dp 左右，收藏数必须按可用宽度
+    // 自适应隐藏，否则 Row 会直接溢出（旧版纵向堆叠时被 48dp 按钮高度掩盖）。
+    final identityRow = LayoutBuilder(
+      builder: (context, constraints) {
+        final showBookmarkCount =
+            info.showBookmarks && constraints.maxWidth >= 96;
+        return Row(
+          children: [
+            if (info.showAuthor || info.showAuthorAvatar)
+              Flexible(
+                child: PtiloArtistIdentityRow(
+                  showName: info.showAuthor,
+                  showAvatar: info.showAuthorAvatar,
+                  authorName: art.artistName,
+                  status: art.artistStatus,
+                  avatarSize: 18,
+                  compact: true,
+                  onDarkOverlay: onDarkOverlay,
+                  onTap: widget.onOpenArtist,
+                ),
+              ),
+            if (showBookmarkCount) ...[
+              const SizedBox(width: 4),
+              const Icon(Icons.favorite, size: 10, color: Color(0xFFFF8A80)),
+              const SizedBox(width: 2),
+              Flexible(
+                child: Text(
+                  info.formatCount(art.bookmarkCount),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFFF8A80),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+
+    // 浮层模式下快捷操作按 CMP `PtiloCardQuickActions` 收敛到 32dp，
+    // 对齐 `PtiloExpressiveBookmarkButton(size = 32.dp, iconSize = 16.dp)`。
+    final actionSize = onDarkOverlay ? 32.0 : 26.0;
+    final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (onDarkOverlay)
-          // Metadata yields to the action row on short cards so the title or
-          // tags cannot push the controls outside the image's overlay budget.
-          Flexible(
+        if ((widget.showQuickDownload || info.showQuickDownload) &&
+            widget.onQuickDownload != null &&
+            !narrowCard)
+          IconButton(
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints.tightFor(
+              width: actionSize,
+              height: actionSize,
+            ),
+            iconSize: onDarkOverlay ? 15 : 14,
+            tooltip: t.ptilo.quick_download,
+            color: onDarkOverlay ? Colors.white70 : scheme.onSurfaceVariant,
+            onPressed: widget.onQuickDownload,
+            icon: const Icon(Icons.download_rounded),
+          ),
+        BookmarkArtistAnchor(
+          store: widget.bookmarkCue,
+          sourceKey: '${widget.sourcePrefix}:${art.id}',
+          workId: art.id,
+          artistName: art.artistName,
+          bookmarked: widget.bookmarked,
+          onToggleBookmark: widget.onToggleBookmark,
+          onOpenArtist: widget.onOpenArtist,
+          compact: onDarkOverlay,
+        ),
+      ],
+    );
+
+    if (onDarkOverlay) {
+      // 1:1 对齐 CMP `PtiloIllustMasonryCard` 的 OVERLAY 布局：标题 / 标签 /
+      // 画师行在左列，快捷操作作为右列底部对齐的兄弟节点，不再纵向堆叠。
+      // 短卡浮层预算（36–44dp）容不下默认 48dp 的 IconButton 高度，
+      // 纵向堆叠必然触发 RenderFlex 溢出；横向并排后高度由 32dp 操作行封顶。
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
             child: ClipRect(
               child: OverflowBox(
                 alignment: Alignment.topLeft,
                 maxHeight: double.infinity,
                 fit: OverflowBoxFit.deferToChild,
-                child: labels,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    labels,
+                    if (info.showIdentityRow) ...[
+                      SizedBox(height: compact ? 2 : 3),
+                      identityRow,
+                    ],
+                  ],
+                ),
               ),
             ),
-          )
-        else
-          labels,
+          ),
+          const SizedBox(width: 4),
+          actions,
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        labels,
         const SizedBox(height: 6),
         Row(
           children: [
-            Expanded(
-              child: Row(
-                children: [
-                  if (info.showAuthor || info.showAuthorAvatar)
-                    Flexible(
-                      child: PtiloArtistIdentityRow(
-                        showName: info.showAuthor,
-                        showAvatar: info.showAuthorAvatar,
-                        authorName: art.artistName,
-                        status: art.artistStatus,
-                        avatarSize: 18,
-                        compact: true,
-                        onDarkOverlay: onDarkOverlay,
-                        onTap: widget.onOpenArtist,
-                      ),
-                    ),
-                  if (info.showBookmarks) ...[
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.favorite,
-                      size: 10,
-                      color: Color(0xFFFF8A80),
-                    ),
-                    const SizedBox(width: 2),
-                    Text(
-                      info.formatCount(art.bookmarkCount),
-                      style: const TextStyle(
-                        color: Color(0xFFFF8A80),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if ((widget.showQuickDownload || info.showQuickDownload) &&
-                widget.onQuickDownload != null &&
-                !narrowCard)
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 26,
-                  height: 26,
-                ),
-                iconSize: 14,
-                tooltip: t.ptilo.quick_download,
-                color: onDarkOverlay ? Colors.white70 : scheme.onSurfaceVariant,
-                onPressed: widget.onQuickDownload,
-                icon: const Icon(Icons.download_rounded),
-              ),
-            BookmarkArtistAnchor(
-              store: widget.bookmarkCue,
-              sourceKey: '${widget.sourcePrefix}:${art.id}',
-              workId: art.id,
-              artistName: art.artistName,
-              bookmarked: widget.bookmarked,
-              onToggleBookmark: widget.onToggleBookmark,
-              onOpenArtist: widget.onOpenArtist,
-            ),
+            Expanded(child: identityRow),
+            actions,
           ],
         ),
       ],

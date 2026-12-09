@@ -165,6 +165,7 @@ class PtiloLocalRankingCollectedBoard extends StatelessWidget {
                     final art = items[idx];
                     return PtiloOverlayArtworkCard(
                       artwork: art,
+                      onOpenInBubble: () => controller.pinArtworkToBubble(art),
                       client: controller.client,
                       sourcePrefix: 'local_ranking',
                       bookmarkCue: controller.bookmarkCue,
