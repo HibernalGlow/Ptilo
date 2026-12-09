@@ -18,10 +18,11 @@ const VenireTitleBarStyle defaultPtiloTitleBarStyle = VenireTitleBarStyle.native
 /// 启动时读取已保存的标题栏档位。
 ///
 /// 读不到或读取失败时回落到 [defaultPtiloTitleBarStyle]，不阻塞启动。
+/// 这里不按平台短路：读一个设置值本身无副作用，平台判断只属于
+/// [VenireWindowChrome.apply]（真正改窗口的那一步）。
 Future<VenireTitleBarStyle> loadPtiloTitleBarStyle({
   required PtiloCoreClient client,
 }) async {
-  if (!venireWindowChromeSupported) return defaultPtiloTitleBarStyle;
   try {
     await client.connect();
     Future<bool> read(String key) async {
