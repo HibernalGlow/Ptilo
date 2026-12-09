@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -8,16 +10,18 @@ import 'translation/ptilo_detail_translation_scope.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/detail/ptilo_detail_preview_works_card.dart';
 
-/// CMP 基线「作品标签」Bento 卡：
-/// - 单击/长按/右键/Shift+F10/无障碍打开标签菜单；
-/// - 支持「多选」切换与批量操作（走 Rust `tags.plan_batch_actions` 剔除冗余项）；
-/// - 支持「收起 / 展开」切换。
+/// CMP 基线「作品标签」Bento 卡（对齐原版 `PtiloTagCollection` + `DetailExpressiveTagChip` + `PtiloTagSelectionActions`）：
+/// - 按 收藏 > 屏蔽 > 普通 稳定排序（大小写与首尾空格不敏感），区分三态图标与超椭圆圆角形变；
+/// - 单击/长按/右键/Shift+F10/无障碍打开标签菜单，桌面悬停提供快捷复制（1400ms 对勾反馈）；
+/// - 支持「多选」切换（40dp 最小触控高度、1dp 可选态描边、2dp 选中态描边 + 勾选图标入场）与批量操作（走 Rust `tags.plan_batch_actions` 剔除冗余项）；
+/// - 支持「收起 / 展开」切换，并在切换作品（`widget.tags` 变化）时自动清理失效选中项。
 class PtiloDetailTagsBentoCard extends StatefulWidget {
   const PtiloDetailTagsBentoCard({
     super.key,
@@ -51,6 +55,29 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
   bool _multiSelectMode = false;
   bool _collapsed = false;
   final Set<String> _selectedTags = <String>{};
+  String? _batchFeedback;
+
+  @override
+  void didUpdateWidget(covariant PtiloDetailTagsBentoCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_selectedTags.isEmpty) return;
+    final available = widget.tags.map((t) => t.trim()).toSet();
+    final before = _selectedTags.length;
+    _selectedTags.removeWhere((tag) => !available.contains(tag.trim()));
+    if (_selectedTags.length != before) {
+      _batchFeedback = null;
+    }
+  }
+
+  Set<String> get _normalizedFavoriteKeys => widget.favoriteTags
+      .map((t) => t.trim().toLowerCase())
+      .where((t) => t.isNotEmpty)
+      .toSet();
+
+  Set<String> get _normalizedMutedKeys => widget.mutedTags
+      .map((t) => t.trim().toLowerCase())
+      .where((t) => t.isNotEmpty)
+      .toSet();
 
   void _toggleTagSelection(String tag) {
     setState(() {
@@ -58,6 +85,14 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
       if (!_selectedTags.remove(tag)) {
         _selectedTags.add(tag);
       }
+      _batchFeedback = null;
+    });
+  }
+
+  void _clearSelection() {
+    setState(() {
+      _selectedTags.clear();
+      _batchFeedback = null;
     });
   }
 
@@ -72,15 +107,17 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
         );
       } catch (_) {}
     }
+    final favKeys = _normalizedFavoriteKeys;
+    final mutedKeys = _normalizedMutedKeys;
     return {
       'normalizedTags': selected,
       'toFavorite': [
         for (final t in selected)
-          if (!widget.favoriteTags.contains(t)) t,
+          if (!favKeys.contains(t.trim().toLowerCase())) t,
       ],
       'toMute': [
         for (final t in selected)
-          if (!widget.mutedTags.contains(t)) t,
+          if (!mutedKeys.contains(t.trim().toLowerCase())) t,
       ],
       'copyText': selected.join('\n'),
       'searchQuery': selected.join(' '),
@@ -88,35 +125,58 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
   }
 
   Future<void> _batchFavorite() async {
+    if (_selectedTags.isEmpty) return;
     final plan = await _planBatch();
     final toFav = (plan['toFavorite'] as List<Object?>? ?? const [])
-        .whereType<String>();
+        .whereType<String>()
+        .toList(growable: false);
     for (final tag in toFav) {
       widget.onToggleFavoriteTag?.call(tag);
     }
+    if (!mounted) return;
+    setState(() {
+      _batchFeedback = toFav.isEmpty ? '所选均已收藏' : '已收藏 ${toFav.length} 个';
+    });
   }
 
   Future<void> _batchMute() async {
+    if (_selectedTags.isEmpty) return;
     final plan = await _planBatch();
     final toMute = (plan['toMute'] as List<Object?>? ?? const [])
-        .whereType<String>();
+        .whereType<String>()
+        .toList(growable: false);
     for (final tag in toMute) {
       widget.onToggleMuteTag?.call(tag);
     }
+    if (!mounted) return;
+    setState(() {
+      _batchFeedback = toMute.isEmpty ? '所选均已屏蔽' : '已屏蔽 ${toMute.length} 个';
+    });
   }
 
   Future<void> _batchCopy() async {
+    if (_selectedTags.isEmpty) return;
     final plan = await _planBatch();
     final text = (plan['copyText'] as String?) ?? _selectedTags.join('\n');
     if (text.isNotEmpty) {
       await Clipboard.setData(ClipboardData(text: text));
     }
+    if (!mounted) return;
+    setState(() {
+      _batchFeedback = '已复制 ${_selectedTags.length} 个';
+    });
   }
 
   Future<void> _batchSearch() async {
+    if (_selectedTags.isEmpty) return;
     final plan = await _planBatch();
     final query = (plan['searchQuery'] as String?) ?? _selectedTags.join(' ');
     if (query.isNotEmpty) {
+      setState(() {
+        _multiSelectMode = false;
+        _selectedTags.clear();
+        _batchFeedback = null;
+      });
       (widget.onSearchTagFromMenu ?? widget.onTapTag)(query);
     }
   }
@@ -124,15 +184,31 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final favoriteKeys = _normalizedFavoriteKeys;
+    final mutedKeys = _normalizedMutedKeys;
+    final sortedTags = classifyAndSortCardTags(
+      tags: widget.tags,
+      favoriteTags: favoriteKeys,
+      blockedTags: mutedKeys,
+    );
+    final hasSelection = _selectedTags.isNotEmpty;
+    final statusBase = hasSelection
+        ? '已选 ${_selectedTags.length} 个标签'
+        : '点选要操作的标签';
+    final statusText = _batchFeedback != null
+        ? '$statusBase · $_batchFeedback'
+        : statusBase;
+
     return DetailBentoSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DetailBentoSectionHeader(
             title: widget.title,
-            countText: _multiSelectMode && _selectedTags.isNotEmpty
-                ? '${_selectedTags.length}/${widget.tags.length}'
-                : '${widget.tags.length}',
+            countText: _multiSelectMode && hasSelection
+                ? '${_selectedTags.length}/${sortedTags.length}'
+                : '${sortedTags.length}',
             trailing: [
               DetailMiniPill(
                 key: const ValueKey('ptilo_detail_tags_multiselect_pill'),
@@ -140,7 +216,10 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                 highlighted: _multiSelectMode,
                 onTap: () => setState(() {
                   _multiSelectMode = !_multiSelectMode;
-                  if (!_multiSelectMode) _selectedTags.clear();
+                  if (!_multiSelectMode) {
+                    _selectedTags.clear();
+                    _batchFeedback = null;
+                  }
                 }),
               ),
               DetailMiniPill(
@@ -155,53 +234,24 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
             ],
           ),
           if (!_collapsed) ...[
-            if (_multiSelectMode && _selectedTags.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                key: const ValueKey('ptilo_detail_tags_batch_bar'),
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  DetailMiniPill(
-                    label: '批量收藏',
-                    highlighted: true,
-                    onTap: _batchFavorite,
-                  ),
-                  DetailMiniPill(label: '批量屏蔽', onTap: _batchMute),
-                  DetailMiniPill(label: '批量复制', onTap: _batchCopy),
-                  DetailMiniPill(label: '合并搜索', onTap: _batchSearch),
-                ],
-              ),
-            ],
             const SizedBox(height: 10),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final tag in widget.tags)
+                for (final classified in sortedTags)
                   Builder(
                     builder: (context) {
+                      final tag = classified.name;
                       final label = PtiloDetailTranslationScope.displayTag(
                         context,
                         tag,
                       );
                       final selected = _selectedTags.contains(tag);
-                      final isFav = widget.favoriteTags.contains(tag);
-                      final isMuted = widget.mutedTags.contains(tag);
-                      final bg = selected
-                          ? scheme.primaryContainer
-                          : isFav
-                          ? scheme.tertiaryContainer.withValues(alpha: 0.72)
-                          : isMuted
-                          ? scheme.errorContainer.withValues(alpha: 0.72)
-                          : scheme.surfaceContainerHigh;
-                      final fg = selected
-                          ? scheme.onPrimaryContainer
-                          : isFav
-                          ? scheme.onTertiaryContainer
-                          : isMuted
-                          ? scheme.onErrorContainer
-                          : scheme.onSurface;
+                      final isFav =
+                          classified.kind == TagHighlightKind.favorite;
+                      final isMuted =
+                          classified.kind == TagHighlightKind.blocked;
                       return PtiloTagMenuRegion(
                         tag: tag,
                         isFavorite: isFav,
@@ -219,32 +269,375 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                         onSearchTagFromMenu:
                             widget.onSearchTagFromMenu ?? widget.onTapTag,
                         onToggleSelection: () => _toggleTagSelection(tag),
-                        child: Material(
-                          color: bg,
-                          borderRadius: BorderRadius.circular(10),
-                          clipBehavior: Clip.antiAlias,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            child: Text(
-                              label.startsWith('#') ? label : '# $label',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: fg,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                          ),
+                        child: _DetailExpressiveTagChip(
+                          rawTag: tag,
+                          displayLabel: label,
+                          kind: classified.kind,
+                          selectable: _multiSelectMode,
+                          selected: selected,
                         ),
                       );
                     },
                   ),
               ],
             ),
+            AnimatedSize(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : VenireMotion.defaultEffects,
+              curve: VenireMotion.fastSpatialCurve,
+              alignment: Alignment.topCenter,
+              child: _multiSelectMode
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            key: const ValueKey(
+                              'ptilo_detail_tags_selection_status',
+                            ),
+                            children: [
+                              Expanded(
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    statusText,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                              if (hasSelection)
+                                TextButton(
+                                  key: const ValueKey(
+                                    'ptilo_detail_tags_clear_selection',
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    minimumSize: const Size(0, 28),
+                                  ),
+                                  onPressed: _clearSelection,
+                                  child: const Text('清空'),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Opacity(
+                            opacity: hasSelection ? 1.0 : 0.48,
+                            child: Wrap(
+                              key: const ValueKey('ptilo_detail_tags_batch_bar'),
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                DetailMiniPill(
+                                  label: '合并搜索',
+                                  leadingIcon: Icons.search_rounded,
+                                  highlighted: hasSelection,
+                                  onTap: hasSelection ? _batchSearch : null,
+                                ),
+                                DetailMiniPill(
+                                  label: '批量收藏',
+                                  leadingIcon: Icons.favorite_outline_rounded,
+                                  onTap: hasSelection ? _batchFavorite : null,
+                                ),
+                                DetailMiniPill(
+                                  label: '批量屏蔽',
+                                  leadingIcon:
+                                      Icons.do_not_disturb_on_outlined,
+                                  onTap: hasSelection ? _batchMute : null,
+                                ),
+                                DetailMiniPill(
+                                  label: '批量复制',
+                                  leadingIcon: Icons.content_copy_rounded,
+                                  onTap: hasSelection ? _batchCopy : null,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// 对齐原版 CMP `DetailExpressiveTagChip` + `PtiloTagStatusVisuals` 的 M3E 标签胶囊：
+/// - 超椭圆（`RoundedSuperellipseBorder`）+ 临界阻尼弹簧圆角形变（收藏 18->12、普通 8->6、屏蔽 5->3，按压微收，禁用悬停弹跳）；
+/// - 8% content color M3E 悬停状态层 + 非多选态桌面悬停内联复制按钮（点击后切换 1400ms 对勾反馈）；
+/// - 多选态最小高度 40dp + 未选 1dp `outlineVariant` 描边 + 选中 2dp 强调描边与勾选图标弹性入场，保留收藏/屏蔽语义色。
+class _DetailExpressiveTagChip extends StatefulWidget {
+  const _DetailExpressiveTagChip({
+    required this.rawTag,
+    required this.displayLabel,
+    required this.kind,
+    required this.selectable,
+    required this.selected,
+  });
+
+  final String rawTag;
+  final String displayLabel;
+  final TagHighlightKind kind;
+  final bool selectable;
+  final bool selected;
+
+  @override
+  State<_DetailExpressiveTagChip> createState() =>
+      _DetailExpressiveTagChipState();
+}
+
+class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _justCopied = false;
+  Timer? _copyTimer;
+
+  String get _cleanTag =>
+      widget.rawTag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+
+  String get _cleanDisplayLabel {
+    final trimmed = widget.displayLabel.trim();
+    return trimmed.replaceFirst(RegExp(r'^#+\s*'), '');
+  }
+
+  @override
+  void dispose() {
+    _copyTimer?.cancel();
+    super.dispose();
+  }
+
+  void _copyTag() {
+    final clean = _cleanTag;
+    if (clean.isEmpty) return;
+    unawaited(Clipboard.setData(ClipboardData(text: clean)));
+    setState(() => _justCopied = true);
+    _copyTimer?.cancel();
+    _copyTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) {
+        setState(() => _justCopied = false);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final shapeDuration = reduceMotion
+        ? Duration.zero
+        : VenireMotion.defaultEffects;
+    final effectDuration = reduceMotion
+        ? Duration.zero
+        : VenireMotion.fastEffects;
+
+    final checked = widget.selectable && widget.selected;
+    final baseRadius = switch (widget.kind) {
+      TagHighlightKind.favorite => checked ? 12.0 : 18.0,
+      TagHighlightKind.normal => checked ? 6.0 : 8.0,
+      TagHighlightKind.blocked => checked ? 3.0 : 5.0,
+    };
+    final targetRadius = _pressed
+        ? (baseRadius - 2.0).clamp(2.0, 18.0)
+        : baseRadius;
+
+    final (baseBg, fg, accent) = switch (widget.kind) {
+      TagHighlightKind.favorite => (
+        scheme.tertiaryContainer,
+        scheme.onTertiaryContainer,
+        scheme.tertiary,
+      ),
+      TagHighlightKind.blocked => (
+        scheme.errorContainer,
+        scheme.onErrorContainer,
+        scheme.error,
+      ),
+      TagHighlightKind.normal => checked
+          ? (
+              scheme.primaryContainer,
+              scheme.onPrimaryContainer,
+              scheme.primary,
+            )
+          : (
+              scheme.surfaceContainerHigh,
+              scheme.onSurfaceVariant,
+              scheme.primary,
+            ),
+    };
+
+    final bgColor = _hovered
+        ? Color.alphaBlend(fg.withValues(alpha: 0.08), baseBg)
+        : baseBg;
+
+    final BorderSide borderSide;
+    if (checked) {
+      borderSide = BorderSide(color: fg, width: 2.0);
+    } else if (widget.kind == TagHighlightKind.blocked) {
+      borderSide = BorderSide(color: accent, width: 1.0);
+    } else if (widget.selectable) {
+      borderSide = BorderSide(color: scheme.outlineVariant, width: 1.0);
+    } else {
+      borderSide = BorderSide.none;
+    }
+
+    final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: fg,
+      fontWeight: FontWeight.w600,
+    );
+    final cleanTag = _cleanTag;
+    final showHoverCopy = (!widget.selectable && _hovered) || _justCopied;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: Listener(
+        onPointerDown: (_) {
+          if (!_pressed) setState(() => _pressed = true);
+        },
+        onPointerUp: (_) {
+          if (_pressed) setState(() => _pressed = false);
+        },
+        onPointerCancel: (_) {
+          if (_pressed) setState(() => _pressed = false);
+        },
+        child: AnimatedContainer(
+          key: ValueKey('ptilo_detail_tag_chip_$cleanTag'),
+          duration: shapeDuration,
+          curve: VenireMotion.fastSpatialCurve,
+          constraints: BoxConstraints(
+            minHeight: widget.selectable ? 40.0 : 0.0,
+          ),
+          decoration: ShapeDecoration(
+            color: bgColor,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(targetRadius),
+              side: borderSide,
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              switch (widget.kind) {
+                TagHighlightKind.favorite => Icon(
+                  Icons.favorite_rounded,
+                  key: ValueKey('ptilo_tag_mark_fav_$cleanTag'),
+                  size: 13,
+                  color: fg,
+                ),
+                TagHighlightKind.blocked => Icon(
+                  Icons.do_not_disturb_on_rounded,
+                  key: ValueKey('ptilo_tag_mark_blocked_$cleanTag'),
+                  size: 13,
+                  color: fg,
+                ),
+                TagHighlightKind.normal => ExcludeSemantics(
+                  child: Text('#', style: labelStyle),
+                ),
+              },
+              const SizedBox(width: 3),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: Text(
+                  _cleanDisplayLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: labelStyle,
+                ),
+              ),
+              AnimatedSize(
+                duration: effectDuration,
+                curve: VenireMotion.fastSpatialCurve,
+                child: AnimatedSwitcher(
+                  duration: effectDuration,
+                  switchInCurve: VenireMotion.fastSpatialCurve,
+                  switchOutCurve: VenireMotion.fastSpatialCurve,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(scale: animation, child: child),
+                  ),
+                  child: checked
+                      ? Padding(
+                          key: ValueKey('ptilo_tag_selected_check_$cleanTag'),
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 13,
+                            color: fg,
+                          ),
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey('ptilo_tag_selected_check_empty'),
+                        ),
+                ),
+              ),
+              AnimatedSize(
+                duration: effectDuration,
+                curve: VenireMotion.fastSpatialCurve,
+                child: AnimatedSwitcher(
+                  duration: effectDuration,
+                  switchInCurve: VenireMotion.fastSpatialCurve,
+                  switchOutCurve: VenireMotion.fastSpatialCurve,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(scale: animation, child: child),
+                  ),
+                  child: showHoverCopy
+                      ? Padding(
+                          key: ValueKey(
+                            'ptilo_tag_hover_copy_wrap_${cleanTag}_$_justCopied',
+                          ),
+                          padding: const EdgeInsets.only(left: 4),
+                          child: GestureDetector(
+                            key: ValueKey('ptilo_tag_hover_copy_$cleanTag'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _copyTag,
+                            child: Tooltip(
+                              message: _justCopied ? '已复制' : '复制标签',
+                              child: SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: Center(
+                                  child: Icon(
+                                    _justCopied
+                                        ? Icons.check_rounded
+                                        : Icons.content_copy_rounded,
+                                    size: 12,
+                                    color: _justCopied ? accent : fg,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey('ptilo_tag_hover_copy_empty'),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

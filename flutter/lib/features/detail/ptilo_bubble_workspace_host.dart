@@ -75,6 +75,10 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
     if (item.kind == WorkspaceBubbleKind.novel) {
       return VenireEnergyAccentFamily.blue;
     }
+    if (item.kind == WorkspaceBubbleKind.custom &&
+        item.customKind == 'search_query') {
+      return PtiloTab.search.energyFamily;
+    }
     if (item.kind == WorkspaceBubbleKind.specialPanel) {
       return switch (item.specialPanelKind) {
         SpecialPanelKind.quickReview => PtiloTab.quickReview.energyFamily,
@@ -111,10 +115,16 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
                 ? c.knownArtworksPool
                 : PtiloWorkspaceController.catalog);
       final body = PtiloQuickReviewPage(
+        onOpenInBubble: (art) => c.pinArtworkToBubble(art),
         onHandoffWorks: widget.onHandoffWorks,
         artworks: reviewPool,
         ready: !live || c.quickReviewReady,
         settingsStore: live ? widget.settingsStore : null,
+        workspaceController: c,
+        onOpenDetailPage: (art, {int page = 0}) =>
+            c.openBubbleDetail(current.workspaceId, art, page: page),
+        onOpenBubbles: c.bubbles.toggleBarExpanded,
+        bubbleCount: c.bubbles.workspaces.length,
         enableDragFollow: c.cardDragFollow,
         onRetryRestore: live ? c.syncQuickReviewForActiveAccount : null,
         onRestoreBatch: live ? c.restoreQuickReviewWorks : null,
@@ -148,9 +158,28 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
       );
       return _withLocalDetail(context, current, body, reviewPool);
     }
-    if (current.kind == WorkspaceBubbleKind.specialPanel &&
-        (current.specialPanelKind == SpecialPanelKind.search ||
-            current.specialPanelKind == SpecialPanelKind.localRanking)) {
+    final isPinnedSearchBubble =
+        current.kind == WorkspaceBubbleKind.custom &&
+        current.customKind == 'search_query';
+    if (isPinnedSearchBubble ||
+        (current.kind == WorkspaceBubbleKind.specialPanel &&
+            (current.specialPanelKind == SpecialPanelKind.search ||
+                current.specialPanelKind == SpecialPanelKind.localRanking))) {
+      if (isPinnedSearchBubble) {
+        final savedQuery = current.metadata['query'] ?? '';
+        final savedSource = current.metadata['sourceId'] ?? '';
+        if (savedSource.isNotEmpty && c.activeSearchSourceId != savedSource) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            c.selectSearchSource(savedSource);
+          });
+        }
+        if (savedQuery.isNotEmpty && c.searchQuery != savedQuery) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            c.setSearchQuery(savedQuery, triggerExternal: false);
+            c.executeRemoteSearch(refresh: true);
+          });
+        }
+      }
       final body = PtiloSearchView(
         controller: c,
         onHandoffWorks: widget.onHandoffWorks,
