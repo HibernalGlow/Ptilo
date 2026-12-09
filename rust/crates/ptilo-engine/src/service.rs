@@ -262,9 +262,19 @@ impl VendorPixivService {
             }
             "sync.now" => {
                 let (cfg, secrets, snapshot) = self.local.load_sync_state()?;
+                let mut run_cfg = cfg.clone();
+                if let Some(policy) = params
+                    .get("conflictPolicy")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    && let Some(obj) = run_cfg.as_object_mut()
+                {
+                    obj.insert("conflictPolicy".into(), json!(policy));
+                }
                 let base_snapshot = self.local.load_sync_base_snapshot()?;
                 let (ok, outcome) = crate::cloud_and_oauth::sync_cloud_three_way(
-                    &cfg,
+                    &run_cfg,
                     &secrets,
                     &snapshot,
                     base_snapshot.as_deref(),

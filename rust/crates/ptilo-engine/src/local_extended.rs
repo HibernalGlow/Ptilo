@@ -578,7 +578,7 @@ fn load_non_sensitive_settings(conn: &Connection) -> Result<BTreeMap<String, Str
     let mut map = BTreeMap::new();
     for row in rows {
         let (k, v) = row.map_err(sql_err)?;
-        if !k.starts_with("__") && !is_sensitive_key(&k) {
+        if !k.starts_with("__") && !k.starts_with("cloudSync.") && !is_sensitive_key(&k) {
             map.insert(k, v);
         }
     }
