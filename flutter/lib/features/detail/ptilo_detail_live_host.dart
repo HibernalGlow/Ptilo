@@ -16,6 +16,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_novel_body_loader.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 
@@ -134,8 +135,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final artwork = widget.artwork;
     final controller = widget.controller;
     controller.loadArtworkDetailExtras(artwork);
-    if (artwork.sourceId == 'pixiv' &&
-        artwork.mediaType != PtiloMediaLens.novel &&
+    if (artwork.mediaType == PtiloMediaLens.novel) {
+      prefetchPtiloNovelBody(controller, artwork.id);
+    } else if (artwork.sourceId == 'pixiv' &&
         !controller.artistIllustsCache.containsKey(artwork.artistId)) {
       controller.loadArtistWorkspace(artwork.artistId);
     }
