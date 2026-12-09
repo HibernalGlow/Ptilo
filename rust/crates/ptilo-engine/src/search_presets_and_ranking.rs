@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 mod sort;
 mod list_query;
 pub mod collection_runs;
+pub mod collection_windows;
 pub use sort::normalize_search_sort;
 
 pub const SEARCH_PRESETS_AND_RANKING_SQL: &str = r#"
