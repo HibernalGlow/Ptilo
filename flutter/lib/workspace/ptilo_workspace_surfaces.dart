@@ -47,6 +47,7 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
                   ? _buildMobileRecommendFeed()
                   : PtiloRecommendView(
                       controller: _controller,
+                      settingsStore: _settingsStore,
                       onOpenDetail: _openDetail,
                       onOpenArtist: _controller.openArtistBubble,
                       onOpenTagSearch: _openTagSearch,

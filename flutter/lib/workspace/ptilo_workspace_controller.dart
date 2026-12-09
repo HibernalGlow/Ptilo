@@ -343,6 +343,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   Timer? _cloudAutoSyncDebounce;
   Timer? _periodicCloudSyncTimer;
   DateTime? _lastSilentCloudSyncAt;
+  Future<void> Function()? beforeCloudSyncFlush;
   Future<void> Function()? onCloudSyncApplied;
 
   bool get isLiveBackend => client.isLiveKotlinDaemon;
@@ -413,7 +414,18 @@ final class PtiloWorkspaceController extends ChangeNotifier
         () => client.listWatchLater(accountId: activeAid),
       );
       watchLaterItems = remoteWatchLater ?? const [];
-      for (final dest in const ['discover', 'following', 'artist']) {
+      for (final dest in const [
+        'discover',
+        'following',
+        'artist',
+        'library',
+        'watchLater',
+        'r18',
+        'search',
+        'ranking',
+        'recommendations',
+        'recommendationHistory',
+      ]) {
         final layoutRes = await _safeCall(
           () => client.getFeedLayoutModeRust(dest),
         );
@@ -887,6 +899,23 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   // ── 业务操作（直连 Rust / Kotlin 后端）──
 
+  /// 全局记录单页已读（供详情页、多图轮播、回顾与收藏统一调用，1:1 对齐原版 `QuickReviewActivityStore.recordSeenPage`）。
+  void recordArtworkPageSeen(
+    PtiloArtworkItem art,
+    int pageIndex, {
+    int? totalPages,
+  }) {
+    if (isLiveBackend && !quickReviewReady) return;
+    final detailPages = detailCache[art.id]?.pageUrls.length ?? 0;
+    final resolvedTotal =
+        totalPages ?? (detailPages > 0 ? detailPages : art.pageCount);
+    quickReview.recordSeenPage(
+      art.id,
+      pageIndex,
+      pageCount: resolvedTotal < 1 ? 1 : resolvedTotal,
+    );
+  }
+
   Future<void> toggleBookmark(PtiloArtworkItem art) async {
     final wasBookmarked = bookmarkedIds.contains(art.id);
     if (wasBookmarked && !bookmarkAllowUnbookmark) {
@@ -896,6 +925,14 @@ final class PtiloWorkspaceController extends ChangeNotifier
       bookmarkedIds.remove(art.id);
     } else {
       bookmarkedIds.add(art.id);
+      if (!isLiveBackend || quickReviewReady) {
+        final detailPages = detailCache[art.id]?.pageUrls.length ?? 0;
+        final resolvedTotal = detailPages > 0 ? detailPages : art.pageCount;
+        quickReview.recordBookmarked(
+          art.id,
+          pageCount: resolvedTotal < 1 ? 1 : resolvedTotal,
+        );
+      }
     }
     notifyListeners();
     if (art.numericId > 0) {
