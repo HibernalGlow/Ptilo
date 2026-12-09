@@ -6,6 +6,7 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:ptilo_flutter/workspace/ptilo_bulk_download_manager.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_local_and_trending_widgets.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_web_challenge_dialog.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -147,11 +148,25 @@ List<Widget> buildPtiloSearchExternalSlivers({
               const SizedBox(height: 10),
             ],
             if (onHandoffResults != null)
-              TextButton.icon(
-                key: const ValueKey('ptilo_external_search_handoff_rossi'),
-                onPressed: onHandoffResults,
-                icon: const Icon(Icons.collections_bookmark_outlined),
-                label: Text(t.ptilo.reader_handoff_search),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Tooltip(
+                  message: t.ptilo.reader_handoff_search,
+                  child: FilledButton.tonal(
+                    key: const ValueKey('ptilo_external_search_handoff_rossi'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(34, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: onHandoffResults,
+                    child: const Icon(
+                      Icons.collections_bookmark_outlined,
+                      size: 17,
+                    ),
+                  ),
+                ),
               ),
             Wrap(
               spacing: 8,
@@ -251,55 +266,110 @@ List<Widget> buildPtiloSearchExternalSlivers({
       ),
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
-          final cols = computeAdaptiveColumnCount(
-            viewportWidth: constraints.crossAxisExtent,
+          final spacing = resolvePtiloGridSpacing(context);
+          final externalItems = [
+            for (final work in c.activeExternalWorks)
+              (work: work, art: c.externalWorkToArtworkItem(work)),
+          ];
+          Widget buildExternalCard(
+            ({MediaWork work, PtiloArtworkItem art}) entry,
+          ) {
+            final work = entry.work;
+            final art = entry.art;
+            final badgeParts = <String>[
+              work.sourceDisplayName,
+              if (work.attachments.isNotEmpty)
+                '${work.attachments.length} 附件',
+              if (work.chapters.isNotEmpty)
+                t.ptilo.work_chapters_length_chapters(
+                  ph1: work.chapters.length,
+                ),
+            ];
+            return PtiloOverlayArtworkCard(
+              artwork: art,
+              onOpenInBubble: () => c.pinArtworkToBubble(art),
+              client: c.client,
+              sourcePrefix: 'ext_${work.sourceId}',
+              metaBadge: badgeParts.join(' · '),
+              bookmarkCue: c.bookmarkCue,
+              bookmarked: c.bookmarkedIds.contains(art.id),
+              isKept: c.keptIds.contains(art.numericId),
+              infoStyle: c.cardInfoStyle,
+              enableMultiCarousel: c.masonryMultiImageCarousel,
+              enableDragFollow: c.cardDragFollow,
+              aspectRatio: computePtiloAspectRatio(
+                width: art.width,
+                height: art.height,
+                mode: c.layoutMode == PtiloFeedLayoutMode.grid
+                    ? PtiloCardAspectMode.portrait
+                    : c.cardAspectMode,
+              ),
+              favoriteTags: c.favoriteTags,
+              blockedTags: c.mutedTags.toSet(),
+              onOpenDetail: () => onOpenDetail(art),
+              onToggleBookmark: () => c.toggleBookmark(art),
+              onOpenArtist: () {
+                if (onOpenArtist != null) {
+                  onOpenArtist(art.artistId, art.artistName);
+                } else {
+                  c.openArtistBubble(art.artistId, art.artistName);
+                }
+              },
+              onQuickDownload: () => c.enqueueDownload(art),
+            );
+          }
+
+          if (c.layoutMode == PtiloFeedLayoutMode.stream) {
+            final metaById = <String, String>{
+              for (final e in externalItems)
+                e.art.id: [
+                  e.work.sourceDisplayName,
+                  if (e.work.attachments.isNotEmpty)
+                    '${e.work.attachments.length} 附件',
+                  if (e.work.chapters.isNotEmpty)
+                    t.ptilo.work_chapters_length_chapters(
+                      ph1: e.work.chapters.length,
+                    ),
+                ].join(' · '),
+            };
+            return buildPtiloStandardSocialFeedSliver(
+              context,
+              items: [for (final e in externalItems) e.art],
+              width: constraints.crossAxisExtent,
+              spacing: spacing,
+              client: c.client,
+              sourcePrefix: 'ext_${c.activeSearchSourceId}',
+              bookmarkCue: c.bookmarkCue,
+              isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
+              isKept: (art) => c.keptIds.contains(art.numericId),
+              favoriteTags: c.favoriteTags,
+              blockedTags: c.mutedTags.toSet(),
+              metaBadgeOf: (art) => metaById[art.id],
+              onOpenDetail: onOpenDetail,
+              onToggleBookmark: c.toggleBookmark,
+              onOpenArtist: (artistId, artistName) {
+                if (onOpenArtist != null) {
+                  onOpenArtist(artistId, artistName);
+                } else {
+                  c.openArtistBubble(artistId, artistName);
+                }
+              },
+              onQuickDownload: c.enqueueDownload,
+              onOpenInBubble: c.pinArtworkToBubble,
+            );
+          }
+          final cols = resolvePtiloWaterfallColumns(
+            context,
+            width: constraints.crossAxisExtent,
             layoutMode: c.layoutMode,
             densityOffset: c.densityOffset,
           );
           return PtiloSliverMasonryGrid(
-            items: c.activeExternalWorks,
+            items: externalItems,
             columnCount: cols,
-            itemBuilder: (context, work, _) {
-              final art = c.externalWorkToArtworkItem(work);
-              final badgeParts = <String>[
-                work.sourceDisplayName,
-                if (work.attachments.isNotEmpty)
-                  '${work.attachments.length} 附件',
-                if (work.chapters.isNotEmpty)
-                  t.ptilo.work_chapters_length_chapters(
-                    ph1: work.chapters.length,
-                  ),
-              ];
-              return PtiloOverlayArtworkCard(
-                artwork: art,
-                client: c.client,
-                sourcePrefix: 'ext_${work.sourceId}',
-                metaBadge: badgeParts.join(' · '),
-                bookmarkCue: c.bookmarkCue,
-                bookmarked: c.bookmarkedIds.contains(art.id),
-                isKept: c.keptIds.contains(art.numericId),
-                infoStyle: c.cardInfoStyle,
-                enableMultiCarousel: c.masonryMultiImageCarousel,
-                enableDragFollow: c.cardDragFollow,
-                aspectRatio: computePtiloAspectRatio(
-                  width: art.width,
-                  height: art.height,
-                  mode: c.cardAspectMode,
-                ),
-                favoriteTags: c.favoriteTags,
-                blockedTags: c.mutedTags.toSet(),
-                onOpenDetail: () => onOpenDetail(art),
-                onToggleBookmark: () => c.toggleBookmark(art),
-                onOpenArtist: () {
-                  if (onOpenArtist != null) {
-                    onOpenArtist(art.artistId, art.artistName);
-                  } else {
-                    c.openArtistBubble(art.artistId, art.artistName);
-                  }
-                },
-                onQuickDownload: () => c.enqueueDownload(art),
-              );
-            },
+            mainAxisSpacing: spacing,
+            crossAxisSpacing: spacing,
+            itemBuilder: (context, entry, _) => buildExternalCard(entry),
           );
         },
       ),

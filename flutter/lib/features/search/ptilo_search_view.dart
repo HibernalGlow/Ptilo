@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/search/ptilo_search_super_board.dart';
 
@@ -9,8 +10,10 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
@@ -21,6 +24,7 @@ import 'package:ptilo_flutter/features/search/ptilo_search_external_slivers.dart
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_special_panel_bubble_actions.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -298,6 +302,70 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
     ]);
   }
 
+  void _openLayoutDensityPopover(
+    BuildContext context,
+    Rect? Function() anchorOf,
+  ) {
+    final store =
+        widget.settingsStore ??
+        PtiloCardSettingsScope.storeOf(context) ??
+        PtiloSettingsStore(client: widget.controller.client);
+    showPtiloFeedDensityPopover(
+      context: context,
+      anchorOf: anchorOf,
+      controller: widget.controller,
+      store: store,
+    );
+  }
+
+  String _pinnedSearchWorkspaceId(PtiloWorkspaceController c) {
+    final q = _queryController.text.trim().isNotEmpty
+        ? _queryController.text.trim()
+        : c.searchQuery.trim();
+    return 'search_pin:${c.activeSearchSourceId}:$_searchMode:$q';
+  }
+
+  void _saveCurrentSearchToBubble(
+    BuildContext context,
+    PtiloWorkspaceController c,
+    int activeResultCount,
+  ) {
+    final q = _queryController.text.trim().isNotEmpty
+        ? _queryController.text.trim()
+        : c.searchQuery.trim();
+    final label = q.isNotEmpty ? q : c.activeSearchSourceId;
+    final workspaceId = _pinnedSearchWorkspaceId(c);
+    final alreadyPinned = c.bubbles.workspaces.any(
+      (w) => w.workspaceId == workspaceId,
+    );
+    final thumb = _searchMode == 2
+        ? c.searchResultNovels.firstOrNull?.previewUrl
+        : c.searchResultArtworks.firstOrNull?.cardThumbnailUrl;
+    c.bubbles.openCustomWorkspace(
+      workspaceId: workspaceId,
+      displayTitle: label,
+      kind: WorkspaceBubbleKind.custom,
+      customKind: 'search_query',
+      avatarUrl: thumb,
+      itemCount: activeResultCount,
+      pinnedAsBubble: true,
+      focus: false,
+      preferredWindowMode: WorkspaceWindowMode.floating,
+      metadata: {
+        'query': q,
+        'sourceId': c.activeSearchSourceId,
+        'mode': '$_searchMode',
+      },
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          alreadyPinned ? '已更新气泡：$label' : '已保存到气泡栏：$label',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -472,8 +540,14 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         c.loadLocalRankingForPreset(targetId);
                       }
                     },
-                    onBackToBoard: () =>
-                        setState(() => _showSearchResults = false),
+                    isSavedInBubble: c.bubbles.workspaces.any(
+                      (w) => w.workspaceId == _pinnedSearchWorkspaceId(c),
+                    ),
+                    onSaveToBubble: () => _saveCurrentSearchToBubble(
+                      context,
+                      c,
+                      activeResultCount,
+                    ),
                     bubbleActions: PtiloSpecialPanelBubbleActions(
                       onPopOutToBubble: _isLocalTab
                           ? (widget.onPopOutLocalRankingToBubble ??
@@ -507,34 +581,14 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                     if (isCompact) ...[
                       buildSearchBarWidget(showChipTray: false),
                       const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: PtiloSearchModeTabs(
-                              selectedMode: _searchMode,
-                              onSelectMode: _selectSearchMode,
-                            ),
-                          ),
-                          if (_searchMode == 0 && !isExternalSource) ...[
-                            const SizedBox(width: 8),
-                            FilledButton.tonalIcon(
-                              key: const ValueKey(
-                                'ptilo_search_filter_sheet_btn',
-                              ),
-                              onPressed: () => _openFilterSheet(context, c),
-                              icon: const Icon(Icons.tune_rounded, size: 15),
-                              label: Text(
-                                activeFilters > 0
-                                    ? '筛选 ($activeFilters)'
-                                    : '筛选',
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 8),
                       PtiloSearchCompactContextStrip(
                         controller: c,
+                        searchMode: _searchMode,
+                        onSelectSearchMode: _selectSearchMode,
+                        activeFilterCount: activeFilters,
+                        onCycleLayout: c.cycleLayoutMode,
+                        onOpenLayoutPopover: (anchorOf) =>
+                            _openLayoutDensityPopover(context, anchorOf),
                         searchChips: _searchType.supportsTagChips
                             ? chips
                             : const <String>[],
@@ -551,6 +605,9 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         ),
                         onOpenSubscriptions: () =>
                             showPtiloSubscriptionCenterDialog(context, c),
+                        onBackToBoard: !isExternalSource
+                            ? () => setState(() => _showSearchResults = false)
+                            : null,
                         onSavePreset: savePresetCallback(),
                         showArtistScope: !isExternalSource && _searchMode == 0,
                       ),
@@ -591,6 +648,15 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                                       : '全部筛选',
                                 ),
                               ),
+                            ),
+                          ],
+                          if (_searchMode == 0) ...[
+                            const SizedBox(width: 8),
+                            PtiloSearchLayoutToggleButton(
+                              layoutMode: c.layoutMode,
+                              onCycleLayout: c.cycleLayoutMode,
+                              onOpenLayoutPopover: (anchorOf) =>
+                                  _openLayoutDensityPopover(context, anchorOf),
                             ),
                           ],
                         ],
@@ -877,38 +943,67 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                 ),
                 sliver: SliverLayoutBuilder(
                   builder: (context, constraints) {
-                    final cols = computeAdaptiveColumnCount(
-                      viewportWidth: constraints.crossAxisExtent,
+                    final spacing = resolvePtiloGridSpacing(context);
+                    Widget buildCard(PtiloArtworkItem art) =>
+                        PtiloOverlayArtworkCard(
+                          artwork: art,
+                          onOpenInBubble: () => c.pinArtworkToBubble(art),
+                          client: c.client,
+                          sourcePrefix: 'search',
+                          bookmarkCue: c.bookmarkCue,
+                          bookmarked: c.bookmarkedIds.contains(art.id),
+                          isKept: c.keptIds.contains(art.numericId),
+                          infoStyle: c.cardInfoStyle,
+                          enableMultiCarousel: c.masonryMultiImageCarousel,
+                          enableDragFollow: c.cardDragFollow,
+                          aspectRatio: computePtiloAspectRatio(
+                            width: art.width,
+                            height: art.height,
+                            mode: c.layoutMode == PtiloFeedLayoutMode.grid
+                                ? PtiloCardAspectMode.portrait
+                                : c.cardAspectMode,
+                          ),
+                          favoriteTags: c.favoriteTags,
+                          blockedTags: c.mutedTags.toSet(),
+                          onOpenDetail: () => widget.onOpenDetail(art),
+                          onToggleBookmark: () => c.toggleBookmark(art),
+                          onOpenArtist: () =>
+                              handleOpenArtist(art.artistId, art.artistName),
+                          onQuickDownload: () => c.enqueueDownload(art),
+                        );
+                    if (c.layoutMode == PtiloFeedLayoutMode.stream) {
+                      return buildPtiloStandardSocialFeedSliver(
+                        context,
+                        items: results,
+                        width: constraints.crossAxisExtent,
+                        spacing: spacing,
+                        client: c.client,
+                        sourcePrefix: 'search',
+                        bookmarkCue: c.bookmarkCue,
+                        isBookmarked: (art) =>
+                            c.bookmarkedIds.contains(art.id),
+                        isKept: (art) => c.keptIds.contains(art.numericId),
+                        favoriteTags: c.favoriteTags,
+                        blockedTags: c.mutedTags.toSet(),
+                        onOpenDetail: widget.onOpenDetail,
+                        onToggleBookmark: c.toggleBookmark,
+                        onOpenArtist: handleOpenArtist,
+                        onQuickDownload: c.enqueueDownload,
+                        onOpenInBubble: c.pinArtworkToBubble,
+                      );
+                    }
+                    final cols = resolvePtiloWaterfallColumns(
+                      context,
+                      width: constraints.crossAxisExtent,
                       layoutMode: c.layoutMode,
                       densityOffset: c.densityOffset,
                     );
                     return PtiloSliverMasonryGrid<PtiloArtworkItem>(
                       items: results,
                       columnCount: cols,
-                      itemBuilder: (context, art, _) => PtiloOverlayArtworkCard(
-                        artwork: art,
-                        onOpenInBubble: () => c.pinArtworkToBubble(art),
-                        client: c.client,
-                        sourcePrefix: 'search',
-                        bookmarkCue: c.bookmarkCue,
-                        bookmarked: c.bookmarkedIds.contains(art.id),
-                        isKept: c.keptIds.contains(art.numericId),
-                        infoStyle: c.cardInfoStyle,
-                        enableMultiCarousel: c.masonryMultiImageCarousel,
-                        enableDragFollow: c.cardDragFollow,
-                        aspectRatio: computePtiloAspectRatio(
-                          width: art.width,
-                          height: art.height,
-                          mode: c.cardAspectMode,
-                        ),
-                        favoriteTags: c.favoriteTags,
-                        blockedTags: c.mutedTags.toSet(),
-                        onOpenDetail: () => widget.onOpenDetail(art),
-                        onToggleBookmark: () => c.toggleBookmark(art),
-                        onOpenArtist: () =>
-                            handleOpenArtist(art.artistId, art.artistName),
-                        onQuickDownload: () => c.enqueueDownload(art),
-                      ),
+                      mainAxisSpacing: spacing,
+                      crossAxisSpacing: spacing,
+                      itemBuilder: (context, art, _) => buildCard(art),
                     );
                   },
                 ),

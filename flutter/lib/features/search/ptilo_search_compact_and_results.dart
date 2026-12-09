@@ -4,17 +4,117 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 1:1 复刻原版 `PtiloSearchCompactHeaderStrip.kt`：
-/// 手机端搜索结果态的单行紧凑上下文工具条（固定 32dp 高度、横向滚动、绝不纵向换行）：
-/// 将「图源切换 / 存为预设 / 已选标签 / 媒体类型 / 限定画师 / 已激活筛选 / 图源工具」
-/// 统一收拢到一条横向滚动胶囊条内，保证手机端首屏作品内容区占比充足。
+/// 搜索结果视图布局切换按钮（轻触循环瀑布流 / 网格 / 信息流，长按打开密度面板）。
+class PtiloSearchLayoutToggleButton extends StatelessWidget {
+  const PtiloSearchLayoutToggleButton({
+    super.key,
+    required this.layoutMode,
+    required this.onCycleLayout,
+    required this.onOpenLayoutPopover,
+    this.compact = false,
+  });
+
+  final PtiloFeedLayoutMode layoutMode;
+  final VoidCallback onCycleLayout;
+  final void Function(Rect? Function() anchorOf) onOpenLayoutPopover;
+  final bool compact;
+
+  IconData _iconFor(PtiloFeedLayoutMode mode) => switch (mode) {
+    PtiloFeedLayoutMode.masonry => Icons.dashboard_outlined,
+    PtiloFeedLayoutMode.grid => Icons.grid_view_rounded,
+    PtiloFeedLayoutMode.stream => Icons.view_agenda_outlined,
+  };
+
+  String _labelFor(PtiloFeedLayoutMode mode) => switch (mode) {
+    PtiloFeedLayoutMode.masonry => '瀑布流',
+    PtiloFeedLayoutMode.grid => '网格',
+    PtiloFeedLayoutMode.stream => '信息流',
+  };
+
+  Rect? _anchorRectOf(BuildContext ctx) {
+    final box = ctx.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tooltip = '布局：${_labelFor(layoutMode)}（轻触切换，长按调密度）';
+    if (compact) {
+      return Builder(
+        builder: (btnCtx) => Tooltip(
+          message: tooltip,
+          child: Material(
+            color: Colors.transparent,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const ValueKey('ptilo_search_layout_toggle_btn'),
+              onTap: onCycleLayout,
+              onLongPress: () => onOpenLayoutPopover(() => _anchorRectOf(btnCtx)),
+              child: SizedBox(
+                height: 30,
+                width: 34,
+                child: Center(
+                  child: Icon(
+                    _iconFor(layoutMode),
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Builder(
+      builder: (btnCtx) => Tooltip(
+        message: tooltip,
+        child: Material(
+          color: scheme.surfaceContainerHigh,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('ptilo_search_layout_toggle_btn'),
+            onTap: onCycleLayout,
+            onLongPress: () => onOpenLayoutPopover(() => _anchorRectOf(btnCtx)),
+            child: SizedBox(
+              height: 44,
+              width: 44,
+              child: Center(
+                child: Icon(
+                  _iconFor(layoutMode),
+                  size: 19,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 手机端 / 搜索气泡结果态的单行分层工具条（不换行、横向滚动）：
+/// - 区域 1（模式与透镜托槽）：插画 / 画师 / 小说 + 媒体类型透镜；
+/// - 区域 2（筛选与视图托槽）：筛选 (N) + 布局切换（长按调密度）；
+/// - 区域 3（图源与上下文胶囊）：图源选择 / 存为预设 / 已选词条 / 画师限定 / 激活筛选 / 工具。
 class PtiloSearchCompactContextStrip extends StatelessWidget {
   const PtiloSearchCompactContextStrip({
     super.key,
     required this.controller,
+    required this.searchMode,
+    required this.onSelectSearchMode,
+    required this.activeFilterCount,
+    required this.onCycleLayout,
+    required this.onOpenLayoutPopover,
     required this.searchChips,
     required this.onRemoveSearchChip,
     required this.onOpenFilter,
@@ -22,11 +122,17 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
     required this.onOpenVisibilitySettings,
     required this.onOpenTagWorkspace,
     required this.onOpenSubscriptions,
+    this.onBackToBoard,
     this.onSavePreset,
     this.showArtistScope = true,
   });
 
   final PtiloWorkspaceController controller;
+  final int searchMode;
+  final ValueChanged<int> onSelectSearchMode;
+  final int activeFilterCount;
+  final VoidCallback onCycleLayout;
+  final void Function(Rect? Function() anchorOf) onOpenLayoutPopover;
   final List<String> searchChips;
   final ValueChanged<String> onRemoveSearchChip;
   final VoidCallback onOpenFilter;
@@ -34,6 +140,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
   final VoidCallback onOpenVisibilitySettings;
   final VoidCallback onOpenTagWorkspace;
   final VoidCallback onOpenSubscriptions;
+  final VoidCallback? onBackToBoard;
   final VoidCallback? onSavePreset;
   final bool showArtistScope;
 
@@ -59,18 +166,423 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final energy = Theme.of(context).extension<VenireEnergyTheme>();
     final tt = Theme.of(context).textTheme;
     final hasExternal = controller.inheritedExternalSources.isNotEmpty;
     final isExternal = controller.activeSearchSourceId != 'pixiv';
     final activeFilters = isExternal
         ? const <(String, String)>[]
         : controller.activeSearchFilterSummaryChips;
+    final mediaActive = controller.searchMediaType != PtiloMediaLens.all;
+
+    const modes = <(int, String, IconData)>[
+      (0, '插画', Icons.palette_rounded),
+      (1, '画师', Icons.person_rounded),
+      (2, '小说', Icons.menu_book_rounded),
+    ];
 
     return SingleChildScrollView(
       key: const ValueKey('ptilo_search_compact_context_strip'),
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
+          // 最左侧：公用可展开浮层抽屉入口（悬停→上滑铺满，集中展示模式/透镜/图源/筛选/布局/工具）
+          VenireExpandableSheetButton(
+            buttonKey: const ValueKey('ptilo_compact_expand_controls_btn'),
+            icon: Icons.tune_rounded,
+            activeIcon: Icons.tune_rounded,
+            tooltip: '展开全部搜索控制项',
+            active: activeFilterCount > 0 || mediaActive || isExternal,
+            height: 34,
+            horizontalPadding: 9,
+            iconSize: 16,
+            sheetTitle: '搜索与视图控制',
+            sheetBuilder: (sheetContext, scrollController) =>
+                StatefulBuilder(
+              builder: (ctx, setSheetState) {
+                final curSource = controller.activeSearchSourceId;
+                final curMedia = controller.searchMediaType;
+                return ListView(
+                  controller: scrollController,
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  children: [
+                    Text(
+                      '搜索模式',
+                      style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ConnectedButtonGroup.singleSelect<int>(
+                      equalWidth: true,
+                      size: ConnectedButtonSize.s,
+                      selected: searchMode,
+                      options: [
+                        for (final (idx, label, icon) in modes)
+                          ConnectedButtonOption<int>(
+                            value: idx,
+                            icon: Icon(icon, size: 16),
+                            label: Text(label),
+                          ),
+                      ],
+                      onChanged: (next) {
+                        onSelectSearchMode(next);
+                        Navigator.of(sheetContext).pop();
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      '搜索图源',
+                      style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Pixiv'),
+                          selected: curSource == 'pixiv',
+                          onSelected: (_) {
+                            controller.selectSearchSource('pixiv');
+                            setSheetState(() {});
+                          },
+                        ),
+                        if (hasExternal) ...[
+                          ChoiceChip(
+                            label: const Text('跨源统一'),
+                            selected: curSource == 'all_prisma',
+                            onSelected: (_) {
+                              controller.selectSearchSource('all_prisma');
+                              setSheetState(() {});
+                            },
+                          ),
+                          for (final s in controller.enabledExternalSources)
+                            ChoiceChip(
+                              label: Text(s.descriptor.displayName),
+                              selected: curSource == s.descriptor.id,
+                              onSelected: (_) {
+                                controller.selectSearchSource(s.descriptor.id);
+                                setSheetState(() {});
+                              },
+                            ),
+                        ],
+                      ],
+                    ),
+                    if (searchMode == 0) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        '媒体类型',
+                        style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final lens in PtiloMediaLens.values)
+                            ChoiceChip(
+                              label: Text(
+                                lens == PtiloMediaLens.all
+                                    ? t.ptilo.all
+                                    : _mediaLabel(lens),
+                              ),
+                              selected: curMedia == lens,
+                              onSelected: (_) {
+                                controller.setSearchMediaType(lens);
+                                setSheetState(() {});
+                              },
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    if (searchMode == 0 && !isExternal)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.tune_rounded),
+                        title: Text(
+                          activeFilterCount > 0
+                              ? '全部筛选条件 ($activeFilterCount)'
+                              : '全部筛选条件',
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          onOpenFilter();
+                        },
+                      ),
+                    if (searchMode == 0)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.dashboard_outlined),
+                        title: const Text('切换瀑布流 / 网格 / 信息流'),
+                        subtitle: const Text('也可在工具栏长按布局图标精细调节密度'),
+                        onTap: () {
+                          onCycleLayout();
+                          setSheetState(() {});
+                        },
+                      ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.storage_rounded),
+                      title: const Text('本地采集池'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        onOpenLocalPools();
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.visibility_outlined),
+                      title: const Text('图源显隐'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        onOpenVisibilitySettings();
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.sell_outlined),
+                      title: const Text('标签工作台'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        onOpenTagWorkspace();
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.rss_feed_rounded),
+                      title: const Text('关注与订阅'),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        onOpenSubscriptions();
+                      },
+                    ),
+                    if (onBackToBoard != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.dashboard_customize_outlined),
+                        title: const Text('返回小组件看板'),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          onBackToBoard!();
+                        },
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          const _ToolbarZoneDivider(),
+          // 区域 1：模式与透镜托槽（柔和底层托盘）
+          _ToolbarZoneTray(
+            color: energy != null
+                ? energy.surfaceLow
+                : scheme.surfaceContainerLow,
+            borderColor: scheme.outlineVariant.withValues(alpha: 0.36),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (modeIdx, label, icon) in modes) ...[
+                  Tooltip(
+                    message: label,
+                    child: Material(
+                      color: searchMode == modeIdx
+                          ? (energy != null
+                                ? energy.primaryAccent
+                                : scheme.primaryContainer)
+                          : Colors.transparent,
+                      shape: const StadiumBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: ValueKey('ptilo_compact_mode_$modeIdx'),
+                        onTap: () => onSelectSearchMode(modeIdx),
+                        child: SizedBox(
+                          height: 30,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: searchMode == modeIdx ? 10 : 8,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  icon,
+                                  size: 15,
+                                  color: searchMode == modeIdx
+                                      ? (energy != null
+                                            ? Colors.white
+                                            : scheme.onPrimaryContainer)
+                                      : scheme.onSurfaceVariant,
+                                ),
+                                if (searchMode == modeIdx) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    label,
+                                    style: tt.labelMedium?.copyWith(
+                                      color: energy != null
+                                          ? Colors.white
+                                          : scheme.onPrimaryContainer,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (searchMode == 0) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: SizedBox(
+                      width: 1,
+                      height: 14,
+                      child: ColoredBox(
+                        color: scheme.outlineVariant.withValues(alpha: 0.42),
+                      ),
+                    ),
+                  ),
+                  VenireMoreMenuButton(
+                    key: const ValueKey('ptilo_compact_media_dropdown'),
+                    tooltip: '媒体类型筛选',
+                    placement: PopupPlacement.overAnchorStart,
+                    itemsBuilder: (context) => [
+                      for (final lens in PtiloMediaLens.values)
+                        VenireMoreMenuItem(
+                          label: lens == PtiloMediaLens.all
+                              ? t.ptilo.all
+                              : _mediaLabel(lens),
+                          checked: controller.searchMediaType == lens,
+                          onPressed: () => controller.setSearchMediaType(lens),
+                        ),
+                    ],
+                    child: Material(
+                      color: mediaActive
+                          ? scheme.primaryContainer
+                          : Colors.transparent,
+                      shape: const StadiumBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: SizedBox(
+                        height: 30,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _mediaLabel(controller.searchMediaType),
+                                style: tt.labelMedium?.copyWith(
+                                  color: mediaActive
+                                      ? scheme.onPrimaryContainer
+                                      : scheme.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(width: 1),
+                              Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 14,
+                                color: mediaActive
+                                    ? scheme.onPrimaryContainer
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          // 区域 2：筛选与视图托槽（中层对照托盘）
+          if (searchMode == 0) ...[
+            const _ToolbarZoneDivider(),
+            _ToolbarZoneTray(
+              color: scheme.surfaceContainerHigh,
+              borderColor: scheme.outlineVariant.withValues(alpha: 0.24),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!isExternal) ...[
+                    Material(
+                      color: activeFilterCount > 0
+                          ? scheme.primaryContainer
+                          : Colors.transparent,
+                      shape: const StadiumBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const ValueKey('ptilo_search_filter_sheet_btn'),
+                        onTap: onOpenFilter,
+                        child: SizedBox(
+                          height: 30,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 9),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.tune_rounded,
+                                  size: 14,
+                                  color: activeFilterCount > 0
+                                      ? scheme.onPrimaryContainer
+                                      : scheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  activeFilterCount > 0
+                                      ? '筛选 ($activeFilterCount)'
+                                      : '筛选',
+                                  style: tt.labelMedium?.copyWith(
+                                    color: activeFilterCount > 0
+                                        ? scheme.onPrimaryContainer
+                                        : scheme.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: SizedBox(
+                        width: 1,
+                        height: 14,
+                        child: ColoredBox(
+                          color: scheme.outlineVariant.withValues(alpha: 0.42),
+                        ),
+                      ),
+                    ),
+                  ],
+                  PtiloSearchLayoutToggleButton(
+                    layoutMode: controller.layoutMode,
+                    onCycleLayout: onCycleLayout,
+                    onOpenLayoutPopover: onOpenLayoutPopover,
+                    compact: true,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          // 区域 3：图源、词条与快捷工具
+          const _ToolbarZoneDivider(),
           VenireMoreMenuButton(
             key: const ValueKey('ptilo_compact_source_dropdown'),
             tooltip: '切换搜索图源',
@@ -196,43 +708,6 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(width: 6),
-          VenireMoreMenuButton(
-            key: const ValueKey('ptilo_compact_media_dropdown'),
-            tooltip: '媒体类型筛选',
-            placement: PopupPlacement.overAnchorStart,
-            itemsBuilder: (context) => [
-              for (final lens in PtiloMediaLens.values)
-                VenireMoreMenuItem(
-                  label: lens == PtiloMediaLens.all
-                      ? t.ptilo.all
-                      : _mediaLabel(lens),
-                  checked: controller.searchMediaType == lens,
-                  onPressed: () => controller.setSearchMediaType(lens),
-                ),
-            ],
-            child: _CompactCapsule(
-              color: controller.searchMediaType != PtiloMediaLens.all
-                  ? scheme.primaryContainer
-                  : scheme.surfaceContainerHigh,
-              foreground: controller.searchMediaType != PtiloMediaLens.all
-                  ? scheme.onPrimaryContainer
-                  : scheme.onSurface,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _mediaLabel(controller.searchMediaType),
-                    style: tt.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  const Icon(Icons.keyboard_arrow_down_rounded, size: 14),
-                ],
-              ),
-            ),
-          ),
           if (showArtistScope && controller.searchArtistFilters.isNotEmpty) ...[
             for (final artist in controller.searchArtistFilters) ...[
               const SizedBox(width: 6),
@@ -325,6 +800,13 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                   dividerBefore: true,
                   onPressed: onOpenFilter,
                 ),
+              if (onBackToBoard != null)
+                VenireMoreMenuItem(
+                  icon: Icons.dashboard_outlined,
+                  label: '返回小组件看板',
+                  dividerBefore: isExternal,
+                  onPressed: onBackToBoard!,
+                ),
             ],
             child: _CompactCapsule(
               color: scheme.surfaceContainerHigh,
@@ -340,6 +822,51 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ToolbarZoneTray extends StatelessWidget {
+  const _ToolbarZoneTray({
+    required this.color,
+    required this.borderColor,
+    required this.child,
+  });
+
+  final Color color;
+  final Color borderColor;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color,
+      shape: StadiumBorder(side: BorderSide(color: borderColor)),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _ToolbarZoneDivider extends StatelessWidget {
+  const _ToolbarZoneDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      child: SizedBox(
+        width: 1,
+        height: 18,
+        child: ColoredBox(
+          color: Theme.of(context).colorScheme.outlineVariant.withValues(
+            alpha: 0.45,
+          ),
+        ),
       ),
     );
   }
@@ -374,7 +901,7 @@ class _CompactCapsule extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          height: 32,
+          height: 34,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Center(child: child),
@@ -763,7 +1290,7 @@ class PtiloSearchEmptyStateCard extends StatelessWidget {
   }
 }
 
-/// 搜索页顶部「搜索 / 本地」连接式胶囊 Tab + 加载指示 + 返回小组件看板按钮行。
+/// 搜索页顶部「搜索 / 本地」连接式胶囊 Tab + 加载指示 + 保存到气泡按钮行。
 class PtiloSearchTopTabsRow extends StatelessWidget {
   const PtiloSearchTopTabsRow({
     super.key,
@@ -773,7 +1300,8 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
     required this.isExternalSource,
     required this.loadingSearch,
     required this.onSelectLocalTab,
-    required this.onBackToBoard,
+    this.onSaveToBubble,
+    this.isSavedInBubble = false,
     this.bubbleActions,
   });
 
@@ -783,12 +1311,13 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
   final bool isExternalSource;
   final bool loadingSearch;
   final ValueChanged<bool> onSelectLocalTab;
-  final VoidCallback onBackToBoard;
+  final VoidCallback? onSaveToBubble;
+  final bool isSavedInBubble;
   final Widget? bubbleActions;
 
   @override
   Widget build(BuildContext context) {
-    final isCompactResults = isCompact && showResultsMode && !isExternalSource;
+    final isCompactResults = isCompact && showResultsMode;
     final topTabs = ConnectedButtonGroup.singleSelect<bool>(
       key: const ValueKey('ptilo_search_top_tabs'),
       equalWidth: true,
@@ -835,15 +1364,19 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
             child: FittedBox(child: M3EProgressIndicator.circular()),
           ),
         ],
-        if (showResultsMode && !isExternalSource) ...[
+        if (showResultsMode && onSaveToBubble != null) ...[
           const SizedBox(width: 8),
           VenireSelectablePill(
-            key: const ValueKey('ptilo_search_back_to_board_btn'),
-            selected: false,
-            icon: Icons.dashboard_outlined,
-            label: '小组件看板',
+            key: const ValueKey('ptilo_search_save_bubble_btn'),
+            selected: isSavedInBubble,
+            icon: isSavedInBubble
+                ? Icons.check_circle_outline_rounded
+                : Icons.bubble_chart_outlined,
+            label: isSavedInBubble
+                ? '已在气泡'
+                : (isCompact ? '存为气泡' : '保存到气泡'),
             minHeight: isCompact ? 32 : 40,
-            onTap: onBackToBoard,
+            onTap: onSaveToBubble!,
           ),
         ],
         if (bubbleActions != null) ...[

@@ -6,11 +6,13 @@ import 'package:venire_widget_grid/venire_widget_grid.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_super_board.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/search/ptilo_search_local_and_trending_widgets.dart';
 
-/// 搜索小组件柔性高度外框适配器：委托给公共包 [VenireWidgetCardShell]。
+/// 搜索小组件柔性高度外框适配器：委托给公共包 [VenireWidgetCardShell]，
+/// 自动继承 [PtiloSearchWidgetVisualScope] 中的 ADR-0027 外观、顶栏模式、异形与 Layer 3 编辑控制条。
 class PtiloSearchWidgetCardShell extends StatelessWidget {
   const PtiloSearchWidgetCardShell({
     super.key,
@@ -40,6 +42,8 @@ class PtiloSearchWidgetCardShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inGrid = CardLayoutScope.maybeOf(context) != null;
+    final visualScope = PtiloSearchWidgetVisualScope.maybeOf(context);
+    final placement = visualScope?.placement;
     return VenireWidgetCardShell(
       cardKey: ValueKey('search_widget_$widgetId'),
       icon: icon,
@@ -48,8 +52,14 @@ class PtiloSearchWidgetCardShell extends StatelessWidget {
       badgeText: badgeText,
       accentRole: accentRole,
       iconShape: null,
+      surfaceStyle: placement?.surfaceStyle ?? WidgetSurfaceStyle.card,
+      chromeMode: placement?.chromeMode ?? WidgetChromeMode.header,
+      surfaceShape: VenireWidgetCardShell.resolveShapeKind(
+        placement?.shapeToken,
+      ),
       isEditing: isEditing,
       trailing: trailing,
+      editControls: visualScope?.editControls,
       badgeUsesAccent: true,
       hideBadgeWhenEditing: false,
       expandBody: inGrid,

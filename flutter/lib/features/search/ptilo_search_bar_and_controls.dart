@@ -594,6 +594,152 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
+              VenireExpandableSheetButton(
+                buttonKey: const ValueKey('ptilo_source_scope_expand_btn'),
+                icon: Icons.tune_rounded,
+                activeIcon: Icons.tune_rounded,
+                label: '全部',
+                tooltip: '展开图源、媒体类型与搜索工具',
+                active:
+                    controller.activeSearchSourceId != 'pixiv' ||
+                    controller.searchMediaType != PtiloMediaLens.all,
+                height: 36,
+                horizontalPadding: 12,
+                iconSize: 16,
+                sheetTitle: '图源与搜索工具',
+                sheetBuilder: (sheetContext, scrollController) =>
+                    StatefulBuilder(
+                  builder: (ctx, setSheetState) => ListView(
+                    controller: scrollController,
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    children: [
+                      Text(
+                        '搜索图源',
+                        style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('Pixiv'),
+                            selected: controller.activeSearchSourceId == 'pixiv',
+                            onSelected: (_) {
+                              controller.selectSearchSource('pixiv');
+                              setSheetState(() {});
+                            },
+                          ),
+                          if (hasExternal) ...[
+                            ChoiceChip(
+                              label: const Text('跨源统一'),
+                              selected:
+                                  controller.activeSearchSourceId ==
+                                  'all_prisma',
+                              onSelected: (_) {
+                                controller.selectSearchSource('all_prisma');
+                                setSheetState(() {});
+                              },
+                            ),
+                            for (final src in controller.enabledExternalSources)
+                              ChoiceChip(
+                                label: Text(src.descriptor.displayName),
+                                selected:
+                                    controller.activeSearchSourceId ==
+                                    src.descriptor.id,
+                                onSelected: (_) {
+                                  controller.selectSearchSource(
+                                    src.descriptor.id,
+                                  );
+                                  setSheetState(() {});
+                                },
+                              ),
+                          ],
+                        ],
+                      ),
+                      if (showMediaFilter) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          '媒体类型',
+                          style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                            color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final lens in PtiloMediaLens.values)
+                              ChoiceChip(
+                                label: Text(switch (lens) {
+                                  PtiloMediaLens.all => t.ptilo.all,
+                                  PtiloMediaLens.illust =>
+                                    t.ptilo.search_media_illust,
+                                  PtiloMediaLens.manga => t.ptilo.manga,
+                                  PtiloMediaLens.ugoira =>
+                                    t.ptilo.search_media_ugoira,
+                                  PtiloMediaLens.novel => t.ptilo.novel,
+                                }),
+                                selected: controller.searchMediaType == lens,
+                                onSelected: (_) {
+                                  controller.setSearchMediaType(lens);
+                                  setSheetState(() {});
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      const Divider(height: 1),
+                      if (onOpenLocalPools != null)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.inventory_outlined),
+                          title: const Text('本地采集池'),
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onOpenLocalPools!();
+                          },
+                        ),
+                      if (onOpenVisibilitySettings != null)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.visibility_outlined),
+                          title: const Text('图源显隐'),
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            onOpenVisibilitySettings!();
+                          },
+                        ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.sell_outlined),
+                        title: const Text('标签工作台'),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          onOpenTagWorkspace();
+                        },
+                      ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.notifications_outlined),
+                        title: const Text('关注与订阅'),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          onOpenSubscriptions();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               VenireMoreMenuButton(
                 key: const ValueKey('ptilo_source_selector_dropdown'),
                 tooltip: '切换搜索图源',
