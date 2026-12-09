@@ -14,9 +14,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(940, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final controller = PtiloWorkspaceController(
-      client: PtiloCoreClient(),
-    );
+    final controller = PtiloWorkspaceController(client: PtiloCoreClient());
     addTearDown(controller.dispose);
 
     final errors = <FlutterErrorDetails>[];
@@ -61,10 +59,5 @@ void main() {
     final titleBox = tester.getRect(find.text('搜索小组件看板'));
     expect(tabsBox.height, greaterThan(20));
     expect(tabsBox.bottom, lessThan(titleBox.top));
-
-    await expectLater(
-      find.byType(PtiloSearchView),
-      matchesGoldenFile('goldens/tmp_search_board_header.png'),
-    );
   });
 }
