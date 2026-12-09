@@ -124,12 +124,16 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     _lastSilentCloudSyncAt = now;
     try {
       await quickReview.pendingPersistence;
+      await beforeCloudSyncFlush?.call();
       if (_disposed) return;
       final res = await client.runCloudSyncNow();
       if (_disposed || !res.ok) return;
       final dir = res.direction.toUpperCase();
       if (dir == 'PULL' || dir == 'MERGE') {
         await refreshLocalStateAfterSync();
+      }
+      if (res.localDirtyDuringSync) {
+        scheduleQuickReviewAutoSync();
       }
     } catch (error, stack) {
       developer.log(
@@ -151,13 +155,22 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     lastSyncStatus = t.ptilo.running_cloud_two_way_sync;
     _notifyWorkspaceListeners();
     try {
+      await quickReview.pendingPersistence;
+      await beforeCloudSyncFlush?.call();
+      if (_disposed) return;
       final res = await client.runCloudSyncNow();
       lastSyncStatus = res.lastSummary.isNotEmpty
           ? res.lastSummary
           : res.message;
       if (res.ok) {
-        await hydrateFromBackend();
-        await onCloudSyncApplied?.call();
+        final dir = res.direction.toUpperCase();
+        if (dir == 'PULL' || dir == 'MERGE') {
+          await hydrateFromBackend();
+          await onCloudSyncApplied?.call();
+        }
+        if (res.localDirtyDuringSync) {
+          scheduleQuickReviewAutoSync();
+        }
       }
     } catch (e) {
       lastSyncStatus = t.ptilo.cloud_sync_failed_e(ph1: e);

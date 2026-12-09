@@ -187,6 +187,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     _settingsStore.addListener(_syncBubbleRestoreSetting);
     _settingsStore.onSettingsPersisted =
         _controller.scheduleDebouncedCloudAutoSync;
+    _controller.beforeCloudSyncFlush = _settingsStore.flushSettingsWrites;
     _controller.onCloudSyncApplied = () async {
       if (!mounted) return;
       await Future.wait([
@@ -246,6 +247,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _controller.beforeCloudSyncFlush = null;
     _controller.onCloudSyncApplied = null;
     _settingsStore.onSettingsPersisted = null;
     _settingsStore.removeListener(_syncBubbleRestoreSetting);
@@ -571,6 +573,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                 listenable: Listenable.merge([
                   _controller,
                   _controller.bubbles,
+                  _settingsStore,
                 ]),
                 builder: (context, _) {
                   final isPhone = VenireViewportScope.widthOf(context) < 600;
@@ -731,6 +734,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                       ),
                       PtiloStatsView(
                         controller: _controller,
+                        settingsStore: _settingsStore,
+                        onOpenDetail: _openDetail,
+                        onOpenTagSearch: _openTagSearch,
                         showBackButton:
                             isPhone &&
                             !dockConfig.mobileVisibleTabs.contains(
@@ -817,7 +823,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                                     isPhone &&
                                     PtiloQuickReviewControlConfigStore
                                         .instance
-                                        .usesDialOnPhone),
+                                        .usesRightDialOnPhone),
                             mobileBubblePlacement: mobileBubblePlacement,
                             predictiveBackEnabled: predictiveBackEnabled,
                             imageBuilder: _buildBubbleAvatarImage,
