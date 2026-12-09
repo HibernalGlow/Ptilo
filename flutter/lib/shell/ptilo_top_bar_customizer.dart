@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -83,6 +86,8 @@ class _PtiloTopBarCustomizerSheetState
   late MobileBubblePlacement _draftBubblePlacement;
   late _CustomizerScope _scope;
   int _previewSelectedTab = 0;
+  bool _saving = false;
+  bool _saveFailed = false;
 
   @override
   void initState() {
@@ -107,6 +112,7 @@ class _PtiloTopBarCustomizerSheetState
   void _updateActiveConfig(
     PtiloTopBarZoneConfig Function(PtiloTopBarZoneConfig current) transform,
   ) {
+    if (_saving) return;
     setState(() {
       if (_scope == _CustomizerScope.globalDefault) {
         _draft = _draft.withDefault(transform(_draft.defaultConfig));
@@ -174,12 +180,24 @@ class _PtiloTopBarCustomizerSheetState
   }
 
   Future<void> _saveAndClose() async {
-    await savePtiloTopBarCustomization(widget.settingsStore, _draft);
-    await widget.settingsStore.setValue(
-      'navigation.mobileBubblePlacement',
-      _draftBubblePlacement.settingValue,
-    );
-    if (mounted) Navigator.of(context).pop();
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    final saved = await widget.settingsStore.setValues({
+      kPtiloTopBarCustomizationKey: jsonEncode(_draft.toJson()),
+      'navigation.mobileBubblePlacement': _draftBubblePlacement.settingValue,
+    }, optimistic: false);
+    if (!mounted) return;
+    if (saved) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+      });
+    }
   }
 
   void _resetScope() {
@@ -378,9 +396,11 @@ class _PtiloTopBarCustomizerSheetState
                                     label: Text('悬浮上方'),
                                   ),
                                 ],
-                                onChanged: (next) => setState(
-                                  () => _draftBubblePlacement = next,
-                                ),
+                                onChanged: (next) {
+                                  if (!_saving) {
+                                    setState(() => _draftBubblePlacement = next);
+                                  }
+                                },
                               ),
                             ],
                           ),
@@ -473,12 +493,23 @@ class _PtiloTopBarCustomizerSheetState
               ],
             ),
           ),
+          if (_saveFailed)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  context.t.ptilo.nav_customize_save_failed,
+                  style: TextStyle(color: scheme.error),
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Row(
               children: [
                 TextButton(
-                  onPressed: _resetScope,
+                  onPressed: _saving ? null : _resetScope,
                   child: Text(
                     _scope == _CustomizerScope.globalDefault
                         ? '重置全局默认'
@@ -487,12 +518,12 @@ class _PtiloTopBarCustomizerSheetState
                 ),
                 const Spacer(),
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
                   child: const Text('取消'),
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: _saveAndClose,
+                  onPressed: _saving ? null : _saveAndClose,
                   child: const Text('保存应用'),
                 ),
               ],

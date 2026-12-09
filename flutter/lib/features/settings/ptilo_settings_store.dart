@@ -10,6 +10,8 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 
+part 'ptilo_settings_room_compat.dart';
+
 /// 「我的 (Me)」小组件标准 ID（1:1 对齐原版 `PtiloMeWidgetCatalog.kt` 的 `MeWidgetIds`）。
 abstract final class PtiloMeWidgetIds {
   static const String library = 'me_library';
@@ -320,7 +322,7 @@ class PtiloSettingsStore extends ChangeNotifier {
             ..addAll(map);
           _kvCache.clear();
           _flattenIntoKvCache(map);
-          _cacheRoomAliases(map);
+          _cacheRoomAliases(map, _kvCache);
           _restoreMePlacementsFromSnapshot();
         }
       }
@@ -341,6 +343,8 @@ class PtiloSettingsStore extends ChangeNotifier {
         'network.image_host_mode',
         'download.concurrent',
         'download.dir',
+        'navigation.topBarCustomization',
+        'navigation.mobileBubblePlacement',
       ]) {
         try {
           final v = await client.getSetting(key);
@@ -451,71 +455,6 @@ class PtiloSettingsStore extends ChangeNotifier {
   static String _encodeKvValue(Object value) =>
       value is List || value is Map ? jsonEncode(value) : value.toString();
 
-  static const _roomDockLists = {
-    'dockTabOrder',
-    'dockHiddenTabs',
-    'desktopActionIds',
-    'mobileDockTabOrder',
-    'mobileDockHiddenTabs',
-    'mobileActionIds',
-  };
-  static const _roomDockPrefix = 'venire_navigation_';
-  static const _roomDockListVersion = 'v1';
-
-  static bool _isRoomSnapshot(Object? extensions) =>
-      extensions is Map && extensions.containsKey('appTheme');
-
-  void _cacheRoomAliases(Map<String, Object?> snapshot) {
-    final extensions = snapshot['ptiloExtensions'];
-    if (!_isRoomSnapshot(extensions)) return;
-    final room = extensions as Map;
-    for (final field in const [
-      'activeThemePresetId',
-      'themePackId',
-      'appTheme',
-      'blackTheme',
-    ]) {
-      final value = room[field];
-      if (value != null) {
-        _kvCache.putIfAbsent('appearance.$field', () => _encodeKvValue(value));
-      }
-    }
-    if (room['sidebarExpanded'] case final bool expanded) {
-      _kvCache.putIfAbsent('navigation.sidebarExpanded', () => '$expanded');
-    }
-    if (room['tabOrders'] case final Map orders) {
-      for (final field in _roomDockLists) {
-        final value = orders['$_roomDockPrefix$field'];
-        if (value case [_roomDockListVersion, ...final List<Object?> ids]) {
-          _kvCache.putIfAbsent('navigation.$field', () => jsonEncode(ids));
-        }
-      }
-    }
-  }
-
-  static void _writeRoomSetting(
-    Map<String, Object?> snapshot,
-    String key,
-    Object value,
-  ) {
-    if (key.startsWith('appearance.')) {
-      key = key.replaceFirst('appearance.', 'ptiloExtensions.');
-    } else if (key == 'navigation.sidebarExpanded') {
-      key = 'ptiloExtensions.sidebarExpanded';
-    } else if (key.startsWith('navigation.')) {
-      final field = key.substring('navigation.'.length);
-      if (_roomDockLists.contains(field)) {
-        // Layouts contain Flutter-only IDs. Use namespaced entries in the
-        // existing Room tabOrders contract, leaving CMP layouts untouched.
-        // Room drops empty tabOrders entries; the marker preserves [] vs absent.
-        final ids = value is String ? jsonDecode(value) : value;
-        key = 'ptiloExtensions.tabOrders.$_roomDockPrefix$field';
-        value = [_roomDockListVersion, ...(ids as List).cast<String>()];
-      }
-    }
-    _writeNested(snapshot, key, value);
-  }
-
   void _flattenIntoKvCache(Map<String, Object?> map, [String prefix = '']) {
     for (final entry in map.entries) {
       final key = prefix.isEmpty ? entry.key : '$prefix.${entry.key}';
@@ -591,7 +530,7 @@ class PtiloSettingsStore extends ChangeNotifier {
         ..addAll(nextMap);
       _kvCache.clear();
       _flattenIntoKvCache(nextMap);
-      _cacheRoomAliases(nextMap);
+      _cacheRoomAliases(nextMap, _kvCache);
       _restoreMePlacementsFromSnapshot();
       PtiloImageCacheCoordinator.instance.clearFailures();
       _lastError = null;
