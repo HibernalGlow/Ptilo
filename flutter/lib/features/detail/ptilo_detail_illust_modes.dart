@@ -58,6 +58,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
     required this.onClose,
     required this.onOpenArtwork,
     required this.onOpenArtist,
+    this.onOpenSeries,
     required this.onOpenTagSearch,
     required this.onOpenReader,
     this.onSearchTagFromMenu,
@@ -87,6 +88,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
   final VoidCallback onClose;
   final ValueChanged<PtiloArtworkItem> onOpenArtwork;
   final VoidCallback onOpenArtist;
+  final VoidCallback? onOpenSeries;
   final ValueChanged<String> onOpenTagSearch;
   final ValueChanged<String>? onSearchTagFromMenu;
   final void Function(int page) onOpenReader;
@@ -605,6 +607,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
           isKept: isKept,
           isFollowed: isFollowed,
           showCompactHeader: showCompactHeader,
+          seriesTitle: detail?.summary.seriesTitle ?? art.seriesTitle,
+          onOpenSeries: widget.onOpenSeries,
           onOpenArtist: widget.onOpenArtist,
           onToggleFollow: () => c.toggleFollowArtist(art.artistId),
           onDownload: () => c.enqueueDownload(art),

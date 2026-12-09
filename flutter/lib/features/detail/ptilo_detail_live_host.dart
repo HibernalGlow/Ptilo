@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_novel_inspector.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_manga_series_workspace_host.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
@@ -432,6 +433,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         comments: comments,
       );
     } else {
+      final resolvedIllustSeriesTitle =
+          (art.seriesTitle ?? detail?.summary.seriesTitle ?? '').trim();
+      final resolvedIllustSeriesId = detail?.summary.seriesId?.toString();
       detailPane = PtiloIllustInspectorPane(
         artwork: art,
         controller: c,
@@ -458,6 +462,26 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           widget.onClose();
           c.openArtistBubble(art.artistId, art.artistName);
         },
+        onOpenSeries: resolvedIllustSeriesTitle.isEmpty
+            ? null
+            : () => showPtiloMangaSeriesWorkspaceSheet(
+                context,
+                controller: c,
+                seriesTitle: resolvedIllustSeriesTitle,
+                seriesId: resolvedIllustSeriesId,
+                artistId: art.artistId,
+                authorName: art.artistName,
+                coverUrl: art.previewUrl,
+                currentArtworkId: art.id,
+                initialWorks: [art],
+                onOpenArtwork: (item) => widget.onOpenArtwork(item),
+                onOpenReader: widget.onHandoffToRossi,
+                onHandoffWorks: widget.onHandoffWorks,
+                onOpenArtist: () {
+                  widget.onClose();
+                  c.openArtistBubble(art.artistId, art.artistName);
+                },
+              ),
         onOpenTagSearch: widget.onOpenTagSearch,
         onSearchTagFromMenu: widget.onSearchTagFromMenu,
         onOpenReader: (page) => widget.onHandoffToRossi?.call(art, page: page),

@@ -22,10 +22,14 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_manga_series_section.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_novel_series_section.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
@@ -33,6 +37,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_ranking_and_search_views.d
 import 'package:ptilo_flutter/features/discover/ptilo_recommended_artists_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart' show PtiloNovelHandoffCallback;
