@@ -8,6 +8,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -537,4 +538,12 @@ void applyHydratedSettingsToController({
   controller.setRestoreBubblesOnStartup(
     settingsStore.boolValue('navigation.restoreBubblesOnStartup', true),
   );
+  if (settingsStore.hasKey(ptiloCompleteBatchAdvancesKey)) {
+    final autoAdv = settingsStore.boolValue(
+      ptiloCompleteBatchAdvancesKey,
+      false,
+    );
+    controller.quickReview.setAutoAdvance(autoAdv);
+    PtiloQuickReviewControlConfigStore.instance.saveAutoAdvance(autoAdv);
+  }
 }
