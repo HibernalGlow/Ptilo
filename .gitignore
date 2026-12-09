@@ -39,4 +39,4 @@ gemini-code-*.svg
 /androidApp/key.properties
 /androidApp/keystore.jks
 flutter/test/failures/
-rust/target/
+rust/target
