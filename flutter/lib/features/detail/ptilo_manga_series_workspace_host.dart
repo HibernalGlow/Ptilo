@@ -482,10 +482,16 @@ class _PtiloMangaSeriesWorkspaceHostState
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  Text(
-                    '点条目看详情 · 点阅读进 Rossi',
-                    style: textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '点条目看详情 · 点阅读进 Rossi',
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],

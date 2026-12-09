@@ -295,12 +295,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ptilo_artist_manga_series_0')));
     await tester.pumpAndSettle();
 
+    final host = find.byKey(const ValueKey('ptilo_manga_series_workspace_host'));
+    expect(host, findsOneWidget);
     expect(
-      find.byKey(const ValueKey('ptilo_manga_series_workspace_host')),
+      find.descendant(of: host, matching: find.text('共 2 话')),
       findsOneWidget,
     );
-    expect(find.text('共 2 话'), findsOneWidget);
-    expect(find.text('共 36 页'), findsOneWidget);
+    expect(
+      find.descendant(of: host, matching: find.text('共 36 页')),
+      findsOneWidget,
+    );
 
     await tester.tap(
       find.byKey(const ValueKey('manga_series_handoff_rossi_btn')),
