@@ -643,7 +643,7 @@ class MeQuickReviewWidget extends StatelessWidget {
   }
 }
 
-/// 8. 数据中心小组件（`me_statistics`，1×1 默认）。
+/// 8. 数据中心小组件（`me_statistics`，1×1 默认，支持 Ambient 异形徽章展示）。
 class MeStatisticsWidget extends StatelessWidget {
   const MeStatisticsWidget({
     super.key,
@@ -661,6 +661,9 @@ class MeStatisticsWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final bookmarksCount = controller.activeBookmarkList.length;
+    final downloadsCount = controller.downloadTasks.length;
+
     return PtiloMeWidgetCardShell(
       scope: scope,
       icon: Icons.query_stats_rounded,
@@ -672,52 +675,83 @@ class MeStatisticsWidget extends StatelessWidget {
       onCardTap: onOpenStats,
       onOpenFullView: scope.isCompact ? null : onOpenStats,
       editControls: editControls,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: MeTinyBadge(
-                  t.ptilo.bookmarks_controller_activebookmarklist_length(
-                    ph1: controller.activeBookmarkList.length,
+      child: scope.isAmbient
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.query_stats_rounded,
+                    size: 18,
+                    color: scheme.onPrimaryContainer,
                   ),
-                  scheme.primaryContainer,
-                  scheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: MeTinyBadge(
-                  t.ptilo.downloads_controller_downloadtasks_length(
-                    ph1: controller.downloadTasks.length,
+                  const SizedBox(height: 2),
+                  Text(
+                    '$bookmarksCount',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: scheme.onPrimaryContainer,
+                      height: 1.05,
+                    ),
                   ),
-                  scheme.tertiaryContainer,
-                  scheme.onTertiaryContainer,
-                ),
+                  Text(
+                    '收藏 · $downloadsCount 下载',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            t.ptilo
-                .keep_controller_keptids_length_history_controller_browsehistory_length(
-                  ph1: controller.keptIds.length,
-                  ph2: controller.browseHistory.length,
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: MeTinyBadge(
+                        t.ptilo.bookmarks_controller_activebookmarklist_length(
+                          ph1: bookmarksCount,
+                        ),
+                        scheme.primaryContainer,
+                        scheme.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: MeTinyBadge(
+                        t.ptilo.downloads_controller_downloadtasks_length(
+                          ph1: downloadsCount,
+                        ),
+                        scheme.tertiaryContainer,
+                        scheme.onTertiaryContainer,
+                      ),
+                    ),
+                  ],
                 ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ],
-      ),
+                const SizedBox(height: 6),
+                Text(
+                  t.ptilo
+                      .keep_controller_keptids_length_history_controller_browsehistory_length(
+                        ph1: controller.keptIds.length,
+                        ph2: controller.browseHistory.length,
+                      ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
     );
   }
 }
 
-/// 9. 关注画师小组件（`me_following_artists`，1×1 默认）。
+/// 9. 关注画师小组件（`me_following_artists`，1×1 默认，支持 Ambient 异形徽章展示）。
 class MeFollowingArtistsWidget extends StatelessWidget {
   const MeFollowingArtistsWidget({
     super.key,
@@ -750,36 +784,68 @@ class MeFollowingArtistsWidget extends StatelessWidget {
       onCardTap: onOpenFollowingUsers,
       onOpenFullView: scope.isCompact ? null : onOpenFollowingUsers,
       editControls: editControls,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${uniqueArtists.length}',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: scheme.secondary,
+      child: scope.isAmbient
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.people_alt_rounded,
+                    size: 18,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${uniqueArtists.length}',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: scheme.onSecondaryContainer,
+                      height: 1.05,
+                    ),
+                  ),
+                  Text(
+                    t.ptilo.followed_artists,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onSecondaryContainer.withValues(alpha: 0.8),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${uniqueArtists.length}',
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: scheme.secondary,
+                          ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      t.ptilo.positions_active,
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                t.ptilo.positions_active,
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          MeTinyBadge(
-            t.ptilo.public_private_management,
-            scheme.secondaryContainer,
-            scheme.onSecondaryContainer,
-          ),
-        ],
-      ),
+                const SizedBox(height: 6),
+                MeTinyBadge(
+                  t.ptilo.public_private_management,
+                  scheme.secondaryContainer,
+                  scheme.onSecondaryContainer,
+                ),
+              ],
+            ),
     );
   }
 }

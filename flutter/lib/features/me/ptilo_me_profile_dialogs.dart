@@ -388,6 +388,7 @@ class _PtiloPersonalProfileDialogState
                                 itemBuilder: (context, art, _) =>
                                     PtiloOverlayArtworkCard(
                                       artwork: art,
+                                      onOpenInBubble: () => c.pinArtworkToBubble(art),
                                       client: c.client,
                                       sourcePrefix: 'profile',
                                       bookmarkCue: c.bookmarkCue,
