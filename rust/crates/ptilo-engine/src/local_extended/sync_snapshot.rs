@@ -37,6 +37,19 @@ pub fn build_cloud_sync_snapshot_json(
         if !ts_map.is_empty() {
             payload["settingsUpdatedAt"] = Value::Object(ts_map);
         }
+        let workspaces = crate::sync_backup_domains::load_workspaces_value(conn)?;
+        if !workspaces.is_null() {
+            payload["workspaces"] = workspaces;
+        }
+        payload["workspaceBubbles"] =
+            crate::sync_backup_domains::load_workspace_bubbles_value(conn)?;
+        let discovery_profile = crate::sync_backup_domains::load_discovery_profile_value(conn)?;
+        if !discovery_profile.is_null() {
+            payload["discoveryProfile"] = discovery_profile;
+        }
+        payload["providerVisibility"] =
+            crate::sync_backup_domains::load_provider_visibility_value(conn)?;
+        payload["feedLayouts"] = crate::sync_backup_domains::load_feed_layouts_value(conn)?;
     }
     if flags.widget_layouts {
         let (boards_raw, boards_ts) = load_widget_boards_with_ts(conn)?;
@@ -54,9 +67,13 @@ pub fn build_cloud_sync_snapshot_json(
         payload["presetCollections"] = json!({
             "presetWorks": crate::search_presets_and_ranking::load_all_preset_collected_works_sync(conn)?
         });
+        payload["presetInspector"] =
+            crate::sync_backup_domains::load_preset_inspector_value(conn)?;
     }
     if flags.history {
         payload["history"] = crate::sync_backup_domains::load_history_value(conn)?;
+        payload["feedProgress"] = crate::sync_backup_domains::load_feed_progress_value(conn)?;
+        payload["readerArchive"] = crate::sync_backup_domains::load_reader_archive_value(conn)?;
     }
     if flags.watch_later {
         payload["watchLater"] = crate::sync_backup_domains::load_watch_later_value(conn)?;
@@ -66,6 +83,8 @@ pub fn build_cloud_sync_snapshot_json(
     }
     if flags.collections {
         payload["collections"] = crate::sync_backup_domains::load_collections_value(conn)?;
+        payload["keeps"] = crate::sync_backup_domains::load_keeps_value(conn)?;
+        payload["subscriptions"] = crate::sync_backup_domains::load_subscriptions_value(conn)?;
     }
     if flags.history || flags.settings {
         let qr_map = crate::ptilo_compat_sync::export_quick_review_states_map(conn)?;
@@ -267,6 +286,16 @@ fn load_current_domain_value(conn: &Connection, domain: &str) -> Result<Value, P
         "presetCollections" => Ok(json!({
             "presetWorks": crate::search_presets_and_ranking::load_all_preset_collected_works_sync(conn)?
         })),
+        "workspaces" => crate::sync_backup_domains::load_workspaces_value(conn),
+        "feedProgress" => crate::sync_backup_domains::load_feed_progress_value(conn),
+        "keeps" => crate::sync_backup_domains::load_keeps_value(conn),
+        "subscriptions" => crate::sync_backup_domains::load_subscriptions_value(conn),
+        "readerArchive" => crate::sync_backup_domains::load_reader_archive_value(conn),
+        "workspaceBubbles" => crate::sync_backup_domains::load_workspace_bubbles_value(conn),
+        "discoveryProfile" => crate::sync_backup_domains::load_discovery_profile_value(conn),
+        "providerVisibility" => crate::sync_backup_domains::load_provider_visibility_value(conn),
+        "feedLayouts" => crate::sync_backup_domains::load_feed_layouts_value(conn),
+        "presetInspector" => crate::sync_backup_domains::load_preset_inspector_value(conn),
         _ => Ok(Value::Null),
     }
 }
@@ -569,6 +598,82 @@ fn apply_snapshot_domains_guarded(
             }
         }
         crate::ptilo_compat_sync::import_quick_review_states_value(conn, v, now_ms, true)?;
+    }
+    if let Some(v) = merged.get("workspaces") {
+        let safe = resolve_in_flight_collection(conn, "workspaces", captured_local, v, report)?;
+        if !safe.is_null() {
+            applied(crate::sync_backup_domains::restore_workspaces(
+                conn, &safe, now_ms,
+            ))?;
+        }
+    }
+    if let Some(v) = merged.get("feedProgress") {
+        let safe = resolve_in_flight_collection(conn, "feedProgress", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_feed_progress(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_feed_progress(conn, &safe);
+    }
+    if let Some(v) = merged.get("keeps") {
+        let safe = resolve_in_flight_collection(conn, "keeps", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_keeps(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_keeps(conn, &safe);
+    }
+    if let Some(v) = merged.get("subscriptions") {
+        let safe = resolve_in_flight_collection(conn, "subscriptions", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_subscriptions(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_subscriptions(conn, &safe);
+    }
+    if let Some(v) = merged.get("readerArchive") {
+        let safe = resolve_in_flight_collection(conn, "readerArchive", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_reader_archive(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_reader_archive(conn, &safe);
+    }
+    if let Some(v) = merged.get("workspaceBubbles") {
+        let safe =
+            resolve_in_flight_collection(conn, "workspaceBubbles", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_workspace_bubbles(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_workspace_bubbles(conn, &safe);
+    }
+    if let Some(v) = merged.get("discoveryProfile") {
+        let safe =
+            resolve_in_flight_collection(conn, "discoveryProfile", captured_local, v, report)?;
+        if !safe.is_null() {
+            applied(crate::sync_backup_domains::restore_discovery_profile(
+                conn, &safe, now_ms,
+            ))?;
+        }
+    }
+    if let Some(v) = merged.get("providerVisibility") {
+        let safe =
+            resolve_in_flight_collection(conn, "providerVisibility", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_provider_visibility(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_provider_visibility(conn, &safe);
+    }
+    if let Some(v) = merged.get("feedLayouts") {
+        let safe = resolve_in_flight_collection(conn, "feedLayouts", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_feed_layouts(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_feed_layouts(conn, &safe);
+    }
+    if let Some(v) = merged.get("presetInspector") {
+        let safe =
+            resolve_in_flight_collection(conn, "presetInspector", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_preset_inspector(
+            conn, &safe, now_ms,
+        ))?;
+        let _ = crate::sync_backup_domains::prune_synced_preset_inspector(conn, &safe);
     }
     Ok(())
 }

@@ -15,6 +15,7 @@ pub mod direct_dns;
 #[cfg(test)]
 mod direct_tests;
 pub mod direct_tls;
+pub mod direct_tuner;
 pub mod discovery_and_tags;
 pub mod external_sites;
 pub mod ffi;
@@ -42,6 +43,7 @@ mod pixiv_web_reads;
 #[cfg(test)]
 mod pixiv_regression_tests;
 pub mod ptilo_compat_sync;
+pub mod room_favorite_tags_import;
 pub mod reader_and_mute;
 pub mod search_presets_and_ranking;
 pub mod service;

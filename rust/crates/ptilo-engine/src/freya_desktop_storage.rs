@@ -67,18 +67,14 @@ pub(crate) fn active_rust_path_with_env(
         }
         let db_dir = layout.project_database_dir(PROJECT_PTILO);
         let rust_db = db_dir.join("ptilo_rust.db");
-        let room_db = db_dir.join("ptilo_room.db");
         match entry.mode.as_str() {
             "room-v1" => {
-                return Err("Freya Ptilo is Room-owned; Rust must use the Kotlin fallback".into());
+                return Err(
+                    "Freya Ptilo Room runtime is retired; migrate offline to rust-v1".into(),
+                );
             }
-            "rust-v1" => {
+            "rust-v1" | "dual-v1" => {
                 if !rust_db.is_file() {
-                    return Err("Activated Freya Ptilo database is missing".into());
-                }
-            }
-            "dual-v1" => {
-                if !rust_db.is_file() || !room_db.is_file() {
                     return Err("Activated Freya Ptilo database is missing".into());
                 }
             }
@@ -160,7 +156,9 @@ fn map_prepare_to_rust_db(
             .unwrap_or_else(|| "Freya storage is under maintenance".into())),
         FreyaStatus::Active | FreyaStatus::Migrated | FreyaStatus::InitializedFresh => {
             if res.mode.as_deref() == Some("room-v1") {
-                return Err("Freya Ptilo is Room-owned; Rust must use the Kotlin fallback".into());
+                return Err(
+                    "Freya Ptilo Room runtime is retired; migrate offline to rust-v1".into(),
+                );
             }
             Ok(res
                 .database_dir
@@ -229,6 +227,7 @@ pub(crate) fn resolve_android_init_path(db_path: &Path) -> Result<PathBuf, Strin
                 .into_iter()
                 .filter(|s| !s.trim().is_empty())
                 .map(PathBuf::from)
+                .filter(|p| p.file_name().and_then(|n| n.to_str()) != Some("ptilo_room.db"))
                 .collect(),
             allow_fresh_init: true,
             env_overrides: BTreeMap::new(),
@@ -346,16 +345,14 @@ mod tests {
             Some(rust_db.clone())
         );
 
-        // Dual mode requires both DBs.
+        // Dual mode now resolves directly to ptilo_rust.db without requiring ptilo_room.db.
         write_ptilo_manifest(&freya, "active", "dual-v1");
-        assert!(active_rust_path_with_env(FreyaPlatform::MacOS, &env).is_err());
-        touch_sqlite(&freya.join("projects/ptilo/database/ptilo_room.db"));
         assert_eq!(
             active_rust_path_with_env(FreyaPlatform::MacOS, &env).unwrap(),
             Some(rust_db.clone())
         );
 
-        // Room-owned rejects Rust takeover.
+        // Room-only mode is retired and requires explicit offline migration.
         write_ptilo_manifest(&freya, "active", "room-v1");
         assert!(active_rust_path_with_env(FreyaPlatform::MacOS, &env).is_err());
 

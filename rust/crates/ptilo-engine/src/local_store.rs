@@ -148,18 +148,7 @@ impl LocalEngine {
         init_schema(&conn)?;
         let ts = now_ms();
         let _ = crate::ptilo_compat_sync::backfill_from_settings_kv_extensions(&conn, ts);
-        if db_path != Path::new(":memory:")
-            && let Some(parent) = db_path.parent()
-        {
-            let sibling_room = parent.join("ptilo_room.db");
-            if sibling_room != db_path && sibling_room.is_file() {
-                let _ = crate::ptilo_compat_sync::inherit_from_sibling_room_db_once(
-                    &conn,
-                    &sibling_room,
-                    ts,
-                );
-            }
-        }
+        // 旧版 ptilo_room.db 不再在启动时自动导入（也不删除），保留显式离线导入入口。
         let facade = PtiloCoreFacade::new();
         if let Ok(raw_cfg) = conn.query_row(
             "SELECT value FROM ptilo_settings_kv WHERE key = 'gesture.engineConfigJson' LIMIT 1;",

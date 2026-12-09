@@ -92,6 +92,22 @@ CREATE TABLE IF NOT EXISTS ptilo_reader_bookmarks (
     PRIMARY KEY(accountId, workKey, bookmarkId)
 );
 
+CREATE TABLE IF NOT EXISTS ptilo_reader_highlights (
+    accountId INTEGER NOT NULL DEFAULT 0,
+    workKey TEXT NOT NULL,
+    highlightId TEXT NOT NULL,
+    chapterIndex INTEGER NOT NULL DEFAULT 0,
+    charOffset INTEGER NOT NULL DEFAULT 0,
+    anchor TEXT NOT NULL DEFAULT '',
+    quote TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT 'amber',
+    style TEXT NOT NULL DEFAULT 'fill',
+    note TEXT NOT NULL DEFAULT '',
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL,
+    PRIMARY KEY(accountId, workKey, highlightId)
+);
+
 CREATE TABLE IF NOT EXISTS ptilo_novel_rec_batches (
     accountId INTEGER NOT NULL DEFAULT 0,
     recType TEXT NOT NULL DEFAULT 'recommended',
@@ -138,6 +154,9 @@ pub const P1_SUPPORTED_METHODS: &[&str] = &[
     "reader_bookmark.add",
     "reader_bookmark.remove",
     "reader_bookmark.list",
+    "reader_highlight.save",
+    "reader_highlight.remove",
+    "reader_highlight.list",
     "novel_rec_batches.save",
     "novel_rec_batches.load",
     "novel_rec_batches.clear",
@@ -898,6 +917,71 @@ pub fn try_dispatch_p1_domains(
                         "position": r.get::<_, i64>(2)?,
                         "excerpt": r.get::<_, String>(3)?,
                         "createdAt": r.get::<_, i64>(4)?,
+                    }))
+                })
+                .map_err(sql_err)?
+            {
+                list.push(row.map_err(sql_err)?);
+            }
+            envelope(Value::Array(list))
+        }
+
+        "reader_highlight.save" => {
+            let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+            let work_key = req_str(params, "workKey")?;
+            let hid = params
+                .get("highlightId")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| format!("hl_{now_ms}"));
+            let s = |k: &str, d: &'static str| params.get(k).and_then(Value::as_str).unwrap_or(d).to_owned();
+            let ch = params.get("chapterIndex").and_then(Value::as_i64).unwrap_or(0).max(0);
+            let off = params.get("charOffset").and_then(Value::as_i64).unwrap_or(0).max(0);
+            let created = params.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            conn.execute(
+                "INSERT OR REPLACE INTO ptilo_reader_highlights \
+                 (accountId, workKey, highlightId, chapterIndex, charOffset, anchor, quote, color, style, note, createdAt, updatedAt) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12);",
+                params![aid, work_key, hid, ch, off, s("anchor", ""), s("quote", ""), s("color", "amber"), s("style", "fill"), s("note", ""), created, now_ms],
+            )
+            .map_err(sql_err)?;
+            envelope(json!({ "highlightId": hid, "saved": true }))
+        }
+        "reader_highlight.remove" => {
+            let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+            let work_key = req_str(params, "workKey")?;
+            let hid = req_str(params, "highlightId")?;
+            let n = conn
+                .execute(
+                    "DELETE FROM ptilo_reader_highlights WHERE accountId = ?1 AND workKey = ?2 AND highlightId = ?3;",
+                    params![aid, work_key, hid],
+                )
+                .map_err(sql_err)?;
+            envelope(json!({ "highlightId": hid, "removed": n > 0 }))
+        }
+        "reader_highlight.list" => {
+            let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+            let work_key = req_str(params, "workKey")?;
+            let mut stmt = conn
+                .prepare(
+                    "SELECT highlightId, chapterIndex, charOffset, anchor, quote, color, style, note, createdAt, updatedAt \
+                     FROM ptilo_reader_highlights WHERE accountId = ?1 AND workKey = ?2 ORDER BY chapterIndex ASC, charOffset ASC;",
+                )
+                .map_err(sql_err)?;
+            let mut list = Vec::new();
+            for row in stmt
+                .query_map(params![aid, work_key], |r| {
+                    Ok(json!({
+                        "highlightId": r.get::<_, String>(0)?,
+                        "chapterIndex": r.get::<_, i64>(1)?,
+                        "charOffset": r.get::<_, i64>(2)?,
+                        "anchor": r.get::<_, String>(3)?,
+                        "quote": r.get::<_, String>(4)?,
+                        "color": r.get::<_, String>(5)?,
+                        "style": r.get::<_, String>(6)?,
+                        "note": r.get::<_, String>(7)?,
+                        "createdAt": r.get::<_, i64>(8)?,
+                        "updatedAt": r.get::<_, i64>(9)?,
                     }))
                 })
                 .map_err(sql_err)?

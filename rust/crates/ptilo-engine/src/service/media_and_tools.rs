@@ -966,6 +966,33 @@ impl VendorPixivService {
             "network.image_host_stats" => {
                 Ok(envelope(self.transport.image_router().stats_json()))
             }
+            "network.auto_tune" => {
+                let bypass_proxy = params.get("bypassProxy").and_then(Value::as_bool) == Some(true);
+                let include_image = params
+                    .get("includeImageProbe")
+                    .or_else(|| params.get("includeImage"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                let base_cfg = self.local.load_effective_network_config();
+                let cfg = if bypass_proxy {
+                    base_cfg.bypass_proxy_for_diagnostics()
+                } else {
+                    base_cfg
+                };
+                let report = self.transport.auto_tune(&cfg, include_image).await;
+                Ok(envelope(report))
+            }
+            "network.tuner_stats" => {
+                let cfg = self.local.load_effective_network_config();
+                Ok(envelope(self.transport.tuner().stats_json(&cfg)))
+            }
+            "network.on_network_change" => {
+                self.transport.on_network_change().await;
+                Ok(envelope(json!({
+                    "reset": true,
+                    "settingsVersion": self.transport.settings_version(),
+                })))
+            }
             "network.layered_probe" => {
                 let bypass_proxy = params.get("bypassProxy").and_then(Value::as_bool) == Some(true);
                 let base_cfg = self.local.load_effective_network_config();

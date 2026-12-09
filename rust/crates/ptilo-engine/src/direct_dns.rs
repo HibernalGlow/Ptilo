@@ -23,9 +23,14 @@ use crate::direct_config::{
 use crate::direct_tls::build_standard_tls_config;
 
 pub const ALIDNS_PRIMARY_DOH: &str = "https://223.5.5.5/resolve";
+pub const DNSPOD_PRIMARY_DOH: &str = "https://1.12.12.12/dns-query";
 pub const ALIDNS_BACKUP_DOH: &str = "https://223.6.6.6/resolve";
 pub const CLOUDFLARE_DOH_IP_ENDPOINT: &str = "https://1.0.0.1/dns-query";
+pub const CLOUDFLARE_DOH_HOST_ENDPOINT: &str = "https://1dot1dot1dot1.cloudflare-dns.com/dns-query";
+pub const DNS_SB_DOH: &str = "https://doh.dns.sb/dns-query";
 pub const ECH_BOOTSTRAP_HOST: &str = "cloudflare-ech.com";
+
+const DOH_ENDPOINT_COOLDOWN: Duration = Duration::from_secs(30);
 
 pub const FALLBACK_API_IPS: &[&str] = &[
     "104.18.42.239",
@@ -60,9 +65,17 @@ struct CachedDnsEntry {
     expires_at: Instant,
 }
 
+#[derive(Debug, Clone)]
+pub struct EchBundle {
+    pub ech_bytes: Vec<u8>,
+    pub front_ips: Vec<IpAddr>,
+    pub ttl: Duration,
+}
+
 #[derive(Clone)]
 struct CachedEchConfig {
     bytes: Vec<u8>,
+    front_ips: Vec<IpAddr>,
     expires_at: Instant,
 }
 
@@ -112,7 +125,7 @@ pub fn static_fallback_ips(host: &str) -> Vec<IpAddr> {
     list.iter().filter_map(|s| s.parse().ok()).collect()
 }
 
-pub fn parse_https_ech_response(body: &[u8]) -> Result<(Vec<u8>, Duration), String> {
+pub fn parse_https_ech_bundle(body: &[u8]) -> Result<EchBundle, String> {
     let payload: Value =
         serde_json::from_slice(body).map_err(|e| format!("Invalid ECH DNS JSON: {e}"))?;
     let status = payload
@@ -136,7 +149,7 @@ pub fn parse_https_ech_response(body: &[u8]) -> Result<(Vec<u8>, Duration), Stri
         let Some(data) = answer.get("data").and_then(Value::as_str) else {
             continue;
         };
-        let Some(encoded_ech) = extract_ech_param(data) else {
+        let Some(encoded_ech) = extract_https_rr_param(data, "ech=") else {
             continue;
         };
         let bytes = BASE64_STD
@@ -145,27 +158,53 @@ pub fn parse_https_ech_response(body: &[u8]) -> Result<(Vec<u8>, Duration), Stri
         if !is_supported_ech_config_list(&bytes) {
             return Err("Invalid or unsupported ECHConfigList wire payload".into());
         }
+        let front_ips = extract_ipv4_hints(data);
         let ttl_secs = answer
             .get("TTL")
             .or_else(|| answer.get("ttl"))
             .and_then(Value::as_u64)
             .unwrap_or(120)
             .clamp(60, 3600);
-        return Ok((bytes, Duration::from_secs(ttl_secs)));
+        return Ok(EchBundle {
+            ech_bytes: bytes,
+            front_ips,
+            ttl: Duration::from_secs(ttl_secs),
+        });
     }
 
     Err("ECH DNS response did not contain a type=65 ech parameter".into())
 }
 
-fn extract_ech_param(data: &str) -> Option<&str> {
+pub fn parse_https_ech_response(body: &[u8]) -> Result<(Vec<u8>, Duration), String> {
+    let bundle = parse_https_ech_bundle(body)?;
+    Ok((bundle.ech_bytes, bundle.ttl))
+}
+
+fn extract_https_rr_param<'a>(data: &'a str, prefix: &str) -> Option<&'a str> {
     let val = data
         .split_ascii_whitespace()
-        .find_map(|token| token.strip_prefix("ech="))?;
+        .find_map(|token| token.strip_prefix(prefix))?;
     if let Some(quoted) = val.strip_prefix('"') {
         quoted.strip_suffix('"')
     } else {
         Some(val)
     }
+}
+
+fn extract_ipv4_hints(data: &str) -> Vec<IpAddr> {
+    let Some(raw) = extract_https_rr_param(data, "ipv4hint=") else {
+        return Vec::new();
+    };
+    let mut ips = Vec::new();
+    for part in raw.split(',') {
+        if let Ok(ip) = part.trim().parse::<IpAddr>()
+            && is_usable_direct_ip(ip, true)
+            && !ips.contains(&ip)
+        {
+            ips.push(ip);
+        }
+    }
+    ips
 }
 
 pub fn is_supported_ech_config_list(bytes: &[u8]) -> bool {
@@ -252,6 +291,7 @@ pub struct DirectDnsService {
     ech_cache: RwLock<Option<CachedEchConfig>>,
     ech_generation: AtomicU64,
     bootstrap_clients: RwLock<HashMap<String, reqwest::Client>>,
+    doh_cooldowns: RwLock<HashMap<String, Instant>>,
 }
 
 impl Default for DirectDnsService {
@@ -267,11 +307,40 @@ impl DirectDnsService {
             ech_cache: RwLock::new(None),
             ech_generation: AtomicU64::new(0),
             bootstrap_clients: RwLock::new(HashMap::new()),
+            doh_cooldowns: RwLock::new(HashMap::new()),
         }
     }
 
     pub fn ech_generation(&self) -> u64 {
         self.ech_generation.load(Ordering::Acquire)
+    }
+
+    pub async fn clear_caches(&self) {
+        self.dns_cache.write().await.clear();
+        // 网络切换（VPN 开关）后旧引导客户端的连接池绑在已消失的路由上，必须丢弃重建。
+        self.bootstrap_clients.write().await.clear();
+        *self.ech_cache.write().await = None;
+        self.doh_cooldowns.write().await.clear();
+        self.ech_generation.fetch_add(1, Ordering::AcqRel);
+    }
+
+    async fn is_doh_cooled_down(&self, endpoint: &str) -> bool {
+        self.doh_cooldowns
+            .read()
+            .await
+            .get(endpoint)
+            .is_some_and(|until| *until > Instant::now())
+    }
+
+    async fn mark_doh_failed(&self, endpoint: &str) {
+        self.doh_cooldowns
+            .write()
+            .await
+            .insert(endpoint.to_string(), Instant::now() + DOH_ENDPOINT_COOLDOWN);
+    }
+
+    async fn mark_doh_healthy(&self, endpoint: &str) {
+        self.doh_cooldowns.write().await.remove(endpoint);
     }
 
     async fn bootstrap_client(
@@ -330,20 +399,28 @@ impl DirectDnsService {
                 result = cached.ips;
             } else {
                 for ep in &endpoints {
-                    if let Ok((ips, ttl)) = self
+                    if self.is_doh_cooled_down(ep).await {
+                        continue;
+                    }
+                    match self
                         .query_doh_a(ep, &lookup_name, cfg.direct_connect, cfg.bind_interface.as_deref())
                         .await
-                        && !ips.is_empty()
                     {
-                        self.dns_cache.write().await.insert(
-                            cache_key,
-                            CachedDnsEntry {
-                                ips: ips.clone(),
-                                expires_at: Instant::now() + ttl,
-                            },
-                        );
-                        result = ips;
-                        break;
+                        Ok((ips, ttl)) if !ips.is_empty() => {
+                            self.mark_doh_healthy(ep).await;
+                            self.dns_cache.write().await.insert(
+                                cache_key,
+                                CachedDnsEntry {
+                                    ips: ips.clone(),
+                                    expires_at: Instant::now() + ttl,
+                                },
+                            );
+                            result = ips;
+                            break;
+                        }
+                        _ => {
+                            self.mark_doh_failed(ep).await;
+                        }
                     }
                 }
             }
@@ -483,33 +560,33 @@ impl DirectDnsService {
         Ok((ips, Duration::from_secs(min_ttl).min(DNS_CACHE_TTL)))
     }
 
-    pub async fn get_ech_config(
+    pub async fn get_ech_bundle(
         &self,
         cfg: &EffectiveNetworkConfig,
-    ) -> Result<(Vec<u8>, u64), PtiloError> {
+    ) -> Result<(Vec<u8>, Vec<IpAddr>, u64), PtiloError> {
         if let Some(cached) = self.ech_cache.read().await.as_ref().cloned()
             && cached.expires_at > Instant::now()
         {
-            return Ok((cached.bytes, self.ech_generation()));
+            return Ok((cached.bytes, cached.front_ips, self.ech_generation()));
         }
 
         let client = self
             .bootstrap_client(cfg.bind_interface.as_deref())
             .await?;
-        let mut endpoints = Vec::new();
-        if let Some(custom) = cfg.ech_lookup_url.as_deref()
-            && is_valid_https_url(custom)
-        {
-            endpoints.push(custom.trim().to_string());
-        }
-        for ep in [ALIDNS_PRIMARY_DOH, ALIDNS_BACKUP_DOH, CLOUDFLARE_DOH_IP_ENDPOINT] {
-            if !endpoints.iter().any(|e| e == ep) {
-                endpoints.push(ep.to_string());
+        let mut endpoints = build_doh_endpoint_list(cfg.ech_lookup_url.as_deref().or(cfg.doh_endpoint.as_deref()));
+        let mut ordered = Vec::with_capacity(endpoints.len());
+        let mut deferred = Vec::new();
+        for ep in endpoints.drain(..) {
+            if self.is_doh_cooled_down(&ep).await {
+                deferred.push(ep);
+            } else {
+                ordered.push(ep);
             }
         }
+        ordered.extend(deferred);
 
         let mut last_error = String::new();
-        for ep in endpoints {
+        for ep in ordered {
             let Ok(url) = format_doh_query_url(&ep, ECH_BOOTSTRAP_HOST, "HTTPS") else {
                 continue;
             };
@@ -520,21 +597,35 @@ impl DirectDnsService {
             };
             match client.get(url).header("Accept", accept).send().await {
                 Ok(resp) if resp.status().is_success() => match resp.bytes().await {
-                    Ok(bytes) => match parse_https_ech_response(&bytes) {
-                        Ok((ech_bytes, ttl)) => {
+                    Ok(bytes) => match parse_https_ech_bundle(&bytes) {
+                        Ok(bundle) => {
+                            self.mark_doh_healthy(&ep).await;
                             *self.ech_cache.write().await = Some(CachedEchConfig {
-                                bytes: ech_bytes.clone(),
-                                expires_at: Instant::now() + ttl,
+                                bytes: bundle.ech_bytes.clone(),
+                                front_ips: bundle.front_ips.clone(),
+                                expires_at: Instant::now() + bundle.ttl,
                             });
                             let generation = self.ech_generation.fetch_add(1, Ordering::AcqRel) + 1;
-                            return Ok((ech_bytes, generation));
+                            return Ok((bundle.ech_bytes, bundle.front_ips, generation));
                         }
-                        Err(e) => last_error = format!("{ep}: {e}"),
+                        Err(e) => {
+                            self.mark_doh_failed(&ep).await;
+                            last_error = format!("{ep}: {e}");
+                        }
                     },
-                    Err(e) => last_error = format!("{ep}: {e}"),
+                    Err(e) => {
+                        self.mark_doh_failed(&ep).await;
+                        last_error = format!("{ep}: {e}");
+                    }
                 },
-                Ok(resp) => last_error = format!("{ep}: HTTP {}", resp.status().as_u16()),
-                Err(e) => last_error = format!("{ep}: {e}"),
+                Ok(resp) => {
+                    self.mark_doh_failed(&ep).await;
+                    last_error = format!("{ep}: HTTP {}", resp.status().as_u16());
+                }
+                Err(e) => {
+                    self.mark_doh_failed(&ep).await;
+                    last_error = format!("{ep}: {e}");
+                }
             }
         }
 
@@ -543,13 +634,23 @@ impl DirectDnsService {
         })
     }
 
+    pub async fn get_ech_config(
+        &self,
+        cfg: &EffectiveNetworkConfig,
+    ) -> Result<(Vec<u8>, u64), PtiloError> {
+        let (bytes, _, generation) = self.get_ech_bundle(cfg).await?;
+        Ok((bytes, generation))
+    }
+
     pub async fn invalidate_and_seed_ech(&self, retry_configs: Option<Vec<u8>>) -> u64 {
         let mut cache = self.ech_cache.write().await;
+        let existing_fronts = cache.as_ref().map(|c| c.front_ips.clone()).unwrap_or_default();
         *cache = retry_configs.and_then(|bytes| {
             EchConfig::new(EchConfigListBytes::from(bytes.clone()), ALL_SUPPORTED_SUITES)
                 .ok()
                 .map(|_| CachedEchConfig {
                     bytes,
+                    front_ips: existing_fronts.clone(),
                     expires_at: Instant::now() + Duration::from_secs(300),
                 })
         });
@@ -587,12 +688,143 @@ impl Resolve for PixivDirectResolver {
     }
 }
 
+/// Resolves official Pixiv hosts directly to `cloudflare-ech.com` anycast front IPs
+/// discovered via HTTPS RR `ipv4hint` (with fallback to Cloudflare edge IPs).
+pub struct EchFrontResolver {
+    dns: Arc<DirectDnsService>,
+    cfg: EffectiveNetworkConfig,
+    front_ips: Vec<IpAddr>,
+}
+
+impl EchFrontResolver {
+    pub fn new(
+        dns: Arc<DirectDnsService>,
+        cfg: EffectiveNetworkConfig,
+        front_ips: Vec<IpAddr>,
+    ) -> Self {
+        Self {
+            dns,
+            cfg,
+            front_ips,
+        }
+    }
+}
+
+impl Resolve for EchFrontResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let dns = Arc::clone(&self.dns);
+        let cfg = self.cfg.clone();
+        let front_ips = self.front_ips.clone();
+        Box::pin(async move {
+            let norm = name.as_str().trim().to_ascii_lowercase();
+            let ips = if let Some(custom) = cfg.bypass_sni_hosts.get(&norm) && !custom.is_empty() {
+                custom.clone()
+            } else if is_official_pixiv_host(&norm) {
+                if !front_ips.is_empty() {
+                    front_ips
+                } else {
+                    let mut fallback = dns.resolve_host_ips(&norm, &cfg).await;
+                    if fallback.is_empty() {
+                        fallback = FALLBACK_API_IPS.iter().filter_map(|s| s.parse().ok()).collect();
+                    }
+                    fallback
+                }
+            } else {
+                dns.resolve_host_ips(&norm, &cfg).await
+            };
+            let addrs: Vec<SocketAddr> = ips.into_iter().map(|ip| SocketAddr::new(ip, 0)).collect();
+            if addrs.is_empty() {
+                return Err(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("No usable ECH front IPs for {}", name.as_str()),
+                )) as Box<dyn std::error::Error + Send + Sync>);
+            }
+            let iter: Addrs = Box::new(addrs.into_iter());
+            Ok(iter)
+        })
+    }
+}
+
+/// Strictly resolves `i.pximg.net` / `s.pximg.net` to Pixiv origin IPs (`210.140.139.129-138`)
+/// for Verified No-SNI TLS — NEVER Cloudflare CDN alias IPs (which reject No-SNI).
+pub struct OriginImageResolver {
+    dns: Arc<DirectDnsService>,
+    cfg: EffectiveNetworkConfig,
+    origin_ips: Vec<IpAddr>,
+}
+
+impl OriginImageResolver {
+    pub fn new(
+        dns: Arc<DirectDnsService>,
+        cfg: EffectiveNetworkConfig,
+        origin_ips: Vec<IpAddr>,
+    ) -> Self {
+        Self {
+            dns,
+            cfg,
+            origin_ips,
+        }
+    }
+
+    pub fn resolve_origin_ips(
+        host: &str,
+        cfg: &EffectiveNetworkConfig,
+        ordered: &[IpAddr],
+    ) -> Vec<IpAddr> {
+        let norm = host.trim().to_ascii_lowercase();
+        if let Some(custom) = cfg.bypass_sni_hosts.get(&norm)
+            && !custom.is_empty()
+        {
+            return custom.clone();
+        }
+        if !ordered.is_empty() {
+            return ordered.to_vec();
+        }
+        FALLBACK_IMAGE_IPS
+            .iter()
+            .filter_map(|s| s.parse().ok())
+            .collect()
+    }
+}
+
+impl Resolve for OriginImageResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let dns = Arc::clone(&self.dns);
+        let cfg = self.cfg.clone();
+        let origin_ips = self.origin_ips.clone();
+        Box::pin(async move {
+            let norm = name.as_str().trim().to_ascii_lowercase();
+            let ips = if matches!(norm.as_str(), IMAGE_HOST | STATIC_IMAGE_HOST) {
+                Self::resolve_origin_ips(&norm, &cfg, &origin_ips)
+            } else {
+                dns.resolve_host_ips(&norm, &cfg).await
+            };
+            let addrs: Vec<SocketAddr> = ips.into_iter().map(|ip| SocketAddr::new(ip, 0)).collect();
+            if addrs.is_empty() {
+                return Err(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("No usable origin IPs for {}", name.as_str()),
+                )) as Box<dyn std::error::Error + Send + Sync>);
+            }
+            let iter: Addrs = Box::new(addrs.into_iter());
+            Ok(iter)
+        })
+    }
+}
+
 fn build_doh_endpoint_list(custom: Option<&str>) -> Vec<String> {
     let mut endpoints = Vec::new();
     if let Some(ep) = custom.map(str::trim).filter(|s| is_valid_https_url(s)) {
         endpoints.push(ep.to_string());
     }
-    for default_ep in [ALIDNS_PRIMARY_DOH, ALIDNS_BACKUP_DOH, CLOUDFLARE_DOH_IP_ENDPOINT] {
+    for default_ep in [
+        ALIDNS_PRIMARY_DOH,
+        DNSPOD_PRIMARY_DOH,
+        ALIDNS_BACKUP_DOH,
+        CLOUDFLARE_DOH_IP_ENDPOINT,
+        CLOUDFLARE_DOH_HOST_ENDPOINT,
+        DNS_SB_DOH,
+    ] {
         if !endpoints.iter().any(|e| e == default_ep) {
             endpoints.push(default_ep.to_string());
         }

@@ -514,3 +514,96 @@ fn bypass_system_proxy_defaults_on_and_reads_both_keys() {
     legacy.insert("network.bypass_system_proxy".to_string(), "false".to_string());
     assert!(!EffectiveNetworkConfig::from_kv_map(&legacy).bypass_system_proxy);
 }
+
+#[test]
+fn ech_bundle_parses_ipv4hint_and_filters_fake_tun_ips() {
+    let raw_ech = build_synthetic_ech_config_list("cloudflare-ech.com");
+    let encoded = BASE64_STD.encode(&raw_ech);
+    let dns_json = json!({
+        "Status": 0,
+        "Answer": [{
+            "name": "cloudflare-ech.com.",
+            "type": 65,
+            "TTL": 180,
+            "data": format!("1 . alpn=\"h2,http/1.1\" ipv4hint=198.18.0.1,104.18.10.118,172.64.145.17 ech=\"{encoded}\"")
+        }]
+    });
+    let bundle = crate::direct_dns::parse_https_ech_bundle(dns_json.to_string().as_bytes())
+        .expect("parse ECH bundle");
+    assert_eq!(bundle.ech_bytes, raw_ech);
+    assert_eq!(bundle.ttl.as_secs(), 180);
+    assert_eq!(
+        bundle.front_ips,
+        vec![
+            "104.18.10.118".parse::<IpAddr>().unwrap(),
+            "172.64.145.17".parse::<IpAddr>().unwrap(),
+        ]
+    );
+}
+
+#[test]
+fn origin_image_resolver_isolates_pixiv_origin_and_pins_http1_alpn() {
+    let cfg = EffectiveNetworkConfig::default();
+    let ips = crate::direct_dns::OriginImageResolver::resolve_origin_ips("i.pximg.net", &cfg, &[]);
+    assert!(!ips.is_empty());
+    for ip in &ips {
+        assert!(
+            ip.to_string().starts_with("210.140.139."),
+            "No-SNI image origin must never resolve to Cloudflare CDN IP: {ip}"
+        );
+    }
+    let tls_cfg = crate::direct_tls::build_no_sni_tls_config_http1(true);
+    assert!(!tls_cfg.enable_sni);
+    assert_eq!(tls_cfg.alpn_protocols, vec![b"http/1.1".to_vec()]);
+}
+
+#[tokio::test]
+async fn network_tuner_stats_and_on_network_change_rpcs_work() {
+    let svc = VendorPixivService::with_db_path(std::path::Path::new(":memory:"))
+        .expect("isolated test db");
+    let stats = svc
+        .dispatch_json("network.tuner_stats", &json!({}))
+        .await
+        .expect("network.tuner_stats");
+    assert_eq!(stats["ok"], true);
+    assert_eq!(stats["data"]["targets"]["appApi"]["bestTier"], "ech_front");
+    assert_eq!(stats["data"]["targets"]["image"]["bestTier"], "ech_front");
+
+    let reset = svc
+        .dispatch_json("network.on_network_change", &json!({}))
+        .await
+        .expect("network.on_network_change");
+    assert_eq!(reset["ok"], true);
+    assert_eq!(reset["data"]["reset"], true);
+    assert!(reset["data"]["settingsVersion"].as_u64().unwrap_or(0) >= 2);
+}
+
+#[tokio::test]
+#[ignore = "Live bypass-proxy auto_tune test against Pixiv. Run with PTILO_DIRECT_LIVE_TEST=1"]
+async fn live_auto_tune_bypass_proxy_e2e() {
+    if std::env::var("PTILO_DIRECT_LIVE_TEST").ok().as_deref() != Some("1") {
+        eprintln!("Skipping live_auto_tune_bypass_proxy_e2e");
+        return;
+    }
+    let svc = VendorPixivService::with_db_path(std::path::Path::new(":memory:"))
+        .expect("isolated live test db");
+    let tune = svc
+        .dispatch_json(
+            "network.auto_tune",
+            &json!({ "includeImageProbe": true, "bypassProxy": true }),
+        )
+        .await
+        .expect("network.auto_tune");
+    eprintln!(
+        "network.auto_tune (bypassProxy=true) => {}",
+        serde_json::to_string_pretty(&tune).unwrap_or_default()
+    );
+    assert_eq!(tune["ok"], true);
+    let probes = tune["data"]["probes"].as_array().expect("probes array");
+    assert!(!probes.is_empty());
+    let ok_count = probes.iter().filter(|p| p["ok"] == true).count();
+    assert!(
+        ok_count >= 1,
+        "Expected at least one target reachable directly: {tune}"
+    );
+}
