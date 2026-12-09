@@ -336,6 +336,12 @@ final class PtiloWorkspaceController extends ChangeNotifier
       gestureStore.bindingSummaryBySymbol;
 
   bool _cloudSyncing = false;
+  bool _cloudSyncConfigured = false;
+  bool _autoSyncEnabled = false;
+  int _autoSyncIntervalMinutes = 60;
+  Timer? _quickReviewAutoSyncDebounce;
+  Timer? _periodicCloudSyncTimer;
+  DateTime? _lastSilentCloudSyncAt;
 
   bool get isLiveBackend => client.isLiveKotlinDaemon;
 
@@ -1003,6 +1009,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
   void dispose() {
     _disposed = true;
     _bubbleSaveTimer?.cancel();
+    _quickReviewAutoSyncDebounce?.cancel();
+    _periodicCloudSyncTimer?.cancel();
     detachExternalSourceListener();
     gestureStore.removeListener(_notifyWorkspaceListeners);
     gestureStore.dispose();

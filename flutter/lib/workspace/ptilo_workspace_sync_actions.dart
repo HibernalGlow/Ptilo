@@ -22,7 +22,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
   }
 
-  /// 同步或导入完成后，从真实 Rust 后端刷新搜索历史、搜索预设、本地热榜、浏览历史、稍后再看与屏蔽规则。
+  /// 同步或导入完成后，从真实 Rust 后端刷新搜索历史、搜索预设、本地热榜、浏览历史、稍后再看、屏蔽规则与快速回顾状态。
   Future<void> refreshLocalStateAfterSync() async {
     if (!isLiveBackend) return;
     await hydrateSearchAndPresetsFromBackend();
@@ -48,11 +48,87 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     }
     final pools = results[3] as List<PtiloLocalPoolSummary>?;
     if (pools != null) localPools = pools;
+    await syncQuickReviewForActiveAccount();
+    await restoreQuickReviewWorks();
     _notifyWorkspaceListeners();
   }
 
+  /// 读取云同步配置并刷新自动后台定时同步计划。
+  Future<void> refreshCloudSyncSchedule() async {
+    if (!isLiveBackend || _disposed) return;
+    final status = await _safeCall(() => client.getSyncStatus());
+    if (_disposed || status == null) return;
+    final provider = (status['provider'] as String? ?? 'NONE').toUpperCase();
+    final configured = provider == 'WEBDAV' || provider == 'GITHUB';
+    final autoEnabled = status['autoEnabled'] as bool? ?? false;
+    final intervalMinutes =
+        ((status['intervalMinutes'] as num?)?.toInt() ?? 60).clamp(15, 360);
+    _cloudSyncConfigured = configured;
+    _autoSyncEnabled = autoEnabled;
+    _autoSyncIntervalMinutes = intervalMinutes;
+    _periodicCloudSyncTimer?.cancel();
+    _periodicCloudSyncTimer = null;
+    if (configured && _autoSyncEnabled) {
+      _periodicCloudSyncTimer = Timer.periodic(
+        Duration(minutes: _autoSyncIntervalMinutes),
+        (_) => unawaited(syncQuickReviewCloudSilently(force: true)),
+      );
+    }
+  }
+
+  /// 快速回顾状态变更后防抖自动推送到云端（3 秒防抖，静默执行）。
+  void scheduleQuickReviewAutoSync() {
+    if (_disposed || !isLiveBackend) return;
+    _quickReviewAutoSyncDebounce?.cancel();
+    _quickReviewAutoSyncDebounce = Timer(const Duration(seconds: 3), () {
+      if (_disposed) return;
+      unawaited(syncQuickReviewCloudSilently(force: true, push: true));
+    });
+  }
+
+  /// 静默执行一次云端双向同步（用于启动、切回前台、进入回顾页与回顾变更防抖自动推送）。
+  /// 不会覆盖 `lastSyncStatus` 弹出全局提示条；若远端有更新则自动刷新回顾与本地状态。
+  Future<void> syncQuickReviewCloudSilently({
+    bool force = false,
+    bool push = false,
+  }) async {
+    if (_disposed || !isLiveBackend || _cloudSyncing) return;
+    if (!_cloudSyncConfigured) {
+      await refreshCloudSyncSchedule();
+      if (_disposed || !_cloudSyncConfigured) return;
+    }
+    final now = DateTime.now();
+    if (!force &&
+        !push &&
+        _lastSilentCloudSyncAt != null &&
+        now.difference(_lastSilentCloudSyncAt!) < const Duration(seconds: 20)) {
+      return;
+    }
+    _cloudSyncing = true;
+    _lastSilentCloudSyncAt = now;
+    try {
+      await quickReview.pendingPersistence;
+      if (_disposed) return;
+      final res = await client.runCloudSyncNow();
+      if (_disposed || !res.ok) return;
+      final dir = res.direction.toUpperCase();
+      if (dir == 'PULL' || dir == 'MERGE') {
+        await refreshLocalStateAfterSync();
+      }
+    } catch (error, stack) {
+      developer.log(
+        'silent cloud sync failed',
+        name: 'PtiloWorkspaceController',
+        error: error,
+        stackTrace: stack,
+      );
+    } finally {
+      _cloudSyncing = false;
+    }
+  }
+
   /// 触发真实云端同步（直连 Rust `sync.now`），
-  /// 同步完成后自动刷新后端状态与账号/收藏/历史数据。
+  /// 同步完成后自动刷新后端状态与账号/收藏/历史/回顾数据。
   Future<void> triggerCloudSync() async {
     if (_cloudSyncing) return;
     _cloudSyncing = true;

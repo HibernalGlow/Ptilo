@@ -382,8 +382,7 @@ class _PtiloBulkDownloadManagerPanelState
                 key: const ValueKey('ptilo_bulk_template_field'),
                 controller: _templateCtrl,
                 decoration: const InputDecoration(
-                  labelText:
-                      '文件名模板（变量：{source} {artist} {id} {md5} {rating} {title} {ext}）',
+                  labelText: '文件名模板（变量：{source} {artist} {id} {md5} {rating} {title} {ext}）',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -414,7 +413,10 @@ class _PtiloBulkDownloadManagerPanelState
                     size: ConnectedButtonSize.s,
                     selected: _conflictPolicy,
                     options: const [
-                      ConnectedButtonOption(value: 'skip', label: Text('跳过已存在')),
+                      ConnectedButtonOption(
+                        value: 'skip',
+                        label: Text('跳过已存在'),
+                      ),
                       ConnectedButtonOption(
                         value: 'rename',
                         label: Text('自动重命名'),

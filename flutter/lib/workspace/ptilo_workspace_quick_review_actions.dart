@@ -36,6 +36,7 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
           accountId: accountId,
           state: state,
         );
+        scheduleQuickReviewAutoSync();
       };
       _quickReviewLoadedAccountId = accountId;
       if (loaded['recoveredFromBackup'] == true) {
@@ -162,8 +163,19 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
 
   Future<void> restoreQuickReviewWorks() async {
     final batch = quickReview.currentBatch;
-    final ids = quickReviewWorks.map((work) => work.id).toSet();
-    if (batch == null || batch.workIds.every(ids.contains)) return;
+    if (batch == null) {
+      if (quickReviewWorks.isNotEmpty) {
+        quickReviewWorks = const [];
+        _notifyWorkspaceListeners();
+      }
+      return;
+    }
+    final matchesCurrent =
+        quickReviewWorks.length == batch.workIds.length &&
+        Iterable<int>.generate(batch.workIds.length).every(
+          (i) => quickReviewWorks[i].id == batch.workIds[i],
+        );
+    if (matchesCurrent) return;
     await startQuickReviewFromRust();
   }
 
@@ -174,6 +186,9 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
           refresh: refresh,
         );
         await _applyReviewResponse(data, accountId, isCurrent);
+        if (refresh || data['changed'] == true) {
+          scheduleQuickReviewAutoSync();
+        }
       });
 
   Future<void> saveQuickReviewPreferences(QuickReviewPreferences preferences) =>
@@ -204,6 +219,7 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
       }
     }
     await _applyReviewResponse(data, accountId, isCurrent);
+    scheduleQuickReviewAutoSync();
   });
 
   Future<void> previousQuickReviewFromRust() =>
@@ -212,12 +228,14 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
           accountId: accountId,
         );
         await _applyReviewResponse(data, accountId, isCurrent);
+        scheduleQuickReviewAutoSync();
       });
 
   Future<void> advanceQuickReviewFromRust() =>
       _runRustReviewAction((accountId, isCurrent) async {
         final data = await client.quickReviewAdvanceRust(accountId: accountId);
         await _applyReviewResponse(data, accountId, isCurrent);
+        scheduleQuickReviewAutoSync();
       });
 
   Future<void> completeQuickReviewFromRust({required bool autoAdvance}) =>
@@ -236,5 +254,6 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
           }
         }
         await _applyReviewResponse(data, accountId, isCurrent);
+        scheduleQuickReviewAutoSync();
       });
 }

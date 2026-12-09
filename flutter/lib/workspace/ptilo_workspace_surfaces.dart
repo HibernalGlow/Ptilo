@@ -202,21 +202,53 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
         active != null &&
         !active.hasPixiv &&
         active.hasProviderInstance('pawchive');
-    if (pawchiveOnly) {
-      return PtiloPawchiveCreatorsView(
-        followedArtistIds: _controller.followedArtistIds,
-        onOpenArtist: _controller.openArtistBubble,
-        title: t.ptilo.followed_artists,
-        emptyLabel: t.ptilo.no_followed_artists_yet,
-      );
-    }
-    return PtiloFollowingView(
-      controller: _controller,
-      onOpenDetail: _openDetail,
-      onOpenArtist: _controller.openArtistBubble,
-      onOpenQuickReview: () => _onSelectTab(PtiloTab.quickReview),
-      onOpenRecommendedArtists: () =>
-          showPtiloArtistRecommendations(context, _controller, _openDetail),
+    _visitedPawchiveCreators |= pawchiveOnly;
+    // 两个视图以稳定 key 常驻，只切可见性，避免保活槽位内替换子树类型导致渲染树断言。
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PtiloRetainedSurface(
+          key: const ValueKey('following_pixiv'),
+          visible: !pawchiveOnly,
+          child: PtiloFollowingView(
+            controller: _controller,
+            settingsStore: _settingsStore,
+            onOpenDetail: _openDetail,
+            onOpenArtist: _controller.openArtistBubble,
+            onOpenQuickReview: () => _onSelectTab(PtiloTab.quickReview),
+            onOpenSearch: () => _openSpecialPanelOrTab(
+              PtiloTab.search,
+              SpecialPanelKind.search,
+              'navigation.searchInBubble',
+            ),
+            onSubmitSearch: _openTagSearch,
+            onOpenSettings: () => _openSpecialPanelOrTab(
+              PtiloTab.settings,
+              SpecialPanelKind.settings,
+              'navigation.settingsInBubble',
+            ),
+            onSync: _controller.triggerCloudSync,
+            topBarBubble: _buildMobileTopBarBubble(),
+            onOpenRecommendedArtists: () => showPtiloArtistRecommendations(
+              context,
+              _controller,
+              _openDetail,
+            ),
+            onOpenLayoutPopover: _showLayoutDensityPopover,
+          ),
+        ),
+        if (_visitedPawchiveCreators)
+          PtiloRetainedSurface(
+            key: const ValueKey('following_pawchive'),
+            visible: pawchiveOnly,
+            child: PtiloPawchiveCreatorsView(
+              followedArtistIds: _controller.followedArtistIds,
+              onOpenArtist: _controller.openArtistBubble,
+              title: t.ptilo.followed_artists,
+              emptyLabel: t.ptilo.no_followed_artists_yet,
+            ),
+          ),
+      ],
     );
   }
 }
