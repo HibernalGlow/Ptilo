@@ -1,0 +1,679 @@
+import 'package:flutter/material.dart';
+
+import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+/// 顶部功能区中任意可自定义按钮的描述模型。
+class PtiloHeaderActionSpec {
+  const PtiloHeaderActionSpec({
+    required this.id,
+    required this.label,
+    required this.icon,
+    this.tooltip,
+    this.buttonLabel,
+    this.selected = false,
+    this.enabled = true,
+    this.onPressed,
+    this.onLongPressAnchored,
+    this.defaultPlacement = PtiloHeaderItemPlacement.visible,
+    this.isSlotPlaceholder = false,
+    this.key,
+  });
+
+  final String id;
+  final String label;
+  final Widget icon;
+  final String? tooltip;
+
+  /// 仅当按钮在展开形态需要同时显示文案时使用（默认 null 即图标按钮）。
+  final Widget? buttonLabel;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback? onPressed;
+  final void Function(Rect? Function() anchorOf)? onLongPressAnchored;
+  final PtiloHeaderItemPlacement defaultPlacement;
+
+  /// 标记为动态虚位（如工作区气泡槽位），仅支持显示/隐藏与排序，不进入「更多」菜单。
+  final bool isSlotPlaceholder;
+  final Key? key;
+}
+
+/// 分段 Tab 项描述（支持展开 / 紧凑 / 仅选中展开三种自适应形态）。
+class PtiloHeaderTabOption<T> {
+  const PtiloHeaderTabOption({
+    required this.value,
+    required this.label,
+    required this.iconBuilder,
+    this.tooltip,
+    this.key,
+  });
+
+  final T value;
+  final String label;
+  final Widget Function(bool selected) iconBuilder;
+  final String? tooltip;
+  final Key? key;
+}
+
+/// 构造顶栏右上角通用快捷动作目录（不同页面可按需传入回调，缺省动作自动忽略）。
+List<PtiloHeaderActionSpec> buildPtiloDefaultTopBarSpecs({
+  VoidCallback? onSync,
+  VoidCallback? onOpenSettings,
+  VoidCallback? onOpenSearch,
+  VoidCallback? onOpenQuickReview,
+  VoidCallback? onRefresh,
+  bool includeBubbleSlot = true,
+}) => [
+  if (includeBubbleSlot)
+    const PtiloHeaderActionSpec(
+      id: PtiloTopBarActionIds.bubble,
+      label: '工作区气泡（虚位）',
+      icon: Icon(Icons.workspaces_rounded, size: 17),
+      tooltip: '当气泡摆位设为「嵌入顶部功能区」时在此位置展示',
+      defaultPlacement: PtiloHeaderItemPlacement.visible,
+      isSlotPlaceholder: true,
+    ),
+  if (onSync != null)
+    PtiloHeaderActionSpec(
+      id: PtiloTopBarActionIds.sync,
+      label: t.ptilo.cloud_sync,
+      icon: PtiloVectorIcon(PtiloVectorIconData.backup, size: 17),
+      tooltip: t.ptilo.cloud_sync,
+      onPressed: onSync,
+      defaultPlacement: PtiloHeaderItemPlacement.visible,
+    ),
+  if (onOpenSettings != null)
+    PtiloHeaderActionSpec(
+      id: PtiloTopBarActionIds.settings,
+      label: t.ptilo.settings,
+      icon: PtiloVectorIcon(PtiloVectorIconData.settings, size: 17),
+      tooltip: t.ptilo.settings,
+      onPressed: onOpenSettings,
+      defaultPlacement: PtiloHeaderItemPlacement.visible,
+    ),
+  if (onOpenSearch != null)
+    PtiloHeaderActionSpec(
+      id: PtiloTopBarActionIds.search,
+      label: t.ptilo.search,
+      icon: PtiloVectorIcon(PtiloVectorIconData.search, size: 17),
+      tooltip: t.ptilo.search,
+      onPressed: onOpenSearch,
+      defaultPlacement: PtiloHeaderItemPlacement.hidden,
+    ),
+  if (onOpenQuickReview != null)
+    PtiloHeaderActionSpec(
+      id: PtiloTopBarActionIds.quickReview,
+      label: t.ptilo.quick_review,
+      icon: PtiloVectorIcon(PtiloVectorIconData.play, size: 17),
+      tooltip: t.ptilo.quick_review,
+      onPressed: onOpenQuickReview,
+      defaultPlacement: PtiloHeaderItemPlacement.hidden,
+    ),
+  if (onRefresh != null)
+    PtiloHeaderActionSpec(
+      id: PtiloTopBarActionIds.refresh,
+      label: t.ptilo.refresh,
+      icon: PtiloVectorIcon(PtiloVectorIconData.refresh, size: 17),
+      tooltip: t.ptilo.refresh,
+      onPressed: onRefresh,
+      defaultPlacement: PtiloHeaderItemPlacement.hidden,
+    ),
+];
+
+/// 支持「展开 / 紧凑 / 仅选中展开」三种形态的自适应分段 Tab 组。
+class PtiloAdaptiveSegmentedTabs<T> extends StatelessWidget {
+  const PtiloAdaptiveSegmentedTabs({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    this.mode = PtiloTopBarTabMode.expanded,
+    this.size = ConnectedButtonSize.s,
+    this.height = kPtiloConnectedTabHeight,
+    this.spacing = 2.0,
+  });
+
+  final List<PtiloHeaderTabOption<T>> options;
+  final T selected;
+  final ValueChanged<T> onChanged;
+  final PtiloTopBarTabMode mode;
+  final ConnectedButtonSize size;
+  final double height;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConnectedButtonGroup.singleSelect<T>(
+      size: size,
+      height: height,
+      spacing: spacing,
+      selected: selected,
+      options: [
+        for (final opt in options)
+          () {
+            final isSelected = opt.value == selected;
+            final showLabel = switch (mode) {
+              PtiloTopBarTabMode.expanded => true,
+              PtiloTopBarTabMode.compact => false,
+              PtiloTopBarTabMode.selectedOnly => isSelected,
+            };
+            return ConnectedButtonOption<T>(
+              key: opt.key,
+              value: opt.value,
+              icon: opt.iconBuilder(isSelected),
+              label: showLabel ? Text(opt.label, maxLines: 1) : null,
+              tooltip: showLabel ? null : (opt.tooltip ?? opt.label),
+            );
+          }(),
+      ],
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// 按 [PtiloHeaderItemRule] 自动分流「显示 / 更多菜单 / 隐藏」的连续按钮组。
+class PtiloCustomizableActionGroup extends StatelessWidget {
+  const PtiloCustomizableActionGroup({
+    super.key,
+    required this.specs,
+    required this.rules,
+    this.extraOverflowItems = const [],
+    this.onOpenCustomize,
+    this.size = ConnectedButtonSize.s,
+    this.height = kPtiloConnectedTabHeight,
+    this.spacing = 2.0,
+    this.autoOverflow = true,
+    this.maxVisibleItems,
+    this.overflowTooltip,
+    this.overflowKey,
+    this.showCustomizeInOverflow = true,
+  });
+
+  final List<PtiloHeaderActionSpec> specs;
+  final List<PtiloHeaderItemRule> rules;
+  final List<VenireMoreMenuItem> extraOverflowItems;
+  final VoidCallback? onOpenCustomize;
+  final ConnectedButtonSize size;
+  final double height;
+  final double spacing;
+  final bool autoOverflow;
+  final int? maxVisibleItems;
+  final String? overflowTooltip;
+  final Key? overflowKey;
+  final bool showCustomizeInOverflow;
+
+  @override
+  Widget build(BuildContext context) {
+    final specById = {for (final s in specs) s.id: s};
+    final normalized = const PtiloTopBarZoneConfig().normalizedRules(
+      configured: rules,
+      available: [
+        for (final s in specs) (id: s.id, defaultPlacement: s.defaultPlacement),
+      ],
+    );
+
+    final visibleItems = <ConnectedButtonItem>[];
+    final overflowItems = <VenireMoreMenuItem>[];
+
+    for (final rule in normalized) {
+      final spec = specById[rule.id];
+      if (spec == null || spec.isSlotPlaceholder) continue;
+      switch (rule.placement) {
+        case PtiloHeaderItemPlacement.visible:
+          visibleItems.add(
+            ConnectedButtonItem(
+              key: spec.key,
+              icon: spec.icon,
+              label: spec.buttonLabel,
+              tooltip: spec.tooltip ?? spec.label,
+              overflowLabel: spec.label,
+              selected: spec.selected,
+              enabled: spec.enabled,
+              onPressed: spec.onPressed,
+              onLongPressAnchored: spec.onLongPressAnchored,
+            ),
+          );
+        case PtiloHeaderItemPlacement.overflow:
+          overflowItems.add(
+            VenireMoreMenuItem(
+              key: spec.key,
+              leading: spec.icon,
+              label: spec.label,
+              checked: spec.selected ? true : null,
+              onPressed: spec.enabled ? spec.onPressed : null,
+            ),
+          );
+        case PtiloHeaderItemPlacement.hidden:
+          break;
+      }
+    }
+
+    if (extraOverflowItems.isNotEmpty) {
+      for (var i = 0; i < extraOverflowItems.length; i++) {
+        final extra = extraOverflowItems[i];
+        overflowItems.add(
+          i == 0 && overflowItems.isNotEmpty && !extra.dividerBefore
+              ? VenireMoreMenuItem(
+                  key: extra.key,
+                  label: extra.label,
+                  icon: extra.icon,
+                  leading: extra.leading,
+                  subtitle: extra.subtitle,
+                  detail: extra.detail,
+                  onPressed: extra.onPressed,
+                  danger: extra.danger,
+                  checked: extra.checked,
+                  dividerBefore: true,
+                  sectionTitle: extra.sectionTitle,
+                )
+              : extra,
+        );
+      }
+    }
+
+    if (showCustomizeInOverflow && onOpenCustomize != null) {
+      overflowItems.add(
+        VenireMoreMenuItem(
+          icon: Icons.tune_rounded,
+          label: '自定义顶部功能区',
+          dividerBefore: overflowItems.isNotEmpty,
+          onPressed: onOpenCustomize,
+        ),
+      );
+    }
+
+    if (visibleItems.isEmpty && overflowItems.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return ConnectedButtonGroup(
+      size: size,
+      height: height,
+      spacing: spacing,
+      autoOverflow: autoOverflow,
+      maxVisibleItems: maxVisibleItems,
+      overflowKey: overflowKey,
+      overflowTooltip: overflowTooltip ?? t.ptilo.more_actions,
+      items: visibleItems,
+      overflowMenuItems: overflowItems,
+    );
+  }
+}
+
+/// 可嵌入顶栏右侧的内联搜索框（类似原版 Ptilo 顶栏搜索框）。
+class PtiloInlineSearchPill extends StatefulWidget {
+  const PtiloInlineSearchPill({
+    super.key,
+    this.hintText,
+    this.onOpenSearch,
+    this.onSubmitSearch,
+    this.height = kPtiloTopBarActionSize,
+    this.readOnly = false,
+  });
+
+  final String? hintText;
+  final VoidCallback? onOpenSearch;
+  final ValueChanged<String>? onSubmitSearch;
+  final double height;
+  final bool readOnly;
+
+  @override
+  State<PtiloInlineSearchPill> createState() => _PtiloInlineSearchPillState();
+}
+
+class _PtiloInlineSearchPillState extends State<PtiloInlineSearchPill> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _controller.text.trim();
+    if (text.isEmpty) {
+      widget.onOpenSearch?.call();
+      return;
+    }
+    if (widget.onSubmitSearch != null) {
+      widget.onSubmitSearch!(text);
+    } else {
+      widget.onOpenSearch?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final hint = widget.hintText ?? t.ptilo.search;
+    final canType = !widget.readOnly && widget.onSubmitSearch != null;
+
+    Widget pill = Container(
+      height: widget.height,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: ShapeDecoration(
+        color: scheme.surfaceContainerHigh,
+        shape: StadiumBorder(
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35)),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.search_rounded,
+            size: 16,
+            color: scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: canType
+                ? TextField(
+                    controller: _controller,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _submit(),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                      hintText: hint,
+                      hintStyle: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  )
+                : Text(
+                    hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+
+    if (!canType && widget.onOpenSearch != null) {
+      pill = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onOpenSearch,
+        child: pill,
+      );
+    }
+
+    return pill;
+  }
+}
+
+/// 统一的移动端品牌顶栏（修复 `Flexible + Spacer` 导致的右侧留白，支持内联搜索框与按页自定义动作组）。
+class PtiloMobileBrandTopBar extends StatelessWidget {
+  const PtiloMobileBrandTopBar({
+    super.key,
+    required this.leading,
+    required this.config,
+    required this.actionSpecs,
+    this.workspaceBubble,
+    this.onOpenSearch,
+    this.onSubmitSearch,
+    this.onOpenCustomize,
+    this.showCustomizeInOverflow = false,
+    this.previewOnly = false,
+  });
+
+  final Widget leading;
+  final PtiloTopBarZoneConfig config;
+  final List<PtiloHeaderActionSpec> actionSpecs;
+  final Widget? workspaceBubble;
+  final VoidCallback? onOpenSearch;
+  final ValueChanged<String>? onSubmitSearch;
+  final VoidCallback? onOpenCustomize;
+
+  /// 当页面下方没有独立动作组时，可开启此项让顶栏 `···` 也提供自定义入口。
+  final bool showCustomizeInOverflow;
+  final bool previewOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final showSearch = config.showSearchBox;
+    final normalized = config.normalizedRules(
+      configured: config.topBarActions,
+      available: [
+        for (final s in actionSpecs)
+          (id: s.id, defaultPlacement: s.defaultPlacement),
+      ],
+    );
+    final bubbleIndex = normalized.indexWhere(
+      (r) => r.id == PtiloTopBarActionIds.bubble,
+    );
+    final bubbleEnabled =
+        bubbleIndex >= 0 &&
+        normalized[bubbleIndex].placement == PtiloHeaderItemPlacement.visible;
+    final showBubbleHere = bubbleEnabled && workspaceBubble != null;
+
+    final trailingWidgets = <Widget>[];
+    if (!showBubbleHere) {
+      final group = PtiloCustomizableActionGroup(
+        specs: actionSpecs,
+        rules: normalized,
+        size: ConnectedButtonSize.xs,
+        height: kPtiloTopBarActionSize,
+        autoOverflow: false,
+        onOpenCustomize: onOpenCustomize,
+        showCustomizeInOverflow: showCustomizeInOverflow,
+      );
+      trailingWidgets.add(group);
+    } else {
+      final specById = {for (final s in actionSpecs) s.id: s};
+      final beforeRules = normalized.sublist(0, bubbleIndex);
+      final afterRules = normalized.sublist(bubbleIndex + 1);
+      final beforeVisible = beforeRules
+          .where(
+            (r) =>
+                r.placement == PtiloHeaderItemPlacement.visible &&
+                specById[r.id] != null &&
+                !specById[r.id]!.isSlotPlaceholder,
+          )
+          .toList(growable: false);
+      final afterVisible = afterRules
+          .where(
+            (r) =>
+                r.placement == PtiloHeaderItemPlacement.visible &&
+                specById[r.id] != null &&
+                !specById[r.id]!.isSlotPlaceholder,
+          )
+          .toList(growable: false);
+      final allOverflow = normalized
+          .where(
+            (r) =>
+                r.placement == PtiloHeaderItemPlacement.overflow &&
+                specById[r.id] != null &&
+                !specById[r.id]!.isSlotPlaceholder,
+          )
+          .toList(growable: false);
+      final hasTrailingOverflow =
+          allOverflow.isNotEmpty ||
+          (showCustomizeInOverflow && onOpenCustomize != null);
+
+      if (beforeVisible.isNotEmpty) {
+        trailingWidgets.add(
+          PtiloCustomizableActionGroup(
+            specs: [
+              for (final r in beforeVisible) specById[r.id]!,
+            ],
+            rules: beforeVisible,
+            size: ConnectedButtonSize.xs,
+            height: kPtiloTopBarActionSize,
+            autoOverflow: false,
+            showCustomizeInOverflow: false,
+          ),
+        );
+      }
+      trailingWidgets.add(workspaceBubble!);
+      if (afterVisible.isNotEmpty || hasTrailingOverflow) {
+        trailingWidgets.add(
+          PtiloCustomizableActionGroup(
+            specs: [
+              for (final r in afterVisible) specById[r.id]!,
+              for (final r in allOverflow) specById[r.id]!,
+            ],
+            rules: [...afterVisible, ...allOverflow],
+            size: ConnectedButtonSize.xs,
+            height: kPtiloTopBarActionSize,
+            autoOverflow: false,
+            onOpenCustomize: onOpenCustomize,
+            showCustomizeInOverflow: showCustomizeInOverflow,
+          ),
+        );
+      }
+    }
+
+    final row = Row(
+      children: [
+        if (showSearch) ...[
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 112),
+            child: leading,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: PtiloInlineSearchPill(
+              readOnly: previewOnly,
+              onOpenSearch: previewOnly ? null : onOpenSearch,
+              onSubmitSearch: previewOnly ? null : onSubmitSearch,
+            ),
+          ),
+        ] else
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: leading,
+            ),
+          ),
+        for (final w in trailingWidgets) ...[
+          const SizedBox(width: 6),
+          w,
+        ],
+      ],
+    );
+
+    if (onOpenCustomize == null || previewOnly) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: onOpenCustomize,
+      onSecondaryTap: onOpenCustomize,
+      child: row,
+    );
+  }
+}
+
+/// 统一的页面控制栏：按配置决定将「分段 Tab 组」与「页面连续动作按钮组」合并为单行或拆分为双行。
+class PtiloUnifiedControlRow<T> extends StatelessWidget {
+  const PtiloUnifiedControlRow({
+    super.key,
+    required this.config,
+    required this.actionSpecs,
+    this.tabs,
+    this.selectedTab,
+    this.onTabChanged,
+    this.extraOverflowItems = const [],
+    this.onOpenCustomize,
+    this.tabHeight = kPtiloConnectedTabHeight,
+    this.actionHeight = kPtiloConnectedTabHeight,
+    this.actionSize = ConnectedButtonSize.s,
+    this.maxVisibleActions,
+    this.spacing = 8,
+  });
+
+  final PtiloTopBarZoneConfig config;
+  final List<PtiloHeaderActionSpec> actionSpecs;
+  final List<PtiloHeaderTabOption<T>>? tabs;
+  final T? selectedTab;
+  final ValueChanged<T>? onTabChanged;
+  final List<VenireMoreMenuItem> extraOverflowItems;
+  final VoidCallback? onOpenCustomize;
+  final double tabHeight;
+  final double actionHeight;
+  final ConnectedButtonSize actionSize;
+  final int? maxVisibleActions;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasTabs =
+        tabs != null &&
+        tabs!.isNotEmpty &&
+        selectedTab != null &&
+        onTabChanged != null;
+
+    final tabWidget = hasTabs
+        ? PtiloAdaptiveSegmentedTabs<T>(
+            options: tabs!,
+            selected: selectedTab as T,
+            onChanged: onTabChanged!,
+            mode: config.tabDisplayMode,
+            height: tabHeight,
+          )
+        : null;
+
+    final actionWidget = PtiloCustomizableActionGroup(
+      specs: actionSpecs,
+      rules: config.pageActions,
+      extraOverflowItems: extraOverflowItems,
+      onOpenCustomize: onOpenCustomize,
+      size: actionSize,
+      height: actionHeight,
+      autoOverflow: true,
+      maxVisibleItems: maxVisibleActions,
+    );
+
+    if (tabWidget == null) {
+      return Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: actionWidget,
+      );
+    }
+
+    if (config.mergeHeaderRows) {
+      return Row(
+        children: [
+          Flexible(
+            flex: 0,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: tabWidget,
+            ),
+          ),
+          SizedBox(width: spacing),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: actionWidget,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: tabWidget,
+        ),
+        SizedBox(height: spacing),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: actionWidget,
+        ),
+      ],
+    );
+  }
+}
