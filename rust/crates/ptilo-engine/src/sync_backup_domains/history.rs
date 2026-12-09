@@ -112,6 +112,43 @@ pub(crate) fn apply_sync_history(
     Ok(())
 }
 
+/// Removes local browse history rows that are absent from the merged cloud sync snapshot.
+pub(crate) fn prune_synced_history(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+    let Some(arr) = val.as_array() else {
+        return Ok(());
+    };
+    let keep: std::collections::HashSet<(i64, String)> = arr
+        .iter()
+        .filter_map(|item| {
+            let wid = item.get("workId").and_then(Value::as_i64)?;
+            let wt = item
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust")
+                .to_string();
+            Some((wid, wt))
+        })
+        .collect();
+    let existing = load_history_value(conn)?;
+    for row in existing.as_array().into_iter().flatten() {
+        let Some(wid) = row.get("workId").and_then(Value::as_i64) else {
+            continue;
+        };
+        let wt = row
+            .get("workType")
+            .and_then(Value::as_str)
+            .unwrap_or("illust");
+        if !keep.contains(&(wid, wt.to_string())) {
+            conn.execute(
+                "DELETE FROM ptilo_browse_history WHERE workId = ?1 AND workType = ?2;",
+                params![wid, wt],
+            )
+            .map_err(sql_err)?;
+        }
+    }
+    Ok(())
+}
+
 fn history_by_key(value: &Value) -> std::collections::BTreeMap<(i64, &str), &Value> {
     value
         .as_array()
