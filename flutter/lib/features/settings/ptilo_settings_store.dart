@@ -155,6 +155,7 @@ class PtiloSettingsStore extends ChangeNotifier {
   PtiloSettingsStore({required this.client});
 
   final PtiloCoreClient client;
+  VoidCallback? onSettingsPersisted;
 
   bool _hydrated = false;
   bool _loading = false;
@@ -425,6 +426,10 @@ class PtiloSettingsStore extends ChangeNotifier {
         if (patch.keys.any((k) => k.startsWith('network.'))) {
           PtiloImageCacheCoordinator.instance.clearFailures();
         }
+        if (!_disposed &&
+            patch.keys.any((k) => !k.startsWith('cloudSync.'))) {
+          onSettingsPersisted?.call();
+        }
         return true;
       } catch (e) {
         _lastError = e.toString();
@@ -683,7 +688,10 @@ class PtiloSettingsStore extends ChangeNotifier {
         'sync.widget_boards.import',
         {'json': boardPayload},
       );
-      if (response.ok) return;
+      if (response.ok) {
+        if (!_disposed) onSettingsPersisted?.call();
+        return;
+      }
     } catch (_) {
       // Some compatibility hosts only support settings import.
     }

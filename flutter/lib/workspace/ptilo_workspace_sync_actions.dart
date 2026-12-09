@@ -50,6 +50,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     if (pools != null) localPools = pools;
     await syncQuickReviewForActiveAccount();
     await restoreQuickReviewWorks();
+    await onCloudSyncApplied?.call();
     _notifyWorkspaceListeners();
   }
 
@@ -81,6 +82,21 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     if (_disposed || !isLiveBackend) return;
     _quickReviewAutoSyncDebounce?.cancel();
     _quickReviewAutoSyncDebounce = Timer(const Duration(seconds: 3), () {
+      if (_disposed) return;
+      unawaited(syncQuickReviewCloudSilently(force: true, push: true));
+    });
+  }
+
+  /// 设置、搜索预设、稍后再看、屏蔽规则与收藏标签变更后，按 5 秒防抖自动推送（仅在已开启自动云同步时生效）。
+  void scheduleDebouncedCloudAutoSync() {
+    if (_disposed ||
+        !isLiveBackend ||
+        !_cloudSyncConfigured ||
+        !_autoSyncEnabled) {
+      return;
+    }
+    _cloudAutoSyncDebounce?.cancel();
+    _cloudAutoSyncDebounce = Timer(const Duration(seconds: 5), () {
       if (_disposed) return;
       unawaited(syncQuickReviewCloudSilently(force: true, push: true));
     });
@@ -141,6 +157,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
           : res.message;
       if (res.ok) {
         await hydrateFromBackend();
+        await onCloudSyncApplied?.call();
       }
     } catch (e) {
       lastSyncStatus = t.ptilo.cloud_sync_failed_e(ph1: e);

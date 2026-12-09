@@ -340,8 +340,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool _autoSyncEnabled = false;
   int _autoSyncIntervalMinutes = 60;
   Timer? _quickReviewAutoSyncDebounce;
+  Timer? _cloudAutoSyncDebounce;
   Timer? _periodicCloudSyncTimer;
   DateTime? _lastSilentCloudSyncAt;
+  Future<void> Function()? onCloudSyncApplied;
 
   bool get isLiveBackend => client.isLiveKotlinDaemon;
 
@@ -982,6 +984,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     notifyListeners();
     if (isLiveBackend) {
       await _safeCall(() => client.toggleFavoriteTagRust(clean));
+      scheduleDebouncedCloudAutoSync();
     }
   }
 
@@ -1003,6 +1006,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     );
     localPools = await client.listLocalPools();
     notifyListeners();
+    scheduleDebouncedCloudAutoSync();
   }
 
   @override
@@ -1010,6 +1014,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     _disposed = true;
     _bubbleSaveTimer?.cancel();
     _quickReviewAutoSyncDebounce?.cancel();
+    _cloudAutoSyncDebounce?.cancel();
     _periodicCloudSyncTimer?.cancel();
     detachExternalSourceListener();
     gestureStore.removeListener(_notifyWorkspaceListeners);
