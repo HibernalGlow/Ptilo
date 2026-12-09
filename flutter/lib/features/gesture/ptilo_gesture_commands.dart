@@ -373,7 +373,8 @@ class PtiloGestureCommandLayer extends StatelessWidget {
     ];
     return ListenableBuilder(
       listenable: store,
-      builder: (context, _) {
+      child: child,
+      builder: (context, staticChild) {
         final scheme = Theme.of(context).colorScheme;
         return VenireGestureCommandHost(
           store: store,
@@ -385,7 +386,7 @@ class PtiloGestureCommandLayer extends StatelessWidget {
           ),
           onDispatchAction: (actionId, binding) =>
               _dispatch(context, actionId, binding),
-          child: child,
+          child: staticChild!,
         );
       },
     );
