@@ -33,6 +33,7 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
             art: work,
             detail: detail,
             client: _controller.client,
+            sourceCapabilities: _controller.sourceCapabilities,
             sessionDelegate: buildPtiloReaderSessionDelegate(
               _controller,
               work,

@@ -14,6 +14,7 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 
 /// Virtual URL prefix passed to RossiReader for Pixiv ugoira works so the
 /// reader resolves the Rust-encoded animated GIF on demand.
@@ -125,6 +126,7 @@ OpenMediaRequest? buildPtiloMediaRequest({
   int page = 0,
   ReaderSessionDelegate? sessionDelegate,
   MediaReaderCollection? collection,
+  PtiloSourceCapabilityRegistry? sourceCapabilities,
 }) {
   final isUgoira =
       art.mediaType == PtiloMediaLens.ugoira ||
@@ -178,7 +180,10 @@ OpenMediaRequest? buildPtiloMediaRequest({
     imageFileResolver: client == null || !client.isLiveKotlinDaemon
         ? null
         : (url) async {
-            if (!isUgoira && art.sourceId == 'pixiv' && art.numericId > 0) {
+            if (!isUgoira &&
+                (sourceCapabilities?.isPixivBacked(art.sourceId) ??
+                    art.sourceId == 'pixiv') &&
+                art.numericId > 0) {
               final index = pageUrls.indexOf(url);
               if (index >= 0) {
                 final paths = await (downloadedPages ??= loadDownloadedPages(
@@ -388,15 +393,14 @@ ReaderSessionDelegate buildPtiloNovelSessionDelegate(
               ))
                 if (_decodeMark(row['note']) case final m?) m,
             ],
-            saveBookmark: (m) => controller.client
-                .addReaderBookmarkWithId(
-                  accountId: accountId,
-                  workKey: 'novel:$novelId',
-                  bookmarkId: '${m['id']}',
-                  position: (m['charOffset'] as num?)?.toInt() ?? 0,
-                  label: jsonEncode(m),
-                  excerpt: '${m['excerpt'] ?? ''}',
-                ),
+            saveBookmark: (m) => controller.client.addReaderBookmarkWithId(
+              accountId: accountId,
+              workKey: 'novel:$novelId',
+              bookmarkId: '${m['id']}',
+              position: (m['charOffset'] as num?)?.toInt() ?? 0,
+              label: jsonEncode(m),
+              excerpt: '${m['excerpt'] ?? ''}',
+            ),
             removeBookmark: (id) => controller.client.removeReaderBookmark(
               accountId: accountId,
               workKey: 'novel:$novelId',
@@ -562,9 +566,7 @@ Future<CapabilityResult?> handoffNovelToFushi({
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (routeContext) {
-          final page = Scaffold(
-            body: VenireNovelReaderHost(request: request),
-          );
+          final page = Scaffold(body: VenireNovelReaderHost(request: request));
           return VenireShellScope.maybeOf(routeContext) != null
               ? page
               : VenireShellScope(controller: shell, child: page);
@@ -592,7 +594,6 @@ Future<CapabilityResult?> handoffNovelToFushi({
   }
   return res;
 }
-
 
 /// Night Reader mark JSON stored alongside the Ptilo row.
 Map<String, Object?>? _decodeMark(Object? raw) {
