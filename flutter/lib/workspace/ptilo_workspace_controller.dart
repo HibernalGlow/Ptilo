@@ -711,8 +711,14 @@ final class PtiloWorkspaceController extends ChangeNotifier
       : catalog.reversed.toList(growable: false);
 
   bool isArtworkMuted(PtiloArtworkItem art) {
-    if (art.numericId > 0 && mutedWorkIds.contains(art.numericId)) return true;
-    if (art.numericArtistId > 0 && mutedUserIds.contains(art.numericArtistId)) {
+    // 作品 / 用户屏蔽表为 Pixiv 数字 id，外部来源同号 nativeId 不得被误伤。
+    final pixiv = sourceCapabilities.isPixivBacked(art.sourceId);
+    if (pixiv && art.numericId > 0 && mutedWorkIds.contains(art.numericId)) {
+      return true;
+    }
+    if (pixiv &&
+        art.numericArtistId > 0 &&
+        mutedUserIds.contains(art.numericArtistId)) {
       return true;
     }
     if (mutedTags.isEmpty) return false;
