@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart';
 
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
 /// 浏览行为沙盒：
@@ -39,6 +43,31 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
   bool _blockedNotice = false;
 
   PtiloSettingsStore get _store => widget.settingsStore;
+
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _store.addListener(_onStoreChanged);
+  }
+
+  @override
+  void didUpdateWidget(PtiloBrowseSandboxStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.settingsStore, widget.settingsStore)) {
+      oldWidget.settingsStore.removeListener(_onStoreChanged);
+      widget.settingsStore.addListener(_onStoreChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
 
   bool get _recordHistory => _store.boolValue('browsing.recordHistory', true);
   bool get _insertRelated =>
@@ -106,31 +135,48 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
           spacing: 6,
           runSpacing: 6,
           children: [
-            VenireStageStatusChip(
-              label: _recordHistory
-                  ? t.ptilo.browse_stage_footprint
-                  : t.ptilo.browse_stage_footprint_off,
-              icon: Icons.history_rounded,
-              emphasized: _recordHistory,
+            VenirePreviewTarget(
+              id: 'footprint',
+              child: VenireStageStatusChip(
+                label: _recordHistory
+                    ? t.ptilo.browse_stage_footprint
+                    : t.ptilo.browse_stage_footprint_off,
+                icon: Icons.history_rounded,
+                emphasized: _recordHistory,
+              ),
             ),
-            VenireStageStatusChip(
-              label: _privateByDefault
-                  ? t.ptilo.browse_stage_private
-                  : t.ptilo.browse_stage_public,
-              icon: _privateByDefault
-                  ? Icons.lock_rounded
-                  : Icons.public_rounded,
+            VenirePreviewTarget(
+              id: 'private',
+              child: VenireStageStatusChip(
+                label: _privateByDefault
+                    ? t.ptilo.browse_stage_private
+                    : t.ptilo.browse_stage_public,
+                icon: _privateByDefault
+                    ? Icons.lock_rounded
+                    : Icons.public_rounded,
+              ),
             ),
-            if (_followOnBookmark)
-              VenireStageStatusChip(
+            VenirePreviewTarget(
+              id: 'follow',
+              child: VenireStageStatusChip(
                 label: t.ptilo.browse_stage_followed,
                 icon: Icons.person_add_alt_1_rounded,
               ),
-            if (_insertRelated)
-              VenireStageStatusChip(
+            ),
+            VenirePreviewTarget(
+              id: 'related',
+              child: VenireStageStatusChip(
                 label: t.ptilo.browse_stage_related_inserted,
                 icon: Icons.auto_awesome_rounded,
               ),
+            ),
+            VenirePreviewTarget(
+              id: 'filter',
+              child: VenireStageStatusChip(
+                label: ptiloL10n(context, '隐藏已收藏', 'Hide bookmarked'),
+                icon: Icons.filter_alt_rounded,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 10),
@@ -145,7 +191,9 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
             ),
           )
         else
-          SizedBox(
+          VenirePreviewTarget(
+            id: 'unbookmark',
+            child: SizedBox(
             height: 128,
             child: ListView.separated(
               key: const ValueKey('browse_stage_list'),
@@ -167,6 +215,7 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
                 );
               },
             ),
+          ),
           ),
         if (_blockedNotice) ...[
           const SizedBox(height: 8),
@@ -252,6 +301,95 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
       ],
     );
 
+    void set(String key, bool v) => unawaited(_store.setValue(key, v));
+    Widget sw(String label, String key, bool value) => SwitchListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+      value: value,
+      onChanged: (v) => set(key, v),
+    );
+    VenireLivePreviewItem item(
+      String id,
+      String label,
+      String key,
+      bool value, [
+      List<Widget> extra = const [],
+    ]) => VenireLivePreviewItem(
+      id: id,
+      label: label,
+      visible: value,
+      onVisibleChanged: (v) => set(key, v),
+      editorBuilder: (_) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: extra,
+      ),
+    );
+
+    return VenireSettingsLivePreview(
+      key: const ValueKey('browse_live_preview'),
+      // 默认 auto：原地气泡优先，放不下或预览中不出现的项才走引线
+      strings: VenireLivePreviewStrings(
+        show: ptiloL10n(context, '启用', 'Enable'),
+        hidden: ptiloL10n(context, '已关闭', 'Off'),
+        close: ptiloL10n(context, '关闭', 'Close'),
+      ),
+      items: [
+        item('footprint', t.ptilo.record_browse_footprint_history,
+            'browsing.recordHistory', _recordHistory),
+        item('private', t.ptilo.bookmark_artworks_privately_by_default,
+            'bookmark.privateByDefault', _privateByDefault),
+        item('follow',
+            ptiloL10n(context, '收藏后自动关注', 'Follow Artist on Bookmark'),
+            'bookmark.followArtistOnBookmark', _followOnBookmark, [
+          sw(ptiloL10n(context, '默认私密关注', 'Private Follow by Default'),
+              'bookmark.privateFollowByDefault', _privateFollow),
+        ]),
+        item('related',
+            ptiloL10n(context, '收藏后自动插入相关推荐',
+                'Insert Related Artworks on Bookmark'),
+            'browsing.insertRelatedOnBookmark', _insertRelated),
+        item('unbookmark', ptiloL10n(context, '允许取消收藏', 'Allow Unbookmark'),
+            'bookmark.allowUnbookmark', _allowUnbookmark),
+        VenireLivePreviewItem(
+          id: 'filter',
+          label: ptiloL10n(context, '已收藏作品过滤', 'Bookmarked Artwork Filter'),
+          visible: _filterForScene,
+          onVisibleChanged: (v) => set(
+            switch (_scene) {
+              'rank' => 'browsing.filterRankBookmarked',
+              'search' => 'browsing.searchFilterBookmarked',
+              _ => 'browsing.filterRecmdBookmarked',
+            },
+            v,
+          ),
+          editorBuilder: (_) => const SizedBox.shrink(),
+        ),
+        // 其余两个场景在当前预览画面中不出现：无 VenirePreviewTarget，自动走引线卡片
+        for (final (scene, key, label) in [
+          ('rank', 'browsing.filterRankBookmarked',
+              t.ptilo.hide_bookmarked_artworks_in_rankings),
+          ('recmd', 'browsing.filterRecmdBookmarked',
+              t.ptilo.hide_bookmarked_artworks_in_the_recommendation_feed),
+          ('search', 'browsing.searchFilterBookmarked',
+              ptiloL10n(context, '搜索结果过滤已收藏',
+                  'Hide Bookmarked in Search Results')),
+        ])
+          if (scene != (_scene == 'rank' || _scene == 'search' ? _scene : 'recmd'))
+            VenireLivePreviewItem(
+              id: 'filter_$scene',
+              label: label,
+              visible: _store.boolValue(key, false),
+              onVisibleChanged: (v) => set(key, v),
+              placement: VenireLivePreviewPlacement.callout,
+              editorBuilder: (_) => const SizedBox.shrink(),
+            ),
+      ],
+      stageBuilder: (_) => _buildStageCard(stage, controls),
+    );
+  }
+
+  Widget _buildStageCard(Widget stage, Widget controls) {
     return VenirePreviewStage(
       key: const ValueKey('browse_sandbox_stage'),
       title: t.ptilo.browse_stage_title,
