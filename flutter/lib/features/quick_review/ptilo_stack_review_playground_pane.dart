@@ -134,9 +134,11 @@ class _PtiloStackReviewPlaygroundPaneState
     });
   }
 
-  String get _phaseLabel {
-    if (_dragY.abs() > 8) return 'Dragging';
-    return _expanded ? 'Expanded' : 'Collapsed';
+  String _phaseLabel(BuildContext context) {
+    if (_dragY.abs() > 8) return ptiloL10n(context, '拖拽中', 'Dragging');
+    return _expanded
+        ? ptiloL10n(context, '多卡展开', 'Expanded')
+        : ptiloL10n(context, '单卡收起', 'Collapsed');
   }
 
   @override
@@ -198,7 +200,7 @@ class _PtiloStackReviewPlaygroundPaneState
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  _phaseLabel,
+                  _phaseLabel(context),
                   style: tt.labelMedium?.copyWith(
                     color: scheme.onPrimaryContainer,
                     fontWeight: FontWeight.w800,
@@ -490,8 +492,8 @@ class _PtiloStackReviewPlaygroundPaneState
                 Text(
                   ptiloL10n(
                     context,
-                    'StackReviewEngine 交互实验室 · 下拉短拖切卡 / 长拖展开多卡',
-                    'StackReviewEngine Lab · short pull to switch / deep pull to expand',
+                    '空间堆叠交互预览 · 下拉短拖切卡 / 深拉展开多卡',
+                    'Spatial stack preview · short pull to switch / deep pull to expand',
                   ),
                   style: tt.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
