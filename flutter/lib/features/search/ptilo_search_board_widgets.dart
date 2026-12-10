@@ -41,7 +41,6 @@ class PtiloSearchWidgetCardShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final inGrid = CardLayoutScope.maybeOf(context) != null;
     final visualScope = PtiloSearchWidgetVisualScope.maybeOf(context);
     final placement = visualScope?.placement;
     return VenireWidgetCardShell(
@@ -62,10 +61,10 @@ class PtiloSearchWidgetCardShell extends StatelessWidget {
       editControls: visualScope?.editControls,
       badgeUsesAccent: true,
       hideBadgeWhenEditing: false,
-      expandBody: inGrid,
-      padding: const EdgeInsets.all(12),
-      useCardLayoutScope: true,
-      child: inGrid ? SingleChildScrollView(child: child) : child,
+      expandBody: false,
+      padding: const EdgeInsets.all(14),
+      useCardLayoutScope: false,
+      child: child,
     );
   }
 }
@@ -489,50 +488,47 @@ class PtiloSearchHistoryWidgetCard extends StatelessWidget {
       badgeText: pinned.isNotEmpty ? '${pinned.length} 置顶' : null,
       accentRole: WidgetAccentRole.tertiary,
       isEditing: isEditing,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (needle.isNotEmpty) ...[
-                _MiniDockPill(
-                  label: pinned.contains(controller.searchQuery.trim())
-                      ? '已置顶'
-                      : '置顶当前词',
-                  bg: scheme.primaryContainer,
-                  fg: scheme.onPrimaryContainer,
-                  onTap: () =>
-                      controller.togglePinKeyword(controller.searchQuery),
-                ),
-                const SizedBox(width: 6),
-              ],
-              _MiniDockPill(
-                label: '显隐',
-                bg: scheme.surfaceContainerHigh,
-                fg: scheme.onSurfaceVariant,
-                onTap: onOpenVisibilitySettings,
-              ),
-              if (recent.isNotEmpty) ...[
-                const SizedBox(width: 6),
-                _MiniDockPill(
-                  label: '清空',
-                  bg: scheme.surfaceContainerHigh,
-                  fg: scheme.onSurfaceVariant,
-                  onTap: controller.clearSearchHistory,
-                ),
-              ],
-            ],
+          if (needle.isNotEmpty) ...[
+            _MiniDockPill(
+              label: pinned.contains(controller.searchQuery.trim())
+                  ? '已置顶'
+                  : '置顶当前词',
+              bg: scheme.primaryContainer,
+              fg: scheme.onPrimaryContainer,
+              onTap: () => controller.togglePinKeyword(controller.searchQuery),
+            ),
+            const SizedBox(width: 6),
+          ],
+          _MiniDockPill(
+            label: '显隐',
+            bg: scheme.surfaceContainerHigh,
+            fg: scheme.onSurfaceVariant,
+            onTap: onOpenVisibilitySettings,
           ),
-          const SizedBox(height: 8),
-          if (pinned.isEmpty && recent.isEmpty)
-            Text(
-              '暂无历史记录，搜索过的标签或关键词会自动保存在这里。',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+          if (recent.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            _MiniDockPill(
+              label: '清空',
+              bg: scheme.surfaceContainerHigh,
+              fg: scheme.onSurfaceVariant,
+              onTap: controller.clearSearchHistory,
+            ),
+          ],
+        ],
+      ),
+      child: pinned.isEmpty && recent.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                '暂无历史记录，搜索过的标签或关键词会自动保存在这里。',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
             )
-          else
-            Wrap(
+          : Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
@@ -560,8 +556,6 @@ class PtiloSearchHistoryWidgetCard extends StatelessWidget {
                   ),
               ],
             ),
-        ],
-      ),
     );
   }
 }

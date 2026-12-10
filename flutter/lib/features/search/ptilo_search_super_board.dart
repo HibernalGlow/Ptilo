@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
@@ -26,8 +28,25 @@ class PtiloSearchWidgetVisualScope extends InheritedWidget {
       editControls != oldWidget.editControls;
 }
 
-/// 通用搜索小组件看板（基于 `venire_widget_grid::SuperGrid`，支持 ADR-0027
-/// Content-first Spatial Widgets、拖拽移动、右下角缩放与 Layer 3 外观检查器）。
+final class _SearchBoardSlot {
+  const _SearchBoardSlot({
+    required this.slotId,
+    required this.members,
+    this.groupId,
+  });
+
+  final String slotId;
+  final List<VenireWidgetPlacement> members;
+  final String? groupId;
+
+  VenireWidgetPlacement get leader => members.first;
+  bool get isStacked => members.length > 1;
+}
+
+/// 通用搜索小组件看板（对齐 CMP `PtiloSearchWidgetCatalog.kt` + `PtiloWidgetGrid.kt`）：
+/// - 响应容器宽度自动在 2 / 3 / 4 列之间切换，默认柔性高度按内容自然撑开；
+/// - 支持在检查器中自由设置列宽、行高或精确像素高度（`customHeightDp`）；
+/// - 支持将多枚小组件堆叠到同一槽位，并通过左右滑动手势或底部导航条切换。
 class PtiloSearchSuperBoard extends StatefulWidget {
   const PtiloSearchSuperBoard({
     super.key,
@@ -38,7 +57,7 @@ class PtiloSearchSuperBoard extends StatefulWidget {
     this.hiddenIds = const <String>{},
   });
 
-  /// 暂不参与布局的小组件（如搜索框收起时的 `search_bar`）。
+  /// 暂不参与布局的小组件。
   final Set<String> hiddenIds;
 
   final bool isCompact;
@@ -69,13 +88,11 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
     WidgetSpan.expanded4x2,
   ];
 
-  /// 桌面 4 列非对称 Bento + ADR-0027 Ambient/Borderless 拼合：
-  /// - Row 0-1: `search_bar` (2×2, tinted + ambient) + `search_preset_bar` (2×1, minimal) + `search_history_pinned` (2×1, minimal)
-  /// - Row 2-3: `search_favorite_tags` (1×2, borderless + minimal) + `search_trending_tags` (3×2, borderless + minimal)
+  /// 1:1 对齐 CMP `DEFAULT_SEARCH_WIDGET_PLACEMENTS`：
   static const List<VenireWidgetPlacement> _defaultPlacements = [
     VenireWidgetPlacement(
       id: 'search_bar',
-      span: WidgetSpan.medium2x2,
+      span: WidgetSpan.expanded4x2,
       surfaceStyle: WidgetSurfaceStyle.tinted,
       chromeMode: WidgetChromeMode.ambient,
     ),
@@ -93,13 +110,13 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
     ),
     VenireWidgetPlacement(
       id: 'search_favorite_tags',
-      span: WidgetSpan(cols: 1, rows: 2),
+      span: WidgetSpan.full4x1,
       surfaceStyle: WidgetSurfaceStyle.borderless,
       chromeMode: WidgetChromeMode.minimal,
     ),
     VenireWidgetPlacement(
       id: 'search_trending_tags',
-      span: WidgetSpan(cols: 3, rows: 2),
+      span: WidgetSpan.expanded4x2,
       surfaceStyle: WidgetSurfaceStyle.borderless,
       chromeMode: WidgetChromeMode.minimal,
     ),
@@ -112,11 +129,76 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
   }
 
   void _updatePlacement(VenireWidgetPlacement updated) {
+    final gid = updated.groupId;
     setState(() {
       _placements = _placements
-          .map((p) => p.id == updated.id ? updated : p)
+          .map((p) {
+            if (p.id == updated.id) return updated;
+            if (gid != null && gid.isNotEmpty && p.groupId == gid) {
+              return p.copyWith(
+                span: updated.span,
+                customHeightDp: updated.customHeightDp,
+                clearCustomHeight: updated.customHeightDp == null,
+              );
+            }
+            return p;
+          })
           .toList(growable: false);
     });
+  }
+
+  void _stackWidgets(String sourceId, String targetId) {
+    if (sourceId == targetId) return;
+    final target = _placements.where((p) => p.id == targetId).firstOrNull;
+    if (target == null) return;
+    final groupId = (target.groupId != null && target.groupId!.isNotEmpty)
+        ? target.groupId!
+        : 'stack_$targetId';
+    setState(() {
+      final next = _placements
+          .map((p) {
+            if (p.id == targetId) return p.copyWith(groupId: groupId);
+            if (p.id == sourceId) {
+              return p.copyWith(
+                groupId: groupId,
+                span: target.span,
+                customHeightDp: target.customHeightDp,
+                clearCustomHeight: target.customHeightDp == null,
+              );
+            }
+            return p;
+          })
+          .toList(growable: false);
+      _placements = _cleanupSingletonGroups(next);
+    });
+  }
+
+  void _unstackWidget(String id) {
+    setState(() {
+      final next = _placements
+          .map((p) => p.id == id ? p.copyWith(clearGroupId: true) : p)
+          .toList(growable: false);
+      _placements = _cleanupSingletonGroups(next);
+    });
+  }
+
+  List<VenireWidgetPlacement> _cleanupSingletonGroups(
+    List<VenireWidgetPlacement> list,
+  ) {
+    final counts = <String, int>{};
+    for (final p in list) {
+      final gid = p.groupId;
+      if (gid != null && gid.isNotEmpty) {
+        counts[gid] = (counts[gid] ?? 0) + 1;
+      }
+    }
+    return [
+      for (final p in list)
+        if (p.groupId != null && (counts[p.groupId!] ?? 0) <= 1)
+          p.copyWith(clearGroupId: true)
+        else
+          p,
+    ];
   }
 
   void _moveWidget(String id, int delta) {
@@ -138,31 +220,59 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
             final idx = _searchCycleSpans.indexOf(p.span);
             final nextSpan =
                 _searchCycleSpans[(idx + 1) % _searchCycleSpans.length];
-            return p.copyWith(span: nextSpan);
+            return p.copyWith(span: nextSpan, clearCustomHeight: true);
           })
           .toList(growable: false);
     });
   }
 
-  GridItem _buildGridItem(
+  List<_SearchBoardSlot> _buildSlots(List<VenireWidgetPlacement> visible) {
+    final groupBuckets = <String, List<VenireWidgetPlacement>>{};
+    for (final p in visible) {
+      final gid = p.groupId;
+      if (gid != null && gid.isNotEmpty) {
+        groupBuckets.putIfAbsent(gid, () => <VenireWidgetPlacement>[]).add(p);
+      }
+    }
+    final consumedGroups = <String>{};
+    final slots = <_SearchBoardSlot>[];
+    for (final p in visible) {
+      final gid = p.groupId;
+      if (gid != null && gid.isNotEmpty) {
+        final members = groupBuckets[gid]!;
+        if (members.length > 1) {
+          if (consumedGroups.add(gid)) {
+            slots.add(
+              _SearchBoardSlot(
+                slotId: members.first.id,
+                members: List<VenireWidgetPlacement>.unmodifiable(members),
+                groupId: gid,
+              ),
+            );
+          }
+          continue;
+        }
+      }
+      slots.add(_SearchBoardSlot(slotId: p.id, members: [p]));
+    }
+    return slots;
+  }
+
+  WidgetSpan _effectiveSpan(VenireWidgetPlacement placement, int columns) {
+    final raw = placement.span;
+    if (columns <= 2) {
+      return WidgetSpan(cols: raw.cols >= 2 ? columns : 1, rows: raw.rows);
+    }
+    return WidgetSpan(cols: raw.cols.clamp(1, columns), rows: raw.rows);
+  }
+
+  Widget _buildSingleMemberCard(
     BuildContext context,
     VenireWidgetPlacement placement,
+    WidgetSpan effectiveSpan,
     int columns,
+    List<VenireStackCandidate> stackCandidates,
   ) {
-    final raw = placement.span;
-    final WidgetSpan effectiveSpan;
-    if (widget.isCompact &&
-        placement.id == 'search_favorite_tags' &&
-        raw.cols == 1 &&
-        raw.rows >= 2) {
-      effectiveSpan = WidgetSpan.wide2x1;
-    } else {
-      effectiveSpan = WidgetSpan(
-        cols: raw.cols.clamp(1, columns),
-        rows: raw.rows,
-      );
-    }
-
     void openInspector() => showVenireWidgetInspector(
       context,
       title: _widgetTitles[placement.id] ?? placement.id,
@@ -171,6 +281,12 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
         supportedSpans: _searchCycleSpans,
         columns: columns,
       ),
+      maxColumns: columns,
+      maxRows: 6,
+      currentResolvedHeightDp: placement.customHeightDp,
+      stackCandidates: stackCandidates,
+      onStackWith: (targetId) => _stackWidgets(placement.id, targetId),
+      onUnstack: () => _unstackWidget(placement.id),
       onChanged: _updatePlacement,
     );
 
@@ -178,6 +294,7 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
         ? VenireWidgetEditControls(
             colSpan: effectiveSpan.cols,
             rowSpan: effectiveSpan.rows,
+            customHeightDp: placement.customHeightDp,
             onInspect: openInspector,
             onMoveUp: () => _moveWidget(placement.id, -1),
             onMoveDown: () => _moveWidget(placement.id, 1),
@@ -185,11 +302,8 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
           )
         : null;
 
-    return GridItem(
+    Widget card = KeyedSubtree(
       key: ValueKey<String>(placement.id),
-      crossAxisCellCount: effectiveSpan.cols,
-      mainAxisCellCount: effectiveSpan.rows.toDouble(),
-      logicalWidthSpan: effectiveSpan.cols.clamp(1, 4),
       child: VenireWidgetInspectScope(
         onInspect: openInspector,
         child: PtiloSearchWidgetVisualScope(
@@ -199,109 +313,376 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
         ),
       ),
     );
+    if (placement.customHeightDp != null) {
+      card = SizedBox(height: placement.customHeightDp, child: card);
+    }
+    return card;
+  }
+
+  Widget _buildSlotWidget(
+    BuildContext context,
+    _SearchBoardSlot slot,
+    WidgetSpan effectiveSpan,
+    int columns,
+    List<VenireStackCandidate> stackCandidates,
+  ) {
+    if (!slot.isStacked) {
+      return _buildSingleMemberCard(
+        context,
+        slot.leader,
+        effectiveSpan,
+        columns,
+        stackCandidates,
+      );
+    }
+    final customHeight = slot.leader.customHeightDp;
+    final stack = VenireWidgetStack(
+      stackId: slot.groupId ?? slot.slotId,
+      isEditing: widget.isEditing,
+      expandContent: customHeight != null,
+      entries: [
+        for (final member in slot.members)
+          VenireWidgetStackEntry(
+            id: member.id,
+            title: _widgetTitles[member.id] ?? member.id,
+            child: _buildSingleMemberCard(
+              context,
+              member.copyWith(clearCustomHeight: true),
+              effectiveSpan,
+              columns,
+              stackCandidates,
+            ),
+          ),
+      ],
+    );
+    if (customHeight != null) {
+      return SizedBox(height: customHeight + 36.0, child: stack);
+    }
+    return stack;
+  }
+
+  List<Widget> _buildFlexibleBands(
+    BuildContext context,
+    List<_SearchBoardSlot> slots,
+    List<VenireStackCandidate> stackCandidates,
+    int columns,
+    double spacing,
+  ) {
+    final packed = packWidgetSlots(
+      items: [
+        for (final s in slots)
+          (id: s.slotId, span: _effectiveSpan(s.leader, columns)),
+      ],
+      columns: columns,
+    );
+    if (packed.rects.isEmpty) return const <Widget>[];
+
+    final slotById = {for (final s in slots) s.slotId: s};
+
+    final sorted = List<WidgetSlotRect>.of(packed.rects)
+      ..sort((a, b) {
+        final rowCmp = a.row.compareTo(b.row);
+        return rowCmp != 0 ? rowCmp : a.col.compareTo(b.col);
+      });
+
+    final bands = <List<WidgetSlotRect>>[];
+    var currentBand = <WidgetSlotRect>[];
+    var bandEndRow = 0;
+
+    for (final rect in sorted) {
+      if (currentBand.isEmpty) {
+        currentBand.add(rect);
+        bandEndRow = rect.row + rect.rowSpan;
+      } else if (rect.row < bandEndRow) {
+        currentBand.add(rect);
+        bandEndRow = math.max(bandEndRow, rect.row + rect.rowSpan);
+      } else {
+        bands.add(currentBand);
+        currentBand = <WidgetSlotRect>[rect];
+        bandEndRow = rect.row + rect.rowSpan;
+      }
+    }
+    if (currentBand.isNotEmpty) {
+      bands.add(currentBand);
+    }
+
+    return [
+      for (var bIdx = 0; bIdx < bands.length; bIdx++) ...[
+        if (bIdx > 0) SizedBox(height: spacing),
+        _buildBandWidget(
+          context,
+          bands[bIdx],
+          slotById,
+          stackCandidates,
+          columns,
+          spacing,
+        ),
+      ],
+    ];
+  }
+
+  Widget _buildBandWidget(
+    BuildContext context,
+    List<WidgetSlotRect> bandRects,
+    Map<String, _SearchBoardSlot> slotById,
+    List<VenireStackCandidate> stackCandidates,
+    int columns,
+    double spacing,
+  ) {
+    final firstRow = bandRects.map((r) => r.row).reduce(math.min);
+    final allStartAtSameRow = bandRects.every((r) => r.row == firstRow);
+
+    if (allStartAtSameRow) {
+      final rowItems = List<WidgetSlotRect>.of(bandRects)
+        ..sort((a, b) => a.col.compareTo(b.col));
+      final children = <Widget>[];
+      var cursorCol = 0;
+      for (final rect in rowItems) {
+        if (rect.col > cursorCol) {
+          if (children.isNotEmpty) children.add(SizedBox(width: spacing));
+          children.add(Spacer(flex: rect.col - cursorCol));
+        }
+        if (children.isNotEmpty) children.add(SizedBox(width: spacing));
+        final slot = slotById[rect.id]!;
+        children.add(
+          Expanded(
+            flex: rect.colSpan,
+            child: _buildSlotWidget(
+              context,
+              slot,
+              WidgetSpan(cols: rect.colSpan, rows: rect.rowSpan),
+              columns,
+              stackCandidates,
+            ),
+          ),
+        );
+        cursorCol = rect.col + rect.colSpan;
+      }
+      if (cursorCol < columns) {
+        children.add(SizedBox(width: spacing));
+        children.add(Spacer(flex: columns - cursorCol));
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      );
+    }
+
+    final colGroups = <List<WidgetSlotRect>>[];
+    var cursor = 0;
+    while (cursor < columns) {
+      final touching = bandRects
+          .where((r) => r.col <= cursor && r.col + r.colSpan > cursor)
+          .toList();
+      if (touching.isEmpty) {
+        cursor++;
+        continue;
+      }
+      var groupEnd = touching.map((r) => r.col + r.colSpan).reduce(math.max);
+      var expanded = true;
+      while (expanded) {
+        expanded = false;
+        for (final r in bandRects) {
+          if (r.col < groupEnd && r.col + r.colSpan > groupEnd) {
+            groupEnd = r.col + r.colSpan;
+            expanded = true;
+          }
+        }
+      }
+      final groupItems = bandRects
+          .where((r) => r.col >= cursor && r.col + r.colSpan <= groupEnd)
+          .toList();
+      colGroups.add(groupItems);
+      cursor = groupEnd;
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var gIdx = 0; gIdx < colGroups.length; gIdx++) ...[
+          if (gIdx > 0) SizedBox(width: spacing),
+          Builder(
+            builder: (context) {
+              final group = colGroups[gIdx];
+              final minCol = group.map((r) => r.col).reduce(math.min);
+              final maxCol = group
+                  .map((r) => r.col + r.colSpan)
+                  .reduce(math.max);
+              final groupCols = math.max(1, maxCol - minCol);
+              final normalized = [
+                for (final r in group)
+                  WidgetSlotRect(
+                    id: r.id,
+                    index: r.index,
+                    col: r.col - minCol,
+                    row: r.row,
+                    colSpan: r.colSpan,
+                    rowSpan: r.rowSpan,
+                  ),
+              ];
+              if (group.length == 1) {
+                final rect = group.first;
+                final slot = slotById[rect.id]!;
+                return Expanded(
+                  flex: groupCols,
+                  child: _buildSlotWidget(
+                    context,
+                    slot,
+                    WidgetSpan(cols: rect.colSpan, rows: rect.rowSpan),
+                    columns,
+                    stackCandidates,
+                  ),
+                );
+              }
+              final subBands = _buildSubBands(
+                context,
+                normalized,
+                slotById,
+                stackCandidates,
+                columns,
+                spacing,
+              );
+              return Expanded(
+                flex: groupCols,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: subBands,
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _buildSubBands(
+    BuildContext context,
+    List<WidgetSlotRect> rects,
+    Map<String, _SearchBoardSlot> slotById,
+    List<VenireStackCandidate> stackCandidates,
+    int totalColumns,
+    double spacing,
+  ) {
+    final sorted = List<WidgetSlotRect>.of(rects)
+      ..sort((a, b) {
+        final rowCmp = a.row.compareTo(b.row);
+        return rowCmp != 0 ? rowCmp : a.col.compareTo(b.col);
+      });
+    final byRow = <int, List<WidgetSlotRect>>{};
+    for (final r in sorted) {
+      byRow.putIfAbsent(r.row, () => []).add(r);
+    }
+    final rowKeys = byRow.keys.toList()..sort();
+    return [
+      for (var i = 0; i < rowKeys.length; i++) ...[
+        if (i > 0) SizedBox(height: spacing),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var j = 0; j < byRow[rowKeys[i]]!.length; j++) ...[
+              if (j > 0) SizedBox(width: spacing),
+              Expanded(
+                flex: byRow[rowKeys[i]]![j].colSpan,
+                child: _buildSlotWidget(
+                  context,
+                  slotById[byRow[rowKeys[i]]![j].id]!,
+                  WidgetSpan(
+                    cols: byRow[rowKeys[i]]![j].colSpan,
+                    rows: byRow[rowKeys[i]]![j].rowSpan,
+                  ),
+                  totalColumns,
+                  stackCandidates,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final columns = widget.isCompact ? 2 : 4;
-    final board = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
+    final visiblePlacements = [
+      for (final placement in _placements)
+        if (!widget.hiddenIds.contains(placement.id)) placement,
+    ];
+    final slots = _buildSlots(visiblePlacements);
+    final stackCandidates = <VenireStackCandidate>[
+      for (final p in visiblePlacements)
+        (id: p.id, title: _widgetTitles[p.id] ?? p.id, groupId: p.groupId),
+    ];
+
+    final board = LayoutBuilder(
+      builder: (context, constraints) {
+        final metrics = resolveResponsiveBoardMetrics(
+          availableWidth: constraints.maxWidth,
+          preferredColumns: widget.isCompact ? 2 : 4,
+          spacing: widget.isCompact ? 10.0 : 12.0,
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 4,
-              height: 16,
-              decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '搜索小组件看板',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const Spacer(),
-            if (widget.isEditing) ...[
-              OutlinedButton(
-                onPressed: _resetBoard,
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  shape: const StadiumBorder(),
+            Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
-                child: const Text('恢复默认'),
+                const SizedBox(width: 8),
+                Text(
+                  '搜索小组件看板',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const Spacer(),
+                if (widget.isEditing) ...[
+                  OutlinedButton(
+                    onPressed: _resetBoard,
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Text('恢复默认'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                M3EButton.tonal(
+                  key: const ValueKey('ptilo_search_board_edit_btn'),
+                  size: ptiloConnectedTabSize,
+                  decoration: ptiloConnectedTabDecoration(context),
+                  onPressed: widget.onToggleEditing,
+                  icon: Icon(
+                    widget.isEditing
+                        ? Icons.check_rounded
+                        : Icons.dashboard_customize_outlined,
+                    size: 18,
+                  ),
+                  label: Text(widget.isEditing ? '完成编辑' : '定制布局'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Column(
+              key: const ValueKey('ptilo_search_super_grid'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _buildFlexibleBands(
+                context,
+                slots,
+                stackCandidates,
+                metrics.columns,
+                metrics.spacing,
               ),
-              const SizedBox(width: 8),
-            ],
-            M3EButton.tonal(
-              key: const ValueKey('ptilo_search_board_edit_btn'),
-              size: ptiloConnectedTabSize,
-              decoration: ptiloConnectedTabDecoration(context),
-              onPressed: widget.onToggleEditing,
-              icon: Icon(
-                widget.isEditing
-                    ? Icons.check_rounded
-                    : Icons.dashboard_customize_outlined,
-                size: 18,
-              ),
-              label: Text(widget.isEditing ? '完成编辑' : '定制布局'),
             ),
           ],
-        ),
-        const SizedBox(height: 10),
-        SuperGrid(
-          key: const ValueKey('ptilo_search_super_grid'),
-          editing: widget.isEditing,
-          crossAxisCount: columns,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          mainAxisExtent: widget.isCompact ? 124 : 132,
-          maxHeightSpan: (_) => 3,
-          onChanged: (reordered) {
-            final byId = {for (final p in _placements) p.id: p};
-            final next = <VenireWidgetPlacement>[
-              for (final item in reordered)
-                if (item.key is ValueKey<String> &&
-                    byId.containsKey((item.key! as ValueKey<String>).value))
-                  byId[(item.key! as ValueKey<String>).value]!,
-            ];
-            final hidden = [
-              for (final p in _placements)
-                if (widget.hiddenIds.contains(p.id)) p,
-            ];
-            if (next.length + hidden.length == _placements.length) {
-              setState(() => _placements = [...next, ...hidden]);
-            }
-          },
-          onResizeCard: (key, w, h) {
-            if (key is! ValueKey<String>) return;
-            final id = key.value;
-            setState(() {
-              _placements = _placements
-                  .map(
-                    (p) => p.id == id
-                        ? p.copyWith(
-                            span: WidgetSpan(
-                              cols: w.clamp(1, 4),
-                              rows: h.clamp(1, 3),
-                            ),
-                          )
-                        : p,
-                  )
-                  .toList(growable: false);
-            });
-          },
-          onToggleEditing: widget.onToggleEditing,
-          children: [
-            for (final placement in _placements)
-              if (!widget.hiddenIds.contains(placement.id))
-                _buildGridItem(context, placement, columns),
-          ],
-        ),
-      ],
+        );
+      },
     );
     if (widget.isCompact) return board;
     return Align(

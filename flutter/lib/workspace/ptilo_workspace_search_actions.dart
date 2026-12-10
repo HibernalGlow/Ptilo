@@ -742,20 +742,104 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     return (fmt(start), fmt(now));
   }
 
-  Future<void> fetchAutocomplete(String word) async {
-    if (!sourceCapabilities.isPixivBacked(activeSearchSourceId)) {
-      autocompleteSuggestions = await autocompleteExternalTags(word);
-      _notifyWorkspaceListeners();
+  void clearAutocomplete() {
+    _autocompleteDebounce?.cancel();
+    _autocompleteGeneration++;
+    if (autocompleteSuggestions.isEmpty &&
+        autocompleteTagSuggestions.isEmpty) {
       return;
     }
-    if (!isLiveBackend || word.trim().isEmpty) {
-      autocompleteSuggestions = [];
-      _notifyWorkspaceListeners();
-      return;
-    }
-    final list = await _safeCall(() => client.searchAutocomplete(word));
-    autocompleteSuggestions = list ?? [];
+    autocompleteSuggestions = [];
+    autocompleteTagSuggestions = [];
     _notifyWorkspaceListeners();
+  }
+
+  /// 提取当前正在输入的最后一个词（对齐 pixiv-shaft SearchHintViewModel 的 lastWord）。
+  static String extractAutocompleteLastWord(String rawInput) {
+    if (rawInput.isEmpty || RegExp(r'\s$').hasMatch(rawInput)) {
+      return '';
+    }
+    final parts = rawInput.trimLeft().split(RegExp(r'\s+'));
+    if (parts.isEmpty) return '';
+    return parts.last.replaceFirst(RegExp(r'^#+'), '').trim();
+  }
+
+  Future<void> fetchAutocomplete(String word, {bool immediate = false}) async {
+    _autocompleteDebounce?.cancel();
+    final gen = ++_autocompleteGeneration;
+    final lastWord = extractAutocompleteLastWord(word);
+    final isPureDigits = RegExp(r'^\d+$').hasMatch(lastWord);
+    final isUrl =
+        lastWord.startsWith('http://') || lastWord.startsWith('https://');
+    if (lastWord.isEmpty || isPureDigits || isUrl) {
+      if (autocompleteSuggestions.isNotEmpty ||
+          autocompleteTagSuggestions.isNotEmpty) {
+        autocompleteSuggestions = [];
+        autocompleteTagSuggestions = [];
+        _notifyWorkspaceListeners();
+      }
+      return;
+    }
+
+    Future<void> run() async {
+      if (_disposed || gen != _autocompleteGeneration) return;
+      if (!sourceCapabilities.isPixivBacked(activeSearchSourceId)) {
+        final ext = await autocompleteExternalTags(lastWord);
+        if (_disposed || gen != _autocompleteGeneration) return;
+        autocompleteSuggestions = ext;
+        autocompleteTagSuggestions = [
+          for (final t in ext) PtiloAutocompleteTag(name: t),
+        ];
+        _notifyWorkspaceListeners();
+        return;
+      }
+      if (!isLiveBackend) {
+        // 离线预览模式：从本地热门趋势与收藏标签中匹配，保证输入时同样有联想体验。
+        final needle = lastWord.toLowerCase();
+        final matched = <PtiloAutocompleteTag>[];
+        final seen = <String>{};
+        for (final t in trendingTags) {
+          if (t.tag.toLowerCase().contains(needle) ||
+              (t.translatedName?.toLowerCase().contains(needle) ?? false)) {
+            if (seen.add(t.tag)) {
+              matched.add(
+                PtiloAutocompleteTag(
+                  name: t.tag,
+                  translatedName: t.translatedName,
+                ),
+              );
+            }
+          }
+        }
+        for (final fav in favoriteTags) {
+          if (fav.toLowerCase().contains(needle) && seen.add(fav)) {
+            matched.add(PtiloAutocompleteTag(name: fav));
+          }
+        }
+        autocompleteTagSuggestions = matched.take(10).toList(growable: false);
+        autocompleteSuggestions = [
+          for (final t in autocompleteTagSuggestions) t.name,
+        ];
+        _notifyWorkspaceListeners();
+        return;
+      }
+      final list = await _safeCall(
+        () => client.searchAutocompleteTags(lastWord),
+      );
+      if (_disposed || gen != _autocompleteGeneration) return;
+      final tags = list ?? const <PtiloAutocompleteTag>[];
+      autocompleteTagSuggestions = tags;
+      autocompleteSuggestions = [for (final t in tags) t.name];
+      _notifyWorkspaceListeners();
+    }
+
+    if (immediate) {
+      await run();
+      return;
+    }
+    _autocompleteDebounce = Timer(const Duration(milliseconds: 300), () {
+      unawaited(run());
+    });
   }
 
   List<PtiloArtworkItem> get searchResultArtworks {

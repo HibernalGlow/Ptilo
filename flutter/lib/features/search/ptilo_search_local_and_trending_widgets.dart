@@ -55,11 +55,16 @@ class PtiloSearchTrendingTagsWidgetCard extends StatelessWidget {
       isEditing: isEditing,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final minCell = isCompact ? 130.0 : 148.0;
-          final crossCount = (constraints.maxWidth / minCell).floor().clamp(
-            2,
-            6,
-          );
+          final w = constraints.maxWidth;
+          final crossCount = w < 360
+              ? 2
+              : w < 540
+              ? 3
+              : w < 760
+              ? 4
+              : w < 980
+              ? 5
+              : 6;
           final itemCount = liveTags.isNotEmpty
               ? liveTags.length.clamp(0, 12)
               : _fallbackTrending.length;
@@ -69,9 +74,9 @@ class PtiloSearchTrendingTagsWidgetCard extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossCount,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.15,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: isCompact ? 1.2 : 1.28,
             ),
             itemCount: itemCount,
             itemBuilder: (context, idx) {
@@ -129,7 +134,12 @@ class _TrendingTagCoverTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      borderRadius: BorderRadius.circular(18),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: Colors.white.withValues(alpha: 0.10),
+        ),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -143,12 +153,24 @@ class _TrendingTagCoverTile extends StatelessWidget {
               fallbackTopColor: topColor,
               fallbackBottomColor: bottomColor,
             ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.32, 0.68, 1.0],
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: 0.24),
+                    Colors.black.withValues(alpha: 0.78),
+                  ],
+                ),
+              ),
+            ),
             Align(
               alignment: Alignment.bottomLeft,
-              child: Container(
-                width: double.infinity,
-                color: Colors.black.withValues(alpha: 0.58),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,7 +192,7 @@ class _TrendingTagCoverTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.82),
+                          color: Colors.white.withValues(alpha: 0.85),
                         ),
                       ),
                   ],
