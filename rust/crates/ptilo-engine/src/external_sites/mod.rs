@@ -7,6 +7,7 @@ pub mod capabilities_and_discovery;
 pub mod commentary_and_wiki;
 pub mod download_headers;
 pub mod fanout;
+pub mod fapello_adapter;
 pub mod html_scrape_adapters;
 pub mod hybooru_adapter;
 pub mod longtail_adapters;
@@ -52,6 +53,7 @@ pub enum ExternalSiteEngine {
     Rule34Us,
     Paheal,
     Arena,
+    Fapello,
 }
 
 impl ExternalSiteEngine {
@@ -85,6 +87,7 @@ impl ExternalSiteEngine {
             "rule34us" | "rule34_us" | "booru.rule34us" | "booru.rule34_us" => Ok(Self::Rule34Us),
             "paheal" | "rule34_paheal" | "booru.paheal" | "booru.rule34_paheal" => Ok(Self::Paheal),
             "arena" | "are.na" | "are_na" | "booru.arena" | "prisma.arena" => Ok(Self::Arena),
+            "fapello" | "booru.fapello" | "prisma.fapello" => Ok(Self::Fapello),
             other => Err(PtiloError::InvalidArgument {
                 message: format!("unsupported external site engine: {other}"),
             }),
@@ -141,6 +144,7 @@ impl ExternalSiteEngine {
                 Self::Rule34Us => https_host(&["rule34", "us"]),
                 Self::Paheal => https_host(&["rule34", "paheal", "net"]),
                 Self::Arena => https_host(&["api", "are", "na"]) + "/v2",
+                Self::Fapello => https_host(&["fapello", "com"]),
             },
         }
     }
@@ -380,6 +384,7 @@ pub async fn search_external_site(
         ExternalSiteEngine::Rule34Us => html_scrape_adapters::search_rule34us(req).await,
         ExternalSiteEngine::Paheal => html_scrape_adapters::search_paheal(req).await,
         ExternalSiteEngine::Arena => arena_adapter::search_arena(req).await,
+        ExternalSiteEngine::Fapello => fapello_adapter::search_fapello(req).await,
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
         | ExternalSiteEngine::Gelbooru => booruflow_adapters::search_classic_booru(req).await,
@@ -444,6 +449,9 @@ pub async fn fetch_external_post_detail(
         }
         ExternalSiteEngine::Arena => {
             arena_adapter::fetch_arena_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Fapello => {
+            fapello_adapter::fetch_fapello_post(source_id, &base, post_id, credentials).await
         }
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru

@@ -60,6 +60,11 @@ pub fn build_canonical_web_links(
             ExternalSiteEngine::Rule34Us => format!("{effective}/index.php?r=posts/view&id={pid}"),
             ExternalSiteEngine::Paheal => format!("{effective}/post/view/{pid}"),
             ExternalSiteEngine::Arena => format!("https://www.are.na/block/{pid}"),
+            ExternalSiteEngine::Fapello => match pid.rsplit_once(':') {
+                Some((slug, m)) if !slug.is_empty() => format!("{effective}/{slug}/{m}/"),
+                Some((_, m)) => format!("https://fapello.is/post/{m}"),
+                None => format!("https://fapello.is/post/{pid}"),
+            },
         }
     });
 
@@ -93,6 +98,7 @@ pub fn build_canonical_web_links(
             ExternalSiteEngine::Rule34Us => format!("{effective}/index.php?r=posts/index&q={e}"),
             ExternalSiteEngine::Paheal => format!("{effective}/post/list/{e}/1"),
             ExternalSiteEngine::Arena => format!("https://www.are.na/search/{e}"),
+            ExternalSiteEngine::Fapello => format!("{effective}/tags/{e}/"),
         }
     });
 
