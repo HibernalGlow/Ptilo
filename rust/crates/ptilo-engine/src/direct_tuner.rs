@@ -485,7 +485,10 @@ pub fn allowed_tiers_for(
             // pixez-flutter forHost(NetworkMode.ech): requireEch, static edge IPs, webpki verify.
             PixivNetworkTarget::AppApi | PixivNetworkTarget::OAuth => vec![RouteTier::EchFront],
             // pixez-flutter compatible(): verifyCertificates=false, sni=false.
-            PixivNetworkTarget::Image => vec![RouteTier::NoSniOriginInsecureHttp1],
+            // Then real-SNI with verified certs (Pansy/freepiv origins answer only with SNI).
+            PixivNetworkTarget::Image => {
+                vec![RouteTier::NoSniOriginInsecureHttp1, RouteTier::DohRealSni]
+            }
             PixivNetworkTarget::Web => vec![RouteTier::EchFront],
         };
     }

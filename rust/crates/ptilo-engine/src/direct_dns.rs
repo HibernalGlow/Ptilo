@@ -69,6 +69,16 @@ pub const FALLBACK_IMAGE_IPS: &[&str] = &[
     "210.140.139.150",
 ];
 
+/// Image origins that only answer with a real SNI + verified cert (2026-12-10 curl probe:
+/// No-SNI times out, real SNI returns 200). Used only by the `DohRealSni` tier, after
+/// `FALLBACK_IMAGE_IPS`. Sources: ref/pansy `pixiv_network.dart`, ref/freepiv `targetIp`.
+pub const FALLBACK_IMAGE_REAL_SNI_IPS: &[&str] = &[
+    "210.140.92.143",
+    "210.140.92.140",
+    "210.140.131.199",
+    "210.140.170.179",
+];
+
 const DNS_CACHE_TTL: Duration = Duration::from_secs(300);
 
 #[derive(Clone)]
@@ -126,8 +136,14 @@ pub fn pixiv_direct_dns_alias(host: &str) -> Option<String> {
 
 pub fn static_fallback_ips(host: &str) -> Vec<IpAddr> {
     let norm = host.trim().to_ascii_lowercase();
+    if matches!(norm.as_str(), IMAGE_HOST | STATIC_IMAGE_HOST) {
+        return FALLBACK_IMAGE_IPS
+            .iter()
+            .chain(FALLBACK_IMAGE_REAL_SNI_IPS.iter())
+            .filter_map(|s| s.parse().ok())
+            .collect();
+    }
     let list = match norm.as_str() {
-        IMAGE_HOST | STATIC_IMAGE_HOST => FALLBACK_IMAGE_IPS,
         WEB_HOST => FALLBACK_WEB_IPS,
         APP_API_HOST | OAUTH_HOST | ACCOUNTS_HOST | "comic.pixiv.net" | "api.fanbox.cc" => {
             FALLBACK_API_IPS
