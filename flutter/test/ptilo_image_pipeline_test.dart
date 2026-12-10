@@ -489,6 +489,8 @@ void main() {
           isNull,
         );
         expect(transport.fetchedUrls, hasLength(1));
+        // Drain the handoff toast timer so no timer outlives the test.
+        await tester.pump(const Duration(seconds: 3));
       },
     );
 
