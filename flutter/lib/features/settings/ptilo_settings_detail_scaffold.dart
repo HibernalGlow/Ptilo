@@ -23,6 +23,9 @@ class PtiloSettingsDetailScrollScaffold extends StatelessWidget {
     this.bottomPadding = 110,
     this.itemSpacing = 14,
     this.schemaSection,
+    this.columnWidths = const VenireSettingsColumnWidths(
+      reading: ptiloSettingsPaneMaxWidth,
+    ),
   });
 
   final PtiloSettingSection section;
@@ -38,6 +41,33 @@ class PtiloSettingsDetailScrollScaffold extends StatelessWidget {
   final double bottomPadding;
   final double itemSpacing;
   final Widget? schemaSection;
+
+  /// 阅读列 / 舞台列宽度；被 [VenireSettingsWideSlot] 包裹的子项走舞台宽。
+  final VenireSettingsColumnWidths columnWidths;
+
+  /// 先按原始子项判定是否舞台，再包锚点，最后居中限宽。
+  /// 按详情区实际可用宽度自适应：≥1100 放宽阅读列到 760，舞台列随之铺满。
+  VenireSettingsColumnWidths _adaptiveWidths(double available) {
+    if (available < 1100) return columnWidths;
+    final reading = available >= 1400 ? 840.0 : 760.0;
+    return VenireSettingsColumnWidths(
+      reading: reading > columnWidths.reading ? reading : columnWidths.reading,
+      wide: columnWidths.wide,
+    );
+  }
+
+  Widget _layoutChild(Widget child, VenireSettingsColumnWidths widths) {
+    final maxWidth = child is VenireSettingsWideSlot
+        ? widths.wide
+        : widths.reading;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: _wrapChild(child),
+      ),
+    );
+  }
 
   Widget _wrapChild(Widget child) {
     final key = child.key;
@@ -65,53 +95,63 @@ class PtiloSettingsDetailScrollScaffold extends StatelessWidget {
       onFocusEntry: (entryId) => ptiloSchemaFieldFocusRequest.value = entryId,
       child: Material(
         color: backgroundColor,
-        child: CustomScrollView(
-          key: scrollViewKey,
-          restorationId: restorationId,
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                topPadding,
-                horizontalPadding,
-                0,
-              ),
-              sliver: SliverToBoxAdapter(child: header),
-            ),
-            VenireSettingStickyOutlineSliver(
-              maxWidth: ptiloSettingsPaneMaxWidth,
-              backgroundColor: backgroundColor,
-              pillKey: const ValueKey('ptilo_settings_jump_pill'),
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                4,
-                horizontalPadding,
-                4,
-              ),
-            ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                10,
-                horizontalPadding,
-                bottomPadding,
-              ),
-              sliver: SliverList.list(
-                children: [
-                  for (var i = 0; i < children.length; i++) ...[
-                    _wrapChild(children[i]),
-                    if (i < children.length - 1 || schemaSection != null)
-                      SizedBox(height: itemSpacing),
-                  ],
-                  if (schemaSection != null)
-                    VenireSettingSectionAnchor(
-                      sectionId: '${section.name}.schema',
-                      child: schemaSection!,
-                    ),
-                ],
-              ),
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final widths = _adaptiveWidths(
+              constraints.maxWidth - horizontalPadding * 2,
+            );
+            return CustomScrollView(
+              key: scrollViewKey,
+              restorationId: restorationId,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    topPadding,
+                    horizontalPadding,
+                    0,
+                  ),
+                  sliver: SliverToBoxAdapter(child: header),
+                ),
+                VenireSettingStickyOutlineSliver(
+                  maxWidth: widths.reading,
+                  backgroundColor: backgroundColor,
+                  pillKey: const ValueKey('ptilo_settings_jump_pill'),
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    4,
+                    horizontalPadding,
+                    4,
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    10,
+                    horizontalPadding,
+                    bottomPadding,
+                  ),
+                  sliver: SliverList.list(
+                    children: [
+                      for (var i = 0; i < children.length; i++) ...[
+                        _layoutChild(children[i], widths),
+                        if (i < children.length - 1 || schemaSection != null)
+                          SizedBox(height: itemSpacing),
+                      ],
+                      if (schemaSection != null)
+                        venireConstrainSettingsChild(
+                          VenireSettingSectionAnchor(
+                            sectionId: '${section.name}.schema',
+                            child: schemaSection!,
+                          ),
+                          widths: widths,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
