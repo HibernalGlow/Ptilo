@@ -667,6 +667,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   /// 分页加载更多相关推荐作品（对齐原版 `aec0be7bc`）。
   Future<void> loadMoreRelatedArtworks(PtiloArtworkItem art) async {
+    // 外部来源的数字 nativeId 不得落入 Pixiv 相关推荐接口（同号冲突）。
+    if (!sourceCapabilities.isPixivBacked(art.sourceId)) return;
     if (!isLiveBackend || art.numericId <= 0 || loadingMoreRelated) return;
     final cursor = relatedNextCursorCache[art.id];
     if (cursor == null || cursor.isEmpty) return;
