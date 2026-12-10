@@ -88,6 +88,72 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
 
   PtiloSettingsStore get _store => widget.settingsStore ?? _ownedStore;
 
+  /// 桌面 / 平板：Bento 栏收起为图标轨道，把横向空间让给详情区宽屏舞台。
+  bool get _bentoCollapsed =>
+      _store.boolValue('settings.bentoCollapsed', false);
+
+  void _toggleBentoCollapsed() {
+    _store.setValue('settings.bentoCollapsed', !_bentoCollapsed);
+    setState(() {});
+  }
+
+  Widget _buildCollapsedRail(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      key: const ValueKey('ptilo_settings_collapsed_rail'),
+      children: [
+        const SizedBox(height: 18),
+        IconButton.filledTonal(
+          key: const ValueKey('ptilo_settings_bento_toggle'),
+          onPressed: _toggleBentoCollapsed,
+          tooltip: t.ptilo.settings,
+          icon: const Icon(Icons.view_sidebar_rounded, size: 20),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 110),
+            children: [
+              for (final sec in PtiloSettingSection.values)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Tooltip(
+                    message: sec.titleT,
+                    preferBelow: false,
+                    child: Material(
+                      color: sec == _selectedSection
+                          ? scheme.secondaryContainer
+                          : Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          sec == _selectedSection ? 18 : 28,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: ValueKey('settings_rail_${sec.name}'),
+                        onTap: () => _selectSection(sec, isCompact: false),
+                        child: SizedBox(
+                          height: 48,
+                          child: Icon(
+                            sec.icon,
+                            size: 22,
+                            color: sec == _selectedSection
+                                ? scheme.onSecondaryContainer
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   static const _visualSections = {
     PtiloSettingSection.cards,
     PtiloSettingSection.theme,
@@ -220,30 +286,36 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
             );
           }
 
+          final collapsed = _bentoCollapsed;
+          final reduceMotion = _store.boolValue(
+            'appearance.reducedMotion',
+            false,
+          );
           return Material(
             key: const ValueKey('ptilo_settings_screen'),
             color: scheme.surfaceContainerLow,
             child: Row(
               children: [
-                SizedBox(
-                  width: isTablet ? 316 : 372,
+                AnimatedContainer(
+                  key: const ValueKey('ptilo_settings_category_pane'),
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
+                  width: collapsed ? 76 : (isTablet ? 316 : 372),
                   child: Material(
                     color: scheme.surfaceContainerLow,
-                    child: categoryPane,
+                    clipBehavior: Clip.hardEdge,
+                    child: collapsed
+                        ? _buildCollapsedRail(context)
+                        : categoryPane,
                   ),
                 ),
                 Expanded(
                   child: Material(
                     color: ptiloSettingsPaneBackground(scheme),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: ptiloSettingsPaneMaxWidth,
-                        ),
-                        child: detailPane,
-                      ),
-                    ),
+                    // 限宽交给详情 scaffold 逐项处理：阅读列 600，舞台型子项可放宽
+                    child: detailPane,
                   ),
                 ),
               ],
@@ -295,6 +367,13 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
                     child: FittedBox(child: M3EProgressIndicator.circular()),
                   ),
                 ),
+              if (!isCompact)
+                IconButton(
+                  key: const ValueKey('ptilo_settings_bento_toggle'),
+                  onPressed: _toggleBentoCollapsed,
+                  tooltip: t.ptilo.settings,
+                  icon: const Icon(Icons.menu_open_rounded, size: 20),
+                ),
               PtiloSpecialPanelBubbleActions(
                 onPopOutToBubble: widget.onPopOutToBubble,
                 onMinimizeBubble: widget.onMinimizeBubble,
@@ -327,9 +406,10 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
               ? VenireSettingSearchResultsList<PtiloSettingSection>(
                   listKey: const ValueKey('ptilo_settings_search_results'),
                   hits: matches,
-                  emptyText: t.ptilo.no_settings_item_matching_searchquery_found(
-                    ph1: _searchQuery,
-                  ),
+                  emptyText: t.ptilo
+                      .no_settings_item_matching_searchquery_found(
+                        ph1: _searchQuery,
+                      ),
                   itemKeyBuilder: (hit, idx) => ValueKey(
                     'settings_search_hit_${hit.categoryId.name}_$idx',
                   ),
