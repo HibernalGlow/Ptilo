@@ -763,7 +763,9 @@ impl PixivDirectTransport {
                         .head(&url_clone)
                         .header(USER_AGENT, DEFAULT_PIXIV_UA)
                         .header(REFERER, PIXIV_REFERER);
-                    match tokio::time::timeout(Duration::from_secs(6), req.send()).await {
+                    // Must exceed the per-IP connect timeout (8s) so a stalled first edge IP
+                    // can fail over to the next one before the probe is declared a timeout.
+                    match tokio::time::timeout(Duration::from_secs(20), req.send()).await {
                         Ok(Ok(resp)) => {
                             let ms = (t0.elapsed().as_millis() as u64).max(1);
                             let status = resp.status().as_u16();
