@@ -21,6 +21,9 @@ extension PtiloWorkspaceRustReviewBubbles on PtiloWorkspaceController {
   Future<void> syncBubblesForActiveAccount() async {
     if (!client.isLiveKotlinDaemon) return;
     final accountId = _activeReviewAccountId;
+    // 同账号重复 hydrate（如云同步 PULL/MERGE 后）不得用持久化快照覆盖当前气泡，
+    // 否则会强制收起用户正在使用的气泡。仅冷启动或账号切换时恢复。
+    if (_bubblePersistAccountId == accountId) return;
     final generation = ++_bubbleLoadGeneration;
     _bubblePersistAccountId = null;
     _bubbleSaveTimer?.cancel();
