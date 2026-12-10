@@ -62,7 +62,9 @@ extension PtiloWorkspaceReaderSources on PtiloWorkspaceController {
   Future<PtiloPagedResult<PtiloArtworkItem>> Function(String)?
   captureReaderSearchPages() {
     final query = searchQuery.trim().replaceFirst(RegExp(r'^#+'), '').trim();
-    if (!isLiveBackend || query.isEmpty || activeSearchSourceId != 'pixiv') {
+    if (!isLiveBackend ||
+        query.isEmpty ||
+        !sourceCapabilities.isPixivBacked(activeSearchSourceId)) {
       return null;
     }
     final fetch = _captureIllustrationSearch(query);
@@ -125,7 +127,7 @@ extension PtiloWorkspaceReaderSources on PtiloWorkspaceController {
   Future<PtiloPagedResult<PtiloArtworkItem>> Function(String)?
   captureReaderRelatedPages(PtiloArtworkItem artwork) {
     if (!isLiveBackend ||
-        artwork.sourceId != 'pixiv' ||
+        !sourceCapabilities.isPixivBacked(artwork.sourceId) ||
         artwork.numericId <= 0) {
       return null;
     }

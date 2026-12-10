@@ -9,7 +9,7 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
       if (!isCurrent()) throw StateError('Reader source account changed');
       final cached = _controller.detailCache[work.id];
       if (cached != null ||
-          work.sourceId != 'pixiv' ||
+          !_controller.sourceCapabilities.isPixivBacked(work.sourceId) ||
           !_controller.isLiveBackend ||
           work.numericId <= 0) {
         return cached;
