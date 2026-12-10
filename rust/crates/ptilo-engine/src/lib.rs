@@ -15,6 +15,7 @@ pub mod direct_dns;
 #[cfg(test)]
 mod direct_tests;
 pub mod direct_tls;
+pub mod direct_tls_config;
 pub mod direct_tuner;
 pub mod discovery_and_tags;
 pub mod external_sites;
