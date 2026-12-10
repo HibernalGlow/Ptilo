@@ -176,6 +176,27 @@ pub fn dispatch(method: String, params_json: String) -> String {
     ptilo_engine::ffi::dispatch_cmp_json_string(&method, &params_json)
 }
 
+#[uniffi::export]
+pub fn state_view_json() -> String {
+    ptilo_engine::ffi::state_rpc::state_view_json_string()
+}
+
+#[uniffi::export]
+pub fn state_dispatch_json(event_json: String) -> String {
+    match ptilo_engine::ffi::state_rpc::state_dispatch_json_string(&event_json) {
+        Ok(snapshot_json) => format!(r#"{{"ok":true,"data":{snapshot_json}}}"#),
+        Err(message) => serde_json::json!({
+            "ok": false,
+            "error": {
+                "code": "STATE_TRANSITION_ERROR",
+                "message": message,
+                "retryable": false,
+            }
+        })
+        .to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,5 +231,53 @@ mod tests {
         )
         .expect("stats");
         assert!(stats.contains(r#""keptCount":4"#));
+    }
+
+    #[test]
+    fn crux_state_rpc_and_uniffi_exports_work_end_to_end() {
+        let initial: serde_json::Value =
+            serde_json::from_str(&state_view_json()).expect("initial view json");
+        assert!(initial["revision"].is_u64());
+
+        // Register account via RPC dispatch.
+        let reg = ptilo_uniffi_dispatch_json(
+            "state.dispatch".into(),
+            r#"{"event":{"domain":"account_sync","payload":{"type":"register_account","profile":{"account_id":"m1_user","display_name":"M1","provider":"pixiv"},"activate":true}}}"#.into(),
+        )
+        .expect("register dispatch");
+        let reg_val: serde_json::Value = serde_json::from_str(&reg).unwrap();
+        assert_eq!(reg_val["ok"], true);
+        assert_eq!(
+            reg_val["data"]["snapshot"]["data"]["account_sync"]["active_account_id"],
+            "m1_user"
+        );
+
+        // Mute Pixiv work 12345 via UniFFI direct export.
+        let mute_res = state_dispatch_json(
+            r#"{"domain":"library_guard","payload":{"type":"add_muted_pixiv_work","work_id":"12345"}}"#.into(),
+        );
+        let mute_val: serde_json::Value = serde_json::from_str(&mute_res).unwrap();
+        assert_eq!(mute_val["ok"], true);
+
+        // Verify Pixiv vs external isolation via state.is_artwork_muted.
+        let pixiv_muted: serde_json::Value = serde_json::from_str(
+            &ptilo_uniffi_dispatch_json(
+                "state.is_artwork_muted".into(),
+                r#"{"source":"pixiv","workId":"12345"}"#.into(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(pixiv_muted["data"]["muted"], true);
+
+        let gelbooru_muted: serde_json::Value = serde_json::from_str(
+            &ptilo_uniffi_dispatch_json(
+                "state.is_artwork_muted".into(),
+                r#"{"source":"gelbooru","workId":"12345"}"#.into(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(gelbooru_muted["data"]["muted"], false);
     }
 }

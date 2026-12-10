@@ -9,6 +9,8 @@ use crate::VendorPixivService;
 
 #[path = "freya_desktop_storage.rs"]
 pub(crate) mod freya_desktop_storage;
+#[path = "state_rpc.rs"]
+pub mod state_rpc;
 #[path = "translation_rpc.rs"]
 mod translation_rpc;
 
@@ -28,7 +30,7 @@ fn runtime() -> &'static Runtime {
     })
 }
 
-fn service() -> Result<&'static VendorPixivService, &'static str> {
+pub(crate) fn service() -> Result<&'static VendorPixivService, &'static str> {
     SERVICE.get_or_init(|| match freya_desktop_storage::active_rust_path()? {
         Some(db) => VendorPixivService::with_db_path(&db).map_err(|err| err.to_string()),
         None => Ok(VendorPixivService::new()),
@@ -166,6 +168,9 @@ async fn dispatch_payload_async(method: &str, params_raw: &str) -> Value {
     };
     if method == "translation.translate" {
         return translation_rpc::translate(params).await;
+    }
+    if let Some(state_res) = state_rpc::handle_state_rpc(method, &params) {
+        return state_res;
     }
     let service = match service() {
         Ok(service) => service,
