@@ -59,6 +59,7 @@ pub fn build_canonical_web_links(
             ExternalSiteEngine::Nozomi => format!("{nozomi_base}/post/{pid}.html"),
             ExternalSiteEngine::Rule34Us => format!("{effective}/index.php?r=posts/view&id={pid}"),
             ExternalSiteEngine::Paheal => format!("{effective}/post/view/{pid}"),
+            ExternalSiteEngine::Arena => format!("https://www.are.na/block/{pid}"),
         }
     });
 
@@ -91,6 +92,7 @@ pub fn build_canonical_web_links(
             ExternalSiteEngine::Hybooru => format!("{effective}/posts?query={e}"),
             ExternalSiteEngine::Rule34Us => format!("{effective}/index.php?r=posts/index&q={e}"),
             ExternalSiteEngine::Paheal => format!("{effective}/post/list/{e}/1"),
+            ExternalSiteEngine::Arena => format!("https://www.are.na/search/{e}"),
         }
     });
 
