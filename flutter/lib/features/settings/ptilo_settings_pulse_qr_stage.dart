@@ -49,7 +49,7 @@ class _PtiloPulseNotificationStageState
     }
     final seconds = _store.intValue(
       'navigation.topNotificationDurationSeconds',
-      8,
+      0,
     );
     _timer?.cancel();
     setState(() => _visible = true);
@@ -79,7 +79,7 @@ class _PtiloPulseNotificationStageState
     );
     final seconds = _store.intValue(
       'navigation.topNotificationDurationSeconds',
-      8,
+      0,
     );
 
     final alignment = switch (position) {

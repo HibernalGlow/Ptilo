@@ -54,6 +54,8 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
                   onChanged: (v) => store.setValue('download.dir', v.trim()),
                   decoration: InputDecoration(
                     isDense: true,
+                    filled: true,
+                    fillColor: scheme.surfaceContainerHigh,
                     labelText: ptiloL10n(
                       context,
                       '保存基础目录（留空为默认）',
@@ -61,6 +63,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
                     ),
                   ),
                 ),
@@ -74,6 +77,8 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
                   onChanged: (v) => store.setValue('download.pathTemplate', v),
                   decoration: InputDecoration(
                     isDense: true,
+                    filled: true,
+                    fillColor: scheme.surfaceContainerHigh,
                     labelText: ptiloL10n(
                       context,
                       '文件命名模板 ({id} {title} {page})',
@@ -81,6 +86,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
                     ),
                   ),
                 ),

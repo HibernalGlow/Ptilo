@@ -28,6 +28,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_pulse_qr_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_reader_stage.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_refresh_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_model.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_search_ai_stage.dart';
@@ -249,15 +250,16 @@ class _PtiloVisualSettingsDetailPaneState
         key: _jumpKeys[0],
         child: PtiloSettingsSectionHeading(
           title: ptiloL10n(context, '插画卡片显示自定义', 'Illustration Card Display'),
-          trailing: TextButton(
+          trailing: FilledButton.tonalIcon(
             key: const ValueKey('settings_open_card_customize_dialog'),
             onPressed: () => showPtiloCardCustomizeDialog(
               context,
               controller,
               settingsStore,
             ),
-            child: Text(
-              ptiloL10n(context, '打开卡片预览弹窗', 'Open Card Preview Dialog'),
+            icon: const Icon(Icons.visibility_rounded, size: 16),
+            label: Text(
+              ptiloL10n(context, '卡片预览弹窗', 'Card Preview'),
             ),
           ),
         ),
@@ -424,9 +426,11 @@ class _PtiloVisualSettingsDetailPaneState
         key: _jumpKeys[1],
         child: PtiloSettingsSectionHeading(
           title: t.ptilo.card_info_overlay_multi_image_carousel,
-          subtitle: t
-              .ptilo
-              .aligned_with_original_ptilocardssettingspane_overlay_bottom_bar_pure_image,
+          subtitle: ptiloL10n(
+            context,
+            '自定义卡片信息叠层、画师署名、角标与多图自动轮播',
+            'Customize card overlays, artist credits, badges, and multi-image carousel',
+          ),
         ),
       ),
       Column(

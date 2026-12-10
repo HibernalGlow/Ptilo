@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
-import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_presentation.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_bento_interaction_tiles.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bento_visual_tiles.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -14,12 +14,16 @@ import 'package:ptilo_flutter/core/ptilo_glyph_icons.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 1:1 复刻原版 `PtiloSettingsBentoHome.kt`：
+/// MD3E 非对称 Bento 设置首页（零单调长横条堆叠）：
 /// - Row 1-2：非对称 Hero 拼图（左 1.06 画框画廊大卡 + 右 0.94 主题雕塑卡 & 阅读器九宫格卡，高 254dp）；
 /// - Row 3：导航与气泡线框预览 + 外观与详情线框预览（高 136dp）；
-/// - Row 4-5c：通知与脉搏中枢 / 快速回顾倾角双卡横幅 / 卡片栈回顾 / 手势命令；
-/// - Row 5d：3 列 Expressive 异形徽章方卡（浏览过滤 / 翻译与 AI / 收藏与屏蔽，高 106dp）；
-/// - 分组标题「连接、存储与系统」+ 网络与直连 / 下载配置 / 多图源与 Booru / 同步与备份 / 关于 Ptilo。
+/// - Row 4：非对称回顾组合（左 1.12 快速回顾双卡 + 右 0.88 卡片栈回顾空间层叠，高 132dp）；
+/// - Row 5：非对称交互组合（左 0.94 通知与脉搏微胶囊 + 右 1.06 手势命令轨迹画布，高 118dp）；
+/// - Row 6：3 列 Expressive 异形徽章方卡（浏览过滤 / 翻译与 AI / 收藏与屏蔽，高 106dp）；
+/// - 分组标题「连接、存储与系统」：
+///   - Row 7：网络与直连 + 下载配置（高 110dp）；
+///   - Row 8：3 列系统异形方卡（多图源与 Booru / 权限中心 / 调试与性能，高 108dp）；
+///   - Row 9：同步与备份 + 关于 Ptilo（高 78dp）。
 class PtiloSettingsBentoHome extends StatelessWidget {
   const PtiloSettingsBentoHome({
     super.key,
@@ -183,73 +187,66 @@ class PtiloSettingsBentoHome extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        // Row 4: 通知与脉搏中枢（80dp）
-        _BannerBentoTile(
-          key: const ValueKey('bento_tile_pulse_hub'),
-          icon: Icons.refresh_rounded,
-          shape: M3EShapeKind.sunny,
-          iconBg: scheme.secondaryContainer,
-          iconFg: scheme.onSecondaryContainer,
-          title: t.ptilo.notifications_pulse_hub,
-          subtitle: t
-              .ptilo
-              .desktop_sidebar_middle_notifications_mobile_top_bar_micro_capsules_and_button_stacks,
-          badge: !pulseEnabled
-              ? t.ptilo.closed
-              : (pulseAuto
-                    ? t.ptilo.carousel_pulseinterval_s(ph1: pulseInterval)
-                    : t.ptilo.enabled_2),
-          badgeHighlight: pulseEnabled,
-          selected: _isSelected(PtiloSettingSection.pulseHub),
-          onTap: () => onSelectSection(PtiloSettingSection.pulseHub),
-        ),
-        const SizedBox(height: 12),
-        // Row 5: 快速回顾（86dp 胶囊双卡横幅）
+        // Row 4: 非对称回顾组合 — 快速回顾 (112) + 卡片栈回顾 (88)（132dp）
         SizedBox(
-          height: 86,
-          child: PtiloQuickReviewBannerBentoTile(
-            key: const ValueKey('bento_tile_quick_review'),
-            autoAdvance: autoAdvance,
-            selected: _isSelected(PtiloSettingSection.quickReview),
-            onTap: () => onSelectSection(PtiloSettingSection.quickReview),
+          height: 132,
+          child: Row(
+            children: [
+              Expanded(
+                flex: 112,
+                child: PtiloQuickReviewBentoTile(
+                  key: const ValueKey('bento_tile_quick_review'),
+                  autoAdvance: autoAdvance,
+                  selected: _isSelected(PtiloSettingSection.quickReview),
+                  onTap: () => onSelectSection(PtiloSettingSection.quickReview),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 88,
+                child: PtiloStackReviewBentoTile(
+                  key: const ValueKey('bento_tile_stack_review'),
+                  stackEnabled: stackEnabled,
+                  selected: _isSelected(PtiloSettingSection.stackReview),
+                  onTap: () => onSelectSection(PtiloSettingSection.stackReview),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
-        // Row 5b: 卡片栈回顾（80dp）
-        _BannerBentoTile(
-          key: const ValueKey('bento_tile_stack_review'),
-          icon: Icons.view_day_rounded,
-          shape: M3EShapeKind.cookie7Sided,
-          iconBg: scheme.tertiaryContainer,
-          iconFg: scheme.onTertiaryContainer,
-          title: t.ptilo.card_stack_review,
-          subtitle: t
-              .ptilo
-              .spatial_stacked_browsing_dual_threshold_expand_and_physics_parameters,
-          badge: stackEnabled ? t.ptilo.enabled : t.ptilo.not_enabled,
-          badgeHighlight: stackEnabled,
-          selected: _isSelected(PtiloSettingSection.stackReview),
-          onTap: () => onSelectSection(PtiloSettingSection.stackReview),
-        ),
-        const SizedBox(height: 12),
-        // Row 5c: 手势命令（80dp）
-        _BannerBentoTile(
-          key: const ValueKey('bento_tile_gesture_commands'),
-          icon: Icons.bolt_rounded,
-          shape: M3EShapeKind.softBurst,
-          iconBg: scheme.primaryContainer,
-          iconFg: scheme.onPrimaryContainer,
-          title: t.ptilo.gesture_commands,
-          subtitle: t.ptilo.bookmark_back_to_top_v_watch_later_back_test_record,
-          badge: t.ptilo.bound_controller_gesturebindings_length(
-            ph1: controller.gestureBindings.length,
+        // Row 5: 非对称交互组合 — 通知与脉搏中枢 (94) + 手势命令 (106)（118dp）
+        SizedBox(
+          height: 118,
+          child: Row(
+            children: [
+              Expanded(
+                flex: 94,
+                child: PtiloPulseHubBentoTile(
+                  key: const ValueKey('bento_tile_pulse_hub'),
+                  pulseEnabled: pulseEnabled,
+                  pulseAuto: pulseAuto,
+                  pulseInterval: pulseInterval,
+                  selected: _isSelected(PtiloSettingSection.pulseHub),
+                  onTap: () => onSelectSection(PtiloSettingSection.pulseHub),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 106,
+                child: PtiloGestureCommandsBentoTile(
+                  key: const ValueKey('bento_tile_gesture_commands'),
+                  bindingCount: controller.gestureBindings.length,
+                  selected: _isSelected(PtiloSettingSection.gestureCommands),
+                  onTap: () =>
+                      onSelectSection(PtiloSettingSection.gestureCommands),
+                ),
+              ),
+            ],
           ),
-          badgeHighlight: true,
-          selected: _isSelected(PtiloSettingSection.gestureCommands),
-          onTap: () => onSelectSection(PtiloSettingSection.gestureCommands),
         ),
         const SizedBox(height: 12),
-        // Row 5d: 3 列 Expressive 异形徽章方卡（106dp）
+        // Row 6: 3 列 Expressive 异形徽章方卡（106dp）
         SizedBox(
           height: 106,
           child: Row(
@@ -317,7 +314,7 @@ class PtiloSettingsBentoHome extends StatelessWidget {
                 ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w800),
           ),
         ),
-        // Row 6: 网络与直连 + 下载配置（110dp）
+        // Row 7: 网络与直连 + 下载配置（110dp）
         SizedBox(
           height: 110,
           child: Row(
@@ -462,62 +459,66 @@ class PtiloSettingsBentoHome extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        // Row 6b: 多图源与 Booru（80dp）
-        _BannerBentoTile(
-          key: const ValueKey('bento_tile_booru_sources'),
-          icon: Icons.public_rounded,
-          shape: M3EShapeKind.clover4Leaf,
-          iconBg: scheme.primaryContainer,
-          iconFg: scheme.onPrimaryContainer,
-          title: t.ptilo.multi_source_booru,
-          subtitle: t
-              .ptilo
-              .danbooru_gelbooru_moebooru_e621_independent_proxies_blacklists,
-          badge: enabledExternalCount > 0
-              ? t.ptilo.enabledexternalcount_sites_enabled(
-                  ph1: enabledExternalCount,
-                )
-              : t.ptilo.not_enabled,
-          badgeHighlight: enabledExternalCount > 0,
-          selected: _isSelected(PtiloSettingSection.booruSources),
-          onTap: () => onSelectSection(PtiloSettingSection.booruSources),
+        // Row 8: 3 列系统异形方卡 — 多图源与 Booru / 权限中心 / 调试与性能（108dp）
+        SizedBox(
+          height: 108,
+          child: Row(
+            children: [
+              Expanded(
+                child: _CompactTrioTile(
+                  key: const ValueKey('bento_tile_booru_sources'),
+                  icon: Icons.hub_rounded,
+                  shape: M3EShapeKind.clover4Leaf,
+                  title: t.ptilo.multi_source_booru,
+                  caption: enabledExternalCount > 0
+                      ? t.ptilo.enabledexternalcount_sites_enabled(
+                          ph1: enabledExternalCount,
+                        )
+                      : t.ptilo.not_enabled,
+                  bg: scheme.primaryContainer,
+                  fg: scheme.onPrimaryContainer,
+                  selected: _isSelected(PtiloSettingSection.booruSources),
+                  onTap: () =>
+                      onSelectSection(PtiloSettingSection.booruSources),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _CompactTrioTile(
+                  key: const ValueKey('bento_tile_permissions'),
+                  icon: Icons.verified_user_rounded,
+                  shape: M3EShapeKind.sunny,
+                  title: PtiloSettingSection.permissions.titleT,
+                  caption: LocaleSettings.currentLocale == AppLocale.enUs
+                      ? 'All Files'
+                      : '存储 · 通知',
+                  bg: scheme.secondaryContainer,
+                  fg: scheme.onSecondaryContainer,
+                  selected: _isSelected(PtiloSettingSection.permissions),
+                  onTap: () => onSelectSection(PtiloSettingSection.permissions),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _CompactTrioTile(
+                  key: const ValueKey('bento_tile_diagnostics'),
+                  icon: Icons.bug_report_rounded,
+                  shape: M3EShapeKind.softBurst,
+                  title: PtiloSettingSection.diagnostics.titleT,
+                  caption: LocaleSettings.currentLocale == AppLocale.enUs
+                      ? 'Logs · Perf'
+                      : '日志 · 性能',
+                  bg: scheme.tertiaryContainer,
+                  fg: scheme.onTertiaryContainer,
+                  selected: _isSelected(PtiloSettingSection.diagnostics),
+                  onTap: () => onSelectSection(PtiloSettingSection.diagnostics),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
-        // Row 6c: 权限中心（80dp）
-        _BannerBentoTile(
-          key: const ValueKey('bento_tile_permissions'),
-          icon: Icons.verified_user_rounded,
-          shape: M3EShapeKind.sunny,
-          iconBg: scheme.secondaryContainer,
-          iconFg: scheme.onSecondaryContainer,
-          title: PtiloSettingSection.permissions.titleT,
-          subtitle: PtiloSettingSection.permissions.subtitleT,
-          badge: LocaleSettings.currentLocale == AppLocale.enUs
-              ? 'All Files'
-              : '主动申请',
-          badgeHighlight: true,
-          selected: _isSelected(PtiloSettingSection.permissions),
-          onTap: () => onSelectSection(PtiloSettingSection.permissions),
-        ),
-        const SizedBox(height: 12),
-        // Row 6d: 调试与性能监控中心（80dp）
-        _BannerBentoTile(
-          key: const ValueKey('bento_tile_diagnostics'),
-          icon: Icons.bug_report_rounded,
-          shape: M3EShapeKind.softBurst,
-          iconBg: scheme.tertiaryContainer,
-          iconFg: scheme.onTertiaryContainer,
-          title: PtiloSettingSection.diagnostics.titleT,
-          subtitle: PtiloSettingSection.diagnostics.subtitleT,
-          badge: LocaleSettings.currentLocale == AppLocale.enUs
-              ? 'Logs · Perf'
-              : '日志 · 性能',
-          badgeHighlight: true,
-          selected: _isSelected(PtiloSettingSection.diagnostics),
-          onTap: () => onSelectSection(PtiloSettingSection.diagnostics),
-        ),
-        const SizedBox(height: 12),
-        // Row 7: 同步与备份 + 关于 Ptilo（78dp）
+        // Row 9: 同步与备份 + 关于 Ptilo（78dp）
         SizedBox(
           height: 78,
           child: Row(
@@ -617,94 +618,6 @@ class PtiloSettingsBentoHome extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _BannerBentoTile extends StatelessWidget {
-  const _BannerBentoTile({
-    super.key,
-    required this.icon,
-    required this.shape,
-    required this.iconBg,
-    required this.iconFg,
-    required this.title,
-    required this.subtitle,
-    required this.badge,
-    required this.badgeHighlight,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final M3EShapeKind shape;
-  final Color iconBg;
-  final Color iconFg;
-  final String title;
-  final String subtitle;
-  final String badge;
-  final bool badgeHighlight;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: 80,
-      child: BentoTileSurface(
-        cornerRadius: 26,
-        selected: selected,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              _BadgeIcon(
-                icon: icon,
-                shape: shape,
-                bg: iconBg,
-                fg: iconFg,
-                size: 40,
-                selected: selected,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              _MiniPill(
-                badge,
-                badgeHighlight
-                    ? scheme.primaryContainer
-                    : scheme.surfaceContainerHighest,
-                badgeHighlight
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

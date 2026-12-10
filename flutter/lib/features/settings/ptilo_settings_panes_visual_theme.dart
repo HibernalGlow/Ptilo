@@ -70,7 +70,7 @@ extension _PtiloVisualSettingsThemeAppearancePanes
       id: 'midnight',
       nameZh: '午夜纯黑',
       nameEn: 'Midnight Black',
-      styleZh: '高饱和 Vibrant · OLED',
+      styleZh: '高饱和 · OLED',
       color: Color(0xFF673AB7),
       preset: VenirePalettePreset.indigoNight,
       dark: true,
@@ -180,12 +180,29 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'Primary Container',
-                                style: tt.labelMedium?.copyWith(
-                                  color: scheme.onPrimaryContainer,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: BoxDecoration(
+                                      color: scheme.primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      ptiloL10n(context, '画廊主容器', 'Gallery Surface'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.labelMedium?.copyWith(
+                                        color: scheme.onPrimaryContainer,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                               Wrap(
                                 spacing: 6,
@@ -248,13 +265,29 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                                   color: scheme.secondaryContainer,
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  'Secondary',
-                                  style: tt.labelMedium?.copyWith(
-                                    color: scheme.onSecondaryContainer,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: scheme.secondary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        ptiloL10n(context, '次级胶囊', 'Secondary Pill'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tt.labelMedium?.copyWith(
+                                          color: scheme.onSecondaryContainer,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -269,13 +302,29 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                                   color: scheme.tertiaryContainer,
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  'Tertiary',
-                                  style: tt.labelMedium?.copyWith(
-                                    color: scheme.onTertiaryContainer,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: scheme.tertiary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        ptiloL10n(context, '点缀徽标', 'Accent Badge'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tt.labelMedium?.copyWith(
+                                          color: scheme.onTertiaryContainer,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -989,6 +1038,8 @@ extension _PtiloVisualSettingsThemeAppearancePanes
             ),
             const SizedBox(height: 12),
             PtiloExpressiveShapeStage(settingsStore: settingsStore),
+            const SizedBox(height: 12),
+            PtiloRefreshStyleStage(settingsStore: settingsStore),
           ],
         ),
       ),

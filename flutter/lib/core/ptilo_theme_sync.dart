@@ -21,6 +21,7 @@ typedef PtiloSavedAppearance = ({
   bool amoledBlack,
   bool useDynamicColor,
   VenireMotionTier motionTier,
+  VenireRefreshStyle refreshStyle,
 });
 
 const PtiloSavedAppearance defaultPtiloAppearance = (
@@ -30,6 +31,7 @@ const PtiloSavedAppearance defaultPtiloAppearance = (
   amoledBlack: false,
   useDynamicColor: true,
   motionTier: VenireMotionTier.rich,
+  refreshStyle: VenireRefreshStyle.auto,
 );
 
 /// 解析持久化的主题风格包 ID（默认 `material_3_expressive`，保留原版 Expressive UI）。
@@ -97,6 +99,7 @@ const _kLocalAppearanceThemePackKey = 'venire.appearance.themePackId';
 const _kLocalAppearanceThemeModeKey = 'venire.appearance.themeMode';
 const _kLocalAppearanceBlackThemeKey = 'venire.appearance.blackTheme';
 const _kLocalAppearanceMotionTierKey = 'venire.appearance.motionTier';
+const _kLocalAppearanceRefreshStyleKey = 'venire.appearance.refreshStyle';
 const _kLocalAppearanceDynamicColorKey = 'venire.appearance.useDynamicColor';
 
 Future<void> _mirrorAppearanceToLocalPrefs({
@@ -106,6 +109,7 @@ Future<void> _mirrorAppearanceToLocalPrefs({
   bool? amoledBlack,
   bool? useDynamicColor,
   String? motionTier,
+  String? refreshStyle,
 }) async {
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -127,6 +131,9 @@ Future<void> _mirrorAppearanceToLocalPrefs({
     if (motionTier != null && motionTier.isNotEmpty) {
       await prefs.setString(_kLocalAppearanceMotionTierKey, motionTier);
     }
+    if (refreshStyle != null && refreshStyle.isNotEmpty) {
+      await prefs.setString(_kLocalAppearanceRefreshStyleKey, refreshStyle);
+    }
   } catch (e) {
     debugPrint('Ptilo local appearance prefs mirror skipped: $e');
   }
@@ -140,6 +147,7 @@ Future<
     bool? amoledBlack,
     bool? useDynamicColor,
     String? motionTier,
+    String? refreshStyle,
   })
 >
 _readLocalAppearancePrefs() async {
@@ -152,6 +160,7 @@ _readLocalAppearancePrefs() async {
       amoledBlack: prefs.getBool(_kLocalAppearanceBlackThemeKey),
       useDynamicColor: prefs.getBool(_kLocalAppearanceDynamicColorKey),
       motionTier: prefs.getString(_kLocalAppearanceMotionTierKey),
+      refreshStyle: prefs.getString(_kLocalAppearanceRefreshStyleKey),
     );
   } catch (_) {
     return (
@@ -161,6 +170,7 @@ _readLocalAppearancePrefs() async {
       amoledBlack: null,
       useDynamicColor: null,
       motionTier: null,
+      refreshStyle: null,
     );
   }
 }
@@ -192,12 +202,14 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
     final dynamicRaw = await read('appearance.useDynamicColor');
     final tierRaw = await read('appearance.motionTier');
     final reducedRaw = await read('appearance.reducedMotion');
+    final refreshStyleRaw = await read('appearance.refreshStyle');
     // Rust SQLite (`ptilo_settings_kv`) is the single source of truth.
     Map? appearance;
     if (presetRaw == null ||
         packRaw == null ||
         modeRaw == null ||
         blackRaw == null ||
+        refreshStyleRaw == null ||
         (tierRaw == null && reducedRaw == null)) {
       try {
         final snapshot = jsonDecode(await client.exportSettingsJson());
@@ -245,6 +257,9 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
         rawTier: tierRaw ?? fromSnapshot('motionTier') ?? local.motionTier,
         legacyReducedMotion: legacyReduced,
       ),
+      refreshStyle: VenireRefreshStyle.parse(
+        refreshStyleRaw ?? fromSnapshot('refreshStyle') ?? local.refreshStyle,
+      ),
     );
   } catch (e) {
     debugPrint('Ptilo appearance load failed: $e');
@@ -268,6 +283,7 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
         rawTier: local.motionTier,
         legacyReducedMotion: false,
       ),
+      refreshStyle: VenireRefreshStyle.parse(local.refreshStyle),
     );
   }
 }
@@ -285,6 +301,7 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
     bool? amoledBlack,
     bool? useDynamicColor,
     VenireMotionTier? motionTier,
+    VenireRefreshStyle? refreshStyle,
   }) {
     final serialized = mode == null ? null : serializeVenireThemeMode(mode);
     final resolvedPresetId = preset == null ? null : (presetId ?? preset.name);
@@ -296,6 +313,7 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
         amoledBlack: amoledBlack,
         useDynamicColor: useDynamicColor,
         motionTier: motionTier?.name,
+        refreshStyle: refreshStyle?.name,
       ),
     );
     final write = setValues({
@@ -313,6 +331,7 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
         'appearance.motionTier': motionTier.name,
         'appearance.reducedMotion': motionTier.isReducedOrOff,
       },
+      if (refreshStyle != null) 'appearance.refreshStyle': refreshStyle.name,
     });
     if (preset != null) shell?.setPreset(preset);
     if (themePackId != null) shell?.setThemePackId(themePackId);
@@ -320,6 +339,7 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
     if (amoledBlack != null) shell?.setAmoledBlack(amoledBlack);
     if (useDynamicColor != null) shell?.setUseDynamicColor(useDynamicColor);
     if (motionTier != null) shell?.setMotionTier(motionTier);
+    if (refreshStyle != null) shell?.setRefreshStyle(refreshStyle);
     return write;
   }
 
@@ -363,6 +383,16 @@ extension PtiloAppearanceSettings on PtiloSettingsStore {
     if (current != tier ||
         stringValue('appearance.motionTier', '') != tier.name) {
       updateAppearance(motionTier: tier);
+    }
+  }
+
+  void persistShellRefreshStyle(VenireRefreshStyle style) {
+    final current = VenireRefreshStyle.parse(
+      stringValue('appearance.refreshStyle', ''),
+    );
+    if (current != style ||
+        stringValue('appearance.refreshStyle', '') != style.name) {
+      updateAppearance(refreshStyle: style);
     }
   }
 }
