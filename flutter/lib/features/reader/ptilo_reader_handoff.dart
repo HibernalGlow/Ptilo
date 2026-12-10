@@ -147,8 +147,14 @@ OpenMediaRequest? buildPtiloMediaRequest({
   final fallbackCoverUrl = rawPageUrls.isNotEmpty
       ? rawPageUrls.first
       : art.previewUrl;
+  // Rust ugoira resolution uses Pixiv illust ids; external numeric nativeIds
+  // must never be rewritten into Pixiv ugoira URLs.
+  final isPixivWork =
+      sourceCapabilities?.isPixivBacked(art.sourceId) ??
+      art.sourceId == 'pixiv';
   final canResolveUgoiraViaRust =
       isUgoira &&
+      isPixivWork &&
       art.numericId > 0 &&
       client != null &&
       client.isLiveKotlinDaemon;
