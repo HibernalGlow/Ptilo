@@ -487,8 +487,14 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     final localPath = _localPath;
     if (!_hasRemoteUrl ||
         (localPath == null && _shouldUseKotlinCache && !_kotlinCacheFailed)) {
-      final thumb = _buildThumbnailUnderlay(context, showBadge: _loading);
-      return thumb ?? _buildFallback(context);
+      // 详情原图：Kotlin 缓存下载期间用公共边框动效替代角标（无字节进度 → 循环）。
+      final showFrame = !widget.isThumbnail && _loading;
+      final thumb = _buildThumbnailUnderlay(
+        context,
+        showBadge: _loading && !showFrame,
+      );
+      final base = thumb ?? _buildFallback(context);
+      return showFrame ? VenireImageLoadFrame(child: base) : base;
     }
 
     final efficient =
@@ -541,6 +547,19 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
             child: child,
           );
         },
+        // 仅详情原图走网络时订阅字节进度；瀑布流缩略图保持只看首帧。
+        loadingBuilder: (!widget.isThumbnail && localPath == null)
+            ? (context, child, event) {
+                if (event == null) return child;
+                final total = event.expectedTotalBytes;
+                return VenireImageLoadFrame(
+                  progress: (total == null || total <= 0)
+                      ? null
+                      : event.cumulativeBytesLoaded / total,
+                  child: child,
+                );
+              }
+            : null,
         errorBuilder: (_, _, _) =>
             thumbUnderlay ?? _buildFallback(context, showRetry: true),
       );
