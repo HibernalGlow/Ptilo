@@ -326,32 +326,33 @@ impl VendorPixivService {
                 } else {
                     None
                 };
-                let referer = params.get("referer").and_then(Value::as_str).or_else(|| {
-                    stored
-                        .as_ref()
-                        .map(|s| s.referer.as_str())
-                        .filter(|s| !s.is_empty())
-                });
-                let cookie = params
-                    .get("cookieHeader")
-                    .or_else(|| params.get("cookie"))
-                    .and_then(Value::as_str)
-                    .or_else(|| {
-                        stored
-                            .as_ref()
-                            .map(|s| s.cookie.as_str())
-                            .filter(|s| !s.is_empty())
-                    });
-                let ua = params.get("userAgent").and_then(Value::as_str).or_else(|| {
-                    stored
-                        .as_ref()
-                        .map(|s| s.user_agent.as_str())
-                        .filter(|s| !s.is_empty())
-                });
+                // Referer / Cookie / UA derive from the source + stored session;
+                // explicitly passed params still take priority.
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                let policy = crate::external_sites::download_headers::DownloadHeaderPolicy::resolve(
+                    source_id,
+                    media_url,
+                    stored.as_ref(),
+                    now_ms,
+                    params.get("referer").and_then(Value::as_str),
+                    params
+                        .get("cookieHeader")
+                        .or_else(|| params.get("cookie"))
+                        .and_then(Value::as_str),
+                    params.get("userAgent").and_then(Value::as_str),
+                );
                 let proxy = params.get("proxyUrl").and_then(Value::as_str);
                 let (downloaded, total, resumed) =
                     crate::booru_download_and_diag::execute_range_download(
-                        media_url, dest, referer, cookie, ua, proxy,
+                        media_url,
+                        dest,
+                        policy.referer.as_deref(),
+                        policy.cookie.as_deref(),
+                        policy.user_agent.as_deref(),
+                        proxy,
                     )
                     .await?;
                 // Automatically register external-site image/video downloads in

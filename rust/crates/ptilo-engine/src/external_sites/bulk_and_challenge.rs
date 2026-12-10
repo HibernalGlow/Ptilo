@@ -343,24 +343,24 @@ pub async fn execute_bulk_download_batch(
             .with_conn(|c| load_site_session(c, &source_id))
             .ok()
             .flatten();
-        let cookie = params
-            .get("cookieHeader")
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned)
-            .or_else(|| session.as_ref().map(|s| s.cookie.clone()))
-            .filter(|s| !s.trim().is_empty());
-        let ua = params
-            .get("userAgent")
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned)
-            .or_else(|| session.as_ref().map(|s| s.user_agent.clone()))
-            .filter(|s| !s.trim().is_empty());
-        let referer = params
-            .get("referer")
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned)
-            .or_else(|| session.as_ref().map(|s| s.referer.clone()))
-            .filter(|s| !s.trim().is_empty());
+        // Referer / Cookie / UA are derived from the source + stored session;
+        // explicitly passed params still take priority.
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        let policy = super::download_headers::DownloadHeaderPolicy::resolve(
+            &source_id,
+            &media_url,
+            session.as_ref(),
+            now_ms,
+            params.get("referer").and_then(Value::as_str),
+            params.get("cookieHeader").and_then(Value::as_str),
+            params.get("userAgent").and_then(Value::as_str),
+        );
+        let cookie = policy.cookie;
+        let ua = policy.user_agent;
+        let referer = policy.referer;
 
         let _ = local.with_conn(|c| {
             c.execute(

@@ -899,6 +899,9 @@ impl VendorPixivService {
             }
             "artist.resolve" => Ok(envelope(crate::artist_identity::rpc_resolve(params)?)),
             "artist.works" => Ok(envelope(crate::artist_works_rpc::rpc_works(params).await?)),
+            "source.capabilities" => Ok(envelope(
+                crate::external_sites::source_capabilities::rpc_source_capabilities(params)?,
+            )),
             _ => self.dispatch_media_and_tools(method, params).await,
         }
     }
