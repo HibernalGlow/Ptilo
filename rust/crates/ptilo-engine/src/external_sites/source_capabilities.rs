@@ -45,6 +45,7 @@ const EXTRA_ENGINE_SOURCES: &[(&str, &str)] = &[
     ("hybooru", "Hybooru"),
     ("rule34us", "Rule34.us"),
     ("paheal", "Rule34 Paheal"),
+    ("arena", "Are.na"),
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -319,7 +320,7 @@ mod tests {
             E::Danbooru, E::Moebooru, E::Gelbooru, E::E621, E::Wallhaven, E::AnimePictures,
             E::Pawchive, E::CreatorArchive, E::Zerochan, E::Sankaku, E::Philomena,
             E::Szurubooru, E::Hydrus, E::Shimmie2, E::Eshuushuu, E::Nozomi, E::Hybooru,
-            E::Rule34Us, E::Paheal,
+            E::Rule34Us, E::Paheal, E::Arena,
         ];
         for engine in all {
             let label = engine_label(engine);

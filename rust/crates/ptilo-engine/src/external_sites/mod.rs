@@ -1,3 +1,4 @@
+pub mod arena_adapter;
 pub mod blacklist_and_dtext;
 pub mod booruflow_adapters;
 pub mod boorusama_adapters;
@@ -50,6 +51,7 @@ pub enum ExternalSiteEngine {
     Hybooru,
     Rule34Us,
     Paheal,
+    Arena,
 }
 
 impl ExternalSiteEngine {
@@ -82,6 +84,7 @@ impl ExternalSiteEngine {
             "hybooru" | "booru.hybooru" => Ok(Self::Hybooru),
             "rule34us" | "rule34_us" | "booru.rule34us" | "booru.rule34_us" => Ok(Self::Rule34Us),
             "paheal" | "rule34_paheal" | "booru.paheal" | "booru.rule34_paheal" => Ok(Self::Paheal),
+            "arena" | "are.na" | "are_na" | "booru.arena" | "prisma.arena" => Ok(Self::Arena),
             other => Err(PtiloError::InvalidArgument {
                 message: format!("unsupported external site engine: {other}"),
             }),
@@ -137,6 +140,7 @@ impl ExternalSiteEngine {
                 Self::Hybooru => "http://localhost:8080".to_string(),
                 Self::Rule34Us => https_host(&["rule34", "us"]),
                 Self::Paheal => https_host(&["rule34", "paheal", "net"]),
+                Self::Arena => https_host(&["api", "are", "na"]) + "/v2",
             },
         }
     }
@@ -375,6 +379,7 @@ pub async fn search_external_site(
         ExternalSiteEngine::Hybooru => hybooru_adapter::search_hybooru(req).await,
         ExternalSiteEngine::Rule34Us => html_scrape_adapters::search_rule34us(req).await,
         ExternalSiteEngine::Paheal => html_scrape_adapters::search_paheal(req).await,
+        ExternalSiteEngine::Arena => arena_adapter::search_arena(req).await,
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
         | ExternalSiteEngine::Gelbooru => booruflow_adapters::search_classic_booru(req).await,
@@ -436,6 +441,9 @@ pub async fn fetch_external_post_detail(
         }
         ExternalSiteEngine::Paheal => {
             html_scrape_adapters::fetch_paheal_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Arena => {
+            arena_adapter::fetch_arena_post(source_id, &base, post_id, credentials).await
         }
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
