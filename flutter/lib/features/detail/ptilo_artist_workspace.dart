@@ -240,7 +240,16 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     if (artistName != null) {
       c.clearSearchArtistFilters();
       c.addSearchArtistFilter(_artistId, artistName);
-      if (c.activeSearchSourceId != 'pixiv') c.selectSearchSource('pixiv');
+      final workSource = widget.illustrations
+          .where((work) => work.sourceId != 'pixiv')
+          .firstOrNull
+          ?.sourceId;
+      final candidate = workSource ?? _externalSource;
+      final src =
+          candidate != null && c.sourceRegistry.byId(candidate) != null
+          ? candidate
+          : 'pixiv';
+      if (c.activeSearchSourceId != src) c.selectSearchSource(src);
     }
     if (tag != null) {
       c.clearSearchArtistFilters();
