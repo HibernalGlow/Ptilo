@@ -97,60 +97,19 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
     setState(() {});
   }
 
-  Widget _buildCollapsedRail(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      key: const ValueKey('ptilo_settings_collapsed_rail'),
-      children: [
-        const SizedBox(height: 18),
-        IconButton.filledTonal(
+  /// 收起后详情区左上角的展开按钮（不再有第二条图标轨道，避免与主侧栏重复）。
+  Widget _buildExpandHandle() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 22, 0, 0),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: IconButton.filledTonal(
           key: const ValueKey('ptilo_settings_bento_toggle'),
           onPressed: _toggleBentoCollapsed,
           tooltip: t.ptilo.settings,
           icon: const Icon(Icons.view_sidebar_rounded, size: 20),
         ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(10, 4, 10, 110),
-            children: [
-              for (final sec in PtiloSettingSection.values)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Tooltip(
-                    message: sec.titleT,
-                    preferBelow: false,
-                    child: Material(
-                      color: sec == _selectedSection
-                          ? scheme.secondaryContainer
-                          : Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          sec == _selectedSection ? 18 : 28,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        key: ValueKey('settings_rail_${sec.name}'),
-                        onTap: () => _selectSection(sec, isCompact: false),
-                        child: SizedBox(
-                          height: 48,
-                          child: Icon(
-                            sec.icon,
-                            size: 22,
-                            color: sec == _selectedSection
-                                ? scheme.onSecondaryContainer
-                                : scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -302,15 +261,26 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
                       ? Duration.zero
                       : const Duration(milliseconds: 280),
                   curve: Curves.easeOutCubic,
-                  width: collapsed ? 76 : (isTablet ? 316 : 372),
+                  width: collapsed ? 0 : (isTablet ? 316 : 372),
                   child: Material(
                     color: scheme.surfaceContainerLow,
                     clipBehavior: Clip.hardEdge,
-                    child: collapsed
-                        ? _buildCollapsedRail(context)
-                        : categoryPane,
+                    child: OverflowBox(
+                      alignment: AlignmentDirectional.centerEnd,
+                      minWidth: isTablet ? 316 : 372,
+                      maxWidth: isTablet ? 316 : 372,
+                      child: ExcludeFocus(
+                        excluding: collapsed,
+                        child: categoryPane,
+                      ),
+                    ),
                   ),
                 ),
+                if (collapsed)
+                  Material(
+                    color: ptiloSettingsPaneBackground(scheme),
+                    child: _buildExpandHandle(),
+                  ),
                 Expanded(
                   child: Material(
                     color: ptiloSettingsPaneBackground(scheme),
