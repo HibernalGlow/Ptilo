@@ -40,31 +40,33 @@ pub const FALLBACK_API_IPS: &[&str] = &[
 ];
 /// ref/pixez-flutter `PixezNetworkSettings.forHost` ECH static DNS overrides.
 pub const PIXEZ_ECH_EDGE_IPS: &[&str] = &["104.18.10.118", "104.18.11.118"];
-/// ref/pixez-flutter image origin fallback when DoH for `i.pximg.net` fails.
-pub const PIXEZ_IMAGE_FALLBACK_IP: &str = "210.140.139.133";
 pub const FALLBACK_WEB_IPS: &[&str] = &[
     "104.18.42.239",
     "172.64.145.17",
     "104.18.10.118",
     "104.18.11.118",
 ];
+/// Multi-source image origin fallback chain, used in order when DoH for the real image host
+/// yields nothing. Merged from reference clients (dedup, first source wins the position):
+/// 1. ref/pixez-flutter `Hoster._constMap`: .133
+/// 2. upstream/pixiv-shaft `HttpDns.FALLBACK_IMAGE_IPS`: .134, .131
+/// 3. upstream/pipixiv `Constants.PIXIV_IMAGE_FALLBACK`: .129–.138
+/// 4. 2026-12-10 en0 live probe (live_fallback_image_ips_each_pinned): .149, .150
+/// Excluded: .151–.160 (No-SNI returns 421), .155 (pixez uses it for SNI API hosts),
+/// .157 (shaft WebView only).
 pub const FALLBACK_IMAGE_IPS: &[&str] = &[
-    // 2026-12-10 绑定 en0 绕过 TUN 逐 IP 实测（live_fallback_image_ips_each_pinned）：
-    // 本表 12 个 IP 均可无 SNI 握手并返回作品原图（img-original）；.151–.160 TCP/TLS 可达，
-    // 但校验证书的无 SNI 请求失败，跳过校验则返回 421，故不列入。
-    "210.140.139.149",
-    "210.140.139.150",
-    // 旧表（shaft HttpDns 同源），早先“握手失败”疑为流量经 TUN 所致，本次实测可用。
-    "210.140.139.134",
     "210.140.139.133",
+    "210.140.139.134",
     "210.140.139.131",
+    "210.140.139.129",
+    "210.140.139.130",
+    "210.140.139.132",
     "210.140.139.135",
     "210.140.139.136",
     "210.140.139.137",
     "210.140.139.138",
-    "210.140.139.132",
-    "210.140.139.129",
-    "210.140.139.130",
+    "210.140.139.149",
+    "210.140.139.150",
 ];
 
 const DNS_CACHE_TTL: Duration = Duration::from_secs(300);
@@ -454,7 +456,7 @@ impl DirectDnsService {
 
     /// ref/pixez-flutter image origin lookup: DoH A query on the real image host name
     /// (never the Cloudflare CDN alias, which rejects No-SNI), falling back to the single
-    /// origin `PIXEZ_IMAGE_FALLBACK_IP` when DoH yields nothing.
+    /// origin chain `FALLBACK_IMAGE_IPS` when DoH yields nothing.
     pub async fn resolve_image_origin_ips(
         &self,
         host: &str,
@@ -496,10 +498,10 @@ impl DirectDnsService {
                 _ => self.mark_doh_failed(ep).await,
             }
         }
-        PIXEZ_IMAGE_FALLBACK_IP
-            .parse()
-            .map(|ip| vec![ip])
-            .unwrap_or_default()
+        FALLBACK_IMAGE_IPS
+            .iter()
+            .filter_map(|s| s.parse().ok())
+            .collect()
     }
 
     pub async fn resolve_doh_diagnostic(
