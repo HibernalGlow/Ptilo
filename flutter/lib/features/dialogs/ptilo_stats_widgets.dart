@@ -1278,8 +1278,14 @@ class _StatsSourceMixWidget extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final entries = stats.sourceBreakdown.isNotEmpty
         ? stats.sourceBreakdown
-        : const [
-            {'sourceId': 'pixiv', 'count': 1, 'sharePercent': 100},
+        : [
+            {
+              'sourceId':
+                  controller.sourceCapabilities.all.firstOrNull?.sourceId ??
+                  'pixiv',
+              'count': 1,
+              'sharePercent': 100,
+            },
           ];
     final palette = [
       scheme.primary,
