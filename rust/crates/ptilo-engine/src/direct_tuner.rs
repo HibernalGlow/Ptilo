@@ -328,25 +328,9 @@ impl AutoTuner {
         target: PixivNetworkTarget,
         cfg: &EffectiveNetworkConfig,
     ) -> Vec<RouteTier> {
-        let allowed = allowed_tiers_for(target, cfg);
-        if allowed.len() <= 1 {
-            return allowed;
-        }
-        let now = now_unix_ms();
-        let guard = self.metrics.read().expect("tuner metrics lock");
-        let mut ranked: Vec<(usize, f64, RouteTier)> = allowed
-            .into_iter()
-            .enumerate()
-            .map(|(idx, tier)| {
-                let score = guard
-                    .get(&(target, tier))
-                    .map(|m| m.effective_score_ms(now))
-                    .unwrap_or_else(|| prior_latency_ms(target, tier));
-                (idx, score, tier)
-            })
-            .collect();
-        ranked.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
-        ranked.into_iter().map(|(_, _, tier)| tier).collect()
+        // Fixed per-host routing (ported from pipixiv): no score ranking, no cooldown skipping.
+        // Metrics are still recorded for diagnostics only.
+        allowed_tiers_for(target, cfg)
     }
 
     pub fn best_tier(
@@ -492,6 +476,24 @@ pub fn allowed_tiers_for(
         };
     }
 
+    // Fixed routes ported from pipixiv (OkHttpEch.kt) for every direct mode:
+    // - API/OAuth: ECH via `<host>.cdn.cloudflare.net`, strict cert verification, no plaintext SNI.
+    // - Images: No-SNI to origin IPs (verified first; insecure only if user opted in, as pixiv-shaft).
+    // - Web: ECH front.
+    if mode != PixivNetworkMode::Standard {
+        return match target {
+            PixivNetworkTarget::AppApi | PixivNetworkTarget::OAuth => vec![RouteTier::EchCdnAlias],
+            PixivNetworkTarget::Image => {
+                let mut v = vec![RouteTier::NoSniOriginHttp1];
+                if cfg.allow_insecure_no_sni_image_tls {
+                    v.push(RouteTier::NoSniOriginInsecureHttp1);
+                }
+                v
+            }
+            PixivNetworkTarget::Web => vec![RouteTier::EchFront],
+        };
+    }
+
     match mode {
         PixivNetworkMode::Enhanced => match target {
             PixivNetworkTarget::Image => vec![RouteTier::EchFront, RouteTier::EchCdnAlias],
@@ -584,40 +586,32 @@ mod tests {
     fn api_ladder_never_includes_no_sni_origin_by_default() {
         let cfg = EffectiveNetworkConfig::default();
         let api_tiers = allowed_tiers_for(PixivNetworkTarget::AppApi, &cfg);
-        assert_eq!(
-            api_tiers,
-            vec![
-                RouteTier::EchFront,
-                RouteTier::EchCdnAlias,
-                RouteTier::DohRealSni,
-                RouteTier::DirectSystem,
-            ]
-        );
+        // Fixed pipixiv routing: API/OAuth only use ECH via the CDN alias.
+        assert_eq!(api_tiers, vec![RouteTier::EchCdnAlias]);
         assert!(!api_tiers.contains(&RouteTier::NoSniOriginHttp1));
     }
 
     #[test]
-    fn image_ladder_competes_ech_and_no_sni_origin_and_demotes_failures() {
+    fn image_route_is_fixed_no_sni_origin_and_ignores_failures() {
         let cfg = EffectiveNetworkConfig::default();
         let tuner = AutoTuner::new();
         assert_eq!(
             tuner.best_tier(PixivNetworkTarget::Image, &cfg),
-            RouteTier::EchFront
+            RouteTier::NoSniOriginHttp1
         );
 
-        // Simulate ECH blocked on carrier -> immediately demoted behind NoSniOriginHttp1.
+        // Fixed routing: a recorded failure must NOT demote or cool down the route.
         tuner.record_failure(
             PixivNetworkTarget::Image,
-            RouteTier::EchFront,
-            false,
-            Some("connection reset".into()),
+            RouteTier::NoSniOriginHttp1,
+            true,
+            Some("probe timed out".into()),
         );
         assert_eq!(
             tuner.best_tier(PixivNetworkTarget::Image, &cfg),
             RouteTier::NoSniOriginHttp1
         );
 
-        // Simulate NoSniOriginHttp1 succeeding fast -> stays locked as winner.
         tuner.record_success(PixivNetworkTarget::Image, RouteTier::NoSniOriginHttp1, 95);
         assert_eq!(
             tuner.best_tier(PixivNetworkTarget::Image, &cfg),
