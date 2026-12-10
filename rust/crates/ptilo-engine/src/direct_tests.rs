@@ -616,7 +616,22 @@ async fn live_fallback_image_ips_each_pinned() {
         return;
     }
     let iface = std::env::var("PTILO_DIRECT_BIND_INTERFACE").unwrap_or_else(|_| "en0".into());
-    let mut routed = Vec::new();
+    let svc = VendorPixivService::with_db_path(std::path::Path::new(":memory:"))
+        .expect("isolated live test db");
+    let feed = svc
+        .dispatch_json("feed.walkthrough", &json!({}))
+        .await
+        .expect("feed.walkthrough");
+    let image_url = feed["data"]["items"]
+        .as_array()
+        .and_then(|items| items.iter().find_map(find_first_pximg_url))
+        .expect("walkthrough must contain an i.pximg.net URL");
+    let host = url::Url::parse(&image_url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .unwrap_or_else(|| "i.pximg.net".into());
+    eprintln!("sample image: {image_url}");
+    let mut serving = Vec::new();
     for ip_str in crate::direct_dns::FALLBACK_IMAGE_IPS {
         let ip: std::net::IpAddr = ip_str.parse().expect("fallback ip");
         let tls = crate::direct_tls_config::build_no_sni_tls_config_http1(true);
@@ -625,31 +640,41 @@ async fn live_fallback_image_ips_each_pinned() {
             .no_proxy()
             .http1_only()
             .tls_backend_preconfigured(tls)
-            .resolve("i.pximg.net", std::net::SocketAddr::new(ip, 443))
+            .resolve(&host, std::net::SocketAddr::new(ip, 443))
             .connect_timeout(std::time::Duration::from_secs(6))
-            .timeout(std::time::Duration::from_secs(10));
+            .timeout(std::time::Duration::from_secs(20));
         #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
         {
             builder = builder.interface(&iface);
         }
         let client = builder.build().expect("client");
         let outcome = match client
-            .get("https://i.pximg.net/")
+            .get(&image_url)
             .header(reqwest::header::REFERER, crate::direct_tls_config::PIXIV_REFERER)
+            .header(reqwest::header::USER_AGENT, crate::direct_tls_config::DEFAULT_PIXIV_UA)
             .send()
             .await
         {
             Ok(resp) => {
                 let code = resp.status().as_u16();
-                if code != 421 {
-                    routed.push(*ip_str);
+                match resp.bytes().await {
+                    Ok(b) => {
+                        let magic = b.starts_with(&[0xFF, 0xD8, 0xFF])
+                            || b.starts_with(b"\x89PNG\r\n\x1a\n")
+                            || b.starts_with(b"GIF8")
+                            || (b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP");
+                        if code == 200 && magic && b.len() > 500 {
+                            serving.push(*ip_str);
+                        }
+                        format!("HTTP {code}, {} bytes, image_magic={magic}", b.len())
+                    }
+                    Err(e) => format!("HTTP {code}, body ERR {e}"),
                 }
-                format!("HTTP {code}")
             }
             Err(e) => format!("ERR {e:?}").chars().take(160).collect(),
         };
         eprintln!("[{iface}] {ip_str:<16} => {outcome}");
     }
-    eprintln!("routed (handshake ok, not 421): {routed:?}");
-    assert!(!routed.is_empty(), "No fallback image IP is usable over {iface}");
+    eprintln!("serving real image: {serving:?}");
+    assert!(!serving.is_empty(), "No fallback image IP served a real image over {iface}");
 }
