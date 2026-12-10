@@ -270,6 +270,7 @@ Widget buildPtiloStatsBoardWidget({
       scope: scope,
       editControls: editControls,
       stats: stats,
+      controller: controller,
     ),
     _ => const SizedBox.shrink(),
   };
@@ -1264,10 +1265,12 @@ class _StatsSourceMixWidget extends StatelessWidget {
     required this.scope,
     required this.editControls,
     required this.stats,
+    required this.controller,
   });
 
   final VenireWidgetScope scope;
   final Widget editControls;
+  final PtiloWorkspaceController controller;
   final PtiloStatsSnapshot stats;
 
   @override
@@ -1343,7 +1346,7 @@ class _StatsSourceMixWidget extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      '${entries[i]['sourceId'] ?? 'pixiv'} ${entries[i]['sharePercent'] ?? 0}%',
+                      '${controller.sourceCapabilities.displayNameOf("${entries[i]['sourceId'] ?? ''}")} ${entries[i]['sharePercent'] ?? 0}%',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
