@@ -421,18 +421,18 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
         void openReviewWork(PtiloArtworkItem art, {int? page}) {
           if (!widget.ready || ctrl.busy) return;
           if (!ctrl.preferences.openDetailOnImageTap) {
-            ctrl.markWorkStatus(art.id, QuickReviewReadState.read);
+            ctrl.markWorkStatus((widget.workspaceController?.quickReviewKeyFor(art) ?? art.id), QuickReviewReadState.read);
             return;
           }
           final targetPage =
               page ??
               ctrl.firstUnseenPage(
-                art.id,
+                (widget.workspaceController?.quickReviewKeyFor(art) ?? art.id),
                 art.pageCount,
                 isBookmarked: widget.bookmarkedIds.contains(art.id),
               ) ??
               0;
-          ctrl.recordSeenPage(art.id, targetPage, pageCount: art.pageCount);
+          ctrl.recordSeenPage((widget.workspaceController?.quickReviewKeyFor(art) ?? art.id), targetPage, pageCount: art.pageCount);
           if (widget.onOpenDetailPage != null) {
             widget.onOpenDetailPage!(art, page: targetPage);
           } else {
@@ -445,7 +445,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
           required bool isSocial,
         }) {
           final badgeLabel = ctrl.readBadgeLabel(
-            art.id,
+            (widget.workspaceController?.quickReviewKeyFor(art) ?? art.id),
             pageCount: art.pageCount,
             isBookmarked: widget.bookmarkedIds.contains(art.id),
           );
@@ -804,7 +804,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                                           blockedTags: widget.blockedTags,
                                           statusBadgeOf: (art) =>
                                               ctrl.readBadgeLabel(
-                                                art.id,
+                                                (widget.workspaceController?.quickReviewKeyFor(art) ?? art.id),
                                                 pageCount: art.pageCount,
                                                 isBookmarked: widget
                                                     .bookmarkedIds

@@ -2,6 +2,14 @@ part of 'ptilo_workspace_controller.dart';
 
 /// 用户直接触发的业务操作：已读记录、收藏、登录、关注、收藏标签、媒体视角。
 extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
+  /// Quick-review read key (design D2): Pixiv keeps the legacy bare id so
+  /// existing history stays readable; other sources use the composite
+  /// `{sourceId}:illust:{id}` key so same-numbered works never collide.
+  String quickReviewKeyFor(PtiloArtworkItem art) =>
+      sourceCapabilities.isPixivBacked(art.sourceId)
+      ? art.id
+      : QuickReviewController.compositeWorkKey(art.id, sourceId: art.sourceId);
+
   /// 全局记录单页已读（供详情页、多图轮播、回顾与收藏统一调用，1:1 对齐原版 `QuickReviewActivityStore.recordSeenPage`）。
   void recordArtworkPageSeen(
     PtiloArtworkItem art,
@@ -13,7 +21,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     final resolvedTotal =
         totalPages ?? (detailPages > 0 ? detailPages : art.pageCount);
     quickReview.recordSeenPage(
-      art.id,
+      quickReviewKeyFor(art),
       pageIndex,
       pageCount: resolvedTotal < 1 ? 1 : resolvedTotal,
     );
@@ -32,7 +40,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         final detailPages = detailCache[art.id]?.pageUrls.length ?? 0;
         final resolvedTotal = detailPages > 0 ? detailPages : art.pageCount;
         quickReview.recordBookmarked(
-          art.id,
+          quickReviewKeyFor(art),
           pageCount: resolvedTotal < 1 ? 1 : resolvedTotal,
         );
       }
