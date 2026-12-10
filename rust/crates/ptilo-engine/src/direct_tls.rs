@@ -136,7 +136,10 @@ impl PixivDirectTransport {
         }
         // ref/pixez-flutter: DoH on the real image host, else single origin fallback.
         let image_origins: Vec<IpAddr> = if tier.uses_no_sni() && pinned_origin_ip.is_none() {
-            self.dns.resolve_image_origin_ips(IMAGE_HOST, cfg).await
+            {
+                let ips = self.dns.resolve_image_origin_ips(IMAGE_HOST, cfg).await;
+                crate::direct_origin_verify::keep_verified_origins(ips, cfg).await
+            }
         } else {
             Vec::new()
         };
@@ -547,6 +550,8 @@ impl PixivDirectTransport {
                 .dns
                 .resolve_image_origin_ips(IMAGE_HOST, &cfg_for_url)
                 .await;
+            let default_origins =
+                crate::direct_origin_verify::keep_verified_origins(default_origins, &cfg_for_url).await;
             let mut last_err_msg = String::new();
 
             for tier in tiers {
