@@ -72,7 +72,7 @@ const SUPPORTED_METHODS: &[&str] = &[
     "source_bookmark.toggle", "source_bookmark.status",
     "source_bookmark.export", "source_bookmark.import",
     "mirror.upsert_batch", "mirror.query", "mirror.facets", "mirror.state", "mirror.clear",
-    "booru.presets", "query.plan", "query.filter_local",
+    "booru.presets", "query.plan", "query.filter_local", "source.capabilities",
     "workspace.list", "workspace.switch", "workspace.upsert", "workspace.delete", "workspace.nav.back",
     "discovery.feedback", "discovery.rank",
     "tags.map_query", "tags.analyze_hints", "tags.cooccurrence",

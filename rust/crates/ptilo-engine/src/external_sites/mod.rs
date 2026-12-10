@@ -4,10 +4,12 @@ pub mod boorusama_adapters;
 pub mod bulk_and_challenge;
 pub mod capabilities_and_discovery;
 pub mod commentary_and_wiki;
+pub mod download_headers;
 pub mod fanout;
 pub mod hybooru_adapter;
 pub mod longtail_adapters;
 pub mod pawchive;
+pub mod source_capabilities;
 pub mod web_links;
 
 use std::collections::BTreeMap;
