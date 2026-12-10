@@ -275,6 +275,8 @@ async fn doh_alias_fake_ip_filter_and_bypass_sni_hosts() {
     );
 
     // Explicit Enhanced (ECH) rejects simultaneous explicit HTTP proxy, whereas Auto/Compatible honors the explicit proxy.
+    // 直连关闭时显式代理生效；直连开启时（对齐 shaft）显式代理被忽略。
+    kv.insert("network.directConnect".into(), "false".into());
     kv.insert("network.desktopProxyType".into(), "HTTP".into());
     kv.insert("network.desktopProxyHost".into(), "127.0.0.1".into());
     kv.insert("network.desktopProxyPort".into(), "7890".into());
@@ -294,6 +296,17 @@ async fn doh_alias_fake_ip_filter_and_bypass_sni_hosts() {
         auto_proxied.resolve_plan(PixivNetworkTarget::AppApi).strategy,
         TransportStrategy::ExplicitProxy("http://127.0.0.1:7890".to_string())
     );
+    kv.insert("network.directConnect".into(), "true".into());
+    let direct_ignores_proxy = EffectiveNetworkConfig::from_kv_map(&kv);
+    assert!(direct_ignores_proxy.explicit_proxy_url().is_some());
+    assert!(!matches!(
+        direct_ignores_proxy.resolve_plan(PixivNetworkTarget::AppApi).strategy,
+        TransportStrategy::ExplicitProxy(_)
+    ));
+    assert!(!matches!(
+        direct_ignores_proxy.resolve_plan(PixivNetworkTarget::Image).strategy,
+        TransportStrategy::ExplicitProxy(_)
+    ));
 }
 
 #[test]
