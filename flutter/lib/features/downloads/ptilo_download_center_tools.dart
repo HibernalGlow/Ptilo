@@ -36,10 +36,16 @@ class PtiloDownloadCenterLabels {
     required this.deleteWithFiles,
     required this.errorDetail,
     required this.copied,
+    required this.speed,
+    required this.deleteConfirmTitle,
+    required this.deleteConfirmBody,
+    required this.cancel,
+    required this.confirmDelete,
   });
 
   final String all, downloading, waiting, paused, failed;
-  final String remaining, downloaded, storage;
+  final String remaining, downloaded, storage, speed;
+  final String deleteConfirmTitle, deleteConfirmBody, cancel, confirmDelete;
   final String groupNone, groupWork, groupSource;
   final String resumeAll, pauseAll, cancelAll, retryFailed, clearCompleted;
   final String open, openFolder, copyPath, deleteRecord, deleteWithFiles;
@@ -72,7 +78,43 @@ PtiloDownloadCenterLabels ptiloDownloadCenterLabels() =>
       deleteWithFiles: t.ptilo.download_center_delete_with_files,
       errorDetail: t.ptilo.download_center_error_detail,
       copied: t.ptilo.download_center_copied,
+      speed: t.ptilo.download_center_speed,
+      deleteConfirmTitle: t.ptilo.download_center_delete_confirm_title,
+      deleteConfirmBody: t.ptilo.download_center_delete_confirm_body,
+      cancel: t.ptilo.download_center_cancel,
+      confirmDelete: t.ptilo.download_center_confirm_delete,
     );
+
+/// 由两次快照的已下载字节差 / 时间差推导速度（字节/秒），只用于界面显示。
+class PtiloDownloadSpeedMeter {
+  Map<String, int> _lastBytes = const {};
+  DateTime? _lastAt;
+  double _bytesPerSec = 0;
+
+  double get bytesPerSec => _bytesPerSec;
+
+  void sample(List<PtiloDownloadTaskSummary> tasks, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    final bytes = {
+      for (final t in tasks)
+        if (t.isActive) t.taskId: t.downloadedBytes,
+    };
+    if (bytes.isEmpty) {
+      _bytesPerSec = 0;
+    } else if (_lastAt != null) {
+      final ms = at.difference(_lastAt!).inMilliseconds;
+      if (ms <= 0) return;
+      var delta = 0;
+      bytes.forEach((id, b) {
+        final prev = _lastBytes[id];
+        if (prev != null && b > prev) delta += b - prev;
+      });
+      _bytesPerSec = delta * 1000 / ms;
+    }
+    _lastBytes = bytes;
+    _lastAt = at;
+  }
+}
 
 /// 分组后按组顺序展平，同组任务相邻。
 List<PtiloDownloadTaskSummary> ptiloSortByGroup(
@@ -135,6 +177,8 @@ class _PtiloDownloadCenterToolbarState
     extends State<PtiloDownloadCenterToolbar> {
   Future<int>? _storage;
   int _sig = -1;
+  final _speed = PtiloDownloadSpeedMeter();
+  int _speedSig = -1;
 
   void _refreshStorage(List<PtiloDownloadTaskSummary> tasks) {
     final sig = Object.hashAll([
@@ -151,6 +195,13 @@ class _PtiloDownloadCenterToolbarState
     final c = widget.controller;
     final tasks = c.downloadTasks;
     _refreshStorage(tasks);
+    final speedSig = Object.hashAll([
+      for (final t in tasks) Object.hash(t.taskId, t.downloadedBytes),
+    ]);
+    if (speedSig != _speedSig) {
+      _speedSig = speedSig;
+      _speed.sample(tasks);
+    }
     int count(PtiloDownloadStatusGroup g) =>
         ptiloFilterDownloads(tasks, g).length;
     final remaining = tasks
@@ -187,6 +238,13 @@ class _PtiloDownloadCenterToolbarState
             Chip(
               avatar: const Icon(Icons.error_outline_rounded, size: 16),
               label: Text('${l.failed} $failed'),
+            ),
+            Chip(
+              key: const ValueKey('ptilo_download_speed_chip'),
+              avatar: const Icon(Icons.speed_rounded, size: 16),
+              label: Text(
+                '${l.speed} ${ptiloFormatBytes(_speed.bytesPerSec.round())}/s',
+              ),
             ),
             FutureBuilder<int>(
               future: _storage,
@@ -348,8 +406,31 @@ Future<void> showPtiloDownloadTaskMenu(
                   color: Theme.of(sheet).colorScheme.error,
                 ),
                 title: Text(labels.deleteWithFiles),
-                onTap: () =>
-                    run(() => controller.deleteDownloadTaskWithFiles(task)),
+                onTap: () => run(() async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (d) => AlertDialog(
+                      title: Text(labels.deleteConfirmTitle),
+                      content: Text(
+                        '${labels.deleteConfirmBody}\n${task.outputPath}',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(d).pop(false),
+                          child: Text(labels.cancel),
+                        ),
+                        FilledButton(
+                          key: const ValueKey('ptilo_download_confirm_delete'),
+                          onPressed: () => Navigator.of(d).pop(true),
+                          child: Text(labels.confirmDelete),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    await controller.deleteDownloadTaskWithFiles(task);
+                  }
+                }),
               ),
             ],
           ),

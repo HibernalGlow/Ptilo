@@ -328,6 +328,9 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '无题'
 	String get detail_untitled => '无题';
 
+	/// zh-CN: '第 ${n} 页'
+	String detail_page_n({required Object n}) => '第 ${n} 页';
+
 	/// zh-CN: '作者·推荐'
 	String get detail_artist_related => '作者·推荐';
 
@@ -1356,6 +1359,21 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '已复制路径'
 	String get download_center_copied => '已复制路径';
+
+	/// zh-CN: '速度'
+	String get download_center_speed => '速度';
+
+	/// zh-CN: '删除记录和文件？'
+	String get download_center_delete_confirm_title => '删除记录和文件？';
+
+	/// zh-CN: '本地文件（目录会连同内容）将被永久删除，无法恢复：'
+	String get download_center_delete_confirm_body => '本地文件（目录会连同内容）将被永久删除，无法恢复：';
+
+	/// zh-CN: '取消'
+	String get download_center_cancel => '取消';
+
+	/// zh-CN: '删除'
+	String get download_center_confirm_delete => '删除';
 
 	/// zh-CN: '失败 ${ph1}'
 	String failed_failed({required Object ph1}) => '失败 ${ph1}';
@@ -3729,6 +3747,7 @@ extension on Translations {
 			'ptilo.recommend_novels' => '推荐小说',
 			'ptilo.detail_title' => '作品详情',
 			'ptilo.detail_untitled' => '无题',
+			'ptilo.detail_page_n' => ({required Object n}) => '第 ${n} 页',
 			'ptilo.detail_artist_related' => '作者·推荐',
 			'ptilo.detail_related' => '相关作品推荐',
 			'ptilo.detail_read' => '阅读',
@@ -4072,6 +4091,11 @@ extension on Translations {
 			'ptilo.download_center_delete_with_files' => '删除记录和文件',
 			'ptilo.download_center_error_detail' => '失败详情',
 			'ptilo.download_center_copied' => '已复制路径',
+			'ptilo.download_center_speed' => '速度',
+			'ptilo.download_center_delete_confirm_title' => '删除记录和文件？',
+			'ptilo.download_center_delete_confirm_body' => '本地文件（目录会连同内容）将被永久删除，无法恢复：',
+			'ptilo.download_center_cancel' => '取消',
+			'ptilo.download_center_confirm_delete' => '删除',
 			'ptilo.failed_failed' => ({required Object ph1}) => '失败 ${ph1}',
 			'ptilo.failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e' => ({required Object ph1, required Object ph2}) => '复用 ${ph1} WebDAV 账户失败：${ph2}',
 			'ptilo.favorite_tags_controller_favoritetags_length' => ({required Object ph1}) => '收藏标签（${ph1}）',
@@ -4143,14 +4167,14 @@ extension on Translations {
 			'ptilo.illustrations_manga_illustcount' => ({required Object ph1}) => '插画·漫画 ${ph1}',
 			'ptilo.illustrations_profile_totalillusts_manga_profile_totalmanga_novels_profile_totalnovels_follows_profile_totalfollowusers' => ({required Object ph1, required Object ph2, required Object ph3, required Object ph4}) => '插画 ${ph1} · 漫画 ${ph2} · 小说 ${ph3} · 关注 ${ph4}',
 			'ptilo.image_host_mirror' => '图床镜像',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.image_host_system' => '图床与系统',
 			'ptilo.image_read_timeout' => '图片读取超时',
 			'ptilo.image_recognition_rules' => '识图与规则',
 			'ptilo.image_requests_do_not_support_quic' => '图片请求不支持 QUIC。',
 			'ptilo.image_source_imagehostdisplayname_effectiveimagehost' => ({required Object ph1}) => '图片源 · ${ph1}',
 			'ptilo.impasto' => '厚涂',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.import_data_zip' => '导入数据（ZIP）',
 			'ptilo.import_from_local_json_file' => '从本地 JSON 文件导入',
 			'ptilo.import_restore' => '导入恢复',
@@ -4657,14 +4681,14 @@ extension on Translations {
 			'ptilo.left_open_ltr' => '左开 LTR',
 			'ptilo.rossi_viewer' => 'Rossi 看图',
 			'ptilo.more_actions' => '更多操作',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.switch_sidebar_style_current' => ({required Object ph1}) => '切换侧栏形态（${ph1}）',
 			'ptilo.sidebar_style_fushi_expressive' => 'Fushi 侧栏',
 			'ptilo.sidebar_style_floating_islands' => '双悬浮岛',
 			'ptilo.sidebar_style_classic_rail' => '经典左侧轨',
 			'ptilo.stage_live_badge' => '实时',
 			'ptilo.stage_test_badge' => '可测试',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.stage_tap_to_test' => '点按舞台即可测试当前设置',
 			'ptilo.stage_reset' => '重置',
 			'ptilo.stage_sample_artwork' => '示例作品',
