@@ -622,9 +622,22 @@ async fn live_fallback_image_ips_each_pinned() {
         .dispatch_json("feed.walkthrough", &json!({}))
         .await
         .expect("feed.walkthrough");
-    let image_url = feed["data"]["items"]
-        .as_array()
-        .and_then(|items| items.iter().find_map(find_first_pximg_url))
+    fn collect_pximg(v: &serde_json::Value, out: &mut Vec<String>) {
+        match v {
+            serde_json::Value::String(s) if s.contains("i.pximg.net") => out.push(s.clone()),
+            serde_json::Value::Array(a) => a.iter().for_each(|x| collect_pximg(x, out)),
+            serde_json::Value::Object(o) => o.values().for_each(|x| collect_pximg(x, out)),
+            _ => {}
+        }
+    }
+    let mut urls = Vec::new();
+    collect_pximg(&feed["data"]["items"], &mut urls);
+    let image_url = urls
+        .iter()
+        .find(|u| u.contains("/img-original/"))
+        .or_else(|| urls.iter().find(|u| u.contains("/img-master/")))
+        .or_else(|| urls.first())
+        .cloned()
         .expect("walkthrough must contain an i.pximg.net URL");
     let host = url::Url::parse(&image_url)
         .ok()
@@ -632,7 +645,13 @@ async fn live_fallback_image_ips_each_pinned() {
         .unwrap_or_else(|| "i.pximg.net".into());
     eprintln!("sample image: {image_url}");
     let mut serving = Vec::new();
-    for ip_str in crate::direct_dns::FALLBACK_IMAGE_IPS {
+    let fallback = crate::direct_dns::FALLBACK_IMAGE_IPS;
+    let probe_ips: Vec<String> = fallback
+        .iter()
+        .map(|s| s.to_string())
+        .chain((151..=160).map(|n| format!("210.140.139.{n}")))
+        .collect();
+    for ip_str in &probe_ips {
         let ip: std::net::IpAddr = ip_str.parse().expect("fallback ip");
         let tls = crate::direct_tls_config::build_no_sni_tls_config_http1(true);
         #[allow(unused_mut)]
@@ -664,7 +683,7 @@ async fn live_fallback_image_ips_each_pinned() {
                             || b.starts_with(b"GIF8")
                             || (b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP");
                         if code == 200 && magic && b.len() > 500 {
-                            serving.push(*ip_str);
+                            serving.push(ip_str.clone());
                         }
                         format!("HTTP {code}, {} bytes, image_magic={magic}", b.len())
                     }
@@ -676,5 +695,8 @@ async fn live_fallback_image_ips_each_pinned() {
         eprintln!("[{iface}] {ip_str:<16} => {outcome}");
     }
     eprintln!("serving real image: {serving:?}");
-    assert!(!serving.is_empty(), "No fallback image IP served a real image over {iface}");
+    assert!(
+        serving.iter().any(|s| fallback.contains(&s.as_str())),
+        "No fallback image IP served a real image over {iface}"
+    );
 }
