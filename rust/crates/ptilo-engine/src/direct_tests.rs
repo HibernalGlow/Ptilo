@@ -718,3 +718,17 @@ fn image_fallback_chain_is_multi_source_ordered_and_excludes_421_range() {
     }
     assert_eq!(crate::direct_dns::static_fallback_ips("s.pximg.net"), ips);
 }
+
+#[test]
+fn image_origin_filter_drops_poisoned_doh_answers() {
+    use std::net::IpAddr;
+    let input: Vec<IpAddr> = ["66.220.149.32", "210.140.139.133", "104.18.10.118", "210.140.139.150"]
+        .iter()
+        .map(|s| s.parse().unwrap())
+        .collect();
+    let out = crate::direct_dns::filter_pixiv_image_origin_ips(input);
+    let s: Vec<String> = out.iter().map(|ip| ip.to_string()).collect();
+    assert_eq!(s, vec!["210.140.139.133", "210.140.139.150"]);
+    let poisoned: Vec<IpAddr> = vec!["66.220.149.32".parse().unwrap()];
+    assert!(crate::direct_dns::filter_pixiv_image_origin_ips(poisoned).is_empty());
+}
