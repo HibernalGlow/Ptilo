@@ -40,3 +40,7 @@ gemini-code-*.svg
 /androidApp/keystore.jks
 flutter/test/failures/
 rust/target
+
+# Local Flutter build scratch and tool logs
+/flutter/build.local.partial/
+/flutter/flutter_*.log

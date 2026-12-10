@@ -12,7 +12,7 @@ class PtiloLocaleHost extends StatelessWidget {
   static List<Locale> get supportedLocales => AppLocaleUtils.supportedLocales;
 
   static Future<void> initialize() async {
-    await LocaleSettings.useDeviceLocale();
+    await LocaleSettings.setLocale(AppLocale.zhCn);
   }
 
   @override
