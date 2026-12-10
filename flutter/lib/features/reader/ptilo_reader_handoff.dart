@@ -396,6 +396,17 @@ ReaderSessionDelegate buildPtiloNovelSessionDelegate(
             scrollRatio: ratio,
           )
           .catchError((_) {});
+      if (controller.stateStore.revision > 0) {
+        controller.stateStore
+            .updateNovelProgress(
+              novelId: 'novel:$novelId',
+              chapterIndex: 0,
+              charOffset: pageIndex,
+              totalChars: totalPages > 0 ? totalPages : null,
+              progress: ratio,
+            )
+            .catchError((_) => controller.stateStore.current);
+      }
     },
     marksSync: controller.isLiveBackend
         ? ReaderMarksSync(
