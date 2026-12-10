@@ -31,6 +31,7 @@ hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 md-5 = "0.11"
 rand = "0.9"
+regex = "1.13"
 reqwest = { version = "0.13", default-features = false, features = ["json", "form", "http2", "rustls", "socks", "stream"] }
 ring = "0.17"
 rusqlite.workspace = true

@@ -57,6 +57,8 @@ pub fn build_canonical_web_links(
             ExternalSiteEngine::Shimmie2 => format!("{effective}/post/view/{pid}"),
             ExternalSiteEngine::Eshuushuu => format!("{effective}/image/{pid}/"),
             ExternalSiteEngine::Nozomi => format!("{nozomi_base}/post/{pid}.html"),
+            ExternalSiteEngine::Rule34Us => format!("{effective}/index.php?r=posts/view&id={pid}"),
+            ExternalSiteEngine::Paheal => format!("{effective}/post/view/{pid}"),
         }
     });
 
@@ -87,6 +89,8 @@ pub fn build_canonical_web_links(
             ExternalSiteEngine::Eshuushuu => format!("{effective}/tags/?search={e}"),
             ExternalSiteEngine::Nozomi => format!("{nozomi_base}/search.html?{e}#1"),
             ExternalSiteEngine::Hybooru => format!("{effective}/posts?query={e}"),
+            ExternalSiteEngine::Rule34Us => format!("{effective}/index.php?r=posts/index&q={e}"),
+            ExternalSiteEngine::Paheal => format!("{effective}/post/list/{e}/1"),
         }
     });
 

@@ -6,6 +6,7 @@ pub mod capabilities_and_discovery;
 pub mod commentary_and_wiki;
 pub mod download_headers;
 pub mod fanout;
+pub mod html_scrape_adapters;
 pub mod hybooru_adapter;
 pub mod longtail_adapters;
 pub mod pawchive;
@@ -47,6 +48,8 @@ pub enum ExternalSiteEngine {
     Eshuushuu,
     Nozomi,
     Hybooru,
+    Rule34Us,
+    Paheal,
 }
 
 impl ExternalSiteEngine {
@@ -77,6 +80,8 @@ impl ExternalSiteEngine {
             "eshuushuu" | "e-shuushuu" | "e_shuushuu" | "booru.eshuushuu" => Ok(Self::Eshuushuu),
             "nozomi" | "booru.nozomi" => Ok(Self::Nozomi),
             "hybooru" | "booru.hybooru" => Ok(Self::Hybooru),
+            "rule34us" | "rule34_us" | "booru.rule34us" | "booru.rule34_us" => Ok(Self::Rule34Us),
+            "paheal" | "rule34_paheal" | "booru.paheal" | "booru.rule34_paheal" => Ok(Self::Paheal),
             other => Err(PtiloError::InvalidArgument {
                 message: format!("unsupported external site engine: {other}"),
             }),
@@ -130,6 +135,8 @@ impl ExternalSiteEngine {
                 Self::Eshuushuu => https_host(&["e-shuushuu", "net"]),
                 Self::Nozomi => https_host(&["nozomi", "la"]),
                 Self::Hybooru => "http://localhost:8080".to_string(),
+                Self::Rule34Us => https_host(&["rule34", "us"]),
+                Self::Paheal => https_host(&["rule34", "paheal", "net"]),
             },
         }
     }
@@ -366,6 +373,8 @@ pub async fn search_external_site(
         ExternalSiteEngine::Eshuushuu => longtail_adapters::search_eshuushuu(req).await,
         ExternalSiteEngine::Nozomi => longtail_adapters::search_nozomi(req).await,
         ExternalSiteEngine::Hybooru => hybooru_adapter::search_hybooru(req).await,
+        ExternalSiteEngine::Rule34Us => html_scrape_adapters::search_rule34us(req).await,
+        ExternalSiteEngine::Paheal => html_scrape_adapters::search_paheal(req).await,
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
         | ExternalSiteEngine::Gelbooru => booruflow_adapters::search_classic_booru(req).await,
@@ -421,6 +430,12 @@ pub async fn fetch_external_post_detail(
         }
         ExternalSiteEngine::Hybooru => {
             hybooru_adapter::fetch_hybooru_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Rule34Us => {
+            html_scrape_adapters::fetch_rule34us_post(source_id, &base, post_id, credentials).await
+        }
+        ExternalSiteEngine::Paheal => {
+            html_scrape_adapters::fetch_paheal_post(source_id, &base, post_id, credentials).await
         }
         ExternalSiteEngine::Danbooru
         | ExternalSiteEngine::Moebooru
