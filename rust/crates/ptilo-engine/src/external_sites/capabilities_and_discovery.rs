@@ -188,6 +188,7 @@ pub fn site_capabilities_json(engine: ExternalSiteEngine, source_id: &str) -> Va
         ExternalSiteEngine::Rule34Us => (true, 2, true, vec!["all"], false, false, false, vec!["date_desc", "score"]),
         ExternalSiteEngine::Paheal => (false, 2, false, vec![], false, false, false, vec!["date_desc"]),
         ExternalSiteEngine::Arena => (true, 1, false, vec![], false, false, false, vec!["date_desc"]),
+        ExternalSiteEngine::Fapello => (false, 2, false, vec![], false, true, false, vec!["date_desc", "score"]),
     };
 
     json!({
