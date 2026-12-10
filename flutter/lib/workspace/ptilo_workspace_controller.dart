@@ -3,6 +3,7 @@ import 'package:venire_secure_store/venire_secure_store.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -12,7 +13,6 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_notifications/venire_notifications.dart';
-import 'package:ptilo_flutter/core/ptilo_notifications.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_contracts/venire_contracts.dart';
@@ -33,11 +33,13 @@ import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 import 'package:ptilo_flutter/workspace/ptilo_rust_external_sources.dart';
+import 'package:ptilo_flutter/workspace/ptilo_download_opener.dart';
 
 export 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 export 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 
 part 'ptilo_workspace_controller_actions.dart';
+part 'ptilo_workspace_download_notify.dart';
 part 'ptilo_workspace_sync_actions.dart';
 part 'ptilo_workspace_user_actions.dart';
 part 'ptilo_workspace_collection_loads.dart';
@@ -52,6 +54,7 @@ part 'ptilo_workspace_recommend_actions.dart';
 part 'ptilo_workspace_external_artist_loads.dart';
 part 'ptilo_workspace_artist_mix_loads.dart';
 part 'ptilo_workspace_preset_gallery_actions.dart';
+part 'ptilo_workspace_state_bridge.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
     with PtiloExternalSourcesMixin, PtiloCardPresentationSettings {
@@ -76,6 +79,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     gestureStore.addListener(_notifyWorkspaceListeners);
     bubbles.addListener(_discardClosedBubbleLoads);
     bubbles.addListener(() => this._scheduleBubbleSave());
+    _stateStoreSub = stateStore.stream.listen(_onCruxStateSnapshot);
     quickReview.onPersistError = (accountId, error) {
       if (!_disposed && _activeReviewAccountId == accountId) {
         lastBackendError = '$error';
@@ -147,6 +151,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   final CapabilityDispatcher? dispatcher;
   final PtiloCoreClient client;
+  late final VenireStateStore stateStore = client.createVenireStateStore();
+  StreamSubscription<VenireStateSnapshot>? _stateStoreSub;
+  List<VenireShadowDiff> lastStateShadowDiffs = const [];
   bool _disposed = false;
   int _quickReviewLoadGeneration = 0;
   int? _quickReviewLoadedAccountId;
@@ -228,7 +235,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool loadingSearch = false;
   String? lastSearchError;
   int _searchGeneration = 0;
+  int _autocompleteGeneration = 0;
+  Timer? _autocompleteDebounce;
   List<String> autocompleteSuggestions = [];
+  List<PtiloAutocompleteTag> autocompleteTagSuggestions = [];
 
   List<PtiloArtworkItem> remoteBookmarkItems = [];
   int? _loadedBookmarkHistoryAccount;
@@ -316,6 +326,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   String downloadPathTemplate = '{source}/{artist}/{id}_{title}_p{page}.{ext}';
   String? previousPathTemplate;
+  String defaultDownloadDir = '';
   List<PtiloDownloadTaskSummary> downloadTasks = [];
   String downloadDateGroupingMode = 'NONE';
   String downloadDateGroupingSource = 'DOWNLOADED';
@@ -476,6 +487,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
           await _safeCall(() => client.listGestureTemplates()) ??
           gestureTemplates;
       await _safeCall(() => gestureStore.hydrate());
+      defaultDownloadDir =
+          await _safeCall(() => client.getDefaultDownloadDir()) ??
+          defaultDownloadDir;
       downloadTasks =
           await _safeCall(() => client.listDownloadTasks()) ?? downloadTasks;
       browseHistory =
@@ -483,6 +497,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
       await hydrateSearchAndPresetsFromBackend();
       // 站点登录凭据只存钥匙串，启动时回灌 registry（对齐 Prisma CredentialStore）。
       await _safeCall(() => siteCredentialVault.hydrate());
+      await _safeCall(() => stateStore.hydrate());
+      await _safeCall(syncCruxStateShadow);
 
       if (isLiveBackend) {
         await Future.wait([
@@ -712,122 +728,6 @@ final class PtiloWorkspaceController extends ChangeNotifier
       ? discoverMonthlyItems
       : catalog.reversed.toList(growable: false);
 
-  bool isArtworkMuted(PtiloArtworkItem art) {
-    // 作品 / 用户屏蔽表为 Pixiv 数字 id，外部来源同号 nativeId 不得被误伤。
-    final pixiv = sourceCapabilities.isPixivBacked(art.sourceId);
-    if (pixiv && art.numericId > 0 && mutedWorkIds.contains(art.numericId)) {
-      return true;
-    }
-    if (pixiv &&
-        art.numericArtistId > 0 &&
-        mutedUserIds.contains(art.numericArtistId)) {
-      return true;
-    }
-    if (mutedTags.isEmpty) return false;
-    final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
-    return art.tags.any((t) => lowerMuted.contains(t.trim().toLowerCase()));
-  }
-
-  /// 调用 Rust `mute.filter_works` 按浏览场景过滤作品列表（含大小写不敏感标签、译名、用户与作品屏蔽）。
-  Future<List<PtiloArtworkItem>> filterArtworksWithRustMute(
-    String context,
-    List<PtiloArtworkItem> items,
-  ) async {
-    if (items.isEmpty) return items;
-    // Work/user mute ids are Pixiv ids: external works send 0 so only tag
-    // mutes apply. `idx` maps kept rows back without numericId collisions.
-    final payload = [
-      for (var i = 0; i < items.length; i++)
-        {
-          'idx': i,
-          'id': sourceCapabilities.isPixivBacked(items[i].sourceId)
-              ? items[i].numericId
-              : 0,
-          'authorId': sourceCapabilities.isPixivBacked(items[i].sourceId)
-              ? items[i].numericArtistId
-              : 0,
-          'tags': items[i].tags,
-        },
-    ];
-    final res = await _safeCall(
-      () => client.filterWorksByMuteContext(context: context, items: payload),
-    );
-    final keptList = res?['items'];
-    if (keptList is! List) {
-      return items.where((a) => !isArtworkMuted(a)).toList(growable: false);
-    }
-    final keptIdx = <int>{
-      for (final e in keptList)
-        if (e is Map && e['idx'] is num) (e['idx'] as num).toInt(),
-    };
-    return [
-      for (var i = 0; i < items.length; i++)
-        if (keptIdx.contains(i)) items[i],
-    ];
-  }
-
-  static const _kAiHintTags = <String>{
-    'ai',
-    'ai-generated',
-    'aiイラスト',
-    'ai生成',
-    'novelai',
-    'stable diffusion',
-    'midjourney',
-  };
-
-  bool isBlockedByAiShield(PtiloArtworkItem art) {
-    if (aiBlockExemptFollowedAuthors &&
-        followedArtistIds.contains(art.artistId)) {
-      return false;
-    }
-    if (!deleteAiIllust && aiBlockStrength <= 0) return false;
-    if (art.isAi) return true;
-    if (aiBlockStrength >= 1 && aiTagAssistEnabled) {
-      return art.tags.any(
-        (tag) => _kAiHintTags.contains(tag.trim().toLowerCase()),
-      );
-    }
-    return false;
-  }
-
-  String resolveDownloadOutputPath(
-    PtiloArtworkItem art, {
-    int pageIndex = 0,
-    DateTime? now,
-  }) {
-    final date = now ?? DateTime.now();
-    final y = date.year.toString().padLeft(4, '0');
-    final m = date.month.toString().padLeft(2, '0');
-    final d = date.day.toString().padLeft(2, '0');
-    final prefix = <String>[];
-    if (downloadR18DivideSave && art.isR18) prefix.add('R18');
-    if (downloadAiDivideSave && art.isAi) prefix.add('AI');
-    switch (downloadDateGroupingMode) {
-      case 'YEAR':
-        prefix.add(y);
-      case 'YEAR_MONTH':
-        prefix.addAll([y, m]);
-      case 'YEAR_MONTH_DAY':
-        prefix.addAll([y, m, d]);
-    }
-    if (downloadCreateIllustSubfolder) {
-      prefix.add('${art.id}_${art.title}');
-    }
-    final effectivePage = downloadPageIndexFrom1 ? pageIndex + 1 : pageIndex;
-    final pageStr = downloadPadPageNumber
-        ? effectivePage.toString().padLeft(2, '0')
-        : '$effectivePage';
-    final fileName = downloadPathTemplate
-        .replaceAll('{source}', art.sourceId)
-        .replaceAll('{artist}', art.artistName)
-        .replaceAll('{id}', art.id)
-        .replaceAll('{title}', art.title)
-        .replaceAll('{page}', pageStr)
-        .replaceAll('{ext}', 'png');
-    return prefix.isEmpty ? fileName : '${prefix.join('/')}/$fileName';
-  }
-
   List<PtiloArtworkItem> get visibleFeedArtworks {
     final base = activeRecommendList
         .where((art) {
@@ -957,6 +857,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   @override
   void dispose() {
     _disposed = true;
+    _autocompleteDebounce?.cancel();
     _bubbleSaveTimer?.cancel();
     _quickReviewAutoSyncDebounce?.cancel();
     _cloudAutoSyncDebounce?.cancel();
@@ -968,6 +869,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
     bubbles.dispose();
     quickReview.dispose();
     bookmarkCue.dispose();
+    unawaited(_stateStoreSub?.cancel());
+    unawaited(stateStore.dispose());
     super.dispose();
   }
 }

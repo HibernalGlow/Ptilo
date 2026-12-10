@@ -174,7 +174,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     VenireNotifyGateway.instance.submit(
       VenireNotifyEvent(
         topic: remoteOverwriteTopic,
-        tone: CalmTone.warning,
+        tone: VenireTone.warning,
         title: t.ptilo.cloud_sync_overwrote_local_title,
         message: t.ptilo.cloud_sync_overwrote_local_detail(
           ph1: names,
