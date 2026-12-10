@@ -79,6 +79,7 @@ extension PtiloWorkspaceRecommendations on PtiloWorkspaceController {
 
   Future<int> bookmarkFromRecommendation(PtiloArtworkItem art) async {
     if (!routesRecommendationHistory ||
+        !sourceCapabilities.isPixivBacked(art.sourceId) ||
         art.numericId <= 0 ||
         bookmarkedIds.contains(art.id)) {
       await toggleBookmark(art);
