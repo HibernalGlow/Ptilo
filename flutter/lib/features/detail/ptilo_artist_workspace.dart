@@ -173,6 +173,17 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         _artistId,
         name: widget.workspace.displayTitle,
       );
+      if (_controller.stateStore.revision > 0) {
+        _controller.stateStore
+            .openArtist(
+              sourceId: _externalSource ?? 'pixiv',
+              artistId: _artistId,
+              displayName: _profile?.name.isNotEmpty == true
+                  ? _profile!.name
+                  : widget.workspace.displayTitle,
+            )
+            .catchError((_) => _controller.stateStore.current);
+      }
     });
   }
 
@@ -224,6 +235,17 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     });
     widget.onTabChanged(tab);
     _controller.setArtistTagFilter(_id, null);
+    if (_controller.stateStore.revision > 0) {
+      final rustTab = switch (tab) {
+        _ArtistWorkspaceTab.manga => 'manga',
+        _ArtistWorkspaceTab.novels => 'novels',
+        _ArtistWorkspaceTab.bookmarks => 'bookmarks',
+        _ => 'illusts',
+      };
+      _controller.stateStore
+          .selectArtistTab(rustTab)
+          .catchError((_) => _controller.stateStore.current);
+    }
     _loadTab();
   }
 
@@ -541,8 +563,61 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     PtiloFeedLayoutMode.stream => context.t.ptilo.feed,
   };
 
+  /// Pawchive 系画师直接复用宿主注册的创作者主页（与「创作者」目录同一个页面），
+  /// 不再渲染 Ptilo 自己的第二套画师页；宿主未注册时返回 null 走原有实现。
+  Widget? _hostCreatorPage(BuildContext context) {
+    final handle = _controller.externalCreatorHandle(_artistId);
+    if (handle == null || !VenireCreatorPageHost.canBuild(handle.engine)) {
+      return null;
+    }
+    final page = VenireCreatorPageHost.build(
+      context,
+      VenireCreatorPageRequest(
+        providerId: handle.engine,
+        service: handle.service,
+        creatorId: handle.creatorId,
+        name: widget.workspace.displayTitle,
+      ),
+    );
+    if (page == null) return null;
+    // 气泡宿主里可能没有 MaterialLocalizations 祖先，页面自带 AppBar/Scaffold 会因此报错。
+    // 页面内 push 的子路由挂在最近的 Navigator 上，所以要在本地化之内再放一个嵌套 Navigator。
+    if (Localizations.of<MaterialLocalizations>(
+          context,
+          MaterialLocalizations,
+        ) !=
+        null) {
+      return page;
+    }
+    return Localizations(
+      locale: Localizations.maybeLocaleOf(context) ?? const Locale('zh'),
+      delegates: const [
+        DefaultMaterialLocalizations.delegate,
+        DefaultWidgetsLocalizations.delegate,
+      ],
+      child: Navigator(
+        onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => page),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hosted = _hostCreatorPage(context);
+    if (hosted != null) {
+      // 保留气泡的最小化 / 关闭 / 悬浮 / 返回一层，否则整页被换掉后这些入口会丢。
+      return Stack(
+        children: [
+          Positioned.fill(child: hosted),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 18,
+            child: Center(child: _dock(context, loading: false, hosted: true)),
+          ),
+        ],
+      );
+    }
     final c = _controller;
     final tab = _activeTab;
     final external = _externalSource;
@@ -828,7 +903,11 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     );
   }
 
-  Widget _dock(BuildContext context, {required bool loading}) {
+  Widget _dock(
+    BuildContext context, {
+    required bool loading,
+    bool hosted = false,
+  }) {
     final c = _controller;
     final labels = context.t.ptilo;
     final stage = WorkspaceStageScope.maybeOf(context);
@@ -849,7 +928,12 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     return WorkspaceContextBottomBar(
       barTestTag: 'ptilo_artist_workspace_dock',
       closeTestTag: 'ptilo_artist_workspace_close',
-      onClose: () => c.bubbles.dismissWorkspace(_id),
+      onClose: () {
+        if (c.stateStore.revision > 0) {
+          c.stateStore.closeArtist().catchError((_) => c.stateStore.current);
+        }
+        c.bubbles.dismissWorkspace(_id);
+      },
       onToggleFloating: showFloatingAction
           ? c.bubbles.toggleFloatingMode
           : null,
@@ -860,11 +944,12 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
           icon: Icons.arrow_back_rounded,
           onPressed: c.bubbles.popOneLevel,
         ),
-        tonal(
-          tooltip: labels.refresh_artist_artworks,
-          icon: Icons.refresh_rounded,
-          onPressed: loading ? null : _refresh,
-        ),
+        if (!hosted)
+          tonal(
+            tooltip: labels.refresh_artist_artworks,
+            icon: Icons.refresh_rounded,
+            onPressed: loading ? null : _refresh,
+          ),
       ],
     );
   }
@@ -904,187 +989,9 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     );
   }
 
-  Widget _workGrid(List<PtiloArtworkItem> works) {
-    final c = _controller;
-    final layout = c.layoutModeFor(_destination);
-    final blockedTags = c.mutedTags.toSet();
-
-    Widget buildCard(BuildContext context, PtiloArtworkItem art) {
-      final card = PtiloOverlayArtworkCard(
-        key: ValueKey('ptilo_artist_work_${art.id}'),
-        artwork: art,
-        onOpenInBubble: () => c.pinArtworkToBubble(art),
-        client: c.client,
-        sourcePrefix: 'artist_ws',
-        bookmarkCue: c.bookmarkCue,
-        bookmarked: c.bookmarkedIds.contains(art.id),
-        isKept: c.isArtworkKept(art),
-        infoStyle: layout == PtiloFeedLayoutMode.grid
-            ? PtiloCardInfoStyle.overlay
-            : c.cardInfoStyle,
-        enableMultiCarousel: !_selecting && c.masonryMultiImageCarousel,
-        enableDragFollow: c.cardDragFollow,
-        aspectRatio: switch (layout) {
-          PtiloFeedLayoutMode.masonry => computePtiloAspectRatio(
-            width: art.width,
-            height: art.height,
-            mode: c.cardAspectMode,
-          ),
-          PtiloFeedLayoutMode.grid => 1,
-          PtiloFeedLayoutMode.stream => 1.35,
-        },
-        metaBadge: ptiloArtistMixAlsoOnBadge(context, c, _artistId, art),
-        favoriteTags: c.favoriteTags,
-        blockedTags: blockedTags,
-        onOpenDetail: () => c.openBubbleDetail(_id, art),
-        onOpenPage: (page) => c.openBubbleDetail(_id, art, page: page),
-        onToggleBookmark: () => c.toggleBookmark(art),
-        onToggleKeep: () => c.toggleKeep(art),
-        onQuickDownload: () => c.enqueueDownload(art),
-        onToggleFavoriteTag: c.toggleFavoriteTag,
-        onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-            ? c.removeMuteTag(tag)
-            : c.addMuteTag(tag),
-        onSearchTagFromMenu: (tag) => _openSearch(tag: tag),
-        onOpenArtist: () {
-          if (art.artistId != _id)
-            c.openArtistBubble(art.artistId, art.artistName);
-        },
-      );
-      if (!_selecting) return card;
-      final selected = _selected.contains(art.id);
-      return BentoTileSurface(
-        selected: selected,
-        semanticLabel: art.title,
-        onTap: () => setState(() {
-          if (!_selected.add(art.id)) _selected.remove(art.id);
-        }),
-        child: ExcludeSemantics(
-          child: ExcludeFocus(
-            child: IgnorePointer(
-              child: Padding(padding: const EdgeInsets.all(3), child: card),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.crossAxisExtent;
-        final spacing = resolvePtiloGridSpacing(context);
-        if (layout == PtiloFeedLayoutMode.stream && !_selecting) {
-          return buildPtiloStandardSocialFeedSliver(
-            context,
-            items: works,
-            width: width,
-            spacing: spacing,
-            client: c.client,
-            sourcePrefix: 'artist_ws',
-            bookmarkCue: c.bookmarkCue,
-            isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
-            isKept: c.isArtworkKept,
-            postKeyOf: (art) => ValueKey('ptilo_artist_work_${art.id}'),
-            metaBadgeOf: (art) => ptiloArtistMixAlsoOnBadge(context, c, _artistId, art),
-            favoriteTags: c.favoriteTags,
-            blockedTags: blockedTags,
-            onOpenDetail: (art) => c.openBubbleDetail(_id, art),
-            onOpenPage: (art, page) => c.openBubbleDetail(_id, art, page: page),
-            onToggleBookmark: c.toggleBookmark,
-            onToggleKeep: c.toggleKeep,
-            onQuickDownload: c.enqueueDownload,
-            onToggleFavoriteTag: c.toggleFavoriteTag,
-            onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-                ? c.removeMuteTag(tag)
-                : c.addMuteTag(tag),
-            onSearchTagFromMenu: (tag) => _openSearch(tag: tag),
-            onOpenArtist: (artistId, artistName) {
-              if (artistId != _id) c.openArtistBubble(artistId, artistName);
-            },
-            onOpenInBubble: c.pinArtworkToBubble,
-          );
-        }
-        final cols = resolvePtiloWaterfallColumns(
-          context,
-          width: width,
-          layoutMode: layout == PtiloFeedLayoutMode.stream
-              ? PtiloFeedLayoutMode.masonry
-              : layout,
-          densityOffset: c.densityOffset,
-        );
-        if (layout == PtiloFeedLayoutMode.grid) {
-          return SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: cols,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-              childAspectRatio: 1,
-            ),
-            itemCount: works.length,
-            itemBuilder: (context, index) => buildCard(context, works[index]),
-          );
-        }
-        return PtiloSliverMasonryGrid<PtiloArtworkItem>(
-          items: works,
-          columnCount: cols,
-          mainAxisSpacing: spacing,
-          crossAxisSpacing: spacing,
-          itemBuilder: (context, artwork, _) => buildCard(context, artwork),
-        );
-      },
-    );
+  void _toggleWorkSelection(String workId) {
+    setState(() {
+      if (!_selected.add(workId)) _selected.remove(workId);
+    });
   }
-
-  /// Pawchive creator tag / link / announcement row (ADR-0026 M1).
-  Widget _sectionTile(
-    _ArtistWorkspaceTab tab,
-    Map<String, Object?> item,
-    int index,
-  ) {
-    String? pick(List<String> keys) {
-      for (final k in keys) {
-        final v = item[k];
-        if (v != null && '$v'.trim().isNotEmpty) return '$v'.trim();
-      }
-      return null;
-    }
-
-    final title =
-        pick(const ['name', 'tag', 'title', 'content', 'url']) ?? '#$index';
-    final subtitle = switch (tab) {
-      _ArtistWorkspaceTab.tags => pick(const ['post_count', 'count']),
-      _ArtistWorkspaceTab.links => pick(const ['url', 'service']),
-      _ => pick(const ['published', 'added', 'date']),
-    };
-    return Card.filled(
-      margin: EdgeInsets.zero,
-      child: ListTile(
-        key: ValueKey('ptilo_artist_${tab.name}_$index'),
-        dense: true,
-        title: Text(title, maxLines: 3, overflow: TextOverflow.ellipsis),
-        subtitle: subtitle == null || subtitle == title
-            ? null
-            : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        onTap: tab == _ArtistWorkspaceTab.tags
-            ? () {
-                _controller.setArtistTagFilter(_id, title);
-                _selectTab(_ArtistWorkspaceTab.illustrations);
-              }
-            : null,
-      ),
-    );
-  }
-
-  Widget _novelTile(
-    PtiloArtworkItem novel,
-    List<PtiloArtworkItem> allNovels,
-  ) => PtiloArtistExpressiveNovelTile(
-    controller: _controller,
-    artistId: _artistId,
-    authorName: _profile?.name.isNotEmpty == true
-        ? _profile!.name
-        : widget.workspace.displayTitle,
-    novel: novel,
-    allNovels: allNovels,
-  );
 }

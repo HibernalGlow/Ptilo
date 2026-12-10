@@ -450,4 +450,73 @@ void main() {
 
     expect(opened, isNotNull);
   });
+
+  testWidgets('小说详情页移除传统悬浮顶栏并统一接入融合单行工具条、三段式更多菜单与自定义面板', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 840);
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(() {
+      controller.dispose();
+      store.dispose();
+    });
+
+    final novel = PtiloWorkspaceController.catalog.firstWhere(
+      (a) => a.mediaType == PtiloMediaLens.novel,
+    );
+
+    await tester.pumpWidget(
+      _buildHostApp(
+        artwork: novel,
+        controller: controller,
+        store: store,
+        isPhone: false,
+        detailContextId: PtiloDetailContextIds.recommend,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. 已移除传统「小说详情」悬浮顶栏
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_pane_header_hover_overlay')),
+      findsNothing,
+    );
+    expect(find.text('小说详情'), findsNothing);
+
+    // 2. 融合单行工具条与固定切换生效并持久化
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_unified_toolbar_group')),
+      findsOneWidget,
+    );
+    final pinBtn = find.byKey(const ValueKey('ptilo_detail_pin_toggle'));
+    expect(pinBtn, findsOneWidget);
+    await tester.tap(pinBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('悬浮'), findsOneWidget);
+    expect(
+      loadPtiloDetailCustomization(store)
+          .resolveForContext(PtiloDetailContextIds.recommend)
+          .sidebarPinned,
+      isFalse,
+    );
+
+    // 3. 通过「⋮ 更多」菜单可打开自定义详情页与工具区面板
+    await tester.tap(find.byKey(const ValueKey('ptilo_detail_more_menu')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('detail_more_open_live_settings')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('detail_more_open_live_settings')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
+      findsOneWidget,
+    );
+  });
 }

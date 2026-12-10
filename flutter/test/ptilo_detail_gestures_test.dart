@@ -535,7 +535,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('ptilo_detail_top_thumbnail_dock')),
-          findsOneWidget,
+          findsNothing, // 多图顶部缩略条已移除，切页内嵌到画布
         );
         final commentsTop = tester
             .getTopLeft(

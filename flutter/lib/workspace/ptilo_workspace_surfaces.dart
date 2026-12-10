@@ -122,35 +122,34 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
             visible: entry.key == activeTab,
             child: VenireEnergyScope(
               family: entry.key.energyFamily,
-              child: VenirePredictiveBackContainer(
-                enabled: !focused && entry.key == activeTab,
-                predictiveEnabled: predictiveBackEnabled,
-                onBack: () => _closeTabDetail(entry.key),
-                child: PtiloLiveDetailHost(
-                  artwork: entry.value.artwork,
-                  controller: _controller,
-                  settingsStore: _settingsStore,
-                  detailContextId: PtiloDetailContextIds.fromMainTab(entry.key),
-                  isPhone: isPhone,
-                  initialPage: entry.value.page,
-                  background: entry.key == activeTab
-                      ? baseContent
-                      : const SizedBox.expand(),
-                  onClose: () => _closeTabDetail(entry.key),
-                  onPinToBubble: () {
-                    _closeTabDetail(entry.key);
-                    _controller.pinArtworkToBubble(
-                      entry.value.artwork,
-                      page: entry.value.page,
-                    );
-                  },
-                  onOpenArtwork: _openDetail,
-                  onOpenTagSearch: _openTagSearch,
-                  onSearchTagFromMenu: _openTagSearchInBubble,
-                  onHandoffToRossi: _handoffToRossiReader,
-                  onHandoffWorks: _handoffWorks,
-                  onHandoffNovel: handoffNovelForTest,
-                ),
+              // 预测性返回由详情宿主自身挂载：非停靠形态只缩放详情层，
+              // 真实列表留在缩放层之下作为目的地预览（修复侧滑黑底）。
+              child: PtiloLiveDetailHost(
+                predictiveBackEnabled: !focused && entry.key == activeTab,
+                predictiveBackAnimated: predictiveBackEnabled,
+                artwork: entry.value.artwork,
+                controller: _controller,
+                settingsStore: _settingsStore,
+                detailContextId: PtiloDetailContextIds.fromMainTab(entry.key),
+                isPhone: isPhone,
+                initialPage: entry.value.page,
+                background: entry.key == activeTab
+                    ? baseContent
+                    : const SizedBox.expand(),
+                onClose: () => _closeTabDetail(entry.key),
+                onPinToBubble: () {
+                  _closeTabDetail(entry.key);
+                  _controller.pinArtworkToBubble(
+                    entry.value.artwork,
+                    page: entry.value.page,
+                  );
+                },
+                onOpenArtwork: _openDetail,
+                onOpenTagSearch: _openTagSearch,
+                onSearchTagFromMenu: _openTagSearchInBubble,
+                onHandoffToRossi: _handoffToRossiReader,
+                onHandoffWorks: _handoffWorks,
+                onHandoffNovel: handoffNovelForTest,
               ),
             ),
           ),
