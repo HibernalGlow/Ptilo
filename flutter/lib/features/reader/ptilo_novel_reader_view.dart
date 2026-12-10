@@ -36,6 +36,7 @@ class PtiloNovelReaderView extends StatefulWidget {
     required this.authorName,
     required this.contentText,
     required this.settingsStore,
+    this.stateStore,
     this.workKey,
     this.accountId = 0,
     this.tags = const [],
@@ -49,6 +50,7 @@ class PtiloNovelReaderView extends StatefulWidget {
   final String authorName;
   final String contentText;
   final PtiloSettingsStore settingsStore;
+  final VenireStateStore? stateStore;
   final String? workKey;
   final int accountId;
   final List<String> tags;
@@ -120,6 +122,15 @@ class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
           scrollRatio: clamped,
         )
         .catchError((_) {});
+    widget.stateStore
+        ?.updateNovelProgress(
+          novelId: _resolvedWorkKey,
+          chapterIndex: 0,
+          charOffset: (clamped * 1000).round(),
+          totalChars: 1000,
+          progress: clamped,
+        )
+        .catchError((_) => widget.stateStore!.current);
   }
 
   void _onScroll() {
