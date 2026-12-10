@@ -11,6 +11,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
@@ -73,6 +74,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
     this.onOpenCommentUser,
     this.moreMenuBuilder,
     this.moreMenuItemsBuilder,
+    this.moreContextMenuBuilder,
     this.onSelectMoreAction,
     this.commentsOverride,
     this.relatedOverride,
@@ -109,6 +111,8 @@ class PtiloIllustInspectorPane extends StatefulWidget {
   final PopupMenuItemBuilder<String>? moreMenuBuilder;
   final List<VenireMoreMenuItem> Function(BuildContext context)?
   moreMenuItemsBuilder;
+  final PtiloDetailMoreMenuSpec Function(BuildContext context)?
+  moreContextMenuBuilder;
   final ValueChanged<String>? onSelectMoreAction;
   final List<PtiloIllustComment>? commentsOverride;
   final List<PtiloArtworkItem>? relatedOverride;
@@ -627,9 +631,12 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
           onToggleKeep: () => c.toggleKeep(art),
           onOpenReader: () => widget.onOpenReader(_activePage),
           isWatchLater:
+              c.sourceCapabilities.isPixivBacked(art.sourceId) &&
               art.numericId > 0 &&
               c.watchLaterItems.any((item) => item.workId == art.numericId),
-          onToggleWatchLater: art.numericId > 0
+          onToggleWatchLater:
+              c.sourceCapabilities.isPixivBacked(art.sourceId) &&
+                  art.numericId > 0
               ? () => c.toggleWatchLater(art)
               : null,
         );
@@ -799,6 +806,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
               onCustomize: widget.onCustomizeToolbar,
               moreMenuBuilder: widget.moreMenuBuilder,
               moreMenuItemsBuilder: widget.moreMenuItemsBuilder,
+              moreContextMenuBuilder: widget.moreContextMenuBuilder,
               onSelectMoreAction: widget.onSelectMoreAction,
             ),
           ),
