@@ -1,86 +1,380 @@
 part of 'ptilo_workspace_controller.dart';
 
 extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
-  Future<void> enqueueDownload(PtiloArtworkItem art) async {
-    final dispatcher = this.dispatcher;
-    if (dispatcher != null) {
-      final account = activeAccountId;
-      final detail =
-          detailCache[art.id] ??
-          (isLiveBackend &&
-                  sourceCapabilities.isPixivBacked(art.sourceId) &&
-                  art.numericId > 0
-              ? await _safeCall(
-                  () => client.getIllustrationDetail(art.numericId),
-                )
-              : null);
-      if (_disposed || activeAccountId != account) return;
-      final media = buildPtiloMediaRequest(
-        art: art,
-        detail: detail,
-        client: client,
-        sourceCapabilities: sourceCapabilities,
-      );
-      if (media != null) {
-        final result = await dispatcher.dispatch(DownloadMediaRequest(media));
-        if (result.success) return;
-        if (result.handledByModuleId != null) {
-          lastBackendError = result.errorMessage;
-          _notifyWorkspaceListeners();
-          return;
-        }
+  static const _downloadNotifyTopic = VenireNotifyTopic(
+    id: 'ptilo.download',
+    throttle: Duration.zero,
+  );
+
+  void _notifyDownloadStatus(
+    String title,
+    String message, {
+    VenireTone tone = VenireTone.info,
+  }) {
+    VenireNotifyGateway.instance.submit(
+      VenireNotifyEvent(
+        topic: _downloadNotifyTopic,
+        tone: tone,
+        title: title,
+        message: message,
+        duration: const Duration(seconds: 4),
+      ),
+    );
+    _pushSystemDownload(title, message, tone);
+  }
+
+  /// 解析当前作品相对 `.freya/projects/ptilo/downloads` 的子目录路径（保留 R18/AI/日期分组/子文件夹设置）。
+  String _resolveRelativeDownloadDir(PtiloArtworkItem art) {
+    final fullRel = resolveDownloadOutputPath(art, pageIndex: 0);
+    final idx = fullRel.lastIndexOf('/');
+    if (idx > 0) {
+      return fullRel.substring(0, idx);
+    }
+    return '${art.sourceId}/${art.id}';
+  }
+
+  Future<String> resolveDownloadDirectory() async {
+    final resolved = await _safeCall(() => client.getDefaultDownloadDir());
+    if (resolved != null && resolved.trim().isNotEmpty) {
+      defaultDownloadDir = resolved.trim();
+    } else if (defaultDownloadDir.isEmpty) {
+      final home = Platform.environment['HOME'] ?? '';
+      if (home.isNotEmpty) {
+        defaultDownloadDir = '$home/.freya/projects/ptilo/downloads';
       }
     }
-    if (isLiveBackend &&
-        art.numericId > 0 &&
-        sourceCapabilities.isPixivBacked(art.sourceId)) {
-      await _safeCall(() => client.downloadIllustration(art.numericId));
-      downloadTasks =
-          await _safeCall(() => client.listDownloadTasks()) ?? downloadTasks;
-      _notifyWorkspaceListeners();
-      return;
+    if (defaultDownloadDir.isNotEmpty) {
+      try {
+        await Directory(defaultDownloadDir).create(recursive: true);
+      } catch (_) {}
     }
-    final localTaskPrefix = 'dl_${art.sourceId}_${art.id}_';
-    if (downloadTasks.any((t) => t.taskId.startsWith(localTaskPrefix))) return;
-    downloadTasks = [
-      PtiloDownloadTaskSummary(
-        taskId: '$localTaskPrefix${downloadTasks.length}',
-        title: '${art.title} (${art.pageCount}P)',
-        workId: art.numericId,
-        status: 'downloading',
-        outputPath: resolveDownloadOutputPath(art, pageIndex: 0),
-        progress: 0.25,
-        totalBytes: art.pageCount * 1600000,
-      ),
-      ...downloadTasks,
-    ];
+    return defaultDownloadDir;
+  }
+
+  /// 在系统文件管理器中打开下载目录或定位到具体已下载文件。
+  Future<bool> openDownloadDirectory({String? specificPath}) async {
+    final trimmed = specificPath?.trim() ?? '';
+    String targetPath = trimmed;
+    bool revealFile = false;
+    if (targetPath.isNotEmpty) {
+      final f = File(targetPath);
+      final d = Directory(targetPath);
+      if (await f.exists()) {
+        revealFile = true;
+      } else if (!await d.exists()) {
+        final parent = f.parent;
+        if (await parent.exists()) {
+          targetPath = parent.path;
+        } else {
+          targetPath = await resolveDownloadDirectory();
+        }
+      }
+    } else {
+      targetPath = await resolveDownloadDirectory();
+    }
+    if (targetPath.isEmpty) return false;
+    try {
+      if (Platform.isAndroid) {
+        final outcome = revealFile
+            ? await PtiloDownloadOpener.openFile(targetPath)
+            : await PtiloDownloadOpener.openDirectory(targetPath);
+        if (!outcome.ok) {
+          _notifyDownloadStatus("无法打开", outcome.reason ?? "", tone: VenireTone.error);
+        }
+        return outcome.ok;
+      }
+      if (Platform.isMacOS) {
+        await Process.start(
+          'open',
+          revealFile ? ['-R', targetPath] : [targetPath],
+          mode: ProcessStartMode.detached,
+        );
+        return true;
+      }
+      if (Platform.isLinux) {
+        final openTarget = revealFile ? File(targetPath).parent.path : targetPath;
+        await Process.start(
+          'xdg-open',
+          [openTarget],
+          mode: ProcessStartMode.detached,
+        );
+        return true;
+      }
+      if (Platform.isWindows) {
+        await Process.start(
+          'explorer',
+          revealFile ? ['/select,$targetPath'] : [targetPath],
+          mode: ProcessStartMode.detached,
+        );
+        return true;
+      }
+    } catch (e) {
+      lastBackendError = '打开目录失败：$e';
+      _notifyDownloadStatus('无法打开下载目录', '$e', tone: VenireTone.error);
+    }
+    return false;
+  }
+
+  Future<void> refreshDownloadTasks() async {
+    final latest = await _safeCall(() => client.listDownloadTasks());
+    if (latest != null && !_disposed) {
+      downloadTasks = latest;
+      _notifyWorkspaceListeners();
+    }
+  }
+
+  void _upsertOptimisticTask(PtiloDownloadTaskSummary task) {
+    final idx = downloadTasks.indexWhere((t) => t.taskId == task.taskId);
+    if (idx >= 0) {
+      downloadTasks = [
+        for (var i = 0; i < downloadTasks.length; i++)
+          if (i == idx) task else downloadTasks[i],
+      ];
+    } else {
+      downloadTasks = [task, ...downloadTasks];
+    }
     _notifyWorkspaceListeners();
   }
 
-  void togglePauseDownload(String taskId) {
+  Future<void> enqueueDownload(PtiloArtworkItem art) async {
+    final canonicalKey = '${art.sourceId}:${art.id}';
+    final existingActive = downloadTasks.any(
+      (t) =>
+          t.taskId == canonicalKey &&
+          (t.status == 'downloading' || t.status == 'queued'),
+    );
+    if (existingActive) {
+      _notifyDownloadStatus('已在下载队列中', art.title);
+      return;
+    }
+
+    final baseDir = await resolveDownloadDirectory();
+    final relDir = _resolveRelativeDownloadDir(art);
+    final displayTitle = art.title.trim().isNotEmpty
+        ? art.title.trim()
+        : '作品 #${art.id}';
+    final plannedPath = baseDir.isNotEmpty
+        ? '$baseDir/$relDir'
+        : resolveDownloadOutputPath(art, pageIndex: 0);
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final mediaUrl = art.resolvedMediaUrls.isNotEmpty
+        ? art.resolvedMediaUrls.first
+        : art.previewUrl;
+
+    _upsertOptimisticTask(
+      PtiloDownloadTaskSummary(
+        taskId: canonicalKey,
+        title: displayTitle,
+        workId: art.numericId,
+        status: 'downloading',
+        outputPath: plannedPath,
+        progress: 0.08,
+        sourceId: art.sourceId,
+        sourceDisplayName: sourceCapabilities.isPixivBacked(art.sourceId)
+            ? 'Pixiv'
+            : art.sourceId,
+        nativeId: art.id,
+        mediaUrl: mediaUrl,
+        createdAt: nowMs,
+        updatedAt: nowMs,
+      ),
+    );
+    _notifyDownloadStatus('开始下载', displayTitle);
+
+    if (stateStore.revision > 0) {
+      unawaited(
+        _safeCall(
+          () => stateStore.enqueueDownload(
+            taskId: canonicalKey,
+            source: mediaUrl.isNotEmpty ? mediaUrl : art.sourceId,
+            title: displayTitle,
+            targetPath: plannedPath,
+          ),
+        ),
+      );
+    }
+
+    try {
+      if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
+        final result = await client.downloadIllustration(
+          art.numericId,
+          relativePath: relDir,
+          title: displayTitle,
+        );
+        if (_disposed) return;
+        await refreshDownloadTasks();
+        final files = (result['files'] as List<Object?>?) ?? const [];
+        final countLabel = files.length > 1 ? '（共 ${files.length} 页）' : '';
+        _notifyDownloadStatus(
+          '下载完成',
+          '$displayTitle$countLabel · 已保存至 .freya 下载目录',
+          tone: VenireTone.success,
+        );
+        return;
+      }
+
+      if (mediaUrl.trim().isEmpty) {
+        throw const PtiloBridgeError(
+          code: 'NO_MEDIA_URL',
+          message: '未找到可下载的原图地址',
+        );
+      }
+      await client.enqueueAndExecuteExternalDownload(
+        sourceId: art.sourceId,
+        nativeId: art.id,
+        title: displayTitle,
+        mediaUrl: mediaUrl,
+        rootDir: baseDir.isNotEmpty ? baseDir : null,
+      );
+      if (_disposed) return;
+      await refreshDownloadTasks();
+      _notifyDownloadStatus(
+        '下载完成',
+        '$displayTitle · 已保存至 .freya 下载目录',
+        tone: VenireTone.success,
+      );
+    } catch (e) {
+      if (_disposed) return;
+      lastBackendError = '$e';
+      final latest = await _safeCall(() => client.listDownloadTasks());
+      if (latest != null && latest.any((t) => t.taskId == canonicalKey)) {
+        downloadTasks = latest;
+        _notifyWorkspaceListeners();
+      } else {
+        _upsertOptimisticTask(
+          PtiloDownloadTaskSummary(
+            taskId: canonicalKey,
+            title: displayTitle,
+            workId: art.numericId,
+            status: 'failed',
+            outputPath: plannedPath,
+            progress: 0.0,
+            sourceId: art.sourceId,
+            nativeId: art.id,
+            mediaUrl: mediaUrl,
+            errorMessage: '$e',
+            createdAt: nowMs,
+            updatedAt: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+      }
+      _notifyDownloadStatus('下载失败', '$displayTitle：$e', tone: VenireTone.error);
+    }
+  }
+
+  Future<void> togglePauseDownload(String taskId) async {
     final idx = downloadTasks.indexWhere((t) => t.taskId == taskId);
     if (idx < 0) return;
     final curr = downloadTasks[idx];
+    final willResume = curr.status == 'paused';
     downloadTasks = [
       for (var i = 0; i < downloadTasks.length; i++)
         if (i == idx)
-          curr.copyWith(
-            status: curr.status == 'paused' ? 'downloading' : 'paused',
-          )
+          curr.copyWith(status: willResume ? 'queued' : 'paused')
         else
           downloadTasks[i],
     ];
     _notifyWorkspaceListeners();
+    if (willResume) {
+      await _safeCall(() => client.resumeDownloadTask(taskId));
+    } else {
+      await _safeCall(() => client.pauseDownloadTask(taskId));
+    }
+    if (stateStore.revision > 0) {
+      unawaited(
+        _safeCall(
+          () => willResume
+              ? stateStore.resumeDownload(taskId)
+              : stateStore.pauseDownload(taskId),
+        ),
+      );
+    }
+    if (willResume) {
+      await retryDownloadTask(taskId);
+    } else {
+      await refreshDownloadTasks();
+    }
   }
 
   Future<void> cancelDownload(String taskId) async {
-    if (isLiveBackend) {
-      await _safeCall(() => client.cancelDownloadTask(taskId));
+    await _safeCall(() => client.cancelDownloadTask(taskId));
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.cancelDownload(taskId)));
     }
+    await refreshDownloadTasks();
+    if (downloadTasks.any((t) => t.taskId == taskId && t.status != 'cancelled')) {
+      downloadTasks = downloadTasks
+          .where((t) => t.taskId != taskId)
+          .toList(growable: false);
+      _notifyWorkspaceListeners();
+    }
+  }
+
+  Future<void> retryDownloadTask(String taskId) async {
+    final task = downloadTasks.where((t) => t.taskId == taskId).firstOrNull;
+    if (task == null) {
+      await refreshDownloadTasks();
+      return;
+    }
+    await _safeCall(() => client.retryDownloadTask(taskId));
+    _upsertOptimisticTask(
+      task.copyWith(status: 'downloading', progress: 0.1, clearError: true),
+    );
+    _notifyDownloadStatus('重新下载', task.title);
+    try {
+      if (!task.isExternal && task.workId > 0) {
+        await client.downloadIllustration(task.workId, title: task.title);
+      } else if (task.mediaUrl.isNotEmpty) {
+        final baseDir = await resolveDownloadDirectory();
+        await client.enqueueAndExecuteExternalDownload(
+          sourceId: task.sourceId,
+          nativeId: task.nativeId.isNotEmpty ? task.nativeId : '${task.workId}',
+          title: task.title,
+          mediaUrl: task.mediaUrl,
+          rootDir: baseDir.isNotEmpty ? baseDir : null,
+          destFilePath: task.outputPath.isNotEmpty ? task.outputPath : null,
+        );
+      }
+      await refreshDownloadTasks();
+      _notifyDownloadStatus('下载完成', task.title, tone: VenireTone.success);
+    } catch (e) {
+      await refreshDownloadTasks();
+      _notifyDownloadStatus('重试失败', '${task.title}：$e', tone: VenireTone.error);
+    }
+  }
+
+  Future<void> retryAllFailedDownloads() async {
+    final failed = downloadTasks
+        .where((t) => t.status == 'failed' || t.status == 'cancelled')
+        .toList(growable: false);
+    if (failed.isEmpty) return;
+    await _safeCall(() => client.retryAllFailedDownloadTasks());
+    _notifyDownloadStatus('正在重试失败任务', '共 ${failed.length} 项');
+    for (final task in failed) {
+      if (_disposed) return;
+      await retryDownloadTask(task.taskId);
+    }
+  }
+
+  Future<void> deleteDownloadTask(String taskId) async {
+    await _safeCall(() => client.deleteDownloadTask(taskId));
     downloadTasks = downloadTasks
         .where((t) => t.taskId != taskId)
         .toList(growable: false);
     _notifyWorkspaceListeners();
+  }
+
+  Future<int> clearCompletedDownloads() async {
+    final removed =
+        await _safeCall(() => client.clearCompletedDownloadTasks()) ?? 0;
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.clearFinishedDownloads()));
+    }
+    await refreshDownloadTasks();
+    if (removed > 0) {
+      _notifyDownloadStatus('已清理已完成记录', '共移除 $removed 项（本地文件已保留）');
+    }
+    return removed;
   }
 
   void updateDownloadPathTemplate(String template) {
@@ -152,11 +446,17 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   /// GAP-ME-004: 复合键 Keep 查询（兼容 `sourceId:id` 与旧数值 `keptIds`）。
   String canonicalKeepKey(PtiloArtworkItem art) => '${art.sourceId}:${art.id}';
 
-  bool isArtworkKept(PtiloArtworkItem art) =>
-      keptKeys.contains(canonicalKeepKey(art)) ||
-      (sourceCapabilities.isPixivBacked(art.sourceId) &&
-          art.numericId > 0 &&
-          keptIds.contains(art.numericId));
+  bool isArtworkKept(PtiloArtworkItem art) {
+    final key = canonicalKeepKey(art);
+    if (stateStore.revision > 0 &&
+        stateStore.current.libraryGuard.accountId != null) {
+      return stateStore.current.libraryGuard.keptKeys.contains(key);
+    }
+    return keptKeys.contains(key) ||
+        (sourceCapabilities.isPixivBacked(art.sourceId) &&
+            art.numericId > 0 &&
+            keptIds.contains(art.numericId));
+  }
 
   Future<void> toggleKeep(PtiloArtworkItem art) async {
     final key = canonicalKeepKey(art);
@@ -176,6 +476,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
         keptIds.remove(art.numericId);
       }
+    }
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.setKept(key, status.kept)));
     }
     _notifyWorkspaceListeners();
   }
@@ -260,6 +563,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       await hydrateFromBackend();
     } else {
       await syncQuickReviewForActiveAccount();
+      await _safeCall(syncCruxStateShadow);
       _notifyWorkspaceListeners();
     }
   }
@@ -269,6 +573,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     if (trimmed.isEmpty) return;
     await client.addMuteTag(trimmed);
     mutedTags = (await client.getMutes()).tags;
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.addMutedTag(trimmed)));
+    }
     _notifyWorkspaceListeners();
     scheduleDebouncedCloudAutoSync();
   }
@@ -276,6 +583,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   Future<void> removeMuteTag(String tag) async {
     await client.removeMuteTag(tag);
     mutedTags = (await client.getMutes()).tags;
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.removeMutedTag(tag)));
+    }
     _notifyWorkspaceListeners();
     scheduleDebouncedCloudAutoSync();
   }
@@ -284,6 +594,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   Future<void> addMuteUser(int userId, {String userName = ''}) async {
     if (userId <= 0) return;
     mutedUserIds.add(userId);
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.addMutedPixivUser('$userId')));
+    }
     _notifyWorkspaceListeners();
     await _safeCall(() => client.addMuteUser(userId, userName: userName));
     scheduleDebouncedCloudAutoSync();
@@ -291,6 +604,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
 
   Future<void> removeMuteUser(int userId) async {
     mutedUserIds.remove(userId);
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.removeMutedPixivUser('$userId')));
+    }
     _notifyWorkspaceListeners();
     await _safeCall(() => client.removeMuteUser(userId));
     scheduleDebouncedCloudAutoSync();
@@ -308,6 +624,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   }) async {
     if (workId <= 0) return;
     mutedWorkIds.add(workId);
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.addMutedPixivWork('$workId')));
+    }
     _notifyWorkspaceListeners();
     await _safeCall(
       () => client.addMuteWork(workId, title: title, workType: workType),
@@ -317,6 +636,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
 
   Future<void> removeMuteWork(int workId, {String workType = 'illust'}) async {
     mutedWorkIds.remove(workId);
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.removeMutedPixivWork('$workId')));
+    }
     _notifyWorkspaceListeners();
     await _safeCall(() => client.removeMuteWork(workId, workType: workType));
     scheduleDebouncedCloudAutoSync();

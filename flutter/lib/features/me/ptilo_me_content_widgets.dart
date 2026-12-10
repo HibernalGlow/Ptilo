@@ -9,6 +9,7 @@ import 'package:venire_widget_grid/venire_widget_grid.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
+import 'package:ptilo_flutter/features/me/ptilo_download_active_strip.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_presentation.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -448,173 +449,188 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tasks = widget.controller.downloadTasks;
-    final fallbackCompleted = tasks
-        .where((t) => t.status == 'completed')
-        .length;
-    final fallbackActive = tasks
-        .where(
-          (t) =>
-              t.status == 'downloading' ||
-              t.status == 'queued' ||
-              t.status == 'running' ||
-              t.status == 'paused',
-        )
-        .length;
-    final fallbackFailed = tasks
-        .where((t) => t.status == 'failed' || t.status == 'cancelled')
-        .length;
-    final fallbackProgress = tasks.isEmpty
-        ? 1.0
-        : (fallbackCompleted / tasks.length).clamp(0.0, 1.0);
-    final summary =
-        _rustSummary ??
-        (
-          completed: fallbackCompleted,
-          active: fallbackActive,
-          failed: fallbackFailed,
-          progress: fallbackProgress,
-          pct: (fallbackProgress * 100).round(),
-        );
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        _syncRustSummary();
+        final scheme = Theme.of(context).colorScheme;
+        final tasks = widget.controller.downloadTasks;
+        final fallbackCompleted = tasks
+            .where((t) => t.status == 'completed')
+            .length;
+        final fallbackActive = tasks
+            .where(
+              (t) =>
+                  t.status == 'downloading' ||
+                  t.status == 'queued' ||
+                  t.status == 'running' ||
+                  t.status == 'paused',
+            )
+            .length;
+        final fallbackFailed = tasks
+            .where((t) => t.status == 'failed' || t.status == 'cancelled')
+            .length;
+        final fallbackProgress = tasks.isEmpty
+            ? 1.0
+            : (fallbackCompleted / tasks.length).clamp(0.0, 1.0);
+        final summary =
+            _rustSummary ??
+            (
+              completed: fallbackCompleted,
+              active: fallbackActive,
+              failed: fallbackFailed,
+              progress: fallbackProgress,
+              pct: (fallbackProgress * 100).round(),
+            );
 
-    final resolvedDownloadShape =
-        VenireExpressiveShapes.resolve(
-          widget.scope.shapeToken,
-          seedKey: widget.scope.id,
-          shuffleSeed: VenireWidgetShapeSeedScope.of(context),
-        ) ??
-        M3EShapeKind.pill;
-    return PtiloMeWidgetCardShell(
-      scope: widget.scope,
-      icon: Icons.download_for_offline_rounded,
-      title: t.ptilo.download_queue,
-      subtitle: widget.scope.isCompact
-          ? null
-          : t.ptilo.done_completed_active_active_failed_failed(
-              ph1: summary.completed,
-              ph2: summary.active,
-              ph3: summary.failed,
-            ),
-      badgeText: widget.scope.isWide ? '${summary.pct}%' : null,
-      accentRole: WidgetAccentRole.tertiary,
-      iconShape: resolvedDownloadShape,
-      onCardTap: widget.scope.isCompact ? widget.onOpenDownloads : null,
-      onOpenFullView: widget.scope.isCompact ? null : widget.onOpenDownloads,
-      editControls: widget.editControls,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+        final resolvedDownloadShape =
+            VenireExpressiveShapes.resolve(
+              widget.scope.shapeToken,
+              seedKey: widget.scope.id,
+              shuffleSeed: VenireWidgetShapeSeedScope.of(context),
+            ) ??
+            M3EShapeKind.pill;
+        return PtiloMeWidgetCardShell(
+          scope: widget.scope,
+          icon: Icons.download_for_offline_rounded,
+          title: t.ptilo.download_queue,
+          subtitle: widget.scope.isCompact
+              ? null
+              : t.ptilo.done_completed_active_active_failed_failed(
+                  ph1: summary.completed,
+                  ph2: summary.active,
+                  ph3: summary.failed,
+                ),
+          badgeText: widget.scope.isWide ? '${summary.pct}%' : null,
+          accentRole: WidgetAccentRole.tertiary,
+          iconShape: resolvedDownloadShape,
+          onCardTap: widget.onOpenDownloads,
+          onOpenFullView: widget.scope.isCompact ? null : widget.onOpenDownloads,
+          editControls: widget.editControls,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              if (widget.scope.isAmbient) ...[
-                M3EShapeContainer(
-                  kind: resolvedDownloadShape,
-                  width: 30,
-                  height: 30,
-                  color: scheme.tertiary,
-                  child: Icon(
-                    Icons.download_for_offline_rounded,
-                    size: 16,
-                    color: scheme.onTertiary,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (widget.scope.isAmbient) ...[
+                    M3EShapeContainer(
+                      kind: resolvedDownloadShape,
+                      width: 30,
+                      height: 30,
+                      color: scheme.tertiary,
+                      child: Icon(
+                        Icons.download_for_offline_rounded,
+                        size: 16,
+                        color: scheme.onTertiary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Text(
+                    '${summary.pct}%',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1.2,
+                      height: 1.0,
+                      color: scheme.onTertiaryContainer,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Text(
-                '${summary.pct}%',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -1.2,
-                  height: 1.0,
-                  color: scheme.onTertiaryContainer,
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: SizedBox(
+                        height: 8,
+                        child: M3EProgressIndicator.linear(
+                          value: summary.progress,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: SizedBox(
-                    height: 8,
-                    child: M3EProgressIndicator.linear(value: summary.progress),
+              if (!widget.scope.isCompact)
+                PtiloDownloadActiveStrip.of(widget.controller, tasks),
+              Row(
+                children: [
+                  MeTinyBadge(
+                    t.ptilo.done_completed(ph1: summary.completed),
+                    scheme.surface.withValues(alpha: 0.72),
+                    scheme.onTertiaryContainer,
                   ),
-                ),
+                  const SizedBox(width: 5),
+                  if (summary.active > 0)
+                    MeTinyBadge(
+                      t.ptilo.downloading_active(ph1: summary.active),
+                      scheme.primary,
+                      scheme.onPrimary,
+                    )
+                  else if (summary.failed > 0)
+                    MeTinyBadge(
+                      t.ptilo.failed_failed(ph1: summary.failed),
+                      scheme.error,
+                      scheme.onError,
+                    ),
+                  const Spacer(),
+                  if (!widget.scope.isCompact) ...[
+                    FilledButton.tonalIcon(
+                      onPressed: () =>
+                          widget.controller.openDownloadDirectory(),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor: scheme.surfaceContainerHigh,
+                        foregroundColor: scheme.onSurface,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 30),
+                      ),
+                      icon: const Icon(Icons.folder_rounded, size: 13),
+                      label: Text(
+                        t.ptilo.open_bookmark_library.contains('收藏')
+                            ? '目录'
+                            : 'Dir',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    FilledButton.tonalIcon(
+                      onPressed: widget.controller.refreshDownloadTasks,
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor: scheme.surfaceContainerHigh,
+                        foregroundColor: scheme.onSurface,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 30),
+                      ),
+                      icon: const Icon(Icons.refresh_rounded, size: 13),
+                      label: Text(
+                        t.ptilo.refresh,
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  FilledButton(
+                    onPressed: summary.failed > 0
+                        ? widget.controller.retryAllFailedDownloads
+                        : widget.onOpenDownloads,
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 30),
+                    ),
+                    child: Text(
+                      summary.failed > 0 ? t.ptilo.retry : t.ptilo.queue,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          Row(
-            children: [
-              MeTinyBadge(
-                t.ptilo.done_completed(ph1: summary.completed),
-                scheme.surface.withValues(alpha: 0.72),
-                scheme.onTertiaryContainer,
-              ),
-              const SizedBox(width: 5),
-              if (summary.active > 0)
-                MeTinyBadge(
-                  t.ptilo.downloading_active(ph1: summary.active),
-                  scheme.primary,
-                  scheme.onPrimary,
-                )
-              else if (summary.failed > 0)
-                MeTinyBadge(
-                  t.ptilo.failed_failed(ph1: summary.failed),
-                  scheme.error,
-                  scheme.onError,
-                ),
-              const Spacer(),
-              if (!widget.scope.isCompact) ...[
-                FilledButton.tonalIcon(
-                  onPressed: widget.onOpenDownloads,
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: scheme.surfaceContainerHigh,
-                    foregroundColor: scheme.onSurface,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 30),
-                  ),
-                  icon: const Icon(Icons.folder_rounded, size: 13),
-                  label: Text(
-                    t.ptilo.open_bookmark_library.contains('收藏') ? '目录' : 'Dir',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                FilledButton.tonalIcon(
-                  onPressed: widget.controller.hydrateFromBackend,
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    backgroundColor: scheme.surfaceContainerHigh,
-                    foregroundColor: scheme.onSurface,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 30),
-                  ),
-                  icon: const Icon(Icons.refresh_rounded, size: 13),
-                  label: Text(
-                    t.ptilo.refresh,
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-              FilledButton(
-                onPressed: widget.onOpenDownloads,
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(0, 30),
-                ),
-                child: Text(
-                  summary.failed > 0 ? t.ptilo.retry : t.ptilo.queue,
-                  style: const TextStyle(fontSize: 11),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

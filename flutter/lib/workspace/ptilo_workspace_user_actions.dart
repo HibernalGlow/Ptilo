@@ -46,6 +46,9 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
       }
     }
     _notifyWorkspaceListeners();
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.setBookmarked(art.id, !wasBookmarked)));
+    }
     if (art.numericId > 0 && sourceCapabilities.isPixivBacked(art.sourceId)) {
       await _safeCall(
         () => wasBookmarked
@@ -105,6 +108,22 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
       followedArtistIds.add(artistId);
     }
     _notifyWorkspaceListeners();
+    if (stateStore.revision > 0) {
+      final sourceId = artistId.startsWith('booru:')
+          ? (artistId.split(':').elementAtOrNull(1)?.trim().isNotEmpty == true
+                ? artistId.split(':')[1].trim()
+                : 'booru')
+          : 'pixiv';
+      unawaited(
+        _safeCall(
+          () => stateStore.setArtistFollow(
+            sourceId: sourceId,
+            artistId: artistId,
+            following: !wasFollowed,
+          ),
+        ),
+      );
+    }
     final raw = artistId.startsWith('artist:')
         ? artistId.substring('artist:'.length)
         : artistId;

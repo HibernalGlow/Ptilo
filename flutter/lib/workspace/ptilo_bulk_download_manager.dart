@@ -64,9 +64,7 @@ class PtiloBulkDownloadManagerPanel extends StatefulWidget {
 class _PtiloBulkDownloadManagerPanelState
     extends State<PtiloBulkDownloadManagerPanel> {
   late int _tabIndex;
-  final TextEditingController _rootDirCtrl = TextEditingController(
-    text: '/tmp/ptilo_booru_downloads',
-  );
+  final TextEditingController _rootDirCtrl = TextEditingController();
   final TextEditingController _templateCtrl = TextEditingController(
     text: '{source}/{artist}_{id}.{ext}',
   );
@@ -94,10 +92,21 @@ class _PtiloBulkDownloadManagerPanelState
   void initState() {
     super.initState();
     _tabIndex = widget.seedArtworks.isNotEmpty ? 0 : 1;
-    if (widget.seedArtworks.isNotEmpty) {
-      _runPlan();
+    if (widget.controller.defaultDownloadDir.isNotEmpty) {
+      _rootDirCtrl.text = widget.controller.defaultDownloadDir;
     }
-    _refreshQueue();
+    _initDefaultDirAndLoad();
+  }
+
+  Future<void> _initDefaultDirAndLoad() async {
+    final resolved = await widget.controller.resolveDownloadDirectory();
+    if (mounted && _rootDirCtrl.text.trim().isEmpty && resolved.isNotEmpty) {
+      setState(() => _rootDirCtrl.text = resolved);
+    }
+    if (widget.seedArtworks.isNotEmpty) {
+      await _runPlan();
+    }
+    await _refreshQueue();
   }
 
   @override
@@ -178,6 +187,11 @@ class _PtiloBulkDownloadManagerPanelState
         concurrency: _concurrency,
       );
       await _refreshQueue();
+      if (widget.controller.stateStore.revision > 0) {
+        try {
+          await widget.controller.stateStore.hydrate();
+        } catch (_) {}
+      }
       if (!mounted) return;
       final completed = (res['completed'] as num?)?.toInt() ?? 0;
       final skipped = (res['skipped'] as num?)?.toInt() ?? 0;
@@ -218,6 +232,7 @@ class _PtiloBulkDownloadManagerPanelState
         _queueTasks = parsed;
         _loadingQueue = false;
       });
+      await widget.controller.refreshDownloadTasks();
     } catch (_) {
       if (mounted) setState(() => _loadingQueue = false);
     }
@@ -228,6 +243,17 @@ class _PtiloBulkDownloadManagerPanelState
       await widget.controller.client.transport.invoke(method, {
         'canonicalKey': canonicalKey,
       });
+      if (widget.controller.stateStore.revision > 0) {
+        try {
+          if (method == 'booru_download.pause') {
+            await widget.controller.stateStore.pauseDownload(canonicalKey);
+          } else if (method == 'booru_download.resume') {
+            await widget.controller.stateStore.resumeDownload(canonicalKey);
+          } else if (method == 'booru_download.cancel') {
+            await widget.controller.stateStore.cancelDownload(canonicalKey);
+          }
+        } catch (_) {}
+      }
       await _refreshQueue();
     } catch (e) {
       if (!mounted) return;
@@ -243,6 +269,11 @@ class _PtiloBulkDownloadManagerPanelState
       await widget.controller.client.transport.invoke(
         'booru_download.clear_completed',
       );
+      if (widget.controller.stateStore.revision > 0) {
+        try {
+          await widget.controller.stateStore.clearFinishedDownloads();
+        } catch (_) {}
+      }
       await _refreshQueue();
     } catch (_) {}
   }

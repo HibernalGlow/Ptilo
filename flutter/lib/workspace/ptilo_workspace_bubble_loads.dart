@@ -344,9 +344,15 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     if (normalized == null || normalized.isEmpty) {
       artistActiveTagFilter.remove(artistId);
       updateCollectionFilter(scopeKey, (f) => f.copyWith(clearTag: true));
+      if (stateStore.revision > 0) {
+        unawaited(_safeCall(() => stateStore.setArtistTagFilter(null)));
+      }
     } else {
       artistActiveTagFilter[artistId] = normalized;
       updateCollectionFilter(scopeKey, (f) => f.copyWith(tag: normalized));
+      if (stateStore.revision > 0) {
+        unawaited(_safeCall(() => stateStore.setArtistTagFilter(normalized)));
+      }
     }
   }
 
