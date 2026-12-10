@@ -163,11 +163,15 @@ pub fn resolve_conflict_path(target: &Path, policy: BulkConflictPolicy) -> (Path
 }
 
 pub fn plan_bulk_downloads(params: &Value) -> Result<Value, PtiloError> {
-    let root_dir = params
+    let default_root = crate::booru_download_and_diag::freya_default_downloads_dir();
+    let root_dir_owned = params
         .get("rootDir")
         .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or("/tmp/ptilo_booru_downloads");
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(crate::booru_download_and_diag::expand_tilde_path)
+        .unwrap_or(default_root);
+    let root_dir = root_dir_owned.to_string_lossy().into_owned();
     let template = params
         .get("template")
         .and_then(Value::as_str)
@@ -225,7 +229,7 @@ pub fn plan_bulk_downloads(params: &Value) -> Result<Value, PtiloError> {
             ext: guess_ext_from_url(media_url, item.get("ext").and_then(Value::as_str)),
         };
         let rel = render_filename_template(template, &ctx);
-        let raw_dest = Path::new(root_dir).join(&rel);
+        let raw_dest = Path::new(&root_dir).join(&rel);
         let (final_dest, action) = resolve_conflict_path(&raw_dest, policy);
         match action {
             "skip" => skipped += 1,
@@ -445,15 +449,41 @@ pub async fn execute_bulk_download_batch(
             "SKIPPED" => skipped += 1,
             _ => failed += 1,
         }
+        let dest_path = res["destFilePath"].as_str().unwrap_or("");
+        let source_id = res["sourceId"].as_str().unwrap_or("");
         let _ = local.with_conn(|c| {
             c.execute(
                 "UPDATE ptilo_booru_downloads SET state = ?1, downloadedBytes = ?2, totalBytes = ?3, \
-                 errorMessage = ?4 WHERE canonicalKey = ?5;",
-                params![db_state, dl, tot, err, key],
+                 errorMessage = ?4, destFilePath = CASE WHEN ?6 != '' THEN ?6 ELSE destFilePath END \
+                 WHERE canonicalKey = ?5;",
+                params![db_state, dl, tot, err, key, dest_path],
             )
             .map_err(sql_err)?;
             Ok(())
         });
+        if matches!(st, "COMPLETED" | "SKIPPED") && !source_id.is_empty() && !dest_path.is_empty() {
+            let work_id = key.split_once(':').map(|(_, id)| id).unwrap_or(key);
+            if !work_id.is_empty()
+                && let Some(layout) = freya_download_core::active_freya_layout()
+            {
+                let ext = freya_download_core::extract_extension(dest_path);
+                let kind = freya_download_core::SharedMediaKind::from_extension(&ext);
+                let slot = if kind == freya_download_core::SharedMediaKind::Video { "video" } else { "p0" };
+                let _ = freya_download_core::register_asset(
+                    &layout,
+                    freya_download_core::RegisterAssetRequest {
+                        source: source_id,
+                        work_id,
+                        slot,
+                        variant: &ext,
+                        kind,
+                        format: &ext,
+                        path: Path::new(dest_path),
+                        source_url: None,
+                    },
+                );
+            }
+        }
     }
 
     Ok(json!({

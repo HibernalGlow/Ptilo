@@ -25,6 +25,9 @@ const KNOWN_GROUPS: &[&str] = &[
     "quickReview",
     "reader",
     "mirrorFilter",
+    "detail",
+    "contextMenu",
+    "danmaku",
 ];
 
 #[derive(Debug, Clone, Default)]
@@ -439,7 +442,8 @@ fn flatten_group_object(
             if matches!(
                 k.as_str(),
                 "thumbnailBar" | "pulseHub" | "widgetBoards" | "perTargetModes"
-            ) {
+            ) || (prefix == "contextMenu" && k == "layout")
+            {
                 flatten_group_object(&full_key, child, out_kv, stripped);
             } else {
                 let encoded = encode_json_to_kv(v);

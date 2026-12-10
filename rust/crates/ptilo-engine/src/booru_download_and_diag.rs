@@ -32,6 +32,52 @@ CREATE INDEX IF NOT EXISTS idx_ptilo_booru_dl_state
 
 const DEFAULT_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+pub fn expand_tilde_path(raw: &str) -> PathBuf {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("~/")
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        return PathBuf::from(home).join(rest);
+    }
+    if trimmed == "~"
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        return PathBuf::from(home);
+    }
+    PathBuf::from(trimmed)
+}
+
+/// Returns the canonical `.freya/projects/ptilo/downloads` directory (ADR-0023).
+pub fn freya_default_downloads_dir() -> PathBuf {
+    if let Some(layout) = freya_download_core::active_freya_layout() {
+        let _ = freya_core::ensure_root_skeleton(&layout);
+        return layout.project_downloads_dir("ptilo");
+    }
+    std::env::temp_dir().join("ptilo_downloads")
+}
+
+/// Reads the user's configured `download.desktopDownloadDir` from `ptilo_settings_kv` if set,
+/// otherwise returns `.freya/projects/ptilo/downloads`.
+pub fn resolve_default_downloads_root(conn: Option<&Connection>) -> PathBuf {
+    if let Some(c) = conn {
+        let custom: Option<String> = c
+            .query_row(
+                "SELECT value FROM ptilo_settings_kv WHERE key = 'download.desktopDownloadDir';",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .ok()
+            .flatten();
+        if let Some(raw) = custom
+            && !raw.trim().is_empty()
+        {
+            return expand_tilde_path(&raw);
+        }
+    }
+    freya_default_downloads_dir()
+}
+
 pub fn part_file_for(dest_path: &str) -> PathBuf {
     let dest = Path::new(dest_path);
     let fname = dest
@@ -216,22 +262,21 @@ pub fn try_dispatch_booru_download_local(
         }
         "booru_download.cancel" => {
             let key = req_key(params)?;
-            if let Some(task) = get_task(conn, &key)? {
-                let dest = task["destFilePath"].as_str().unwrap_or("");
-                let _ = std::fs::remove_file(part_file_for(dest));
-                conn.execute(
-                    "UPDATE ptilo_booru_downloads SET state = 'CANCELLED', errorMessage = '已取消', \
-                     updatedAt = ?1 WHERE canonicalKey = ?2 AND state IN ('QUEUED', 'RUNNING', 'PAUSED');",
-                    params![now_ms, key],
-                )
-                .map_err(sql_err)?;
-            }
-            json!({ "ok": true, "data": { "canonicalKey": key, "cancelled": true } })
+            let cancelled = cancel_task_by_key(conn, &key, now_ms)?;
+            json!({ "ok": true, "data": { "canonicalKey": key, "cancelled": cancelled } })
+        }
+        "booru_download.retry" => {
+            let key = req_key(params)?;
+            let retried = retry_task_by_key(conn, &key, now_ms)?;
+            json!({ "ok": true, "data": { "canonicalKey": key, "retried": retried } })
+        }
+        "booru_download.delete" => {
+            let key = req_key(params)?;
+            let deleted = delete_task_by_key(conn, &key)?;
+            json!({ "ok": true, "data": { "canonicalKey": key, "deleted": deleted } })
         }
         "booru_download.clear_completed" => {
-            let removed = conn
-                .execute("DELETE FROM ptilo_booru_downloads WHERE state = 'COMPLETED';", [])
-                .map_err(sql_err)?;
+            let removed = clear_completed_tasks(conn)?;
             json!({ "ok": true, "data": { "removedCount": removed } })
         }
         "booru.probe_url" => {
@@ -538,10 +583,23 @@ fn enqueue_one(conn: &Connection, p: &Value, now_ms: i64) -> Result<(bool, Value
         .filter(|s| !s.trim().is_empty())
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| {
-            let root = p.get("rootDir").and_then(Value::as_str).unwrap_or("/tmp/ptilo_booru_downloads");
-            resolve_destination_path(root, source_id, native_id, media_url, p.get("ext").and_then(Value::as_str))
-                .to_string_lossy()
-                .into_owned()
+            let default_root = resolve_default_downloads_root(Some(conn));
+            let root_owned = p
+                .get("rootDir")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(expand_tilde_path)
+                .unwrap_or(default_root);
+            resolve_destination_path(
+                &root_owned.to_string_lossy(),
+                source_id,
+                native_id,
+                media_url,
+                p.get("ext").and_then(Value::as_str),
+            )
+            .to_string_lossy()
+            .into_owned()
         });
 
     conn.execute(
@@ -554,6 +612,213 @@ fn enqueue_one(conn: &Connection, p: &Value, now_ms: i64) -> Result<(bool, Value
     .map_err(sql_err)?;
     let task = get_task(conn, &key)?.unwrap_or_else(|| json!({ "canonicalKey": key }));
     Ok((true, task))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn upsert_download_task(
+    conn: &Connection,
+    canonical_key: &str,
+    source_id: &str,
+    native_id: &str,
+    source_display_name: &str,
+    title: &str,
+    media_url: &str,
+    dest_file_path: &str,
+    state: &str,
+    downloaded_bytes: i64,
+    total_bytes: i64,
+    error_message: Option<&str>,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
+    let existing_created: Option<i64> = conn
+        .query_row(
+            "SELECT createdAt FROM ptilo_booru_downloads WHERE canonicalKey = ?1;",
+            params![canonical_key],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql_err)?;
+    let created_at = existing_created.unwrap_or(now_ms);
+    conn.execute(
+        "INSERT OR REPLACE INTO ptilo_booru_downloads \
+         (canonicalKey, sourceId, nativeId, sourceDisplayName, title, mediaUrl, destFilePath, \
+          state, downloadedBytes, totalBytes, errorMessage, createdAt, updatedAt) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13);",
+        params![
+            canonical_key,
+            source_id,
+            native_id,
+            source_display_name,
+            title,
+            media_url,
+            dest_file_path,
+            state,
+            downloaded_bytes,
+            total_bytes,
+            error_message,
+            created_at,
+            now_ms,
+        ],
+    )
+    .map_err(sql_err)?;
+    Ok(())
+}
+
+pub fn normalize_bridge_status(state: &str) -> &'static str {
+    match state.trim().to_ascii_uppercase().as_str() {
+        "RUNNING" | "DOWNLOADING" => "downloading",
+        "COMPLETED" | "SKIPPED" => "completed",
+        "FAILED" => "failed",
+        "PAUSED" => "paused",
+        "CANCELLED" | "CANCELED" => "cancelled",
+        _ => "queued",
+    }
+}
+
+pub fn list_unified_tasks_for_bridge(conn: &Connection) -> Result<Vec<Value>, PtiloError> {
+    let items = list_tasks(conn, None, None)?;
+    Ok(items
+        .into_iter()
+        .map(|item| {
+            let key = item["canonicalKey"].as_str().unwrap_or("").to_string();
+            let source_id = item["sourceId"].as_str().unwrap_or("pixiv").to_string();
+            let native_id = item["nativeId"].as_str().unwrap_or("").to_string();
+            let work_id = native_id.parse::<i64>().unwrap_or(0);
+            let state_raw = item["state"].as_str().unwrap_or("QUEUED");
+            let status = normalize_bridge_status(state_raw);
+            let dl = item["downloadedBytes"].as_i64().unwrap_or(0);
+            let tot = item["totalBytes"].as_i64().unwrap_or(0);
+            let progress = if status == "completed" {
+                1.0
+            } else if tot > 0 {
+                (dl as f64 / tot as f64).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let dest = item["destFilePath"].as_str().unwrap_or("").to_string();
+            json!({
+                "taskId": key,
+                "canonicalKey": item["canonicalKey"],
+                "sourceId": source_id,
+                "sourceDisplayName": item["sourceDisplayName"],
+                "nativeId": native_id,
+                "workId": work_id,
+                "title": item["title"],
+                "mediaUrl": item["mediaUrl"],
+                "destFilePath": dest,
+                "outputPath": dest,
+                "state": state_raw,
+                "status": status,
+                "downloadedBytes": dl,
+                "totalBytes": tot,
+                "progress": progress,
+                "errorMessage": item["errorMessage"],
+                "createdAt": item["createdAt"],
+                "updatedAt": item["updatedAt"],
+            })
+        })
+        .collect())
+}
+
+pub fn pause_task_by_key(conn: &Connection, key: &str, now_ms: i64) -> Result<bool, PtiloError> {
+    let Some(task) = get_task(conn, key)? else {
+        return Ok(false);
+    };
+    let st = task["state"].as_str().unwrap_or("");
+    if st != "RUNNING" && st != "QUEUED" {
+        return Ok(false);
+    }
+    let dest = task["destFilePath"].as_str().unwrap_or("");
+    let part_size = std::fs::metadata(part_file_for(dest))
+        .map(|m| m.len() as i64)
+        .unwrap_or_else(|_| task["downloadedBytes"].as_i64().unwrap_or(0));
+    conn.execute(
+        "UPDATE ptilo_booru_downloads SET state = 'PAUSED', downloadedBytes = ?1, \
+         errorMessage = NULL, updatedAt = ?2 WHERE canonicalKey = ?3;",
+        params![part_size, now_ms, key],
+    )
+    .map_err(sql_err)?;
+    Ok(true)
+}
+
+pub fn resume_task_by_key(conn: &Connection, key: &str, now_ms: i64) -> Result<bool, PtiloError> {
+    let Some(task) = get_task(conn, key)? else {
+        return Ok(false);
+    };
+    let st = task["state"].as_str().unwrap_or("");
+    if matches!(st, "RUNNING" | "QUEUED" | "COMPLETED") {
+        return Ok(false);
+    }
+    let dest = task["destFilePath"].as_str().unwrap_or("");
+    let existing = std::fs::metadata(part_file_for(dest))
+        .map(|m| m.len() as i64)
+        .unwrap_or(0);
+    conn.execute(
+        "UPDATE ptilo_booru_downloads SET state = 'QUEUED', downloadedBytes = ?1, \
+         errorMessage = NULL, updatedAt = ?2 WHERE canonicalKey = ?3;",
+        params![existing, now_ms, key],
+    )
+    .map_err(sql_err)?;
+    Ok(true)
+}
+
+pub fn cancel_task_by_key(conn: &Connection, key: &str, now_ms: i64) -> Result<bool, PtiloError> {
+    let Some(task) = get_task(conn, key)? else {
+        return Ok(false);
+    };
+    let dest = task["destFilePath"].as_str().unwrap_or("");
+    let _ = std::fs::remove_file(part_file_for(dest));
+    let affected = conn
+        .execute(
+            "UPDATE ptilo_booru_downloads SET state = 'CANCELLED', errorMessage = '已取消', \
+             updatedAt = ?1 WHERE canonicalKey = ?2 AND state IN ('QUEUED', 'RUNNING', 'PAUSED');",
+            params![now_ms, key],
+        )
+        .map_err(sql_err)?;
+    Ok(affected > 0)
+}
+
+pub fn retry_task_by_key(conn: &Connection, key: &str, now_ms: i64) -> Result<bool, PtiloError> {
+    let affected = conn
+        .execute(
+            "UPDATE ptilo_booru_downloads SET state = 'QUEUED', errorMessage = NULL, \
+             updatedAt = ?1 WHERE canonicalKey = ?2 AND state IN ('FAILED', 'CANCELLED', 'PAUSED');",
+            params![now_ms, key],
+        )
+        .map_err(sql_err)?;
+    Ok(affected > 0)
+}
+
+pub fn retry_all_failed_tasks(conn: &Connection, now_ms: i64) -> Result<usize, PtiloError> {
+    let affected = conn
+        .execute(
+            "UPDATE ptilo_booru_downloads SET state = 'QUEUED', errorMessage = NULL, \
+             updatedAt = ?1 WHERE state IN ('FAILED', 'CANCELLED');",
+            params![now_ms],
+        )
+        .map_err(sql_err)?;
+    Ok(affected)
+}
+
+pub fn delete_task_by_key(conn: &Connection, key: &str) -> Result<bool, PtiloError> {
+    if let Some(task) = get_task(conn, key)? {
+        let dest = task["destFilePath"].as_str().unwrap_or("");
+        if !dest.is_empty() {
+            let _ = std::fs::remove_file(part_file_for(dest));
+        }
+    }
+    let affected = conn
+        .execute(
+            "DELETE FROM ptilo_booru_downloads WHERE canonicalKey = ?1;",
+            params![key],
+        )
+        .map_err(sql_err)?;
+    Ok(affected > 0)
+}
+
+pub fn clear_completed_tasks(conn: &Connection) -> Result<usize, PtiloError> {
+    conn.execute("DELETE FROM ptilo_booru_downloads WHERE state = 'COMPLETED';", [])
+        .map_err(sql_err)
 }
 
 fn get_task(conn: &Connection, key: &str) -> Result<Option<Value>, PtiloError> {
