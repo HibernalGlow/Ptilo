@@ -141,6 +141,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get recommend_novels => 'Recommended novels';
 	@override String get detail_title => 'Artwork details';
 	@override String get detail_untitled => 'Untitled';
+	@override String detail_page_n({required Object n}) => 'Page ${n}';
 	@override String get detail_artist_related => 'Artist & related';
 	@override String get detail_related => 'Related artwork';
 	@override String get detail_read => 'Read';
@@ -484,6 +485,11 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get download_center_delete_with_files => 'Delete record and files';
 	@override String get download_center_error_detail => 'Error details';
 	@override String get download_center_copied => 'Path copied';
+	@override String get download_center_speed => 'Speed';
+	@override String get download_center_delete_confirm_title => 'Delete record and files?';
+	@override String get download_center_delete_confirm_body => 'Local files (folders with their contents) will be permanently deleted:';
+	@override String get download_center_cancel => 'Cancel';
+	@override String get download_center_confirm_delete => 'Delete';
 	@override String failed_failed({required Object ph1}) => 'Failed ${ph1}';
 	@override String failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e({required Object ph1, required Object ph2}) => 'Failed to reuse the ${ph1} WebDAV account: ${ph2}';
 	@override String favorite_tags_controller_favoritetags_length({required Object ph1}) => 'Favorite tags (${ph1})';
@@ -1343,6 +1349,7 @@ extension on TranslationsEnUs {
 			'ptilo.recommend_novels' => 'Recommended novels',
 			'ptilo.detail_title' => 'Artwork details',
 			'ptilo.detail_untitled' => 'Untitled',
+			'ptilo.detail_page_n' => ({required Object n}) => 'Page ${n}',
 			'ptilo.detail_artist_related' => 'Artist & related',
 			'ptilo.detail_related' => 'Related artwork',
 			'ptilo.detail_read' => 'Read',
@@ -1686,6 +1693,11 @@ extension on TranslationsEnUs {
 			'ptilo.download_center_delete_with_files' => 'Delete record and files',
 			'ptilo.download_center_error_detail' => 'Error details',
 			'ptilo.download_center_copied' => 'Path copied',
+			'ptilo.download_center_speed' => 'Speed',
+			'ptilo.download_center_delete_confirm_title' => 'Delete record and files?',
+			'ptilo.download_center_delete_confirm_body' => 'Local files (folders with their contents) will be permanently deleted:',
+			'ptilo.download_center_cancel' => 'Cancel',
+			'ptilo.download_center_confirm_delete' => 'Delete',
 			'ptilo.failed_failed' => ({required Object ph1}) => 'Failed ${ph1}',
 			'ptilo.failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e' => ({required Object ph1, required Object ph2}) => 'Failed to reuse the ${ph1} WebDAV account: ${ph2}',
 			'ptilo.favorite_tags_controller_favoritetags_length' => ({required Object ph1}) => 'Favorite tags (${ph1})',
@@ -1757,14 +1769,14 @@ extension on TranslationsEnUs {
 			'ptilo.illustrations_manga_illustcount' => ({required Object ph1}) => 'Illustrations & Manga ${ph1}',
 			'ptilo.illustrations_profile_totalillusts_manga_profile_totalmanga_novels_profile_totalnovels_follows_profile_totalfollowusers' => ({required Object ph1, required Object ph2, required Object ph3, required Object ph4}) => 'Illustrations ${ph1} · Manga ${ph2} · Novels ${ph3} · Follows ${ph4}',
 			'ptilo.image_host_mirror' => 'Image Host Mirror',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.image_host_system' => 'Image Host & System',
 			'ptilo.image_read_timeout' => 'Image read timeout',
 			'ptilo.image_recognition_rules' => 'Image recognition & rules',
 			'ptilo.image_requests_do_not_support_quic' => 'Image requests do not support QUIC.',
 			'ptilo.image_source_imagehostdisplayname_effectiveimagehost' => ({required Object ph1}) => 'Image source · ${ph1}',
 			'ptilo.impasto' => 'Impasto',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.import_data_zip' => 'Import data (ZIP)',
 			'ptilo.import_from_local_json_file' => 'Import from local JSON file',
 			'ptilo.import_restore' => 'Import & Restore',
@@ -2271,14 +2283,14 @@ extension on TranslationsEnUs {
 			'ptilo.left_open_ltr' => 'Left-open LTR',
 			'ptilo.rossi_viewer' => 'Rossi viewer',
 			'ptilo.more_actions' => 'More actions',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.switch_sidebar_style_current' => ({required Object ph1}) => 'Switch sidebar style (${ph1})',
 			'ptilo.sidebar_style_fushi_expressive' => 'Fushi rail',
 			'ptilo.sidebar_style_floating_islands' => 'Floating islands',
 			'ptilo.sidebar_style_classic_rail' => 'Classic rail',
 			'ptilo.stage_live_badge' => 'Live',
 			'ptilo.stage_test_badge' => 'Testable',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.stage_tap_to_test' => 'Tap the stage to test the current settings',
 			'ptilo.stage_reset' => 'Reset',
 			'ptilo.stage_sample_artwork' => 'Sample artwork',
