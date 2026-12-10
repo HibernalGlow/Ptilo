@@ -45,10 +45,11 @@ pub const FALLBACK_WEB_IPS: &[&str] = &[
     "104.18.11.118",
 ];
 pub const FALLBACK_IMAGE_IPS: &[&str] = &[
-    // 2026-12-10 绑定物理网卡 en0 实测：无 SNI + Host: i.pximg.net 可握手并路由（.151+ 返回 421）。
+    // 2026-12-10 绑定 en0 绕过 TUN 逐 IP 实测（live_fallback_image_ips_each_pinned）：
+    // 本表 12 个 IP 均可无 SNI 握手并返回真实图片；.151+ 曾观测到 421，未列入。
     "210.140.139.149",
     "210.140.139.150",
-    // 旧表（shaft HttpDns 同源），当前实测握手失败，仅作冗余保留。
+    // 旧表（shaft HttpDns 同源），早先“握手失败”疑为流量经 TUN 所致，本次实测可用。
     "210.140.139.134",
     "210.140.139.133",
     "210.140.139.131",
