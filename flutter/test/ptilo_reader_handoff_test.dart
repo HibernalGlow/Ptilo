@@ -128,17 +128,14 @@ void main() {
         final detail = find.byType(PtiloIllustInspectorPane);
         final preview = find.descendant(
           of: detail,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is PtiloAsyncImage &&
-                widget.url == _pages[1] &&
-                widget.fit == BoxFit.contain,
-          ),
+          matching: find.byKey(const ValueKey('ptilo_detail_image_1')),
         );
         final download = find.descendant(
           of: detail,
           matching: find.byTooltip(t.ptilo.download_original),
         );
+        await tester.ensureVisible(download.first);
+        await tester.pumpAndSettle();
         await tester.tap(download.hitTestable().first);
         await tester.pumpAndSettle();
         expect(dispatcher.downloads.single.media.pageUrls, _pages);
@@ -146,8 +143,21 @@ void main() {
         expect(dispatcher.requests, isEmpty);
         expect(provider.receivedRequest, isNull);
         expect(navigator.currentState!.canPop(), isFalse);
-        expect(preview.hitTestable(), findsOneWidget);
-        await tester.tap(preview);
+        // Scrolling to the download button collapses the canvas into the top
+        // thumbnail dock; restore the full stage before tapping the page.
+        final restore = find.descendant(
+          of: find.byKey(const ValueKey('ptilo_detail_top_thumbnail_dock')),
+          matching: find.byType(FilledButton),
+        );
+        if (restore.hitTestable().evaluate().isNotEmpty) {
+          await tester.tap(restore.hitTestable().first);
+          await tester.pumpAndSettle();
+        }
+        await tester.ensureVisible(preview);
+        await tester.pumpAndSettle();
+        expect(preview, findsOneWidget);
+        // CarouselView overlays its own ink layer and routes taps via onTap.
+        await tester.tapAt(tester.getCenter(preview));
         await tester.pumpAndSettle();
 
         final OpenMediaRequest request;
@@ -158,7 +168,7 @@ void main() {
           expect(find.byType(VenireImageReaderHost), findsNothing);
           expect(navigator.currentState!.canPop(), isFalse);
           expect(detail, findsOneWidget);
-          expect(preview.hitTestable(), findsOneWidget);
+          expect(preview, findsOneWidget);
         } else {
           expect(dispatcher.requests, isEmpty);
           expect(find.byType(VenireImageReaderHost), findsOneWidget);
@@ -203,7 +213,9 @@ void main() {
           );
           controller.openBubbleDetail(bubble.workspaceId, _art, page: 1);
           await tester.pumpAndSettle();
-          await tester.tap(preview.hitTestable());
+          await tester.ensureVisible(preview);
+          await tester.pumpAndSettle();
+          await tester.tapAt(tester.getCenter(preview));
           await tester.pumpAndSettle();
           expect(dispatcher.requests, hasLength(3));
           expect(dispatcher.requests.last.initialPage, 1);

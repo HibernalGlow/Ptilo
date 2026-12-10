@@ -103,11 +103,10 @@ void main() {
     final autoSaver = find.text(t.ptilo.performance_auto_saver);
     expect(autoSaver, findsOneWidget);
     final segmented = find.byKey(const ValueKey('ptilo_performance_profile'));
+    final group = tester.widget<ConnectedButtonGroup>(segmented);
     expect(
-      tester
-          .widget<M3ESegmentedButton<PtiloPerformanceProfile>>(segmented)
-          .selected,
-      {PtiloPerformanceProfile.smooth},
+      [for (final (i, item) in group.items.indexed) if (item.selected) i],
+      [PtiloPerformanceProfile.values.indexOf(PtiloPerformanceProfile.smooth)],
     );
 
     for (final (hz, automatic) in [
