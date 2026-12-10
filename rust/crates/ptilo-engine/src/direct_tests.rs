@@ -700,3 +700,21 @@ async fn live_fallback_image_ips_each_pinned() {
         "No fallback image IP served a real image over {iface}"
     );
 }
+
+#[test]
+fn image_fallback_chain_is_multi_source_ordered_and_excludes_421_range() {
+    let ips = crate::direct_dns::static_fallback_ips("i.pximg.net");
+    let s: Vec<String> = ips.iter().map(|ip| ip.to_string()).collect();
+    // pixez first, then pixiv-shaft, then pipixiv.
+    assert_eq!(&s[..3], &["210.140.139.133", "210.140.139.134", "210.140.139.131"]);
+    assert!(s.len() >= 10, "multi-fallback chain expected, got {s:?}");
+    let mut dedup = s.clone();
+    dedup.sort();
+    dedup.dedup();
+    assert_eq!(dedup.len(), s.len(), "duplicate IPs in chain");
+    for ip in &s {
+        let last: u8 = ip.rsplit('.').next().unwrap().parse().unwrap();
+        assert!(!(151..=160).contains(&last), "{ip} is in the No-SNI 421 range");
+    }
+    assert_eq!(crate::direct_dns::static_fallback_ips("s.pximg.net"), ips);
+}
