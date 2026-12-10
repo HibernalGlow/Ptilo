@@ -86,6 +86,7 @@ impl PixivSession {
         }
         let mut cfg = local.load_effective_network_config();
         if let Some(proxy) = &self.client_config.proxy
+            && !(cfg.direct_connect && cfg.bypass_system_proxy)
             && cfg.explicit_proxy_url().is_none()
         {
             let lower = proxy.to_ascii_lowercase();

@@ -373,7 +373,14 @@ impl EffectiveNetworkConfig {
 
     pub fn resolve_plan(&self, target: PixivNetworkTarget) -> TargetTransportPlan {
         let requested_mode = self.mode_for(target);
-        let explicit_proxy = self.explicit_proxy_url();
+        // 对齐 pixiv-shaft：直连开启且绕过代理时，桌面代理（HTTP/SOCKS5）一律不生效；
+        // 否则保存过的 127.0.0.1:7890 会在代理软件关闭后让所有请求失败。
+        // App API 反代与直连共存（同 shaft 的 AppApiProxyInterceptor）。
+        let explicit_proxy = if self.direct_connect && self.bypass_system_proxy {
+            None
+        } else {
+            self.explicit_proxy_url()
+        };
         let reverse_proxy = !self.app_api_proxy.trim().is_empty()
             && matches!(target, PixivNetworkTarget::AppApi | PixivNetworkTarget::OAuth);
 
