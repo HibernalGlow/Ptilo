@@ -15,6 +15,7 @@ import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_stats_widgets.dart';
+import 'package:ptilo_flutter/features/downloads/ptilo_download_thumbnail.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_reader_view.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -731,6 +732,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   void initState() {
     super.initState();
     _templateController = TextEditingController(text: widget.controller.downloadPathTemplate);
+    widget.controller.refreshDownloadTasks();
   }
 
   @override
@@ -783,9 +785,11 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   @override
   Widget build(BuildContext context) {
     final store = widget.settingsStore;
-    if (store == null) return _buildContent(context);
+    final listenable = store == null
+        ? widget.controller
+        : Listenable.merge([widget.controller, store]);
     return ListenableBuilder(
-      listenable: store,
+      listenable: listenable,
       builder: (context, _) => _buildContent(context),
     );
   }
@@ -847,14 +851,14 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
       onOpenSettings: widget.onOpenSettings,
       onOpenSearch: widget.onOpenSearch,
       onOpenQuickReview: widget.onOpenQuickReview,
-      onRefresh: c.hydrateFromBackend,
+      onRefresh: c.refreshDownloadTasks,
     );
     final downloadActionSpecs = <PtiloHeaderActionSpec>[
       PtiloHeaderActionSpec(
         id: 'refresh',
         label: t.ptilo.refresh,
         icon: const Icon(Icons.refresh_rounded, size: 18),
-        onPressed: c.hydrateFromBackend,
+        onPressed: c.refreshDownloadTasks,
       ),
       if (failedCount > 0)
         PtiloHeaderActionSpec(
@@ -862,14 +866,31 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
           label: '全部重试',
           buttonLabel: isPhone ? null : const Text('全部重试'),
           icon: const Icon(Icons.restart_alt_rounded, size: 16),
-          onPressed: c.hydrateFromBackend,
+          onPressed: c.retryAllFailedDownloads,
+        ),
+      if (completedCount > 0)
+        PtiloHeaderActionSpec(
+          id: 'clearCompleted',
+          label: '清理已完成',
+          buttonLabel: isPhone ? null : const Text('清理已完成'),
+          icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+          defaultPlacement: PtiloHeaderItemPlacement.overflow,
+          onPressed: c.clearCompletedDownloads,
         ),
       PtiloHeaderActionSpec(
         id: 'openFolder',
-        key: const ValueKey('downloads_batch_novel_merge_btn'),
+        key: const ValueKey('downloads_open_folder_btn'),
         label: '打开下载目录',
         buttonLabel: Text(isPhone ? '目录' : '打开下载目录'),
         icon: const Icon(Icons.folder_rounded, size: 16),
+        onPressed: () => c.openDownloadDirectory(),
+      ),
+      PtiloHeaderActionSpec(
+        id: 'novelMerge',
+        key: const ValueKey('downloads_batch_novel_merge_btn'),
+        label: '小说合并导出',
+        icon: const Icon(Icons.auto_stories_rounded, size: 16),
+        defaultPlacement: PtiloHeaderItemPlacement.overflow,
         onPressed: openMergeSheet,
       ),
       PtiloHeaderActionSpec(
@@ -997,14 +1018,14 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
           )
         else ...[
           IconButton.filledTonal(
-            onPressed: c.hydrateFromBackend,
+            onPressed: c.refreshDownloadTasks,
             icon: const Icon(Icons.refresh_rounded, size: 18),
             tooltip: t.ptilo.refresh,
           ),
           const SizedBox(width: 6),
           if (failedCount > 0 && !isPhone) ...[
             FilledButton.tonalIcon(
-              onPressed: c.hydrateFromBackend,
+              onPressed: c.retryAllFailedDownloads,
               style: FilledButton.styleFrom(
                 backgroundColor: scheme.errorContainer,
                 foregroundColor: scheme.onErrorContainer,
@@ -1016,8 +1037,8 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
             const SizedBox(width: 6),
           ],
           FilledButton.tonalIcon(
-            key: const ValueKey('downloads_batch_novel_merge_btn'),
-            onPressed: openMergeSheet,
+            key: const ValueKey('downloads_open_folder_btn'),
+            onPressed: () => c.openDownloadDirectory(),
             style: FilledButton.styleFrom(shape: const StadiumBorder()),
             icon: const Icon(Icons.folder_rounded, size: 16),
             label: Text(isPhone ? '目录' : '打开下载目录'),
@@ -1207,6 +1228,82 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                   child: Center(child: Text(t.ptilo.no_download_tasks_yet_tap_download_original_on_an_artwork_card_or_detail_page)),
                 ),
               )
+            else if (_viewMode == 1)
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: filteredTasks.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: isPhone ? 2 : 4,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.78,
+                ),
+                itemBuilder: (context, idx) {
+                  final task = filteredTasks[idx];
+                  return Material(
+                    color: scheme.surfaceContainerLow,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: InkWell(
+                      onTap: () => c.openDownloadDirectory(
+                        specificPath: task.outputPath,
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          PtiloDownloadThumbnail(
+                            task: task,
+                            client: c.client,
+                            cacheWidth: 360,
+                            placeholder: Center(
+                              child: Icon(
+                                task.status == 'failed'
+                                    ? Icons.error_outline_rounded
+                                    : Icons.download_rounded,
+                                size: 32,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(10, 20, 10, 8),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.76),
+                                  ],
+                                ),
+                              ),
+                              child: Text(
+                                task.title.isNotEmpty
+                                    ? task.title
+                                    : '#${task.workId}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              )
             else
               GridView.builder(
                 shrinkWrap: true,
@@ -1216,15 +1313,21 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                   crossAxisCount: isPhone ? 1 : 2,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 10,
-                  mainAxisExtent: 146,
+                  mainAxisExtent: 150,
                 ),
                 itemBuilder: (context, idx) {
                   final task = filteredTasks[idx];
                   return PtiloDownloadTaskCard(
                     task: task,
+                    client: c.client,
                     onTogglePause: () => c.togglePauseDownload(task.taskId),
                     onCancel: () => c.cancelDownload(task.taskId),
-                    onRetry: c.hydrateFromBackend,
+                    onRetry: () => c.retryDownloadTask(task.taskId),
+                    onOpenPath: () => c.openDownloadDirectory(
+                      specificPath: task.outputPath,
+                    ),
+                    onOpenFile: () => c.openDownloadedFile(task.outputPath),
+                    onDelete: () => c.deleteDownloadTask(task.taskId),
                   );
                 },
               ),
