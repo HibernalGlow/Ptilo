@@ -193,9 +193,24 @@ OpenMediaRequest? buildPtiloMediaRequest({
     initialPage: page.clamp(0, pageUrls.length - 1),
     pageUrls: pageUrls,
     headers: effectiveHeaders,
-    imageFileResolver: client == null || !client.isLiveKotlinDaemon
-        ? null
-        : (url) async {
+    imageFileResolver: (url) async {
+            // 详情页已落盘的原图优先，无论 Kotlin 守护进程是否在线。
+            final diskHit = PtiloImageCacheCoordinator.instance.peekCachedPath(
+              url,
+            );
+            if (diskHit != null) return diskHit;
+            if (client == null || !client.isLiveKotlinDaemon) {
+              if (url.startsWith(kPtiloUgoiraSchemePrefix)) return null;
+              final lower = url.trim().toLowerCase();
+              if (!lower.startsWith('http://') &&
+                  !lower.startsWith('https://')) {
+                return null;
+              }
+              return PtiloImageCacheCoordinator.instance.resolveWithHeaders(
+                url,
+                effectiveHeaders,
+              );
+            }
             if (!isUgoira &&
                 (sourceCapabilities?.isPixivBacked(art.sourceId) ??
                     art.sourceId == 'pixiv') &&
@@ -234,11 +249,19 @@ OpenMediaRequest? buildPtiloMediaRequest({
               }
               return null;
             }
+            // 详情页已加载（落盘）的原图直接复用，Rossi 打开即显示。
+            final cachedPath = PtiloImageCacheCoordinator.instance
+                .peekCachedPath(url);
+            if (cachedPath != null) return cachedPath;
             if (!PtiloAsyncImage.shouldUseKotlinImageCache(
               url,
               headers: customHeaders,
             )) {
-              return null;
+              // 外部来源：与详情页共用同一次带 headers 的落盘下载。
+              return PtiloImageCacheCoordinator.instance.resolveWithHeaders(
+                url,
+                effectiveHeaders,
+              );
             }
             return PtiloImageCacheCoordinator.instance.resolveToLocalPath(
               client,
