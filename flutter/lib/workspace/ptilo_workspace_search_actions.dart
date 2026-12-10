@@ -119,7 +119,8 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       }
     }
     _notifyWorkspaceListeners();
-    if (triggerExternal && activeSearchSourceId != 'pixiv') {
+    if (triggerExternal &&
+        !sourceCapabilities.isPixivBacked(activeSearchSourceId)) {
       refreshExternalSearch();
     }
   }
@@ -593,7 +594,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     if (mode != null) searchMode = mode;
     if (!refresh && loadingSearch) return;
     final gen = ++_searchGeneration;
-    if (activeSearchSourceId != 'pixiv') {
+    if (!sourceCapabilities.isPixivBacked(activeSearchSourceId)) {
       loadingSearch = true;
       lastSearchError = null;
       _notifyWorkspaceListeners();
@@ -742,7 +743,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
   }
 
   Future<void> fetchAutocomplete(String word) async {
-    if (activeSearchSourceId != 'pixiv') {
+    if (!sourceCapabilities.isPixivBacked(activeSearchSourceId)) {
       autocompleteSuggestions = await autocompleteExternalTags(word);
       _notifyWorkspaceListeners();
       return;
