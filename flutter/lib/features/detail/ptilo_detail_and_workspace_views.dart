@@ -40,8 +40,6 @@ import 'package:ptilo_flutter/features/discover/ptilo_ranking_and_search_views.d
 import 'package:ptilo_flutter/features/discover/ptilo_recommended_artists_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
-import 'package:ptilo_flutter/features/reader/ptilo_resume_progress_banner.dart';
-import 'package:ptilo_flutter/workspace/ptilo_bubble_control_dial.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -49,6 +47,7 @@ export 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart' s
 
 part 'ptilo_bubble_workspace_host.dart';
 part 'ptilo_artist_workspace.dart';
+part 'ptilo_artist_workspace_grid.dart';
 part 'ptilo_artist_workspace_profile.dart';
 part 'ptilo_artist_mix_source_bar.dart';
 part 'ptilo_artist_mix_controls.dart';

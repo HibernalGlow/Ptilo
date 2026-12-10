@@ -172,7 +172,7 @@ class _PtiloDetailLiveSettingsBodyState
 
   IconData _iconForAction(String id) => switch (id) {
     PtiloDetailToolbarActionIds.pin => Icons.push_pin_rounded,
-    PtiloDetailToolbarActionIds.bubble => Icons.picture_in_picture_alt_rounded,
+    PtiloDetailToolbarActionIds.bubble => Icons.bubble_chart_outlined,
     PtiloDetailToolbarActionIds.layout => Icons.view_sidebar_rounded,
     PtiloDetailToolbarActionIds.danmaku => Icons.subtitles_rounded,
     PtiloDetailToolbarActionIds.close => Icons.close_rounded,

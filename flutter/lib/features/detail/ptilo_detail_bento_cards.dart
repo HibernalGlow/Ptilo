@@ -67,7 +67,7 @@ class PtiloDetailPaneHeaderBar extends StatelessWidget {
       if (onPinToBubble != null)
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-          icon: const Icon(Icons.picture_in_picture_alt_rounded),
+          icon: const Icon(Icons.bubble_chart_outlined),
           tooltip: isNovel ? '挂入阅读气泡栏' : '转为悬浮气泡',
           onPressed: onPinToBubble,
         ),
@@ -584,7 +584,7 @@ class PtiloDetailFloatingTopMiniHeader extends StatelessWidget {
       if (onPinToBubble != null)
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-          icon: const Icon(Icons.picture_in_picture_alt_rounded),
+          icon: const Icon(Icons.bubble_chart_outlined),
           tooltip: '转为悬浮气泡',
           overflowLabel: '转为悬浮气泡',
           onPressed: onPinToBubble,

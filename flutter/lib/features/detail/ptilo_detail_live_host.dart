@@ -42,7 +42,15 @@ class PtiloLiveDetailHost extends StatefulWidget {
     required this.onHandoffNovel,
     this.settingsStore,
     this.detailContextId = PtiloDetailContextIds.other,
+    this.predictiveBackEnabled,
+    this.predictiveBackAnimated = true,
   });
+
+  /// 非空时由宿主自身挂载预测性返回：非停靠形态只缩放详情层，
+  /// [background] 作为真实目的地留在缩放层之下（不再出现黑底）。
+  /// 为 null 时保持旧行为（由外层自行包裹）。
+  final bool? predictiveBackEnabled;
+  final bool predictiveBackAnimated;
 
   final PtiloArtworkItem artwork;
   final PtiloWorkspaceController controller;
@@ -383,18 +391,22 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final Widget detailPane;
     if (isNovel) {
       final normId = normalizePtiloNovelId(art.id);
-      final cachedRead =
-          c.novelReadCache[art.id] ?? c.novelReadCache[normId];
+      final cachedRead = c.novelReadCache[art.id] ?? c.novelReadCache[normId];
       final resolvedSeriesTitle =
           (art.seriesTitle ?? cachedRead?.seriesTitle ?? '').trim();
       final resolvedSeriesId = cachedRead?.seriesId?.toString();
+      final store = widget.settingsStore;
       detailPane = PtiloNovelInspectorPane(
         novel: art,
         controller: c,
+        settingsStore: store,
+        detailContextId: widget.detailContextId,
         presentationStyle: _presentationStyle,
         sidebarSide: _sidebarSide,
+        sidebarPinned: _sidebarPinned,
         isPhone: widget.isPhone,
         onChangeStyle: _handleChangeStyle,
+        onTogglePinned: _handleTogglePinned,
         onStartReading: () => widget.onHandoffNovel(
           novelId: art.id,
           title: art.title,
@@ -455,6 +467,28 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         onTapTag: widget.onOpenTagSearch,
         onToggleBookmark: () => c.toggleBookmark(art),
         onPinToBubble: widget.onPinToBubble,
+        onCustomizeToolbar: store == null
+            ? null
+            : () => _openCustomizeSheet(context),
+        moreContextMenuBuilder: (_) => buildPtiloDetailMoreMenuSpec(
+          context: context,
+          toolbarConfig: _resolvedZoneConfig,
+          detailContextId: widget.detailContextId,
+          presentationStyle: _presentationStyle,
+          sidebarSide: _sidebarSide,
+          sidebarPinned: _sidebarPinned,
+          danmakuEnabled: false,
+          isNovel: true,
+          hasRelatedWorks: false,
+          settingsStore: store,
+          onTogglePinned: _handleTogglePinned,
+          onPinToBubble: widget.onPinToBubble,
+          onChangeStyle: _handleChangeStyle,
+          onOpenCustomizeToolbar: store == null
+              ? null
+              : () => _openCustomizeSheet(context),
+          onClose: widget.onClose,
+        ),
         onClose: widget.onClose,
         textLength: cachedRead != null && cachedRead.text.isNotEmpty
             ? cachedRead.text.length
@@ -587,8 +621,14 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       );
     }
 
-    final overlay = PtiloDetailOverlayHost(
-      placement: _effectivePlacement,
+    final placement = _effectivePlacement;
+    final hostWrapsPredictiveBack = widget.predictiveBackEnabled != null;
+    // 停靠形态下列表与详情在 Row 中并排，整体缩放即可；只有非停靠形态需要把
+    // 真实列表移到缩放层之下作为目的地预览。
+    final hostOwnsPredictiveBack =
+        hostWrapsPredictiveBack && !placement.isDocked;
+    final overlayCore = PtiloDetailOverlayHost(
+      placement: placement,
       isPhone: widget.isPhone,
       sidebarWidth: _sidebarWidth,
       onResizeSidebarDelta: (delta) => setState(
@@ -605,7 +645,10 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         savePtiloDetailCustomization(store, next);
       },
       onClose: widget.onClose,
-      background: widget.background,
+      // 宿主接管预测性返回时，真实列表由外层容器绘制在缩放层之下，这里不再重复挂载。
+      background: hostOwnsPredictiveBack
+          ? const SizedBox.expand()
+          : widget.background,
       detail: KeyedSubtree(
         key: _inspectorKey,
         child: Stack(
@@ -670,7 +713,16 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           if (!tagTranslations.containsKey(tag)) tag,
         for (final comment in comments) ...[comment.userName, comment.comment],
       ],
-      child: overlay,
+      child: hostWrapsPredictiveBack
+          ? VenirePredictiveBackContainer(
+              enabled: widget.predictiveBackEnabled!,
+              predictiveEnabled: widget.predictiveBackAnimated,
+              showDestinationScrim: !hostOwnsPredictiveBack,
+              onBack: widget.onClose,
+              background: hostOwnsPredictiveBack ? widget.background : null,
+              child: overlayCore,
+            )
+          : overlayCore,
     );
   }
 }

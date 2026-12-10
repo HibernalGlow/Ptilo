@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -23,6 +24,9 @@ import 'translation/ptilo_detail_translation_scope.dart';
 
 part 'ptilo_detail_illust_layout.dart';
 part 'ptilo_detail_related_focus_layout.dart';
+
+/// Ptilo 侧栏详情多图：宽于此值用内嵌标签页，否则缩略条（复用既有紧凑断点 640）。
+const double ptiloSideDetailTabsMinWidth = 640;
 
 class _PtiloPanelPull extends Drag {
   _PtiloPanelPull(this.onUpdate, this.onEnd, this.onCancel);
@@ -564,20 +568,21 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       }
 
       final Widget mainStage = totalPages > 1
-          ? CenteredMediaCarousel(
+          ? VenireDetailMediaView(
               key: const ValueKey('ptilo_detail_media_pager'),
+              config: const VenireSideDetailConfig(
+                tabsMinWidth: ptiloSideDetailTabsMinWidth,
+              ),
               pageCount: totalPages,
               initialPage: _activePage,
-              activePage: _activePage,
-              showThumbnailStrip: false,
-              focusBeforeOpen: true,
+              pageLabel: (i) => context.t.ptilo.detail_page_n(n: i + 1),
               onPageChanged: (idx) {
                 if (idx != _activePage && mounted) {
                   setState(() => _activePage = idx);
                   widget.onPageChanged?.call(idx);
                 }
               },
-              onPageTap: widget.onOpenReader,
+              onOpenPage: widget.onOpenReader,
               pageBuilder: (context, idx, _) => pageTile(idx),
             )
           : pageTile(0);
@@ -734,26 +739,21 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       preferLargerTiles: preferLargerTiles,
     );
 
-    final thumbDock = totalPages > 1
-        ? PtiloDetailThumbnailDockPill(
+    // 多图切页已内嵌到画布（VenireDetailMediaView），不再挂外部缩略 dock。
+    const Widget? thumbDock = null;
+
+    // 多图：顶部缩略条与「展图」按钮已移除（切页内嵌到画布）；单图保留作品胶囊。
+    Widget buildTopThumbnailDockBar() => totalPages > 1
+        ? const SizedBox.shrink()
+        : PtiloDetailThumbnailDockBar(
+            artwork: art,
             pageCount: totalPages,
             activePage: _activePage,
             pageUrls: pageUrls,
-            artwork: art,
             client: c.client,
             onSelectPage: _selectPage,
-          )
-        : null;
-
-    Widget buildTopThumbnailDockBar() => PtiloDetailThumbnailDockBar(
-      artwork: art,
-      pageCount: totalPages,
-      activePage: _activePage,
-      pageUrls: pageUrls,
-      client: c.client,
-      onSelectPage: _selectPage,
-      onRestoreToFull: _collapseAllAxes,
-    );
+            onRestoreToFull: _collapseAllAxes,
+          );
 
     Widget buildGestureQuickStrip(PtiloDetailZoneConfig toolbarConfig) =>
         Listener(

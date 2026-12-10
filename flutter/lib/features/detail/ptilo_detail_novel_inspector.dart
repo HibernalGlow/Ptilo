@@ -9,22 +9,30 @@ import 'translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 1:1 复刻 CMP `NovelInspectorPane`（48a 悬浮居中 / 48b 圆顶展开 · Desktop & Mobile）：
-/// - 桌面端双列 Bento（左 56%：主信息卡+右侧封面+开始阅读大胶囊+标签卡+简介卡；右 44%：作品评论卡）；
-/// - 移动端单列 Bento + 顶部「作者·推荐 >」「✦ 封面 ⌃」「阅读」快捷条；
-/// - 接入全局 `venire_shapes` 超椭圆与 Expressive 形变容器，并完整打通作者、关注、系列与评论交互。
+/// 1:1 复刻 CMP `NovelInspectorPane`（悬浮居中 / 侧栏 / 圆顶展开 · Desktop & Mobile）：
+/// - 移除传统「小说详情」悬浮顶栏，与插画详情页统一使用融合单行工具条 `PtiloDetailQuickStripRow`
+///   与三段式 `VenireContextMenu`「⋮ 更多」菜单，完整接入 `PtiloDetailZoneConfig` 自定义；
+/// - 桌面端双列 Bento（左 50%：主信息卡；右 50%：标签卡 + 简介卡 + 评论卡）；
+/// - 移动端单列 Bento + 顶部融合快捷条。
 class PtiloNovelInspectorPane extends StatelessWidget {
   const PtiloNovelInspectorPane({
     super.key,
     required this.novel,
     required this.controller,
+    this.settingsStore,
+    this.detailContextId = PtiloDetailContextIds.other,
     required this.presentationStyle,
     required this.sidebarSide,
+    this.sidebarPinned = true,
     required this.isPhone,
     required this.onChangeStyle,
+    this.onTogglePinned,
     required this.onStartReading,
     required this.onOpenArtist,
     this.onOpenSeries,
@@ -34,6 +42,8 @@ class PtiloNovelInspectorPane extends StatelessWidget {
     required this.onTapTag,
     required this.onToggleBookmark,
     this.onPinToBubble,
+    this.onCustomizeToolbar,
+    this.moreContextMenuBuilder,
     required this.onClose,
     this.textLength = 12400,
     this.comments = const [],
@@ -41,11 +51,15 @@ class PtiloNovelInspectorPane extends StatelessWidget {
 
   final PtiloArtworkItem novel;
   final PtiloWorkspaceController controller;
+  final PtiloSettingsStore? settingsStore;
+  final String detailContextId;
   final PtiloDetailPresentationStyle presentationStyle;
   final PtiloDetailSidebarSide sidebarSide;
+  final bool sidebarPinned;
   final bool isPhone;
   final void Function(PtiloDetailPresentationStyle, PtiloDetailSidebarSide)
   onChangeStyle;
+  final VoidCallback? onTogglePinned;
   final VoidCallback onStartReading;
   final VoidCallback onOpenArtist;
   final VoidCallback? onOpenSeries;
@@ -55,6 +69,9 @@ class PtiloNovelInspectorPane extends StatelessWidget {
   final ValueChanged<String> onTapTag;
   final VoidCallback onToggleBookmark;
   final VoidCallback? onPinToBubble;
+  final VoidCallback? onCustomizeToolbar;
+  final PtiloDetailMoreMenuSpec Function(BuildContext context)?
+  moreContextMenuBuilder;
   final VoidCallback onClose;
   final int textLength;
   final List<PtiloIllustComment> comments;
@@ -375,7 +392,7 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                   foregroundColor: scheme.onSurfaceVariant,
                   onPressed: onPinToBubble ?? onStartReading,
                   icon: const Icon(
-                    Icons.picture_in_picture_alt_rounded,
+                    Icons.bubble_chart_outlined,
                     size: 18,
                   ),
                 ),
@@ -436,73 +453,78 @@ class PtiloNovelInspectorPane extends StatelessWidget {
 
     final isPhoneDome =
         isPhone && presentationStyle == PtiloDetailPresentationStyle.domeSheet;
+    final isCentered =
+        presentationStyle == PtiloDetailPresentationStyle.floatingCenter;
 
-    final scrollBody = LayoutBuilder(
-      builder: (context, constraints) {
-        final useTwoColumns = !isPhone && constraints.maxWidth >= 640;
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-          child: useTwoColumns
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 左列只放主信息卡，右列依次堆叠标签/简介/评论，评论卡不再独占一列留白
-                    Expanded(flex: 50, child: heroCard),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 50,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          tagsCard,
-                          const SizedBox(height: 10),
-                          captionCard,
-                          const SizedBox(height: 10),
-                          commentsCard,
-                        ],
-                      ),
-                    ),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (isPhone) ...[
-                      PtiloDetailQuickStripRow(
-                        showDragHandle: false,
-                        onOpenArtist: onOpenArtist,
-                        onOpenReader: onStartReading,
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    heroCard,
-                    const SizedBox(height: 10),
-                    tagsCard,
-                    const SizedBox(height: 10),
-                    commentsCard,
-                    const SizedBox(height: 10),
-                    captionCard,
-                  ],
-                ),
-        );
-      },
-    );
+    Widget buildContent(BuildContext ctx) {
+      final toolbarConfig = loadPtiloDetailCustomization(settingsStore)
+          .resolveForContext(detailContextId);
 
-    if (isPhoneDome) {
-      return VenireHoverRevealOverlay(
-        key: const ValueKey('ptilo_novel_inspector_pane'),
-        overlayKey: const ValueKey('ptilo_detail_stacked_hover_back_overlay'),
-        triggerHeight: 88,
-        alignment: Alignment.topLeft,
-        padding: const EdgeInsets.all(12),
-        hiddenOffset: const Offset(-0.12, 0),
-        overlay: VenireHoverBackPill(
-          key: const ValueKey('ptilo_detail_canvas_hover_back_btn'),
-          label: context.t.ptilo.back,
-          onTap: onClose,
+      final quickStrip = Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+        child: PtiloDetailQuickStripRow(
+          showDragHandle: false,
+          onOpenArtist: onOpenArtist,
+          onOpenReader: onStartReading,
+          toolbarConfig: toolbarConfig,
+          presentationStyle: presentationStyle,
+          sidebarSide: sidebarSide,
+          sidebarPinned: sidebarPinned,
+          onTogglePinned: onTogglePinned,
+          onPinToBubble: onPinToBubble,
+          onChangeStyle: onChangeStyle,
+          onClose: onClose,
+          onCustomize: onCustomizeToolbar,
+          moreContextMenuBuilder: moreContextMenuBuilder,
         ),
-        child: Column(
-          children: [
+      );
+
+      final scrollBody = LayoutBuilder(
+        builder: (context, constraints) {
+          final useTwoColumns = !isPhone && constraints.maxWidth >= 640;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 20),
+            child: useTwoColumns
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 左列只放主信息卡，右列依次堆叠标签/简介/评论，评论卡不再独占一列留白
+                      Expanded(flex: 50, child: heroCard),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 50,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            tagsCard,
+                            const SizedBox(height: 10),
+                            captionCard,
+                            const SizedBox(height: 10),
+                            commentsCard,
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      heroCard,
+                      const SizedBox(height: 10),
+                      tagsCard,
+                      const SizedBox(height: 10),
+                      commentsCard,
+                      const SizedBox(height: 10),
+                      captionCard,
+                    ],
+                  ),
+          );
+        },
+      );
+
+      final body = Column(
+        children: [
+          if (isPhoneDome)
             Padding(
               padding: const EdgeInsets.only(top: 10, bottom: 2),
               child: Center(
@@ -516,31 +538,43 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                 ),
               ),
             ),
-            Expanded(child: scrollBody),
-          ],
-        ),
+          quickStrip,
+          Expanded(child: scrollBody),
+        ],
+      );
+
+      if (isPhoneDome || isCentered) {
+        return VenireHoverRevealOverlay(
+          key: const ValueKey('ptilo_novel_inspector_pane'),
+          overlayKey: ValueKey(
+            isCentered
+                ? 'ptilo_detail_centered_hover_back_overlay'
+                : 'ptilo_detail_stacked_hover_back_overlay',
+          ),
+          triggerHeight: 88,
+          alignment: Alignment.topLeft,
+          padding: const EdgeInsets.all(12),
+          hiddenOffset: const Offset(-0.12, 0),
+          overlay: VenireHoverBackPill(
+            key: const ValueKey('ptilo_detail_canvas_hover_back_btn'),
+            label: ctx.t.ptilo.back,
+            onTap: onClose,
+          ),
+          child: body,
+        );
+      }
+
+      return KeyedSubtree(
+        key: const ValueKey('ptilo_novel_inspector_pane'),
+        child: body,
       );
     }
 
-    return VenireHoverRevealOverlay(
-      key: const ValueKey('ptilo_novel_inspector_pane'),
-      overlayKey: const ValueKey('ptilo_detail_pane_header_hover_overlay'),
-      triggerHeight: 88,
-      alwaysVisible: isPhone,
-      alignment: Alignment.topCenter,
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-      hiddenOffset: const Offset(0, -0.22),
-      overlay: PtiloDetailPaneHeaderBar(
-        title: '小说详情',
-        presentationStyle: presentationStyle,
-        sidebarSide: sidebarSide,
-        sidebarPinned: false,
-        onChangeStyle: onChangeStyle,
-        onPinToBubble: onPinToBubble,
-        onClose: onClose,
-        isNovel: true,
-      ),
-      child: scrollBody,
+    final store = settingsStore;
+    if (store == null) return buildContent(context);
+    return ListenableBuilder(
+      listenable: store,
+      builder: (ctx, _) => buildContent(ctx),
     );
   }
 }

@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'translation/ptilo_detail_translation_scope.dart';
+
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
@@ -72,12 +75,18 @@ class PtiloDetailThumbnailDockBar extends StatelessWidget {
     final thumbUrl = pageUrls.isNotEmpty && pageUrls.first.isNotEmpty
         ? pageUrls.first
         : artwork.previewUrl;
-    final title = artwork.title.trim().isEmpty
+    final rawTitle = artwork.title.trim();
+    final rawAuthor = artwork.artistName.trim();
+    final title = rawTitle.isEmpty
         ? context.t.ptilo.detail_untitled
-        : artwork.title.trim();
-    final author = artwork.artistName.trim().isEmpty
+        : PtiloDetailTranslationScope.display(context, rawTitle);
+    final author = rawAuthor.isEmpty
         ? context.t.ptilo.artist_homepage
-        : artwork.artistName.trim();
+        : PtiloDetailTranslationScope.display(
+            context,
+            rawAuthor,
+            separator: ' / ',
+          );
     return Material(
       key: const ValueKey('ptilo_detail_top_thumbnail_dock'),
       color: scheme.surfaceContainer,
@@ -252,7 +261,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           overflowItems.add(
             VenireMoreMenuItem(
               key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-              icon: Icons.picture_in_picture_alt_rounded,
+              icon: Icons.bubble_chart_outlined,
               label: '转为悬浮气泡',
               onPressed: previewOnly ? () {} : onPinToBubble,
             ),
@@ -328,7 +337,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.t.ptilo;
     final compact = config.compactButtons;
-    final height = compact ? 30.0 : 34.0;
+    final height = compact ? 28.0 : 30.0;
     final rules = config.normalizedToolbarRules();
 
     final visibleItems = <ConnectedButtonItem>[];
@@ -363,7 +372,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           visibleItems.add(
             ConnectedButtonItem(
               key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-              icon: const Icon(Icons.picture_in_picture_alt_rounded),
+              icon: const Icon(Icons.bubble_chart_outlined),
               tooltip: '转为悬浮气泡',
               overflowLabel: '转为悬浮气泡',
               onPressed: previewOnly ? () {} : onPinToBubble,
@@ -516,6 +525,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
     this.onToggleExpand,
     this.moreMenuBuilder,
     this.moreMenuItemsBuilder,
+    this.moreContextMenuBuilder,
     this.onSelectMoreAction,
     this.showDragHandle = true,
     this.isSideDrawerOpen = false,
@@ -542,6 +552,8 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
   final PopupMenuItemBuilder<String>? moreMenuBuilder;
   final List<VenireMoreMenuItem> Function(BuildContext context)?
   moreMenuItemsBuilder;
+  final PtiloDetailMoreMenuSpec Function(BuildContext context)?
+  moreContextMenuBuilder;
   final ValueChanged<String>? onSelectMoreAction;
   final bool showDragHandle;
   final bool isSideDrawerOpen;
@@ -624,7 +636,22 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
     final textStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
       fontWeight: FontWeight.w700,
     );
-    final more = (moreMenuItemsBuilder != null || hasWindowToolbar)
+    final more = moreContextMenuBuilder != null
+        ? Builder(
+            builder: (ctx) {
+              final spec = moreContextMenuBuilder!(ctx);
+              return VenireContextMenuButton(
+                key: const ValueKey('ptilo_detail_more_menu'),
+                tooltip: l10n.more_actions,
+                definitionBuilder: (_) => spec.definition,
+                viewOfBuilder: (_) => spec.viewOf,
+                layoutBuilder: (_) => spec.layout,
+                onCustomize: spec.onCustomize,
+                size: 32,
+              );
+            },
+          )
+        : (moreMenuItemsBuilder != null || hasWindowToolbar)
         ? VenireMoreMenuButton(
             key: const ValueKey('ptilo_detail_more_menu'),
             tooltip: l10n.more_actions,
@@ -660,7 +687,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
         ? scheme.onTertiaryContainer
         : scheme.onSurfaceVariant;
 
-    final secondaryActions = <Widget>[
+    final inlineWindowActions = <Widget>[
       if (hasWindowToolbar)
         PtiloDetailUnifiedToolbar(
           config: toolbarConfig!,
@@ -701,7 +728,8 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 4),
           child: Row(
             children: [
-              Flexible(
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 124),
                 child: AnimatedContainer(
                   duration: VenireMotion.fastEffects,
                   curve: VenireMotion.standardSpatialCurve,
@@ -759,7 +787,31 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              const Spacer(),
+              Expanded(
+                child: inlineWindowActions.isEmpty
+                    ? const SizedBox.shrink()
+                    : Align(
+                        alignment: Alignment.centerRight,
+                        child: SingleChildScrollView(
+                          key: const ValueKey(
+                            'ptilo_detail_quick_strip_extra_actions',
+                          ),
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (var i = 0;
+                                  i < inlineWindowActions.length;
+                                  i++) ...[
+                                if (i > 0) const SizedBox(width: 4),
+                                inlineWindowActions[i],
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 6),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -860,20 +912,6 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
             ],
           ),
         ),
-        if (secondaryActions.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Wrap(
-                key: const ValueKey('ptilo_detail_quick_strip_extra_actions'),
-                spacing: 4,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: secondaryActions,
-              ),
-            ),
-          ),
       ],
     );
   }

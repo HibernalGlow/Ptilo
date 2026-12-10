@@ -14,6 +14,12 @@ import 'package:ptilo_flutter/features/detail/translation/i18n/detail_strings.g.
 final _strings = detail.DetailTranslationLocale.zhCn.translations.ptilo;
 final _button = find.byKey(const ValueKey('ptilo_detail_translate'));
 
+String? _tooltip(WidgetTester tester) => tester
+    .widget<Tooltip>(
+      find.descendant(of: _button, matching: find.byType(Tooltip)).first,
+    )
+    .message;
+
 void main() {
   testWidgets('bilingual display, source tags, and reopen from cache', (
     tester,
@@ -27,7 +33,7 @@ void main() {
     expect(transport.params.single['texts'], ['作品', '説明']);
     expect(transport.params.single['provider'], 'google');
     expect(transport.params.single['target'], 'en');
-    expect(tester.widget<M3EIconButton>(_button).tooltip, _strings.translating);
+    expect(_tooltip(tester), _strings.translating);
     transport.resolve(['Work', 'Description']);
     await tester.pumpAndSettle();
     expect(find.text('作品\nWork'), findsOneWidget);
@@ -50,7 +56,7 @@ void main() {
       await tester.tap(_button);
       transport.resolve(['invalid count']);
       await tester.pumpAndSettle();
-      expect(tester.widget<M3EIconButton>(_button).tooltip, _strings.retry);
+      expect(_tooltip(tester), _strings.retry);
       expect(find.text('作品'), findsOneWidget);
       await tester.tap(_button);
       await tester.pump();
@@ -58,11 +64,13 @@ void main() {
       transport.resolve(['Old', 'Old description']);
       await tester.pumpAndSettle();
       expect(find.text('Old'), findsNothing);
-      expect(tester.widget<M3EIconButton>(_button).tooltip, _strings.translate);
+      expect(_tooltip(tester), _strings.translate);
       await tester.tap(_button);
       transport.resolve(['New', 'New description']);
       await tester.pumpAndSettle();
       expect(find.text('New'), findsOneWidget);
+      // Let the failure toast's dismiss timer elapse before teardown.
+      await tester.pump(const Duration(seconds: 3));
     },
   );
 
@@ -75,14 +83,7 @@ void main() {
         find.byKey(const ValueKey('ptilo_detail_translation_engine')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.ancestor(
-          of: find.text(_strings.local),
-          matching: find.byWidgetPredicate(
-            (widget) => widget is CheckedPopupMenuItem,
-          ),
-        ),
-      );
+      await tester.tap(find.text(_strings.local).last);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextField).at(0),
