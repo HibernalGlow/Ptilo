@@ -58,7 +58,8 @@ class PtiloSearchLayoutToggleButton extends StatelessWidget {
             child: InkWell(
               key: const ValueKey('ptilo_search_layout_toggle_btn'),
               onTap: onCycleLayout,
-              onLongPress: () => onOpenLayoutPopover(() => _anchorRectOf(btnCtx)),
+              onLongPress: () =>
+                  onOpenLayoutPopover(() => _anchorRectOf(btnCtx)),
               child: SizedBox(
                 height: 30,
                 width: 34,
