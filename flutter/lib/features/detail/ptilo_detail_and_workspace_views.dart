@@ -40,6 +40,8 @@ import 'package:ptilo_flutter/features/discover/ptilo_ranking_and_search_views.d
 import 'package:ptilo_flutter/features/discover/ptilo_recommended_artists_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_resume_progress_banner.dart';
+import 'package:ptilo_flutter/workspace/ptilo_bubble_control_dial.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -129,6 +131,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
         art.mediaType == PtiloMediaLens.ugoira ||
         (detail?.summary.isUgoira ?? false);
     if (!isUgoira ||
+        !widget.controller.sourceCapabilities.isPixivBacked(art.sourceId) ||
         art.numericId <= 0 ||
         !widget.controller.client.isLiveKotlinDaemon) {
       return;
