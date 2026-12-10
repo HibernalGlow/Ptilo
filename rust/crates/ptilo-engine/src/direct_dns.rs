@@ -484,7 +484,7 @@ impl DirectDnsService {
         {
             return custom.clone();
         }
-        let endpoints = build_doh_endpoint_list(cfg.doh_endpoint.as_deref());
+        let endpoints = build_image_doh_endpoint_list(cfg.doh_endpoint.as_deref());
         let cache_key = (endpoints.join("|"), norm.clone());
         if let Some(cached) = self.dns_cache.read().await.get(&cache_key).cloned()
             && cached.expires_at > Instant::now()
@@ -515,7 +515,10 @@ impl DirectDnsService {
                     );
                     return ips;
                 }
-                _ => self.mark_doh_failed(ep).await,
+                // Poisoned-but-reachable answers are not endpoint failures; don't cool down
+                // the endpoint for API lookups that share the cooldown table.
+                Ok(_) => {}
+                Err(_) => self.mark_doh_failed(ep).await,
             }
         }
         FALLBACK_IMAGE_IPS
@@ -921,6 +924,28 @@ fn build_doh_endpoint_list(custom: Option<&str>) -> Vec<String> {
         CLOUDFLARE_DOH_IP_ENDPOINT,
         CLOUDFLARE_DOH_HOST_ENDPOINT,
         DNS_SB_DOH,
+    ] {
+        if !endpoints.iter().any(|e| e == default_ep) {
+            endpoints.push(default_ep.to_string());
+        }
+    }
+    endpoints
+}
+
+/// Image origin lookups: AliDNS answers `i.pximg.net` with poisoned IPs, so query
+/// overseas resolvers first and keep AliDNS last.
+fn build_image_doh_endpoint_list(custom: Option<&str>) -> Vec<String> {
+    let mut endpoints = Vec::new();
+    if let Some(ep) = custom.map(str::trim).filter(|s| is_valid_https_url(s)) {
+        endpoints.push(ep.to_string());
+    }
+    for default_ep in [
+        CLOUDFLARE_DOH_IP_ENDPOINT,
+        CLOUDFLARE_DOH_HOST_ENDPOINT,
+        DNS_SB_DOH,
+        DNSPOD_PRIMARY_DOH,
+        ALIDNS_PRIMARY_DOH,
+        ALIDNS_BACKUP_DOH,
     ] {
         if !endpoints.iter().any(|e| e == default_ep) {
             endpoints.push(default_ep.to_string());
