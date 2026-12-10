@@ -28,6 +28,7 @@ freya_core = { path = "../../../core/freya_core" }
 freya_download_core = { path = "../../../core/freya_download_core" }
 venire-cli-core = { path = "../../../core/venire_cli_core" }
 venire-sync-core = { path = "../../../core/venire_sync_core" }
+venire_state_core = { path = "../../../core/venire_state_core" }
 
 ptilo-contracts = { path = "crates/ptilo-contracts" }
 ptilo-gesture = { path = "crates/ptilo-gesture" }

@@ -14,6 +14,7 @@ reqwest-middleware = "0.5"
 pixiv-client = { path = "../../../upstream/pixiv-api", features = ["gfw-bypass"] }
 freya_core.workspace = true
 freya_download_core.workspace = true
+venire_state_core.workspace = true
 venire-translation-core = { path = "../../../../../core/venire_translation_core" }
 ptilo-contracts.workspace = true
 ptilo-core.workspace = true
