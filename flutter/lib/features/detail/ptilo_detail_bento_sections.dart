@@ -1169,7 +1169,11 @@ class PtiloDetailExtensionSlotsCard extends StatelessWidget {
     this.onOpenPixivOrigin,
     this.onOpenSourceUrl,
     this.onSearchPoolTag,
+    this.sourceDisplayName,
   });
+
+  /// Registry-provided display name (design D1); falls back to the legacy table.
+  final String Function(String sourceId)? sourceDisplayName;
 
   final PtiloArtworkItem artwork;
   final PtiloBooruExtensionMeta? booruMeta;
@@ -1198,7 +1202,9 @@ class PtiloDetailExtensionSlotsCard extends StatelessWidget {
         (artwork.sourceId == 'pixiv'
             ? null
             : PtiloBooruExtensionMeta(
-                sourceDisplayName: _sourceDisplayFor(artwork.sourceId),
+                sourceDisplayName: (sourceDisplayName ?? _sourceDisplayFor)(
+                  artwork.sourceId,
+                ),
                 nativeId: artwork.id,
                 ratingLabel: artwork.isR18 ? 'R-18' : '全年龄',
                 score: artwork.bookmarkCount,

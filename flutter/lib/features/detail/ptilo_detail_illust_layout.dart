@@ -127,6 +127,8 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
             booruMeta: resolvedBooruMeta,
             onOpenPixivOrigin: (_) => widget.onOpenReader(_activePage),
             onSearchPoolTag: widget.onOpenTagSearch,
+            sourceDisplayName:
+                widget.controller.sourceCapabilities.displayNameOf,
           );
 
     final detailBody = LayoutBuilder(
