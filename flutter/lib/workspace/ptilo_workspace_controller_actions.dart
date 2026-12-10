@@ -19,6 +19,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         art: art,
         detail: detail,
         client: client,
+        sourceCapabilities: sourceCapabilities,
       );
       if (media != null) {
         final result = await dispatcher.dispatch(DownloadMediaRequest(media));
