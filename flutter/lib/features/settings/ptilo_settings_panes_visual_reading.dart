@@ -425,42 +425,6 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
   }
 
   List<Widget> _buildBrowsePane(BuildContext context) {
-    final recordHistory = settingsStore.boolValue(
-      'browsing.recordHistory',
-      true,
-    );
-    final insertRelated = settingsStore.boolValue(
-      'browsing.insertRelatedOnBookmark',
-      true,
-    );
-    final privateBookmark = settingsStore.boolValue(
-      'bookmark.privateByDefault',
-      false,
-    );
-    final allowUnbookmark = settingsStore.boolValue(
-      'bookmark.allowUnbookmark',
-      true,
-    );
-    final autoFollow = settingsStore.boolValue(
-      'bookmark.followArtistOnBookmark',
-      false,
-    );
-    final privateFollow = settingsStore.boolValue(
-      'bookmark.privateFollowByDefault',
-      false,
-    );
-    final filterRankBookmarked = settingsStore.boolValue(
-      'browsing.filterRankBookmarked',
-      false,
-    );
-    final filterRecmdBookmarked = settingsStore.boolValue(
-      'browsing.filterRecmdBookmarked',
-      false,
-    );
-    final searchFilterBookmarked = settingsStore.boolValue(
-      'browsing.searchFilterBookmarked',
-      false,
-    );
     final resumeFeed = settingsStore.boolValue(
       'browsing.rememberFeedProgress',
       true,
@@ -477,153 +441,13 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
           title: ptiloL10n(context, '足迹、收藏与关注', 'History, Bookmarks & Follow'),
         ),
       ),
-      Column(
-        children: [
-          PtiloSegmentedSwitchTile(
-            index: 0,
-            count: 6,
-            icon: Icons.history_rounded,
-            title: t.ptilo.record_browse_footprint_history,
-            subtitle: ptiloL10n(
-              context,
-              '查看作品时保存到历史足迹',
-              'Save viewed artworks to browse history',
-            ),
-            value: recordHistory,
-            onChanged: (v) =>
-                settingsStore.setValue('browsing.recordHistory', v),
-          ),
-          PtiloSegmentedSwitchTile(
-            index: 1,
-            count: 6,
-            icon: Icons.bolt_rounded,
-            title: ptiloL10n(
-              context,
-              '收藏后自动插入相关推荐',
-              'Insert Related Artworks on Bookmark',
-            ),
-            subtitle: ptiloL10n(
-              context,
-              '在推荐流中收藏作品后，自动将相关作品插入到当前卡片下方',
-              'Automatically insert related artworks below bookmarked cards',
-            ),
-            value: insertRelated,
-            onChanged: (v) => settingsStore.setValue(
-              'browsing.insertRelatedOnBookmark',
-              v,
-            ),
-          ),
-          PtiloSegmentedSwitchTile(
-            index: 2,
-            count: 6,
-            icon: Icons.favorite_rounded,
-            title: t.ptilo.bookmark_artworks_privately_by_default,
-            subtitle: ptiloL10n(
-              context,
-              '添加收藏时默认使用私密收藏模式',
-              'Default to private bookmark visibility',
-            ),
-            value: privateBookmark,
-            onChanged: (v) =>
-                settingsStore.setValue('bookmark.privateByDefault', v),
-          ),
-          PtiloSegmentedSwitchTile(
-            index: 3,
-            count: 6,
-            icon: Icons.close_rounded,
-            title: ptiloL10n(context, '允许取消收藏', 'Allow Unbookmark'),
-            subtitle: ptiloL10n(
-              context,
-              '再次点击已收藏按钮时取消收藏',
-              'Tap bookmarked button again to remove bookmark',
-            ),
-            value: allowUnbookmark,
-            onChanged: (v) =>
-                settingsStore.setValue('bookmark.allowUnbookmark', v),
-          ),
-          PtiloSegmentedSwitchTile(
-            index: 4,
-            count: 6,
-            icon: Icons.check_rounded,
-            title: ptiloL10n(
-              context,
-              '收藏后自动关注',
-              'Follow Artist on Bookmark',
-            ),
-            subtitle: ptiloL10n(
-              context,
-              '收藏画作后自动关注该作者',
-              'Automatically follow artist after bookmarking',
-            ),
-            value: autoFollow,
-            onChanged: (v) =>
-                settingsStore.setValue('bookmark.followArtistOnBookmark', v),
-          ),
-          PtiloSegmentedSwitchTile(
-            index: 5,
-            count: 6,
-            icon: Icons.contrast_rounded,
-            title: ptiloL10n(
-              context,
-              '默认私密关注',
-              'Private Follow by Default',
-            ),
-            subtitle: ptiloL10n(
-              context,
-              '关注画师时默认使用私密关注模式',
-              'Default to private follow mode',
-            ),
-            value: privateFollow,
-            onChanged: (v) =>
-                settingsStore.setValue('bookmark.privateFollowByDefault', v),
-          ),
-        ],
-      ),
+      // 足迹 / 收藏 / 关注与已收藏过滤这 9 项改在下方浏览沙盒的预览中直接编辑（引线标注）
+      PtiloBrowseSandboxStage(settingsStore: settingsStore),
       KeyedSubtree(
         key: _jumpKeys[1],
         child: PtiloSettingsSectionHeading(
           title: ptiloL10n(context, '已收藏作品过滤', 'Bookmarked Artwork Filter'),
         ),
-      ),
-      Column(
-        children: [
-          PtiloSegmentedSwitchTile(
-            index: 0,
-            count: 3,
-            icon: Icons.grid_view_rounded,
-            title: t.ptilo.hide_bookmarked_artworks_in_rankings,
-            subtitle: ptiloL10n(
-              context,
-              '在日榜/周榜/月榜中自动过滤已收藏的作品',
-              'Hide bookmarked artworks in daily/weekly/monthly rankings',
-            ),
-            value: filterRankBookmarked,
-            onChanged: (v) =>
-                settingsStore.setValue('browsing.filterRankBookmarked', v),
-          ),
-          PtiloSegmentedSwitchTile(
-            index: 1,
-            count: 3,
-            icon: Icons.auto_awesome_rounded,
-            title: t.ptilo.hide_bookmarked_artworks_in_the_recommendation_feed,
-            value: filterRecmdBookmarked,
-            onChanged: (v) =>
-                settingsStore.setValue('browsing.filterRecmdBookmarked', v),
-          ),
-          PtiloSegmentedSwitchTile(
-            index: 2,
-            count: 3,
-            icon: Icons.search_rounded,
-            title: ptiloL10n(
-              context,
-              '搜索结果过滤已收藏',
-              'Hide Bookmarked in Search Results',
-            ),
-            value: searchFilterBookmarked,
-            onChanged: (v) =>
-                settingsStore.setValue('browsing.searchFilterBookmarked', v),
-          ),
-        ],
       ),
       KeyedSubtree(
         key: _jumpKeys[2],
@@ -670,7 +494,6 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
           ],
         ),
       ),
-      PtiloBrowseSandboxStage(settingsStore: settingsStore),
       PtiloSearchV3DefaultsStage(settingsStore: settingsStore),
       PtiloAiShieldAndMediaStage(settingsStore: settingsStore),
     ];
