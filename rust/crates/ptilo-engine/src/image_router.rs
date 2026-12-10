@@ -98,18 +98,27 @@ impl ImageHostRouter {
     pub fn ordered_candidates(&self) -> Vec<ImageHostMode> {
         let now = now_unix_ms();
         let guard = self.routes.read().expect("image router lock");
-        let mut list: Vec<(ImageHostMode, f64)> = AUTO_IMAGE_CANDIDATES
+        // Bucket 0: proven (has successes, not cooling down); 1: never sampled; 2: failing.
+        // Prior latencies of unsampled mirrors must not outrank a measured working route —
+        // otherwise a slow-but-working official origin loses to dead mirrors on every image.
+        let mut list: Vec<(ImageHostMode, u8, f64)> = AUTO_IMAGE_CANDIDATES
             .iter()
-            .map(|&mode| {
-                let score = guard
-                    .get(&mode)
-                    .map(|m| m.effective_score_ms(now))
-                    .unwrap_or(500.0);
-                (mode, score)
+            .map(|&mode| match guard.get(&mode) {
+                Some(m) => {
+                    let bucket = if m.cooldown_until_ms > now || m.consecutive_failures > 0 {
+                        2
+                    } else if m.success_count > 0 {
+                        0
+                    } else {
+                        1
+                    };
+                    (mode, bucket, m.effective_score_ms(now))
+                }
+                None => (mode, 1, 500.0),
             })
             .collect();
-        list.sort_by(|a, b| a.1.total_cmp(&b.1));
-        list.into_iter().map(|(m, _)| m).collect()
+        list.sort_by(|a, b| a.1.cmp(&b.1).then(a.2.total_cmp(&b.2)));
+        list.into_iter().map(|(m, _, _)| m).collect()
     }
 
     pub fn best_candidate(&self) -> ImageHostMode {
@@ -265,5 +274,20 @@ mod tests {
 
         router.record_failure(ImageHostMode::PixivRe, true);
         assert_eq!(router.best_candidate(), ImageHostMode::PixivNl);
+    }
+
+    #[test]
+    fn proven_slow_route_outranks_unsampled_mirrors() {
+        let router = ImageHostRouter::new();
+        // Slow-but-working official origin (≈8.6s No-SNI) vs. mirrors with only prior latencies.
+        router.record_success(ImageHostMode::Pixiv, 8_600, 40_000);
+        let order = router.ordered_candidates();
+        assert_eq!(order[0], ImageHostMode::Pixiv);
+
+        // Once the official route fails, unsampled mirrors are tried before it again.
+        router.record_failure(ImageHostMode::Pixiv, true);
+        let order = router.ordered_candidates();
+        assert_eq!(order.last().copied(), Some(ImageHostMode::Pixiv));
+        assert_ne!(order[0], ImageHostMode::Pixiv);
     }
 }

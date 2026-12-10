@@ -25,6 +25,9 @@ use crate::direct_tuner::{
 };
 use crate::image_router::ImageHostRouter;
 
+/// Overall per-image deadline (pixiv-shaft uses 30s for Cronet); caps Auto host × tier × IP walks.
+const IMAGE_FETCH_DEADLINE_SECS: u64 = 25;
+
 pub use crate::direct_tls_config::*;
 
 type ClientCacheKey = (PixivNetworkTarget, String, bool, u64, u64);
@@ -462,6 +465,29 @@ impl PixivDirectTransport {
         raw_url: &str,
         cfg: &EffectiveNetworkConfig,
     ) -> Result<(Vec<u8>, String), PtiloError> {
+        // pixiv-shaft keeps a hard 30s Cronet deadline; without an overall cap the Auto host
+        // walk × tier ladder × origin IPs can stack connect/read timeouts into minutes.
+        match tokio::time::timeout(
+            Duration::from_secs(IMAGE_FETCH_DEADLINE_SECS),
+            self.fetch_image_bytes_inner(raw_url, cfg),
+        )
+        .await
+        {
+            Ok(res) => res,
+            Err(_) => {
+                eprintln!("[ptilo-image] deadline {IMAGE_FETCH_DEADLINE_SECS}s exceeded: {raw_url}");
+                Err(PtiloError::Internal {
+                    message: format!("image fetch timed out after {IMAGE_FETCH_DEADLINE_SECS}s"),
+                })
+            }
+        }
+    }
+
+    async fn fetch_image_bytes_inner(
+        &self,
+        raw_url: &str,
+        cfg: &EffectiveNetworkConfig,
+    ) -> Result<(Vec<u8>, String), PtiloError> {
         if cfg.image_host_mode == ImageHostMode::Auto {
             let candidates = self.image_router.ordered_candidates();
             let mut last_err: Option<PtiloError> = None;
@@ -556,43 +582,57 @@ impl PixivDirectTransport {
 
             for tier in tiers {
                 if tier.uses_no_sni() {
+                    use crate::direct_origin_race::{
+                        ORIGIN_RACE_STAGGER, OriginAttempt, RaceOutcome, race_origins,
+                    };
                     let candidate_ips = self.tuner.origin_book().order_ips(&default_origins);
-                    // Walk every candidate: TLS failures don't make hyper rotate addresses, so a
-                    // stale IP at the head of the list must not starve the healthy ones.
-                    for origin_ip in candidate_ips {
-                        let start = Instant::now();
+                    // Staggered race (pipixiv RacingOriginDnsResolver / Happy Eyeballs): a stalled
+                    // IP no longer burns the full connect timeout before the healthy one is tried.
+                    let start = Instant::now();
+                    let cfg_ref = &cfg_for_url;
+                    let url_ref = &rewritten;
+                    let send_ref = &send_once;
+                    let outcome = race_origins(candidate_ips, ORIGIN_RACE_STAGGER, |ip| async move {
                         let (client, label, _) = match self
-                            .client_for_tier(PixivNetworkTarget::Image, tier, &cfg_for_url, Some(origin_ip))
+                            .client_for_tier(PixivNetworkTarget::Image, tier, cfg_ref, Some(ip))
                             .await
                         {
                             Ok(v) => v,
-                            Err(e) => {
-                                last_err_msg = e.to_string();
-                                continue;
-                            }
+                            Err(e) => return OriginAttempt::Failed(e.to_string()),
                         };
-                        match send_once(client, rewritten.clone()).await {
-                            Ok(bytes) => {
-                                let ms = (start.elapsed().as_millis() as u64).max(1);
-                                self.tuner.origin_book().record_success(origin_ip);
-                                self.tuner.record_success(PixivNetworkTarget::Image, tier, ms);
-                                return Ok((bytes, format!("{label} ({origin_ip})")));
-                            }
+                        match send_ref(client, url_ref.clone()).await {
+                            Ok(bytes) => OriginAttempt::Done((bytes, label)),
                             // 421 Misdirected: this origin IP doesn't serve the host; rotate.
-                            Err(ImageFetchErr::Http(421)) => {
-                                self.tuner.origin_book().record_failure(origin_ip);
-                                last_err_msg = format!("HTTP 421 from {origin_ip}");
-                            }
+                            Err(ImageFetchErr::Http(421)) => OriginAttempt::Failed("HTTP 421".into()),
                             Err(ImageFetchErr::Http(code)) if (400..500).contains(&code) => {
-                                return Err(PtiloError::Internal {
-                                    message: format!("image fetch failed: HTTP {code}"),
-                                });
+                                OriginAttempt::Abort(format!("HTTP {code}"))
                             }
-                            Err(err) => {
-                                self.tuner.origin_book().record_failure(origin_ip);
-                                last_err_msg = err.to_string();
-                            }
+                            Err(err) => OriginAttempt::Failed(err.to_string()),
                         }
+                    })
+                    .await;
+                    let failures = match outcome {
+                        RaceOutcome::Won { ip, value: (bytes, label), failures } => {
+                            for (bad, _) in &failures {
+                                self.tuner.origin_book().record_failure(*bad);
+                            }
+                            let ms = (start.elapsed().as_millis() as u64).max(1);
+                            self.tuner.origin_book().record_success(ip);
+                            self.tuner.record_success(PixivNetworkTarget::Image, tier, ms);
+                            return Ok((bytes, format!("{label} ({ip})")));
+                        }
+                        RaceOutcome::Aborted { ip, reason, .. } => {
+                            eprintln!("[ptilo-image] {tier:?} {ip}: {reason} (abort)");
+                            return Err(PtiloError::Internal {
+                                message: format!("image fetch failed: {reason}"),
+                            });
+                        }
+                        RaceOutcome::AllFailed(f) => f,
+                    };
+                    for (bad, reason) in &failures {
+                        self.tuner.origin_book().record_failure(*bad);
+                        eprintln!("[ptilo-image] {tier:?} {bad}: {reason}");
+                        last_err_msg = format!("{bad}: {reason}");
                     }
                     self.tuner.record_failure(
                         PixivNetworkTarget::Image,
