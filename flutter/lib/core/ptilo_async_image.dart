@@ -89,6 +89,83 @@ final class PtiloImageCacheCoordinator {
     return future;
   }
 
+  /// 外部来源（自定义 headers / 非 pximg）原图：Dart 侧带 headers 下载落盘，
+  /// 登记进同一 `_pathByUrl`，让 Rossi resolver 能直接复用已加载的原图。
+  Future<String?> resolveWithHeaders(String url, Map<String, String> headers) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return Future.value(null);
+    final existing = peekCachedPath(trimmed);
+    if (existing != null) return Future.value(existing);
+    if (hasRecentFailure(trimmed)) return Future.value(null);
+    final active = _inFlight[trimmed];
+    if (active != null) return active;
+
+    late final Future<String?> future;
+    future = () async {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 15);
+      try {
+        final dir = Directory(
+          '${Directory.systemTemp.path}${Platform.pathSeparator}ptilo-image-cache',
+        );
+        if (!await dir.exists()) await dir.create(recursive: true);
+        final file = File(
+          '${dir.path}${Platform.pathSeparator}${_fnv1a64(trimmed)}${_extensionOf(trimmed)}',
+        );
+        if (await file.exists() && await file.length() > 0) {
+          _failedAtByUrl.remove(trimmed);
+          _remember(_pathByUrl, trimmed, file.path);
+          return file.path;
+        }
+        final request = await client.getUrl(Uri.parse(trimmed));
+        headers.forEach(request.headers.set);
+        final response = await request.close();
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          await response.drain<void>();
+          _remember(_failedAtByUrl, trimmed, DateTime.now());
+          return null;
+        }
+        final tmp = File('${file.path}.part');
+        final sink = tmp.openWrite();
+        await response.pipe(sink);
+        if (await tmp.length() == 0) {
+          await tmp.delete();
+          _remember(_failedAtByUrl, trimmed, DateTime.now());
+          return null;
+        }
+        await tmp.rename(file.path);
+        _failedAtByUrl.remove(trimmed);
+        _remember(_pathByUrl, trimmed, file.path);
+        return file.path;
+      } catch (_) {
+        _remember(_failedAtByUrl, trimmed, DateTime.now());
+        return null;
+      } finally {
+        client.close(force: true);
+        if (identical(_inFlight[trimmed], future)) _inFlight.remove(trimmed);
+      }
+    }();
+    _inFlight[trimmed] = future;
+    return future;
+  }
+
+  static String _fnv1a64(String input) {
+    var hash = 0xcbf29ce484222325;
+    for (final unit in input.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+    }
+    return hash.toUnsigned(64).toRadixString(16).padLeft(16, '0');
+  }
+
+  static String _extensionOf(String url) {
+    final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+    for (final ext in const ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif']) {
+      if (path.endsWith(ext)) return ext;
+    }
+    return '.img';
+  }
+
   void evictUrl(String url) {
     final trimmed = url.trim();
     _pathByUrl.remove(trimmed);
@@ -236,6 +313,10 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
         headers: widget.headers,
       );
 
+  /// 详情原图（非缩略图）不走 Kotlin 缓存时，Dart 侧带 headers 落盘，供 Rossi 复用。
+  bool get _shouldUseDiskCache =>
+      !widget.isThumbnail && _hasRemoteUrl && !_shouldUseKotlinCache;
+
   Map<String, String> get _effectiveNetworkHeaders =>
       PtiloAsyncImage.effectiveNetworkHeadersFor(
         _normalizedUrl,
@@ -300,8 +381,8 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
   }
 
   Future<void> _kickoffLoad({bool fromBuildLifecycle = false}) async {
-    if (!_shouldUseKotlinCache) return;
-    final client = widget.client!;
+    final useKotlin = _shouldUseKotlinCache;
+    if (!useKotlin && !_shouldUseDiskCache) return;
     final url = _normalizedUrl;
 
     final cached = PtiloImageCacheCoordinator.instance.peekCachedPath(url);
@@ -346,10 +427,15 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       });
     }
 
-    final path = await PtiloImageCacheCoordinator.instance.resolveToLocalPath(
-      client,
-      url,
-    );
+    final path = useKotlin
+        ? await PtiloImageCacheCoordinator.instance.resolveToLocalPath(
+            widget.client!,
+            url,
+          )
+        : await PtiloImageCacheCoordinator.instance.resolveWithHeaders(
+            url,
+            _effectiveNetworkHeaders,
+          );
     if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _localPath = path;
@@ -486,7 +572,9 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
   Widget build(BuildContext context) {
     final localPath = _localPath;
     if (!_hasRemoteUrl ||
-        (localPath == null && _shouldUseKotlinCache && !_kotlinCacheFailed)) {
+        (localPath == null &&
+            (_shouldUseKotlinCache || _shouldUseDiskCache) &&
+            !_kotlinCacheFailed)) {
       // 详情原图：Kotlin 缓存下载期间用公共边框动效替代角标（无字节进度 → 循环）。
       final showFrame = !widget.isThumbnail && _loading;
       final thumb = _buildThumbnailUnderlay(
