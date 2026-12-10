@@ -88,6 +88,7 @@ void main() {
         themePackId: ExpressiveThemePack.packId,
         useDynamicColor: true,
         motionTier: VenireMotionTier.rich,
+        refreshStyle: VenireRefreshStyle.auto,
       ));
     },
   );
@@ -123,11 +124,13 @@ void main() {
               initialThemeMode: initial.themeMode,
               amoledBlack: initial.amoledBlack,
               initialMotionTier: initial.motionTier,
+              initialRefreshStyle: initial.refreshStyle,
               enablePlatformMenuBar: false,
               onPresetChanged: settings.persistShellPreset,
               onThemeModeChanged: settings.persistShellThemeMode,
               onAmoledBlackChanged: settings.persistShellAmoledBlack,
               onMotionTierChanged: settings.persistShellMotionTier,
+              onRefreshStyleChanged: settings.persistShellRefreshStyle,
             ),
           );
       await tester.pumpWidget(
@@ -169,6 +172,7 @@ void main() {
         themePackId: ExpressiveThemePack.packId,
         useDynamicColor: true,
         motionTier: VenireMotionTier.rich,
+        refreshStyle: VenireRefreshStyle.auto,
       ));
 
       transport.failWrite = true;
@@ -236,6 +240,27 @@ void main() {
       (await loadSavedPtiloAppearance(client: client)).motionTier,
       VenireMotionTier.off,
     );
+  });
+
+  test('refreshStyle persistence round-trips across all styles', () async {
+    final transport = _SettingsTransport();
+    final client = PtiloCoreClient(transport: transport);
+    final settings = PtiloSettingsStore(client: client);
+    addTearDown(settings.dispose);
+
+    expect(
+      (await loadSavedPtiloAppearance(client: client)).refreshStyle,
+      VenireRefreshStyle.auto,
+    );
+
+    for (final style in VenireRefreshStyle.values) {
+      expect(await settings.updateAppearance(refreshStyle: style), isTrue);
+      expect(transport.kv['appearance.refreshStyle'], style.name);
+      expect(
+        (await loadSavedPtiloAppearance(client: client)).refreshStyle,
+        style,
+      );
+    }
   });
 
   testWidgets(

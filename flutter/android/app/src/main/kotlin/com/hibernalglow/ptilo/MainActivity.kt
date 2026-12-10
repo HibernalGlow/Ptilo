@@ -9,6 +9,7 @@ class MainActivity : FlutterActivity() {
         get() = application as PtiloApplication
 
     private val rossiFilePicker by lazy { RossiFilePickerHost(this) }
+    private val fileOpenHost by lazy { PtiloFileOpenHost(this) }
     private var ptiloRefreshRateHost: PtiloRefreshRateHost? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -16,6 +17,7 @@ class MainActivity : FlutterActivity() {
         ptiloRefreshRateHost = PtiloRefreshRateHost(this, flutterEngine.dartExecutor.binaryMessenger)
         ptiloApp.ptiloBridgeHost.attachTo(flutterEngine)
         rossiFilePicker.attachTo(flutterEngine)
+        fileOpenHost.attachTo(flutterEngine)
         ptiloApp.freyaStoreHost.attachTo(flutterEngine)
     }
 

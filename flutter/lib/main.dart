@@ -16,6 +16,7 @@ import 'package:ptilo_flutter/ptilo_app.dart';
 import 'package:ptilo_flutter/ptilo_locale_host.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
+import 'package:venire_notifications/venire_notifications.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
@@ -144,6 +145,7 @@ Widget buildStandalonePtiloApp({
                 amoledBlack: savedAppearance.amoledBlack,
                 initialUseDynamicColor: savedAppearance.useDynamicColor,
                 initialMotionTier: savedAppearance.motionTier,
+                initialRefreshStyle: savedAppearance.refreshStyle,
                 onPresetChanged: ptiloModule.settingsStore.persistShellPreset,
                 onThemePackIdChanged:
                     ptiloModule.settingsStore.persistShellThemePackId,
@@ -155,6 +157,8 @@ Widget buildStandalonePtiloApp({
                     ptiloModule.settingsStore.persistShellUseDynamicColor,
                 onMotionTierChanged:
                     ptiloModule.settingsStore.persistShellMotionTier,
+                onRefreshStyleChanged:
+                    ptiloModule.settingsStore.persistShellRefreshStyle,
                 locale: locale,
                 supportedLocales: PtiloLocaleHost.supportedLocales,
                 // ignore: deprecated_member_use
