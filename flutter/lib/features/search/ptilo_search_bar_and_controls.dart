@@ -556,7 +556,9 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
         return s.descriptor.displayName;
       }
     }
-    return 'Pixiv';
+    return controller.sourceCapabilities.displayNameOf(
+      controller.activeSearchSourceId,
+    );
   }
 
   @override
