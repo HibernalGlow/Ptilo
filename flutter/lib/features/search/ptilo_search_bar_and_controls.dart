@@ -581,7 +581,9 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                 label: '图源',
                 tooltip: '展开图源、媒体类型与搜索工具',
                 active:
-                    controller.activeSearchSourceId != 'pixiv' ||
+                    !controller.sourceCapabilities.isPixivBacked(
+                      controller.activeSearchSourceId,
+                    ) ||
                     controller.searchMediaType != PtiloMediaLens.all,
                 height: 36,
                 horizontalPadding: 12,

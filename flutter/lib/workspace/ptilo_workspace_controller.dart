@@ -203,8 +203,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool loadingLocalRanking = false;
   bool collectingLocalRanking = false;
   String? lastLocalRankingError;
+
   /// 最近一次采集任务（Rust `local_ranking.run.*`）。
   Map<String, Object?>? localRankingRun;
+
   /// 当前预设的采集配置（Rust `local_ranking.config.*`，存于预设 rawJson.collectionConfig）。
   Map<String, Object?>? localRankingConfig;
 
@@ -631,7 +633,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   }
 
   Future<void> loadArtworkDetailExtras(PtiloArtworkItem art) async {
-    if (art.sourceId != 'pixiv') {
+    if (!sourceCapabilities.isPixivBacked(art.sourceId)) {
       await loadExternalArtworkDetailExtras(art);
       return;
     }
@@ -831,17 +833,16 @@ final class PtiloWorkspaceController extends ChangeNotifier
   }
 
   List<PtiloArtworkItem> get filteredRankingArtworks {
-    final base = (rankingItems.isNotEmpty || isLiveBackend
-            ? rankingItems
-            : catalog)
-        .where((art) {
-          if (hideBookmarkedInRankings && bookmarkedIds.contains(art.id)) {
-            return false;
-          }
-          if (isBlockedByAiShield(art)) return false;
-          return true;
-        })
-        .toList(growable: false);
+    final base =
+        (rankingItems.isNotEmpty || isLiveBackend ? rankingItems : catalog)
+            .where((art) {
+              if (hideBookmarkedInRankings && bookmarkedIds.contains(art.id)) {
+                return false;
+              }
+              if (isBlockedByAiShield(art)) return false;
+              return true;
+            })
+            .toList(growable: false);
     final unified = collectionFilterFor('ranking');
     if (unified.isActive) {
       return filterCollectionWithUnified(
