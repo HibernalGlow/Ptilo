@@ -13,11 +13,11 @@ use tokio::sync::RwLock;
 use url::Url;
 
 use crate::direct_config::{
-    EffectiveNetworkConfig, ImageHostMode, PixivNetworkMode, PixivNetworkTarget, TransportStrategy,
-    is_official_image_host, is_official_pixiv_host, rewrite_image_url,
+    EffectiveNetworkConfig, IMAGE_HOST, ImageHostMode, PixivNetworkMode, PixivNetworkTarget,
+    TransportStrategy, is_official_image_host, is_official_pixiv_host, rewrite_image_url,
 };
 use crate::direct_dns::{
-    DirectDnsService, EchFrontResolver, FALLBACK_IMAGE_IPS, OriginImageResolver,
+    DirectDnsService, EchFrontResolver, OriginImageResolver,
     PixivDirectResolver,
 };
 use crate::direct_tuner::{
@@ -134,6 +134,12 @@ impl PixivDirectTransport {
             front_ips = fronts;
             ech_gen = generation;
         }
+        // ref/pixez-flutter: DoH on the real image host, else single origin fallback.
+        let image_origins: Vec<IpAddr> = if tier.uses_no_sni() && pinned_origin_ip.is_none() {
+            self.dns.resolve_image_origin_ips(IMAGE_HOST, cfg).await
+        } else {
+            Vec::new()
+        };
 
         let sv = self.settings_version();
         let fp = cfg.fingerprint();
@@ -148,6 +154,7 @@ impl PixivDirectTransport {
             cfg,
             ech_bytes.as_deref(),
             &front_ips,
+            &image_origins,
             pinned_origin_ip,
         )?;
 
@@ -249,6 +256,7 @@ impl PixivDirectTransport {
         cfg: &EffectiveNetworkConfig,
         ech_bytes: Option<&[u8]>,
         front_ips: &[IpAddr],
+        image_origins: &[IpAddr],
         pinned_origin_ip: Option<IpAddr>,
     ) -> Result<(reqwest::Client, String), PtiloError> {
         let timeout_secs = match target {
@@ -302,10 +310,7 @@ impl PixivDirectTransport {
             RouteTier::NoSniOriginHttp1 | RouteTier::NoSniOriginInsecureHttp1 => {
                 let verify_certs = tier == RouteTier::NoSniOriginHttp1;
                 let tls = build_no_sni_tls_config_http1(verify_certs);
-                let default_origins: Vec<IpAddr> = FALLBACK_IMAGE_IPS
-                    .iter()
-                    .filter_map(|s| s.parse().ok())
-                    .collect();
+                let default_origins: Vec<IpAddr> = image_origins.to_vec();
                 let origin_ips = if let Some(ip) = pinned_origin_ip {
                     vec![ip]
                 } else {
@@ -537,10 +542,11 @@ impl PixivDirectTransport {
         // with OriginBook IP rotation <-> ECH CDN <-> DoH Real-SNI <-> DirectSystem).
         if is_official_img && cfg_for_url.explicit_proxy_url().is_none() {
             let tiers = self.tuner.ordered_tiers(PixivNetworkTarget::Image, &cfg_for_url);
-            let default_origins: Vec<IpAddr> = FALLBACK_IMAGE_IPS
-                .iter()
-                .filter_map(|s| s.parse().ok())
-                .collect();
+            // ref/pixez-flutter: DoH on the real image host, else single origin fallback.
+            let default_origins: Vec<IpAddr> = self
+                .dns
+                .resolve_image_origin_ips(IMAGE_HOST, &cfg_for_url)
+                .await;
             let mut last_err_msg = String::new();
 
             for tier in tiers {

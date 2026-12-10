@@ -40,6 +40,8 @@ pub const FALLBACK_API_IPS: &[&str] = &[
 ];
 /// ref/pixez-flutter `PixezNetworkSettings.forHost` ECH static DNS overrides.
 pub const PIXEZ_ECH_EDGE_IPS: &[&str] = &["104.18.10.118", "104.18.11.118"];
+/// ref/pixez-flutter image origin fallback when DoH for `i.pximg.net` fails.
+pub const PIXEZ_IMAGE_FALLBACK_IP: &str = "210.140.139.133";
 pub const FALLBACK_WEB_IPS: &[&str] = &[
     "104.18.42.239",
     "172.64.145.17",
@@ -448,6 +450,56 @@ impl DirectDnsService {
             }
         }
         result
+    }
+
+    /// ref/pixez-flutter image origin lookup: DoH A query on the real image host name
+    /// (never the Cloudflare CDN alias, which rejects No-SNI), falling back to the single
+    /// origin `PIXEZ_IMAGE_FALLBACK_IP` when DoH yields nothing.
+    pub async fn resolve_image_origin_ips(
+        &self,
+        host: &str,
+        cfg: &EffectiveNetworkConfig,
+    ) -> Vec<IpAddr> {
+        let norm = host.trim().to_ascii_lowercase();
+        if let Some(custom) = cfg.bypass_sni_hosts.get(&norm)
+            && !custom.is_empty()
+        {
+            return custom.clone();
+        }
+        let endpoints = build_doh_endpoint_list(cfg.doh_endpoint.as_deref());
+        let cache_key = (endpoints.join("|"), norm.clone());
+        if let Some(cached) = self.dns_cache.read().await.get(&cache_key).cloned()
+            && cached.expires_at > Instant::now()
+            && !cached.ips.is_empty()
+        {
+            return cached.ips;
+        }
+        for ep in &endpoints {
+            if self.is_doh_cooled_down(ep).await {
+                continue;
+            }
+            match self
+                .query_doh_a(ep, &norm, cfg.direct_connect, cfg.bind_interface.as_deref())
+                .await
+            {
+                Ok((ips, ttl)) if !ips.is_empty() => {
+                    self.mark_doh_healthy(ep).await;
+                    self.dns_cache.write().await.insert(
+                        cache_key,
+                        CachedDnsEntry {
+                            ips: ips.clone(),
+                            expires_at: Instant::now() + ttl,
+                        },
+                    );
+                    return ips;
+                }
+                _ => self.mark_doh_failed(ep).await,
+            }
+        }
+        PIXEZ_IMAGE_FALLBACK_IP
+            .parse()
+            .map(|ip| vec![ip])
+            .unwrap_or_default()
     }
 
     pub async fn resolve_doh_diagnostic(
