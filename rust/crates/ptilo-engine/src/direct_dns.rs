@@ -38,6 +38,8 @@ pub const FALLBACK_API_IPS: &[&str] = &[
     "104.18.10.118",
     "104.18.11.118",
 ];
+/// ref/pixez-flutter `PixezNetworkSettings.forHost` ECH static DNS overrides.
+pub const PIXEZ_ECH_EDGE_IPS: &[&str] = &["104.18.10.118", "104.18.11.118"];
 pub const FALLBACK_WEB_IPS: &[&str] = &[
     "104.18.42.239",
     "172.64.145.17",
@@ -725,6 +727,8 @@ impl Resolve for EchFrontResolver {
             let norm = name.as_str().trim().to_ascii_lowercase();
             let ips = if let Some(custom) = cfg.bypass_sni_hosts.get(&norm) && !custom.is_empty() {
                 custom.clone()
+            } else if matches!(norm.as_str(), APP_API_HOST | OAUTH_HOST | ACCOUNTS_HOST) {
+                PIXEZ_ECH_EDGE_IPS.iter().filter_map(|s| s.parse().ok()).collect()
             } else if is_official_pixiv_host(&norm) {
                 if !front_ips.is_empty() {
                     front_ips

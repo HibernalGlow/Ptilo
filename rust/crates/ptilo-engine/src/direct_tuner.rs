@@ -482,14 +482,10 @@ pub fn allowed_tiers_for(
     // - Web: ECH front.
     if mode != PixivNetworkMode::Standard {
         return match target {
-            PixivNetworkTarget::AppApi | PixivNetworkTarget::OAuth => vec![RouteTier::EchCdnAlias],
-            PixivNetworkTarget::Image => {
-                let mut v = vec![RouteTier::NoSniOriginHttp1];
-                if cfg.allow_insecure_no_sni_image_tls {
-                    v.push(RouteTier::NoSniOriginInsecureHttp1);
-                }
-                v
-            }
+            // pixez-flutter forHost(NetworkMode.ech): requireEch, static edge IPs, webpki verify.
+            PixivNetworkTarget::AppApi | PixivNetworkTarget::OAuth => vec![RouteTier::EchFront],
+            // pixez-flutter compatible(): verifyCertificates=false, sni=false.
+            PixivNetworkTarget::Image => vec![RouteTier::NoSniOriginInsecureHttp1],
             PixivNetworkTarget::Web => vec![RouteTier::EchFront],
         };
     }
@@ -586,8 +582,8 @@ mod tests {
     fn api_ladder_never_includes_no_sni_origin_by_default() {
         let cfg = EffectiveNetworkConfig::default();
         let api_tiers = allowed_tiers_for(PixivNetworkTarget::AppApi, &cfg);
-        // Fixed pipixiv routing: API/OAuth only use ECH via the CDN alias.
-        assert_eq!(api_tiers, vec![RouteTier::EchCdnAlias]);
+        // pixez-flutter routing: API/OAuth only use ECH via static edge IPs.
+        assert_eq!(api_tiers, vec![RouteTier::EchFront]);
         assert!(!api_tiers.contains(&RouteTier::NoSniOriginHttp1));
     }
 
@@ -597,25 +593,25 @@ mod tests {
         let tuner = AutoTuner::new();
         assert_eq!(
             tuner.best_tier(PixivNetworkTarget::Image, &cfg),
-            RouteTier::NoSniOriginHttp1
+            RouteTier::NoSniOriginInsecureHttp1
         );
 
         // Fixed routing: a recorded failure must NOT demote or cool down the route.
         tuner.record_failure(
             PixivNetworkTarget::Image,
-            RouteTier::NoSniOriginHttp1,
+            RouteTier::NoSniOriginInsecureHttp1,
             true,
             Some("probe timed out".into()),
         );
         assert_eq!(
             tuner.best_tier(PixivNetworkTarget::Image, &cfg),
-            RouteTier::NoSniOriginHttp1
+            RouteTier::NoSniOriginInsecureHttp1
         );
 
-        tuner.record_success(PixivNetworkTarget::Image, RouteTier::NoSniOriginHttp1, 95);
+        tuner.record_success(PixivNetworkTarget::Image, RouteTier::NoSniOriginInsecureHttp1, 95);
         assert_eq!(
             tuner.best_tier(PixivNetworkTarget::Image, &cfg),
-            RouteTier::NoSniOriginHttp1
+            RouteTier::NoSniOriginInsecureHttp1
         );
     }
 
