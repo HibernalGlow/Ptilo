@@ -607,3 +607,49 @@ async fn live_auto_tune_bypass_proxy_e2e() {
         "Expected at least one target reachable directly: {tune}"
     );
 }
+
+#[tokio::test]
+#[ignore = "Live per-IP probe of FALLBACK_IMAGE_IPS over PTILO_DIRECT_BIND_INTERFACE (e.g. en0). Run with PTILO_DIRECT_LIVE_TEST=1"]
+async fn live_fallback_image_ips_each_pinned() {
+    if std::env::var("PTILO_DIRECT_LIVE_TEST").ok().as_deref() != Some("1") {
+        eprintln!("Skipping live_fallback_image_ips_each_pinned");
+        return;
+    }
+    let iface = std::env::var("PTILO_DIRECT_BIND_INTERFACE").unwrap_or_else(|_| "en0".into());
+    let mut routed = Vec::new();
+    for ip_str in crate::direct_dns::FALLBACK_IMAGE_IPS {
+        let ip: std::net::IpAddr = ip_str.parse().expect("fallback ip");
+        let tls = crate::direct_tls_config::build_no_sni_tls_config_http1(true);
+        #[allow(unused_mut)]
+        let mut builder = reqwest::Client::builder()
+            .no_proxy()
+            .http1_only()
+            .tls_backend_preconfigured(tls)
+            .resolve("i.pximg.net", std::net::SocketAddr::new(ip, 443))
+            .connect_timeout(std::time::Duration::from_secs(6))
+            .timeout(std::time::Duration::from_secs(10));
+        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
+        {
+            builder = builder.interface(&iface);
+        }
+        let client = builder.build().expect("client");
+        let outcome = match client
+            .get("https://i.pximg.net/")
+            .header(reqwest::header::REFERER, crate::direct_tls_config::PIXIV_REFERER)
+            .send()
+            .await
+        {
+            Ok(resp) => {
+                let code = resp.status().as_u16();
+                if code != 421 {
+                    routed.push(*ip_str);
+                }
+                format!("HTTP {code}")
+            }
+            Err(e) => format!("ERR {e:?}").chars().take(160).collect(),
+        };
+        eprintln!("[{iface}] {ip_str:<16} => {outcome}");
+    }
+    eprintln!("routed (handshake ok, not 421): {routed:?}");
+    assert!(!routed.is_empty(), "No fallback image IP is usable over {iface}");
+}
