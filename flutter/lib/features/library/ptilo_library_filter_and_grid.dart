@@ -81,7 +81,9 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
       final q = _searchQuery.trim().toLowerCase();
       list = source.where((a) {
         if (_selectedTag != null &&
-            !a.tags.any((t) => t.toLowerCase() == _selectedTag!.toLowerCase())) {
+            !a.tags.any(
+              (t) => t.toLowerCase() == _selectedTag!.toLowerCase(),
+            )) {
           return false;
         }
         if (q.isEmpty) return true;
@@ -109,7 +111,9 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
     return [
       for (final item in c.watchLaterItems)
         c.knownArtworksPool.firstWhere(
-          (a) => a.numericId == item.workId,
+          (a) =>
+              a.numericId == item.workId &&
+              c.sourceCapabilities.isPixivBacked(a.sourceId),
           orElse: () => PtiloArtworkItem(
             id: item.workId.toString(),
             title: item.title,

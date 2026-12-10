@@ -73,10 +73,18 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
     };
     try {
       final results = await Future.wait([
-        client.getBookmarkMirrorState().catchError((_) => const <String, Object?>{}),
-        client.getBookmarkMirrorFacets(filter: filter, limit: 20).catchError((_) => const <String, Object?>{}),
-        client.queryBookmarkMirror(filter: filter, limit: 60).catchError((_) => const <String, Object?>{}),
-        client.listLocalSourceBookmarks(query: query.isEmpty ? null : query).catchError((_) => const <String, Object?>{}),
+        client.getBookmarkMirrorState().catchError(
+          (_) => const <String, Object?>{},
+        ),
+        client
+            .getBookmarkMirrorFacets(filter: filter, limit: 20)
+            .catchError((_) => const <String, Object?>{}),
+        client
+            .queryBookmarkMirror(filter: filter, limit: 60)
+            .catchError((_) => const <String, Object?>{}),
+        client
+            .listLocalSourceBookmarks(query: query.isEmpty ? null : query)
+            .catchError((_) => const <String, Object?>{}),
       ]);
       final state = results[0];
       final facetsData = results[1];
@@ -97,7 +105,8 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
       final rawSrc = srcData['items'];
       if (!mounted) return;
       setState(() {
-        _mirrorCount = (state['totalCount'] as num?)?.toInt() ??
+        _mirrorCount =
+            (state['totalCount'] as num?)?.toInt() ??
             (state['count'] as num?)?.toInt() ??
             (rawMirror is List ? rawMirror.length : 0);
         _facets = parsedFacets;
@@ -123,11 +132,13 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
     Map<String, Object?> row,
     ColorScheme scheme,
   ) {
-    final id = (row['workId'] ?? row['nativeId'] ?? row['id'] ?? '0').toString();
+    final id = (row['workId'] ?? row['nativeId'] ?? row['id'] ?? '0')
+        .toString();
     final title = (row['title'] ?? 'Artwork #$id').toString();
     final artistId = (row['authorId'] ?? row['artistId'] ?? '0').toString();
-    final artistName = (row['authorName'] ?? row['artistName'] ?? '').toString();
-    final sourceId = (row['sourceId'] ?? 'pixiv').toString();
+    final artistName = (row['authorName'] ?? row['artistName'] ?? '')
+        .toString();
+    final sourceId = (row['sourceId'] ?? (_tab == 0 ? 'pixiv' : '')).toString();
     final preview = (row['previewUrl'] ?? row['coverUrl'] ?? '').toString();
     final rawTags = row['tags'];
     final tags = rawTags is List
@@ -221,139 +232,143 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                     ),
                   ],
                 ),
-            const SizedBox(height: 10),
-            ConnectedButtonGroup.singleSelect<int>(
-              size: ConnectedButtonSize.s,
-              equalWidth: true,
-              selected: _tab,
-              onChanged: (idx) => setState(() => _tab = idx),
-              options: [
-                ConnectedButtonOption<int>(
-                  value: 0,
-                  label: Text('Pixiv 书签镜像 ($_mirrorCount)'),
+                const SizedBox(height: 10),
+                ConnectedButtonGroup.singleSelect<int>(
+                  size: ConnectedButtonSize.s,
+                  equalWidth: true,
+                  selected: _tab,
+                  onChanged: (idx) => setState(() => _tab = idx),
+                  options: [
+                    ConnectedButtonOption<int>(
+                      value: 0,
+                      label: Text('Pixiv 书签镜像 ($_mirrorCount)'),
+                    ),
+                    ConnectedButtonOption<int>(
+                      value: 1,
+                      label: Text('跨源本地书签 (${_sourceBookmarks.length})'),
+                    ),
+                  ],
                 ),
-                ConnectedButtonOption<int>(
-                  value: 1,
-                  label: Text('跨源本地书签 (${_sourceBookmarks.length})'),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _queryCtrl,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintText: '在本地书签镜像中按标题 / 标签秒搜...',
+                    suffixIcon: IconButton(
+                      onPressed: _loadAll,
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                    ),
+                  ),
+                  onSubmitted: (_) => _loadAll(),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _queryCtrl,
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search_rounded),
-                hintText: '在本地书签镜像中按标题 / 标签秒搜...',
-                suffixIcon: IconButton(
-                  onPressed: _loadAll,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                ),
-              ),
-              onSubmitted: (_) => _loadAll(),
-            ),
-            if (_tab == 0 && _facets.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 36,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _facets.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 6),
-                  itemBuilder: (context, idx) {
-                    final f = _facets[idx];
-                    final selected = _activeFacetTag == f.tag;
-                    return VenireAnimatedPill(
-                      label: '#${f.tag} (${f.count})',
-                      selected: selected,
-                      onTap: () {
-                        setState(() {
-                          _activeFacetTag = selected ? null : f.tag;
-                        });
-                        _loadAll();
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-            if (widget.controller.collectionFilterFor(mirrorScopeKey).isActive) ...[
-              const SizedBox(height: 8),
-              PtiloCollectionActiveFilterChips(
-                controller: widget.controller,
-                scopeKey: mirrorScopeKey,
-                totalCount: mappedRows.length,
-                filteredCount: filteredRows.length,
-              ),
-            ],
-            const SizedBox(height: 10),
-            Expanded(
-              child: _loading
-                  ? const Center(
-                      child: SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: LoadingIndicatorM3E(),
-                      ),
-                    )
-                  : filteredRows.isEmpty
-                  ? Center(
-                      child: Text(
-                        _tab == 0
-                            ? '当前本地书签镜像为空或无匹配项'
-                            : '暂无跨源（Booru / Prisma）本地收藏',
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: filteredRows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
+                if (_tab == 0 && _facets.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 36,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _facets.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 6),
                       itemBuilder: (context, idx) {
-                        final entry = filteredRows[idx];
-                        final row = entry.row;
-                        final art = entry.art;
-                        return ListTile(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          tileColor: scheme.surfaceContainerHigh,
-                          title: Text(
-                            art.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(
-                            '${art.artistName} · ${art.sourceId.toUpperCase()}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: _tab == 1
-                              ? IconButton(
-                                  tooltip: '移除本地书签',
-                                  icon: const Icon(Icons.delete_outline_rounded),
-                                  onPressed: () async {
-                                    await widget.controller.client
-                                        .removeLocalSourceBookmark(
-                                          canonicalKey: row['canonicalKey']
-                                              ?.toString(),
-                                          sourceId: art.sourceId,
-                                          nativeId: art.id,
-                                        );
-                                    _loadAll();
-                                  },
-                                )
-                              : const Icon(Icons.chevron_right_rounded),
+                        final f = _facets[idx];
+                        final selected = _activeFacetTag == f.tag;
+                        return VenireAnimatedPill(
+                          label: '#${f.tag} (${f.count})',
+                          selected: selected,
                           onTap: () {
-                            Navigator.of(context).pop();
-                            widget.onOpenDetail(art);
+                            setState(() {
+                              _activeFacetTag = selected ? null : f.tag;
+                            });
+                            _loadAll();
                           },
                         );
                       },
                     ),
+                  ),
+                ],
+                if (widget.controller
+                    .collectionFilterFor(mirrorScopeKey)
+                    .isActive) ...[
+                  const SizedBox(height: 8),
+                  PtiloCollectionActiveFilterChips(
+                    controller: widget.controller,
+                    scopeKey: mirrorScopeKey,
+                    totalCount: mappedRows.length,
+                    filteredCount: filteredRows.length,
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Expanded(
+                  child: _loading
+                      ? const Center(
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: LoadingIndicatorM3E(),
+                          ),
+                        )
+                      : filteredRows.isEmpty
+                      ? Center(
+                          child: Text(
+                            _tab == 0
+                                ? '当前本地书签镜像为空或无匹配项'
+                                : '暂无跨源（Booru / Prisma）本地收藏',
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: filteredRows.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (context, idx) {
+                            final entry = filteredRows[idx];
+                            final row = entry.row;
+                            final art = entry.art;
+                            return ListTile(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              tileColor: scheme.surfaceContainerHigh,
+                              title: Text(
+                                art.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                '${art.artistName} · ${art.sourceId.toUpperCase()}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: _tab == 1
+                                  ? IconButton(
+                                      tooltip: '移除本地书签',
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                      ),
+                                      onPressed: () async {
+                                        await widget.controller.client
+                                            .removeLocalSourceBookmark(
+                                              canonicalKey: row['canonicalKey']
+                                                  ?.toString(),
+                                              sourceId: art.sourceId,
+                                              nativeId: art.id,
+                                            );
+                                        _loadAll();
+                                      },
+                                    )
+                                  : const Icon(Icons.chevron_right_rounded),
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                widget.onOpenDetail(art);
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
       },
     );
   }
