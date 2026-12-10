@@ -12,6 +12,7 @@ pub mod desktop_storage_ext;
 pub mod diag_log;
 pub mod direct_config;
 pub mod direct_dns;
+pub mod direct_origin_race;
 pub mod direct_origin_verify;
 #[cfg(test)]
 mod direct_tests;
