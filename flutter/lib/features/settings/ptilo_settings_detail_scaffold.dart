@@ -47,12 +47,12 @@ class PtiloSettingsDetailScrollScaffold extends StatelessWidget {
 
   /// 先按原始子项判定是否舞台，再包锚点，最后居中限宽。
   /// 按详情区实际可用宽度自适应：≥1100 放宽阅读列到 760，舞台列随之铺满。
+  /// 连续自适应：阅读列 = 可用宽度（下限为原阅读列，上限 960）；舞台列铺满。
   VenireSettingsColumnWidths _adaptiveWidths(double available) {
-    if (available < 1100) return columnWidths;
-    final reading = available >= 1400 ? 840.0 : 760.0;
+    final reading = available.clamp(columnWidths.reading, 960.0).toDouble();
     return VenireSettingsColumnWidths(
-      reading: reading > columnWidths.reading ? reading : columnWidths.reading,
-      wide: columnWidths.wide,
+      reading: reading,
+      wide: available > reading ? available : reading,
     );
   }
 
@@ -111,7 +111,15 @@ class PtiloSettingsDetailScrollScaffold extends StatelessWidget {
                     horizontalPadding,
                     0,
                   ),
-                  sliver: SliverToBoxAdapter(child: header),
+                  sliver: SliverToBoxAdapter(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: widths.reading),
+                        child: header,
+                      ),
+                    ),
+                  ),
                 ),
                 VenireSettingStickyOutlineSliver(
                   maxWidth: widths.reading,
