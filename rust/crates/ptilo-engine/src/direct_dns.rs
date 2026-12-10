@@ -472,17 +472,21 @@ impl DirectDnsService {
         let cache_key = (endpoints.join("|"), norm.clone());
         if let Some(cached) = self.dns_cache.read().await.get(&cache_key).cloned()
             && cached.expires_at > Instant::now()
-            && !cached.ips.is_empty()
         {
-            return cached.ips;
+            let ips = filter_pixiv_image_origin_ips(cached.ips);
+            if !ips.is_empty() {
+                return ips;
+            }
         }
         for ep in &endpoints {
             if self.is_doh_cooled_down(ep).await {
                 continue;
             }
+            // Reject poisoned answers (e.g. 223.5.5.5 -> 66.220.149.32): only Pixiv origin /24.
             match self
                 .query_doh_a(ep, &norm, cfg.direct_connect, cfg.bind_interface.as_deref())
                 .await
+                .map(|(ips, ttl)| (filter_pixiv_image_origin_ips(ips), ttl))
             {
                 Ok((ips, ttl)) if !ips.is_empty() => {
                     self.mark_doh_healthy(ep).await;
@@ -874,6 +878,19 @@ impl Resolve for OriginImageResolver {
             Ok(iter)
         })
     }
+}
+
+/// Keeps only Pixiv image origin addresses (`210.140.139.0/24`); drops polluted DoH answers.
+pub fn filter_pixiv_image_origin_ips(ips: Vec<IpAddr>) -> Vec<IpAddr> {
+    ips.into_iter()
+        .filter(|ip| match ip {
+            IpAddr::V4(v4) => {
+                let o = v4.octets();
+                o[0] == 210 && o[1] == 140 && o[2] == 139
+            }
+            IpAddr::V6(_) => false,
+        })
+        .collect()
 }
 
 fn build_doh_endpoint_list(custom: Option<&str>) -> Vec<String> {
