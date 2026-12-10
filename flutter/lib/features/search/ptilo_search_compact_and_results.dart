@@ -155,7 +155,9 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
         return s.descriptor.displayName;
       }
     }
-    return 'Pixiv';
+    return controller.sourceCapabilities.displayNameOf(
+      controller.activeSearchSourceId,
+    );
   }
 
   String _mediaLabel(PtiloMediaLens lens) => switch (lens) {
