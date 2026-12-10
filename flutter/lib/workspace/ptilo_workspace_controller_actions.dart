@@ -28,17 +28,20 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         }
       }
     }
-    if (isLiveBackend && art.numericId > 0) {
+    if (isLiveBackend &&
+        art.numericId > 0 &&
+        sourceCapabilities.isPixivBacked(art.sourceId)) {
       await _safeCall(() => client.downloadIllustration(art.numericId));
       downloadTasks =
           await _safeCall(() => client.listDownloadTasks()) ?? downloadTasks;
       _notifyWorkspaceListeners();
       return;
     }
-    if (downloadTasks.any((t) => t.workId == art.numericId)) return;
+    final localTaskPrefix = 'dl_${art.sourceId}_${art.id}_';
+    if (downloadTasks.any((t) => t.taskId.startsWith(localTaskPrefix))) return;
     downloadTasks = [
       PtiloDownloadTaskSummary(
-        taskId: 'dl_${art.id}_${downloadTasks.length}',
+        taskId: '$localTaskPrefix${downloadTasks.length}',
         title: '${art.title} (${art.pageCount}P)',
         workId: art.numericId,
         status: 'downloading',

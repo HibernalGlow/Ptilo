@@ -155,6 +155,11 @@ class PtiloAsyncImage extends StatefulWidget {
     'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
   };
 
+  static bool isPixivImageUrl(String url) {
+    final host = Uri.tryParse(url.trim())?.host.toLowerCase() ?? '';
+    return host == 'pximg.net' || host.endsWith('.pximg.net');
+  }
+
   static bool isPawchiveUrl(String url) {
     final host = Uri.tryParse(url.trim())?.host.toLowerCase() ?? '';
     return host == 'pawchive.pw' || host.endsWith('.pawchive.pw');
@@ -180,7 +185,10 @@ class PtiloAsyncImage extends StatefulWidget {
   }) {
     if (headers != null && headers.isNotEmpty) return headers;
     if (isPawchiveUrl(url)) return pawchiveHeaders;
-    return pixivHeaders;
+    // Only Pixiv image hosts get Pixiv headers; other sources must declare
+    // their own mediaHeaders (design D3) instead of borrowing Pixiv Referer.
+    if (isPixivImageUrl(url)) return pixivHeaders;
+    return const {};
   }
 
   /// 根据 `LayoutBuilder` 约束宽度与设备像素比计算物理像素 `cacheWidth`，

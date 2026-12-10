@@ -11,6 +11,8 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_notifications/venire_notifications.dart';
+import 'package:ptilo_flutter/core/ptilo_notifications.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_contracts/venire_contracts.dart';
@@ -28,6 +30,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controll
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart'
     show buildPtiloMediaRequest;
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
+import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 
 export 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
@@ -172,6 +175,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool isBootstrapping = false;
   String? lastBackendError;
   PtiloCapabilities? capabilities;
+  final sourceCapabilities = PtiloSourceCapabilityRegistry();
   PtiloAuthStatus? authStatus;
 
   late final recommendHistory = PtiloRecommendHistoryController(client);
@@ -403,6 +407,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     try {
       await client.connect();
       capabilities = await client.getCapabilities();
+      await _safeCall(() => sourceCapabilities.load(client));
       authStatus = await _safeCall(() => client.getAuthStatus());
       final loadedAccounts = await _safeCall(() => client.listAccounts());
       accounts = loadedAccounts ?? accounts;

@@ -38,7 +38,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
       }
     }
     _notifyWorkspaceListeners();
-    if (art.numericId > 0) {
+    if (art.numericId > 0 && sourceCapabilities.isPixivBacked(art.sourceId)) {
       await _safeCall(
         () => wasBookmarked
             ? client.removeBookmark(art.numericId)
