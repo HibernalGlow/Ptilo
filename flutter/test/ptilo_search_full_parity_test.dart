@@ -114,6 +114,20 @@ class _FakeLiveSearchTransport implements PtiloCoreTransport {
             },
           },
         );
+      case 'search.autocomplete':
+        return PtiloBridgeResponse(
+          id: id,
+          ok: true,
+          result: {
+            'ok': true,
+            'data': {
+              'tags': [
+                {'name': '庄方宜_同人', 'translatedName': '庄方宜 二创'},
+                {'name': 'アークナイツ', 'translatedName': '明日方舟'},
+              ],
+            },
+          },
+        );
       case 'search.smart_route':
         return PtiloBridgeResponse(
           id: id,
@@ -374,16 +388,58 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('搜索框常驻可见，输入关键词显示悬浮标签联想并支持点击直达搜索', (tester) async {
+    final transport = _FakeLiveSearchTransport();
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: transport),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _wrapSearchApp(controller, size: const Size(1024, 800)),
+    );
+    await tester.pumpAndSettle();
+
+    // 搜索框常驻可见，无需再点击任何展开按钮
+    expect(find.byKey(const ValueKey('ptilo_search_input')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_search_field_toggle_btn')),
+      findsNothing,
+    );
+
+    // 聚焦输入「庄方宜」，等待 300ms 防抖触发标签联想
+    await tester.tap(find.byKey(const ValueKey('ptilo_search_input')));
+    await tester.enterText(
+      find.byKey(const ValueKey('ptilo_search_input')),
+      '庄方宜',
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('ptilo_search_autocomplete_dropdown')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('ptilo_search_direct_query_row')),
+      findsOneWidget,
+    );
+    expect(find.text('搜索 “庄方宜”'), findsOneWidget);
+    expect(find.text('译：庄方宜 二创'), findsOneWidget);
+
+    // 点击直达搜索行，立即触发检索
+    await tester.tap(find.byKey(const ValueKey('ptilo_search_direct_query_row')));
+    await tester.pumpAndSettle();
+
+    final illustCall = transport.calls.lastWhere(
+      (c) => c.method == 'search.illustrations',
+    );
+    expect(illustCall.params['query'], '庄方宜');
+    expect(find.text('白面鸮夜曲'), findsOneWidget);
+  });
 }
 
-
-/// 搜索输入框默认收起为功能区按钮：不在树上时先点开。
 Future<void> _openSearchField(WidgetTester tester) async {
-  if (find.byKey(const ValueKey('ptilo_search_input')).evaluate().isNotEmpty) {
-    return;
-  }
-  await tester.tap(
-    find.byKey(const ValueKey('ptilo_search_field_toggle_btn')).first,
-  );
-  await tester.pumpAndSettle();
+  expect(find.byKey(const ValueKey('ptilo_search_input')), findsOneWidget);
 }

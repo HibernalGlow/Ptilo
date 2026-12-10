@@ -89,9 +89,6 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
   bool _isLocalTab = false;
   bool _showSearchResults = false;
   bool _isEditingBoard = false;
-
-  /// 搜索输入框默认收起为功能区按钮，点击后展开（已有查询时保持展开）。
-  bool _searchFieldOpen = false;
   int _searchMode = 0; // 0: 插画, 1: 画师, 2: 小说
   int _booruFeedMode = 0; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
   PtiloSearchType _searchType = PtiloSearchType.smart;
@@ -104,7 +101,6 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       text: widget.controller.searchQuery,
     );
     _showSearchResults = widget.controller.searchQuery.trim().isNotEmpty;
-    _searchFieldOpen = _showSearchResults;
   }
 
   @override
@@ -137,7 +133,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
     if (_searchMode == nextMode) return;
     setState(() => _searchMode = nextMode);
     widget.controller.searchMode = nextMode;
-    widget.controller.autocompleteSuggestions = [];
+    widget.controller.clearAutocomplete();
     if (_showSearchResults && widget.controller.searchQuery.trim().isNotEmpty) {
       widget.controller.executeRemoteSearch(refresh: true, mode: nextMode);
     }
@@ -245,7 +241,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
     if (!mounted) return;
     final normalizedQuery = q.replaceFirst(RegExp(r'^#+'), '').trim();
     final effectiveQuery = normalizedQuery.isEmpty ? q : normalizedQuery;
-    widget.controller.autocompleteSuggestions = [];
+    widget.controller.clearAutocomplete();
     widget.controller.setSearchQuery(effectiveQuery, triggerExternal: false);
     widget.controller.executeRemoteSearch(refresh: true, mode: _searchMode);
     setState(() {
@@ -257,8 +253,32 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
   void _searchWithTerm(String term) {
     final clean = term.trim().replaceFirst(RegExp(r'^#+'), '').trim();
     final effective = clean.isEmpty ? term.trim() : clean;
-    _queryController.text = effective;
+    _queryController.value = TextEditingValue(
+      text: effective,
+      selection: TextSelection.collapsed(offset: effective.length),
+    );
     _submitSearch(effective);
+  }
+
+  void _selectAutocompleteTag(String tag) {
+    final raw = _queryController.text;
+    final trimmed = raw.trim();
+    final cleanTag = tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    final effectiveTag = cleanTag.isEmpty ? tag.trim() : cleanTag;
+    final hasMultipleTokens =
+        trimmed.isNotEmpty &&
+        RegExp(r'\s').hasMatch(trimmed) &&
+        !RegExp(r'\s$').hasMatch(raw);
+    final nextQuery = hasMultipleTokens
+        ? '${trimmed.replaceFirst(RegExp(r'\S+$'), '').trimRight()} $effectiveTag'
+              .trim()
+        : effectiveTag;
+    _queryController.value = TextEditingValue(
+      text: nextQuery,
+      selection: TextSelection.collapsed(offset: nextQuery.length),
+    );
+    widget.controller.clearAutocomplete();
+    _submitSearch(nextQuery);
   }
 
   void _openFilterSheet(BuildContext context, PtiloWorkspaceController c) {
@@ -468,6 +488,25 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
           )
         : null;
 
+    void handleAppendAutocomplete(String tag) {
+      final raw = _queryController.text;
+      final cleanTag = tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+      final effectiveTag = cleanTag.isEmpty ? tag.trim() : cleanTag;
+      final existingChips =
+          !RegExp(r'\s$').hasMatch(raw) && raw.trim().isNotEmpty
+          ? chipsFromSearchQuery(raw.replaceFirst(RegExp(r'\S+$'), ''))
+          : chips;
+      final next =
+          '${commitDraftIntoChips(existingChips, effectiveTag).join(' ')} ';
+      _queryController.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+      c.clearAutocomplete();
+      c.setSearchDraft(next);
+      setState(() {});
+    }
+
     Widget buildSearchBarWidget({
       Widget? trailingAccessory,
       bool showChipTray = true,
@@ -490,20 +529,14 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       },
       onClear: () {
         _queryController.clear();
-        c.autocompleteSuggestions = [];
+        c.clearAutocomplete();
         c.setSearchDraft('');
         setState(() {});
       },
       onSubmit: () => _submitSearch(_queryController.text),
       onRemoveChip: handleRemoveSearchChip,
-      onSelectAutocomplete: _searchWithTerm,
-      onAppendAutocomplete: (tag) {
-        final next = commitDraftIntoChips(chips, tag).join(' ');
-        _queryController.text = next;
-        c.autocompleteSuggestions = [];
-        c.setSearchDraft(next);
-        setState(() {});
-      },
+      onSelectAutocomplete: _selectAutocompleteTag,
+      onAppendAutocomplete: handleAppendAutocomplete,
       onSelectSmartSuggestion: handleSmartSuggestion,
       onSavePreset: savePresetCallback(),
       trailingAccessory: trailingAccessory,
@@ -524,6 +557,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       _ => c.searchNextCursor,
     };
     final canPredictiveBack =
+        c.autocompleteTagSuggestions.isNotEmpty ||
         c.autocompleteSuggestions.isNotEmpty ||
         (!_isLocalTab && showResultsMode && !isExternalSource);
     final store = widget.settingsStore;
@@ -535,8 +569,6 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
         ? loadPtiloTopBarCustomization(store)
               .resolveForPage(PtiloTopBarPageIds.search)
         : null;
-    // 无顶栏配置（无法自定义功能区）时搜索框常驻，避免无入口。
-    final searchFieldShown = _searchFieldOpen || headerConfig == null;
     Future<void> refreshSearchPage() async {
       if (_isLocalTab) {
         final targetId =
@@ -568,16 +600,6 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
         widget.onCloseBubble != null ||
         widget.onToggleFloating != null;
     final searchActionSpecs = <PtiloHeaderActionSpec>[
-      if (!_isLocalTab)
-        PtiloHeaderActionSpec(
-          id: 'searchField',
-          key: const ValueKey('ptilo_search_field_toggle_btn'),
-          label: t.ptilo.search,
-          icon: const PtiloVectorIcon(PtiloVectorIconData.search, size: 18),
-          tooltip: t.ptilo.search,
-          selected: _searchFieldOpen,
-          onPressed: () => setState(() => _searchFieldOpen = !_searchFieldOpen),
-        ),
       if (showResultsMode)
         PtiloHeaderActionSpec(
           id: 'saveToBubble',
@@ -667,8 +689,9 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       interceptPopScope: true,
       onBack: () {
         PtiloNestedBackScope.consume(context);
-        if (c.autocompleteSuggestions.isNotEmpty) {
-          c.autocompleteSuggestions = [];
+        if (c.autocompleteTagSuggestions.isNotEmpty ||
+            c.autocompleteSuggestions.isNotEmpty) {
+          c.clearAutocomplete();
           setState(() {});
         } else if (!_isLocalTab && showResultsMode && !isExternalSource) {
           setState(() => _showSearchResults = false);
@@ -751,6 +774,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                           : const [],
                       onOpenCustomize: openSearchCustomizer,
                       onSelectLocalTab: (toLocal) {
+                        c.clearAutocomplete();
                         setState(() {
                           _isLocalTab = toLocal;
                           _isEditingBoard = false;
@@ -799,10 +823,8 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                     if (showResultsMode) ...[
                       const SizedBox(height: 10),
                       if (isCompact) ...[
-                        if (searchFieldShown) ...[
-                          buildSearchBarWidget(showChipTray: false),
-                          const SizedBox(height: 8),
-                        ],
+                        buildSearchBarWidget(showChipTray: false),
+                        const SizedBox(height: 8),
                         PtiloSearchCompactContextStrip(
                           controller: c,
                           searchMode: _searchMode,
@@ -869,14 +891,11 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                               onSelectMode: _selectSearchMode,
                             ),
                             const SizedBox(width: 10),
-                            if (searchFieldShown)
-                              Expanded(
-                                child: buildSearchBarWidget(
-                                  showChipTray: false,
-                                ),
-                              )
-                            else
-                              const Spacer(),
+                            Expanded(
+                              child: buildSearchBarWidget(
+                                showChipTray: false,
+                              ),
+                            ),
                             if (_searchMode == 0 && !isExternalSource) ...[
                               const SizedBox(width: 10),
                               SizedBox(
@@ -1043,9 +1062,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                     isEditing: _isEditingBoard,
                     onToggleEditing: () =>
                         setState(() => _isEditingBoard = !_isEditingBoard),
-                    hiddenIds: searchFieldShown || _isEditingBoard
-                        ? const <String>{}
-                        : const <String>{'search_bar'},
+                    hiddenIds: const <String>{},
                     buildCard: (widgetId) => switch (widgetId) {
                       'search_bar' => PtiloSearchBarWidgetCard(
                         controller: c,
@@ -1066,23 +1083,14 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         },
                         onClear: () {
                           _queryController.clear();
-                          c.autocompleteSuggestions = [];
+                          c.clearAutocomplete();
                           c.setSearchDraft('');
                           setState(() {});
                         },
                         onSubmit: () => _submitSearch(_queryController.text),
                         onRemoveChip: handleRemoveSearchChip,
-                        onSelectAutocomplete: _searchWithTerm,
-                        onAppendAutocomplete: (tag) {
-                          final next = commitDraftIntoChips(
-                            chips,
-                            tag,
-                          ).join(' ');
-                          _queryController.text = next;
-                          c.autocompleteSuggestions = [];
-                          c.setSearchDraft(next);
-                          setState(() {});
-                        },
+                        onSelectAutocomplete: _selectAutocompleteTag,
+                        onAppendAutocomplete: handleAppendAutocomplete,
                         onSelectSmartSuggestion: handleSmartSuggestion,
                         onOpenFilter: () => _openFilterSheet(context, c),
                         onSavePreset: savePresetCallback(),
