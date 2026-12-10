@@ -7,7 +7,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       final account = activeAccountId;
       final detail =
           detailCache[art.id] ??
-          (isLiveBackend && art.sourceId == 'pixiv' && art.numericId > 0
+          (isLiveBackend &&
+                  sourceCapabilities.isPixivBacked(art.sourceId) &&
+                  art.numericId > 0
               ? await _safeCall(
                   () => client.getIllustrationDetail(art.numericId),
                 )
@@ -151,7 +153,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
 
   bool isArtworkKept(PtiloArtworkItem art) =>
       keptKeys.contains(canonicalKeepKey(art)) ||
-      (art.sourceId == 'pixiv' &&
+      (sourceCapabilities.isPixivBacked(art.sourceId) &&
           art.numericId > 0 &&
           keptIds.contains(art.numericId));
 
@@ -165,12 +167,12 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     );
     if (status.kept) {
       keptKeys.add(key);
-      if (art.sourceId == 'pixiv' && art.numericId > 0) {
+      if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
         keptIds.add(art.numericId);
       }
     } else {
       keptKeys.remove(key);
-      if (art.sourceId == 'pixiv' && art.numericId > 0) {
+      if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
         keptIds.remove(art.numericId);
       }
     }
