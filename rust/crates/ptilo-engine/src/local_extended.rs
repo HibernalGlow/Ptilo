@@ -561,12 +561,83 @@ pub fn try_dispatch_extended(
             json!({ "ok": true })
         }
 
-        // ── Tasks ──
-        "tasks.list" => envelope(Value::Array(Vec::new())),
-        "tasks.cancel" => envelope(json!({
-            "taskId": params.get("taskId").and_then(Value::as_str).unwrap_or(""),
-            "cancelled": true,
-        })),
+        // ── Unified Download Tasks & Default Directory (.freya/projects/ptilo/downloads) ──
+        "download.default_dir" => {
+            let freya_default = crate::booru_download_and_diag::freya_default_downloads_dir();
+            let resolved = crate::booru_download_and_diag::resolve_default_downloads_root(Some(conn));
+            let custom: String = conn
+                .query_row(
+                    "SELECT value FROM ptilo_settings_kv WHERE key = 'download.desktopDownloadDir';",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            envelope(json!({
+                "path": resolved.to_string_lossy(),
+                "freyaDefaultDir": freya_default.to_string_lossy(),
+                "customDir": custom,
+            }))
+        }
+        "tasks.list" => {
+            let items = crate::booru_download_and_diag::list_unified_tasks_for_bridge(conn)?;
+            envelope(Value::Array(items))
+        }
+        "tasks.cancel" => {
+            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let cancelled = if key.is_empty() {
+                false
+            } else {
+                crate::booru_download_and_diag::cancel_task_by_key(conn, key, now_ms)?
+            };
+            envelope(json!({ "taskId": key, "cancelled": cancelled }))
+        }
+        "tasks.pause" => {
+            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let paused = if key.is_empty() {
+                false
+            } else {
+                crate::booru_download_and_diag::pause_task_by_key(conn, key, now_ms)?
+            };
+            envelope(json!({ "taskId": key, "paused": paused }))
+        }
+        "tasks.resume" => {
+            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let resumed = if key.is_empty() {
+                false
+            } else {
+                crate::booru_download_and_diag::resume_task_by_key(conn, key, now_ms)?
+            };
+            envelope(json!({ "taskId": key, "resumed": resumed }))
+        }
+        "tasks.retry" => {
+            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let retried = if key.is_empty() {
+                false
+            } else {
+                crate::booru_download_and_diag::retry_task_by_key(conn, key, now_ms)?
+            };
+            envelope(json!({ "taskId": key, "retried": retried }))
+        }
+        "tasks.retry_all" => {
+            let retried = crate::booru_download_and_diag::retry_all_failed_tasks(conn, now_ms)?;
+            envelope(json!({ "retriedCount": retried }))
+        }
+        "tasks.delete" => {
+            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let deleted = if key.is_empty() {
+                false
+            } else {
+                crate::booru_download_and_diag::delete_task_by_key(conn, key)?
+            };
+            envelope(json!({ "taskId": key, "deleted": deleted }))
+        }
+        "tasks.clear_completed" => {
+            let removed = crate::booru_download_and_diag::clear_completed_tasks(conn)?;
+            envelope(json!({ "removedCount": removed }))
+        }
         _ => return Ok(None),
     };
     Ok(Some(out))
