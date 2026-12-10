@@ -8,6 +8,7 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
 
 /// 为 `PtiloWorkspaceController` 注入跨模块共享内容源（继承自 `module_prisma` 的全 13+ 站点适配），
 /// 并在 Wave 3 中全面接线至 `ptilo-engine::external_sites` 单一 Rust 内核：
@@ -66,62 +67,9 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   Future<void> onSearchSourceSelected(String sourceId) async {}
 
-  /// 将外部站点 ID 映射为 `ptilo-engine::external_sites::ExternalSiteEngine` 引擎名。
-  /// 返回 `null` 表示非 Booru/CreatorArchive 引擎（例如章节漫画/轻小说目录源）。
-  static String? resolveRustEngineForSource(String sourceId) {
-    final s = sourceId.trim().toLowerCase();
-    return switch (s) {
-      'danbooru' ||
-      'booru.danbooru' ||
-      'aibooru' ||
-      'booru.aibooru' => 'danbooru',
-      'yandere' ||
-      'booru.yandere' ||
-      'konachan' ||
-      'booru.konachan' ||
-      'konachan_com' ||
-      'booru.konachan_com' ||
-      'moebooru' => 'moebooru',
-      'gelbooru' ||
-      'booru.gelbooru' ||
-      'safebooru' ||
-      'booru.safebooru' ||
-      'rule34' ||
-      'booru.rule34' ||
-      'realbooru' ||
-      'booru.realbooru' ||
-      'tbib' ||
-      'booru.tbib' => 'gelbooru',
-      'e621' || 'e926' || 'booru.e621' => 'e621',
-      'wallhaven' || 'booru.wallhaven' => 'wallhaven',
-      'anime_pictures' ||
-      'anime-pictures' ||
-      'booru.anime_pictures' => 'anime_pictures',
-      'pawchive' || 'pawarchive' || 'prisma.pawchive' => 'pawchive',
-      'kemono' ||
-      'prisma.kemono' ||
-      'coomer' ||
-      'prisma.coomer' ||
-      'creator_archive' => 'creator_archive',
-      'zerochan' || 'booru.zerochan' => 'zerochan',
-      'sankaku' || 'booru.sankaku' => 'sankaku',
-      'philomena' ||
-      'booru.philomena' ||
-      'derpibooru' ||
-      'booru.derpibooru' ||
-      'furbooru' => 'philomena',
-      'szurubooru' || 'booru.szurubooru' => 'szurubooru',
-      'hydrus' || 'booru.hydrus' => 'hydrus',
-      'shimmie2' || 'shimmie' || 'booru.shimmie2' => 'shimmie2',
-      'eshuushuu' ||
-      'e-shuushuu' ||
-      'e_shuushuu' ||
-      'booru.eshuushuu' => 'eshuushuu',
-      'nozomi' || 'booru.nozomi' => 'nozomi',
-      'hybooru' || 'booru.hybooru' => 'hybooru',
-      _ => null,
-    };
-  }
+  /// 见 [ptiloResolveRustEngineForSource]。
+  static String? resolveRustEngineForSource(String sourceId) =>
+      ptiloResolveRustEngineForSource(sourceId);
 
   Future<Map<String, Object?>?> fetchExternalSiteCapabilities(
     String sourceId,
@@ -306,6 +254,52 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
         notifyListeners();
         return;
       }
+    }
+
+    // 单源关键词搜索：有 Rust 引擎映射时直连 `booru.search`，否则回落本地种子适配器。
+    if (isLiveBackend && engine != null) {
+      final targetPage = loadMore ? activeExternalPage + 1 : 1;
+      try {
+        final res = await client.searchExternalSiteRust(
+          engine: engine,
+          sourceId: activeSearchSourceId,
+          baseUrl: effectiveBaseUrl,
+          query: searchQuery.trim(),
+          page: targetPage,
+          limit: 30,
+          sort: searchSort,
+          creatorService: activeCreatorService == CreatorArchiveService.all
+              ? null
+              : activeCreatorService.name,
+          ratings: searchHideR18 ? const ['safe'] : const [],
+          apiKey: creds.apiKey,
+          userId: creds.userId,
+          login: creds.username,
+          cookie: creds.cookie,
+        );
+        final mapped = _mapRustExternalItems(
+          res['items'],
+          fallbackSourceId: activeSearchSourceId,
+          fallbackDisplayName:
+              source?.descriptor.displayName ?? activeSearchSourceId,
+        );
+        final filtered = await _applyRustBlacklistIfNeeded(mapped);
+        activeTranslatedQuery = null;
+        activeExternalPage = targetPage;
+        activeExternalHasNextPage =
+            (res['hasNextPage'] as bool?) ?? mapped.length >= 30;
+        activeExternalWorks = loadMore
+            ? [...activeExternalWorks, ...filtered]
+            : filtered;
+      } catch (e) {
+        activeExternalError = e.toString();
+        if (!loadMore) {
+          activeExternalWorks = const [];
+          activeExternalHasNextPage = false;
+        }
+      }
+      notifyListeners();
+      return;
     }
 
     if (source == null) {

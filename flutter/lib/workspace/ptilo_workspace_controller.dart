@@ -32,6 +32,7 @@ import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart'
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
+import 'package:ptilo_flutter/workspace/ptilo_rust_external_sources.dart';
 
 export 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 export 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
@@ -70,6 +71,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
           secureStore: FlutterVenireSecureStore(),
           registry: this.sourceRegistry,
         );
+    registerPtiloRustSources(this.sourceRegistry);
     attachExternalSourceListener();
     gestureStore.addListener(_notifyWorkspaceListeners);
     bubbles.addListener(_discardClosedBubbleLoads);
