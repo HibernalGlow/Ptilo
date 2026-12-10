@@ -1276,6 +1276,87 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '失败'
 	String get failed => '失败';
 
+	/// zh-CN: '下载中'
+	String get download_strip_downloading => '下载中';
+
+	/// zh-CN: '已暂停'
+	String get download_strip_paused => '已暂停';
+
+	/// zh-CN: '已完成，点击打开'
+	String get download_strip_completed => '已完成，点击打开';
+
+	/// zh-CN: '打开'
+	String get download_strip_open => '打开';
+
+	/// zh-CN: '全部'
+	String get download_center_all => '全部';
+
+	/// zh-CN: '下载中'
+	String get download_center_downloading => '下载中';
+
+	/// zh-CN: '等待中'
+	String get download_center_waiting => '等待中';
+
+	/// zh-CN: '已暂停'
+	String get download_center_paused => '已暂停';
+
+	/// zh-CN: '失败'
+	String get download_center_failed => '失败';
+
+	/// zh-CN: '剩余'
+	String get download_center_remaining => '剩余';
+
+	/// zh-CN: '已下载'
+	String get download_center_downloaded => '已下载';
+
+	/// zh-CN: '占用'
+	String get download_center_storage => '占用';
+
+	/// zh-CN: '不分组'
+	String get download_center_group_none => '不分组';
+
+	/// zh-CN: '按作品'
+	String get download_center_group_work => '按作品';
+
+	/// zh-CN: '按来源'
+	String get download_center_group_source => '按来源';
+
+	/// zh-CN: '全部开始'
+	String get download_center_resume_all => '全部开始';
+
+	/// zh-CN: '全部暂停'
+	String get download_center_pause_all => '全部暂停';
+
+	/// zh-CN: '全部取消'
+	String get download_center_cancel_all => '全部取消';
+
+	/// zh-CN: '重试失败'
+	String get download_center_retry_failed => '重试失败';
+
+	/// zh-CN: '清理已完成'
+	String get download_center_clear_completed => '清理已完成';
+
+	/// zh-CN: '打开'
+	String get download_center_open => '打开';
+
+	/// zh-CN: '打开所在目录'
+	String get download_center_open_folder => '打开所在目录';
+
+	/// zh-CN: '复制路径'
+	String get download_center_copy_path => '复制路径';
+
+	/// zh-CN: '删除记录'
+	String get download_center_delete_record => '删除记录';
+
+	/// zh-CN: '删除记录和文件'
+	String get download_center_delete_with_files => '删除记录和文件';
+
+	/// zh-CN: '失败详情'
+	String get download_center_error_detail => '失败详情';
+
+	/// zh-CN: '已复制路径'
+	String get download_center_copied => '已复制路径';
+
 	/// zh-CN: '失败 ${ph1}'
 	String failed_failed({required Object ph1}) => '失败 ${ph1}';
 
@@ -3964,6 +4045,33 @@ extension on Translations {
 			'ptilo.extract_and_restore_the_arrangement_from_a_standalone_widget_json_or_a_full_ptilo_settings_json' => '从独立小组件 JSON 或完整 Ptilo 设置 JSON 中提取并恢复排布',
 			'ptilo.extracting_and_restoring_widget_layout_from_json' => '正在从 JSON 提取并恢复小组件布局...',
 			'ptilo.failed' => '失败',
+			'ptilo.download_strip_downloading' => '下载中',
+			'ptilo.download_strip_paused' => '已暂停',
+			'ptilo.download_strip_completed' => '已完成，点击打开',
+			'ptilo.download_strip_open' => '打开',
+			'ptilo.download_center_all' => '全部',
+			'ptilo.download_center_downloading' => '下载中',
+			'ptilo.download_center_waiting' => '等待中',
+			'ptilo.download_center_paused' => '已暂停',
+			'ptilo.download_center_failed' => '失败',
+			'ptilo.download_center_remaining' => '剩余',
+			'ptilo.download_center_downloaded' => '已下载',
+			'ptilo.download_center_storage' => '占用',
+			'ptilo.download_center_group_none' => '不分组',
+			'ptilo.download_center_group_work' => '按作品',
+			'ptilo.download_center_group_source' => '按来源',
+			'ptilo.download_center_resume_all' => '全部开始',
+			'ptilo.download_center_pause_all' => '全部暂停',
+			'ptilo.download_center_cancel_all' => '全部取消',
+			'ptilo.download_center_retry_failed' => '重试失败',
+			'ptilo.download_center_clear_completed' => '清理已完成',
+			'ptilo.download_center_open' => '打开',
+			'ptilo.download_center_open_folder' => '打开所在目录',
+			'ptilo.download_center_copy_path' => '复制路径',
+			'ptilo.download_center_delete_record' => '删除记录',
+			'ptilo.download_center_delete_with_files' => '删除记录和文件',
+			'ptilo.download_center_error_detail' => '失败详情',
+			'ptilo.download_center_copied' => '已复制路径',
 			'ptilo.failed_failed' => ({required Object ph1}) => '失败 ${ph1}',
 			'ptilo.failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e' => ({required Object ph1, required Object ph2}) => '复用 ${ph1} WebDAV 账户失败：${ph2}',
 			'ptilo.favorite_tags_controller_favoritetags_length' => ({required Object ph1}) => '收藏标签（${ph1}）',
@@ -4041,6 +4149,8 @@ extension on Translations {
 			'ptilo.image_requests_do_not_support_quic' => '图片请求不支持 QUIC。',
 			'ptilo.image_source_imagehostdisplayname_effectiveimagehost' => ({required Object ph1}) => '图片源 · ${ph1}',
 			'ptilo.impasto' => '厚涂',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.import_data_zip' => '导入数据（ZIP）',
 			'ptilo.import_from_local_json_file' => '从本地 JSON 文件导入',
 			'ptilo.import_restore' => '导入恢复',
@@ -4068,8 +4178,6 @@ extension on Translations {
 			'ptilo.kept' => '已留存 Keep',
 			'ptilo.kotlin_backend_link_diagnostics_system_diagnostics' => 'Kotlin 后端链路诊断 (system.diagnostics)',
 			'ptilo.kotlin_daemon' => 'Kotlin 守护进程',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.kotlin_realtime_engine' => 'Kotlin 实时内核',
 			'ptilo.landscape' => '风景',
 			'ptilo.landscape_2' => '#風景',
@@ -4555,6 +4663,8 @@ extension on Translations {
 			'ptilo.sidebar_style_classic_rail' => '经典左侧轨',
 			'ptilo.stage_live_badge' => '实时',
 			'ptilo.stage_test_badge' => '可测试',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.stage_tap_to_test' => '点按舞台即可测试当前设置',
 			'ptilo.stage_reset' => '重置',
 			'ptilo.stage_sample_artwork' => '示例作品',
@@ -4582,8 +4692,6 @@ extension on Translations {
 			'ptilo.browse_stage_footprint_off' => '未记录足迹',
 			'ptilo.browse_stage_private' => '私密',
 			'ptilo.browse_stage_public' => '公开',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.browse_stage_followed' => '已关注画师',
 			'ptilo.browse_stage_related_inserted' => '已插入相关推荐',
 			'ptilo.browse_stage_unbookmark_blocked' => '当前设置禁止取消收藏',
