@@ -165,7 +165,7 @@ class PtiloAsyncImage extends StatefulWidget {
     return host == 'pawchive.pw' || host.endsWith('.pawchive.pw');
   }
 
-  /// 是否应先走 Pixiv Kotlin `media.fetch_image` 缓存代理（Pawchive 与自定义请求头直走 Flutter 网络路径）。
+  /// 是否应先走 Pixiv Kotlin `media.fetch_image` 缓存代理（仅 `pximg.net`；外部来源与自定义请求头直走 Flutter 网络路径）。
   static bool shouldUseKotlinImageCache(
     String url, {
     Map<String, String>? headers,
@@ -175,7 +175,10 @@ class PtiloAsyncImage extends StatefulWidget {
         lower.startsWith('http://') || lower.startsWith('https://');
     if (!isRemote) return false;
     if (headers != null && headers.isNotEmpty) return false;
-    return !isPawchiveUrl(url);
+    // The Kotlin cache proxy hard-codes the Pixiv Referer and Pixiv network
+    // client (image-host rewrite), so only Pixiv image hosts may use it;
+    // external sources go through the Flutter path with their own headers.
+    return isPixivImageUrl(url);
   }
 
   /// 返回给定 URL 与自定义请求头下实际生效的 HTTP 请求头（用于 Flutter 直连或失败回退）。
