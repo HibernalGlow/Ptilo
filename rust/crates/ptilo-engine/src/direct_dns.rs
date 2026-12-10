@@ -46,7 +46,8 @@ pub const FALLBACK_WEB_IPS: &[&str] = &[
 ];
 pub const FALLBACK_IMAGE_IPS: &[&str] = &[
     // 2026-12-10 绑定 en0 绕过 TUN 逐 IP 实测（live_fallback_image_ips_each_pinned）：
-    // 本表 12 个 IP 均可无 SNI 握手并返回真实图片；.151+ 曾观测到 421，未列入。
+    // 本表 12 个 IP 均可无 SNI 握手并返回作品原图（img-original）；.151–.160 TCP/TLS 可达，
+    // 但校验证书的无 SNI 请求失败，跳过校验则返回 421，故不列入。
     "210.140.139.149",
     "210.140.139.150",
     // 旧表（shaft HttpDns 同源），早先“握手失败”疑为流量经 TUN 所致，本次实测可用。
