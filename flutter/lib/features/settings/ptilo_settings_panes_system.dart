@@ -749,9 +749,9 @@ class _PtiloSystemSettingsDetailPaneState
               children: [
                 for (final presetTag in quickMutePresets)
                   ActionChip(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                    side: BorderSide.none,
+                    backgroundColor: scheme.surfaceContainerHigh,
+                    shape: const StadiumBorder(),
                     label: Text(presetTag),
                     onPressed: () => widget.controller.addMuteTag(presetTag),
                   ),
@@ -780,6 +780,9 @@ class _PtiloSystemSettingsDetailPaneState
                 children: [
                   for (final tag in widget.controller.mutedTags)
                     InputChip(
+                      side: BorderSide.none,
+                      backgroundColor: scheme.secondaryContainer,
+                      shape: const StadiumBorder(),
                       label: Text('#$tag'),
                       onDeleted: () => widget.controller.removeMuteTag(tag),
                     ),

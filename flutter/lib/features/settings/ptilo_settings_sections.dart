@@ -689,8 +689,8 @@ class PtiloConnectedPillGroup<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final energy = Theme.of(context).extension<VenireEnergyTheme>();
-    if (energy == null && expand) {
+    final isEnergy = Theme.of(context).extension<VenireEnergyTheme>() != null;
+    if (expand) {
       return ConnectedButtonGroup.singleSelect<T>(
         size: ConnectedButtonSize.s,
         equalWidth: true,
@@ -709,106 +709,123 @@ class PtiloConnectedPillGroup<T> extends StatelessWidget {
         ],
       );
     }
-    Widget buildItem(int i) {
-      final opt = options[i];
-      final selected = opt.value == selectedValue;
-      final family = energy != null
-          ? VenireEnergyAccentFamily.forIndex(i)
-          : null;
-      final isEnergySelected = family != null && selected;
-      final radius = energy != null
-          ? BorderRadius.circular(999)
-          : _itemRadius(i, options.length, selected);
-      final fg = isEnergySelected
-          ? family.onPillForeground
-          : (selected ? scheme.onPrimaryContainer : scheme.onSurface);
-      final iconColor = isEnergySelected
-          ? family.onPillForeground
-          : (family != null
-                ? family.restingTint(
-                    scheme.onSurfaceVariant,
-                    energy!.brightness,
-                  )
-                : (selected
-                      ? scheme.onPrimaryContainer
-                      : scheme.onSurfaceVariant));
 
-      Widget card = M3ECard(
-        key: keyPrefix == null ? null : ValueKey('${keyPrefix}_${opt.value}'),
-        variant: M3ECardVariant.filled,
-        color: isEnergySelected
-            ? Colors.transparent
-            : (selected
-                  ? scheme.primaryContainer
-                  : (energy != null
-                        ? scheme.surfaceContainer
-                        : scheme.surfaceContainerHigh)),
-        border: (energy != null && !selected)
-            ? BorderSide(color: scheme.outlineVariant)
-            : null,
-        elevation: 0,
-        borderRadius: radius,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        onPressed: () => onSelected(opt.value),
-        child: Row(
-          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (opt.icon != null) ...[
-              Icon(opt.icon, size: 15, color: iconColor),
-              const SizedBox(width: 5),
-            ],
-            Flexible(
-              child: Text(
-                opt.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: fg,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (var i = 0; i < options.length; i++)
+          _PtiloWrapPillItem(
+            key: keyPrefix == null
+                ? null
+                : ValueKey('${keyPrefix}_${options[i].value}'),
+            label: options[i].label,
+            icon: options[i].icon,
+            selected: options[i].value == selectedValue,
+            restingRadius: _itemRadius(i, options.length, false),
+            isEnergy: isEnergy,
+            scheme: scheme,
+            onTap: () => onSelected(options[i].value),
+          ),
+      ],
+    );
+  }
+}
+
+class _PtiloWrapPillItem extends StatefulWidget {
+  const _PtiloWrapPillItem({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.restingRadius,
+    required this.isEnergy,
+    required this.scheme,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData? icon;
+  final bool selected;
+  final BorderRadius restingRadius;
+  final bool isEnergy;
+  final ColorScheme scheme;
+  final VoidCallback onTap;
+
+  @override
+  State<_PtiloWrapPillItem> createState() => _PtiloWrapPillItemState();
+}
+
+class _PtiloWrapPillItemState extends State<_PtiloWrapPillItem> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = widget.scheme;
+    final selected = widget.selected;
+    final radius = _pressed
+        ? BorderRadius.circular(10)
+        : (selected || _hovered)
+        ? BorderRadius.circular(999)
+        : widget.restingRadius;
+    final baseBg = selected
+        ? scheme.secondaryContainer
+        : (widget.isEnergy
+              ? scheme.surfaceContainer
+              : scheme.surfaceContainerHigh);
+    final fg = selected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
+    final bg = _hovered
+        ? Color.alphaBlend(fg.withValues(alpha: 0.08), baseBg)
+        : baseBg;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: reduceMotion ? Duration.zero : VenireMotion.fastEffects,
+          curve: VenireMotion.fastSpatialCurve,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: ShapeDecoration(
+            color: bg,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: (widget.isEnergy && !selected)
+                  ? BorderSide(color: scheme.outlineVariant)
+                  : BorderSide.none,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (widget.icon != null) ...[
+                Icon(widget.icon, size: 15, color: fg),
+                const SizedBox(width: 5),
+              ],
+              Flexible(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
                 ),
-              ),
-            ),
-          ],
-        ),
-      );
-      if (isEnergySelected) {
-        card = DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: family.pillGradient,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: family.ambientGlow.withValues(alpha: 0.34),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
               ),
             ],
           ),
-          child: card,
-        );
-      }
-      return expand ? Expanded(child: card) : card;
-    }
-
-    if (!expand) {
-      return Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [for (var i = 0; i < options.length; i++) buildItem(i)],
-      );
-    }
-    return Row(
-      children: [
-        for (var i = 0; i < options.length; i++) ...[
-          if (i > 0) const SizedBox(width: 4),
-          buildItem(i),
-        ],
-      ],
+        ),
+      ),
     );
   }
 }

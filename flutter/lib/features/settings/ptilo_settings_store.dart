@@ -516,6 +516,17 @@ class PtiloSettingsStore extends ChangeNotifier {
         'download.dir',
         'navigation.topBarCustomization',
         'navigation.mobileBubblePlacement',
+        'detail.toolbarCustomization',
+        'contextMenu.layout.ptilo_detail_more',
+        'cards.detailPresentationStyle',
+        'cards.detailSidebarSide',
+        'cards.detailSidebarPinned',
+        'cards.detailSidebarWidthDp',
+        'detail.sidebarWidth',
+        'danmaku.enabled',
+        'danmaku.showInDetail',
+        'danmaku.displayArea',
+        'danmaku.globalAlpha',
       ]) {
         try {
           final v = await client.getSetting(key);

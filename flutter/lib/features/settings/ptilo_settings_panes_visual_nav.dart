@@ -112,131 +112,14 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
                 ],
               ),
               const SizedBox(height: 10),
-              Container(
-                height: 118,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        const PtiloBrandLogo(size: 16),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Container(
-                            height: 20,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceBright,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              ptiloL10n(
-                                context,
-                                '搜索作品或画师',
-                                'Search artworks or artists',
-                              ),
-                              style: tt.labelSmall?.copyWith(
-                                fontSize: 9,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        CircleAvatar(
-                          radius: 6,
-                          backgroundColor: scheme.secondaryContainer,
-                        ),
-                        const SizedBox(width: 4),
-                        CircleAvatar(
-                          radius: 6,
-                          backgroundColor: scheme.surfaceContainerHigh,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Container(
-                            width: sidebarExpanded ? 46 : 30,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: scheme.primary,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    sidebarExpanded
-                                        ? ptiloL10n(context, '推荐', 'Rec')
-                                        : '•',
-                                    style: tt.labelSmall?.copyWith(
-                                      fontSize: 8,
-                                      color: scheme.onPrimary,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                                for (final lbl in [
-                                  ptiloL10n(context, '发现', 'Disc'),
-                                  ptiloL10n(context, '搜索', 'Find'),
-                                  ptiloL10n(context, '回顾', 'Rev'),
-                                ])
-                                  Text(
-                                    sidebarExpanded ? lbl : '·',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: tt.labelSmall?.copyWith(
-                                      fontSize: 8,
-                                      color: scheme.onPrimaryContainer,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          for (var i = 0; i < 3; i++) ...[
-                            if (i > 0) const SizedBox(width: 6),
-                            Expanded(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: scheme.surfaceContainerHigh,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.settings_rounded,
-                            size: 20,
-                            color: scheme.tertiary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              _NavLiveStructureWireframe(
+                scheme: scheme,
+                tt: tt,
+                isMobile: targetPlatform == 'mobile',
+                dockStyle: dockStyle,
+                railStyle: railStyle,
+                sidebarExpanded: sidebarExpanded,
+                bubblesOn: quickReviewInBubble,
               ),
             ],
           ),
@@ -302,94 +185,97 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
         PtiloSettingsSectionHeading(
           title: ptiloL10n(context, 'Dock 形态（左右滑动预览）', 'Dock Morphology'),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: _DockMorphCard(
-                key: const ValueKey('nav_morph_floating_pill'),
-                title: ptiloL10n(context, '底部悬浮胶囊', 'Floating Pill'),
-                subtitle: ptiloL10n(
-                  context,
-                  '漂浮在内容上方，轻盈不遮挡边角',
-                  'Floating capsule over content',
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _DockMorphCard(
+                  key: const ValueKey('nav_morph_floating_pill'),
+                  title: ptiloL10n(context, '底部悬浮胶囊', 'Floating Pill'),
+                  subtitle: ptiloL10n(
+                    context,
+                    '漂浮在内容上方，轻盈不遮挡边角',
+                    'Floating capsule over content',
+                  ),
+                  selected: targetPlatform == 'mobile'
+                      ? dockStyle == PtiloDockStyle.floatingBottom
+                      : dockStyle == PtiloDockStyle.floatingBottom &&
+                            settingsStore.stringValue(
+                                  'navigation.dock.desktopStyle',
+                                  'SIDE_RAIL',
+                                ) ==
+                                'FLOATING_BOTTOM',
+                  morphKind: _DockMorphKind.floatingPill,
+                  onTap: () {
+                    settingsStore.setValue(
+                      'navigation.dock.style',
+                      PtiloDockStyle.floatingBottom.storageValue,
+                    );
+                    settingsStore.setValue(
+                      'navigation.dock.desktopStyle',
+                      'FLOATING_BOTTOM',
+                    );
+                  },
                 ),
-                selected: targetPlatform == 'mobile'
-                    ? dockStyle == PtiloDockStyle.floatingBottom
-                    : dockStyle == PtiloDockStyle.floatingBottom &&
-                          settingsStore.stringValue(
-                                'navigation.dock.desktopStyle',
-                                'SIDE_RAIL',
-                              ) ==
-                              'FLOATING_BOTTOM',
-                isBottom: true,
-                onTap: () {
-                  settingsStore.setValue(
-                    'navigation.dock.style',
-                    PtiloDockStyle.floatingBottom.storageValue,
-                  );
-                  settingsStore.setValue(
-                    'navigation.dock.desktopStyle',
-                    'FLOATING_BOTTOM',
-                  );
-                },
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _DockMorphCard(
-                key: const ValueKey('nav_morph_bottom_bar'),
-                title: ptiloL10n(context, '底部通栏', 'Bottom Bar'),
-                subtitle: ptiloL10n(
-                  context,
-                  '全宽贴底停靠，单手点击命中率最高',
-                  'Full-width docked bar',
+              const SizedBox(width: 8),
+              Expanded(
+                child: _DockMorphCard(
+                  key: const ValueKey('nav_morph_bottom_bar'),
+                  title: ptiloL10n(context, '底部通栏', 'Bottom Bar'),
+                  subtitle: ptiloL10n(
+                    context,
+                    '全宽贴底停靠，单手点击命中率最高',
+                    'Full-width docked bar',
+                  ),
+                  selected: dockStyle == PtiloDockStyle.dockedBottom,
+                  morphKind: _DockMorphKind.bottomBar,
+                  onTap: () {
+                    settingsStore.setValue(
+                      'navigation.dock.style',
+                      PtiloDockStyle.dockedBottom.storageValue,
+                    );
+                    settingsStore.setValue(
+                      'navigation.dock.desktopStyle',
+                      'DOCKED_BOTTOM',
+                    );
+                  },
                 ),
-                selected: dockStyle == PtiloDockStyle.dockedBottom,
-                isBottom: true,
-                onTap: () {
-                  settingsStore.setValue(
-                    'navigation.dock.style',
-                    PtiloDockStyle.dockedBottom.storageValue,
-                  );
-                  settingsStore.setValue(
-                    'navigation.dock.desktopStyle',
-                    'DOCKED_BOTTOM',
-                  );
-                },
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _DockMorphCard(
-                key: const ValueKey('nav_morph_side_island'),
-                title: ptiloL10n(context, '悬浮导航岛', 'Floating Island'),
-                subtitle: ptiloL10n(
-                  context,
-                  '平板/桌面左侧独立悬浮岛',
-                  'Floating left navigation island',
+              const SizedBox(width: 8),
+              Expanded(
+                child: _DockMorphCard(
+                  key: const ValueKey('nav_morph_side_island'),
+                  title: ptiloL10n(context, '悬浮导航岛', 'Floating Island'),
+                  subtitle: ptiloL10n(
+                    context,
+                    '平板/桌面左侧独立悬浮岛',
+                    'Floating left navigation island',
+                  ),
+                  selected: targetPlatform == 'desktop'
+                      ? dockStyle != PtiloDockStyle.dockedBottom &&
+                            settingsStore.stringValue(
+                                  'navigation.dock.desktopStyle',
+                                  'SIDE_RAIL',
+                                ) ==
+                                'SIDE_RAIL'
+                      : dockStyle == PtiloDockStyle.sideRail,
+                  morphKind: _DockMorphKind.sideIsland,
+                  onTap: () {
+                    settingsStore.setValue(
+                      'navigation.dock.style',
+                      PtiloDockStyle.sideRail.storageValue,
+                    );
+                    settingsStore.setValue(
+                      'navigation.dock.desktopStyle',
+                      'SIDE_RAIL',
+                    );
+                  },
                 ),
-                selected: targetPlatform == 'desktop'
-                    ? dockStyle != PtiloDockStyle.dockedBottom &&
-                          settingsStore.stringValue(
-                                'navigation.dock.desktopStyle',
-                                'SIDE_RAIL',
-                              ) ==
-                              'SIDE_RAIL'
-                    : dockStyle == PtiloDockStyle.sideRail,
-                isBottom: false,
-                onTap: () {
-                  settingsStore.setValue(
-                    'navigation.dock.style',
-                    PtiloDockStyle.sideRail.storageValue,
-                  );
-                  settingsStore.setValue(
-                    'navigation.dock.desktopStyle',
-                    'SIDE_RAIL',
-                  );
-                },
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         PtiloSettingsGroupCard(
           title: ptiloL10n(context, '悬浮导航岛样式', 'Navigation Island Style'),
@@ -722,26 +608,285 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
   }
 }
 
+enum _DockMorphKind { floatingPill, bottomBar, sideIsland }
+
+class _NavLiveStructureWireframe extends StatelessWidget {
+  const _NavLiveStructureWireframe({
+    required this.scheme,
+    required this.tt,
+    required this.isMobile,
+    required this.dockStyle,
+    required this.railStyle,
+    required this.sidebarExpanded,
+    required this.bubblesOn,
+  });
+
+  final ColorScheme scheme;
+  final TextTheme tt;
+  final bool isMobile;
+  final PtiloDockStyle dockStyle;
+  final String railStyle;
+  final bool sidebarExpanded;
+  final bool bubblesOn;
+
+  @override
+  Widget build(BuildContext context) {
+    final showSideRail = !isMobile && dockStyle == PtiloDockStyle.sideRail ||
+        (!isMobile && dockStyle != PtiloDockStyle.dockedBottom && dockStyle != PtiloDockStyle.floatingBottom);
+    final isDockedBottom = dockStyle == PtiloDockStyle.dockedBottom;
+    final isFloatingBottom = !showSideRail && !isDockedBottom;
+
+    final contentGrid = Expanded(
+      child: Row(
+        children: [
+          for (var i = 0; i < (isMobile ? 2 : 3); i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: VenireStageArtworkTile(
+                seed: i + 1,
+                radius: 10,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final frame = Container(
+      height: 122,
+      width: isMobile ? 210 : double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Stack(
+        children: [
+          Column(
+            children: [
+              Row(
+                children: [
+                  const PtiloBrandLogo(size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      height: 20,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceBright,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        ptiloL10n(
+                          context,
+                          '搜索作品或画师',
+                          'Search artworks or artists',
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.labelSmall?.copyWith(
+                          fontSize: 9,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  CircleAvatar(
+                    radius: 6,
+                    backgroundColor: scheme.secondaryContainer,
+                  ),
+                  const SizedBox(width: 4),
+                  CircleAvatar(
+                    radius: 6,
+                    backgroundColor: scheme.surfaceContainerHigh,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: Row(
+                  children: [
+                    if (showSideRail) ...[
+                      Container(
+                        width: sidebarExpanded ? 46 : 26,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(
+                            railStyle == 'CLASSIC_RAIL' ? 8 : 14,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                sidebarExpanded
+                                    ? ptiloL10n(context, '推荐', 'Rec')
+                                    : '•',
+                                style: tt.labelSmall?.copyWith(
+                                  fontSize: 8,
+                                  color: scheme.onPrimary,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            for (final lbl in [
+                              ptiloL10n(context, '发现', 'Disc'),
+                              ptiloL10n(context, '搜索', 'Find'),
+                              ptiloL10n(context, '回顾', 'Rev'),
+                            ])
+                              Text(
+                                sidebarExpanded ? lbl : '·',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tt.labelSmall?.copyWith(
+                                  fontSize: 8,
+                                  color: scheme.onPrimaryContainer,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    contentGrid,
+                  ],
+                ),
+              ),
+              if (isDockedBottom) ...[
+                const SizedBox(height: 6),
+                Container(
+                  height: 16,
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      Container(
+                        width: 18,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: scheme.primary,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      for (var i = 0; i < 3; i++)
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: scheme.onPrimaryContainer.withValues(alpha: 0.45),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (isFloatingBottom)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Container(
+                height: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: [
+                    BoxShadow(
+                      color: scheme.shadow.withValues(alpha: 0.12),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 16,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    for (var i = 0; i < 3; i++) ...[
+                      const SizedBox(width: 7),
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: scheme.onPrimaryContainer.withValues(alpha: 0.45),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          if (bubblesOn)
+            Positioned(
+              right: 4,
+              bottom: isFloatingBottom || isDockedBottom ? 22 : 4,
+              child: M3EShapeContainer(
+                kind: M3EShapeKind.sunny,
+                width: 18,
+                height: 18,
+                color: scheme.tertiary,
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return Center(child: frame);
+  }
+}
+
 class _DockMorphCard extends StatelessWidget {
   const _DockMorphCard({
     super.key,
     required this.title,
     required this.subtitle,
     required this.selected,
-    required this.isBottom,
+    required this.morphKind,
     required this.onTap,
   });
 
   final String title;
   final String subtitle;
   final bool selected;
-  final bool isBottom;
+  final _DockMorphKind morphKind;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final accent = selected
+        ? scheme.primary
+        : scheme.onSurfaceVariant.withValues(alpha: 0.45);
     return M3ECard(
       variant: M3ECardVariant.filled,
       color: selected
@@ -760,38 +905,46 @@ class _DockMorphCard extends StatelessWidget {
             Container(
               height: 46,
               width: double.infinity,
-              padding: const EdgeInsets.all(6),
+              padding: morphKind == _DockMorphKind.bottomBar
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.all(6),
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: isBottom
-                  ? Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        height: 12,
-                        width: 48,
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    )
-                  : Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        width: 12,
-                        height: double.infinity,
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? scheme.primary
-                              : scheme.onSurfaceVariant.withValues(alpha: 0.4),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
+              child: switch (morphKind) {
+                _DockMorphKind.floatingPill => Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(
+                    height: 11,
+                    width: 48,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(999),
                     ),
+                  ),
+                ),
+                _DockMorphKind.bottomBar => Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(
+                    height: 13,
+                    width: double.infinity,
+                    color: accent,
+                  ),
+                ),
+                _DockMorphKind.sideIsland => Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: 11,
+                    height: double.infinity,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+              },
             ),
             const SizedBox(height: 8),
             Text(
