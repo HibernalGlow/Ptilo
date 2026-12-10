@@ -89,25 +89,35 @@ ReaderSessionDelegate buildPtiloReaderSessionDelegate(
   PtiloArtworkItem art, {
   ValueChanged<String>? onOpenTag,
 }) {
+  // 外部来源的数字 nativeId 不得匹配同号 Pixiv 保留 / 稍后再看条目。
+  final pixivIds =
+      controller.sourceCapabilities.isPixivBacked(art.sourceId) &&
+      art.numericId > 0;
   return ReaderSessionDelegate(
     persistInHostHistory: false,
     initialBookmarked: controller.bookmarkedIds.contains(art.id),
-    initialKept: controller.keptIds.contains(art.numericId),
-    initialWatchLater: controller.watchLaterItems.any(
-      (e) => e.workId == art.numericId,
-    ),
+    initialKept: pixivIds && controller.keptIds.contains(art.numericId),
+    initialWatchLater:
+        pixivIds &&
+        controller.watchLaterItems.any((e) => e.workId == art.numericId),
     onToggleBookmark: () async {
       await controller.toggleBookmark(art);
       return controller.bookmarkedIds.contains(art.id);
     },
-    onToggleKeep: () async {
-      await controller.toggleKeep(art);
-      return controller.keptIds.contains(art.numericId);
-    },
-    onToggleWatchLater: () async {
-      await controller.toggleWatchLater(art);
-      return controller.watchLaterItems.any((e) => e.workId == art.numericId);
-    },
+    onToggleKeep: pixivIds
+        ? () async {
+            await controller.toggleKeep(art);
+            return controller.keptIds.contains(art.numericId);
+          }
+        : null,
+    onToggleWatchLater: pixivIds
+        ? () async {
+            await controller.toggleWatchLater(art);
+            return controller.watchLaterItems.any(
+              (e) => e.workId == art.numericId,
+            );
+          }
+        : null,
     onDownload: () async {
       await controller.enqueueDownload(art);
       return true;
@@ -330,7 +340,11 @@ ReaderSessionDelegate buildPtiloNovelSessionDelegate(
   bool initialBookmarked = false,
   ValueChanged<String>? onOpenTag,
 }) {
-  final numericId = int.tryParse(novelId) ?? 0;
+  final parsedId = int.tryParse(novelId) ?? 0;
+  final isPixivNovel =
+      artwork == null ||
+      controller.sourceCapabilities.isPixivBacked(artwork.sourceId);
+  final numericId = isPixivNovel ? parsedId : 0;
   final effectiveArt =
       artwork ??
       PtiloArtworkItem(
