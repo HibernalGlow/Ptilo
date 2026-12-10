@@ -732,12 +732,19 @@ final class PtiloWorkspaceController extends ChangeNotifier
     List<PtiloArtworkItem> items,
   ) async {
     if (items.isEmpty) return items;
+    // Work/user mute ids are Pixiv ids: external works send 0 so only tag
+    // mutes apply. `idx` maps kept rows back without numericId collisions.
     final payload = [
-      for (final art in items)
+      for (var i = 0; i < items.length; i++)
         {
-          'id': art.numericId,
-          'authorId': art.numericArtistId,
-          'tags': art.tags,
+          'idx': i,
+          'id': sourceCapabilities.isPixivBacked(items[i].sourceId)
+              ? items[i].numericId
+              : 0,
+          'authorId': sourceCapabilities.isPixivBacked(items[i].sourceId)
+              ? items[i].numericArtistId
+              : 0,
+          'tags': items[i].tags,
         },
     ];
     final res = await _safeCall(
@@ -747,13 +754,14 @@ final class PtiloWorkspaceController extends ChangeNotifier
     if (keptList is! List) {
       return items.where((a) => !isArtworkMuted(a)).toList(growable: false);
     }
-    final keptIds = {
+    final keptIdx = <int>{
       for (final e in keptList)
-        if (e is Map && e['id'] != null) '${e['id']}',
+        if (e is Map && e['idx'] is num) (e['idx'] as num).toInt(),
     };
-    return items
-        .where((a) => keptIds.contains('${a.numericId}'))
-        .toList(growable: false);
+    return [
+      for (var i = 0; i < items.length; i++)
+        if (keptIdx.contains(i)) items[i],
+    ];
   }
 
   static const _kAiHintTags = <String>{
