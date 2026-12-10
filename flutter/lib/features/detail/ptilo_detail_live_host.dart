@@ -12,6 +12,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_novel_inspector.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_manga_series_workspace_host.dart';
@@ -161,7 +162,17 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final artwork = widget.artwork;
     final controller = widget.controller;
     controller.loadArtworkDetailExtras(artwork);
-    controller.recordArtworkPageSeen(artwork, _activePage);
+    // Recording notifies QuickReview listeners; defer it past the current
+    // build so initState/didUpdateWidget never mark ancestors dirty mid-build.
+    final page = _activePage;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          widget.artwork.id != artwork.id ||
+          widget.artwork.sourceId != artwork.sourceId) {
+        return;
+      }
+      controller.recordArtworkPageSeen(artwork, page);
+    });
     if (artwork.mediaType == PtiloMediaLens.novel) {
       prefetchPtiloNovelBody(controller, artwork.id);
     } else if (artwork.sourceId == 'pixiv' &&
@@ -526,6 +537,53 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         onOpenCommentUser: art.sourceId == 'pixiv' ? _openCommentUser : null,
         // The popup route lives above the Ptilo translations provider.
         moreMenuItemsBuilder: (_) => _buildMoreMenuItems(context),
+        moreContextMenuBuilder: (_) => buildPtiloDetailMoreMenuSpec(
+          context: context,
+          toolbarConfig: _resolvedZoneConfig,
+          detailContextId: widget.detailContextId,
+          presentationStyle: _presentationStyle,
+          sidebarSide: _sidebarSide,
+          sidebarPinned: _sidebarPinned,
+          danmakuEnabled: danmakuOn,
+          isNovel: isNovel,
+          hasRelatedWorks:
+              widget.controller.relatedCache[widget.artwork.id]?.isNotEmpty ==
+              true,
+          settingsStore: store,
+          onTogglePinned: _handleTogglePinned,
+          onPinToBubble: widget.onPinToBubble,
+          onChangeStyle: _handleChangeStyle,
+          onToggleDanmaku: store == null
+              ? null
+              : () => store.setValues({
+                  'danmaku.enabled': !danmakuOn,
+                  if (!danmakuOn) 'danmaku.showInDetail': true,
+                }),
+          onOpenCustomizeToolbar: store == null
+              ? null
+              : () => _openCustomizeSheet(context),
+          onHandoffToRossi: widget.onHandoffToRossi == null
+              ? null
+              : () => _handleMoreAction('handoff_rossi'),
+          onHandoffRelated: widget.onHandoffWorks == null
+              ? null
+              : () => widget.onHandoffWorks!(
+                  PtiloReaderWorks(
+                    title: context.t.ptilo.detail_related,
+                    items: widget.controller.relatedCache[widget.artwork.id]!,
+                    cursor: widget
+                        .controller
+                        .relatedNextCursorCache[widget.artwork.id],
+                    loadPage: widget.controller.captureReaderRelatedPages(
+                      widget.artwork,
+                    ),
+                  ),
+                ),
+          onOpenDanmakuControl: () => _handleMoreAction('danmaku_control'),
+          onOpenAiCompare: () => _handleMoreAction('ai_compare'),
+          onOpenReverseSearch: () => _handleMoreAction('reverse_search'),
+          onClose: widget.onClose,
+        ),
       );
     }
 
