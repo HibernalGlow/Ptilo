@@ -457,6 +457,33 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get extract_and_restore_the_arrangement_from_a_standalone_widget_json_or_a_full_ptilo_settings_json => 'Extract and restore the arrangement from a standalone widget JSON or a full Ptilo settings JSON';
 	@override String get extracting_and_restoring_widget_layout_from_json => 'Extracting and restoring widget layout from JSON...';
 	@override String get failed => 'Failed';
+	@override String get download_strip_downloading => 'Downloading';
+	@override String get download_strip_paused => 'Paused';
+	@override String get download_strip_completed => 'Done, tap to open';
+	@override String get download_strip_open => 'Open';
+	@override String get download_center_all => 'All';
+	@override String get download_center_downloading => 'Downloading';
+	@override String get download_center_waiting => 'Waiting';
+	@override String get download_center_paused => 'Paused';
+	@override String get download_center_failed => 'Failed';
+	@override String get download_center_remaining => 'Remaining';
+	@override String get download_center_downloaded => 'Downloaded';
+	@override String get download_center_storage => 'Storage';
+	@override String get download_center_group_none => 'No grouping';
+	@override String get download_center_group_work => 'By work';
+	@override String get download_center_group_source => 'By source';
+	@override String get download_center_resume_all => 'Start all';
+	@override String get download_center_pause_all => 'Pause all';
+	@override String get download_center_cancel_all => 'Cancel all';
+	@override String get download_center_retry_failed => 'Retry failed';
+	@override String get download_center_clear_completed => 'Clear completed';
+	@override String get download_center_open => 'Open';
+	@override String get download_center_open_folder => 'Open folder';
+	@override String get download_center_copy_path => 'Copy path';
+	@override String get download_center_delete_record => 'Delete record';
+	@override String get download_center_delete_with_files => 'Delete record and files';
+	@override String get download_center_error_detail => 'Error details';
+	@override String get download_center_copied => 'Path copied';
 	@override String failed_failed({required Object ph1}) => 'Failed ${ph1}';
 	@override String failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e({required Object ph1, required Object ph2}) => 'Failed to reuse the ${ph1} WebDAV account: ${ph2}';
 	@override String favorite_tags_controller_favoritetags_length({required Object ph1}) => 'Favorite tags (${ph1})';
@@ -1632,6 +1659,33 @@ extension on TranslationsEnUs {
 			'ptilo.extract_and_restore_the_arrangement_from_a_standalone_widget_json_or_a_full_ptilo_settings_json' => 'Extract and restore the arrangement from a standalone widget JSON or a full Ptilo settings JSON',
 			'ptilo.extracting_and_restoring_widget_layout_from_json' => 'Extracting and restoring widget layout from JSON...',
 			'ptilo.failed' => 'Failed',
+			'ptilo.download_strip_downloading' => 'Downloading',
+			'ptilo.download_strip_paused' => 'Paused',
+			'ptilo.download_strip_completed' => 'Done, tap to open',
+			'ptilo.download_strip_open' => 'Open',
+			'ptilo.download_center_all' => 'All',
+			'ptilo.download_center_downloading' => 'Downloading',
+			'ptilo.download_center_waiting' => 'Waiting',
+			'ptilo.download_center_paused' => 'Paused',
+			'ptilo.download_center_failed' => 'Failed',
+			'ptilo.download_center_remaining' => 'Remaining',
+			'ptilo.download_center_downloaded' => 'Downloaded',
+			'ptilo.download_center_storage' => 'Storage',
+			'ptilo.download_center_group_none' => 'No grouping',
+			'ptilo.download_center_group_work' => 'By work',
+			'ptilo.download_center_group_source' => 'By source',
+			'ptilo.download_center_resume_all' => 'Start all',
+			'ptilo.download_center_pause_all' => 'Pause all',
+			'ptilo.download_center_cancel_all' => 'Cancel all',
+			'ptilo.download_center_retry_failed' => 'Retry failed',
+			'ptilo.download_center_clear_completed' => 'Clear completed',
+			'ptilo.download_center_open' => 'Open',
+			'ptilo.download_center_open_folder' => 'Open folder',
+			'ptilo.download_center_copy_path' => 'Copy path',
+			'ptilo.download_center_delete_record' => 'Delete record',
+			'ptilo.download_center_delete_with_files' => 'Delete record and files',
+			'ptilo.download_center_error_detail' => 'Error details',
+			'ptilo.download_center_copied' => 'Path copied',
 			'ptilo.failed_failed' => ({required Object ph1}) => 'Failed ${ph1}',
 			'ptilo.failed_to_reuse_the_creds_sourcedisplayname_webdav_account_e' => ({required Object ph1, required Object ph2}) => 'Failed to reuse the ${ph1} WebDAV account: ${ph2}',
 			'ptilo.favorite_tags_controller_favoritetags_length' => ({required Object ph1}) => 'Favorite tags (${ph1})',
@@ -1709,6 +1763,8 @@ extension on TranslationsEnUs {
 			'ptilo.image_requests_do_not_support_quic' => 'Image requests do not support QUIC.',
 			'ptilo.image_source_imagehostdisplayname_effectiveimagehost' => ({required Object ph1}) => 'Image source · ${ph1}',
 			'ptilo.impasto' => 'Impasto',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.import_data_zip' => 'Import data (ZIP)',
 			'ptilo.import_from_local_json_file' => 'Import from local JSON file',
 			'ptilo.import_restore' => 'Import & Restore',
@@ -1736,8 +1792,6 @@ extension on TranslationsEnUs {
 			'ptilo.kept' => 'Kept',
 			'ptilo.kotlin_backend_link_diagnostics_system_diagnostics' => 'Kotlin backend link diagnostics (system.diagnostics)',
 			'ptilo.kotlin_daemon' => 'Kotlin daemon',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.kotlin_realtime_engine' => 'Kotlin realtime engine',
 			'ptilo.landscape' => 'Landscape',
 			'ptilo.landscape_2' => '#Landscape',
@@ -2223,6 +2277,8 @@ extension on TranslationsEnUs {
 			'ptilo.sidebar_style_classic_rail' => 'Classic rail',
 			'ptilo.stage_live_badge' => 'Live',
 			'ptilo.stage_test_badge' => 'Testable',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.stage_tap_to_test' => 'Tap the stage to test the current settings',
 			'ptilo.stage_reset' => 'Reset',
 			'ptilo.stage_sample_artwork' => 'Sample artwork',
@@ -2250,8 +2306,6 @@ extension on TranslationsEnUs {
 			'ptilo.browse_stage_footprint_off' => 'History off',
 			'ptilo.browse_stage_private' => 'Private',
 			'ptilo.browse_stage_public' => 'Public',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.browse_stage_followed' => 'Artist followed',
 			'ptilo.browse_stage_related_inserted' => 'Related artworks inserted',
 			'ptilo.browse_stage_unbookmark_blocked' => 'Unbookmark is disabled by current settings',
