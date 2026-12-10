@@ -279,6 +279,14 @@ object PtiloRustEngineBridge {
         return resp["data"] ?: resp
     }
 
+    fun stateViewJson(): JsonObject? = dispatch("state.view")
+
+    fun stateDispatchJson(eventJson: String): JsonObject? {
+        val eventObj = runCatching { json.parseToJsonElement(eventJson).jsonObject }.getOrNull()
+            ?: return null
+        return dispatch("state.dispatch", buildJsonObject { put("event", eventObj) })
+    }
+
     inline fun <T> fallbackOrThrow(method: String, reason: String, fallback: () -> T): T {
         if (strictRustNoFallback) {
             recordStrictBlock(method, reason)
