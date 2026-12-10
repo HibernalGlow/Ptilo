@@ -131,9 +131,10 @@ class PtiloSearchBar extends StatelessWidget {
                                 key: const ValueKey('ptilo_search_input'),
                                 controller: queryTextController,
                                 height: isCompact ? 40 : 42,
-                                hintText: searchType.placeholderForMode(
-                                  searchMode,
-                                ),
+                                hintText:
+                                    controller.activeSearchSourceId == 'fapello'
+                                    ? '输入模特 slug（如 anna-model）浏览其作品…'
+                                    : searchType.placeholderForMode(searchMode),
                                 onChanged: (v) {
                                   if (v.isEmpty) {
                                     onClear();
