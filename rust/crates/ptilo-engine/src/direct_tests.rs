@@ -566,8 +566,8 @@ async fn network_tuner_stats_and_on_network_change_rpcs_work() {
         .await
         .expect("network.tuner_stats");
     assert_eq!(stats["ok"], true);
-    assert_eq!(stats["data"]["targets"]["appApi"]["bestTier"], "ech_front");
-    assert_eq!(stats["data"]["targets"]["image"]["bestTier"], "ech_front");
+    assert_eq!(stats["data"]["targets"]["appApi"]["bestTier"], "ech_cdn_alias");
+    assert_eq!(stats["data"]["targets"]["image"]["bestTier"], "no_sni_origin_h1");
 
     let reset = svc
         .dispatch_json("network.on_network_change", &json!({}))
