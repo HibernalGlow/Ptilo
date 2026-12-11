@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 
 mod sort;
 mod list_query;
+mod favorite_tags;
+pub use favorite_tags::*;
 pub mod collection_runs;
 pub mod collection_windows;
 pub use sort::normalize_search_sort;
@@ -32,7 +34,9 @@ CREATE INDEX IF NOT EXISTS idx_ptilo_search_presets_order
 
 CREATE TABLE IF NOT EXISTS ptilo_favorite_tags (
     tag TEXT NOT NULL PRIMARY KEY,
-    createdAt INTEGER NOT NULL
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL DEFAULT 0,
+    deleted INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS ptilo_preset_collected_works (
@@ -167,25 +171,16 @@ pub fn try_dispatch_search_presets_and_ranking(
                     message: "missing tag".into(),
                 });
             }
+            ensure_favorite_tags_schema(conn)?;
             let exists: i64 = conn
                 .query_row(
-                    "SELECT COUNT(*) FROM ptilo_favorite_tags WHERE tag = ?1;",
+                    "SELECT COUNT(*) FROM ptilo_favorite_tags WHERE tag = ?1 AND deleted = 0;",
                     params![tag],
                     |r| r.get(0),
                 )
                 .map_err(sql_err)?;
-            let favorited = if exists > 0 {
-                conn.execute("DELETE FROM ptilo_favorite_tags WHERE tag = ?1;", params![tag])
-                    .map_err(sql_err)?;
-                false
-            } else {
-                conn.execute(
-                    "INSERT OR REPLACE INTO ptilo_favorite_tags (tag, createdAt) VALUES (?1, ?2);",
-                    params![tag, now_ms],
-                )
-                .map_err(sql_err)?;
-                true
-            };
+            let favorited = exists == 0;
+            set_favorite_tag_state(conn, tag, favorited, now_ms)?;
             let tags = load_favorite_tags(conn)?;
             json!({
                 "ok": true,
@@ -496,52 +491,6 @@ pub fn upsert_search_preset(conn: &Connection, obj: &Value, now_ms: i64) -> Resu
     .map_err(sql_err)?;
 
     Ok(load_search_preset_by_id(conn, &id)?.unwrap_or_else(|| json!({ "id": id, "name": name, "query": query })))
-}
-
-pub fn load_favorite_tags(conn: &Connection) -> Result<Vec<String>, PtiloError> {
-    let mut stmt = match conn.prepare("SELECT tag FROM ptilo_favorite_tags ORDER BY createdAt DESC;") {
-        Ok(s) => s,
-        Err(_) => return Ok(Vec::new()),
-    };
-    let rows = stmt
-        .query_map([], |r| r.get::<_, String>(0))
-        .map_err(sql_err)?;
-    let mut tags = Vec::new();
-    for r in rows {
-        tags.push(r.map_err(sql_err)?);
-    }
-    Ok(tags)
-}
-
-pub fn restore_favorite_tags(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
-    let list = val
-        .as_array()
-        .or_else(|| val.get("tags").and_then(Value::as_array));
-    let Some(arr) = list else {
-        return Ok(0);
-    };
-    let mut count = 0usize;
-    for item in arr {
-        let tag = item
-            .as_str()
-            .or_else(|| item.get("tag").and_then(Value::as_str))
-            .or_else(|| item.get("name").and_then(Value::as_str))
-            .unwrap_or("")
-            .trim();
-        if tag.is_empty() {
-            continue;
-        }
-        if item.get("deleted").and_then(Value::as_bool) == Some(true) {
-            let _ = conn.execute("DELETE FROM ptilo_favorite_tags WHERE tag = ?1;", params![tag]);
-            continue;
-        }
-        let _ = conn.execute(
-            "INSERT OR REPLACE INTO ptilo_favorite_tags (tag, createdAt) VALUES (?1, ?2);",
-            params![tag, now_ms],
-        );
-        count += 1;
-    }
-    Ok(count)
 }
 
 pub fn load_collected_works_for_preset(

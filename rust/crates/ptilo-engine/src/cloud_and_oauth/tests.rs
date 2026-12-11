@@ -341,7 +341,12 @@ fn cloud_sync_deletion_propagates_without_resurrection() {
     assert!(after["searchPresets"].as_array().unwrap().is_empty());
     assert!(after["watchLater"].as_array().unwrap().is_empty());
     assert!(after["mutes"]["tags"].as_array().unwrap().is_empty());
-    assert!(after["favoriteTags"].as_array().unwrap().is_empty());
+    // 收藏标签导出保留墓碑以传播删除：断言不存在存活标签。
+    assert!(after["favoriteTags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|t| t["deleted"].as_bool() == Some(true)));
     assert!(after["history"].as_array().unwrap().is_empty());
 }
 
