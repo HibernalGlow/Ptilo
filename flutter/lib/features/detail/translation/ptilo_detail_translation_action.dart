@@ -26,10 +26,10 @@ class PtiloDetailTranslateAction extends StatelessWidget {
           key: const ValueKey('ptilo_detail_translate'),
           tooltip: view.busy
               ? strings.translating
-              : view.showTranslated
-              ? strings.original
               : view.failed
               ? strings.retry
+              : view.showTranslated
+              ? strings.original
               : strings.translate,
           selected: view.showTranslated,
           enabled: !view.busy,
@@ -46,35 +46,52 @@ class PtiloDetailTranslateAction extends StatelessWidget {
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_translation_engine'),
           tooltip: strings.engine,
-          enabled: !view.busy,
           icon: const GlyphIcon(AppGlyphs.chevronDown),
           menuItemsBuilder: (_) => [
             VenireMoreMenuItem(
-              label: strings.google,
-              checked: view.engine == _Engine.google,
-              onPressed: () => view.controller._choose(_Engine.google),
+              label: strings.automatic,
+              subtitle: strings.automaticHint,
+              checked: view.automatic,
+              onPressed: view.controller._toggleAutomatic,
             ),
-            for (final (engine, label) in [
-              (_Engine.indexTranslate, strings.indexTranslate),
-              (_Engine.baidu, strings.baidu),
-              (_Engine.microsoft, strings.microsoft),
-            ])
-              VenireMoreMenuItem(
-                label: label,
-                checked: view.engine == engine,
-                onPressed: () => view.controller._choose(engine),
-              ),
-            if (AppleSystemTranslator.isHostSupported)
-              VenireMoreMenuItem(
-                label: strings.apple,
-                checked: view.engine == _Engine.apple,
-                onPressed: () => view.controller._choose(_Engine.apple),
-              ),
             VenireMoreMenuItem(
-              label: strings.local,
-              checked: view.engine == _Engine.local,
-              onPressed: () => view.controller._choose(_Engine.local),
+              label: strings.settings,
+              icon: Icons.settings_outlined,
+              onPressed: view.controller._openSettings,
             ),
+            for (final engine in _Engine.available)
+              if (engine == _Engine.indexTranslate)
+                VenireMoreMenuItem(
+                  label: strings.indexTranslate,
+                  checked: view.choice.engine == engine,
+                  subtitle: view.choice.engine == engine
+                      ? view.choice.model.id
+                      : null,
+                  subItems: [
+                    for (final model in IndexTranslationModel.values)
+                      VenireMoreMenuItem(
+                        label: model.id,
+                        checked: view.choice == (engine: engine, model: model),
+                        onPressed: view.busy
+                            ? null
+                            : () =>
+                                  view.controller._choose(engine, model: model),
+                      ),
+                  ],
+                )
+              else
+                VenireMoreMenuItem(
+                  label: engine.label(strings),
+                  checked: view.choice.engine == engine,
+                  onPressed: view.busy
+                      ? null
+                      : () => view.controller._choose(engine),
+                ),
+            if (view.showTranslated && view.failed && !view.busy)
+              VenireMoreMenuItem(
+                label: strings.original,
+                onPressed: view.controller._showOriginal,
+              ),
           ],
         ),
       ],
@@ -103,6 +120,25 @@ class _LocalModelDialogState extends State<_LocalModelDialog> {
     super.dispose();
   }
 
+  String? _error;
+
+  void _submit() {
+    final endpoint = _url.text.trim();
+    final model = _model.text.trim();
+    final uri = Uri.tryParse(endpoint);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        !const {'http', 'https'}.contains(uri.scheme) ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        model.isEmpty) {
+      setState(() => _error = widget.strings.invalidLocal);
+      return;
+    }
+    Navigator.of(context).pop((url: endpoint, model: model));
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = widget.strings;
@@ -114,18 +150,18 @@ class _LocalModelDialogState extends State<_LocalModelDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t.cancel),
         ),
-        FilledButton(
-          onPressed: () =>
-              Navigator.of(context)
-                  .pop((url: _url.text.trim(), model: _model.text.trim())),
-          child: Text(t.apply),
-        ),
+        FilledButton(onPressed: _submit, child: Text(t.apply)),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(t.localHint),
+          if (_error case final error?)
+            Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           const SizedBox(height: 10),
           TextField(
             controller: _url,

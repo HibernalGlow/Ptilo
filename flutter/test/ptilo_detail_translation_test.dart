@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart' as app;
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_secure_store/venire_secure_store.dart';
 import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/features/detail/translation/i18n/detail_strings.g.dart'
     as detail;
@@ -32,7 +35,9 @@ void main() {
     await tester.tap(_button);
     await tester.pump();
     expect(transport.params.single['texts'], ['作品', '説明']);
-    expect(transport.params.single['provider'], 'google');
+    expect(_providers(transport.params.single), [
+      {'provider': 'google'},
+    ]);
     expect(transport.params.single['target'], 'en');
     expect(_tooltip(tester), _strings.translating);
     transport.resolve(['Work', 'Description']);
@@ -94,12 +99,18 @@ void main() {
       await tester.enterText(find.byType(TextField).at(1), 'test-model');
       await tester.tap(find.text(_strings.apply));
       await tester.pump();
-      expect(transport.params.single, containsPair('provider', 'local_model'));
       expect(
-        transport.params.single,
+        _providers(transport.params.single).single,
+        containsPair('provider', 'local_model'),
+      );
+      expect(
+        _providers(transport.params.single).single,
         containsPair('baseUrl', 'http://127.0.0.1:11434/v1'),
       );
-      expect(transport.params.single, containsPair('model', 'test-model'));
+      expect(
+        _providers(transport.params.single).single,
+        containsPair('model', 'test-model'),
+      );
       transport.resolve(['Work', 'Description']);
       await tester.pumpAndSettle();
       expect(find.text('作品\nWork'), findsOneWidget);
@@ -114,17 +125,158 @@ void main() {
     await tester.tap(_button);
     transport.resolve(['Google work', 'Google description']);
     await tester.pumpAndSettle();
-    await _chooseEngine(tester, _strings.indexTranslate);
-    expect(transport.params.last, {
-      'target': 'en',
-      'texts': ['作品', '説明'],
-      'provider': 'index_translate',
-      'enableThinking': false,
-    });
+    await _openEngineMenu(tester);
+    await tester.tap(find.text(_strings.indexTranslate).last);
+    await tester.pumpAndSettle();
+    expect(find.text('Index-Translate-2B'), findsOneWidget);
+    expect(find.text('Index-Translate-35B-A3B'), findsOneWidget);
+    await tester.tap(find.text('Index-Translate-9B'));
+    await tester.pump();
+    expect(_providers(transport.params.last), [
+      {'provider': 'index_translate', 'model': 'Index-Translate-9B'},
+    ]);
     transport.resolve(['Index work', 'Index description']);
     await tester.pumpAndSettle();
     expect(find.text('作品\nIndex work'), findsOneWidget);
   });
+
+  testWidgets(
+    'auto toggle persists, translates new works and late fields only',
+    (tester) async {
+      final transport = _Transport();
+      final client = PtiloCoreClient(transport: transport);
+      final store = PtiloSettingsStore(client: client);
+      addTearDown(store.dispose);
+      await tester.pumpWidget(_surface(client, store: store));
+      await _openEngineMenu(tester);
+      await tester.tap(find.text(_strings.automatic));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(transport.saved, containsPair('automatic', true));
+      expect(transport.params.single['texts'], ['作品', '説明']);
+      transport.resolve(['Work', 'Description']);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _surface(client, store: store, texts: ['作品', '説明', 'late']),
+      );
+      await tester.pump();
+      expect(transport.params.last['texts'], ['late']);
+      transport.resolve(['Late']);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _surface(client, store: store, work: 'next', active: false),
+      );
+      await tester.pumpAndSettle();
+      expect(transport.params, hasLength(2));
+      await tester.pumpWidget(_surface(client, store: store, work: 'next'));
+      await tester.pump();
+      expect(transport.params, hasLength(3));
+      await _openEngineMenu(tester, busy: true);
+      await tester.tap(find.text(_strings.automatic));
+      await tester.pumpAndSettle();
+      expect(transport.saved, containsPair('automatic', false));
+      transport.resolve(['Stale', 'Stale description']);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Stale'), findsNothing);
+      await tester.pumpWidget(_surface(client, store: store, work: 'third'));
+      await tester.pumpAndSettle();
+      expect(transport.params, hasLength(3));
+    },
+  );
+
+  testWidgets(
+    'restored settings send concurrency and fallback order, keep partial results',
+    (tester) async {
+      final transport = _Transport()
+        ..saved = {
+          'automatic': true,
+          'engine': 'index_translate',
+          'model': 'Index-Translate-35B-A3B',
+          'fallbacks': ['microsoft', 'google'],
+          'parallel': ['google'],
+          'concurrency': 6,
+          'segmentChars': 160,
+        };
+      final client = PtiloCoreClient(transport: transport);
+      final store = PtiloSettingsStore(client: client);
+      addTearDown(store.dispose);
+      await store.hydrate();
+      expect(
+        store.boolValue('ptiloExtensions.detailTranslation.automatic', false),
+        true,
+      );
+      final credentials = MemoryVenireSecureStore();
+      await credentials.write(
+        'ptilo.detailTranslation.microsoft',
+        jsonEncode({'account': 'eastus', 'key': 'test-key'}),
+      );
+      await tester.pumpWidget(
+        _surface(client, store: store, secureStore: credentials),
+      );
+      await tester.pump();
+      final request = transport.params.single;
+      expect(request['concurrency'], 6);
+      expect(request['segmentChars'], 160);
+      expect(request['parallelProviders'], [0, 2]);
+      expect(_providers(request), [
+        {'provider': 'index_translate', 'model': 'Index-Translate-35B-A3B'},
+        {'provider': 'microsoft', 'key': 'test-key', 'region': 'eastus'},
+        {'provider': 'google'},
+      ]);
+      transport.resolve(['Work', null]);
+      await tester.pumpAndSettle();
+      expect(find.text('作品\nWork'), findsOneWidget);
+      expect(_tooltip(tester), _strings.retry);
+      expect(transport.params, hasLength(1));
+      await tester.tap(_button);
+      await tester.pump();
+      expect(transport.params.last['texts'], ['説明']);
+      transport.resolve(['Description']);
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'settings dialog saves the default and adds ordered fallbacks on narrow screens',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final transport = _Transport();
+      final client = PtiloCoreClient(transport: transport);
+      final store = PtiloSettingsStore(client: client);
+      addTearDown(store.dispose);
+      await tester.pumpWidget(_surface(client, store: store));
+      await _openEngineMenu(tester);
+      await tester.tap(find.text(_strings.settings));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_translation_default_engine')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_strings.indexTranslate).last);
+      await tester.pumpAndSettle();
+      for (final engine in [_strings.google, _strings.baidu]) {
+        final addFallback = find.byKey(
+          const ValueKey('ptilo_translation_add_fallback'),
+        );
+        await tester.ensureVisible(addFallback);
+        await tester.tap(addFallback);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(engine).last);
+        await tester.pumpAndSettle();
+      }
+      final moveUp = find.byTooltip(_strings.moveUp).last;
+      await tester.ensureVisible(moveUp);
+      await tester.tap(moveUp);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_strings.save));
+      await tester.pumpAndSettle();
+      expect(transport.saved, containsPair('engine', 'index_translate'));
+      expect(transport.saved, containsPair('fallbacks', ['baidu', 'google']));
+      expect(transport.params, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final (label, provider, account, secretField) in [
     (_strings.baidu, 'baidu', 'appId', 'secret'),
@@ -147,9 +299,18 @@ void main() {
       await tester.enterText(fields.last, 'test-key');
       await tester.tap(find.text(_strings.apply));
       await tester.pump();
-      expect(transport.params.single, containsPair('provider', provider));
-      expect(transport.params.single, containsPair(account, accountValue));
-      expect(transport.params.single, containsPair(secretField, 'test-key'));
+      expect(
+        _providers(transport.params.single).single,
+        containsPair('provider', provider),
+      );
+      expect(
+        _providers(transport.params.single).single,
+        containsPair(account, accountValue),
+      );
+      expect(
+        _providers(transport.params.single).single,
+        containsPair(secretField, 'test-key'),
+      );
       transport.resolve(['Cloud work', 'Cloud description']);
       await tester.pumpAndSettle();
       expect(find.text('作品\nCloud work'), findsOneWidget);
@@ -257,37 +418,56 @@ void main() {
   }
 }
 
-Future<void> _chooseEngine(WidgetTester tester, String label) async {
+List<Object?> _providers(Map<String, Object?> request) =>
+    request['providers']! as List<Object?>;
+
+Future<void> _openEngineMenu(WidgetTester tester, {bool busy = false}) async {
   await tester.tap(
     find.byKey(const ValueKey('ptilo_detail_translation_engine')),
   );
-  await tester.pumpAndSettle();
+  if (busy) {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  } else {
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> _chooseEngine(WidgetTester tester, String label) async {
+  await _openEngineMenu(tester);
   await tester.tap(find.text(label).last);
-  // An Index request starts immediately and animates until it completes.
-  await tester.pump();
-  if (label != _strings.indexTranslate) await tester.pumpAndSettle();
+  await tester.pumpAndSettle();
 }
 
 Widget _surface(
   PtiloCoreClient client, {
   String work = 'original',
   bool bilingual = true,
+  bool active = true,
+  PtiloSettingsStore? store,
+  VenireSecureStore? secureStore,
+  List<String> texts = const ['作品', '説明', '', '作品'],
 }) => MaterialApp(
   home: Scaffold(
-    body: PtiloDetailTranslationScope(
-      workKey: work,
-      client: client,
-      texts: const ['作品', '説明', '', '作品'],
-      tagTranslations: const {'タグ': 'Tag'},
-      target: 'en',
-      bilingual: bilingual,
-      child: Builder(
-        builder: (context) => Column(
-          children: [
-            const PtiloDetailTranslateAction(),
-            Text(PtiloDetailTranslationScope.display(context, '作品')),
-            Text(PtiloDetailTranslationScope.displayTag(context, 'タグ')),
-          ],
+    body: TickerMode(
+      enabled: active,
+      child: PtiloDetailTranslationScope(
+        workKey: work,
+        client: client,
+        texts: texts,
+        settingsStore: store,
+        secureStore: secureStore,
+        tagTranslations: const {'タグ': 'Tag'},
+        target: 'en',
+        bilingual: bilingual,
+        child: Builder(
+          builder: (context) => Column(
+            children: [
+              const PtiloDetailTranslateAction(),
+              Text(PtiloDetailTranslationScope.display(context, '作品')),
+              Text(PtiloDetailTranslationScope.displayTag(context, 'タグ')),
+            ],
+          ),
         ),
       ),
     ),
@@ -296,6 +476,7 @@ Widget _surface(
 
 final class _Transport implements PtiloCoreTransport {
   final params = <Map<String, Object?>>[];
+  Map<String, Object?> saved = {};
   Completer<PtiloBridgeResponse>? _pending;
   @override
   String get transportName => 'test-translation';
@@ -310,20 +491,35 @@ final class _Transport implements PtiloCoreTransport {
     String method, [
     Map<String, Object?> params = const {},
   ]) {
+    if (method == 'settings.set') {
+      expect(params['key'], 'ptiloExtensions.detailTranslation');
+      saved = (jsonDecode(params['value']! as String) as Map).cast();
+      return Future.value(_ok(params));
+    }
+    if (method == 'settings.export') {
+      return Future.value(
+        _ok({
+          'json': jsonEncode({
+            'ptiloExtensions': {'detailTranslation': saved},
+          }),
+        }),
+      );
+    }
+    if (method == 'settings.get' || method.startsWith('sync.')) {
+      return Future.value(_ok({}));
+    }
     expect(method, 'translation.translate');
     this.params.add(params);
     final pending = _pending = Completer();
     return pending.future;
   }
 
-  void resolve(List<String> texts) => _pending!.complete(
-    PtiloBridgeResponse(
-      id: 'translation',
-      ok: true,
-      result: {
-        'ok': true,
-        'data': {'texts': texts},
-      },
-    ),
+  PtiloBridgeResponse _ok(Map<String, Object?> data) => PtiloBridgeResponse(
+    id: 'test-translation',
+    ok: true,
+    result: {'ok': true, 'data': data},
   );
+
+  void resolve(List<String?> texts) =>
+      _pending!.complete(_ok({'texts': texts}));
 }

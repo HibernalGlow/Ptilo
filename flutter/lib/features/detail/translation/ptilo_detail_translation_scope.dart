@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_secure_store/venire_secure_store.dart';
 import 'package:venire_translation/venire_translation.dart';
 
 import '../../settings/ptilo_settings_store.dart';
@@ -10,15 +14,14 @@ import 'i18n/detail_strings.g.dart';
 
 part 'ptilo_detail_translation_action.dart';
 part 'ptilo_detail_translation_credentials.dart';
+part 'ptilo_detail_translation_preferences.dart';
+part 'ptilo_detail_translation_plan_adapter.dart';
+part 'ptilo_detail_translation_settings.dart';
 
 String ptiloDetailPlainCaption(String value) => value
     .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
     .replaceAll(RegExp(r'<[^>]+>'), '')
     .trim();
-
-enum _Engine { google, indexTranslate, baidu, microsoft, apple, local }
-
-typedef PtiloLocalTranslationConfig = ({String url, String model});
 
 /// Owns translations for the current work. Original DTOs and interaction keys
 /// stay untouched; children opt in only at display sites.
@@ -31,6 +34,7 @@ class PtiloDetailTranslationScope extends StatefulWidget {
     required this.bilingual,
     required this.client,
     this.settingsStore,
+    this.secureStore,
     this.tagTranslations = const {},
     this.source = 'ja',
     required this.child,
@@ -44,6 +48,7 @@ class PtiloDetailTranslationScope extends StatefulWidget {
   final bool bilingual;
   final PtiloCoreClient client;
   final PtiloSettingsStore? settingsStore;
+  final VenireSecureStore? secureStore;
   final Widget child;
 
   static String displayTag(BuildContext context, String tag) {
@@ -87,57 +92,221 @@ class PtiloDetailTranslationScope extends StatefulWidget {
 }
 
 class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
-  _Engine _engine = _Engine.google;
-  PtiloLocalTranslationConfig? _local;
+  _TranslationPreferences _preferences = const _TranslationPreferences();
+  _EngineChoice? _override;
+  _EngineChoice get _choice => _override ?? _preferences.primary;
   final _credentials = <_Engine, _CloudCredentials>{};
+  final _attempted = <String>{};
   Map<String, String> _translations = const {};
+  late final _platformSecureStore = FlutterVenireSecureStore();
+  VenireSecureStore? get _secureStore =>
+      widget.secureStore ??
+      (widget.settingsStore == null ? null : _platformSecureStore);
+  String _rawPreferences = '';
   bool _visible = false;
+  bool _paused = false;
+  bool _active = true;
   bool _busy = false;
   bool _failed = false;
+  bool _saving = false;
+  bool _scheduled = false;
   int _revision = 0;
 
-  List<String> _texts(PtiloDetailTranslationScope scope) => {
-    for (final text in scope.texts)
+  List<String> get _texts => {
+    for (final text in widget.texts)
       if (text.trim().isNotEmpty) text,
   }.toList(growable: false);
 
   @override
+  void initState() {
+    super.initState();
+    widget.settingsStore?.addListener(_settingsChanged);
+    _restorePreferences();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Retained tabs and bubbles turn off their tickers while offstage.
+    _active = TickerMode.of(context);
+    _schedule();
+  }
+
+  @override
   void didUpdateWidget(covariant PtiloDetailTranslationScope oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.settingsStore != widget.settingsStore) {
+      oldWidget.settingsStore?.removeListener(_settingsChanged);
+      widget.settingsStore?.addListener(_settingsChanged);
+      _restorePreferences();
+    }
     if (oldWidget.workKey != widget.workKey ||
         oldWidget.client != widget.client ||
         oldWidget.target != widget.target ||
         oldWidget.source != widget.source) {
+      _override = null;
+      _paused = false;
       _reset();
+    }
+    _schedule();
+  }
+
+  @override
+  void dispose() {
+    widget.settingsStore?.removeListener(_settingsChanged);
+    super.dispose();
+  }
+
+  void _restorePreferences() {
+    _rawPreferences =
+        widget.settingsStore?.stringValue(_preferencesKey, '') ?? '';
+    _preferences = _TranslationPreferences.decode(_rawPreferences);
+  }
+
+  void _settingsChanged() {
+    final raw = widget.settingsStore?.stringValue(_preferencesKey, '') ?? '';
+    if (raw != _rawPreferences) {
+      _rawPreferences = raw;
+      _applyPreferences(_TranslationPreferences.decode(raw));
     }
   }
 
-  void _reset() {
+  void _applyPreferences(_TranslationPreferences next) {
+    final previous = _preferences;
+    final planChanged =
+        jsonEncode(previous.copyWith(automatic: false).toJson()) !=
+        jsonEncode(next.copyWith(automatic: false).toJson());
+    setState(() {
+      _preferences = next;
+      if (planChanged) {
+        if (previous.primary != next.primary) _override = null;
+        _reset(keepVisible: true);
+      }
+      if (next.automatic != previous.automatic) {
+        _paused = !next.automatic;
+        if (!next.automatic && _busy) {
+          _revision++;
+          _busy = false;
+          _attempted.removeWhere((text) => !_translations.containsKey(text));
+        } else if (next.automatic) {
+          _attempted.removeWhere((text) => !_translations.containsKey(text));
+        }
+      }
+    });
+    _schedule();
+  }
+
+  Future<bool> _save(_TranslationPreferences next) async {
+    final store = widget.settingsStore;
+    if (store == null) {
+      _applyPreferences(next);
+      return true;
+    }
+    if (_saving) return false;
+    _saving = true;
+    final saved = await store.setValues({
+      _preferencesKey: jsonEncode(next.toJson()),
+    }, optimistic: false);
+    _saving = false;
+    if (!mounted || store != widget.settingsStore) return false;
+    if (!saved) {
+      VenireToast.show(
+        context,
+        _strings(context).saveFailed,
+        tone: VenireTone.error,
+      );
+    }
+    return saved;
+  }
+
+  void _reset({bool keepVisible = false}) {
     _revision++;
     _busy = false;
-    _visible = false;
+    if (!keepVisible) _visible = false;
     _failed = false;
     _translations = const {};
+    _attempted.clear();
+  }
+
+  void _schedule() {
+    if (_scheduled ||
+        !_active ||
+        _busy ||
+        _paused ||
+        !(_preferences.automatic || _visible))
+      return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (mounted &&
+          _active &&
+          !_busy &&
+          !_paused &&
+          (_preferences.automatic || _visible)) {
+        unawaited(_translate());
+      }
+    });
+  }
+
+  void _toggleAutomatic() => unawaited(
+    _save(_preferences.copyWith(automatic: !_preferences.automatic)),
+  );
+
+  Future<void> _openSettings() async {
+    final next = await showVenireOverlay<_TranslationPreferences>(
+      context: context,
+      builder: (_) => _TranslationSettingsDialog(
+        initial: _preferences,
+        strings: _strings(context),
+      ),
+    );
+    if (mounted && next != null) await _save(next);
   }
 
   Future<void> _toggle() async {
     if (_busy) return;
-    if (_visible) {
-      setState(() => _visible = false);
+    if (_visible && !_failed) {
+      setState(() {
+        _visible = false;
+        _paused = true;
+      });
       return;
     }
-    if ((_engine == _Engine.local && _local == null) ||
-        (_engine.requiresCredentials && !_credentials.containsKey(_engine))) {
-      await _choose(_engine);
+    if ((_choice.engine == _Engine.local && _preferences.local == null) ||
+        (_choice.engine.requiresCredentials &&
+            await _credentialFor(_choice.engine) == null)) {
+      if (mounted && !_busy) await _choose(_choice.engine);
       return;
     }
+    if (!mounted || _busy) return;
+    _paused = false;
+    _attempted.removeWhere((text) => !_translations.containsKey(text));
     await _translate();
   }
 
-  Future<void> _choose(_Engine engine) async {
+  Future<_CloudCredentials?> _credentialFor(_Engine engine) async {
+    if (_credentials[engine] case final cached?) return cached;
+    try {
+      final raw = await _secureStore?.read(
+        'ptilo.detailTranslation.${engine.wireId}',
+      );
+      if (raw == null) return null;
+      final value = jsonDecode(raw);
+      if (value case {'account': final String account, 'key': final String key}
+          when key.isNotEmpty &&
+              (engine != _Engine.baidu || account.isNotEmpty)) {
+        return _credentials[engine] = (account: account, key: key);
+      }
+    } catch (_) {
+      // An unavailable keychain must not send an unconfigured cloud request.
+    }
+    return null;
+  }
+
+  Future<void> _choose(_Engine engine, {IndexTranslationModel? model}) async {
     if (_busy) return;
+    final revision = _revision;
     if (engine == _Engine.local) {
-      final revision = _revision;
       final store = widget.settingsStore;
       final savedUrl =
           store?.stringValue('novelReader.aiTranslateBaseUrl', '') ?? '';
@@ -148,91 +317,107 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
         builder: (_) => _LocalModelDialog(
           strings: _strings(context),
           initial:
-              _local ??
+              _preferences.local ??
               (
                 url: savedUrl.isEmpty || savedUrl == 'https://api.openai.com/v1'
                     ? 'http://127.0.0.1:8080/v1'
                     : savedUrl,
                 model: savedModel.isEmpty || savedModel == 'gpt-4o-mini'
-                    ? 'Index-Translate-2B'
+                    ? IndexTranslationModel.twoB.id
                     : savedModel,
               ),
         ),
       );
       if (!mounted || revision != _revision || config == null) return;
-      if (_local != config) _reset();
-      _local = config;
+      if (_preferences.local != config &&
+          !await _save(_preferences.copyWith(local: config)))
+        return;
+      if (!mounted) return;
     } else if (engine.requiresCredentials) {
-      final revision = _revision;
+      final initial = await _credentialFor(engine);
+      if (!mounted || revision != _revision) return;
       final config = await showVenireOverlay<_CloudCredentials>(
         context: context,
         builder: (_) => _CloudCredentialsDialog(
           engine: engine,
           strings: _strings(context),
-          initial: _credentials[engine],
+          initial: initial,
         ),
       );
       if (!mounted || revision != _revision || config == null) return;
-      if (_credentials[engine] != config) _reset();
       _credentials[engine] = config;
+      try {
+        await _secureStore?.write(
+          'ptilo.detailTranslation.${engine.wireId}',
+          jsonEncode({'account': config.account, 'key': config.key}),
+        );
+      } catch (_) {
+        if (mounted)
+          VenireToast.show(
+            context,
+            _strings(context).credentialSaveFailed,
+            tone: VenireTone.error,
+          );
+      }
+      if (!mounted || revision != _revision) return;
+      if (initial != config) _reset();
     }
-    if (_engine != engine) _reset();
-    _engine = engine;
+    final next = (engine: engine, model: model ?? _preferences.model);
+    if (_choice != next) _reset();
+    _override = next;
+    _paused = false;
+    _attempted.removeWhere((text) => !_translations.containsKey(text));
     await _translate();
   }
 
   Future<void> _translate() async {
-    final allTexts = _texts(widget);
-    if (allTexts.isEmpty && widget.tagTranslations.isEmpty) return;
-    final texts = allTexts
-        .where((text) => !_translations.containsKey(text))
-        .toList();
+    final allTexts = _texts;
+    final texts = allTexts.where((text) => !_attempted.contains(text)).toList();
     if (texts.isEmpty) {
-      setState(() => _visible = true);
+      if (!_visible &&
+          !_failed &&
+          (_translations.isNotEmpty || widget.tagTranslations.isNotEmpty)) {
+        setState(() => _visible = true);
+      }
       return;
     }
     final revision = ++_revision;
-    final engine = _engine;
-    final config = _credentials[engine];
-    final request = TranslationRequest(
-      texts: texts,
-      source: engine == _Engine.apple ? widget.source : null,
-      target: widget.target,
-    );
-    final rust = RustTextTranslator(widget.client.translateTexts);
+    bool isCurrent() => mounted && _revision == revision;
     setState(() {
+      _attempted.addAll(texts);
       _busy = true;
-      _failed = false;
     });
     try {
-      final backend = switch (engine) {
-        _Engine.google => rust.google,
-        _Engine.indexTranslate => rust.indexTranslate(),
-        _Engine.baidu => rust.baidu(appId: config!.account, secret: config.key),
-        _Engine.microsoft => rust.microsoft(
-          key: config!.key,
-          region: config.account,
-        ),
-        _Engine.apple => const AppleSystemTranslator().call,
-        _Engine.local => rust.localModel(
-          baseUrl: _local!.url,
-          model: _local!.model,
-        ),
-      };
-      final translated = await translateTextBatch(backend, request);
-      if (!mounted || _revision != revision) return;
+      final translated = await _runTranslationPlan(
+        client: widget.client,
+        preferences: _preferences,
+        primary: _choice,
+        texts: texts,
+        source: widget.source,
+        target: widget.target,
+        credentialsFor: _credentialFor,
+        isCurrent: isCurrent,
+      );
+      if (!isCurrent()) return;
       setState(() {
         _translations = {
           ..._translations,
-          for (var i = 0; i < texts.length; i++) texts[i]: translated[i],
+          for (var i = 0; i < texts.length; i++)
+            if (translated[i] case final value?) texts[i]: value,
         };
-        _visible = true;
+        _visible =
+            _translations.isNotEmpty || widget.tagTranslations.isNotEmpty;
+        _failed = _texts.any(
+          (text) =>
+              _attempted.contains(text) && !_translations.containsKey(text),
+        );
         _busy = false;
       });
     } catch (error) {
-      if (!mounted || _revision != revision) return;
+      if (!isCurrent()) return;
       final strings = _strings(context);
       final message = switch (error) {
+        _TranslationNotConfigured() => strings.notConfigured,
         TranslationException(reason: TranslationFailure.needsLanguagePack) =>
           strings.languagePack,
         TranslationException(reason: TranslationFailure.unavailable) =>
@@ -249,12 +434,18 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       };
       setState(() {
         _busy = false;
-        _visible = false;
         _failed = true;
       });
-      VenireToast.show(context, message, tone: VenireTone.error);
+      if (_active) VenireToast.show(context, message, tone: VenireTone.error);
     }
+    _schedule();
   }
+
+  void _showOriginal() => setState(() {
+    _visible = false;
+    _paused = true;
+    _failed = false;
+  });
 
   @override
   Widget build(BuildContext context) => _TranslationView(
@@ -265,8 +456,9 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     bilingual: widget.bilingual,
     busy: _busy,
     failed: _failed,
-    enabled: _texts(widget).isNotEmpty || widget.tagTranslations.isNotEmpty,
-    engine: _engine,
+    enabled: _texts.isNotEmpty || widget.tagTranslations.isNotEmpty,
+    choice: _choice,
+    automatic: _preferences.automatic,
     child: widget.child,
   );
 }
@@ -281,14 +473,16 @@ class _TranslationView extends InheritedWidget {
     required this.busy,
     required this.failed,
     required this.enabled,
-    required this.engine,
+    required this.choice,
+    required this.automatic,
     required super.child,
   });
 
   final _PtiloDetailTranslationState controller;
   final Map<String, String> translations, tagTranslations;
   final bool showTranslated, bilingual, busy, failed, enabled;
-  final _Engine engine;
+  final _EngineChoice choice;
+  final bool automatic;
 
   @override
   bool updateShouldNotify(_TranslationView oldWidget) =>
@@ -297,7 +491,8 @@ class _TranslationView extends InheritedWidget {
       busy != oldWidget.busy ||
       failed != oldWidget.failed ||
       enabled != oldWidget.enabled ||
-      engine != oldWidget.engine ||
+      choice != oldWidget.choice ||
+      automatic != oldWidget.automatic ||
       translations != oldWidget.translations ||
       tagTranslations != oldWidget.tagTranslations;
 }
