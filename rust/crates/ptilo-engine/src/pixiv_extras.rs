@@ -26,7 +26,8 @@ pub async fn search_autocomplete(
     let mut req = client
         .get(&url)
         .header("Referer", PIXIV_REFERER)
-        .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+        .header("Accept-Language", "zh_CN")
+        .header("App-Accept-Language", "zh-hans");
     if let Some(tok) = access_token {
         req = req.bearer_auth(tok);
     }
@@ -78,7 +79,8 @@ pub async fn spotlight_articles(
     let mut req = client
         .get(&url)
         .header("Referer", PIXIV_REFERER)
-        .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+        .header("Accept-Language", "zh_CN")
+        .header("App-Accept-Language", "zh-hans");
     if let Some(tok) = access_token {
         req = req.bearer_auth(tok);
     }

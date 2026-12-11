@@ -27,7 +27,8 @@ void main() {
     final transport = _Transport();
     await tester.pumpWidget(_surface(PtiloCoreClient(transport: transport)));
     expect(find.text('作品'), findsOneWidget);
-    expect(find.text('タグ'), findsOneWidget);
+    // Pixiv 官方 translated_name 默认展示，无需点翻译。
+    expect(find.text('タグ / Tag'), findsOneWidget);
     await tester.tap(_button);
     await tester.pump();
     expect(transport.params.single['texts'], ['作品', '説明']);
@@ -41,6 +42,7 @@ void main() {
     await tester.tap(_button);
     await tester.pumpAndSettle();
     expect(find.text('作品'), findsOneWidget);
+    expect(find.text('タグ / Tag'), findsOneWidget);
     await tester.tap(_button);
     await tester.pumpAndSettle();
     expect(find.text('作品\nWork'), findsOneWidget);
