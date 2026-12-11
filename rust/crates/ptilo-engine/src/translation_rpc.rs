@@ -20,7 +20,17 @@ pub(super) async fn translate(params: Value) -> Value {
             Error::InvalidResponse => {
                 failure("TRANSLATION_INVALID_RESPONSE", &error.to_string(), true)
             }
-            _ => failure("TRANSLATION_UNAVAILABLE", &error.to_string(), true),
+            Error::Credentials => failure("TRANSLATION_CREDENTIALS", &error.to_string(), false),
+            Error::RateLimited => failure("TRANSLATION_RATE_LIMITED", &error.to_string(), true),
+            Error::UnsupportedLanguage => failure(
+                "TRANSLATION_UNSUPPORTED_LANGUAGE",
+                &error.to_string(),
+                false,
+            ),
+            Error::Provider(_) => failure("TRANSLATION_PROVIDER_ERROR", &error.to_string(), false),
+            Error::Http(_) | Error::Transport => {
+                failure("TRANSLATION_UNAVAILABLE", &error.to_string(), true)
+            }
         },
     }
 }

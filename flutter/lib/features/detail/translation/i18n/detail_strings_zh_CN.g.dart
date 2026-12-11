@@ -99,6 +99,45 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '翻译失败，仍显示原文。可重试或切换引擎。'
 	String get failed => '翻译失败，仍显示原文。可重试或切换引擎。';
+
+	/// zh-CN: 'Index Translate（在线，无需密钥）'
+	String get indexTranslate => 'Index Translate（在线，无需密钥）';
+
+	/// zh-CN: '百度翻译'
+	String get baidu => '百度翻译';
+
+	/// zh-CN: '微软翻译（Azure）'
+	String get microsoft => '微软翻译（Azure）';
+
+	/// zh-CN: '配置 $engine'
+	String cloudCredentials({required Object engine}) => '配置 ${engine}';
+
+	/// zh-CN: '只在当前详情页内存中保留凭据。翻译时，原文将发送给所选服务。'
+	String get cloudCredentialsHint => '只在当前详情页内存中保留凭据。翻译时，原文将发送给所选服务。';
+
+	/// zh-CN: '百度 App ID'
+	String get baiduAppId => '百度 App ID';
+
+	/// zh-CN: '百度密钥'
+	String get baiduSecret => '百度密钥';
+
+	/// zh-CN: 'Azure Translator 密钥'
+	String get microsoftKey => 'Azure Translator 密钥';
+
+	/// zh-CN: 'Azure 区域（全球资源可留空）'
+	String get microsoftRegion => 'Azure 区域（全球资源可留空）';
+
+	/// zh-CN: '此项必填'
+	String get requiredField => '此项必填';
+
+	/// zh-CN: '翻译服务拒绝了凭据。请从引擎菜单重新配置。'
+	String get credentialsRejected => '翻译服务拒绝了凭据。请从引擎菜单重新配置。';
+
+	/// zh-CN: '请求过于频繁或额度不足。请稍后重试或切换引擎。'
+	String get rateLimited => '请求过于频繁或额度不足。请稍后重试或切换引擎。';
+
+	/// zh-CN: '所选翻译引擎不支持此语言。'
+	String get cloudUnsupported => '所选翻译引擎不支持此语言。';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -127,6 +166,19 @@ extension on Translations {
 			'ptilo.unavailable' => '当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。',
 			'ptilo.unsupported' => 'Apple 系统翻译不支持当前语言组合。',
 			'ptilo.failed' => '翻译失败，仍显示原文。可重试或切换引擎。',
+			'ptilo.indexTranslate' => 'Index Translate（在线，无需密钥）',
+			'ptilo.baidu' => '百度翻译',
+			'ptilo.microsoft' => '微软翻译（Azure）',
+			'ptilo.cloudCredentials' => ({required Object engine}) => '配置 ${engine}',
+			'ptilo.cloudCredentialsHint' => '只在当前详情页内存中保留凭据。翻译时，原文将发送给所选服务。',
+			'ptilo.baiduAppId' => '百度 App ID',
+			'ptilo.baiduSecret' => '百度密钥',
+			'ptilo.microsoftKey' => 'Azure Translator 密钥',
+			'ptilo.microsoftRegion' => 'Azure 区域（全球资源可留空）',
+			'ptilo.requiredField' => '此项必填',
+			'ptilo.credentialsRejected' => '翻译服务拒绝了凭据。请从引擎菜单重新配置。',
+			'ptilo.rateLimited' => '请求过于频繁或额度不足。请稍后重试或切换引擎。',
+			'ptilo.cloudUnsupported' => '所选翻译引擎不支持此语言。',
 			_ => null,
 		};
 	}

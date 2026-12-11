@@ -66,6 +66,19 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get unavailable => 'Apple system translation is unavailable in this host (requires macOS 26 or later).';
 	@override String get unsupported => 'Apple system translation does not support this language pair.';
 	@override String get failed => 'Translation failed. Showing the original. Retry or switch engines.';
+	@override String get indexTranslate => 'Index Translate (online, no key)';
+	@override String get baidu => 'Baidu Translate';
+	@override String get microsoft => 'Microsoft Translator (Azure)';
+	@override String cloudCredentials({required Object engine}) => 'Configure ${engine}';
+	@override String get cloudCredentialsHint => 'Credentials are kept in memory on this detail page only. Text is sent to the selected service when you translate.';
+	@override String get baiduAppId => 'Baidu App ID';
+	@override String get baiduSecret => 'Baidu secret';
+	@override String get microsoftKey => 'Azure Translator key';
+	@override String get microsoftRegion => 'Azure region (optional for global resources)';
+	@override String get requiredField => 'This field is required';
+	@override String get credentialsRejected => 'The provider rejected your credentials. Reconfigure them from the engine menu.';
+	@override String get rateLimited => 'The provider is rate limited or out of quota. Try again later or switch engines.';
+	@override String get cloudUnsupported => 'The selected translation engine does not support this language.';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -94,6 +107,19 @@ extension on TranslationsEnUs {
 			'ptilo.unavailable' => 'Apple system translation is unavailable in this host (requires macOS 26 or later).',
 			'ptilo.unsupported' => 'Apple system translation does not support this language pair.',
 			'ptilo.failed' => 'Translation failed. Showing the original. Retry or switch engines.',
+			'ptilo.indexTranslate' => 'Index Translate (online, no key)',
+			'ptilo.baidu' => 'Baidu Translate',
+			'ptilo.microsoft' => 'Microsoft Translator (Azure)',
+			'ptilo.cloudCredentials' => ({required Object engine}) => 'Configure ${engine}',
+			'ptilo.cloudCredentialsHint' => 'Credentials are kept in memory on this detail page only. Text is sent to the selected service when you translate.',
+			'ptilo.baiduAppId' => 'Baidu App ID',
+			'ptilo.baiduSecret' => 'Baidu secret',
+			'ptilo.microsoftKey' => 'Azure Translator key',
+			'ptilo.microsoftRegion' => 'Azure region (optional for global resources)',
+			'ptilo.requiredField' => 'This field is required',
+			'ptilo.credentialsRejected' => 'The provider rejected your credentials. Reconfigure them from the engine menu.',
+			'ptilo.rateLimited' => 'The provider is rate limited or out of quota. Try again later or switch engines.',
+			'ptilo.cloudUnsupported' => 'The selected translation engine does not support this language.',
 			_ => null,
 		};
 	}
