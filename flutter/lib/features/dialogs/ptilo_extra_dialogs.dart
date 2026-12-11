@@ -9,6 +9,7 @@ import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/settings/ptilo_settings_extra_dialog_parts.dart' show showPtiloThumbnailBarCustomizeDialog;
@@ -31,7 +32,8 @@ Future<void> showPtiloCardCustomizeDialog(
         final opacity = store.doubleValue('cards.cardOverlayOpacity', 0.62);
         final showTitle = store.boolValue('cards.cardShowTitle', true);
         final titleMaxLines = store.intValue('cards.cardTitleMaxLines', 2);
-        final showTags = store.boolValue('cards.cardShowTags', false);
+        final tagDisplayMode = PtiloCardTagDisplayMode.fromStore(store);
+        final showTags = tagDisplayMode != PtiloCardTagDisplayMode.off;
         final showAuthor = store.boolValue('cards.cardShowAuthor', true);
         final showBadges = store.boolValue('cards.cardShowBadges', true);
         final showBookmarks = store.boolValue('cards.cardShowBookmarks', true);
@@ -57,7 +59,10 @@ Future<void> showPtiloCardCustomizeDialog(
                   store.setValue('cards.cardOverlayOpacity', 0.62);
                   store.setValue('cards.cardShowTitle', true);
                   store.setValue('cards.cardTitleMaxLines', 2);
-                  store.setValue('cards.cardShowTags', false);
+                  savePtiloCardTagDisplayMode(
+                    store,
+                    PtiloCardTagDisplayMode.off,
+                  );
                   store.setValue('cards.cardShowAuthor', true);
                   store.setValue('cards.cardShowBadges', true);
                   store.setValue('cards.cardShowBookmarks', true);
@@ -151,6 +156,7 @@ Future<void> showPtiloCardCustomizeDialog(
                     showTitle: showTitle,
                     titleMaxLines: titleMaxLines,
                     showTags: showTags,
+                    tagDisplayMode: tagDisplayMode,
                     showAuthor: showAuthor,
                     showBadges: showBadges,
                     showBookmarks: showBookmarks,
@@ -225,12 +231,66 @@ Future<void> showPtiloCardCustomizeDialog(
                   ],
                 ),
               ),
-              PtiloSegmentedSwitchTile(
+              PtiloSegmentedTile(
                 index: 2,
                 count: 5,
-                title: ptiloL10n(context, '作品标签', 'Artwork Tags'),
-                value: showTags,
-                onChanged: (v) => store.setValue('cards.cardShowTags', v),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        ptiloL10n(context, '作品标签', 'Artwork Tags'),
+                        style: tt.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    for (final opt in [
+                      (
+                        mode: PtiloCardTagDisplayMode.off,
+                        label: ptiloL10n(context, '不显示', 'Off'),
+                      ),
+                      (
+                        mode: PtiloCardTagDisplayMode.favoritesOnly,
+                        label: ptiloL10n(context, '仅已收藏', 'Favorites'),
+                      ),
+                      (
+                        mode: PtiloCardTagDisplayMode.all,
+                        label: ptiloL10n(context, '全部', 'All'),
+                      ),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () =>
+                              savePtiloCardTagDisplayMode(store, opt.mode),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tagDisplayMode == opt.mode
+                                  ? scheme.primaryContainer
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              opt.label,
+                              style: tt.labelMedium?.copyWith(
+                                fontWeight: tagDisplayMode == opt.mode
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: tagDisplayMode == opt.mode
+                                    ? scheme.onPrimaryContainer
+                                    : scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               PtiloSegmentedSwitchTile(
                 index: 3,
@@ -536,7 +596,7 @@ Future<void> showPtiloDockCustomizeDialog(
                       context,
                       settingsStore: settingsStore,
                     ),
-                    icon: const Icon(Icons.reorder_rounded, size: 16),
+                    icon: const GlyphIcon(AppGlyphs.dragHandle, size: 16),
                     label: Text(
                       ptiloL10n(
                         context,
@@ -562,7 +622,7 @@ Future<void> showPtiloDockCustomizeDialog(
                     count: 3,
                     child: Row(
                       children: [
-                        Icon(Icons.drag_indicator_rounded, size: 18, color: scheme.onSurfaceVariant),
+                        GlyphIcon(AppGlyphs.dragHandle, size: 18, color: scheme.onSurfaceVariant),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -722,11 +782,7 @@ class PtiloTopNotificationOverlay extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.notifications_active_rounded,
-              size: 16,
-              color: scheme.onPrimaryContainer,
-            ),
+            GlyphIcon(AppGlyphs.bell, fill: 1.0, size: 16, color: scheme.onPrimaryContainer),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -743,11 +799,7 @@ class PtiloTopNotificationOverlay extends StatelessWidget {
               const SizedBox(width: 6),
               GestureDetector(
                 onTap: onDismiss,
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 16,
-                  color: scheme.onPrimaryContainer,
-                ),
+                child: GlyphIcon(AppGlyphs.close, size: 16, color: scheme.onPrimaryContainer),
               ),
             ],
           ],
@@ -784,11 +836,7 @@ class PtiloGlobalHubOverlay extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
-              Icon(
-                Icons.bolt_rounded,
-                size: 18,
-                color: scheme.onSecondaryContainer,
-              ),
+              GlyphIcon(AppGlyphs.bolt, size: 18, color: scheme.onSecondaryContainer),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

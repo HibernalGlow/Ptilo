@@ -4,6 +4,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 
 /// 作品详情媒体聚光灯（Detail Media Spotlight）配置与实时演练舞台：
 /// 替代原 `cards.detailMediaSpotlight*` / `cards.detailPanelCollapsedByDefault` 等残留 Kotlin 原始字段。
@@ -70,7 +71,8 @@ class _PtiloSpotlightPreviewStageState
       false,
     );
     final gridSpacing = _store.intValue('cards.cardGridSpacingDp', 12);
-    final showTags = _store.boolValue('cards.cardShowTags', false);
+    final tagDisplayMode = PtiloCardTagDisplayMode.fromStore(_store);
+    final showTags = tagDisplayMode != PtiloCardTagDisplayMode.off;
     final showBadges = _store.boolValue('cards.cardShowBadges', true);
 
     Widget buildToolbarPill() {
@@ -83,11 +85,11 @@ class _PtiloSpotlightPreviewStageState
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.favorite_rounded, size: 12, color: scheme.onInverseSurface),
+            GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 12, color: scheme.onInverseSurface),
             const SizedBox(width: 6),
-            Icon(Icons.download_rounded, size: 12, color: scheme.onInverseSurface),
+            GlyphIcon(AppGlyphs.download, size: 12, color: scheme.onInverseSurface),
             const SizedBox(width: 6),
-            Icon(Icons.close_fullscreen_rounded, size: 12, color: scheme.onInverseSurface),
+            GlyphIcon(AppGlyphs.fullscreenExit, size: 12, color: scheme.onInverseSurface),
           ],
         ),
       );
@@ -340,9 +342,34 @@ class _PtiloSpotlightPreviewStageState
           runSpacing: 6,
           children: [
             VenireAnimatedPill(
-              label: ptiloL10n(context, '卡片显示标签', 'Show Card Tags'),
+              label: switch (tagDisplayMode) {
+                PtiloCardTagDisplayMode.off => ptiloL10n(
+                  context,
+                  '卡片标签：关闭',
+                  'Card Tags: Off',
+                ),
+                PtiloCardTagDisplayMode.favoritesOnly => ptiloL10n(
+                  context,
+                  '卡片标签：仅已收藏',
+                  'Card Tags: Favorites',
+                ),
+                PtiloCardTagDisplayMode.all => ptiloL10n(
+                  context,
+                  '卡片标签：全部',
+                  'Card Tags: All',
+                ),
+              },
               selected: showTags,
-              onTap: () => _store.setValue('cards.cardShowTags', !showTags),
+              onTap: () {
+                final next = switch (tagDisplayMode) {
+                  PtiloCardTagDisplayMode.off =>
+                    PtiloCardTagDisplayMode.favoritesOnly,
+                  PtiloCardTagDisplayMode.favoritesOnly =>
+                    PtiloCardTagDisplayMode.all,
+                  PtiloCardTagDisplayMode.all => PtiloCardTagDisplayMode.off,
+                };
+                savePtiloCardTagDisplayMode(_store, next);
+              },
             ),
             VenireAnimatedPill(
               label: ptiloL10n(context, '卡片显示角标', 'Show Card Badges'),
@@ -379,12 +406,9 @@ class _PtiloSpotlightPreviewStageState
         FilledButton.tonalIcon(
           key: const ValueKey('spotlight_stage_toggle_btn'),
           onPressed: () => setState(() => _spotlightActive = !_spotlightActive),
-          icon: Icon(
-            _spotlightActive
+          icon: VenireAutoGlyphIcon.fromIconData(_spotlightActive
                 ? Icons.close_fullscreen_rounded
-                : Icons.open_in_full_rounded,
-            size: 15,
-          ),
+                : Icons.open_in_full_rounded, size: 15),
           label: Text(
             _spotlightActive
                 ? ptiloL10n(context, '退出聚光灯预览', 'Exit Spotlight')
@@ -493,11 +517,7 @@ class _PtiloNavigationChromeStageState
                         : Row(
                             children: [
                               if (showLogo) ...[
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 14,
-                                  color: scheme.primary,
-                                ),
+                                GlyphIcon(AppGlyphs.sparkle, fill: 1.0, size: 14, color: scheme.primary),
                                 const SizedBox(width: 6),
                               ],
                               if (showSearch)
@@ -522,11 +542,7 @@ class _PtiloNavigationChromeStageState
                                 const Spacer(),
                               if (showQuickReview) ...[
                                 const SizedBox(width: 6),
-                                Icon(
-                                  Icons.bolt_rounded,
-                                  size: 14,
-                                  color: scheme.tertiary,
-                                ),
+                                GlyphIcon(AppGlyphs.bolt, size: 14, color: scheme.tertiary),
                               ],
                             ],
                           ),
@@ -663,11 +679,7 @@ class _PtiloNavigationChromeStageState
                       color: scheme.primary,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      Icons.arrow_upward_rounded,
-                      size: 13,
-                      color: scheme.onPrimary,
-                    ),
+                    child: GlyphIcon(AppGlyphs.arrowUp, size: 13, color: scheme.onPrimary),
                   ),
                 ),
             ],
@@ -819,12 +831,9 @@ class _PtiloNavigationChromeStageState
           key: const ValueKey('nav_stage_scroll_btn'),
           onPressed: () =>
               setState(() => _simulatedScrolled = !_simulatedScrolled),
-          icon: Icon(
-            _simulatedScrolled
+          icon: VenireAutoGlyphIcon.fromIconData(_simulatedScrolled
                 ? Icons.arrow_upward_rounded
-                : Icons.arrow_downward_rounded,
-            size: 15,
-          ),
+                : Icons.arrow_downward_rounded, size: 15),
           label: Text(
             _simulatedScrolled
                 ? ptiloL10n(context, '回到顶部', 'Scroll to Top')
@@ -848,11 +857,7 @@ class _PtiloNavigationChromeStageState
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          icon,
-          size: 12,
-          color: selected ? scheme.primary : scheme.onSurfaceVariant,
-        ),
+        VenireAutoGlyphIcon.fromIconData(icon, size: 12, color: selected ? scheme.primary : scheme.onSurfaceVariant),
         if (showText) ...[
           const SizedBox(width: 3),
           Text(

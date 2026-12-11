@@ -4,6 +4,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 对齐原版 `PtiloFeedDensityPopover.kt` 常量。
@@ -81,6 +82,8 @@ class PtiloFeedDensityPanel extends StatelessWidget {
       'cards.socialMultiColumnThresholdDp': kSocialMultiColumnDefault,
       'cards.socialPostColumnMode': 'SINGLE',
       'cards.mergeSingleImagePosts': false,
+      'cards.cardTagDisplayMode': PtiloCardTagDisplayMode.off.storageValue,
+      'cards.cardShowTags': false,
     });
     controller.setCardAspectMode(PtiloCardAspectMode.masonry);
     controller.setMasonryMultiImageCarousel(true);
@@ -113,6 +116,7 @@ class PtiloFeedDensityPanel extends StatelessWidget {
         ? controller.layoutModeFor(destination!)
         : controller.layoutMode;
     final isSocial = activeLayout == PtiloFeedLayoutMode.stream;
+    final tagDisplayMode = PtiloCardTagDisplayMode.fromStore(store);
 
     return SizedBox(
       width: 308,
@@ -324,6 +328,34 @@ class PtiloFeedDensityPanel extends StatelessWidget {
                     ),
                     onChanged: (v) =>
                         store.setValue('cards.socialSwipeStepScroll', v),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _Section(
+                title: ptiloL10n(context, '卡片标签显示', 'Card Tag Display'),
+                active: tagDisplayMode != PtiloCardTagDisplayMode.off,
+                children: [
+                  ConnectedButtonGroup.singleSelect<PtiloCardTagDisplayMode>(
+                    key: const ValueKey('ptilo_density_tag_display_mode'),
+                    size: ConnectedButtonSize.xs,
+                    selected: tagDisplayMode,
+                    onChanged: (mode) =>
+                        savePtiloCardTagDisplayMode(store, mode),
+                    options: [
+                      ConnectedButtonOption(
+                        value: PtiloCardTagDisplayMode.off,
+                        label: Text(ptiloL10n(context, '不显示', 'Off')),
+                      ),
+                      ConnectedButtonOption(
+                        value: PtiloCardTagDisplayMode.favoritesOnly,
+                        label: Text(ptiloL10n(context, '仅已收藏', 'Favorites')),
+                      ),
+                      ConnectedButtonOption(
+                        value: PtiloCardTagDisplayMode.all,
+                        label: Text(ptiloL10n(context, '全部', 'All')),
+                      ),
+                    ],
                   ),
                 ],
               ),

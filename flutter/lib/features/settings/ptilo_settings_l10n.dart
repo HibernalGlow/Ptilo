@@ -5,6 +5,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 
 /// 独立弹窗也可能挂在模块外的 Navigator 上；没有模块翻译作用域时使用 slang 当前语言。
 Translations ptiloSettingTranslations(BuildContext context) =>
@@ -103,7 +104,7 @@ class PtiloLabeledSliderRow extends StatelessWidget {
             ),
             if (trailingIcon != null) ...[
               const SizedBox(width: 8),
-              Icon(trailingIcon, size: 18, color: scheme.onSurfaceVariant),
+              VenireAutoGlyphIcon.fromIconData(trailingIcon, size: 18, color: scheme.onSurfaceVariant),
             ],
           ],
         ),
@@ -150,6 +151,7 @@ class PtiloLiveArtworkPreviewCard extends StatelessWidget {
     required this.showTitle,
     required this.titleMaxLines,
     required this.showTags,
+    this.tagDisplayMode,
     required this.showAuthor,
     required this.showBadges,
     required this.showBookmarks,
@@ -163,6 +165,7 @@ class PtiloLiveArtworkPreviewCard extends StatelessWidget {
   final bool showTitle;
   final int titleMaxLines;
   final bool showTags;
+  final PtiloCardTagDisplayMode? tagDisplayMode;
   final bool showAuthor;
   final bool showBadges;
   final bool showBookmarks;
@@ -246,26 +249,45 @@ class PtiloLiveArtworkPreviewCard extends StatelessWidget {
                 fontWeight: FontWeight.w800,
               ),
             ),
-          if (showTags) ...[
+          if ((tagDisplayMode ??
+                  (showTags
+                      ? PtiloCardTagDisplayMode.all
+                      : PtiloCardTagDisplayMode.off)) !=
+              PtiloCardTagDisplayMode.off) ...[
             const SizedBox(height: 3),
             Wrap(
               spacing: 4,
               children: [
-                for (final tag in const ['#夜空', '#风景', '#原创'])
+                for (final entry in (tagDisplayMode ==
+                        PtiloCardTagDisplayMode.favoritesOnly
+                    ? const [(label: '#夜空', fav: true)]
+                    : const [
+                        (label: '#夜空', fav: true),
+                        (label: '#风景', fav: false),
+                        (label: '#原创', fav: false),
+                      ]))
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: onDark
-                          ? Colors.white.withValues(alpha: 0.16)
-                          : scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(6),
+                      color: entry.fav
+                          ? scheme.primaryContainer.withValues(alpha: 0.88)
+                          : (onDark
+                                ? Colors.white.withValues(alpha: 0.16)
+                                : scheme.surfaceContainerHighest),
+                      borderRadius: BorderRadius.circular(entry.fav ? 999 : 6),
                     ),
                     child: Text(
-                      tag,
-                      style: tt.labelSmall?.copyWith(fontSize: 10, color: fg),
+                      entry.label,
+                      style: tt.labelSmall?.copyWith(
+                        fontSize: 10,
+                        fontWeight: entry.fav
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: entry.fav ? scheme.onPrimaryContainer : fg,
+                      ),
                     ),
                   ),
               ],
@@ -306,11 +328,7 @@ class PtiloLiveArtworkPreviewCard extends StatelessWidget {
                       color: scheme.tertiaryContainer,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      Icons.favorite_rounded,
-                      size: 13,
-                      color: scheme.onTertiaryContainer,
-                    ),
+                    child: GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 13, color: scheme.onTertiaryContainer),
                   ),
               ],
             ),

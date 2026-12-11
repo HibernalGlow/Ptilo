@@ -236,6 +236,8 @@ class PtiloSettingsStore extends ChangeNotifier {
         'navigation.mobileBubblePlacement',
         'detail.toolbarCustomization',
         'contextMenu.layout.ptilo_detail_more',
+        'cards.cardTagDisplayMode',
+        'cards.cardShowTags',
         'cards.detailPresentationStyle',
         'cards.detailSidebarSide',
         'cards.detailSidebarPinned',

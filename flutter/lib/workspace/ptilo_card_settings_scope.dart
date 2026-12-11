@@ -2,6 +2,48 @@ import 'package:flutter/widgets.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
+/// 瀑布流与信息流卡片的标签显示模式。
+enum PtiloCardTagDisplayMode {
+  off('OFF'),
+  favoritesOnly('FAVORITES_ONLY'),
+  all('ALL');
+
+  const PtiloCardTagDisplayMode(this.storageValue);
+  final String storageValue;
+
+  static PtiloCardTagDisplayMode fromStorage(
+    String? raw, {
+    required bool legacyShowTags,
+  }) {
+    final normalized = raw?.trim().toUpperCase() ?? '';
+    return switch (normalized) {
+      'OFF' => PtiloCardTagDisplayMode.off,
+      'FAVORITES_ONLY' => PtiloCardTagDisplayMode.favoritesOnly,
+      'ALL' => PtiloCardTagDisplayMode.all,
+      _ => legacyShowTags
+          ? PtiloCardTagDisplayMode.all
+          : PtiloCardTagDisplayMode.off,
+    };
+  }
+
+  static PtiloCardTagDisplayMode fromStore(PtiloSettingsStore store) {
+    final raw = store.stringValue('cards.cardTagDisplayMode', '');
+    final legacy = store.boolValue('cards.cardShowTags', false);
+    return fromStorage(raw, legacyShowTags: legacy);
+  }
+}
+
+/// 统一写入卡片标签显示模式，并同步维护旧版布尔键 `cards.cardShowTags`。
+Future<bool> savePtiloCardTagDisplayMode(
+  PtiloSettingsStore store,
+  PtiloCardTagDisplayMode mode,
+) {
+  return store.setValues({
+    'cards.cardTagDisplayMode': mode.storageValue,
+    'cards.cardShowTags': mode != PtiloCardTagDisplayMode.off,
+  });
+}
+
 /// 卡片信息显示偏好（对齐原版 Ptilo `CardInformationPreferences`）。
 ///
 /// 由 `cards.*` 设置键派生；卡片只消费此快照，不自行维护平行状态。
@@ -10,7 +52,8 @@ class PtiloCardInformation {
   const PtiloCardInformation({
     this.showTitle = true,
     this.titleMaxLines = 1,
-    this.showTags = false,
+    PtiloCardTagDisplayMode? tagDisplayMode,
+    bool showTags = false,
     this.showAuthor = true,
     this.showAuthorAvatar = true,
     this.showBookmarks = true,
@@ -24,14 +67,18 @@ class PtiloCardInformation {
     this.showR18Badge = true,
     this.borderWidth = 0,
     this.elevation = 1,
-  });
+  }) : tagDisplayMode =
+           tagDisplayMode ??
+           (showTags
+               ? PtiloCardTagDisplayMode.all
+               : PtiloCardTagDisplayMode.off);
 
   factory PtiloCardInformation.fromStore(
     PtiloSettingsStore store,
   ) => PtiloCardInformation(
     showTitle: store.boolValue('cards.cardShowTitle', true),
     titleMaxLines: store.intValue('cards.cardTitleMaxLines', 1).clamp(1, 3),
-    showTags: store.boolValue('cards.cardShowTags', false),
+    tagDisplayMode: PtiloCardTagDisplayMode.fromStore(store),
     showAuthor: store.boolValue('cards.cardShowAuthor', true),
     showAuthorAvatar: store.boolValue('cards.cardShowAuthorAvatar', true),
     showBookmarks: store.boolValue('cards.cardShowBookmarks', true),
@@ -58,7 +105,7 @@ class PtiloCardInformation {
 
   final bool showTitle;
   final int titleMaxLines;
-  final bool showTags;
+  final PtiloCardTagDisplayMode tagDisplayMode;
   final bool showAuthor;
   final bool showAuthorAvatar;
   final bool showBookmarks;
@@ -72,6 +119,10 @@ class PtiloCardInformation {
   final bool showR18Badge;
   final double borderWidth;
   final double elevation;
+
+  bool get showTags => tagDisplayMode != PtiloCardTagDisplayMode.off;
+  bool get showFavoriteTagsOnly =>
+      tagDisplayMode == PtiloCardTagDisplayMode.favoritesOnly;
 
   /// 收藏数显示：开启缩写时 1234 → 1.2k，12345 → 12k，1234567 → 1.2M。
   String formatCount(int count) {
