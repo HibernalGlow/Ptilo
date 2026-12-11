@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
@@ -47,6 +48,8 @@ part 'ptilo_settings_panes_visual_reading.dart';
 part 'ptilo_settings_panes_visual_quick_review.dart';
 part 'ptilo_settings_panes_visual_nav.dart';
 part 'ptilo_settings_panes_visual_theme.dart';
+part 'ptilo_settings_panes_visual_theme_dock.dart';
+part 'ptilo_settings_panes_visual_appearance.dart';
 
 /// 视觉、交互与阅读类 9 个设置详情面板（1:1 复刻原版 CMP 基线 + 全部写入 `PtiloSettingsStore` → 后端）：
 /// `cards` / `theme` / `appearance` / `navigation` / `pulseHub` / `reader` / `browse` / `quickReview` / `stackReview`。
@@ -587,7 +590,7 @@ class _PtiloVisualSettingsDetailPaneState
           ),
         ),
       ),
-      PtiloSpotlightPreviewStage(settingsStore: settingsStore),
+      VenireSettingsWideSlot(child: PtiloSpotlightPreviewStage(settingsStore: settingsStore)),
     ];
   }
 }

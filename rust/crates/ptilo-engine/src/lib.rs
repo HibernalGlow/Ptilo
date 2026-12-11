@@ -51,6 +51,7 @@ pub mod reader_and_mute;
 pub mod search_presets_and_ranking;
 pub mod service;
 pub mod settings_compat;
+pub mod settings_detail_media;
 pub mod source_and_search;
 pub mod sync_backup_domains;
 pub mod ugoira;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
@@ -828,7 +829,7 @@ class _PtiloSystemSettingsDetailPaneState
           ],
         ),
       ),
-      PtiloBookmarkInteractionStage(settingsStore: store),
+      VenireSettingsWideSlot(child: PtiloBookmarkInteractionStage(settingsStore: store)),
     ];
   }
 }

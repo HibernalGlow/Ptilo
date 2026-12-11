@@ -202,7 +202,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
             child: Text(t.ptilo.rollback),
           ),
         ),
-      PtiloDownloadPipelineStage(settingsStore: store),
+      VenireSettingsWideSlot(child: PtiloDownloadPipelineStage(settingsStore: store)),
     ];
   }
 
