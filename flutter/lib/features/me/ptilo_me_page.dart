@@ -232,13 +232,9 @@ class _PtiloMePageState extends State<PtiloMePage> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.palette_outlined,
-                          size: 16,
-                          color: Theme.of(
+                        GlyphIcon(AppGlyphs.palette, size: 16, color: Theme.of(
                             context,
-                          ).colorScheme.onSecondaryContainer,
-                        ),
+                          ).colorScheme.onSecondaryContainer),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -543,7 +539,7 @@ class _MeCompactAccountHeader extends StatelessWidget {
                             vertical: 10,
                           ),
                         ),
-                        icon: const Icon(Icons.settings_rounded, size: 16),
+                        icon: const GlyphIcon(AppGlyphs.settings, fill: 1.0, size: 16),
                         label: Text(t.ptilo.settings),
                       ),
                       const SizedBox(width: 8),
@@ -556,7 +552,7 @@ class _MeCompactAccountHeader extends StatelessWidget {
                             vertical: 10,
                           ),
                         ),
-                        icon: const Icon(Icons.person_outline_rounded, size: 16),
+                        icon: const GlyphIcon(AppGlyphs.account, size: 16),
                         label: Text(t.ptilo.homepage),
                       ),
                       const SizedBox(width: 8),
@@ -590,7 +586,7 @@ class _MeCompactAccountHeader extends StatelessWidget {
                             shape: const StadiumBorder(),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                           ),
-                          icon: const Icon(Icons.person_outline_rounded, size: 16),
+                          icon: const GlyphIcon(AppGlyphs.account, size: 16),
                           label: const Text('个人主页'),
                         ),
                       ),
@@ -672,7 +668,7 @@ class _MeQuickActionBentoTile extends StatelessWidget {
                       width: 34,
                       height: 34,
                       color: badgeBg,
-                      child: Icon(icon, size: 18, color: badgeFg),
+                      child: VenireAutoGlyphIcon.fromIconData(icon, size: 18, color: badgeFg),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -685,11 +681,7 @@ class _MeQuickActionBentoTile extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    GlyphIcon(AppGlyphs.chevronForward, size: 18, color: scheme.onSurfaceVariant),
                   ],
                 )
               : Column(
@@ -703,14 +695,10 @@ class _MeQuickActionBentoTile extends StatelessWidget {
                           width: 36,
                           height: 36,
                           color: badgeBg,
-                          child: Icon(icon, size: 18, color: badgeFg),
+                          child: VenireAutoGlyphIcon.fromIconData(icon, size: 18, color: badgeFg),
                         ),
                         const Spacer(),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        GlyphIcon(AppGlyphs.chevronForward, size: 18, color: scheme.onSurfaceVariant),
                       ],
                     ),
                     const SizedBox(height: 8),

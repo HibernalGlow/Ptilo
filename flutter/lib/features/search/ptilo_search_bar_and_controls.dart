@@ -306,11 +306,7 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                         ),
                         child: Row(
                           children: [
-                            Icon(
-                              Icons.search_rounded,
-                              size: 18,
-                              color: scheme.primary,
-                            ),
+                            GlyphIcon(AppGlyphs.search, size: 18, color: scheme.primary),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -366,11 +362,7 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                             padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
                             child: Row(
                               children: [
-                                Icon(
-                                  Icons.tag_rounded,
-                                  size: 16,
-                                  color: scheme.primary,
-                                ),
+                                GlyphIcon(AppGlyphs.sell, size: 16, color: scheme.primary),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
@@ -405,7 +397,7 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                                   ),
                                   tooltip: '追加标签',
                                   visualDensity: VisualDensity.compact,
-                                  icon: const Icon(Icons.add_rounded, size: 17),
+                                  icon: const GlyphIcon(AppGlyphs.add, size: 17),
                                   onPressed: () {
                                     widget.onAppendAutocomplete(tag.name);
                                     _focusNode.requestFocus();
@@ -698,11 +690,7 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                   label: chip,
                   unselectedColor: scheme.secondaryContainer,
                   unselectedForegroundColor: scheme.onSecondaryContainer,
-                  trailing: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: scheme.onSecondaryContainer,
-                  ),
+                  trailing: GlyphIcon(AppGlyphs.close, size: 16, color: scheme.onSecondaryContainer),
                   onTap: () => widget.onRemoveChip(chip),
                 ),
             ],
@@ -754,7 +742,7 @@ class PtiloSearchTypeSwitcher extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(selectedType.icon, size: 16, color: scheme.primary),
+                VenireAutoGlyphIcon.fromIconData(selectedType.icon, size: 16, color: scheme.primary),
                 const SizedBox(width: 4),
                 Text(
                   selectedType.shortLabel,
@@ -764,11 +752,7 @@ class PtiloSearchTypeSwitcher extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 2),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 14,
-                  color: scheme.onSurfaceVariant,
-                ),
+                GlyphIcon(AppGlyphs.chevronDown, size: 14, color: scheme.onSurfaceVariant),
               ],
             ),
           ),
@@ -803,11 +787,7 @@ class _SmartSuggestionCapsule extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  suggestion.icon,
-                  size: 15,
-                  color: scheme.onSecondaryContainer,
-                ),
+                VenireAutoGlyphIcon.fromIconData(suggestion.icon, size: 15, color: scheme.onSecondaryContainer),
                 const SizedBox(width: 6),
                 Text(
                   suggestion.label,
@@ -877,17 +857,17 @@ class PtiloSearchModeTabs extends StatelessWidget {
         options: const [
           ConnectedButtonOption<int>(
             value: 0,
-            icon: Icon(Icons.palette_rounded, size: 16),
+            icon: GlyphIcon(AppGlyphs.palette, fill: 1.0, size: 16),
             label: Text('插画'),
           ),
           ConnectedButtonOption<int>(
             value: 1,
-            icon: Icon(Icons.person_rounded, size: 16),
+            icon: GlyphIcon(AppGlyphs.account, fill: 1.0, size: 16),
             label: Text('画师'),
           ),
           ConnectedButtonOption<int>(
             value: 2,
-            icon: Icon(Icons.menu_book_rounded, size: 16),
+            icon: GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 16),
             label: Text('小说'),
           ),
         ],
@@ -1040,11 +1020,7 @@ class PtiloSearchSourceScopeStrip extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 2),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 16,
-                            color: scheme.onSecondaryContainer,
-                          ),
+                          GlyphIcon(AppGlyphs.chevronDown, size: 16, color: scheme.onSecondaryContainer),
                         ],
                       ),
                     ),

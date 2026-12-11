@@ -256,7 +256,7 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: 22, color: scheme.primary),
+          VenireAutoGlyphIcon.fromIconData(icon, size: 22, color: scheme.primary),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -355,11 +355,7 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
                   children: [
                     Row(
                       children: [
-                        Icon(
-                          Icons.verified_user_rounded,
-                          size: 22,
-                          color: scheme.primary,
-                        ),
+                        GlyphIcon(AppGlyphs.shield, fill: 1.0, size: 22, color: scheme.primary),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -402,7 +398,7 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
                           onPressed: _loading
                               ? null
                               : () => _refreshStatus(showFeedback: true),
-                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          icon: const GlyphIcon(AppGlyphs.refresh, size: 16),
                           label: Text(ptiloL10n(context, '刷新状态', 'Refresh')),
                         ),
                         if (_isAndroid)
@@ -413,7 +409,7 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
                             onPressed: _loading
                                 ? null
                                 : () => _requestPermission('appSettings'),
-                            icon: const Icon(Icons.settings_rounded, size: 16),
+                            icon: const GlyphIcon(AppGlyphs.settings, fill: 1.0, size: 16),
                             label: Text(
                               ptiloL10n(
                                 context,

@@ -694,7 +694,7 @@ class _PtiloDirectTestPaneState extends State<PtiloDirectTestPane> {
                         child: IconButton.filledTonal(
                           key: const ValueKey('direct_test_back_btn'),
                           onPressed: widget.onBack,
-                          icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                          icon: const GlyphIcon(AppGlyphs.arrowBack, size: 20),
                           tooltip: t.ptilo.back_to_network_settings,
                         ),
                       ),
@@ -733,11 +733,7 @@ class _PtiloDirectTestPaneState extends State<PtiloDirectTestPane> {
                             children: [
                               Row(
                                 children: [
-                                  Icon(
-                                    Icons.hub_rounded,
-                                    size: 20,
-                                    color: scheme.primary,
-                                  ),
+                                  GlyphIcon(AppGlyphs.connections, fill: 1.0, size: 20, color: scheme.primary),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
@@ -1329,11 +1325,9 @@ class _DirectTargetResultCardState extends State<_DirectTargetResultCard> {
                         ],
                       ),
                     ),
-                    Icon(
-                      _expanded
+                    VenireAutoGlyphIcon.fromIconData(_expanded
                           ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded,
-                    ),
+                          : Icons.keyboard_arrow_down_rounded),
                   ],
                 ),
               ),

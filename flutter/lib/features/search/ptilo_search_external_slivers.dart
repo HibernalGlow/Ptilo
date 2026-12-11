@@ -136,7 +136,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
                     tooltip:
                         t.ptilo.one_click_save_as_a_pure_kotlin_local_tag_pool,
                     onPressed: c.createLocalPoolFromActiveSource,
-                    icon: const Icon(Icons.storage_rounded, size: 18),
+                    icon: const GlyphIcon(AppGlyphs.storage, size: 18),
                   ),
                 ],
               ),
@@ -243,7 +243,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
                         ),
                         tooltip: t.ptilo.quick_review,
                         onPressed: onQuickReview,
-                        icon: const Icon(Icons.style_rounded, size: 18),
+                        icon: const GlyphIcon(AppGlyphs.paintbrush, size: 18),
                       ),
                     if (onHandoffResults != null)
                       IconButton.filledTonal(
@@ -252,10 +252,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
                         ),
                         tooltip: t.ptilo.reader_handoff_search,
                         onPressed: onHandoffResults,
-                        icon: const Icon(
-                          Icons.collections_bookmark_outlined,
-                          size: 18,
-                        ),
+                        icon: const GlyphIcon(AppGlyphs.book, size: 18),
                       ),
                   ],
                 ),
@@ -272,7 +269,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
                     Chip(
                       key: const ValueKey('ptilo_external_blacklist_chip'),
                       visualDensity: VisualDensity.compact,
-                      avatar: const Icon(Icons.shield_outlined, size: 14),
+                      avatar: const GlyphIcon(AppGlyphs.shield, size: 14),
                       label: Text(
                         '黑名单已过滤 ${c.activeExternalBlacklistHiddenCount} 项',
                       ),

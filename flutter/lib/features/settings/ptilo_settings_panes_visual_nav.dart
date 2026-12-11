@@ -333,7 +333,7 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
                     );
                   },
                 ),
-                icon: const Icon(Icons.dock_rounded, size: 16),
+                icon: const GlyphIcon(AppGlyphs.layoutTabs, size: 16),
                 label: Text(
                   ptiloL10n(
                     context,
@@ -408,7 +408,7 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
                   context,
                   settingsStore: settingsStore,
                 ),
-                icon: const Icon(Icons.tune_rounded, size: 16),
+                icon: const GlyphIcon(AppGlyphs.sliders, size: 16),
                 label: Text(
                   ptiloL10n(
                     context,

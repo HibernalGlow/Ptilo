@@ -670,12 +670,9 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
                   size: ptiloConnectedTabSize,
                   decoration: ptiloConnectedTabDecoration(context),
                   onPressed: widget.onToggleEditing,
-                  icon: Icon(
-                    widget.isEditing
+                  icon: VenireAutoGlyphIcon.fromIconData(widget.isEditing
                         ? Icons.check_rounded
-                        : Icons.dashboard_customize_outlined,
-                    size: 18,
-                  ),
+                        : Icons.dashboard_customize_outlined, size: 18),
                   label: Text(widget.isEditing ? '完成编辑' : '定制布局'),
                 ),
               ],

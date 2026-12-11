@@ -152,7 +152,7 @@ class _PtiloBooruDiagAndDownloadsSheetState
               controller: _urlCtrl,
               decoration: const InputDecoration(
                 labelText: '站点 Base URL（留空使用引擎默认地址）',
-                prefixIcon: Icon(Icons.public_rounded),
+                prefixIcon: GlyphIcon(AppGlyphs.globe),
               ),
             ),
             const SizedBox(height: 10),
@@ -162,17 +162,17 @@ class _PtiloBooruDiagAndDownloadsSheetState
               children: [
                 FilledButton.tonalIcon(
                   onPressed: _runningDiag ? null : _runDiagnostics,
-                  icon: const Icon(Icons.network_check_rounded, size: 17),
+                  icon: const GlyphIcon(AppGlyphs.networkCheck, size: 17),
                   label: Text(_runningDiag ? '检测中...' : '诊断站点连通性'),
                 ),
                 OutlinedButton.icon(
                   onPressed: _runningDiag ? null : _verifyAccount,
-                  icon: const Icon(Icons.verified_user_outlined, size: 17),
+                  icon: const GlyphIcon(AppGlyphs.shield, size: 17),
                   label: const Text('校验站点凭据'),
                 ),
                 OutlinedButton.icon(
                   onPressed: _loadingQueue ? null : _loadDownloads,
-                  icon: const Icon(Icons.refresh_rounded, size: 17),
+                  icon: const GlyphIcon(AppGlyphs.refresh, size: 17),
                   label: const Text('刷新下载队列'),
                 ),
               ],
@@ -230,7 +230,7 @@ class _PtiloBooruDiagAndDownloadsSheetState
                               if (state == 'PAUSED')
                                 IconButton(
                                   tooltip: '继续下载',
-                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  icon: const GlyphIcon(AppGlyphs.play, fill: 1.0),
                                   onPressed: () async {
                                     await widget.client.resumeBooruDownload(key);
                                     _loadDownloads();
@@ -239,7 +239,7 @@ class _PtiloBooruDiagAndDownloadsSheetState
                               else
                                 IconButton(
                                   tooltip: '暂停',
-                                  icon: const Icon(Icons.pause_rounded),
+                                  icon: const GlyphIcon(AppGlyphs.pause),
                                   onPressed: () async {
                                     await widget.client.pauseBooruDownload(key);
                                     _loadDownloads();
@@ -247,7 +247,7 @@ class _PtiloBooruDiagAndDownloadsSheetState
                                 ),
                               IconButton(
                                 tooltip: '取消',
-                                icon: const Icon(Icons.close_rounded),
+                                icon: const GlyphIcon(AppGlyphs.close),
                                 onPressed: () async {
                                   await widget.client.cancelBooruDownload(key);
                                   _loadDownloads();
@@ -384,7 +384,7 @@ class _PtiloTagCooccurrenceSheetState extends State<_PtiloTagCooccurrenceSheet> 
             const SizedBox(height: 8),
             if (_mappedQuery.isNotEmpty)
               Chip(
-                avatar: const Icon(Icons.translate_rounded, size: 16),
+                avatar: const GlyphIcon(AppGlyphs.translate, size: 16),
                 label: Text('Booru 映射表达式：$_mappedQuery'),
               ),
             if (_hints.isNotEmpty) ...[

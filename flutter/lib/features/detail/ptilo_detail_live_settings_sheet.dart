@@ -218,11 +218,7 @@ class _PtiloDetailLiveSettingsBodyState
                       width: 34,
                       height: 34,
                       color: scheme.primaryContainer,
-                      child: Icon(
-                        Icons.tune_rounded,
-                        size: 17,
-                        color: scheme.onPrimaryContainer,
-                      ),
+                      child: GlyphIcon(AppGlyphs.sliders, size: 17, color: scheme.onPrimaryContainer),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -254,7 +250,7 @@ class _PtiloDetailLiveSettingsBodyState
                     ),
                     IconButton.filledTonal(
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded, size: 18),
+                      icon: const GlyphIcon(AppGlyphs.close, size: 18),
                       tooltip: ptiloL10n(context, '完成', 'Done'),
                     ),
                   ],
@@ -304,15 +300,11 @@ class _PtiloDetailLiveSettingsBodyState
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          isOverridden
+                        VenireAutoGlyphIcon.fromIconData(isOverridden
                               ? Icons.layers_rounded
-                              : Icons.link_rounded,
-                          size: 16,
-                          color: isOverridden
+                              : Icons.link_rounded, size: 16, color: isOverridden
                               ? scheme.primary
-                              : scheme.onSurfaceVariant,
-                        ),
+                              : scheme.onSurfaceVariant),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -391,7 +383,7 @@ class _PtiloDetailLiveSettingsBodyState
                           );
                         }
                       },
-                      icon: const Icon(Icons.restart_alt_rounded, size: 15),
+                      icon: const GlyphIcon(AppGlyphs.reset, size: 15),
                       label: Text(
                         isGlobal
                             ? ptiloL10n(context, '重置全局默认', 'Reset Default')
@@ -515,15 +507,11 @@ class _PtiloDetailLiveSettingsBodyState
                                               -1,
                                             )
                                           : null,
-                                      child: Icon(
-                                        Icons.keyboard_arrow_up_rounded,
-                                        size: 16,
-                                        color: i > 0
+                                      child: GlyphIcon(AppGlyphs.chevronUp, size: 16, color: i > 0
                                             ? scheme.onSurfaceVariant
                                             : scheme.onSurface.withValues(
                                                 alpha: 0.2,
-                                              ),
-                                      ),
+                                              )),
                                     ),
                                     InkWell(
                                       borderRadius: BorderRadius.circular(6),
@@ -534,29 +522,20 @@ class _PtiloDetailLiveSettingsBodyState
                                               1,
                                             )
                                           : null,
-                                      child: Icon(
-                                        Icons.keyboard_arrow_down_rounded,
-                                        size: 16,
-                                        color: i < rules.length - 1
+                                      child: GlyphIcon(AppGlyphs.chevronDown, size: 16, color: i < rules.length - 1
                                             ? scheme.onSurfaceVariant
                                             : scheme.onSurface.withValues(
                                                 alpha: 0.2,
-                                              ),
-                                      ),
+                                              )),
                                     ),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Icon(
-                                _iconForAction(rules[i].id),
-                                size: 17,
-                                color:
-                                    rules[i].placement ==
+                              VenireAutoGlyphIcon.fromIconData(_iconForAction(rules[i].id), size: 17, color: rules[i].placement ==
                                         PtiloHeaderItemPlacement.hidden
                                     ? scheme.onSurface.withValues(alpha: 0.35)
-                                    : scheme.onSurfaceVariant,
-                              ),
+                                    : scheme.onSurfaceVariant),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -820,11 +799,7 @@ class _LiveDetailToolbarPreview extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.arrow_back_rounded,
-                            size: 11,
-                            color: scheme.onSurface,
-                          ),
+                          GlyphIcon(AppGlyphs.arrowBack, size: 11, color: scheme.onSurface),
                           const SizedBox(width: 3),
                           Text(
                             '返回',

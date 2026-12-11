@@ -156,7 +156,7 @@ class _PtiloDiagnosticsCenterPaneState
             child: OutlinedButton.icon(
               key: const ValueKey('ptilo_diag_open_direct_test_btn'),
               onPressed: () => setState(() => _showDirectTest = true),
-              icon: const Icon(Icons.network_check_rounded, size: 17),
+              icon: const GlyphIcon(AppGlyphs.networkCheck, size: 17),
               label: const Text('打开 Rust 直连与分层网络探测'),
             ),
           ),

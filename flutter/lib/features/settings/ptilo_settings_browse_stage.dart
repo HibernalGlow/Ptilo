@@ -221,11 +221,7 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(
-                Icons.block_rounded,
-                size: 14,
-                color: scheme.error,
-              ),
+              GlyphIcon(AppGlyphs.block, size: 14, color: scheme.error),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -240,11 +236,7 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(
-                Icons.filter_alt_rounded,
-                size: 14,
-                color: scheme.onSurfaceVariant,
-              ),
+              GlyphIcon(AppGlyphs.sliders, fill: 1.0, size: 14, color: scheme.onSurfaceVariant),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -410,7 +402,7 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
             _related.clear();
             _blockedNotice = false;
           }),
-          icon: const Icon(Icons.restart_alt_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.reset, size: 16),
           label: Text(t.ptilo.stage_reset),
         ),
       ],
@@ -521,13 +513,9 @@ class _SandboxCard extends StatelessWidget {
                     ? t.ptilo.browse_stage_unbookmark_action
                     : t.ptilo.browse_stage_bookmark_action,
                 onPressed: onToggleBookmark,
-                icon: Icon(
-                  bookmarked
+                icon: VenireAutoGlyphIcon.fromIconData(bookmarked
                       ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  size: 17,
-                  color: bookmarked ? scheme.primary : scheme.onSurfaceVariant,
-                ),
+                      : Icons.favorite_border_rounded, size: 17, color: bookmarked ? scheme.primary : scheme.onSurfaceVariant),
               ),
             ],
           ),

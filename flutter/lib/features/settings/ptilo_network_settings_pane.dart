@@ -310,7 +310,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                 child: IconButton.filledTonal(
                   key: const ValueKey('ptilo_settings_detail_back'),
                   onPressed: widget.onBack,
-                  icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 20),
                   tooltip: t.ptilo.back_to_category,
                 ),
               ),
@@ -356,11 +356,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.query_stats_rounded,
-                      size: 22,
-                      color: scheme.primary,
-                    ),
+                    GlyphIcon(AppGlyphs.trend, size: 22, color: scheme.primary),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -390,10 +386,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                         ],
                       ),
                     ),
-                    Icon(
-                      Icons.keyboard_arrow_right_rounded,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
                   ],
                 ),
                 if (tunerTargets.isNotEmpty) ...[
@@ -492,11 +485,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                   },
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.bolt_rounded,
-                        size: 22,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      GlyphIcon(AppGlyphs.bolt, size: 22, color: scheme.onSurfaceVariant),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(
@@ -540,11 +529,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                       store.setValue('network.useSecureDns', !useSecureDns),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.public_rounded,
-                        size: 22,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      GlyphIcon(AppGlyphs.globe, size: 22, color: scheme.onSurfaceVariant),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(
@@ -610,7 +595,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                             tooltip: t.ptilo.reset,
                             onPressed: () =>
                                 _setImageTimeout(directConnect ? 20 : 15),
-                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
                           ),
                         ],
                       ),
@@ -982,11 +967,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
               onTap: widget.onOpenBooruSources,
               child: Row(
                 children: [
-                  Icon(
-                    Icons.public_rounded,
-                    size: 22,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  GlyphIcon(AppGlyphs.globe, size: 22, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
@@ -1026,11 +1007,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.troubleshoot_rounded,
-                    size: 22,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  GlyphIcon(AppGlyphs.networkCheck, size: 22, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(

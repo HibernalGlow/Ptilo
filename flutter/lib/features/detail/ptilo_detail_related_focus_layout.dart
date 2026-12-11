@@ -134,7 +134,7 @@ extension _PtiloDetailRelatedFocusLayout on _PtiloIllustInspectorPaneState {
                             IconButton.filledTonal(
                               onPressed: _closeRelatedFocusStage,
                               tooltip: '返回原图',
-                              icon: const Icon(Icons.close_rounded, size: 18),
+                              icon: const GlyphIcon(AppGlyphs.close, size: 18),
                             ),
                           ],
                         ),

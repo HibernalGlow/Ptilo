@@ -6,6 +6,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_batch_actions.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// 分组方式。
 enum PtiloDownloadGrouping { none, work, source }
 
@@ -226,22 +227,22 @@ class _PtiloDownloadCenterToolbarState
           runSpacing: 6,
           children: [
             Chip(
-              avatar: const Icon(Icons.pending_actions_rounded, size: 16),
+              avatar: const VenireAutoGlyphIcon.fromIconData(Icons.pending_actions_rounded, size: 16),
               label: Text('${l.remaining} $remaining'),
             ),
             Chip(
-              avatar: const Icon(Icons.download_done_rounded, size: 16),
+              avatar: const GlyphIcon(AppGlyphs.downloadDone, size: 16),
               label: Text(
                 '${l.downloaded} ${ptiloFormatBytes(downloadedBytes)}',
               ),
             ),
             Chip(
-              avatar: const Icon(Icons.error_outline_rounded, size: 16),
+              avatar: const GlyphIcon(AppGlyphs.error, size: 16),
               label: Text('${l.failed} $failed'),
             ),
             Chip(
               key: const ValueKey('ptilo_download_speed_chip'),
-              avatar: const Icon(Icons.speed_rounded, size: 16),
+              avatar: const GlyphIcon(AppGlyphs.speed, size: 16),
               label: Text(
                 '${l.speed} ${ptiloFormatBytes(_speed.bytesPerSec.round())}/s',
               ),
@@ -249,7 +250,7 @@ class _PtiloDownloadCenterToolbarState
             FutureBuilder<int>(
               future: _storage,
               builder: (_, s) => Chip(
-                avatar: const Icon(Icons.sd_storage_outlined, size: 16),
+                avatar: const VenireAutoGlyphIcon.fromIconData(Icons.sd_storage_outlined, size: 16),
                 label: Text(
                   '${l.storage} ${s.hasData ? ptiloFormatBytes(s.data!) : '…'}',
                 ),
@@ -298,27 +299,27 @@ class _PtiloDownloadCenterToolbarState
             MenuAnchor(
               menuChildren: [
                 MenuItemButton(
-                  leadingIcon: const Icon(Icons.play_arrow_rounded),
+                  leadingIcon: const GlyphIcon(AppGlyphs.play, fill: 1.0),
                   onPressed: c.resumeAllDownloads,
                   child: Text(l.resumeAll),
                 ),
                 MenuItemButton(
-                  leadingIcon: const Icon(Icons.pause_rounded),
+                  leadingIcon: const GlyphIcon(AppGlyphs.pause),
                   onPressed: c.pauseAllDownloads,
                   child: Text(l.pauseAll),
                 ),
                 MenuItemButton(
-                  leadingIcon: const Icon(Icons.cancel_outlined),
+                  leadingIcon: const VenireAutoGlyphIcon.fromIconData(Icons.cancel_outlined),
                   onPressed: c.cancelAllDownloads,
                   child: Text(l.cancelAll),
                 ),
                 MenuItemButton(
-                  leadingIcon: const Icon(Icons.restart_alt_rounded),
+                  leadingIcon: const GlyphIcon(AppGlyphs.reset),
                   onPressed: failed > 0 ? c.retryAllFailedDownloads : null,
                   child: Text(l.retryFailed),
                 ),
                 MenuItemButton(
-                  leadingIcon: const Icon(Icons.cleaning_services_outlined),
+                  leadingIcon: const GlyphIcon(AppGlyphs.broom),
                   onPressed: c.clearCompletedDownloads,
                   child: Text(l.clearCompleted),
                 ),
@@ -326,7 +327,7 @@ class _PtiloDownloadCenterToolbarState
               builder: (context, menu, _) => IconButton.filledTonal(
                 tooltip: l.pauseAll,
                 onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-                icon: const Icon(Icons.checklist_rounded),
+                icon: const GlyphIcon(AppGlyphs.checklist),
               ),
             ),
           ],
@@ -360,21 +361,18 @@ Future<void> showPtiloDownloadTaskMenu(
             children: [
               if (error.isNotEmpty)
                 ListTile(
-                  leading: Icon(
-                    Icons.error_outline_rounded,
-                    color: Theme.of(sheet).colorScheme.error,
-                  ),
+                  leading: GlyphIcon(AppGlyphs.error, color: Theme.of(sheet).colorScheme.error),
                   title: Text(labels.errorDetail),
                   subtitle: SelectableText(error),
                 ),
               ListTile(
-                leading: const Icon(Icons.open_in_new_rounded),
+                leading: const GlyphIcon(AppGlyphs.openExternal),
                 title: Text(labels.open),
                 onTap: () =>
                     run(() => controller.openDownloadedFile(task.outputPath)),
               ),
               ListTile(
-                leading: const Icon(Icons.folder_open_rounded),
+                leading: const GlyphIcon(AppGlyphs.folder),
                 title: Text(labels.openFolder),
                 onTap: () => run(
                   () => controller.openDownloadDirectory(
@@ -383,7 +381,7 @@ Future<void> showPtiloDownloadTaskMenu(
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.copy_rounded),
+                leading: const GlyphIcon(AppGlyphs.copy),
                 title: Text(labels.copyPath),
                 enabled: task.outputPath.isNotEmpty,
                 onTap: () => run(() async {
@@ -395,16 +393,13 @@ Future<void> showPtiloDownloadTaskMenu(
                 }),
               ),
               ListTile(
-                leading: const Icon(Icons.playlist_remove_rounded),
+                leading: const VenireAutoGlyphIcon.fromIconData(Icons.playlist_remove_rounded),
                 title: Text(labels.deleteRecord),
                 onTap: () =>
                     run(() => controller.deleteDownloadTask(task.taskId)),
               ),
               ListTile(
-                leading: Icon(
-                  Icons.delete_forever_rounded,
-                  color: Theme.of(sheet).colorScheme.error,
-                ),
+                leading: VenireAutoGlyphIcon.fromIconData(Icons.delete_forever_rounded, color: Theme.of(sheet).colorScheme.error),
                 title: Text(labels.deleteWithFiles),
                 onTap: () => run(() async {
                   final ok = await showDialog<bool>(

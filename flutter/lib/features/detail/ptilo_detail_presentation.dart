@@ -119,7 +119,7 @@ class PtiloDetailStyleSwitcher extends StatelessWidget {
     final activeLabel = activeLabelFor(presentationStyle, sidebarSide);
     return ConnectedButtonItem(
       key: const ValueKey('ptilo_detail_style_switcher'),
-      icon: Icon(activeIcon),
+      icon: VenireAutoGlyphIcon.fromIconData(activeIcon),
       tooltip: '详情面板布局：$activeLabel',
       overflowLabel: '详情面板布局',
       menuItemsBuilder: (_) => buildMenuItems(
@@ -182,7 +182,7 @@ class PtiloDetailStyleSwitcher extends StatelessWidget {
         child: SizedBox(
           width: 34,
           height: 34,
-          child: Icon(activeIcon, size: 17, color: scheme.onSecondaryContainer),
+          child: VenireAutoGlyphIcon.fromIconData(activeIcon, size: 17, color: scheme.onSecondaryContainer),
         ),
       ),
     );

@@ -59,11 +59,7 @@ extension _PtiloVisualSettingsQuickReviewPanes
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.grid_view_rounded,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    GlyphIcon(AppGlyphs.dashboard, fill: 1.0, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     const SizedBox(width: 14),
                     Text(
                       ptiloL10n(context, '浏览布局', 'Browse Layout'),
@@ -147,11 +143,7 @@ extension _PtiloVisualSettingsQuickReviewPanes
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.bookmark_rounded,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    GlyphIcon(AppGlyphs.bookmark, fill: 1.0, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     const SizedBox(width: 14),
                     Text(
                       ptiloL10n(context, '作品类型', 'Artwork Type'),
@@ -197,11 +189,7 @@ extension _PtiloVisualSettingsQuickReviewPanes
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.bolt_rounded,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    GlyphIcon(AppGlyphs.bolt, size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     const SizedBox(width: 14),
                     Text(
                       ptiloL10n(context, '作品来源', 'Artwork Source'),
@@ -311,7 +299,7 @@ extension _PtiloVisualSettingsQuickReviewPanes
           ),
           child: Row(
             children: [
-              const Icon(Icons.restore_rounded, size: 20),
+              const GlyphIcon(AppGlyphs.reset, size: 20),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
@@ -320,7 +308,7 @@ extension _PtiloVisualSettingsQuickReviewPanes
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded),
+              const GlyphIcon(AppGlyphs.chevronForward),
             ],
           ),
         ),

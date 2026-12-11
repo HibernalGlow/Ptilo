@@ -96,7 +96,7 @@ class MeCountPill extends StatelessWidget {
       onPressed: onTap,
       child: Row(
         children: [
-          Icon(icon, size: 16, color: fg),
+          VenireAutoGlyphIcon.fromIconData(icon, size: 16, color: fg),
           const SizedBox(width: 6),
           Expanded(
             child: Column(
@@ -350,10 +350,7 @@ class PtiloExpressiveEmptyCard extends StatelessWidget {
                     width: 48,
                     height: 48,
                     color: iconBackgroundColor ?? scheme.secondaryContainer,
-                    child: Icon(
-                      icon,
-                      color: iconForegroundColor ?? scheme.onSecondaryContainer,
-                    ),
+                    child: VenireAutoGlyphIcon.fromIconData(icon, color: iconForegroundColor ?? scheme.onSecondaryContainer),
                   ),
                   const SizedBox(height: 14),
                   Text(
@@ -479,7 +476,7 @@ class PtiloMirrorControlBar extends StatelessWidget {
                 ),
                 IconButton.filledTonal(
                   onPressed: onRefresh,
-                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  icon: const GlyphIcon(AppGlyphs.refresh, size: 16),
                   tooltip: t.ptilo.refresh_mirror,
                   constraints: const BoxConstraints.tightFor(
                     width: 30,
@@ -511,7 +508,7 @@ class PtiloMirrorControlBar extends StatelessWidget {
                       isDense: true,
                       filled: true,
                       fillColor: scheme.surfaceContainerHigh,
-                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                      prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
                       hintText: compact
                           ? '搜索镜像 / 标签 / ID...'
                           : '搜索标题、画师、标签或作品/画师 ID...',
@@ -552,7 +549,7 @@ class PtiloMirrorControlBar extends StatelessWidget {
                       vertical: 8,
                     ),
                   ),
-                  icon: const Icon(Icons.tune_rounded, size: 15),
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
                   label: Text(t.ptilo.all),
                 ),
               ],
@@ -602,7 +599,7 @@ class PtiloStatsMetricTile extends StatelessWidget {
                   width: 28,
                   height: 28,
                   color: accentBg,
-                  child: Icon(icon, size: 15, color: accentFg),
+                  child: VenireAutoGlyphIcon.fromIconData(icon, size: 15, color: accentFg),
                 ),
                 const SizedBox(width: 8),
                 Expanded(

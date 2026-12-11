@@ -204,7 +204,7 @@ class _ConfigBody extends StatelessWidget {
               onPressed: current > min
                   ? () => _save(key, (current - step).clamp(min, max))
                   : null,
-              icon: const Icon(Icons.remove_rounded, size: 16),
+              icon: const GlyphIcon(AppGlyphs.remove, size: 16),
             ),
             const SizedBox(width: 4),
             SizedBox(
@@ -236,7 +236,7 @@ class _ConfigBody extends StatelessWidget {
               onPressed: current < max
                   ? () => _save(key, (current + step).clamp(min, max))
                   : null,
-              icon: const Icon(Icons.add_rounded, size: 16),
+              icon: const GlyphIcon(AppGlyphs.add, size: 16),
             ),
           ],
         ),
@@ -276,7 +276,7 @@ class _ConfigBody extends StatelessWidget {
                   if (isDialog)
                     IconButton.filledTonal(
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded, size: 18),
+                      icon: const GlyphIcon(AppGlyphs.close, size: 18),
                     ),
                 ],
               ),

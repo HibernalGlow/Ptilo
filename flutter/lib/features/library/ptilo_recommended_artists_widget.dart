@@ -173,7 +173,7 @@ class _PtiloRecommendedArtistsWidgetState
                 ),
                 tooltip: '自定义外观',
                 onPressed: inspectCallback,
-                icon: const Icon(Icons.palette_outlined, size: 15),
+                icon: const GlyphIcon(AppGlyphs.palette, size: 15),
               ),
               const SizedBox(width: 4),
               IconButton.filledTonal(
@@ -201,7 +201,7 @@ class _PtiloRecommendedArtistsWidgetState
                         height: 16,
                         child: LoadingIndicatorM3E(),
                       )
-                    : const Icon(Icons.refresh_rounded, size: 16),
+                    : const GlyphIcon(AppGlyphs.refresh, size: 16),
               ),
             ],
           ),
@@ -236,11 +236,7 @@ class _PtiloRecommendedArtistsWidgetState
           height: 24,
           color: scheme.secondary,
           child: Center(
-            child: Icon(
-              Icons.people_outline_rounded,
-              size: 13,
-              color: scheme.onSecondary,
-            ),
+            child: GlyphIcon(AppGlyphs.account, size: 13, color: scheme.onSecondary),
           ),
         ),
         const SizedBox(width: 7),
@@ -272,11 +268,7 @@ class _PtiloRecommendedArtistsWidgetState
                   height: 14,
                   child: LoadingIndicatorM3E(),
                 )
-              : Icon(
-                  Icons.refresh_rounded,
-                  size: 15,
-                  color: scheme.onSurfaceVariant,
-                ),
+              : GlyphIcon(AppGlyphs.refresh, size: 15, color: scheme.onSurfaceVariant),
         ),
         if (widget.onOpenFullView != null) ...[
           const SizedBox(width: 4),

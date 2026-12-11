@@ -90,11 +90,7 @@ class _PtiloResumeProgressBannerState extends State<PtiloResumeProgressBanner> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            Icon(
-              Icons.history_rounded,
-              size: 18,
-              color: scheme.onSecondaryContainer,
-            ),
+            GlyphIcon(AppGlyphs.history, size: 18, color: scheme.onSecondaryContainer),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -123,7 +119,7 @@ class _PtiloResumeProgressBannerState extends State<PtiloResumeProgressBanner> {
               tooltip: '清除进度锚点',
               visualDensity: VisualDensity.compact,
               onPressed: _clearCheckpoint,
-              icon: const Icon(Icons.close_rounded, size: 17),
+              icon: const GlyphIcon(AppGlyphs.close, size: 17),
             ),
           ],
         ),

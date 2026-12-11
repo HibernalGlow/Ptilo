@@ -283,11 +283,7 @@ class PtiloNetworkModeSection extends StatelessWidget {
                   child: SizedBox(
                     width: 44,
                     height: 44,
-                    child: Icon(
-                      Icons.bolt_rounded,
-                      color: scheme.onPrimary,
-                      size: 22,
-                    ),
+                    child: GlyphIcon(AppGlyphs.bolt, color: scheme.onPrimary, size: 22),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -332,7 +328,7 @@ class PtiloNetworkModeSection extends StatelessWidget {
                 onTap: () => _showTransportPicker(context, target),
                 child: Row(
                   children: [
-                    Icon(target.icon, size: 22, color: scheme.onSurfaceVariant),
+                    VenireAutoGlyphIcon.fromIconData(target.icon, size: 22, color: scheme.onSurfaceVariant),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
@@ -355,10 +351,7 @@ class PtiloNetworkModeSection extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Icon(
-                      Icons.keyboard_arrow_right_rounded,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
                   ],
                 ),
               );

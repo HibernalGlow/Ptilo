@@ -114,7 +114,7 @@ class _HistoryTool extends StatelessWidget {
               foregroundColor: scheme.onErrorContainer,
             )
           : null,
-      icon: Icon(icon, size: 18),
+      icon: VenireAutoGlyphIcon.fromIconData(icon, size: 18),
     );
   }
 }
@@ -136,7 +136,7 @@ class _HistoryPill extends StatelessWidget {
     final theme = Theme.of(context);
     final tint = foreground ?? theme.colorScheme.onSecondaryContainer;
     return Chip(
-      avatar: icon == null ? null : Icon(icon, size: 14, color: tint),
+      avatar: icon == null ? null : VenireAutoGlyphIcon.fromIconData(icon, size: 14, color: tint),
       label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       labelStyle: theme.textTheme.labelMedium?.copyWith(color: tint),
       shape: const StadiumBorder(),
@@ -335,7 +335,7 @@ class _HistoryBatchPreview extends StatelessWidget {
         variant: VenireSurfaceVariant.filled,
         padding: EdgeInsets.zero,
         child: Center(
-          child: Icon(_historyIcon(type), color: colors.onSurfaceVariant),
+          child: VenireAutoGlyphIcon.fromIconData(_historyIcon(type), color: colors.onSurfaceVariant),
         ),
       );
     }

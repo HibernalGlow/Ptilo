@@ -161,7 +161,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
             final next = values[(values.indexOf(layout) + 1) % values.length];
             c.setLayoutModeFor(destination, next);
           },
-          icon: Icon(icon, size: 18),
+          icon: VenireAutoGlyphIcon.fromIconData(icon, size: 18),
         ),
       ),
     );
@@ -279,7 +279,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
           id: 'cloudMarkers',
           label: '云端书签',
           buttonLabel: isPhone ? null : const Text('云端书签'),
-          icon: const Icon(Icons.cloud_outlined, size: 17),
+          icon: const GlyphIcon(AppGlyphs.cloud, size: 17),
           selected: _novelMarkersOnly,
           defaultPlacement: isPhone
               ? PtiloHeaderItemPlacement.overflow
@@ -291,7 +291,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
           id: 'mirrorSheet',
           key: const ValueKey('ptilo_library_open_mirror_sheet_btn'),
           label: '本地书签镜像 & 跨源书签',
-          icon: const Icon(Icons.bookmarks_outlined, size: 18),
+          icon: const GlyphIcon(AppGlyphs.bookmark, size: 18),
           onPressed: () => showPtiloBookmarkMirrorSheet(
             context,
             controller: c,
@@ -301,13 +301,13 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         PtiloHeaderActionSpec(
           id: 'followingArtists',
           label: t.ptilo.followed_artists,
-          icon: const Icon(Icons.favorite_rounded, size: 18),
+          icon: const GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 18),
           onPressed: () => showPtiloFollowingUsersDialog(context, c),
         ),
         PtiloHeaderActionSpec(
           id: 'profile',
           label: t.ptilo.homepage,
-          icon: const Icon(Icons.person_outline_rounded, size: 18),
+          icon: const GlyphIcon(AppGlyphs.account, size: 18),
           onPressed: () => showPtiloPersonalProfileDialog(
             context,
             c,
@@ -324,7 +324,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
           id: 'layout',
           key: _layoutBtnKey,
           label: '切换布局（长按调列数）',
-          icon: Icon(layoutIcon, size: 18),
+          icon: VenireAutoGlyphIcon.fromIconData(layoutIcon, size: 18),
           onPressed: () {
             final values = PtiloFeedLayoutMode.values;
             final next =
@@ -337,7 +337,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       PtiloHeaderActionSpec(
         id: 'refresh',
         label: t.ptilo.refresh,
-        icon: const Icon(Icons.refresh_rounded, size: 18),
+        icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
         defaultPlacement: PtiloHeaderItemPlacement.overflow,
         onPressed: () => refreshLibrary(),
       ),
@@ -348,19 +348,19 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         label: t.ptilo.cloud_bookmarks_bookmarked_length(
           ph1: bookmarked.length,
         ),
-        iconBuilder: (_) => const Icon(Icons.bookmark_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.bookmark, fill: 1.0),
       ),
       PtiloHeaderTabOption<int>(
         value: 9,
         key: const ValueKey('ptilo_library_mirror_chip'),
         label: t.ptilo.image_host_mirror,
-        iconBuilder: (_) => const Icon(Icons.cloud_done_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.cloudDone, fill: 1.0),
       ),
       PtiloHeaderTabOption<int>(
         value: 1,
         key: const ValueKey('ptilo_library_keep_chip'),
         label: t.ptilo.local_keep_c_keptids_length(ph1: c.keptIds.length),
-        iconBuilder: (_) => const Icon(Icons.inventory_2_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.box),
       ),
       PtiloHeaderTabOption<int>(
         value: 2,
@@ -368,14 +368,14 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         label: t.ptilo.watch_later_c_watchlateritems_length(
           ph1: c.watchLaterItems.length,
         ),
-        iconBuilder: (_) => const Icon(Icons.watch_later_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.clock, fill: 1.0),
       ),
       PtiloHeaderTabOption<int>(
         value: 3,
         label: t.ptilo.browse_history_c_browsehistory_length(
           ph1: c.browseHistory.length,
         ),
-        iconBuilder: (_) => const Icon(Icons.history_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.history),
       ),
       PtiloHeaderTabOption<int>(
         value: 4,
@@ -383,31 +383,31 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         label: t.ptilo.mute_management_c_mutedtags_length(
           ph1: c.mutedTags.length,
         ),
-        iconBuilder: (_) => const Icon(Icons.block_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.block),
       ),
       PtiloHeaderTabOption<int>(
         value: 5,
         key: const ValueKey('ptilo_library_official_fav_chip'),
         label: t.ptilo.official_favorite_tags_followed_artists,
-        iconBuilder: (_) => const Icon(Icons.star_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.star, fill: 1.0),
       ),
       PtiloHeaderTabOption<int>(
         value: 6,
         key: const ValueKey('ptilo_library_novel_rec_chip'),
         label: t.ptilo.novels,
-        iconBuilder: (_) => const Icon(Icons.menu_book_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.openBook, fill: 1.0),
       ),
       PtiloHeaderTabOption<int>(
         value: 7,
         key: const ValueKey('ptilo_library_rec_history_chip'),
         label: t.ptilo.recommendation_pool,
-        iconBuilder: (_) => const Icon(Icons.auto_awesome_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.sparkle, fill: 1.0),
       ),
       PtiloHeaderTabOption<int>(
         value: 8,
         key: const ValueKey('ptilo_library_r18_chip'),
         label: t.ptilo.r18_channel,
-        iconBuilder: (_) => const Icon(Icons.local_fire_department_rounded),
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.fire, fill: 1.0),
       ),
     ];
     final openLibraryCustomizer = store == null
@@ -441,11 +441,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                     width: 28,
                     height: 28,
                     color: scheme.primaryContainer,
-                    child: Icon(
-                      Icons.collections_bookmark_rounded,
-                      size: 16,
-                      color: scheme.onPrimaryContainer,
-                    ),
+                    child: GlyphIcon(AppGlyphs.book, fill: 1.0, size: 16, color: scheme.onPrimaryContainer),
                   ),
                   const SizedBox(width: 8),
                   Flexible(
@@ -496,12 +492,12 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                     controller: c,
                     onOpenDetail: widget.onOpenDetail,
                   ),
-                  icon: const Icon(Icons.bookmarks_outlined),
+                  icon: const GlyphIcon(AppGlyphs.bookmark),
                   tooltip: '本地书签镜像 & 跨源书签',
                 ),
                 ConnectedButtonItem(
                   onPressed: () => showPtiloFollowingUsersDialog(context, c),
-                  icon: const Icon(Icons.favorite_rounded),
+                  icon: const GlyphIcon(AppGlyphs.heart, fill: 1.0),
                   tooltip: t.ptilo.followed_artists,
                 ),
                 ConnectedButtonItem(
@@ -512,7 +508,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                     onOpenFollowing: () =>
                         showPtiloFollowingUsersDialog(context, c),
                   ),
-                  icon: const Icon(Icons.person_outline_rounded),
+                  icon: const GlyphIcon(AppGlyphs.account),
                   tooltip: t.ptilo.homepage,
                 ),
               ],
@@ -784,13 +780,13 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                             visualDensity: VisualDensity.compact,
                             shape: const StadiumBorder(),
                           ),
-                          icon: const Icon(Icons.folder_rounded, size: 15),
+                          icon: const GlyphIcon(AppGlyphs.folder, fill: 1.0, size: 15),
                           label: const Text('全部下载'),
                         ),
                       const SizedBox(width: 6),
                       IconButton.filledTonal(
                         onPressed: c.hydrateFromBackend,
-                        icon: const Icon(Icons.refresh_rounded, size: 17),
+                        icon: const GlyphIcon(AppGlyphs.refresh, size: 17),
                         tooltip: t.ptilo.refresh,
                       ),
                       if (widget.hideSectionHeader) ...[
@@ -824,10 +820,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                             decoration: InputDecoration(
                               isDense: true,
                               hintText: '在稍后再看中搜索作品/作者/标签...',
-                              prefixIcon: const Icon(
-                                Icons.search_rounded,
-                                size: 18,
-                              ),
+                              prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(999),
                               ),

@@ -561,7 +561,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
             id: 'layout',
             key: _layoutButtonKey,
             label: layoutTooltip,
-            icon: Icon(layoutIcon),
+            icon: VenireAutoGlyphIcon.fromIconData(layoutIcon),
             onPressed: _cycleFeedLayoutMode,
             onLongPressAnchored: (_) => _openLayoutDensityPopover(),
           ),
@@ -570,14 +570,14 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
               id: 'handoff',
               key: const ValueKey('quick_review_handoff_rossi'),
               label: t.ptilo.reader_handoff_review,
-              icon: const Icon(Icons.collections_bookmark_outlined),
+              icon: const GlyphIcon(AppGlyphs.book),
               onPressed: onHandoff,
             ),
           PtiloHeaderActionSpec(
             id: 'reviewSettings',
             key: const ValueKey('quick_review_settings'),
             label: t.ptilo.review_settings,
-            icon: const Icon(Icons.settings_rounded),
+            icon: const GlyphIcon(AppGlyphs.settings, fill: 1.0),
             enabled: enabled,
             onPressed: enabled ? _openOptions : null,
           ),
@@ -588,11 +588,9 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
               label: widget.isBubble
                   ? t.ptilo.open_review_in_place
                   : t.ptilo.open_review_in_bubble,
-              icon: Icon(
-                widget.isBubble
+              icon: VenireAutoGlyphIcon.fromIconData(widget.isBubble
                     ? Icons.open_in_full_rounded
-                    : Icons.picture_in_picture_alt_rounded,
-              ),
+                    : Icons.picture_in_picture_alt_rounded),
               onPressed: widget.onTogglePresentation,
             ),
         ];

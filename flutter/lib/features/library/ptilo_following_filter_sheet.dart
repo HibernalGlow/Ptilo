@@ -161,13 +161,13 @@ void showFollowingQuickBarCustomizer(
               borderRadius: BorderRadius.circular(14),
             ),
             selected: mode == current,
-            leading: Icon(mode.icon),
+            leading: VenireAutoGlyphIcon.fromIconData(mode.icon),
             title: Text(
               mode.label,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             subtitle: Text(mode.description),
-            trailing: mode == current ? const Icon(Icons.check_rounded) : null,
+            trailing: mode == current ? const GlyphIcon(AppGlyphs.check) : null,
             onTap: () {
               onSelect(mode);
               Navigator.of(sheetContext).pop();
@@ -302,7 +302,7 @@ class PtiloFollowingFilterButton extends StatelessWidget {
             VenireSwitchListTile(
               key: const ValueKey('following_group_by_artist_switch'),
               contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.workspaces_rounded),
+              secondary: const GlyphIcon(AppGlyphs.apps, fill: 1.0),
               title: const Text('按画师分组'),
               value: localGroup,
               onChanged: (_) {
@@ -314,7 +314,7 @@ class PtiloFollowingFilterButton extends StatelessWidget {
               VenireSwitchListTile(
                 key: const ValueKey('following_hide_bookmarked_switch'),
                 contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.bookmark_remove_outlined),
+                secondary: const GlyphIcon(AppGlyphs.bookmark),
                 title: const Text('仅看未收藏'),
                 value: localHideBookmarked,
                 onChanged: (_) {
@@ -326,7 +326,7 @@ class PtiloFollowingFilterButton extends StatelessWidget {
               VenireSwitchListTile(
                 key: const ValueKey('following_hide_ai_switch'),
                 contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.auto_awesome_outlined),
+                secondary: const GlyphIcon(AppGlyphs.sparkle),
                 title: const Text('隐藏 AI 作品'),
                 value: localHideAi,
                 onChanged: (_) {
@@ -370,7 +370,7 @@ class PtiloFollowingFilterButton extends StatelessWidget {
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: '搜索画师（共 ${artists.length} 位）',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(999),
                   ),
@@ -592,11 +592,7 @@ class _PtiloFollowingQuickFilterStripState
                       color: scheme.outlineVariant.withValues(alpha: 0.6),
                     ),
                   ),
-                  child: Icon(
-                    Icons.tune_rounded,
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  child: GlyphIcon(AppGlyphs.sliders, size: 16, color: scheme.onSurfaceVariant),
                 ),
               ),
             ),

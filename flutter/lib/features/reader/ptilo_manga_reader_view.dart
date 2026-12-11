@@ -241,10 +241,7 @@ class _PtiloMangaReaderViewState extends State<PtiloMangaReaderView> {
                         IconButton(
                           key: const ValueKey('manga_reader_close'),
                           onPressed: widget.onClose,
-                          icon: const Icon(
-                            Icons.arrow_back_rounded,
-                            color: Colors.white,
-                          ),
+                          icon: const GlyphIcon(AppGlyphs.arrowBack, color: Colors.white),
                         ),
                       Expanded(
                         child: Text(
@@ -293,11 +290,7 @@ class _PtiloMangaReaderViewState extends State<PtiloMangaReaderView> {
                           tooltip: '更多',
                           child: const Padding(
                             padding: EdgeInsets.all(8),
-                            child: Icon(
-                              Icons.more_vert_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
+                            child: GlyphIcon(AppGlyphs.more, color: Colors.white, size: 20),
                           ),
                           itemsBuilder: (context) => [
                             VenireMoreMenuItem(

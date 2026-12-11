@@ -189,11 +189,7 @@ class _PtiloPulseNotificationStageState
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.bolt_rounded,
-                                size: 14,
-                                color: scheme.onInverseSurface,
-                              ),
+                              GlyphIcon(AppGlyphs.bolt, size: 14, color: scheme.onInverseSurface),
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
@@ -229,7 +225,7 @@ class _PtiloPulseNotificationStageState
         FilledButton.tonalIcon(
           key: const ValueKey('pulse_stage_fire'),
           onPressed: _fire,
-          icon: const Icon(Icons.bolt_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.bolt, size: 16),
           label: Text(t.ptilo.pulse_stage_fire),
         ),
         TextButton.icon(
@@ -238,7 +234,7 @@ class _PtiloPulseNotificationStageState
             _timer?.cancel();
             setState(() => _visible = false);
           },
-          icon: const Icon(Icons.close_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.close, size: 16),
           label: Text(t.ptilo.close),
         ),
       ],
@@ -429,11 +425,7 @@ class _ReadDimOverlay extends StatelessWidget {
     return Container(
       color: scheme.surface.withValues(alpha: 0.62),
       alignment: Alignment.center,
-      child: Icon(
-        Icons.check_rounded,
-        size: 16,
-        color: scheme.onSurfaceVariant,
-      ),
+      child: GlyphIcon(AppGlyphs.check, size: 16, color: scheme.onSurfaceVariant),
     );
   }
 }

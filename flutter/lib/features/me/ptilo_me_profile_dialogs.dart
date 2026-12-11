@@ -256,13 +256,13 @@ class _PtiloPersonalProfileDialogState
                           ],
                           IconButton.filledTonal(
                             onPressed: c.hydrateFromBackend,
-                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
                             tooltip: t.ptilo.refresh,
                           ),
                           const SizedBox(width: 4),
                           IconButton.filledTonal(
                             onPressed: () => Navigator.of(context).pop(),
-                            icon: const Icon(Icons.close_rounded, size: 18),
+                            icon: const GlyphIcon(AppGlyphs.close, size: 18),
                             tooltip: t.ptilo.close,
                           ),
                         ],

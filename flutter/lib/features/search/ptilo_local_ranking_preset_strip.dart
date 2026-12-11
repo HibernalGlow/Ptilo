@@ -4,6 +4,7 @@ import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_selecto
 import 'package:ptilo_flutter/features/search/ptilo_search_preset_edit_dialog.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// 选中预设后的紧凑切换条（对齐 CMP `LocalRankingPresetStrip`）：
 /// 胶囊显示预设名 / 篇数 / +未读 / 序号，点击弹出预设列表切换；
 /// 右侧：回到完整列表、用当前搜索更新、编辑预设。
@@ -65,7 +66,7 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.bookmark_rounded, size: 16, color: scheme.primary),
+                GlyphIcon(AppGlyphs.bookmark, fill: 1.0, size: 16, color: scheme.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -81,7 +82,7 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
                 const SizedBox(width: 4),
                 Semantics(
                   label: '切换本地热度预设',
-                  child: const Icon(Icons.expand_more_rounded, size: 18),
+                  child: const GlyphIcon(AppGlyphs.chevronDown, size: 18),
                 ),
               ],
             ),
@@ -91,7 +92,7 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
         IconButton.filledTonal(
           tooltip: '返回预设列表',
           onPressed: onBackToList,
-          icon: const Icon(Icons.grid_view_rounded, size: 18),
+          icon: const GlyphIcon(AppGlyphs.dashboard, fill: 1.0, size: 18),
         ),
         if (controller.searchQuery.trim().isNotEmpty)
           IconButton.filledTonal(
@@ -102,13 +103,13 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
               autoCheck: selected.autoCheckEnabled,
               updatePresetId: selected.id,
             ),
-            icon: const Icon(Icons.sync_rounded, size: 18),
+            icon: const GlyphIcon(AppGlyphs.sync, size: 18),
           ),
         IconButton.filledTonal(
           tooltip: '编辑预设',
           onPressed: () =>
               showPtiloSearchPresetEditDialog(context, controller, selected),
-          icon: const Icon(Icons.edit_rounded, size: 18),
+          icon: const GlyphIcon(AppGlyphs.edit, size: 18),
         ),
       ],
     );

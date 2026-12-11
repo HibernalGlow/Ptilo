@@ -33,11 +33,7 @@ Future<bool?> showPtiloResetDataDialog(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.restart_alt_rounded,
-                    size: 26,
-                    color: scheme.secondary,
-                  ),
+                  GlyphIcon(AppGlyphs.reset, size: 26, color: scheme.secondary),
                   const SizedBox(height: 14),
                   Text(
                     title ?? ptiloL10n(ctx, '重置全部数据？', 'Reset all data?'),
@@ -224,7 +220,7 @@ Future<void> showPtiloLocaleBottomSheet(
                             ),
                           ),
                           if (current == locales[i].$1)
-                            const Icon(Icons.check_circle_rounded, size: 20),
+                            const GlyphIcon(AppGlyphs.checkCircle, fill: 1.0, size: 20),
                         ],
                       ),
                     ),
@@ -384,11 +380,7 @@ Future<String?> showPtiloDeleteTopicDialog(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.delete_outline_rounded,
-                    size: 26,
-                    color: scheme.secondary,
-                  ),
+                  GlyphIcon(AppGlyphs.delete, size: 26, color: scheme.secondary),
                   const SizedBox(height: 12),
                   Text(
                     ptiloL10n(ctx, '删除主题？', 'Delete Topic?'),
@@ -503,11 +495,7 @@ class _TopicShapeColorSection extends StatelessWidget {
                         : null,
                   ),
                   child: c == selectedColor
-                      ? const Icon(
-                          Icons.check_rounded,
-                          size: 16,
-                          color: Colors.white,
-                        )
+                      ? const GlyphIcon(AppGlyphs.check, size: 16, color: Colors.white)
                       : null,
                 ),
               ),
@@ -530,11 +518,7 @@ class _TopicShapeColorSection extends StatelessWidget {
                       : scheme.surfaceContainerHigh,
                   child: Center(
                     child: sh == selectedShape
-                        ? Icon(
-                            Icons.check_rounded,
-                            size: 16,
-                            color: scheme.primary,
-                          )
+                        ? GlyphIcon(AppGlyphs.check, size: 16, color: scheme.primary)
                         : null,
                   ),
                 ),

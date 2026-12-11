@@ -113,13 +113,9 @@ class PtiloRankingView extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.calendar_today_rounded,
-                      size: 16,
-                      color: controller.rankingDate != null
+                    GlyphIcon(AppGlyphs.calendar, size: 16, color: controller.rankingDate != null
                           ? scheme.onPrimaryContainer
-                          : scheme.onSurfaceVariant,
-                    ),
+                          : scheme.onSurfaceVariant),
                     const SizedBox(width: 6),
                     Text(
                       controller.rankingDate ?? '今日榜单',
@@ -163,7 +159,7 @@ class PtiloRankingView extends StatelessWidget {
           id: 'clearDate',
           key: const ValueKey('ptilo_ranking_date_clear_btn'),
           label: '重置为今日',
-          icon: const Icon(Icons.today_rounded, size: 18),
+          icon: const GlyphIcon(AppGlyphs.calendar, size: 18),
           onPressed: () => controller.setRankingDate(null),
         ),
       PtiloHeaderActionSpec(
@@ -173,26 +169,23 @@ class PtiloRankingView extends StatelessWidget {
         buttonLabel: isCompact
             ? null
             : Text(controller.rankingDate ?? '今日榜单'),
-        icon: const Icon(Icons.calendar_today_rounded, size: 17),
+        icon: const GlyphIcon(AppGlyphs.calendar, size: 17),
         selected: controller.rankingDate != null,
         onPressed: pickRankingDate,
       ),
       PtiloHeaderActionSpec(
         id: 'layout',
         label: controller.layoutMode.label,
-        icon: Icon(
-          controller.layoutMode == PtiloFeedLayoutMode.stream
+        icon: VenireAutoGlyphIcon.fromIconData(controller.layoutMode == PtiloFeedLayoutMode.stream
               ? Icons.view_agenda_rounded
-              : Icons.dashboard_rounded,
-          size: 18,
-        ),
+              : Icons.dashboard_rounded, size: 18),
         defaultPlacement: PtiloHeaderItemPlacement.overflow,
         onPressed: controller.cycleLayoutMode,
       ),
       PtiloHeaderActionSpec(
         id: 'refresh',
         label: t.ptilo.refresh,
-        icon: const Icon(Icons.refresh_rounded, size: 18),
+        icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
         onPressed: () => controller.loadRankingFeed(
           controller.activeRanking,
           refresh: true,
@@ -285,10 +278,7 @@ class PtiloRankingView extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           M3EIconButton(
-            icon: const Icon(
-              Icons.refresh_rounded,
-              size: kPtiloActionIconSize,
-            ),
+            icon: const GlyphIcon(AppGlyphs.refresh, size: kPtiloActionIconSize),
             semanticLabel: t.ptilo.refresh,
             variant: M3EIconButtonVariant.tonal,
             shape: M3EIconButtonShapeVariant.square,
@@ -390,12 +380,9 @@ class PtiloRankingView extends StatelessWidget {
                     const SizedBox(width: 8),
                     if (isCompact)
                       M3EIconButton(
-                        icon: Icon(
-                          controller.layoutMode == PtiloFeedLayoutMode.stream
+                        icon: VenireAutoGlyphIcon.fromIconData(controller.layoutMode == PtiloFeedLayoutMode.stream
                               ? Icons.view_agenda_rounded
-                              : Icons.dashboard_rounded,
-                          size: kPtiloActionIconSize,
-                        ),
+                              : Icons.dashboard_rounded, size: kPtiloActionIconSize),
                         semanticLabel: controller.layoutMode.label,
                         variant: M3EIconButtonVariant.tonal,
                         shape: M3EIconButtonShapeVariant.square,
@@ -428,11 +415,7 @@ class PtiloRankingView extends StatelessWidget {
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.filter_list_rounded,
-                          size: 15,
-                          color: scheme.primary,
-                        ),
+                        GlyphIcon(AppGlyphs.sliders, size: 15, color: scheme.primary),
                         const SizedBox(width: 6),
                         Text(
                           t

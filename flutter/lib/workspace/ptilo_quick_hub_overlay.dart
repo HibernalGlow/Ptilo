@@ -153,10 +153,7 @@ class _PtiloQuickHubOverlay extends StatelessWidget {
                                     child: const SizedBox(
                                       width: 28,
                                       height: 28,
-                                      child: Icon(
-                                        Icons.close_rounded,
-                                        size: 14,
-                                      ),
+                                      child: GlyphIcon(AppGlyphs.close, size: 14),
                                     ),
                                   ),
                                 ),
@@ -213,10 +210,7 @@ class _PtiloQuickHubOverlay extends StatelessWidget {
                                               onTap: onOpenDiscoverFeed,
                                               child: const Padding(
                                                 padding: EdgeInsets.all(4),
-                                                child: Icon(
-                                                  Icons.add_rounded,
-                                                  size: 14,
-                                                ),
+                                                child: GlyphIcon(AppGlyphs.add, size: 14),
                                               ),
                                             ),
                                           ),
@@ -283,12 +277,8 @@ class _PtiloQuickHubOverlay extends StatelessWidget {
                                                           onDismissWorkspace(
                                                             ws.workspaceId,
                                                           ),
-                                                      child: Icon(
-                                                        Icons.close_rounded,
-                                                        size: 16,
-                                                        color: scheme
-                                                            .onSurfaceVariant,
-                                                      ),
+                                                      child: GlyphIcon(AppGlyphs.close, size: 16, color: scheme
+                                                            .onSurfaceVariant),
                                                     ),
                                                   ],
                                                 ),

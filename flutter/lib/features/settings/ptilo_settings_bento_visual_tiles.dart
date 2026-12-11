@@ -952,11 +952,7 @@ class PtiloQuickReviewBannerBentoTile extends StatelessWidget {
                           height: 24,
                           color: scheme.primaryContainer,
                           child: Center(
-                            child: Icon(
-                              Icons.check_rounded,
-                              size: 14,
-                              color: scheme.onPrimaryContainer,
-                            ),
+                            child: GlyphIcon(AppGlyphs.check, size: 14, color: scheme.onPrimaryContainer),
                           ),
                         ),
                       ),

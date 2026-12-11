@@ -605,12 +605,9 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
           id: 'saveToBubble',
           key: const ValueKey('ptilo_search_save_bubble_btn'),
           label: isSavedInBubble ? '已在气泡' : '保存到气泡',
-          icon: Icon(
-            isSavedInBubble
+          icon: VenireAutoGlyphIcon.fromIconData(isSavedInBubble
                 ? Icons.check_circle_outline_rounded
-                : Icons.bubble_chart_outlined,
-            size: 18,
-          ),
+                : Icons.bubble_chart_outlined, size: 18),
           selected: isSavedInBubble,
           onPressed: () =>
               _saveCurrentSearchToBubble(context, c, activeResultCount),
@@ -620,14 +617,14 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
           id: 'popOutBubble',
           key: const ValueKey('special_panel_pop_out_bubble'),
           label: t.ptilo.pop_out_to_bubble,
-          icon: const Icon(Icons.bubble_chart_outlined, size: 18),
+          icon: const GlyphIcon(AppGlyphs.apps, size: 18),
           onPressed: effectivePopOut,
         ),
       if (!_isLocalTab && !isExternalSource)
         PtiloHeaderActionSpec(
           id: 'filter',
           label: activeFilters > 0 ? '筛选 ($activeFilters)' : '筛选',
-          icon: const Icon(Icons.tune_rounded, size: 18),
+          icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
           selected: activeFilters > 0,
           defaultPlacement: PtiloHeaderItemPlacement.overflow,
           onPressed: () => _openFilterSheet(context, c),
@@ -668,13 +665,13 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
               PtiloHeaderTabOption<int>(
                 value: 0,
                 label: '搜索',
-                iconBuilder: (_) => const Icon(Icons.search_rounded, size: 18),
+                iconBuilder: (_) => const GlyphIcon(AppGlyphs.search, size: 18),
               ),
               PtiloHeaderTabOption<int>(
                 value: 1,
                 label: '本地',
                 iconBuilder: (_) =>
-                    const Icon(Icons.view_day_rounded, size: 18),
+                    const GlyphIcon(AppGlyphs.viewAgenda, fill: 1.0, size: 18),
               ),
             ],
             showBrandBarPreview: isCompact && hasBrandHost,
@@ -912,10 +909,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                                         ? scheme.onPrimaryContainer
                                         : null,
                                   ),
-                                  icon: const Icon(
-                                    Icons.tune_rounded,
-                                    size: 16,
-                                  ),
+                                  icon: const GlyphIcon(AppGlyphs.sliders, size: 16),
                                   label: Text(
                                     activeFilters > 0
                                         ? '全部筛选 ($activeFilters)'

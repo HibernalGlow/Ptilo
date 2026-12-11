@@ -107,7 +107,7 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
           key: const ValueKey('ptilo_settings_bento_toggle'),
           onPressed: _toggleBentoCollapsed,
           tooltip: t.ptilo.settings,
-          icon: const Icon(Icons.view_sidebar_rounded, size: 20),
+          icon: GlyphIcon(AppGlyphs.sidebar(0), size: 20),
         ),
       ),
     );
@@ -311,7 +311,7 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
                 IconButton.filledTonal(
                   key: const ValueKey('ptilo_settings_back'),
                   onPressed: widget.onBack,
-                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
                   tooltip: t.ptilo.back,
                 ),
                 const SizedBox(width: 8),
@@ -342,7 +342,7 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
                   key: const ValueKey('ptilo_settings_bento_toggle'),
                   onPressed: _toggleBentoCollapsed,
                   tooltip: t.ptilo.settings,
-                  icon: const Icon(Icons.menu_open_rounded, size: 20),
+                  icon: const VenireAutoGlyphIcon.fromIconData(Icons.menu_open_rounded, size: 20),
                 ),
               PtiloSpecialPanelBubbleActions(
                 onPopOutToBubble: widget.onPopOutToBubble,

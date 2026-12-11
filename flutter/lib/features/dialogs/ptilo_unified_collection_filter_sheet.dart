@@ -439,13 +439,9 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       if (items[i].$3 != null) ...[
-                        Icon(
-                          items[i].$3,
-                          size: 15,
-                          color: current == items[i].$1
+                        VenireAutoGlyphIcon.fromIconData(items[i].$3, size: 15, color: current == items[i].$1
                               ? scheme.onPrimaryContainer
-                              : scheme.onSurfaceVariant,
-                        ),
+                              : scheme.onSurfaceVariant),
                         const SizedBox(width: 4),
                       ],
                       Flexible(
@@ -687,7 +683,7 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
                     onPressed: _openExpressiveDateRange,
-                    icon: const Icon(Icons.date_range_rounded, size: 15),
+                    icon: const GlyphIcon(AppGlyphs.calendar, size: 15),
                     label: Text(ptiloL10n(context, '可视化选择', 'Visual Picker')),
                   ),
                 ],
@@ -745,10 +741,7 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                           labelText: ptiloL10n(context, '开始日期', 'Start'),
                           hintText: 'YYYY-MM-DD',
                           suffixIcon: IconButton(
-                            icon: const Icon(
-                              Icons.calendar_today_rounded,
-                              size: 16,
-                            ),
+                            icon: const GlyphIcon(AppGlyphs.calendar, size: 16),
                             onPressed: () => _pickDate(isStart: true),
                           ),
                           border: OutlineInputBorder(
@@ -781,10 +774,7 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                           labelText: ptiloL10n(context, '结束日期', 'End'),
                           hintText: 'YYYY-MM-DD',
                           suffixIcon: IconButton(
-                            icon: const Icon(
-                              Icons.calendar_today_rounded,
-                              size: 16,
-                            ),
+                            icon: const GlyphIcon(AppGlyphs.calendar, size: 16),
                             onPressed: () => _pickDate(isStart: false),
                           ),
                           border: OutlineInputBorder(
@@ -1128,7 +1118,7 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                 if (widget.isDesktopTwoCol)
                   IconButton.filledTonal(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded, size: 18),
+                    icon: const GlyphIcon(AppGlyphs.close, size: 18),
                   ),
               ],
             ),
@@ -1152,11 +1142,11 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                     '集合内检索（支持标签、标题、排除 -tag、OR 组合）',
                     'Filter in collection (tag, title, -exclude, OR)',
                   ),
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
                   suffixIcon: _queryController.text.isEmpty
                       ? null
                       : IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 16),
+                          icon: const GlyphIcon(AppGlyphs.close, size: 16),
                           onPressed: () {
                             _queryController.clear();
                             _update(_filter.copyWith(query: ''));

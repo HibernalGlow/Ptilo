@@ -265,7 +265,7 @@ class _PtiloTopBarCustomizerSheetState
               breakpoint: 360,
               label: Row(
                 children: [
-                  Icon(Icons.tune_rounded, size: 20, color: scheme.primary),
+                  GlyphIcon(AppGlyphs.sliders, size: 20, color: scheme.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -313,15 +313,11 @@ class _PtiloTopBarCustomizerSheetState
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      _isPageOverridden
+                    VenireAutoGlyphIcon.fromIconData(_isPageOverridden
                           ? Icons.layers_rounded
-                          : Icons.link_rounded,
-                      size: 16,
-                      color: _isPageOverridden
+                          : Icons.link_rounded, size: 16, color: _isPageOverridden
                           ? scheme.primary
-                          : scheme.onSurfaceVariant,
-                    ),
+                          : scheme.onSurfaceVariant),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -624,11 +620,7 @@ class _LivePreviewCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.visibility_outlined,
-                size: 13,
-                color: scheme.primary,
-              ),
+              GlyphIcon(AppGlyphs.eye, size: 13, color: scheme.primary),
               const SizedBox(width: 5),
               Text(
                 '实时预览（可点击切换 Tab / 展开更多菜单）',
@@ -769,26 +761,18 @@ class _ActionRuleListCard extends StatelessWidget {
                               InkWell(
                                 borderRadius: BorderRadius.circular(6),
                                 onTap: i > 0 ? () => onMove(i, -1) : null,
-                                child: Icon(
-                                  Icons.keyboard_arrow_up_rounded,
-                                  size: 16,
-                                  color: i > 0
+                                child: GlyphIcon(AppGlyphs.chevronUp, size: 16, color: i > 0
                                       ? scheme.onSurfaceVariant
-                                      : scheme.onSurface.withValues(alpha: 0.2),
-                                ),
+                                      : scheme.onSurface.withValues(alpha: 0.2)),
                               ),
                               InkWell(
                                 borderRadius: BorderRadius.circular(6),
                                 onTap: i < rules.length - 1
                                     ? () => onMove(i, 1)
                                     : null,
-                                child: Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 16,
-                                  color: i < rules.length - 1
+                                child: GlyphIcon(AppGlyphs.chevronDown, size: 16, color: i < rules.length - 1
                                       ? scheme.onSurfaceVariant
-                                      : scheme.onSurface.withValues(alpha: 0.2),
-                                ),
+                                      : scheme.onSurface.withValues(alpha: 0.2)),
                               ),
                             ],
                           ),
@@ -908,11 +892,7 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
                           ),
                         ),
                       ),
-                      child: Icon(
-                        Icons.brush_rounded,
-                        size: 13,
-                        color: scheme.onPrimaryContainer,
-                      ),
+                      child: GlyphIcon(AppGlyphs.paintbrush, size: 13, color: scheme.onPrimaryContainer),
                     ),
                   ),
                   Positioned(
@@ -930,11 +910,7 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
                           ),
                         ),
                       ),
-                      child: Icon(
-                        Icons.menu_book_rounded,
-                        size: 13,
-                        color: scheme.onTertiaryContainer,
-                      ),
+                      child: GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 13, color: scheme.onTertiaryContainer),
                     ),
                   ),
                 ],
@@ -958,11 +934,7 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
             ),
           ] else ...[
             const SizedBox(width: 3),
-            Icon(
-              Icons.workspaces_rounded,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
+            GlyphIcon(AppGlyphs.apps, fill: 1.0, size: 14, color: scheme.onSurfaceVariant),
             const SizedBox(width: 4),
             Text(
               '气泡虚位',

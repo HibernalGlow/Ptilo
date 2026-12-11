@@ -124,11 +124,7 @@ class _PtiloLocalRankingPresetSelectorState
                       borderRadius: BorderRadius.circular(12),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(
-                      Icons.restore_rounded,
-                      size: 20,
-                      color: scheme.onPrimary,
-                    ),
+                    child: GlyphIcon(AppGlyphs.reset, size: 20, color: scheme.onPrimary),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -207,12 +203,12 @@ class _PtiloLocalRankingPresetSelectorState
             decoration: InputDecoration(
               isDense: true,
               hintText: '筛选预设名称或关键词…',
-              prefixIcon: const Icon(Icons.search_rounded, size: 18),
+              prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
               suffixIcon: _filter.text.isEmpty
                   ? null
                   : IconButton(
                       tooltip: '清除筛选',
-                      icon: const Icon(Icons.clear_rounded, size: 16),
+                      icon: const GlyphIcon(AppGlyphs.close, size: 16),
                       onPressed: () => setState(_filter.clear),
                     ),
               border: OutlineInputBorder(
@@ -266,11 +262,7 @@ class _PtiloLocalRankingPresetSelectorState
                   padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.bookmark_rounded,
-                        size: 16,
-                        color: scheme.primary,
-                      ),
+                      GlyphIcon(AppGlyphs.bookmark, fill: 1.0, size: 16, color: scheme.primary),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -323,11 +315,7 @@ class _PtiloLocalRankingPresetSelectorState
                         tooltip: '预设操作',
                         child: Padding(
                           padding: const EdgeInsets.all(8),
-                          child: Icon(
-                            Icons.more_vert_rounded,
-                            size: 17,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          child: GlyphIcon(AppGlyphs.more, size: 17, color: scheme.onSurfaceVariant),
                         ),
                         itemsBuilder: (menuContext) => [
                           if (canOverwrite)

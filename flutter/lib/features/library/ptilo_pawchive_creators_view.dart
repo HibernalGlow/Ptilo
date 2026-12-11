@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// Pawchive 关注创作者列表（handle：`booru:pawchive:<service>:<id>`）。
 /// 点击条目复用现有画师气泡（`openArtistBubble`）。
 class PtiloPawchiveCreatorsView extends StatelessWidget {
@@ -80,7 +81,7 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(c.service),
-                  trailing: const Icon(Icons.chevron_right_rounded),
+                  trailing: const GlyphIcon(AppGlyphs.chevronForward),
                   onTap: () => onOpenArtist(c.handle, name),
                 );
               },

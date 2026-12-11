@@ -238,13 +238,13 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
     if (item['type'] == _cloudPlaceholder) {
       return VenireSurfaceCard(
         child: ListTile(
-          leading: const Icon(Icons.cloud_download_outlined),
+          leading: const GlyphIcon(AppGlyphs.cloudDownload),
           title: Text('#${item['id']}'),
           subtitle: Text(texts.recommend_history_cloud_item),
           trailing: IconButton(
             onPressed: _loading ? null : () => _retryItem(item),
             tooltip: texts.refresh,
-            icon: const Icon(Icons.refresh),
+            icon: const GlyphIcon(AppGlyphs.refresh),
           ),
         ),
       );
@@ -311,7 +311,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: const GlyphIcon(AppGlyphs.chevronForward),
       ),
     );
   }
@@ -383,7 +383,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
                 ),
                 PopupMenuButton<PtiloFeedLayoutMode>(
                   tooltip: texts.recommend_history_layout,
-                  icon: const Icon(Icons.view_quilt_outlined),
+                  icon: const GlyphIcon(AppGlyphs.columnsThree),
                   initialValue: _layout,
                   onSelected: _chooseLayout,
                   itemBuilder: (_) => [
@@ -430,7 +430,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
               ),
               ActionChip(
                 label: Text('ID: #${_batch.id.characters.take(8)}'),
-                avatar: const Icon(Icons.copy, size: 14),
+                avatar: const GlyphIcon(AppGlyphs.copy, size: 14),
                 tooltip: texts.recommend_history_copy_id,
                 backgroundColor: scheme.surfaceContainerHigh,
                 side: BorderSide.none,
@@ -443,7 +443,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
               ),
               ActionChip(
                 label: Text('⏱ $timestamp'),
-                avatar: const Icon(Icons.copy, size: 14),
+                avatar: const GlyphIcon(AppGlyphs.copy, size: 14),
                 tooltip: texts.recommend_history_copy_time,
                 backgroundColor: scheme.surfaceContainerHigh,
                 side: BorderSide.none,
@@ -574,7 +574,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
             title: Text(texts.recommend_history_failed(error: error)),
             trailing: IconButton(
               tooltip: texts.refresh,
-              icon: const Icon(Icons.refresh),
+              icon: const GlyphIcon(AppGlyphs.refresh),
               onPressed: _load,
             ),
           ),

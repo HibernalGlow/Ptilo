@@ -162,7 +162,7 @@ class _PtiloReaderTestStageState extends State<PtiloReaderTestStage> {
         TextButton.icon(
           key: const ValueKey('reader_stage_reset'),
           onPressed: () => setState(() => _page = 0),
-          icon: const Icon(Icons.restart_alt_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.reset, size: 16),
           label: Text(t.ptilo.stage_reset),
         ),
       ],
@@ -198,7 +198,7 @@ class _PtiloReaderTestStageState extends State<PtiloReaderTestStage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(icon, size: 18, color: scheme.onSurfaceVariant),
+                    VenireAutoGlyphIcon.fromIconData(icon, size: 18, color: scheme.onSurfaceVariant),
                     const SizedBox(height: 2),
                     Text(
                       hint,
@@ -370,7 +370,7 @@ class _DirectionPreview extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Icon(arrow, size: 18, color: scheme.onSurfaceVariant),
+        VenireAutoGlyphIcon.fromIconData(arrow, size: 18, color: scheme.onSurfaceVariant),
         const SizedBox(width: 6),
         Container(
           width: 16,

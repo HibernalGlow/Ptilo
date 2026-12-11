@@ -511,11 +511,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                           width: 42,
                           height: 42,
                           color: scheme.tertiaryContainer,
-                          child: Icon(
-                            Icons.collections_bookmark_rounded,
-                            size: 20,
-                            color: scheme.onTertiaryContainer,
-                          ),
+                          child: GlyphIcon(AppGlyphs.book, fill: 1.0, size: 20, color: scheme.onTertiaryContainer),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -566,11 +562,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(
-                                            Icons.person_rounded,
-                                            size: 14,
-                                            color: scheme.primary,
-                                          ),
+                                          GlyphIcon(AppGlyphs.account, fill: 1.0, size: 14, color: scheme.primary),
                                           const SizedBox(width: 4),
                                           Flexible(
                                             child: Text(
@@ -586,11 +578,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                                           ),
                                           if (canOpenArtist) ...[
                                             const SizedBox(width: 2),
-                                            Icon(
-                                              Icons.chevron_right_rounded,
-                                              size: 14,
-                                              color: scheme.onSurfaceVariant,
-                                            ),
+                                            GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.onSurfaceVariant),
                                           ],
                                         ],
                                       ),
@@ -653,7 +641,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                                 shape: VenireShapeTokens.pill(),
                                 minimumSize: const Size(0, 40),
                               ),
-                              icon: const Icon(Icons.menu_book_rounded, size: 17),
+                              icon: const GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 17),
                               label: const Text('从第 1 章开读'),
                             ),
                           ),
@@ -686,12 +674,9 @@ class _PtiloNovelSeriesWorkspaceHostState
                                   ? scheme.secondaryContainer
                                   : scheme.surfaceContainerHigh,
                             ),
-                            icon: Icon(
-                              _reversedOrder
+                            icon: VenireAutoGlyphIcon.fromIconData(_reversedOrder
                                   ? Icons.arrow_upward_rounded
-                                  : Icons.arrow_downward_rounded,
-                              size: 16,
-                            ),
+                                  : Icons.arrow_downward_rounded, size: 16),
                             label: Text(_reversedOrder ? '倒序' : '正序'),
                           ),
                         ],
@@ -710,7 +695,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                 items: [
                   ConnectedButtonItem(
                     key: const ValueKey('novel_series_merge_btn'),
-                    icon: const Icon(Icons.merge_type_rounded),
+                    icon: const GlyphIcon(AppGlyphs.split),
                     label: const Text('批量合并工坊'),
                     enabled: _chapters.isNotEmpty,
                     onPressed: _chapters.isEmpty
@@ -740,7 +725,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                             height: 14,
                             child: LoadingIndicatorM3E(),
                           )
-                        : const Icon(Icons.save_alt_rounded),
+                        : const GlyphIcon(AppGlyphs.download),
                     label: const Text('导出系列 TXT'),
                     enabled: !_exporting && _chapters.isNotEmpty,
                     onPressed:
@@ -748,7 +733,7 @@ class _PtiloNovelSeriesWorkspaceHostState
                   ),
                   ConnectedButtonItem(
                     key: const ValueKey('novel_series_import_txt_btn'),
-                    icon: const Icon(Icons.file_open_outlined),
+                    icon: const GlyphIcon(AppGlyphs.folder),
                     label: const Text('导入本地 TXT'),
                     onPressed: _importLocalTxtDialog,
                   ),

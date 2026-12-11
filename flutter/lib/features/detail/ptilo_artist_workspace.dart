@@ -363,7 +363,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
               key: const ValueKey('ptilo_artist_layout_btn'),
               tooltip:
                   '${labels.artist_workspace_layout}: ${_layoutLabel(layout)}',
-              icon: Icon(switch (layout) {
+              icon: VenireAutoGlyphIcon.fromIconData(switch (layout) {
                 PtiloFeedLayoutMode.masonry => Icons.dashboard_rounded,
                 PtiloFeedLayoutMode.grid => Icons.grid_view_rounded,
                 PtiloFeedLayoutMode.stream => Icons.view_stream_rounded,
@@ -373,14 +373,14 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             ConnectedButtonItem(
               key: _densityBtnKey,
               tooltip: '形态与密度自定义',
-              icon: const Icon(Icons.tune_rounded),
+              icon: const GlyphIcon(AppGlyphs.sliders),
               onPressed: _openDensityPopover,
             ),
             ConnectedButtonItem(
               key: const ValueKey('ptilo_artist_collection_filter_btn'),
               tooltip: '筛选作品',
               selected: c.collectionFilterFor('artist:$_id').isActive,
-              icon: const Icon(Icons.filter_list_rounded),
+              icon: const GlyphIcon(AppGlyphs.sliders),
               onPressed: () => showPtiloCollectionFilterSheet(
                 context,
                 initialFilter: c.collectionFilterFor('artist:$_id'),
@@ -396,7 +396,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
               ConnectedButtonItem(
                 key: const ValueKey('ptilo_artist_quick_review_btn'),
                 tooltip: labels.quick_review,
-                icon: const Icon(Icons.style_rounded),
+                icon: const GlyphIcon(AppGlyphs.paintbrush),
                 onPressed: () => openPtiloScopedQuickReview(
                   context,
                   controller: c,
@@ -415,7 +415,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
               tooltip: labels.artist_workspace_select,
               selected: _selecting,
               enabled: selectEnabled,
-              icon: const Icon(Icons.checklist_rounded),
+              icon: const GlyphIcon(AppGlyphs.checklist),
               onPressed: selectEnabled
                   ? () => setState(() {
                       _selecting = !_selecting;
@@ -429,7 +429,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             ConnectedButtonItem(
               key: const ValueKey('ptilo_artist_handoff_rossi'),
               tooltip: labels.reader_handoff_artist,
-              icon: const Icon(Icons.collections_bookmark_outlined),
+              icon: const GlyphIcon(AppGlyphs.book),
               onPressed: () => widget.onHandoffWorks!(
                 PtiloReaderWorks(
                   title: name,
@@ -443,13 +443,13 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             ConnectedButtonItem(
               key: const ValueKey('ptilo_artist_scoped_search_btn'),
               tooltip: labels.artist_workspace_search,
-              icon: const Icon(Icons.search_rounded),
+              icon: const GlyphIcon(AppGlyphs.search),
               onPressed: () => _openSearch(artistName: name),
             ),
             ConnectedButtonItem(
               key: const ValueKey('ptilo_artist_related_btn'),
               tooltip: labels.artist_related_title,
-              icon: const Icon(Icons.group_rounded),
+              icon: const GlyphIcon(AppGlyphs.account, fill: 1.0),
               onPressed: () => showPtiloRelatedArtistsSheet(
                 context,
                 controller: c,
@@ -464,11 +464,9 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                   : labels.artist_workspace_follow,
               selected: followed,
               enabled: followEnabled,
-              icon: Icon(
-                followed
+              icon: VenireAutoGlyphIcon.fromIconData(followed
                     ? Icons.person_remove_rounded
-                    : Icons.person_add_rounded,
-              ),
+                    : Icons.person_add_rounded),
               onPressed: followEnabled
                   ? () async {
                       setState(() => _followBusy = true);
@@ -915,7 +913,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       padding: EdgeInsets.zero,
       iconSize: 18,
       onPressed: onPressed,
-      icon: Icon(icon),
+      icon: VenireAutoGlyphIcon.fromIconData(icon),
     );
     return WorkspaceContextBottomBar(
       barTestTag: 'ptilo_artist_workspace_dock',

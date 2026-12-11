@@ -59,7 +59,7 @@ class _PtiloFavoritesExplorerPaneState
                 alignment: Alignment.centerLeft,
                 child: IconButton.filledTonal(
                   onPressed: widget.onBack,
-                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
                   tooltip: t.ptilo.back,
                 ),
               ),
@@ -151,11 +151,7 @@ class _PtiloFavoritesExplorerPaneState
                     backgroundColor: WidgetStatePropertyAll(
                       scheme.surfaceContainerHigh,
                     ),
-                    leading: Icon(
-                      Icons.search_rounded,
-                      size: 18,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    leading: GlyphIcon(AppGlyphs.search, size: 18, color: scheme.onSurfaceVariant),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -248,7 +244,7 @@ class _PtiloBackupRestorePaneState extends State<PtiloBackupRestorePane> {
                 alignment: Alignment.centerLeft,
                 child: IconButton.filledTonal(
                   onPressed: widget.onBack,
-                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
                   tooltip: t.ptilo.back,
                 ),
               ),
@@ -285,7 +281,7 @@ class _PtiloBackupRestorePaneState extends State<PtiloBackupRestorePane> {
               },
               child: Row(
                 children: [
-                  const Icon(Icons.backup_rounded, size: 22),
+                  const GlyphIcon(AppGlyphs.cloudSync, size: 22),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -350,7 +346,7 @@ class _PtiloBackupRestorePaneState extends State<PtiloBackupRestorePane> {
               },
               child: Row(
                 children: [
-                  const Icon(Icons.restore_rounded, size: 22),
+                  const GlyphIcon(AppGlyphs.reset, size: 22),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -521,7 +517,7 @@ class PtiloPluginSettingsPane extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: IconButton.filledTonal(
                   onPressed: onBack,
-                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
                   tooltip: t.ptilo.back,
                 ),
               ),
@@ -581,7 +577,7 @@ class PtiloPluginSettingsPane extends StatelessWidget {
                         ),
                         IconButton.filledTonal(
                           onPressed: () => settingsStore.hydrate(),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
                           tooltip: ptiloL10n(
                             context,
                             '刷新插件列表',
@@ -597,7 +593,7 @@ class PtiloPluginSettingsPane extends StatelessWidget {
                       children: [
                         FilledButton.icon(
                           onPressed: () {},
-                          icon: const Icon(Icons.folder_rounded, size: 16),
+                          icon: const GlyphIcon(AppGlyphs.folder, fill: 1.0, size: 16),
                           label: Text(
                             ptiloL10n(
                               context,
@@ -608,7 +604,7 @@ class PtiloPluginSettingsPane extends StatelessWidget {
                         ),
                         FilledButton.tonalIcon(
                           onPressed: () {},
-                          icon: const Icon(Icons.add_rounded, size: 16),
+                          icon: const GlyphIcon(AppGlyphs.add, size: 16),
                           label: Text(
                             ptiloL10n(context, '从 URL 安装', 'Install from URL'),
                           ),
@@ -638,11 +634,7 @@ class PtiloPluginSettingsPane extends StatelessWidget {
                 type: MaterialType.transparency,
                 child: Column(
                   children: [
-                    Icon(
-                      Icons.bolt_rounded,
-                      size: 28,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    GlyphIcon(AppGlyphs.bolt, size: 28, color: scheme.onSurfaceVariant),
                     const SizedBox(height: 8),
                     Text(
                       ptiloL10n(context, '尚未安装任何插件', 'No plugins installed'),

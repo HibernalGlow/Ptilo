@@ -56,9 +56,7 @@ class PtiloDetailPaneHeaderBar extends StatelessWidget {
           onTogglePinned != null)
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_pin_toggle'),
-          icon: Icon(
-            sidebarPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-          ),
+          icon: VenireAutoGlyphIcon.fromIconData(sidebarPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined),
           label: Text(sidebarPinned ? '已固定' : '悬浮'),
           tooltip: sidebarPinned ? '取消固定（切换为悬浮侧栏）' : '固定侧栏',
           selected: sidebarPinned,
@@ -67,13 +65,13 @@ class PtiloDetailPaneHeaderBar extends StatelessWidget {
       if (onPinToBubble != null)
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-          icon: const Icon(Icons.bubble_chart_outlined),
+          icon: const GlyphIcon(AppGlyphs.apps),
           tooltip: isNovel ? '挂入阅读气泡栏' : '转为悬浮气泡',
           onPressed: onPinToBubble,
         ),
       ConnectedButtonItem(
         key: const ValueKey('ptilo_detail_style_switcher'),
-        icon: Icon(activeLayoutIcon),
+        icon: VenireAutoGlyphIcon.fromIconData(activeLayoutIcon),
         tooltip: '详情面板布局：$activeLayoutLabel',
         menuItemsBuilder: (_) => PtiloDetailStyleSwitcher.buildMenuItems(
           presentationStyle: presentationStyle,
@@ -84,7 +82,7 @@ class PtiloDetailPaneHeaderBar extends StatelessWidget {
       if (onClose != null &&
           presentationStyle != PtiloDetailPresentationStyle.sidePanel)
         ConnectedButtonItem(
-          icon: const Icon(Icons.close_rounded),
+          icon: const GlyphIcon(AppGlyphs.close),
           tooltip: context.t.ptilo.close,
           onPressed: onClose,
         ),
@@ -414,11 +412,7 @@ class _PtiloDetailIdentityActionCardState
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.auto_stories_rounded,
-                                size: 14,
-                                color: scheme.onSecondaryContainer,
-                              ),
+                              GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 14, color: scheme.onSecondaryContainer),
                               const SizedBox(width: 5),
                               Flexible(
                                 child: Text(
@@ -432,11 +426,7 @@ class _PtiloDetailIdentityActionCardState
                                 ),
                               ),
                               const SizedBox(width: 3),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 14,
-                                color: scheme.onSecondaryContainer,
-                              ),
+                              GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.onSecondaryContainer),
                             ],
                           ),
                         ),
@@ -584,7 +574,7 @@ class PtiloDetailFloatingTopMiniHeader extends StatelessWidget {
       if (onPinToBubble != null)
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-          icon: const Icon(Icons.bubble_chart_outlined),
+          icon: const GlyphIcon(AppGlyphs.apps),
           tooltip: '转为悬浮气泡',
           overflowLabel: '转为悬浮气泡',
           onPressed: onPinToBubble,
@@ -596,13 +586,13 @@ class PtiloDetailFloatingTopMiniHeader extends StatelessWidget {
       ),
       if (onCollapseSide != null)
         ConnectedButtonItem(
-          icon: const Icon(Icons.chevron_right_rounded),
+          icon: const GlyphIcon(AppGlyphs.chevronForward),
           tooltip: l10n.collapse,
           overflowLabel: l10n.collapse,
           onPressed: onCollapseSide,
         ),
       ConnectedButtonItem(
-        icon: const Icon(Icons.arrow_forward_rounded),
+        icon: const GlyphIcon(AppGlyphs.arrowForward),
         tooltip: l10n.close,
         overflowLabel: l10n.close,
         onPressed: onClose,

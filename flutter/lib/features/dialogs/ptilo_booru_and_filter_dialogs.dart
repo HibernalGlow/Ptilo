@@ -199,7 +199,7 @@ Future<void> showSharedLocalCollectionPoolSheet(
           for (final pool in controller.localPools.take(8))
             ListTile(
               dense: true,
-              leading: const Icon(Icons.storage_rounded),
+              leading: const GlyphIcon(AppGlyphs.storage),
               title: Text(pool.name),
               subtitle: Text('${pool.sourceId} · ${pool.seedQuery}'),
             ),

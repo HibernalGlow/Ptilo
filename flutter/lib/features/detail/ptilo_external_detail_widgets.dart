@@ -319,15 +319,11 @@ class _PtiloNotesOverlayLayerState extends State<PtiloNotesOverlayLayer> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          _visible
+                        VenireAutoGlyphIcon.fromIconData(_visible
                               ? Icons.translate_rounded
-                              : Icons.subtitles_off_outlined,
-                          size: 14,
-                          color: _visible
+                              : Icons.subtitles_off_outlined, size: 14, color: _visible
                               ? scheme.onPrimaryContainer
-                              : scheme.onSurfaceVariant,
-                        ),
+                              : scheme.onSurfaceVariant),
                         const SizedBox(width: 4),
                         Text(
                           '注释 ${widget.notes.length}',
@@ -376,7 +372,7 @@ class _PtiloNotesOverlayLayerState extends State<PtiloNotesOverlayLayer> {
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           onPressed: () => setState(() => _activeNoteId = null),
-                          icon: const Icon(Icons.close_rounded, size: 16),
+                          icon: const GlyphIcon(AppGlyphs.close, size: 16),
                         ),
                       ],
                     ),
@@ -673,11 +669,7 @@ class PtiloCloudLinksBentoCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(
-                      _serviceMeta(item.service).$1,
-                      size: 17,
-                      color: scheme.onPrimaryContainer,
-                    ),
+                    child: VenireAutoGlyphIcon.fromIconData(_serviceMeta(item.service).$1, size: 17, color: scheme.onPrimaryContainer),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -710,7 +702,7 @@ class PtiloCloudLinksBentoCard extends StatelessWidget {
                             ),
                             visualDensity: VisualDensity.compact,
                             shape: const StadiumBorder(),
-                            avatar: const Icon(Icons.key_rounded, size: 14),
+                            avatar: const GlyphIcon(AppGlyphs.key, fill: 1.0, size: 14),
                             label: Text('提取码: ${item.detectedCode}'),
                             onPressed: () {
                               Clipboard.setData(
@@ -740,7 +732,7 @@ class PtiloCloudLinksBentoCard extends StatelessWidget {
                         tone: VenireTone.success,
                       );
                     },
-                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    icon: const GlyphIcon(AppGlyphs.copy, size: 16),
                   ),
                 ],
               ),

@@ -114,7 +114,7 @@ class _PtiloPresetGalleryHeaderState extends State<PtiloPresetGalleryHeader> {
                   onPressed: count > kPtiloPresetCarouselMinCount
                       ? () => c.setPresetCarouselCount(count - 1)
                       : null,
-                  icon: const Icon(Icons.remove_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.remove, size: 18),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -130,7 +130,7 @@ class _PtiloPresetGalleryHeaderState extends State<PtiloPresetGalleryHeader> {
                   onPressed: count < kPtiloPresetCarouselMaxCount
                       ? () => c.setPresetCarouselCount(count + 1)
                       : null,
-                  icon: const Icon(Icons.add_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.add, size: 18),
                 ),
               ],
             ),
@@ -275,10 +275,7 @@ class _PtiloPresetGalleryGridState extends State<PtiloPresetGalleryGrid> {
                   child: art == null
                       ? ColoredBox(
                           color: scheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.bookmark_rounded,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          child: GlyphIcon(AppGlyphs.bookmark, fill: 1.0, color: scheme.onSurfaceVariant),
                         )
                       : PtiloAsyncImage(
                           url: art.previewUrl,

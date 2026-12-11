@@ -216,7 +216,7 @@ extension _PtiloVisualSettingsAppearancePane
                   controller: controller,
                   settingsStore: settingsStore,
                 ),
-                icon: const Icon(Icons.tune_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.sliders, size: 17),
                 label: Text(
                   overrideCount > 0
                       ? ptiloL10n(
@@ -245,7 +245,7 @@ extension _PtiloVisualSettingsAppearancePane
               showPtiloThumbnailBarCustomizeDialog(context, settingsStore),
           child: Row(
             children: [
-              const Icon(Icons.view_carousel_rounded, size: 20),
+              const GlyphIcon(AppGlyphs.columnsTwo, size: 20),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -271,7 +271,7 @@ extension _PtiloVisualSettingsAppearancePane
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded),
+              const GlyphIcon(AppGlyphs.chevronForward),
             ],
           ),
         ),
@@ -283,7 +283,7 @@ extension _PtiloVisualSettingsAppearancePane
         onTap: () => showPtiloDanmakuControlSheet(context, controller),
         child: Row(
           children: [
-            const Icon(Icons.subtitles_rounded, size: 20),
+            const GlyphIcon(AppGlyphs.subtitles, fill: 1.0, size: 20),
             const SizedBox(width: 14),
             Expanded(
               child: Text(
@@ -292,7 +292,7 @@ extension _PtiloVisualSettingsAppearancePane
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
-            const Icon(Icons.chevron_right_rounded),
+            const GlyphIcon(AppGlyphs.chevronForward),
           ],
         ),
       ),

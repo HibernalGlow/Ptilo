@@ -38,11 +38,7 @@ class PtiloNetworkProxyBypassTile extends StatelessWidget {
       onTap: () => store.setValue(settingKey, !value),
       child: Row(
         children: [
-          Icon(
-            Icons.alt_route_rounded,
-            size: 22,
-            color: scheme.onSurfaceVariant,
-          ),
+          GlyphIcon(AppGlyphs.split, size: 22, color: scheme.onSurfaceVariant),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

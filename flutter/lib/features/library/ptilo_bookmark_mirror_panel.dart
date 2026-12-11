@@ -198,7 +198,7 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.bookmarks_rounded, color: scheme.primary),
+                    GlyphIcon(AppGlyphs.bookmark, fill: 1.0, color: scheme.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -228,7 +228,7 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                     const SizedBox(width: 4),
                     IconButton(
                       onPressed: _loading ? null : _loadAll,
-                      icon: const Icon(Icons.refresh_rounded),
+                      icon: const GlyphIcon(AppGlyphs.refresh),
                     ),
                   ],
                 ),
@@ -253,11 +253,11 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                 TextField(
                   controller: _queryCtrl,
                   decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search_rounded),
+                    prefixIcon: const GlyphIcon(AppGlyphs.search),
                     hintText: '在本地书签镜像中按标题 / 标签秒搜...',
                     suffixIcon: IconButton(
                       onPressed: _loadAll,
-                      icon: const Icon(Icons.arrow_forward_rounded),
+                      icon: const GlyphIcon(AppGlyphs.arrowForward),
                     ),
                   ),
                   onSubmitted: (_) => _loadAll(),
@@ -342,9 +342,7 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                               trailing: _tab == 1
                                   ? IconButton(
                                       tooltip: '移除本地书签',
-                                      icon: const Icon(
-                                        Icons.delete_outline_rounded,
-                                      ),
+                                      icon: const GlyphIcon(AppGlyphs.delete),
                                       onPressed: () async {
                                         await widget.controller.client
                                             .removeLocalSourceBookmark(
@@ -356,7 +354,7 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                                         _loadAll();
                                       },
                                     )
-                                  : const Icon(Icons.chevron_right_rounded),
+                                  : const GlyphIcon(AppGlyphs.chevronForward),
                               onTap: () {
                                 Navigator.of(context).pop();
                                 widget.onOpenDetail(art);

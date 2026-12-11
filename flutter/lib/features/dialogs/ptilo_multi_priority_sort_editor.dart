@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// 多条件优先级排序构建器（嵌入统一集合筛选面板，供全部 8 个局部集合页面共享）：
 /// - 支持按优先级依次叠加多个排序维度（第 1 优先级相等时自动回落至第 2、第 3 优先级）；
 /// - 点击已选规则可切换升序 / 降序，左右按钮可即时调整优先级顺序；
@@ -141,11 +142,7 @@ class PtiloMultiPrioritySortEditor extends StatelessWidget {
               children: [
                 for (var i = 0; i < rules.length; i++) ...[
                   if (i > 0)
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    GlyphIcon(AppGlyphs.chevronForward, size: 16, color: scheme.onSurfaceVariant),
                   _ActivePriorityRuleChip(
                     key: ValueKey('ptilo_sort_rule_${rules[i].field}_$i'),
                     index: i,
@@ -362,13 +359,9 @@ class _ActivePriorityRuleChip extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 2),
-                  Icon(
-                    rule.descending
+                  VenireAutoGlyphIcon.fromIconData(rule.descending
                         ? Icons.arrow_downward_rounded
-                        : Icons.arrow_upward_rounded,
-                    size: 13,
-                    color: scheme.onPrimaryContainer,
-                  ),
+                        : Icons.arrow_upward_rounded, size: 13, color: scheme.onPrimaryContainer),
                 ],
               ),
             ),
@@ -379,11 +372,7 @@ class _ActivePriorityRuleChip extends StatelessWidget {
               onTap: onMoveLeft,
               child: Padding(
                 padding: const EdgeInsets.all(2),
-                child: Icon(
-                  Icons.chevron_left_rounded,
-                  size: 14,
-                  color: scheme.onPrimaryContainer,
-                ),
+                child: GlyphIcon(AppGlyphs.chevronBack, size: 14, color: scheme.onPrimaryContainer),
               ),
             ),
           if (onMoveRight != null)
@@ -392,11 +381,7 @@ class _ActivePriorityRuleChip extends StatelessWidget {
               onTap: onMoveRight,
               child: Padding(
                 padding: const EdgeInsets.all(2),
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  size: 14,
-                  color: scheme.onPrimaryContainer,
-                ),
+                child: GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.onPrimaryContainer),
               ),
             ),
           InkWell(
@@ -404,11 +389,7 @@ class _ActivePriorityRuleChip extends StatelessWidget {
             onTap: onRemove,
             child: Padding(
               padding: const EdgeInsets.all(2),
-              child: Icon(
-                Icons.close_rounded,
-                size: 13,
-                color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
-              ),
+              child: GlyphIcon(AppGlyphs.close, size: 13, color: scheme.onPrimaryContainer.withValues(alpha: 0.85)),
             ),
           ),
         ],
@@ -444,13 +425,9 @@ class _CandidateSortChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                selected ? Icons.check_rounded : Icons.add_rounded,
-                size: 14,
-                color: selected
+              VenireAutoGlyphIcon.fromIconData(selected ? Icons.check_rounded : Icons.add_rounded, size: 14, color: selected
                     ? scheme.onSecondaryContainer
-                    : scheme.onSurfaceVariant,
-              ),
+                    : scheme.onSurfaceVariant),
               const SizedBox(width: 4),
               Text(
                 selected ? '#${rankIndex + 1} $label' : label,

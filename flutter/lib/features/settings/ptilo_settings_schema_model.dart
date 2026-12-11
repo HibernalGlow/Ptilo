@@ -173,10 +173,7 @@ class _PtiloSchemaSettingsSectionState
                   'schema_toggle_${widget.fields.first.sectionName}',
                 ),
                 onPressed: () => setState(() => _expanded = !_expanded),
-                icon: Icon(
-                  _expanded ? Icons.expand_less_rounded : Icons.tune_rounded,
-                  size: 16,
-                ),
+                icon: VenireAutoGlyphIcon.fromIconData(_expanded ? Icons.expand_less_rounded : Icons.tune_rounded, size: 16),
                 label: Text(
                   _expanded
                       ? t.ptilo.collapse_all_widget_fields_length_fields(
@@ -211,7 +208,7 @@ class _PtiloSchemaSettingsSectionState
               onChanged: (v) => setState(() => _filter = v),
               decoration: InputDecoration(
                 isDense: true,
-                prefixIcon: const Icon(Icons.search_rounded, size: 16),
+                prefixIcon: const GlyphIcon(AppGlyphs.search, size: 16),
                 suffixIcon: _filter.isEmpty
                     ? null
                     : IconButton(
@@ -219,7 +216,7 @@ class _PtiloSchemaSettingsSectionState
                           _filterCtrl.clear();
                           setState(() => _filter = '');
                         },
-                        icon: const Icon(Icons.close_rounded, size: 16),
+                        icon: const GlyphIcon(AppGlyphs.close, size: 16),
                       ),
                 hintText: t.ptilo.filter_field_name_or_type,
                 border: OutlineInputBorder(
@@ -291,7 +288,7 @@ class _SchemaFieldRow extends StatelessWidget {
               IconButton(
                 tooltip: ptiloL10n(context, '恢复默认', 'Reset Default'),
                 onPressed: onReset,
-                icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                icon: const GlyphIcon(AppGlyphs.reset, size: 16),
               ),
           ],
         );
@@ -333,7 +330,7 @@ class _SchemaFieldRow extends StatelessWidget {
                 IconButton(
                   tooltip: ptiloL10n(context, '恢复默认', 'Reset Default'),
                   onPressed: onReset,
-                  icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                  icon: const GlyphIcon(AppGlyphs.reset, size: 16),
                 ),
             ],
           ),

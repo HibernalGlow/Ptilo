@@ -183,7 +183,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.visibility_off_rounded, size: 36),
+                    const GlyphIcon(AppGlyphs.eyeOff, fill: 1.0, size: 36),
                     const SizedBox(height: 10),
                     Text(t.ptilo.the_r_18_channel_is_currently_hidden),
                     const SizedBox(height: 10),
@@ -218,7 +218,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                         if (widget.onBack != null) ...[
                           IconButton.filledTonal(
                             key: const ValueKey('ptilo_r18_back'),
-                            icon: const Icon(Icons.arrow_back_rounded),
+                            icon: const GlyphIcon(AppGlyphs.arrowBack),
                             tooltip: strings.back,
                             onPressed: widget.onBack,
                           ),
@@ -267,7 +267,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                           ),
                         IconButton.filledTonal(
                           onPressed: () => _load(refresh: true),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
                           tooltip: t.ptilo.refresh,
                         ),
                       ],
@@ -345,7 +345,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                                                   values.length];
                                           c.setLayoutModeFor('r18', next);
                                         },
-                                        icon: Icon(icon, size: 18),
+                                        icon: VenireAutoGlyphIcon.fromIconData(icon, size: 18),
                                       )
                                     : FilledButton.tonalIcon(
                                         key: _layoutBtnKey,
@@ -362,7 +362,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                                           visualDensity: VisualDensity.compact,
                                           shape: const StadiumBorder(),
                                         ),
-                                        icon: Icon(icon, size: 16),
+                                        icon: VenireAutoGlyphIcon.fromIconData(icon, size: 16),
                                         label: Text(label),
                                       ),
                               ),
@@ -626,12 +626,12 @@ class _PtiloNovelRecommendationCardStreamState
                 options: [
                   ConnectedButtonOption<bool>(
                     value: false,
-                    icon: const Icon(Icons.menu_book_rounded),
+                    icon: const GlyphIcon(AppGlyphs.openBook, fill: 1.0),
                     label: Text(t.ptilo.recommend_novels),
                   ),
                   ConnectedButtonOption<bool>(
                     value: true,
-                    icon: const Icon(Icons.label_outline_rounded),
+                    icon: const GlyphIcon(AppGlyphs.sell),
                     label: Text(t.ptilo.hot_tags),
                   ),
                 ],
@@ -639,7 +639,7 @@ class _PtiloNovelRecommendationCardStreamState
               const Spacer(),
               IconButton(
                 tooltip: t.ptilo.recommend_history,
-                icon: const Icon(Icons.history),
+                icon: const GlyphIcon(AppGlyphs.history),
                 onPressed: () => openPtiloRecommendationHistory(
                   context,
                   c,
@@ -649,7 +649,7 @@ class _PtiloNovelRecommendationCardStreamState
               ),
               IconButton(
                 tooltip: t.ptilo.refresh,
-                icon: const Icon(Icons.refresh),
+                icon: const GlyphIcon(AppGlyphs.refresh),
                 onPressed: () => c.loadAuxiliaryRecommendations(
                   PtiloRecommendationType.novel,
                   refresh: true,
@@ -668,7 +668,7 @@ class _PtiloNovelRecommendationCardStreamState
                         ? c.trendingTags.map((e) => e.tag)
                         : const ['日常', '白面鸮', '百合', '校园', '奇幻', '短篇']))
                   ActionChip(
-                    avatar: const Icon(Icons.tag_rounded, size: 15),
+                    avatar: const GlyphIcon(AppGlyphs.sell, size: 15),
                     label: Text('#$tag'),
                     shape: const StadiumBorder(),
                     onPressed: widget.onOpenTagSearch == null
@@ -699,11 +699,7 @@ class _PtiloNovelRecommendationCardStreamState
                             width: 44,
                             height: 44,
                             color: scheme.secondaryContainer,
-                            child: Icon(
-                              Icons.refresh_rounded,
-                              size: 20,
-                              color: scheme.onSecondaryContainer,
-                            ),
+                            child: GlyphIcon(AppGlyphs.refresh, size: 20, color: scheme.onSecondaryContainer),
                           ),
                           const SizedBox(height: 14),
                           Text(
@@ -744,7 +740,7 @@ class _PtiloNovelRecommendationCardStreamState
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
                       onPressed: widget.onOpenRanking,
-                      icon: const Icon(Icons.leaderboard_rounded, size: 16),
+                      icon: const GlyphIcon(AppGlyphs.leaderboard, fill: 1.0, size: 16),
                       label: const Text('小说排行榜 >'),
                     ),
                   ),
@@ -795,15 +791,11 @@ class _PtiloNovelRecommendationCardStreamState
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
                                   onPressed: () => c.toggleBookmark(item),
-                                  icon: Icon(
-                                    c.bookmarkedIds.contains(item.id)
+                                  icon: VenireAutoGlyphIcon.fromIconData(c.bookmarkedIds.contains(item.id)
                                         ? Icons.favorite_rounded
-                                        : Icons.favorite_border_rounded,
-                                    size: 18,
-                                    color: c.bookmarkedIds.contains(item.id)
+                                        : Icons.favorite_border_rounded, size: 18, color: c.bookmarkedIds.contains(item.id)
                                         ? scheme.primary
-                                        : scheme.onSurfaceVariant,
-                                  ),
+                                        : scheme.onSurfaceVariant),
                                 ),
                               ],
                             ),

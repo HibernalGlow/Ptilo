@@ -73,7 +73,7 @@ class _PtiloAiCompareViewerState extends State<PtiloAiCompareViewer> {
         children: [
           Row(
             children: [
-              Icon(Icons.compare_rounded, color: scheme.primary),
+              GlyphIcon(AppGlyphs.flip, color: scheme.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -88,7 +88,7 @@ class _PtiloAiCompareViewerState extends State<PtiloAiCompareViewer> {
               if (widget.onClose != null)
                 IconButton(
                   onPressed: widget.onClose,
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const GlyphIcon(AppGlyphs.close),
                 ),
             ],
           ),
@@ -158,11 +158,7 @@ class _PtiloAiCompareViewerState extends State<PtiloAiCompareViewer> {
                                 width: 2,
                               ),
                             ),
-                            child: Icon(
-                              Icons.compare_arrows_rounded,
-                              size: 18,
-                              color: scheme.onPrimaryContainer,
-                            ),
+                            child: GlyphIcon(AppGlyphs.resize, size: 18, color: scheme.onPrimaryContainer),
                           ),
                         ),
                         Positioned(

@@ -7,6 +7,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_manga_series_workspace_host.
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// 画师工作区内的 Expressive 漫画/插画系列横滑书架（参考 CMP `PtiloArtistSeriesTabs.kt`）。
 List<({String title, List<PtiloArtworkItem> works})>
 groupPtiloArtistMangaSeries(List<PtiloArtworkItem> works) {
@@ -112,11 +113,7 @@ List<Widget> buildPtiloArtistMangaSeriesSlivers(
                               width: 44,
                               height: 44,
                               color: scheme.secondaryContainer,
-                              child: Icon(
-                                Icons.auto_stories_rounded,
-                                size: 20,
-                                color: scheme.onSecondaryContainer,
-                              ),
+                              child: GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 20, color: scheme.onSecondaryContainer),
                             ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -148,11 +145,7 @@ List<Widget> buildPtiloArtistMangaSeriesSlivers(
                               ],
                             ),
                           ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          GlyphIcon(AppGlyphs.chevronForward, size: 18, color: scheme.onSurfaceVariant),
                         ],
                       ),
                     ),

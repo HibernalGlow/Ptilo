@@ -166,7 +166,7 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
       children: [
         FilledButton.tonalIcon(
           key: const ValueKey('ptilo_pawchive_import'),
-          icon: const Icon(Icons.download_rounded),
+          icon: const GlyphIcon(AppGlyphs.download),
           label: Text(t.pawchive_import),
           onPressed: _c.busy
               ? null
@@ -177,7 +177,7 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
         ),
         FilledButton.tonalIcon(
           key: const ValueKey('ptilo_pawchive_push'),
-          icon: const Icon(Icons.upload_rounded),
+          icon: const GlyphIcon(AppGlyphs.upload),
           label: Text(t.pawchive_push),
           onPressed: _c.busy
               ? null

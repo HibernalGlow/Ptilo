@@ -365,11 +365,9 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
             children: [
               Row(
                 children: [
-                  Icon(
-                    _provider == 'GITHUB'
+                  VenireAutoGlyphIcon.fromIconData(_provider == 'GITHUB'
                         ? Icons.code_rounded
-                        : Icons.cloud_sync_rounded,
-                  ),
+                        : Icons.cloud_sync_rounded),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -440,11 +438,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                       ),
                       child: Row(
                         children: [
-                          Icon(
-                            Icons.link_rounded,
-                            size: 18,
-                            color: scheme.onSecondaryContainer,
-                          ),
+                          GlyphIcon(AppGlyphs.link, size: 18, color: scheme.onSecondaryContainer),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
@@ -662,7 +656,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                         FilledButton.icon(
                           key: const ValueKey('sync_now_btn'),
                           onPressed: _busy ? null : _handleSyncNow,
-                          icon: const Icon(Icons.sync_rounded, size: 16),
+                          icon: const GlyphIcon(AppGlyphs.sync, size: 16),
                           label: Text(
                             _busy ? t.ptilo.syncing : t.ptilo.sync_now,
                           ),
@@ -747,7 +741,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
             children: [
               VenireSwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.schedule_rounded),
+                secondary: const GlyphIcon(AppGlyphs.clock),
                 title: Text(t.ptilo.enable_automatic_background_sync),
                 subtitle: Text(
                   t

@@ -39,9 +39,9 @@ class _PtiloArtistMixSourceBar extends StatelessWidget {
               ),
               icon: switch (mix.sourceStates[h]) {
                 null || 'ok' => mix.focused == h
-                    ? const Icon(Icons.center_focus_strong_rounded)
+                    ? const GlyphIcon(AppGlyphs.locate)
                     : null,
-                _ => Icon(Icons.warning_amber_rounded, color: scheme.error),
+                _ => GlyphIcon(AppGlyphs.warning, color: scheme.error),
               },
               onLongPress: () =>
                   controller.toggleArtistMixFocus(artistId, h),
