@@ -223,21 +223,36 @@ class MeMiniToggle extends StatelessWidget {
             ? scheme.primaryContainer.withValues(alpha: 0.55)
             : scheme.surfaceContainerHigh,
         onTap: () => onToggle(!checked),
-        title: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        trailing: SizedBox(
-          height: 36,
-          child: FittedBox(
-            child: VenireSwitch(
-              value: checked,
-              onChanged: onToggle,
-              semanticLabel: label,
-            ),
+        // A resized card can be narrower than the switch's natural width.
+        // Lay both out in the title slot so the switch cannot consume it.
+        title: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                child: SizedBox(
+                  height: 36,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: VenireSwitch(
+                      value: checked,
+                      onChanged: onToggle,
+                      semanticLabel: label,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
