@@ -637,6 +637,16 @@ impl VendorPixivService {
                     api.illust_bookmark_add(illust_id, Some(restrict), None).await
                 })
                 .await?;
+                // 服务端确认后就地插到镜像表头（对齐 Shaft onIllustBookmarked）；完整元数据由下次回填补齐。
+                let shelf = if restrict == "private" { "illust_private" } else { "illust_public" };
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                let _ = self.local.try_dispatch(
+                    "mirror.upsert_batch",
+                    &json!({ "shelfKey": shelf, "items": [{ "targetId": illust_id, "bookmarkSeq": now }] }),
+                );
                 self.cache.invalidate_prefix(&format!("illust:{illust_id}:")).await;
                 Ok(envelope(
                     json!({ "illustId": illust_id, "bookmarked": true }),
@@ -646,6 +656,11 @@ impl VendorPixivService {
                 let illust_id = required_u64(params, "illustId")?;
                 self.call_with_refresh(async |api| api.illust_bookmark_delete(illust_id).await)
                     .await?;
+                // 服务端确认后跨公开/悄悄两架删除（对齐 Shaft onUnbookmarked）。
+                let _ = self.local.try_dispatch(
+                    "mirror.remove_target",
+                    &json!({ "contentType": "illust", "targetId": illust_id }),
+                );
                 self.cache.invalidate_prefix(&format!("illust:{illust_id}:")).await;
                 Ok(envelope(
                     json!({ "illustId": illust_id, "bookmarked": false }),

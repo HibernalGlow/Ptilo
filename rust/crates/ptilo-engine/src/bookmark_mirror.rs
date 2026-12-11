@@ -3,6 +3,8 @@ use rusqlite::types::Value as SqlValue;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::{Value, json};
 
+mod maintenance;
+
 /// SQLite schema for the Local Bookmark Mirror Bookshelf (aligned with Ptilo `2e39a27de`).
 pub const BOOKMARK_MIRROR_TABLES_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS bookmark_mirror_table (
@@ -155,7 +157,7 @@ pub fn try_dispatch_bookmark_mirror(
                 .map_err(sql_err)?;
             json!({ "ok": true, "data": { "shelfKey": shelf, "cleared": true } })
         }
-        _ => return Ok(None),
+        _ => return maintenance::try_dispatch(conn, method, params),
     };
     Ok(Some(out))
 }
