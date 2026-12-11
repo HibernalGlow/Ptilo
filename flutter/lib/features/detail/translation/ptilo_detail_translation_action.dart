@@ -38,16 +38,14 @@ class PtiloDetailTranslateAction extends StatelessWidget {
                   dimension: 16,
                   child: LoadingIndicatorM3E(),
                 )
-              : Icon(
-                  view.failed ? Icons.refresh_rounded : Icons.translate_rounded,
-                ),
+              : VenireAutoGlyphIcon.fromIconData(view.failed ? Icons.refresh_rounded : Icons.translate_rounded),
           onPressed: view.busy ? null : view.controller._toggle,
         ),
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_translation_engine'),
           tooltip: strings.engine,
           enabled: !view.busy,
-          icon: const Icon(Icons.expand_more_rounded),
+          icon: const GlyphIcon(AppGlyphs.chevronDown),
           menuItemsBuilder: (_) => [
             VenireMoreMenuItem(
               label: strings.google,

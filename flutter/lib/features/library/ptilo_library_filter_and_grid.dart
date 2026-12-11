@@ -207,7 +207,7 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
                       onPressed: () => onRemoveBadgeTap(art),
-                      icon: const Icon(Icons.close_rounded, size: 16),
+                      icon: const GlyphIcon(AppGlyphs.close, size: 16),
                       label: Text(removeTooltip ?? t.ptilo.cancel),
                     ),
                   ),
@@ -280,11 +280,7 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
                         child: const SizedBox(
                           width: 28,
                           height: 28,
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
+                          child: GlyphIcon(AppGlyphs.close, size: 16, color: Colors.white),
                         ),
                       ),
                     ),

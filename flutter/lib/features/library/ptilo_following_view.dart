@@ -231,10 +231,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
               key: const ValueKey('ptilo_following_reorder_btn'),
               label: '定制小组件布局',
               tooltip: '定制小组件布局',
-              icon: Icon(
-                _isReordering ? Icons.check_rounded : Icons.edit_outlined,
-                size: 18,
-              ),
+              icon: VenireAutoGlyphIcon.fromIconData(_isReordering ? Icons.check_rounded : Icons.edit_outlined, size: 18),
               selected: _isReordering,
               onPressed: () => setState(() => _isReordering = !_isReordering),
             ),
@@ -461,11 +458,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                           _isReordering) ...[
                         const SizedBox(height: 10),
                         VenireAdaptiveActionBanner(
-                          leading: Icon(
-                            Icons.dashboard_customize_rounded,
-                            size: 16,
-                            color: scheme.onSecondaryContainer,
-                          ),
+                          leading: GlyphIcon(AppGlyphs.customize, fill: 1.0, size: 16, color: scheme.onSecondaryContainer),
                           message: '编辑模式：点击小组件或「外观」可自定义无边框、透明与异形容器（常态右键也可直达）',
                           actions: [
                             FilledButton.tonalIcon(
@@ -474,7 +467,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                                 visualDensity: VisualDensity.compact,
                                 shape: const StadiumBorder(),
                               ),
-                              icon: const Icon(Icons.shuffle_rounded, size: 14),
+                              icon: const GlyphIcon(AppGlyphs.shuffle, size: 14),
                               label: const Text('随机换形'),
                             ),
                             TextButton(

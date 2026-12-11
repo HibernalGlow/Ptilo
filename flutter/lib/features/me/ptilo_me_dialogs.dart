@@ -155,7 +155,7 @@ class _PtiloAuthManageDialogState extends State<_PtiloAuthManageDialog> {
                       IconButton(
                         tooltip: t.ptilo.cloud_sync,
                         onPressed: c.triggerCloudSync,
-                        icon: const Icon(Icons.cloud_sync_rounded, size: 20),
+                        icon: const GlyphIcon(AppGlyphs.cloudSync, size: 20),
                       ),
                     ],
                   ),
@@ -197,11 +197,7 @@ class _PtiloAuthManageDialogState extends State<_PtiloAuthManageDialog> {
                               children: [
                                 Row(
                                   children: [
-                                    Icon(
-                                      Icons.sync_alt_rounded,
-                                      size: 16,
-                                      color: scheme.onSurfaceVariant,
-                                    ),
+                                    GlyphIcon(AppGlyphs.sync, size: 16, color: scheme.onSurfaceVariant),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Column(
@@ -342,7 +338,7 @@ class _PtiloAuthManageDialogState extends State<_PtiloAuthManageDialog> {
                             onPressed: () => Clipboard.setData(
                               ClipboardData(text: _pkceSession!.loginUrl),
                             ),
-                            icon: const Icon(Icons.copy_rounded, size: 15),
+                            icon: const GlyphIcon(AppGlyphs.copy, size: 15),
                             label: Text(t.ptilo.copy_sign_in_link),
                           ),
                       ],
@@ -618,7 +614,7 @@ class _PtiloFollowingUsersDialogState
                   ),
                   IconButton.filledTonal(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded, size: 18),
+                    icon: const GlyphIcon(AppGlyphs.close, size: 18),
                     tooltip: t.ptilo.close,
                   ),
                 ],
@@ -691,7 +687,7 @@ class _PtiloFollowingUsersDialogState
                             ),
                           IconButton.filledTonal(
                             onPressed: () => c.loadFollowingFeed(refresh: true),
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            icon: const GlyphIcon(AppGlyphs.refresh, size: 16),
                             constraints: const BoxConstraints.tightFor(
                               width: 32,
                               height: 32,
@@ -721,10 +717,7 @@ class _PtiloFollowingUsersDialogState
                                 isDense: true,
                                 filled: true,
                                 fillColor: scheme.surfaceContainerHigh,
-                                prefixIcon: const Icon(
-                                  Icons.search_rounded,
-                                  size: 18,
-                                ),
+                                prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
                                 hintText: isPhone
                                     ? '搜索画师昵称、UID 或标签...'
                                     : '搜索画师昵称、@账号、UID 或近期作品标签...',
@@ -766,7 +759,7 @@ class _PtiloFollowingUsersDialogState
                                   vertical: 8,
                                 ),
                               ),
-                              icon: const Icon(Icons.tune_rounded, size: 15),
+                              icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
                               label: const Text('筛选'),
                             ),
                           ],
@@ -800,10 +793,7 @@ class _PtiloFollowingUsersDialogState
                                     width: 48,
                                     height: 48,
                                     color: scheme.tertiaryContainer,
-                                    child: Icon(
-                                      Icons.refresh_rounded,
-                                      color: scheme.onTertiaryContainer,
-                                    ),
+                                    child: GlyphIcon(AppGlyphs.refresh, color: scheme.onTertiaryContainer),
                                   ),
                                   const SizedBox(height: 16),
                                   Text(

@@ -398,7 +398,7 @@ class _PtiloSearchV3DefaultsStageState
               'Simulated reopen: restored ${[if (aiPersist == 'Global') 'AI', if (r18Persist == 'Global') 'R18', if (sortPersist == 'Global') 'Sort'].join(' / ')}',
             );
           }),
-          icon: const Icon(Icons.replay_rounded, size: 15),
+          icon: const GlyphIcon(AppGlyphs.reset, size: 15),
           label: Text(ptiloL10n(context, '模拟重开搜索页', 'Simulate Re-open')),
         ),
       ],
@@ -503,11 +503,7 @@ class PtiloAiShieldAndMediaStage extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                blocked ? Icons.block_rounded : Icons.check_circle_outline_rounded,
-                size: 14,
-                color: blocked ? scheme.error : scheme.primary,
-              ),
+              VenireAutoGlyphIcon.fromIconData(blocked ? Icons.block_rounded : Icons.check_circle_outline_rounded, size: 14, color: blocked ? scheme.error : scheme.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

@@ -248,11 +248,7 @@ class _PtiloMangaSeriesWorkspaceHostState
                           width: 42,
                           height: 42,
                           color: scheme.secondaryContainer,
-                          child: Icon(
-                            Icons.auto_stories_rounded,
-                            size: 20,
-                            color: scheme.onSecondaryContainer,
-                          ),
+                          child: GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 20, color: scheme.onSecondaryContainer),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -303,11 +299,7 @@ class _PtiloMangaSeriesWorkspaceHostState
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(
-                                            Icons.person_rounded,
-                                            size: 14,
-                                            color: scheme.primary,
-                                          ),
+                                          GlyphIcon(AppGlyphs.account, fill: 1.0, size: 14, color: scheme.primary),
                                           const SizedBox(width: 4),
                                           Flexible(
                                             child: Text(
@@ -323,11 +315,7 @@ class _PtiloMangaSeriesWorkspaceHostState
                                           ),
                                           if (canOpenArtist) ...[
                                             const SizedBox(width: 2),
-                                            Icon(
-                                              Icons.chevron_right_rounded,
-                                              size: 14,
-                                              color: scheme.onSurfaceVariant,
-                                            ),
+                                            GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.onSurfaceVariant),
                                           ],
                                         ],
                                       ),
@@ -389,10 +377,7 @@ class _PtiloMangaSeriesWorkspaceHostState
                                 shape: VenireShapeTokens.pill(),
                                 minimumSize: const Size(0, 40),
                               ),
-                              icon: const Icon(
-                                Icons.menu_book_rounded,
-                                size: 17,
-                              ),
+                              icon: const GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 17),
                               label: const Text('从第 1 话开看'),
                             ),
                           ),
@@ -426,12 +411,9 @@ class _PtiloMangaSeriesWorkspaceHostState
                                   ? scheme.secondaryContainer
                                   : scheme.surfaceContainerHigh,
                             ),
-                            icon: Icon(
-                              _reversedOrder
+                            icon: VenireAutoGlyphIcon.fromIconData(_reversedOrder
                                   ? Icons.arrow_upward_rounded
-                                  : Icons.arrow_downward_rounded,
-                              size: 16,
-                            ),
+                                  : Icons.arrow_downward_rounded, size: 16),
                             label: Text(_reversedOrder ? '倒序' : '正序'),
                           ),
                         ],
@@ -450,7 +432,7 @@ class _PtiloMangaSeriesWorkspaceHostState
                   items: [
                     ConnectedButtonItem(
                       key: const ValueKey('manga_series_handoff_rossi_btn'),
-                      icon: const Icon(Icons.collections_bookmark_rounded),
+                      icon: const GlyphIcon(AppGlyphs.book, fill: 1.0),
                       label: const Text('整套移交 Rossi 连读'),
                       onPressed: () {
                         Navigator.of(context).pop();

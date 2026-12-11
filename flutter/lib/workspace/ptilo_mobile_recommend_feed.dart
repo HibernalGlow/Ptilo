@@ -90,14 +90,14 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
       PtiloHeaderActionSpec(
         id: 'density',
         label: '布局与密度',
-        icon: const Icon(Icons.tune_rounded, size: 18),
+        icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
         onPressed: () => _showLayoutDensityPopover(),
         defaultPlacement: PtiloHeaderItemPlacement.overflow,
       ),
       PtiloHeaderActionSpec(
         id: 'history',
         label: t.ptilo.recommend_history,
-        icon: const Icon(Icons.history_rounded, size: 18),
+        icon: const GlyphIcon(AppGlyphs.history, size: 18),
         onPressed: () =>
             openPtiloRecommendationHistory(context, _controller, _openDetail),
         defaultPlacement: PtiloHeaderItemPlacement.overflow,

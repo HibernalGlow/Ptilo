@@ -290,7 +290,7 @@ class _PtiloBulkDownloadManagerPanelState
           padding: EdgeInsets.fromLTRB(20, widget.isSheet ? 4 : 16, 12, 8),
           child: Row(
             children: [
-              Icon(Icons.downloading_rounded, color: scheme.primary),
+              GlyphIcon(AppGlyphs.downloading, color: scheme.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -314,7 +314,7 @@ class _PtiloBulkDownloadManagerPanelState
               if (!widget.isSheet)
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const GlyphIcon(AppGlyphs.close),
                 ),
             ],
           ),
@@ -328,7 +328,7 @@ class _PtiloBulkDownloadManagerPanelState
             options: [
               ConnectedButtonOption(
                 value: 0,
-                icon: const Icon(Icons.route_rounded),
+                icon: const GlyphIcon(AppGlyphs.split),
                 label: Text(
                   '批量规划 (${widget.seedArtworks.length})',
                   key: const ValueKey('ptilo_bulk_tab_planner'),
@@ -336,7 +336,7 @@ class _PtiloBulkDownloadManagerPanelState
               ),
               ConnectedButtonOption(
                 value: 1,
-                icon: const Icon(Icons.queue_rounded),
+                icon: const GlyphIcon(AppGlyphs.layoutList),
                 label: Text(
                   '下载队列 (${_queueTasks.length})',
                   key: const ValueKey('ptilo_bulk_tab_queue'),
@@ -398,7 +398,7 @@ class _PtiloBulkDownloadManagerPanelState
                   const SizedBox(width: 8),
                   FilledButton.tonalIcon(
                     onPressed: _pickRootDirectory,
-                    icon: const Icon(Icons.folder_open_rounded, size: 18),
+                    icon: const GlyphIcon(AppGlyphs.folder, size: 18),
                     label: const Text('浏览'),
                   ),
                 ],
@@ -522,12 +522,9 @@ class _PtiloBulkDownloadManagerPanelState
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      item['action'] == 'skip'
+                    leading: VenireAutoGlyphIcon.fromIconData(item['action'] == 'skip'
                           ? Icons.skip_next_rounded
-                          : Icons.file_download_outlined,
-                      size: 18,
-                    ),
+                          : Icons.file_download_outlined, size: 18),
                     title: Text(
                       '${item['destFilePath'] ?? ''}',
                       maxLines: 1,
@@ -551,7 +548,7 @@ class _PtiloBulkDownloadManagerPanelState
                 onPressed: _planning || widget.seedArtworks.isEmpty
                     ? null
                     : _runPlan,
-                icon: const Icon(Icons.preview_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.eye, size: 18),
                 label: const Text('刷新路径预览'),
               ),
               const Spacer(),
@@ -560,7 +557,7 @@ class _PtiloBulkDownloadManagerPanelState
                 onPressed: _executing || widget.seedArtworks.isEmpty
                     ? null
                     : () => _executeBatch(useSeedItems: true),
-                icon: const Icon(Icons.download_for_offline_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.downloadDone, fill: 1.0, size: 18),
                 label: Text(_executing ? '正在批量下载...' : '开始批量下载'),
               ),
             ],
@@ -734,13 +731,13 @@ class _PtiloBulkDownloadManagerPanelState
               TextButton.icon(
                 key: const ValueKey('ptilo_bulk_clear_completed_btn'),
                 onPressed: _clearCompleted,
-                icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                icon: const GlyphIcon(AppGlyphs.broom, size: 18),
                 label: const Text('清理已完成'),
               ),
               const Spacer(),
               OutlinedButton.icon(
                 onPressed: _refreshQueue,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
                 label: const Text('刷新'),
               ),
               const SizedBox(width: 8),
@@ -749,7 +746,7 @@ class _PtiloBulkDownloadManagerPanelState
                 onPressed: _executing
                     ? null
                     : () => _executeBatch(useSeedItems: false),
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.play, fill: 1.0, size: 18),
                 label: const Text('执行排队批次'),
               ),
             ],

@@ -85,11 +85,7 @@ class PtiloQuickReviewBentoTile extends StatelessWidget {
                               height: 20,
                               color: scheme.primaryContainer,
                               child: Center(
-                                child: Icon(
-                                  Icons.check_rounded,
-                                  size: 12,
-                                  color: scheme.onPrimaryContainer,
-                                ),
+                                child: GlyphIcon(AppGlyphs.check, size: 12, color: scheme.onPrimaryContainer),
                               ),
                             ),
                           ),
@@ -358,13 +354,9 @@ class PtiloPulseHubBentoTile extends StatelessWidget {
                         ? scheme.primaryContainer
                         : scheme.surfaceContainerHighest,
                     child: Center(
-                      child: Icon(
-                        Icons.notifications_active_rounded,
-                        size: 13,
-                        color: pulseEnabled
+                      child: GlyphIcon(AppGlyphs.bell, fill: 1.0, size: 13, color: pulseEnabled
                             ? scheme.onPrimaryContainer
-                            : scheme.onSurfaceVariant,
-                      ),
+                            : scheme.onSurfaceVariant),
                     ),
                   ),
                   const SizedBox(width: 8),

@@ -232,7 +232,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
       PtiloHeaderActionSpec(
         id: 'refresh',
         label: t.ptilo.refresh,
-        icon: const Icon(Icons.refresh_rounded, size: 18),
+        icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
         onPressed: c.refreshDownloadTasks,
       ),
       if (failedCount > 0)
@@ -240,7 +240,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
           id: 'retryAll',
           label: '全部重试',
           buttonLabel: isPhone ? null : const Text('全部重试'),
-          icon: const Icon(Icons.restart_alt_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.reset, size: 16),
           onPressed: c.retryAllFailedDownloads,
         ),
       if (completedCount > 0)
@@ -248,7 +248,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
           id: 'clearCompleted',
           label: '清理已完成',
           buttonLabel: isPhone ? null : const Text('清理已完成'),
-          icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+          icon: const GlyphIcon(AppGlyphs.broom, size: 16),
           defaultPlacement: PtiloHeaderItemPlacement.overflow,
           onPressed: c.clearCompletedDownloads,
         ),
@@ -257,21 +257,21 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         key: const ValueKey('downloads_open_folder_btn'),
         label: '打开下载目录',
         buttonLabel: Text(isPhone ? '目录' : '打开下载目录'),
-        icon: const Icon(Icons.folder_rounded, size: 16),
+        icon: const GlyphIcon(AppGlyphs.folder, fill: 1.0, size: 16),
         onPressed: () => c.openDownloadDirectory(),
       ),
       PtiloHeaderActionSpec(
         id: 'novelMerge',
         key: const ValueKey('downloads_batch_novel_merge_btn'),
         label: '小说合并导出',
-        icon: const Icon(Icons.auto_stories_rounded, size: 16),
+        icon: const GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 16),
         defaultPlacement: PtiloHeaderItemPlacement.overflow,
         onPressed: openMergeSheet,
       ),
       PtiloHeaderActionSpec(
         id: 'template',
         label: t.ptilo.downloadpathplanner_path_template,
-        icon: const Icon(Icons.tune_rounded, size: 18),
+        icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
         selected: _showTemplateEditor,
         defaultPlacement: PtiloHeaderItemPlacement.overflow,
         onPressed: () =>
@@ -301,7 +301,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         if (widget.showBackButton && widget.onBack != null) ...[
           IconButton.filledTonal(
             onPressed: widget.onBack,
-            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
             tooltip: t.ptilo.back,
           ),
           const SizedBox(width: 8),
@@ -388,7 +388,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
         else ...[
           IconButton.filledTonal(
             onPressed: c.refreshDownloadTasks,
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
             tooltip: t.ptilo.refresh,
           ),
           const SizedBox(width: 6),
@@ -400,7 +400,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                 foregroundColor: scheme.onErrorContainer,
                 shape: const StadiumBorder(),
               ),
-              icon: const Icon(Icons.restart_alt_rounded, size: 16),
+              icon: const GlyphIcon(AppGlyphs.reset, size: 16),
               label: const Text('全部重试'),
             ),
             const SizedBox(width: 6),
@@ -409,7 +409,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
             key: const ValueKey('downloads_open_folder_btn'),
             onPressed: () => c.openDownloadDirectory(),
             style: FilledButton.styleFrom(shape: const StadiumBorder()),
-            icon: const Icon(Icons.folder_rounded, size: 16),
+            icon: const GlyphIcon(AppGlyphs.folder, fill: 1.0, size: 16),
             label: Text(isPhone ? '目录' : '打开下载目录'),
           ),
         ],
@@ -554,7 +554,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                   onPressed: () => setState(
                     () => _showTemplateEditor = !_showTemplateEditor,
                   ),
-                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
                 ),
               ],
             ),
@@ -658,13 +658,9 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                             client: c.client,
                             cacheWidth: 360,
                             placeholder: Center(
-                              child: Icon(
-                                task.status == 'failed'
+                              child: VenireAutoGlyphIcon.fromIconData(task.status == 'failed'
                                     ? Icons.error_outline_rounded
-                                    : Icons.download_rounded,
-                                size: 32,
-                                color: scheme.onSurfaceVariant,
-                              ),
+                                    : Icons.download_rounded, size: 32, color: scheme.onSurfaceVariant),
                             ),
                           ),
                           Positioned(

@@ -171,7 +171,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                           label: '筛选',
                           tooltip: '筛选推荐流',
                           selected: c.collectionFilterFor('recommend').isActive,
-                          icon: const Icon(Icons.filter_list_rounded, size: 18),
+                          icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
                           onPressed: () => showPtiloCollectionFilterSheet(
                             context,
                             initialFilter: c.collectionFilterFor('recommend'),
@@ -240,14 +240,14 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                       PtiloHeaderActionSpec(
                         id: 'density',
                         label: '布局与密度',
-                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
                         onPressed: () => widget.onOpenLayoutPopover(() => null),
                         defaultPlacement: PtiloHeaderItemPlacement.overflow,
                       ),
                       PtiloHeaderActionSpec(
                         id: 'history',
                         label: t.ptilo.recommend_history,
-                        icon: const Icon(Icons.history_rounded, size: 18),
+                        icon: const GlyphIcon(AppGlyphs.history, size: 18),
                         onPressed: () => openPtiloRecommendationHistory(
                           context,
                           c,

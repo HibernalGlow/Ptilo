@@ -89,12 +89,9 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
                     for (final v in items)
                       ListTile(
                         dense: true,
-                        leading: Icon(
-                          v['archivedAt'] == null
+                        leading: VenireAutoGlyphIcon.fromIconData(v['archivedAt'] == null
                               ? Icons.check_circle_rounded
-                              : Icons.history_rounded,
-                          size: 18,
-                        ),
+                              : Icons.history_rounded, size: 18),
                         title: Text(
                           v['archivedAt'] == null
                               ? '当前版本'
@@ -242,11 +239,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.local_fire_department_rounded,
-                  size: 20,
-                  color: scheme.onTertiaryContainer,
-                ),
+                child: GlyphIcon(AppGlyphs.fire, fill: 1.0, size: 20, color: scheme.onTertiaryContainer),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -335,32 +328,29 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
                         height: 15,
                         child: LoadingIndicatorM3E(),
                       )
-                    : Icon(
-                        controllable
+                    : VenireAutoGlyphIcon.fromIconData(controllable
                             ? Icons.play_arrow_rounded
-                            : Icons.download_for_offline_rounded,
-                        size: 17,
-                      ),
+                            : Icons.download_for_offline_rounded, size: 17),
                 label: Text(label),
               ),
               if (controllable && !paused)
                 FilledButton.tonalIcon(
                   onPressed: () =>
                       controller.controlLocalRankingRun(preset.id, 'pause'),
-                  icon: const Icon(Icons.pause_rounded, size: 17),
+                  icon: const GlyphIcon(AppGlyphs.pause, size: 17),
                   label: const Text('暂停'),
                 ),
               if (controllable)
                 OutlinedButton.icon(
                   onPressed: () =>
                       controller.controlLocalRankingRun(preset.id, 'cancel'),
-                  icon: const Icon(Icons.stop_rounded, size: 17),
+                  icon: const GlyphIcon(AppGlyphs.stopCircle, fill: 1.0, size: 17),
                   label: const Text('取消任务'),
                 ),
               FilledButton.tonalIcon(
                 key: const ValueKey('ptilo_local_ranking_backfill_btn'),
                 onPressed: busy ? null : () => _openBackfill(context),
-                icon: const Icon(Icons.date_range_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.calendar, size: 17),
                 label: const Text('自定义补采'),
               ),
               FilledButton.tonalIcon(
@@ -370,7 +360,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
                   controller: controller,
                   preset: preset,
                 ),
-                icon: const Icon(Icons.tune_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.sliders, size: 17),
                 label: const Text('采集设置'),
               ),
               VenireMoreMenuButton(
@@ -381,7 +371,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
                     color: scheme.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Icon(Icons.more_horiz_rounded, size: 18),
+                  child: const GlyphIcon(AppGlyphs.moreCircle, size: 18),
                 ),
                 itemsBuilder: (menuContext) => [
                   if (controller.localRankingItems.isNotEmpty) ...[
@@ -462,11 +452,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.info_outline_rounded,
-                    size: 16,
-                    color: scheme.onTertiaryContainer,
-                  ),
+                  GlyphIcon(AppGlyphs.info, size: 16, color: scheme.onTertiaryContainer),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -491,11 +477,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 16,
-                    color: scheme.onErrorContainer,
-                  ),
+                  GlyphIcon(AppGlyphs.error, size: 16, color: scheme.onErrorContainer),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

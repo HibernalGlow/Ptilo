@@ -281,7 +281,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
             count: 4,
             child: Row(
               children: [
-                const Icon(Icons.code_rounded, size: 20),
+                const GlyphIcon(AppGlyphs.code, size: 20),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -325,7 +325,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
             count: 4,
             child: Row(
               children: [
-                const Icon(Icons.hub_rounded, size: 20),
+                const GlyphIcon(AppGlyphs.connections, fill: 1.0, size: 20),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -369,7 +369,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
             count: 4,
             child: Row(
               children: [
-                const Icon(Icons.info_outline_rounded, size: 20),
+                const GlyphIcon(AppGlyphs.info, size: 20),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -404,7 +404,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
             onTap: () => showPtiloLicenseBottomSheet(context),
             child: Row(
               children: [
-                const Icon(Icons.gavel_rounded, size: 20),
+                const GlyphIcon(AppGlyphs.gavel, size: 20),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -466,7 +466,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
                     tileColor: module.descriptor.id == shell.activeModuleId
                         ? scheme.primaryContainer
                         : scheme.surfaceContainerHigh,
-                    leading: Icon(module.icon),
+                    leading: VenireAutoGlyphIcon.fromIconData(module.icon),
                     title: Text(module.descriptor.displayName),
                     subtitle: Text(
                       module.descriptor.summary,

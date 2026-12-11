@@ -97,7 +97,7 @@ Future<void> showPtiloArtistDialog(
                                 ),
                                 if (followed) ...[
                                   const SizedBox(width: 4),
-                                  const Icon(Icons.check_rounded, size: 15),
+                                  const GlyphIcon(AppGlyphs.check, size: 15),
                                 ],
                               ],
                             ),
@@ -109,14 +109,14 @@ Future<void> showPtiloArtistDialog(
                               backgroundColor: scheme.surfaceContainerHigh,
                               foregroundColor: scheme.onSurface,
                             ),
-                            icon: const Icon(Icons.download_rounded, size: 16),
+                            icon: const GlyphIcon(AppGlyphs.download, size: 16),
                             label: Text(ptiloL10n(ctx, '批量下载', 'Batch Download')),
                           ),
                           const SizedBox(width: 8),
                         ],
                         IconButton.filledTonal(
                           onPressed: () => Navigator.of(ctx).pop(),
-                          icon: const Icon(Icons.close_rounded, size: 18),
+                          icon: const GlyphIcon(AppGlyphs.close, size: 18),
                         ),
                       ],
                     ),
@@ -139,10 +139,7 @@ Future<void> showPtiloArtistDialog(
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: () {},
-                              icon: const Icon(
-                                Icons.download_rounded,
-                                size: 16,
-                              ),
+                              icon: const GlyphIcon(AppGlyphs.download, size: 16),
                               label: Text(
                                 ptiloL10n(ctx, '批量下载', 'Batch Download'),
                               ),
@@ -190,11 +187,7 @@ Future<void> showPtiloArtistDialog(
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Icon(
-                          Icons.grid_view_rounded,
-                          size: 18,
-                          color: scheme.primary,
-                        ),
+                        GlyphIcon(AppGlyphs.dashboard, fill: 1.0, size: 18, color: scheme.primary),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -333,7 +326,7 @@ Future<void> showPtiloPrimeTagsDialog(
                 constraints: const BoxConstraints(minHeight: 46, maxHeight: 46),
                 elevation: const WidgetStatePropertyAll(0),
                 backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
-                leading: Icon(Icons.search_rounded, size: 18, color: scheme.onSurfaceVariant),
+                leading: GlyphIcon(AppGlyphs.search, size: 18, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 16),
               GridView.builder(
@@ -777,9 +770,9 @@ Future<void> showPtiloRecommendedArtistsDialog(
                           ],
                         ),
                       ),
-                      IconButton.filledTonal(onPressed: () => Navigator.of(ctx).pop(), icon: const Icon(Icons.view_agenda_outlined, size: 18)),
+                      IconButton.filledTonal(onPressed: () => Navigator.of(ctx).pop(), icon: const GlyphIcon(AppGlyphs.viewAgenda, size: 18)),
                       const SizedBox(width: 6),
-                      IconButton.filledTonal(onPressed: () => Navigator.of(ctx).pop(), icon: const Icon(Icons.close_rounded, size: 18)),
+                      IconButton.filledTonal(onPressed: () => Navigator.of(ctx).pop(), icon: const GlyphIcon(AppGlyphs.close, size: 18)),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -819,7 +812,7 @@ Future<void> showPtiloRecommendedArtistsDialog(
                                       ],
                                     ),
                                   ),
-                                  Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+                                  GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
                                 ],
                               ),
                             ),
@@ -891,11 +884,7 @@ Future<void> showPtiloRecommendedArtistsDialog(
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Icon(
-                                                Icons.favorite_rounded,
-                                                size: 11,
-                                                color: Colors.redAccent.shade100,
-                                              ),
+                                              GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 11, color: Colors.redAccent.shade100),
                                               const SizedBox(width: 3),
                                               Text(
                                                 '${w.bookmarkCount}',

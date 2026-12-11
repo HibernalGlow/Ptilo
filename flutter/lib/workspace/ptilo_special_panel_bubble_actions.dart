@@ -40,32 +40,30 @@ class PtiloSpecialPanelBubbleActions extends StatelessWidget {
             key: const ValueKey('special_panel_toggle_floating'),
             tooltip: isFloating ? '切换为独占全屏' : '切换为悬浮台',
             onPressed: onToggleFloating,
-            icon: Icon(
-              isFloating
+            icon: VenireAutoGlyphIcon.fromIconData(isFloating
                   ? Icons.open_in_full_rounded
-                  : Icons.picture_in_picture_alt_rounded,
-            ),
+                  : Icons.picture_in_picture_alt_rounded),
           ),
         if (onMinimizeBubble != null)
           ConnectedButtonItem(
             key: const ValueKey('special_panel_minimize_bubble'),
             tooltip: '收起为气泡',
             onPressed: onMinimizeBubble,
-            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            icon: const GlyphIcon(AppGlyphs.chevronDown),
           ),
         if (onCloseBubble != null)
           ConnectedButtonItem(
             key: const ValueKey('special_panel_close_bubble'),
             tooltip: '关闭',
             onPressed: onCloseBubble,
-            icon: const Icon(Icons.close_rounded),
+            icon: const GlyphIcon(AppGlyphs.close),
           ),
       ] else if (onPopOutToBubble != null)
         ConnectedButtonItem(
           key: const ValueKey('special_panel_pop_out_bubble'),
           tooltip: '转为悬浮气泡',
           onPressed: onPopOutToBubble,
-          icon: const Icon(Icons.picture_in_picture_alt_rounded),
+          icon: const GlyphIcon(AppGlyphs.pip),
         ),
     ];
 

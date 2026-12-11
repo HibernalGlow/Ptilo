@@ -67,7 +67,7 @@ PtiloHeaderActionSpec buildPtiloCustomizeActionSpec({
   id: PtiloTopBarActionIds.customize,
   label: '自定义顶部功能区',
   tooltip: '自定义顶部功能区',
-  icon: const Icon(Icons.tune_rounded, size: 17),
+  icon: const GlyphIcon(AppGlyphs.sliders, size: 17),
   onPressed: onOpenCustomize,
   defaultPlacement: defaultPlacement,
 );
@@ -85,7 +85,7 @@ List<PtiloHeaderActionSpec> buildPtiloDefaultTopBarSpecs({
     const PtiloHeaderActionSpec(
       id: PtiloTopBarActionIds.bubble,
       label: '工作区气泡（虚位）',
-      icon: Icon(Icons.workspaces_rounded, size: 17),
+      icon: GlyphIcon(AppGlyphs.apps, fill: 1.0, size: 17),
       tooltip: '当气泡摆位设为「嵌入顶部功能区」时在此位置展示',
       defaultPlacement: PtiloHeaderItemPlacement.visible,
       isSlotPlaceholder: true,
@@ -426,11 +426,7 @@ class _PtiloInlineSearchPillState extends State<PtiloInlineSearchPill> {
         ),
         textStyle: WidgetStatePropertyAll(textStyle),
         hintStyle: WidgetStatePropertyAll(hintStyle),
-        leading: Icon(
-          Icons.search_rounded,
-          size: 16,
-          color: scheme.onSurfaceVariant,
-        ),
+        leading: GlyphIcon(AppGlyphs.search, size: 16, color: scheme.onSurfaceVariant),
         trailing: [
           if (canType && _hasText)
             IconButton(
@@ -440,7 +436,7 @@ class _PtiloInlineSearchPillState extends State<PtiloInlineSearchPill> {
               iconSize: 15,
               tooltip: '清除',
               onPressed: () => _controller.clear(),
-              icon: const Icon(Icons.close_rounded),
+              icon: const GlyphIcon(AppGlyphs.close),
             ),
         ],
       ),

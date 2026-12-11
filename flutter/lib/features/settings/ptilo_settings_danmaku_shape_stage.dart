@@ -437,18 +437,18 @@ class _PtiloDanmakuStudioStageState extends State<PtiloDanmakuStudioStage> {
         FilledButton.tonalIcon(
           key: const ValueKey('danmaku_stage_emit_btn'),
           onPressed: _emitSample,
-          icon: const Icon(Icons.send_rounded, size: 15),
+          icon: const GlyphIcon(AppGlyphs.send, size: 15),
           label: Text(ptiloL10n(context, '发射测试弹幕', 'Emit Test')),
         ),
         OutlinedButton.icon(
           key: const ValueKey('danmaku_stage_spam_btn'),
           onPressed: _injectSpamAndEmpty,
-          icon: const Icon(Icons.bug_report_outlined, size: 15),
+          icon: const GlyphIcon(AppGlyphs.bug, size: 15),
           label: Text(ptiloL10n(context, '注入垃圾评论', 'Inject Spam')),
         ),
         TextButton.icon(
           onPressed: _resetDefaults,
-          icon: const Icon(Icons.restart_alt_rounded, size: 15),
+          icon: const GlyphIcon(AppGlyphs.reset, size: 15),
           label: Text(ptiloL10n(context, '重置', 'Reset')),
         ),
       ],
@@ -566,11 +566,7 @@ class _PtiloExpressiveShapeStageState extends State<PtiloExpressiveShapeStage> {
 
     final activeKind = _resolveKind(heroPreset);
     Widget surfacePreview(String label, IconData icon, bool active) {
-      final child = Icon(
-        icon,
-        size: 18,
-        color: active ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-      );
+      final child = VenireAutoGlyphIcon.fromIconData(icon, size: 18, color: active ? scheme.onPrimaryContainer : scheme.onSurfaceVariant);
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -789,7 +785,7 @@ class _PtiloExpressiveShapeStageState extends State<PtiloExpressiveShapeStage> {
         FilledButton.tonalIcon(
           key: const ValueKey('shape_stage_shuffle_btn'),
           onPressed: _shuffleShape,
-          icon: const Icon(Icons.shuffle_rounded, size: 15),
+          icon: const GlyphIcon(AppGlyphs.shuffle, size: 15),
           label: Text(ptiloL10n(context, '随机形变测试', 'Shuffle Shape')),
         ),
       ],

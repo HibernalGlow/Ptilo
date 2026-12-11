@@ -103,7 +103,7 @@ Future<void> showPtiloRelatedArtistsSheet(
                                 artistId,
                                 forceRefresh: true,
                               ),
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
                       ),
                     ],
                   ),

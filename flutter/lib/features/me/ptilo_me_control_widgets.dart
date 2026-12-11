@@ -69,11 +69,7 @@ class MeCardStyleWidget extends StatelessWidget {
                   width: 28,
                   height: 28,
                   color: scheme.secondary,
-                  child: Icon(
-                    Icons.grid_view_rounded,
-                    size: 14,
-                    color: scheme.onSecondary,
-                  ),
+                  child: GlyphIcon(AppGlyphs.dashboard, fill: 1.0, size: 14, color: scheme.onSecondary),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -214,11 +210,7 @@ class MeAppearanceWidget extends StatelessWidget {
                   width: 28,
                   height: 28,
                   color: scheme.primary,
-                  child: Icon(
-                    Icons.palette_rounded,
-                    size: 14,
-                    color: scheme.onPrimary,
-                  ),
+                  child: GlyphIcon(AppGlyphs.palette, fill: 1.0, size: 14, color: scheme.onPrimary),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -407,11 +399,7 @@ class MeDockNavWidget extends StatelessWidget {
                   width: 28,
                   height: 28,
                   color: scheme.tertiary,
-                  child: Icon(
-                    Icons.view_sidebar_rounded,
-                    size: 14,
-                    color: scheme.onTertiary,
-                  ),
+                  child: GlyphIcon(AppGlyphs.sidebar(0), size: 14, color: scheme.onTertiary),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -532,11 +520,7 @@ class MeSystemQuickWidget extends StatelessWidget {
                   width: 28,
                   height: 28,
                   color: scheme.onSurfaceVariant,
-                  child: Icon(
-                    Icons.public_rounded,
-                    size: 14,
-                    color: scheme.surfaceContainerLowest,
-                  ),
+                  child: GlyphIcon(AppGlyphs.globe, size: 14, color: scheme.surfaceContainerLowest),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -623,7 +607,7 @@ class _PtiloMotionShowcaseViewState extends State<PtiloMotionShowcaseView> {
       appBar: AppBar(
         leading: IconButton(
           onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back_rounded),
+          icon: const GlyphIcon(AppGlyphs.arrowBack),
           tooltip: t.ptilo.back,
         ),
         title: const Text('Expressive Motion Showcase'),
@@ -646,7 +630,7 @@ class _PtiloMotionShowcaseViewState extends State<PtiloMotionShowcaseView> {
                 for (var i = 0; i < _categories.length; i++)
                   ConnectedButtonOption<int>(
                     value: i,
-                    icon: Icon(_categories[i].$2),
+                    icon: VenireAutoGlyphIcon.fromIconData(_categories[i].$2),
                     label: isPhone ? null : Text(_categories[i].$1),
                     tooltip: _categories[i].$1,
                   ),
@@ -787,33 +771,21 @@ class _PtiloMotionShowcaseViewState extends State<PtiloMotionShowcaseView> {
               width: 88,
               height: 88,
               color: scheme.primaryContainer,
-              child: Icon(
-                Icons.person_rounded,
-                size: 32,
-                color: scheme.onPrimaryContainer,
-              ),
+              child: GlyphIcon(AppGlyphs.account, fill: 1.0, size: 32, color: scheme.onPrimaryContainer),
             ),
             M3EShapeContainer(
               kind: M3EShapeKind.cookie7Sided,
               width: 88,
               height: 88,
               color: scheme.primaryContainer,
-              child: Icon(
-                Icons.bolt_rounded,
-                size: 32,
-                color: scheme.onPrimaryContainer,
-              ),
+              child: GlyphIcon(AppGlyphs.bolt, size: 32, color: scheme.onPrimaryContainer),
             ),
             M3EShapeContainer(
               kind: M3EShapeKind.sunny,
               width: 88,
               height: 88,
               color: scheme.primaryContainer,
-              child: Icon(
-                Icons.favorite_rounded,
-                size: 32,
-                color: scheme.onPrimaryContainer,
-              ),
+              child: GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 32, color: scheme.onPrimaryContainer),
             ),
           ],
         ),
@@ -958,15 +930,11 @@ class PtiloDownloadTaskCard extends StatelessWidget {
                         client: client,
                         cacheWidth: 200,
                         placeholder: Center(
-                          child: Icon(
-                            isFailed
+                          child: VenireAutoGlyphIcon.fromIconData(isFailed
                                 ? Icons.error_outline_rounded
                                 : (isCompleted
                                       ? Icons.check_circle_outline_rounded
-                                      : Icons.download_rounded),
-                            size: 26,
-                            color: isFailed ? scheme.error : scheme.primary,
-                          ),
+                                      : Icons.download_rounded), size: 26, color: isFailed ? scheme.error : scheme.primary),
                         ),
                       ),
                       Positioned(
@@ -1092,7 +1060,7 @@ class PtiloDownloadTaskCard extends StatelessWidget {
                               tooltip: '移除记录',
                               visualDensity: VisualDensity.compact,
                               iconSize: 16,
-                              icon: const Icon(Icons.delete_outline_rounded),
+                              icon: const GlyphIcon(AppGlyphs.delete),
                             ),
                           FilledButton.tonalIcon(
                             onPressed: onRetry,
@@ -1101,7 +1069,7 @@ class PtiloDownloadTaskCard extends StatelessWidget {
                               shape: const StadiumBorder(),
                               minimumSize: const Size(0, 28),
                             ),
-                            icon: const Icon(Icons.restart_alt_rounded, size: 14),
+                            icon: const GlyphIcon(AppGlyphs.reset, size: 14),
                             label: Text(t.ptilo.retry),
                           ),
                         ] else ...[
@@ -1111,7 +1079,7 @@ class PtiloDownloadTaskCard extends StatelessWidget {
                               tooltip: '移除记录',
                               visualDensity: VisualDensity.compact,
                               iconSize: 16,
-                              icon: const Icon(Icons.delete_outline_rounded),
+                              icon: const GlyphIcon(AppGlyphs.delete),
                             ),
                           TextButton.icon(
                             onPressed: onOpenPath,
@@ -1119,7 +1087,7 @@ class PtiloDownloadTaskCard extends StatelessWidget {
                               visualDensity: VisualDensity.compact,
                               minimumSize: const Size(0, 28),
                             ),
-                            icon: const Icon(Icons.folder_open_rounded, size: 15),
+                            icon: const GlyphIcon(AppGlyphs.folder, size: 15),
                             label: const Text('定位文件'),
                           ),
                         ],

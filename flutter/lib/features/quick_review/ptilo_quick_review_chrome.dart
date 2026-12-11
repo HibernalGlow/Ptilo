@@ -93,11 +93,7 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  size: 18,
-                  color: scheme.onPrimaryContainer,
-                ),
+                child: GlyphIcon(AppGlyphs.play, fill: 1.0, size: 18, color: scheme.onPrimaryContainer),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -188,21 +184,21 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                       tooltip: layoutTooltip,
                       onPressed: onCycleFeedLayout,
                       onLongPress: onLongPressFeedLayout,
-                      icon: Icon(layoutIcon),
+                      icon: VenireAutoGlyphIcon.fromIconData(layoutIcon),
                     ),
                     if (onHandoff != null)
                       ConnectedButtonItem(
                         key: const ValueKey('quick_review_handoff_rossi'),
                         tooltip: t.ptilo.reader_handoff_review,
                         onPressed: onHandoff,
-                        icon: const Icon(Icons.collections_bookmark_outlined),
+                        icon: const GlyphIcon(AppGlyphs.book),
                       ),
                     ConnectedButtonItem(
                       key: const ValueKey('quick_review_settings'),
                       tooltip: t.ptilo.review_settings,
                       enabled: enabled,
                       onPressed: enabled ? onOpenSettings : null,
-                      icon: const Icon(Icons.settings_rounded),
+                      icon: const GlyphIcon(AppGlyphs.settings, fill: 1.0),
                     ),
                     if (onTogglePresentation != null)
                       ConnectedButtonItem(
@@ -211,11 +207,9 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                             ? t.ptilo.open_review_in_place
                             : t.ptilo.open_review_in_bubble,
                         onPressed: onTogglePresentation,
-                        icon: Icon(
-                          isBubble
+                        icon: VenireAutoGlyphIcon.fromIconData(isBubble
                               ? Icons.open_in_full_rounded
-                              : Icons.picture_in_picture_alt_rounded,
-                        ),
+                              : Icons.picture_in_picture_alt_rounded),
                       ),
                   ],
                 ),
@@ -345,11 +339,7 @@ class _QuickReviewStartCard extends StatelessWidget {
                               ),
                             ),
                             alignment: Alignment.center,
-                            child: Icon(
-                              Icons.auto_awesome_motion_rounded,
-                              size: 24,
-                              color: scheme.onPrimaryContainer,
-                            ),
+                            child: GlyphIcon(AppGlyphs.layers, size: 24, color: scheme.onPrimaryContainer),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -449,11 +439,7 @@ class _QuickReviewStartCard extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              Icon(
-                                Icons.info_outline_rounded,
-                                size: 18,
-                                color: scheme.onErrorContainer,
-                              ),
+                              GlyphIcon(AppGlyphs.info, size: 18, color: scheme.onErrorContainer),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -484,12 +470,9 @@ class _QuickReviewStartCard extends StatelessWidget {
                                 ),
                                 shape: const StadiumBorder(),
                               ),
-                              icon: Icon(
-                                controller.error == null
+                              icon: VenireAutoGlyphIcon.fromIconData(controller.error == null
                                     ? Icons.play_arrow_rounded
-                                    : Icons.refresh_rounded,
-                                size: 20,
-                              ),
+                                    : Icons.refresh_rounded, size: 20),
                               label: Text(
                                 controller.error == null
                                     ? t.ptilo.start_review
@@ -508,7 +491,7 @@ class _QuickReviewStartCard extends StatelessWidget {
                                 ),
                                 shape: const StadiumBorder(),
                               ),
-                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
                               label: Text(t.ptilo.review_settings),
                             ),
                             if (controller.canGoPreviousBatch)
@@ -521,10 +504,7 @@ class _QuickReviewStartCard extends StatelessWidget {
                                   ),
                                   shape: const StadiumBorder(),
                                 ),
-                                icon: const Icon(
-                                  Icons.history_rounded,
-                                  size: 18,
-                                ),
+                                icon: const GlyphIcon(AppGlyphs.history, size: 18),
                                 label: Text(t.ptilo.back_to_previous_batch),
                               ),
                           ],
@@ -571,7 +551,7 @@ class _StartMetricPill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 15, color: scheme.primary),
+              VenireAutoGlyphIcon.fromIconData(icon, size: 15, color: scheme.primary),
               const SizedBox(width: 6),
               Text(
                 '$label · ',

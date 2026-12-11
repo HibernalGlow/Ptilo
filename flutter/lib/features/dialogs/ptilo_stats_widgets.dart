@@ -340,7 +340,7 @@ class _StatsExpressiveMetricWidget extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: Icon(icon, size: 14, color: badgeFg),
+                    child: VenireAutoGlyphIcon.fromIconData(icon, size: 14, color: badgeFg),
                   ),
                   const SizedBox(height: 5),
                   Text(
@@ -1154,7 +1154,7 @@ class _StatsPlayfulLuckyPickWidget extends StatelessWidget {
           minimumSize: const Size(0, 28),
           shape: const StadiumBorder(),
         ),
-        icon: const Icon(Icons.shuffle_rounded, size: 14),
+        icon: const GlyphIcon(AppGlyphs.shuffle, size: 14),
         label: const Text('摇一摇', style: TextStyle(fontSize: 11)),
       ),
       editControls: editControls,
@@ -1247,7 +1247,7 @@ class _StatsPlayfulLuckyPickWidget extends StatelessWidget {
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.shuffle_rounded, size: 15),
+                      GlyphIcon(AppGlyphs.shuffle, size: 15),
                       SizedBox(width: 4),
                       Text('摇一摇', style: TextStyle(fontSize: 11)),
                     ],

@@ -520,11 +520,7 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
                       width: 30,
                       height: 30,
                       color: scheme.tertiary,
-                      child: Icon(
-                        Icons.download_for_offline_rounded,
-                        size: 16,
-                        color: scheme.onTertiary,
-                      ),
+                      child: GlyphIcon(AppGlyphs.downloadDone, fill: 1.0, size: 16, color: scheme.onTertiary),
                     ),
                     const SizedBox(width: 8),
                   ],
@@ -585,7 +581,7 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         minimumSize: const Size(0, 30),
                       ),
-                      icon: const Icon(Icons.folder_rounded, size: 13),
+                      icon: const GlyphIcon(AppGlyphs.folder, fill: 1.0, size: 13),
                       label: Text(
                         t.ptilo.open_bookmark_library.contains('收藏')
                             ? '目录'
@@ -603,7 +599,7 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         minimumSize: const Size(0, 30),
                       ),
-                      icon: const Icon(Icons.refresh_rounded, size: 13),
+                      icon: const GlyphIcon(AppGlyphs.refresh, size: 13),
                       label: Text(
                         t.ptilo.refresh,
                         style: const TextStyle(fontSize: 11),
@@ -702,11 +698,7 @@ class MeQuickReviewWidget extends StatelessWidget {
                   width: 30,
                   height: 30,
                   color: scheme.secondary,
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    size: 17,
-                    color: scheme.onSecondary,
-                  ),
+                  child: GlyphIcon(AppGlyphs.play, fill: 1.0, size: 17, color: scheme.onSecondary),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -807,11 +799,7 @@ class MeStatisticsWidget extends StatelessWidget {
                     width: 30,
                     height: 30,
                     color: scheme.primary,
-                    child: Icon(
-                      Icons.query_stats_rounded,
-                      size: 15,
-                      color: scheme.onPrimary,
-                    ),
+                    child: GlyphIcon(AppGlyphs.trend, size: 15, color: scheme.onPrimary),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -933,11 +921,7 @@ class MeFollowingArtistsWidget extends StatelessWidget {
                     width: 30,
                     height: 30,
                     color: scheme.secondary,
-                    child: Icon(
-                      Icons.people_alt_rounded,
-                      size: 15,
-                      color: scheme.onSecondary,
-                    ),
+                    child: GlyphIcon(AppGlyphs.account, fill: 1.0, size: 15, color: scheme.onSecondary),
                   ),
                   const SizedBox(height: 6),
                   Text(

@@ -201,7 +201,7 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
               children: [
                 IconButton.filledTonal(
                   onPressed: c.bubbles.popOneLevel,
-                  icon: const Icon(Icons.arrow_back_rounded),
+                  icon: const GlyphIcon(AppGlyphs.arrowBack),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -356,10 +356,7 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
                     tooltip: '收起到气泡栏',
                     visualDensity: VisualDensity.compact,
                     onPressed: c.bubbles.collapseToFeed,
-                    icon: const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                    ),
+                    icon: const GlyphIcon(AppGlyphs.chevronDown, size: 20),
                   ),
                   IconButton(
                     key: const ValueKey('ptilo_novel_toggle_floating_btn'),
@@ -369,19 +366,16 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
                         : '切换为悬浮台',
                     visualDensity: VisualDensity.compact,
                     onPressed: c.bubbles.toggleFloatingMode,
-                    icon: Icon(
-                      c.bubbles.windowMode == WorkspaceWindowMode.floating
+                    icon: VenireAutoGlyphIcon.fromIconData(c.bubbles.windowMode == WorkspaceWindowMode.floating
                           ? Icons.open_in_full_rounded
-                          : Icons.picture_in_picture_alt_rounded,
-                      size: 18,
-                    ),
+                          : Icons.picture_in_picture_alt_rounded, size: 18),
                   ),
                   IconButton(
                     tooltip: '关闭气泡',
                     visualDensity: VisualDensity.compact,
                     onPressed: () =>
                         c.bubbles.dismissWorkspace(current.workspaceId),
-                    icon: const Icon(Icons.close_rounded, size: 19),
+                    icon: const GlyphIcon(AppGlyphs.close, size: 19),
                   ),
                   VenireMoreMenuButton(
                     key: const ValueKey('ptilo_novel_more_menu'),

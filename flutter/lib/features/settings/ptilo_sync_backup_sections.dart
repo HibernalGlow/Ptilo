@@ -25,7 +25,7 @@ class PtiloSyncSectionHeading extends StatelessWidget {
       padding: const EdgeInsets.only(left: 4, bottom: 8),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: scheme.primary),
+          VenireAutoGlyphIcon.fromIconData(icon, size: 18, color: scheme.primary),
           const SizedBox(width: 8),
           Text(
             title,
@@ -82,7 +82,7 @@ class PtiloSyncExportSection extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: VenireSwitchListTile(
             contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.folder_rounded),
+            secondary: const GlyphIcon(AppGlyphs.folder, fill: 1.0),
             title: Text(t.ptilo.include_downloaded_artwork_files),
             subtitle: Text(
               t.ptilo.package_downloaded_illustration_and_manga_files_on_export,
@@ -97,7 +97,7 @@ class PtiloSyncExportSection extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: VenireSwitchListTile(
             contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.account_circle_rounded),
+            secondary: const GlyphIcon(AppGlyphs.account, fill: 1.0),
             title: Text(t.ptilo.include_the_current_pixiv_account),
             subtitle: Text(
               t
@@ -114,7 +114,7 @@ class PtiloSyncExportSection extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: VenireSwitchListTile(
             contentPadding: EdgeInsets.zero,
-            secondary: const Icon(Icons.grid_view_rounded),
+            secondary: const GlyphIcon(AppGlyphs.dashboard, fill: 1.0),
             title: Text(t.ptilo.include_widget_layout),
             subtitle: Text(
               t
@@ -131,7 +131,7 @@ class PtiloSyncExportSection extends StatelessWidget {
           onTap: busy ? null : onExportZip,
           child: Row(
             children: [
-              const Icon(Icons.archive_rounded),
+              const GlyphIcon(AppGlyphs.archive, fill: 1.0),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -150,7 +150,7 @@ class PtiloSyncExportSection extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+              GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -160,7 +160,7 @@ class PtiloSyncExportSection extends StatelessWidget {
           onTap: busy ? null : onExportWidgetBoards,
           child: Row(
             children: [
-              const Icon(Icons.dashboard_customize_rounded),
+              const GlyphIcon(AppGlyphs.customize, fill: 1.0),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -179,7 +179,7 @@ class PtiloSyncExportSection extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+              GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -223,7 +223,7 @@ class PtiloSyncImportSection extends StatelessWidget {
           child: Row(
             key: const ValueKey('ptilo_sync_import_zip_tile'),
             children: [
-              const Icon(Icons.unarchive_rounded),
+              const GlyphIcon(AppGlyphs.archive),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -242,7 +242,7 @@ class PtiloSyncImportSection extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+              GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -253,7 +253,7 @@ class PtiloSyncImportSection extends StatelessWidget {
           child: Row(
             key: const ValueKey('ptilo_sync_import_json_file_tile'),
             children: [
-              const Icon(Icons.file_open_rounded),
+              const GlyphIcon(AppGlyphs.folder),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -272,7 +272,7 @@ class PtiloSyncImportSection extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+              GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -283,7 +283,7 @@ class PtiloSyncImportSection extends StatelessWidget {
           child: Row(
             key: const ValueKey('ptilo_sync_import_widget_tile'),
             children: [
-              const Icon(Icons.grid_view_rounded),
+              const GlyphIcon(AppGlyphs.dashboard, fill: 1.0),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -302,7 +302,7 @@ class PtiloSyncImportSection extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+              GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
             ],
           ),
         ),
@@ -398,13 +398,13 @@ class PtiloSyncJsonSection extends StatelessWidget {
                             controller.text = text;
                             onChanged(text);
                           },
-                    icon: const Icon(Icons.content_paste_rounded, size: 16),
+                    icon: const GlyphIcon(AppGlyphs.paste, size: 16),
                     label: Text(t.ptilo.paste_from_clipboard),
                   ),
                   FilledButton.tonalIcon(
                     key: const ValueKey('ptilo_settings_export_json_btn'),
                     onPressed: busy ? null : onExportJson,
-                    icon: const Icon(Icons.upload_file_rounded, size: 16),
+                    icon: const GlyphIcon(AppGlyphs.upload, size: 16),
                     label: Text(t.ptilo.export_json),
                   ),
                   OutlinedButton.icon(
@@ -416,7 +416,7 @@ class PtiloSyncJsonSection extends StatelessWidget {
                             );
                             onCopied();
                           },
-                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    icon: const GlyphIcon(AppGlyphs.copy, size: 16),
                     label: Text(t.ptilo.copy),
                   ),
                   OutlinedButton(

@@ -215,11 +215,7 @@ class _DiscoverHottestHeroBento extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 4),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 15,
-                              color: scheme.onPrimaryContainer,
-                            ),
+                            GlyphIcon(AppGlyphs.arrowForward, size: 15, color: scheme.onPrimaryContainer),
                           ],
                         ),
                       ),
@@ -275,11 +271,7 @@ class _DiscoverLatestPulseStrip extends StatelessWidget {
                   height: 34,
                   color: scheme.tertiary,
                   child: Center(
-                    child: Icon(
-                      Icons.bolt_rounded,
-                      size: 18,
-                      color: scheme.onTertiary,
-                    ),
+                    child: GlyphIcon(AppGlyphs.bolt, size: 18, color: scheme.onTertiary),
                   ),
                 ),
                 Column(
@@ -369,11 +361,7 @@ class _DiscoverMonthlyCuratedBento extends StatelessWidget {
               height: 30,
               color: scheme.secondary,
               child: Center(
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 16,
-                  color: scheme.onSecondary,
-                ),
+                child: GlyphIcon(AppGlyphs.sparkle, fill: 1.0, size: 16, color: scheme.onSecondary),
               ),
             ),
             const SizedBox(width: 8),
@@ -411,11 +399,7 @@ class _DiscoverMonthlyCuratedBento extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 15,
-                        color: scheme.onSecondaryContainer,
-                      ),
+                      GlyphIcon(AppGlyphs.chevronForward, size: 15, color: scheme.onSecondaryContainer),
                     ],
                   ),
                 ),

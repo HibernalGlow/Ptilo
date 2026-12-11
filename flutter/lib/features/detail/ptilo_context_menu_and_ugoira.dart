@@ -245,11 +245,7 @@ class _PtiloUgoiraControlsOverlayState
               setState(() => _playing = next);
               widget.onPlayingChanged?.call(next);
             },
-            icon: Icon(
-              _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              color: Colors.white,
-              size: 18,
-            ),
+            icon: VenireAutoGlyphIcon.fromIconData(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 18),
           ),
           Text(
             '${_frame + 1}/$total',

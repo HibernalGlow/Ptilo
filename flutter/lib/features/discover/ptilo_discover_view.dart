@@ -250,7 +250,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
         key: const ValueKey('ptilo_discover_reorder_btn'),
         label: '定制小组件布局',
         tooltip: '定制小组件布局',
-        icon: Icon(_isReordering ? Icons.check_rounded : Icons.edit_outlined),
+        icon: VenireAutoGlyphIcon.fromIconData(_isReordering ? Icons.check_rounded : Icons.edit_outlined),
         selected: _isReordering,
         onPressed: () => setState(() => _isReordering = !_isReordering),
       ),
@@ -406,11 +406,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                         height: 26,
                         color: scheme.tertiary,
                         child: Center(
-                          child: Icon(
-                            Icons.tag_rounded,
-                            size: 14,
-                            color: scheme.onTertiary,
-                          ),
+                          child: GlyphIcon(AppGlyphs.sell, size: 14, color: scheme.onTertiary),
                         ),
                       ),
                       const SizedBox(width: 7),
@@ -645,11 +641,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                                 height: 28,
                                 color: scheme.primary,
                                 child: Center(
-                                  child: Icon(
-                                    Icons.article_rounded,
-                                    size: 14,
-                                    color: scheme.onPrimary,
-                                  ),
+                                  child: GlyphIcon(AppGlyphs.article, size: 14, color: scheme.onPrimary),
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -772,11 +764,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
               if (_isReordering) ...[
                 const SizedBox(height: 10),
                 VenireAdaptiveActionBanner(
-                  leading: Icon(
-                    Icons.dashboard_customize_rounded,
-                    size: 16,
-                    color: scheme.onSecondaryContainer,
-                  ),
+                  leading: GlyphIcon(AppGlyphs.customize, fill: 1.0, size: 16, color: scheme.onSecondaryContainer),
                   message: '编辑模式：点击小组件或「外观」可自定义无边框、透明与异形容器（常态右键也可直达）',
                   actions: [
                     FilledButton.tonalIcon(
@@ -785,7 +773,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                         visualDensity: VisualDensity.compact,
                         shape: const StadiumBorder(),
                       ),
-                      icon: const Icon(Icons.shuffle_rounded, size: 14),
+                      icon: const GlyphIcon(AppGlyphs.shuffle, size: 14),
                       label: const Text('随机换形'),
                     ),
                     TextButton(
@@ -1010,10 +998,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                               padding: EdgeInsets.zero,
                             ),
                             onPressed: () => setState(() => _subChannel = null),
-                            icon: const Icon(
-                              Icons.arrow_back_rounded,
-                              size: 20,
-                            ),
+                            icon: const GlyphIcon(AppGlyphs.arrowBack, size: 20),
                           ),
                           const SizedBox(width: 8),
                           ConnectedButtonGroup.singleSelect<
@@ -1054,17 +1039,17 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                         options: [
                           ConnectedButtonOption(
                             value: PtiloMediaLens.all,
-                            icon: const Icon(Icons.apps_rounded, size: 16),
+                            icon: const GlyphIcon(AppGlyphs.apps, size: 16),
                             label: Text(t.ptilo.all),
                           ),
                           ConnectedButtonOption(
                             value: PtiloMediaLens.illust,
-                            icon: const Icon(Icons.image_rounded, size: 16),
+                            icon: const GlyphIcon(AppGlyphs.photos, fill: 1.0, size: 16),
                             label: Text(t.ptilo.illustrations_manga),
                           ),
                           ConnectedButtonOption(
                             value: PtiloMediaLens.novel,
-                            icon: const Icon(Icons.menu_book_rounded, size: 16),
+                            icon: const GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 16),
                             label: Text(t.ptilo.novel),
                           ),
                         ],

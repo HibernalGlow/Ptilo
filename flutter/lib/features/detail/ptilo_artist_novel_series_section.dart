@@ -6,6 +6,7 @@ import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// 画师工作区内的 Expressive 小说系列横滑书架与条目卡片（参考 CMP `PtiloArtistSeriesTabs.kt`）。
 List<({String title, List<PtiloArtworkItem> chapters})>
 groupPtiloArtistNovelSeries(List<PtiloArtworkItem> novels) {
@@ -110,11 +111,7 @@ List<Widget> buildPtiloArtistNovelSeriesSlivers(
                             width: 42,
                             height: 42,
                             color: scheme.tertiaryContainer,
-                            child: Icon(
-                              Icons.collections_bookmark_rounded,
-                              size: 20,
-                              color: scheme.onTertiaryContainer,
-                            ),
+                            child: GlyphIcon(AppGlyphs.book, fill: 1.0, size: 20, color: scheme.onTertiaryContainer),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -138,11 +135,7 @@ List<Widget> buildPtiloArtistNovelSeriesSlivers(
                               ],
                             ),
                           ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            size: 18,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          GlyphIcon(AppGlyphs.chevronForward, size: 18, color: scheme.onSurfaceVariant),
                         ],
                       ),
                     ),
@@ -256,11 +249,7 @@ class PtiloArtistExpressiveNovelTile extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.collections_bookmark_rounded,
-                                  size: 12,
-                                  color: scheme.onTertiaryContainer,
-                                ),
+                                GlyphIcon(AppGlyphs.book, fill: 1.0, size: 12, color: scheme.onTertiaryContainer),
                                 const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
@@ -294,10 +283,7 @@ class PtiloArtistExpressiveNovelTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: scheme.onSurfaceVariant,
-              ),
+              GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
             ],
           ),
         ),

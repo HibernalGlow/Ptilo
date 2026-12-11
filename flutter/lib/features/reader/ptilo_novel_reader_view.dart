@@ -211,7 +211,7 @@ class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
             ? null
             : IconButton(
                 onPressed: widget.onClose,
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: const GlyphIcon(AppGlyphs.arrowBack),
               ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,7 +233,7 @@ class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
               key: const ValueKey('novel_reader_merge_btn'),
               tooltip: t.ptilo.batch_novel_merge_studio,
               onPressed: widget.onOpenMergeStudio,
-              icon: const Icon(Icons.merge_type_rounded),
+              icon: const GlyphIcon(AppGlyphs.split),
             ),
           IconButton(
             tooltip: t.ptilo.decrease_font_size,
@@ -241,7 +241,7 @@ class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
               'novelReader.fontSizeSp',
               (fontSize - 1).round().clamp(13, 28),
             ),
-            icon: const Icon(Icons.text_decrease_rounded),
+            icon: const GlyphIcon(AppGlyphs.textSize),
           ),
           IconButton(
             tooltip: t.ptilo.increase_font_size,
@@ -249,7 +249,7 @@ class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
               'novelReader.fontSizeSp',
               (fontSize + 1).round().clamp(13, 28),
             ),
-            icon: const Icon(Icons.text_increase_rounded),
+            icon: const GlyphIcon(AppGlyphs.textSize),
           ),
         ],
       ),
@@ -440,7 +440,7 @@ class _PtiloNovelMergeStudioSheetState
           children: [
             Row(
               children: [
-                const Icon(Icons.merge_type_rounded),
+                const GlyphIcon(AppGlyphs.split),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -527,7 +527,7 @@ class _PtiloNovelMergeStudioSheetState
                     subtitle: Text(
                       '${item.authorName}${item.seriesTitle != null ? ' · ${item.seriesTitle}' : ''}',
                     ),
-                    trailing: const Icon(Icons.drag_handle_rounded),
+                    trailing: const GlyphIcon(AppGlyphs.dragHandle),
                   );
                 },
               ),
@@ -549,7 +549,7 @@ class _PtiloNovelMergeStudioSheetState
                     if (!context.mounted) return;
                     Navigator.of(context).pop(merged);
                   },
-                  icon: const Icon(Icons.done_all_rounded, size: 16),
+                  icon: const GlyphIcon(AppGlyphs.checkDouble, size: 16),
                   label: Text(t.ptilo.merge_and_copy),
                 ),
               ],

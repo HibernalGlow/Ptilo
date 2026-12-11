@@ -539,18 +539,8 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               switch (widget.kind) {
-                TagHighlightKind.favorite => Icon(
-                  Icons.favorite_rounded,
-                  key: ValueKey('ptilo_tag_mark_fav_$cleanTag'),
-                  size: 13,
-                  color: fg,
-                ),
-                TagHighlightKind.blocked => Icon(
-                  Icons.do_not_disturb_on_rounded,
-                  key: ValueKey('ptilo_tag_mark_blocked_$cleanTag'),
-                  size: 13,
-                  color: fg,
-                ),
+                TagHighlightKind.favorite => GlyphIcon(AppGlyphs.heart, fill: 1.0, key: ValueKey('ptilo_tag_mark_fav_$cleanTag'), size: 13, color: fg),
+                TagHighlightKind.blocked => GlyphIcon(AppGlyphs.block, fill: 1.0, key: ValueKey('ptilo_tag_mark_blocked_$cleanTag'), size: 13, color: fg),
                 TagHighlightKind.normal => ExcludeSemantics(
                   child: Text('#', style: labelStyle),
                 ),
@@ -580,11 +570,7 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
                       ? Padding(
                           key: ValueKey('ptilo_tag_selected_check_$cleanTag'),
                           padding: const EdgeInsets.only(left: 4),
-                          child: Icon(
-                            Icons.check_rounded,
-                            size: 13,
-                            color: fg,
-                          ),
+                          child: GlyphIcon(AppGlyphs.check, size: 13, color: fg),
                         )
                       : const SizedBox.shrink(
                           key: ValueKey('ptilo_tag_selected_check_empty'),
@@ -618,13 +604,9 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
                                 width: 16,
                                 height: 16,
                                 child: Center(
-                                  child: Icon(
-                                    _justCopied
+                                  child: VenireAutoGlyphIcon.fromIconData(_justCopied
                                         ? Icons.check_rounded
-                                        : Icons.content_copy_rounded,
-                                    size: 12,
-                                    color: _justCopied ? accent : fg,
-                                  ),
+                                        : Icons.content_copy_rounded, size: 12, color: _justCopied ? accent : fg),
                                 ),
                               ),
                             ),
@@ -860,7 +842,7 @@ class _PtiloDetailCommentsBentoCardState
                                 duration: VenireMotion.fastEffects,
                                 curve: VenireMotion.standardSpatialCurve,
                               ),
-                              icon: const Icon(Icons.navigate_next),
+                              icon: const GlyphIcon(AppGlyphs.chevronForward),
                             ),
                         ],
                       ),
@@ -896,11 +878,7 @@ class _PtiloDetailCommentsBentoCardState
                                       fontWeight: FontWeight.w700,
                                     ),
                               ),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 14,
-                                color: scheme.primary,
-                              ),
+                              GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.primary),
                             ],
                           ),
                         ),

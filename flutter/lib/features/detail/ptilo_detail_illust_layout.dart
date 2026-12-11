@@ -244,21 +244,13 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      Icons.chevron_left_rounded,
-                                      size: 16,
-                                      color: _viewerSwipeProgress >= 0.42
+                                    GlyphIcon(AppGlyphs.chevronBack, size: 16, color: _viewerSwipeProgress >= 0.42
                                           ? scheme.onPrimaryContainer
-                                          : scheme.onSurface,
-                                    ),
+                                          : scheme.onSurface),
                                     const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.menu_book_rounded,
-                                      size: 15,
-                                      color: _viewerSwipeProgress >= 0.42
+                                    GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 15, color: _viewerSwipeProgress >= 0.42
                                           ? scheme.onPrimaryContainer
-                                          : scheme.onSurface,
-                                    ),
+                                          : scheme.onSurface),
                                     const SizedBox(width: 6),
                                     Text(
                                       _viewerSwipeProgress >= 0.42
@@ -313,11 +305,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                      size: 16,
-                                      color: scheme.onPrimaryContainer,
-                                    ),
+                                    GlyphIcon(AppGlyphs.chevronDown, size: 16, color: scheme.onPrimaryContainer),
                                     const SizedBox(width: 6),
                                     Text(
                                       _flipProgress > 0.12
@@ -506,11 +494,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.chevron_left_rounded,
-                          size: 16,
-                          color: scheme.onPrimaryContainer,
-                        ),
+                        GlyphIcon(AppGlyphs.chevronBack, size: 16, color: scheme.onPrimaryContainer),
                         const SizedBox(width: 4),
                         Text(
                           '展开详情',
@@ -794,11 +778,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                       children: [
                         Row(
                           children: [
-                            Icon(
-                              Icons.person_rounded,
-                              size: 16,
-                              color: scheme.primary,
-                            ),
+                            GlyphIcon(AppGlyphs.account, fill: 1.0, size: 16, color: scheme.primary),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -813,10 +793,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                             ),
                             IconButton.filledTonal(
                               onPressed: () => _animateAxes(x: 0),
-                              icon: const Icon(
-                                Icons.arrow_back_rounded,
-                                size: 16,
-                              ),
+                              icon: const GlyphIcon(AppGlyphs.arrowBack, size: 16),
                               tooltip: '收起侧栏',
                             ),
                           ],

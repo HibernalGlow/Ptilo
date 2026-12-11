@@ -337,13 +337,9 @@ class _PtiloStackReviewPlaygroundPaneState
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(
-                                            _bookmarked
+                                          VenireAutoGlyphIcon.fromIconData(_bookmarked
                                                 ? Icons.favorite_rounded
-                                                : Icons.favorite_border_rounded,
-                                            size: 14,
-                                            color: Colors.white,
-                                          ),
+                                                : Icons.favorite_border_rounded, size: 14, color: Colors.white),
                                           const SizedBox(width: 4),
                                           Text(
                                             ptiloL10n(context, '收藏', 'Like'),
@@ -478,7 +474,7 @@ class _PtiloStackReviewPlaygroundPaneState
               children: [
                 IconButton.filledTonal(
                   onPressed: widget.onBack ?? () {},
-                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
                   tooltip: ptiloL10n(context, '返回', 'Back'),
                 ),
                 const SizedBox(height: 12),
@@ -533,11 +529,7 @@ class _PtiloStackReviewPlaygroundPaneState
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Icon(
-                        Icons.grid_view_rounded,
-                        size: 16,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      GlyphIcon(AppGlyphs.dashboard, fill: 1.0, size: 16, color: scheme.onSurfaceVariant),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
@@ -547,11 +539,7 @@ class _PtiloStackReviewPlaygroundPaneState
                           ),
                         ),
                       ),
-                      Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 18,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      GlyphIcon(AppGlyphs.chevronDown, size: 18, color: scheme.onSurfaceVariant),
                     ],
                   ),
                 ),

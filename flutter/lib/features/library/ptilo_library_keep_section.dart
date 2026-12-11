@@ -99,7 +99,7 @@ extension _PtiloLibraryKeepSection on _PtiloLibraryViewState {
                 color: scheme.secondaryContainer.withValues(alpha: 0.45),
                 child: ListTile(
                   dense: true,
-                  leading: const Icon(Icons.inventory_2_rounded),
+                  leading: const GlyphIcon(AppGlyphs.box),
                   title: Text(
                     t
                         .ptilo

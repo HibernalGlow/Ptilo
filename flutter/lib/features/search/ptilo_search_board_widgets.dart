@@ -175,7 +175,7 @@ class PtiloSearchBarWidgetCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       minimumSize: Size.zero,
                     ),
-                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
                     label: Text(
                       activeFilterCount > 0 ? '筛选 ($activeFilterCount)' : '筛选',
                       style: Theme.of(context).textTheme.labelLarge,
@@ -229,11 +229,7 @@ class PtiloActiveFilterChipsBar extends StatelessWidget {
             trailing: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => controller.clearSearchFilterDimension(dimKey),
-              child: Icon(
-                Icons.close_rounded,
-                size: 16,
-                color: scheme.onTertiaryContainer,
-              ),
+              child: GlyphIcon(AppGlyphs.close, size: 16, color: scheme.onTertiaryContainer),
             ),
             onTap: onOpenFilter,
           ),
@@ -366,7 +362,7 @@ class _ExpressivePresetChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (isActive) ...[
-                  Icon(Icons.check_rounded, size: 14, color: fg),
+                  GlyphIcon(AppGlyphs.check, size: 14, color: fg),
                   const SizedBox(width: 4),
                 ],
                 ConstrainedBox(
@@ -413,11 +409,7 @@ class _ExpressivePresetChip extends StatelessWidget {
                   tooltip: '预设操作',
                   child: Padding(
                     padding: const EdgeInsets.all(5),
-                    child: Icon(
-                      Icons.more_vert_rounded,
-                      size: 15,
-                      color: fg.withValues(alpha: 0.72),
-                    ),
+                    child: GlyphIcon(AppGlyphs.more, size: 15, color: fg.withValues(alpha: 0.72)),
                   ),
                   itemsBuilder: (context) => [
                     if (canOverwrite)
@@ -644,7 +636,7 @@ class _ExpressiveHistoryPill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (pinned) ...[
-                Icon(Icons.bookmark_rounded, size: 13, color: fg),
+                GlyphIcon(AppGlyphs.bookmark, fill: 1.0, size: 13, color: fg),
                 const SizedBox(width: 5),
               ],
               Text(
@@ -655,21 +647,13 @@ class _ExpressiveHistoryPill extends StatelessWidget {
               const SizedBox(width: 5),
               GestureDetector(
                 onTap: onTogglePin,
-                child: Icon(
-                  pinned ? Icons.close_rounded : Icons.bookmark_border_rounded,
-                  size: 14,
-                  color: fg.withValues(alpha: 0.72),
-                ),
+                child: VenireAutoGlyphIcon.fromIconData(pinned ? Icons.close_rounded : Icons.bookmark_border_rounded, size: 14, color: fg.withValues(alpha: 0.72)),
               ),
               if (!pinned) ...[
                 const SizedBox(width: 4),
                 GestureDetector(
                   onTap: onRemove,
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 14,
-                    color: fg.withValues(alpha: 0.72),
-                  ),
+                  child: GlyphIcon(AppGlyphs.close, size: 14, color: fg.withValues(alpha: 0.72)),
                 ),
               ],
             ],

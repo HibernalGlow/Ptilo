@@ -3,6 +3,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// 下载小组件内的“当前任务条”：展示最值得关注的一条任务（进行中 > 失败 > 最近完成）。
 class PtiloDownloadActiveStrip extends StatelessWidget {
   const PtiloDownloadActiveStrip({
@@ -88,14 +89,11 @@ class PtiloDownloadActiveStrip extends StatelessWidget {
         dense: true,
         contentPadding: EdgeInsets.zero,
         onTap: done ? () => onOpen(task) : null,
-        leading: Icon(
-          failed
+        leading: VenireAutoGlyphIcon.fromIconData(failed
               ? Icons.error_outline_rounded
               : done
               ? Icons.download_done_rounded
-              : Icons.downloading_rounded,
-          color: failed ? scheme.error : scheme.primary,
-        ),
+              : Icons.downloading_rounded, color: failed ? scheme.error : scheme.primary),
         title: Text(
           task.title.isEmpty ? task.taskId : task.title,
           maxLines: 1,
@@ -126,13 +124,13 @@ class PtiloDownloadActiveStrip extends StatelessWidget {
             ? IconButton.filledTonal(
                 tooltip: labels.retry,
                 onPressed: () => onRetry(task),
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const GlyphIcon(AppGlyphs.refresh),
               )
             : done
             ? IconButton.filledTonal(
                 tooltip: labels.open,
                 onPressed: () => onOpen(task),
-                icon: const Icon(Icons.open_in_new_rounded),
+                icon: const GlyphIcon(AppGlyphs.openExternal),
               )
             : null,
       ),

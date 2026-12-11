@@ -64,11 +64,7 @@ class PtiloSearchLayoutToggleButton extends StatelessWidget {
                 height: 30,
                 width: 34,
                 child: Center(
-                  child: Icon(
-                    _iconFor(layoutMode),
-                    size: 16,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  child: VenireAutoGlyphIcon.fromIconData(_iconFor(layoutMode), size: 16, color: scheme.onSurfaceVariant),
                 ),
               ),
             ),
@@ -91,11 +87,7 @@ class PtiloSearchLayoutToggleButton extends StatelessWidget {
               height: 44,
               width: 44,
               child: Center(
-                child: Icon(
-                  _iconFor(layoutMode),
-                  size: 19,
-                  color: scheme.onSurfaceVariant,
-                ),
+                child: VenireAutoGlyphIcon.fromIconData(_iconFor(layoutMode), size: 19, color: scheme.onSurfaceVariant),
               ),
             ),
           ),
@@ -228,7 +220,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                         for (final (idx, label, icon) in modes)
                           ConnectedButtonOption<int>(
                             value: idx,
-                            icon: Icon(icon, size: 16),
+                            icon: VenireAutoGlyphIcon.fromIconData(icon, size: 16),
                             label: Text(label),
                           ),
                       ],
@@ -312,7 +304,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     if (searchMode == 0 && !isExternal)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.tune_rounded),
+                        leading: const GlyphIcon(AppGlyphs.sliders),
                         title: Text(
                           activeFilterCount > 0
                               ? '全部筛选条件 ($activeFilterCount)'
@@ -326,7 +318,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     if (searchMode == 0)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.dashboard_outlined),
+                        leading: const GlyphIcon(AppGlyphs.dashboard),
                         title: const Text('切换瀑布流 / 网格 / 信息流'),
                         subtitle: const Text('也可在工具栏长按布局图标精细调节密度'),
                         onTap: () {
@@ -336,7 +328,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                       ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.storage_rounded),
+                      leading: const GlyphIcon(AppGlyphs.storage),
                       title: const Text('本地采集池'),
                       onTap: () {
                         Navigator.of(sheetContext).pop();
@@ -345,7 +337,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.visibility_outlined),
+                      leading: const GlyphIcon(AppGlyphs.eye),
                       title: const Text('图源显隐'),
                       onTap: () {
                         Navigator.of(sheetContext).pop();
@@ -354,7 +346,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.sell_outlined),
+                      leading: const GlyphIcon(AppGlyphs.sell),
                       title: const Text('标签工作台'),
                       onTap: () {
                         Navigator.of(sheetContext).pop();
@@ -363,7 +355,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.rss_feed_rounded),
+                      leading: const GlyphIcon(AppGlyphs.wifi),
                       title: const Text('关注与订阅'),
                       onTap: () {
                         Navigator.of(sheetContext).pop();
@@ -373,7 +365,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     if (onBackToBoard != null)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.dashboard_customize_outlined),
+                        leading: const GlyphIcon(AppGlyphs.customize),
                         title: const Text('返回小组件看板'),
                         onTap: () {
                           Navigator.of(sheetContext).pop();
@@ -418,15 +410,11 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  icon,
-                                  size: 15,
-                                  color: searchMode == modeIdx
+                                VenireAutoGlyphIcon.fromIconData(icon, size: 15, color: searchMode == modeIdx
                                       ? (energy != null
                                             ? Colors.white
                                             : scheme.onPrimaryContainer)
-                                      : scheme.onSurfaceVariant,
-                                ),
+                                      : scheme.onSurfaceVariant),
                                 if (searchMode == modeIdx) ...[
                                   const SizedBox(width: 4),
                                   Text(
@@ -495,13 +483,9 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(width: 1),
-                              Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 14,
-                                color: mediaActive
+                              GlyphIcon(AppGlyphs.chevronDown, size: 14, color: mediaActive
                                     ? scheme.onPrimaryContainer
-                                    : scheme.onSurfaceVariant,
-                              ),
+                                    : scheme.onSurfaceVariant),
                             ],
                           ),
                         ),
@@ -538,13 +522,9 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.tune_rounded,
-                                  size: 14,
-                                  color: activeFilterCount > 0
+                                GlyphIcon(AppGlyphs.sliders, size: 14, color: activeFilterCount > 0
                                       ? scheme.onPrimaryContainer
-                                      : scheme.onSurfaceVariant,
-                                ),
+                                      : scheme.onSurfaceVariant),
                                 const SizedBox(width: 4),
                                 Text(
                                   activeFilterCount > 0
@@ -644,11 +624,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 2),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 14,
-                    color: scheme.onSecondaryContainer,
-                  ),
+                  GlyphIcon(AppGlyphs.chevronDown, size: 14, color: scheme.onSecondaryContainer),
                 ],
               ),
             ),
@@ -664,11 +640,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.bookmark_add_outlined,
-                    size: 14,
-                    color: scheme.onPrimaryContainer,
-                  ),
+                  GlyphIcon(AppGlyphs.bookmark, size: 14, color: scheme.onPrimaryContainer),
                   const SizedBox(width: 4),
                   Text(
                     '存为预设',
@@ -702,11 +674,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Icon(
-                    Icons.close_rounded,
-                    size: 13,
-                    color: scheme.onSecondaryContainer,
-                  ),
+                  GlyphIcon(AppGlyphs.close, size: 13, color: scheme.onSecondaryContainer),
                 ],
               ),
             ),
@@ -721,11 +689,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.person_rounded,
-                      size: 13,
-                      color: scheme.onSecondaryContainer,
-                    ),
+                    GlyphIcon(AppGlyphs.account, fill: 1.0, size: 13, color: scheme.onSecondaryContainer),
                     const SizedBox(width: 4),
                     Text(
                       artist.name,
@@ -734,11 +698,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Icon(
-                      Icons.close_rounded,
-                      size: 13,
-                      color: scheme.onSecondaryContainer,
-                    ),
+                    GlyphIcon(AppGlyphs.close, size: 13, color: scheme.onSecondaryContainer),
                   ],
                 ),
               ),
@@ -761,11 +721,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Icon(
-                    Icons.close_rounded,
-                    size: 13,
-                    color: scheme.onTertiaryContainer,
-                  ),
+                  GlyphIcon(AppGlyphs.close, size: 13, color: scheme.onTertiaryContainer),
                 ],
               ),
             ),
@@ -819,7 +775,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                 children: [
                   Text('工具', style: tt.labelMedium),
                   const SizedBox(width: 2),
-                  const Icon(Icons.keyboard_arrow_down_rounded, size: 14),
+                  const GlyphIcon(AppGlyphs.chevronDown, size: 14),
                 ],
               ),
             ),
@@ -938,11 +894,7 @@ class PtiloSearchArtistScopeBar extends StatelessWidget {
             label: artist.name,
             unselectedColor: scheme.secondaryContainer,
             unselectedForegroundColor: scheme.onSecondaryContainer,
-            trailing: Icon(
-              Icons.close_rounded,
-              size: 16,
-              color: scheme.onSecondaryContainer,
-            ),
+            trailing: GlyphIcon(AppGlyphs.close, size: 16, color: scheme.onSecondaryContainer),
             onTap: () => controller.removeSearchArtistFilter(artist.id),
           ),
         if (filters.length >= 2)
@@ -1265,11 +1217,7 @@ class PtiloSearchEmptyStateCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.search_off_rounded,
-              size: 36,
-              color: scheme.onSurfaceVariant,
-            ),
+            GlyphIcon(AppGlyphs.searchOff, size: 36, color: scheme.onSurfaceVariant),
             const SizedBox(height: 10),
             Text(
               '没有找到符合条件的作品',
@@ -1283,7 +1231,7 @@ class PtiloSearchEmptyStateCard extends StatelessWidget {
             const SizedBox(height: 14),
             FilledButton.tonalIcon(
               onPressed: onBackToBoard,
-              icon: const Icon(Icons.dashboard_outlined, size: 16),
+              icon: const GlyphIcon(AppGlyphs.dashboard, size: 16),
               label: const Text('返回小组件看板'),
             ),
           ],
@@ -1345,12 +1293,12 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
         options: const [
           ConnectedButtonOption<bool>(
             value: false,
-            icon: Icon(Icons.search_rounded, size: 18),
+            icon: GlyphIcon(AppGlyphs.search, size: 18),
             label: Text('搜索'),
           ),
           ConnectedButtonOption<bool>(
             value: true,
-            icon: Icon(Icons.view_day_rounded, size: 18),
+            icon: GlyphIcon(AppGlyphs.viewAgenda, fill: 1.0, size: 18),
             label: Text('本地'),
           ),
         ],
@@ -1411,12 +1359,12 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
           PtiloHeaderTabOption<bool>(
             value: false,
             label: '搜索',
-            iconBuilder: (_) => const Icon(Icons.search_rounded, size: 18),
+            iconBuilder: (_) => const GlyphIcon(AppGlyphs.search, size: 18),
           ),
           PtiloHeaderTabOption<bool>(
             value: true,
             label: '本地',
-            iconBuilder: (_) => const Icon(Icons.view_day_rounded, size: 18),
+            iconBuilder: (_) => const GlyphIcon(AppGlyphs.viewAgenda, fill: 1.0, size: 18),
           ),
         ],
         selected: isLocalTab,

@@ -286,7 +286,7 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Icon(Icons.bookmark_rounded, size: 20, color: scheme.onSurfaceVariant),
+                  GlyphIcon(AppGlyphs.bookmark, fill: 1.0, size: 20, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 14),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(ptiloL10n(context, '点开图片默认阅读器', 'Default Image Reader'), style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
@@ -317,7 +317,7 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Icon(Icons.grid_view_rounded, size: 20, color: scheme.onSurfaceVariant),
+                  GlyphIcon(AppGlyphs.dashboard, fill: 1.0, size: 20, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 14),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(ptiloL10n(context, '多图查看方式', 'Multi-Image Viewer'), style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
@@ -347,7 +347,7 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(children: [
-                  Icon(Icons.view_day_outlined, size: 20, color: scheme.onSurfaceVariant),
+                  GlyphIcon(AppGlyphs.viewAgenda, size: 20, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 14),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(ptiloL10n(context, '翻页阅读方向', 'Reading Direction'), style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700)),

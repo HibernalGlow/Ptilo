@@ -73,10 +73,7 @@ class _PtiloVirtualTopBarSettingsPageState
     PtiloHeaderTabOption<int>(
       value: 2,
       label: t.ptilo.following_feed,
-      iconBuilder: (selected) => Icon(
-        selected ? Icons.view_stream_rounded : Icons.view_stream_outlined,
-        size: 18,
-      ),
+      iconBuilder: (selected) => VenireAutoGlyphIcon.fromIconData(selected ? Icons.view_stream_rounded : Icons.view_stream_outlined, size: 18),
     ),
   ];
 
@@ -108,14 +105,14 @@ class _PtiloVirtualTopBarSettingsPageState
     PtiloHeaderActionSpec(
       id: 'density',
       label: '布局与密度',
-      icon: const Icon(Icons.tune_rounded, size: 18),
+      icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
       onPressed: () {},
       defaultPlacement: PtiloHeaderItemPlacement.overflow,
     ),
     PtiloHeaderActionSpec(
       id: 'history',
       label: t.ptilo.recommend_history,
-      icon: const Icon(Icons.history_rounded, size: 18),
+      icon: const GlyphIcon(AppGlyphs.history, size: 18),
       onPressed: () {},
       defaultPlacement: PtiloHeaderItemPlacement.overflow,
     ),
@@ -238,7 +235,7 @@ class _PtiloVirtualTopBarSettingsPageState
             actions: [
               TextButton.icon(
                 onPressed: _resetGlobalDefault,
-                icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.reset, size: 18),
                 label: const Text('恢复默认'),
               ),
               const SizedBox(width: 8),
@@ -452,15 +449,11 @@ class _PtiloVirtualTopBarSettingsPageState
                             );
                             return ListTile(
                               dense: true,
-                              leading: Icon(
-                                overridden
+                              leading: VenireAutoGlyphIcon.fromIconData(overridden
                                     ? Icons.layers_rounded
-                                    : Icons.link_rounded,
-                                size: 18,
-                                color: overridden
+                                    : Icons.link_rounded, size: 18, color: overridden
                                     ? scheme.primary
-                                    : scheme.onSurfaceVariant,
-                              ),
+                                    : scheme.onSurfaceVariant),
                               title: Text(
                                 PtiloTopBarPageIds.labelOf(pageId),
                                 style: textTheme.bodyMedium?.copyWith(
@@ -536,7 +529,7 @@ class _VirtualTopBarPreviewCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.visibility_outlined, size: 14, color: scheme.primary),
+              GlyphIcon(AppGlyphs.eye, size: 14, color: scheme.primary),
               const SizedBox(width: 6),
               Text(
                 '虚拟顶部功能区 · 实时交互预览',
@@ -571,13 +564,9 @@ class _VirtualTopBarPreviewCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.workspaces_rounded,
-                    size: 14,
-                    color: activeInTopBar
+                  GlyphIcon(AppGlyphs.apps, fill: 1.0, size: 14, color: activeInTopBar
                         ? scheme.onSecondaryContainer
-                        : scheme.onSurfaceVariant,
-                  ),
+                        : scheme.onSurfaceVariant),
                   const SizedBox(width: 4),
                   Text(
                     activeInTopBar ? '气泡 · 2' : '气泡虚位',
@@ -672,26 +661,18 @@ class _VirtualRuleListCard extends StatelessWidget {
                               InkWell(
                                 borderRadius: BorderRadius.circular(6),
                                 onTap: i > 0 ? () => onMove(i, -1) : null,
-                                child: Icon(
-                                  Icons.keyboard_arrow_up_rounded,
-                                  size: 16,
-                                  color: i > 0
+                                child: GlyphIcon(AppGlyphs.chevronUp, size: 16, color: i > 0
                                       ? scheme.onSurfaceVariant
-                                      : scheme.onSurface.withValues(alpha: 0.2),
-                                ),
+                                      : scheme.onSurface.withValues(alpha: 0.2)),
                               ),
                               InkWell(
                                 borderRadius: BorderRadius.circular(6),
                                 onTap: i < rules.length - 1
                                     ? () => onMove(i, 1)
                                     : null,
-                                child: Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 16,
-                                  color: i < rules.length - 1
+                                child: GlyphIcon(AppGlyphs.chevronDown, size: 16, color: i < rules.length - 1
                                       ? scheme.onSurfaceVariant
-                                      : scheme.onSurface.withValues(alpha: 0.2),
-                                ),
+                                      : scheme.onSurface.withValues(alpha: 0.2)),
                               ),
                             ],
                           ),

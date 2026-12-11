@@ -277,7 +277,7 @@ class _PtiloRefreshStyleStageState extends State<PtiloRefreshStyleStage> {
         FilledButton.tonalIcon(
           key: const ValueKey('refresh_style_demo_btn'),
           onPressed: _runCycleDemo,
-          icon: const Icon(Icons.play_arrow_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.play, fill: 1.0, size: 16),
           label: Text(
             ptiloL10n(context, '播放完整刷新周期', 'Play Full Refresh Cycle'),
           ),

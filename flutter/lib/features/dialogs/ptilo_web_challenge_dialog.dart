@@ -306,7 +306,7 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
           padding: EdgeInsets.fromLTRB(20, widget.isSheet ? 4 : 18, 12, 10),
           child: Row(
             children: [
-              Icon(Icons.verified_user_outlined, color: scheme.primary),
+              GlyphIcon(AppGlyphs.shield, color: scheme.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -347,7 +347,7 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
               if (!widget.isSheet)
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(false),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const GlyphIcon(AppGlyphs.close),
                 ),
             ],
           ),
@@ -397,7 +397,7 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
                                     : () => Clipboard.setData(
                                         ClipboardData(text: challengeUrl),
                                       ),
-                                icon: const Icon(Icons.copy_rounded, size: 18),
+                                icon: const GlyphIcon(AppGlyphs.copy, size: 18),
                               ),
                             ],
                           ),
@@ -410,12 +410,9 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
                                 for (final name in expectedCookies)
                                   Chip(
                                     visualDensity: VisualDensity.compact,
-                                    avatar: Icon(
-                                      clearedCookies.contains(name)
+                                    avatar: VenireAutoGlyphIcon.fromIconData(clearedCookies.contains(name)
                                           ? Icons.check_circle_rounded
-                                          : Icons.cookie_outlined,
-                                      size: 14,
-                                    ),
+                                          : Icons.cookie_outlined, size: 14),
                                     label: Text(name),
                                   ),
                               ],
@@ -430,7 +427,7 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
                               onPressed: _launchingWebView
                                   ? null
                                   : _launchNativeWebView,
-                              icon: const Icon(Icons.open_in_browser_rounded),
+                              icon: const GlyphIcon(AppGlyphs.openExternal),
                               label: Text(
                                 _launchingWebView
                                     ? '正在打开内置 WebView...'
@@ -509,14 +506,14 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
               TextButton.icon(
                 key: const ValueKey('ptilo_web_challenge_clear_btn'),
                 onPressed: _saving ? null : _clearSession,
-                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.delete, size: 18),
                 label: const Text('清除会话'),
               ),
               const Spacer(),
               FilledButton.icon(
                 key: const ValueKey('ptilo_web_challenge_save_btn'),
                 onPressed: _saving ? null : _saveSession,
-                icon: const Icon(Icons.sync_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.sync, size: 18),
                 label: Text(_saving ? '同步中...' : '同步至 Rust'),
               ),
             ],

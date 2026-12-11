@@ -278,11 +278,7 @@ class _PtiloSearchLocalTabContentState
                       borderRadius: BorderRadius.circular(11),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(
-                      Icons.storage_rounded,
-                      size: 16,
-                      color: scheme.onPrimaryContainer,
-                    ),
+                    child: GlyphIcon(AppGlyphs.storage, size: 16, color: scheme.onPrimaryContainer),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -325,7 +321,7 @@ class _PtiloSearchLocalTabContentState
                   TextButton.icon(
                     onPressed: () =>
                         showSharedLocalCollectionPoolSheet(context, controller),
-                    icon: const Icon(Icons.layers_rounded, size: 15),
+                    icon: const GlyphIcon(AppGlyphs.layers, fill: 1.0, size: 15),
                     label: const Text('管理全部'),
                   ),
                 ],
@@ -376,7 +372,7 @@ class _PtiloSearchLocalTabContentState
                   children: [
                     for (final pool in controller.localPools)
                       InputChip(
-                        avatar: const Icon(Icons.storage_rounded, size: 15),
+                        avatar: const GlyphIcon(AppGlyphs.storage, size: 15),
                         label: Text(
                           '${pool.name} (${pool.sourceId}) · ${pool.artworkCount}篇',
                           style: Theme.of(context).textTheme.labelSmall,
@@ -574,13 +570,13 @@ class _PtiloSearchMatchedArtistsStripState
         IconButton.filledTonal(
           visualDensity: VisualDensity.compact,
           onPressed: () => _stepScroll(-220),
-          icon: const Icon(Icons.arrow_back_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.arrowBack, size: 16),
         ),
         const SizedBox(width: 4),
         IconButton.filledTonal(
           visualDensity: VisualDensity.compact,
           onPressed: () => _stepScroll(220),
-          icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.arrowForward, size: 16),
         ),
       ],
     );
@@ -678,7 +674,7 @@ class PtiloSearchArtistResultsSliver extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded, size: 18),
+                    const GlyphIcon(AppGlyphs.chevronForward, size: 18),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -770,7 +766,7 @@ class PtiloBooruFeedModeStrip extends StatelessWidget {
               visualDensity: VisualDensity.compact,
               tooltip: '切换布局（长按调列数）',
               onPressed: onCycleLayout,
-              icon: const Icon(Icons.view_stream_rounded, size: 18),
+              icon: const GlyphIcon(AppGlyphs.layoutList, fill: 1.0, size: 18),
             ),
           ),
         ),

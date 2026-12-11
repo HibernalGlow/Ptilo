@@ -253,7 +253,7 @@ class _ExpressiveDateTimeRangeBodyState
                 IconButton.filledTonal(
                   visualDensity: VisualDensity.compact,
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.close, size: 18),
                 ),
               ],
             ),
@@ -447,7 +447,7 @@ class _ExpressiveDateTimeRangeBodyState
                   suffixIcon: _textCtrl.text.isEmpty
                       ? null
                       : IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 16),
+                          icon: const GlyphIcon(AppGlyphs.close, size: 16),
                           onPressed: () => _updateActive(null),
                         ),
                   border: OutlineInputBorder(

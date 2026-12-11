@@ -114,11 +114,7 @@ class _PtiloBookmarkInteractionStageState
                             color: Colors.black.withValues(alpha: 0.52),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
-                            Icons.thumb_up_alt_rounded,
-                            size: 13,
-                            color: Colors.white,
-                          ),
+                          child: const GlyphIcon(AppGlyphs.star, fill: 1.0, size: 13, color: Colors.white),
                         ),
                       ),
                     if (starVisible)
@@ -136,13 +132,9 @@ class _PtiloBookmarkInteractionStageState
                                   : Colors.black.withValues(alpha: 0.56),
                               shape: BoxShape.circle,
                             ),
-                            child: Icon(
-                              _starred
+                            child: VenireAutoGlyphIcon.fromIconData(_starred
                                   ? Icons.favorite_rounded
-                                  : Icons.favorite_border_rounded,
-                              size: 14,
-                              color: _starred ? scheme.onPrimary : Colors.white,
-                            ),
+                                  : Icons.favorite_border_rounded, size: 14, color: _starred ? scheme.onPrimary : Colors.white),
                           ),
                         ),
                       ),
@@ -952,7 +944,7 @@ class _PtiloDownloadPipelineStageState
         FilledButton.tonalIcon(
           key: const ValueKey('download_stage_simulate_btn'),
           onPressed: _simulateDownload,
-          icon: const Icon(Icons.play_arrow_rounded, size: 16),
+          icon: const GlyphIcon(AppGlyphs.play, fill: 1.0, size: 16),
           label: Text(ptiloL10n(context, '模拟下载管线', 'Simulate Pipeline')),
         ),
       ],

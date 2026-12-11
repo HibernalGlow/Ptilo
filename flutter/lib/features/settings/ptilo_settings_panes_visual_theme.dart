@@ -476,7 +476,7 @@ extension _PtiloVisualSettingsThemeAppearancePanes
                 );
               }
             },
-            icon: const Icon(Icons.add_rounded, size: 16),
+            icon: const GlyphIcon(AppGlyphs.add, size: 16),
             label: Text(
               ptiloL10n(context, '保存当前为预设', 'Save as Preset'),
             ),

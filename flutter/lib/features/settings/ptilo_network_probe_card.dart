@@ -99,11 +99,7 @@ class _PtiloNetworkProbeCardState extends State<PtiloNetworkProbeCard> {
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.speed_rounded,
-                    size: 22,
-                    color: scheme.primary,
-                  ),
+                  GlyphIcon(AppGlyphs.speed, size: 22, color: scheme.primary),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -162,15 +158,11 @@ class _PtiloNetworkProbeCardState extends State<PtiloNetworkProbeCard> {
                       Chip(
                         visualDensity: VisualDensity.compact,
                         shape: const StadiumBorder(),
-                        avatar: Icon(
-                          row['ok'] == true
+                        avatar: VenireAutoGlyphIcon.fromIconData(row['ok'] == true
                               ? Icons.check_circle_rounded
-                              : Icons.error_outline_rounded,
-                          size: 16,
-                          color: row['ok'] == true
+                              : Icons.error_outline_rounded, size: 16, color: row['ok'] == true
                               ? scheme.primary
-                              : scheme.error,
-                        ),
+                              : scheme.error),
                         label: Text(
                           row['ok'] == true
                               ? '${row['mode']} · ${row['latencyMs']}ms (${row['speed'] ?? ''})'
@@ -225,11 +217,7 @@ class _PtiloNetworkProbeCardState extends State<PtiloNetworkProbeCard> {
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.layers_rounded,
-                    size: 22,
-                    color: scheme.primary,
-                  ),
+                  GlyphIcon(AppGlyphs.layers, fill: 1.0, size: 22, color: scheme.primary),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

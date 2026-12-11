@@ -117,26 +117,26 @@ class PtiloSearchSourceScopeSheet extends StatelessWidget {
             if (onOpenLocalPools != null)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.inventory_outlined),
+                leading: const GlyphIcon(AppGlyphs.box),
                 title: const Text('本地采集池'),
                 onTap: () => _popThen(onOpenLocalPools!),
               ),
             if (onOpenVisibilitySettings != null)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.visibility_outlined),
+                leading: const GlyphIcon(AppGlyphs.eye),
                 title: const Text('图源显隐'),
                 onTap: () => _popThen(onOpenVisibilitySettings!),
               ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.sell_outlined),
+              leading: const GlyphIcon(AppGlyphs.sell),
               title: const Text('标签工作台'),
               onTap: () => _popThen(onOpenTagWorkspace),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.notifications_outlined),
+              leading: const GlyphIcon(AppGlyphs.bell),
               title: const Text('关注与订阅'),
               onTap: () => _popThen(onOpenSubscriptions),
             ),

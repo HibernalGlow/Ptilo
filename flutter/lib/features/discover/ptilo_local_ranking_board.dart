@@ -389,7 +389,7 @@ class _PtiloLocalRankingCollectedBoardState
                     ),
                     onPressed: () =>
                         _openFilterSheet(context, filter, rawItems.length),
-                    icon: const Icon(Icons.sort_rounded, size: 16),
+                    icon: const GlyphIcon(AppGlyphs.sort, size: 16),
                     label: Text(sortChainLabel),
                   ),
                   SizedBox(
@@ -400,11 +400,11 @@ class _PtiloLocalRankingCollectedBoardState
                       decoration: InputDecoration(
                         isDense: true,
                         hintText: '榜内关键词 / -排除',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 16),
+                        prefixIcon: const GlyphIcon(AppGlyphs.search, size: 16),
                         suffixIcon: _keywordController.text.isEmpty
                             ? null
                             : IconButton(
-                                icon: const Icon(Icons.close_rounded, size: 14),
+                                icon: const GlyphIcon(AppGlyphs.close, size: 14),
                                 onPressed: () {
                                   _keywordController.clear();
                                   controller.setCollectionFilter(
@@ -487,13 +487,9 @@ class _PtiloLocalRankingCollectedBoardState
             ),
             child: Column(
               children: [
-                Icon(
-                  rawItems.isEmpty
+                VenireAutoGlyphIcon.fromIconData(rawItems.isEmpty
                       ? Icons.local_fire_department_outlined
-                      : Icons.filter_alt_off_rounded,
-                  size: 32,
-                  color: scheme.onSurfaceVariant,
-                ),
+                      : Icons.filter_alt_off_rounded, size: 32, color: scheme.onSurfaceVariant),
                 const SizedBox(height: 8),
                 Text(
                   rawItems.isEmpty
@@ -761,13 +757,9 @@ class _PresetRankingTimelineTrack extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.date_range_rounded,
-                    size: 14,
-                    color: isCustom
+                  GlyphIcon(AppGlyphs.calendar, size: 14, color: isCustom
                         ? scheme.onTertiaryContainer
-                        : scheme.onSurfaceVariant,
-                  ),
+                        : scheme.onSurfaceVariant),
                   const SizedBox(width: 4),
                   Text(
                     customLabel(),

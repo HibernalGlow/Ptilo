@@ -306,21 +306,21 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
         id: 'exportCsv',
         label: '导出 CSV',
         buttonLabel: isPhone ? null : const Text('导出 CSV'),
-        icon: const Icon(Icons.table_chart_outlined, size: 17),
+        icon: const GlyphIcon(AppGlyphs.columnsThree, size: 17),
         onPressed: () => _exportCsv(stats),
       ),
       PtiloHeaderActionSpec(
         id: 'exportJson',
         label: t.ptilo.export_json,
         buttonLabel: isPhone ? null : Text(t.ptilo.export_json),
-        icon: const Icon(Icons.data_object_rounded, size: 17),
+        icon: const GlyphIcon(AppGlyphs.code, size: 17),
         onPressed: () => _exportJson(stats),
       ),
       PtiloHeaderActionSpec(
         id: 'cleanup',
         label: '清理',
         buttonLabel: isPhone ? null : const Text('清理'),
-        icon: const Icon(Icons.cleaning_services_outlined, size: 17),
+        icon: const GlyphIcon(AppGlyphs.broom, size: 17),
         onPressed: _confirmCleanup,
       ),
     ];
@@ -336,7 +336,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
         PtiloHeaderTabOption<int>(
           value: i,
           label: _subTabs[i],
-          iconBuilder: (_) => Icon(subTabIcons[i], size: 17),
+          iconBuilder: (_) => VenireAutoGlyphIcon.fromIconData(subTabIcons[i], size: 17),
         ),
     ];
     final openStatsCustomizer = store == null
@@ -360,7 +360,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
         if (widget.showBackButton && widget.onBack != null) ...[
           IconButton.filledTonal(
             onPressed: widget.onBack,
-            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+            icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
             tooltip: t.ptilo.back,
           ),
           const SizedBox(width: 8),
@@ -562,11 +562,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 16,
-                      color: scheme.onSecondaryContainer,
-                    ),
+                    GlyphIcon(AppGlyphs.sparkle, fill: 1.0, size: 16, color: scheme.onSecondaryContainer),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -629,10 +625,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             const SizedBox(height: 12),
             Card(
               child: ListTile(
-                leading: Icon(
-                  isLive ? Icons.verified_rounded : Icons.science_outlined,
-                  color: isLive ? scheme.primary : scheme.tertiary,
-                ),
+                leading: VenireAutoGlyphIcon.fromIconData(isLive ? Icons.verified_rounded : Icons.science_outlined, color: isLive ? scheme.primary : scheme.tertiary),
                 title: Text(
                   isLive
                       ? t

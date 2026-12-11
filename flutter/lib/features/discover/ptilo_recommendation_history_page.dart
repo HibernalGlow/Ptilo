@@ -472,7 +472,7 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
                   trailing: IconButton(
                     tooltip: texts.refresh,
                     onPressed: _load,
-                    icon: const Icon(Icons.refresh),
+                    icon: const GlyphIcon(AppGlyphs.refresh),
                   ),
                 ),
               Expanded(
@@ -513,7 +513,7 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
                               children: [
                                 FilledButton.tonalIcon(
                                   onPressed: _busy ? null : _load,
-                                  icon: const Icon(Icons.refresh),
+                                  icon: const GlyphIcon(AppGlyphs.refresh),
                                   label: Text(texts.recommend_history_reload),
                                 ),
                                 if (_next != null)

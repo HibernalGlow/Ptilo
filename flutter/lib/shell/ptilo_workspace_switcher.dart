@@ -124,7 +124,7 @@ class PtiloMobileWorkspacePill extends StatelessWidget {
                     ?.copyWith(color: accent, fontWeight: FontWeight.w700),
               ),
               const SizedBox(width: 2),
-              Icon(Icons.unfold_more_rounded, size: 14, color: accent),
+              GlyphIcon(AppGlyphs.unfold, size: 14, color: accent),
             ],
           ),
         ),
@@ -407,11 +407,7 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.workspaces_rounded,
-                    size: 18,
-                    color: scheme.primary,
-                  ),
+                  GlyphIcon(AppGlyphs.apps, fill: 1.0, size: 18, color: scheme.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -460,7 +456,7 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                       registry: registry,
                       workspaceController: scope.workspaceController,
                     ),
-                    icon: const Icon(Icons.tune_rounded, size: 16),
+                    icon: const GlyphIcon(AppGlyphs.sliders, size: 16),
                     label: Text(t.ptilo.ws_manage_title),
                   ),
                   OutlinedButton.icon(
@@ -480,7 +476,7 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                         );
                       }
                     },
-                    icon: const Icon(Icons.restart_alt_rounded, size: 16),
+                    icon: const GlyphIcon(AppGlyphs.reset, size: 16),
                     label: const Text('恢复默认工作空间'),
                   ),
                 ],
@@ -756,21 +752,21 @@ class _WorkspaceManagerRow extends StatelessWidget {
                 tooltip: '上移',
                 visualDensity: VisualDensity.compact,
                 onPressed: onMoveUp,
-                icon: const Icon(Icons.arrow_upward_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.arrowUp, size: 17),
               ),
             if (onMoveDown != null)
               IconButton(
                 tooltip: '下移',
                 visualDensity: VisualDensity.compact,
                 onPressed: onMoveDown,
-                icon: const Icon(Icons.arrow_downward_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.arrowDown, size: 17),
               ),
             IconButton(
               key: ValueKey('ptilo_ws_duplicate_${ws.id}'),
               tooltip: '复制空间',
               visualDensity: VisualDensity.compact,
               onPressed: onDuplicate,
-              icon: const Icon(Icons.copy_rounded, size: 16),
+              icon: const GlyphIcon(AppGlyphs.copy, size: 16),
             ),
             TextButton(
               onPressed: onTogglePin,

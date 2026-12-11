@@ -138,7 +138,7 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
         children: [
           Row(
             children: [
-              Icon(Icons.storage_rounded, color: scheme.primary, size: 20),
+              GlyphIcon(AppGlyphs.storage, color: scheme.primary, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -156,7 +156,7 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
                         height: 16,
                         child: LoadingIndicatorM3E(),
                       )
-                    : const Icon(Icons.refresh_rounded, size: 19),
+                    : const GlyphIcon(AppGlyphs.refresh, size: 19),
               ),
             ],
           ),
@@ -166,17 +166,17 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
             runSpacing: 8,
             children: [
               Chip(
-                avatar: const Icon(Icons.cloud_off_rounded, size: 16),
+                avatar: const GlyphIcon(AppGlyphs.wifiOff, size: 16),
                 label: Text('待补发离线操作：$_pendingOfflineCount 条'),
               ),
               Chip(
-                avatar: const Icon(Icons.image_outlined, size: 16),
+                avatar: const GlyphIcon(AppGlyphs.photos, size: 16),
                 label: Text(
                   '图片磁盘缓存：$_diskFileCount 文件 · ${_formatBytes(_diskTotalBytes)}',
                 ),
               ),
               Chip(
-                avatar: const Icon(Icons.bolt_rounded, size: 16),
+                avatar: const GlyphIcon(AppGlyphs.bolt, size: 16),
                 label: Text('API 响应缓存：$_apiCacheEntries 项'),
               ),
             ],
@@ -189,19 +189,19 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
               FilledButton.tonalIcon(
                 key: const ValueKey('ptilo_offline_flush_btn'),
                 onPressed: _flushing ? null : _flushOfflineQueue,
-                icon: const Icon(Icons.sync_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.sync, size: 17),
                 label: Text(_flushing ? '补发中...' : '立即补发离线队列'),
               ),
               OutlinedButton.icon(
                 key: const ValueKey('ptilo_cache_prune_btn'),
                 onPressed: _pruneDiskCache,
-                icon: const Icon(Icons.auto_fix_high_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.wand, size: 17),
                 label: const Text('LRU 裁剪至 512MB'),
               ),
               OutlinedButton.icon(
                 key: const ValueKey('ptilo_cache_clear_btn'),
                 onPressed: _clearAllCaches,
-                icon: const Icon(Icons.delete_sweep_outlined, size: 17),
+                icon: const GlyphIcon(AppGlyphs.clearAll, size: 17),
                 label: const Text('清空全部缓存'),
               ),
             ],
@@ -298,7 +298,7 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
         children: [
           Row(
             children: [
-              Icon(Icons.auto_stories_rounded, color: scheme.primary, size: 20),
+              GlyphIcon(AppGlyphs.openBook, fill: 1.0, color: scheme.primary, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -310,7 +310,7 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
               IconButton(
                 tooltip: '刷新进度记录',
                 onPressed: _loading ? null : _load,
-                icon: const Icon(Icons.refresh_rounded, size: 19),
+                icon: const GlyphIcon(AppGlyphs.refresh, size: 19),
               ),
             ],
           ),
@@ -327,7 +327,7 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Row(
                   children: [
-                    const Icon(Icons.bookmark_outline_rounded, size: 15),
+                    const VenireAutoGlyphIcon.fromIconData(Icons.bookmark_outline_rounded, size: 15),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -357,7 +357,7 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
                   await widget.controller.triggerCloudSync();
                   await _load();
                 },
-                icon: const Icon(Icons.cloud_sync_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.cloudSync, size: 17),
                 label: const Text('立即双向同步进度'),
               ),
               OutlinedButton.icon(
@@ -370,7 +370,7 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
                         );
                         await _load();
                       },
-                icon: const Icon(Icons.clear_all_rounded, size: 17),
+                icon: const GlyphIcon(AppGlyphs.clearAll, size: 17),
                 label: const Text('清空阅读断点'),
               ),
               OutlinedButton.icon(
@@ -425,7 +425,7 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
                     );
                   }
                 },
-                icon: const Icon(Icons.drive_file_move_outlined, size: 17),
+                icon: const GlyphIcon(AppGlyphs.folderCopy, size: 17),
                 label: const Text('导入旧版 Room 库'),
               ),
             ],

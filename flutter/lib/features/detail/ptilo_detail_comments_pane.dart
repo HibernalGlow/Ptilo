@@ -126,11 +126,7 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
                                       ),
                                     ),
                                     trailing: canOpenUser
-                                        ? Icon(
-                                            Icons.chevron_right_rounded,
-                                            size: 18,
-                                            color: scheme.onSurfaceVariant,
-                                          )
+                                        ? GlyphIcon(AppGlyphs.chevronForward, size: 18, color: scheme.onSurfaceVariant)
                                         : null,
                                   );
                                 },
@@ -144,7 +140,7 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
                     FilledButton.tonalIcon(
                       key: const ValueKey('ptilo_comments_bottom_back'),
                       onPressed: onBack,
-                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                      icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
                       label: Text(t.ptilo.back),
                     ),
                     const SizedBox(width: 8),

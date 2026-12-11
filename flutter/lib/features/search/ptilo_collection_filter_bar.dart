@@ -65,7 +65,7 @@ class PtiloCollectionFilterButton extends StatelessWidget {
                   )
                 : null,
             onPressed: () => _openSheet(context),
-            icon: const Icon(Icons.tune_rounded, size: 18),
+            icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
           ),
         ),
       );
@@ -136,11 +136,7 @@ class PtiloCollectionActiveFilterChips extends StatelessWidget {
             label: label,
             selectedColor: scheme.primaryContainer,
             selectedForegroundColor: scheme.onPrimaryContainer,
-            trailing: Icon(
-              Icons.close_rounded,
-              size: 14,
-              color: scheme.onPrimaryContainer,
-            ),
+            trailing: GlyphIcon(AppGlyphs.close, size: 14, color: scheme.onPrimaryContainer),
             onTap: () {
               controller.updateCollectionFilter(
                 scopeKey,

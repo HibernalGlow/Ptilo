@@ -4,6 +4,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// 桌面窗口外观卡片：三档标题栏直选。
 ///
 /// 只在桌面平台出现；移动端与 Web 返回空列表，设置页不显示这一组。
@@ -60,15 +61,11 @@ Widget _buildTile(
     child: Row(
       key: ValueKey('ptilo_settings_title_bar_${style.name}'),
       children: [
-        Icon(
-          switch (style) {
+        VenireAutoGlyphIcon.fromIconData(switch (style) {
             VenireTitleBarStyle.native => Icons.crop_portrait_rounded,
             VenireTitleBarStyle.transparent => Icons.gradient_rounded,
             VenireTitleBarStyle.fused => Icons.view_agenda_rounded,
-          },
-          size: 20,
-          color: isSelected ? scheme.primary : scheme.onSurfaceVariant,
-        ),
+          }, size: 20, color: isSelected ? scheme.primary : scheme.onSurfaceVariant),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -90,7 +87,7 @@ Widget _buildTile(
           ),
         ),
         if (isSelected)
-          Icon(Icons.check_circle_rounded, size: 20, color: scheme.primary),
+          GlyphIcon(AppGlyphs.checkCircle, fill: 1.0, size: 20, color: scheme.primary),
       ],
     ),
   );

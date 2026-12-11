@@ -93,7 +93,7 @@ class PtiloArtistRecommendationsPanel extends StatelessWidget {
               children: [
                 IconButton(
                   tooltip: texts.recommend_history,
-                  icon: const Icon(Icons.history),
+                  icon: const GlyphIcon(AppGlyphs.history),
                   onPressed: () => openPtiloRecommendationHistory(
                     context,
                     controller,
@@ -103,7 +103,7 @@ class PtiloArtistRecommendationsPanel extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: texts.refresh,
-                  icon: const Icon(Icons.refresh),
+                  icon: const GlyphIcon(AppGlyphs.refresh),
                   onPressed: feed.loading
                       ? null
                       : () => controller.loadAuxiliaryRecommendations(

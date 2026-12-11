@@ -69,7 +69,7 @@ class _PtiloArtistMixToolbarState extends State<_PtiloArtistMixToolbar> {
                 key: ValueKey('ptilo_artist_mix_search_$id'),
                 controller: _query,
                 hintText: t.artist_mix_search_hint,
-                leading: const Icon(Icons.search_rounded),
+                leading: const GlyphIcon(AppGlyphs.search),
                 onSubmitted: (q) => c.setArtistMixOptions(id, query: q),
               ),
             ),
@@ -110,7 +110,7 @@ class _PtiloArtistMixFooter extends StatelessWidget {
         children: [
           IconButton.filledTonal(
             key: const ValueKey('ptilo_artist_mix_prev'),
-            icon: const Icon(Icons.chevron_left_rounded),
+            icon: const GlyphIcon(AppGlyphs.chevronBack),
             onPressed: mix.page > 1
                 ? () => c.setArtistMixOptions(artistId, page: mix.page - 1)
                 : null,
@@ -121,7 +121,7 @@ class _PtiloArtistMixFooter extends StatelessWidget {
           ),
           IconButton.filledTonal(
             key: const ValueKey('ptilo_artist_mix_next'),
-            icon: const Icon(Icons.chevron_right_rounded),
+            icon: const GlyphIcon(AppGlyphs.chevronForward),
             onPressed: mix.page < total
                 ? () => c.setArtistMixOptions(artistId, page: mix.page + 1)
                 : (mix.cursor != null && !mix.loading
@@ -141,7 +141,7 @@ class _PtiloArtistMixFooter extends StatelessWidget {
             )
           : FilledButton.tonalIcon(
               key: const ValueKey('ptilo_artist_mix_load_more'),
-              icon: const Icon(Icons.expand_more_rounded),
+              icon: const GlyphIcon(AppGlyphs.chevronDown),
               label: Text(t.artist_mix_load_more),
               onPressed: () => c.loadArtistMix(artistId, more: true),
             ),

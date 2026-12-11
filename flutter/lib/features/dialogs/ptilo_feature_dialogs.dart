@@ -57,10 +57,7 @@ Future<void> showPtiloSeriesDialog(
                         width: 52,
                         height: 52,
                         color: scheme.tertiaryContainer,
-                        child: Icon(
-                          Icons.refresh_rounded,
-                          color: scheme.onTertiaryContainer,
-                        ),
+                        child: GlyphIcon(AppGlyphs.refresh, color: scheme.onTertiaryContainer),
                       ),
                       const SizedBox(height: 14),
                       Text(
@@ -175,11 +172,7 @@ Future<void> showPtiloMuteDialog(
               color: scheme.errorContainer,
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              Icons.gavel_rounded,
-              size: 18,
-              color: scheme.onErrorContainer,
-            ),
+            child: GlyphIcon(AppGlyphs.gavel, size: 18, color: scheme.onErrorContainer),
           ),
           title: ptiloL10n(ctx, '快捷屏蔽规则', 'Quick Mute Rules'),
           maxWidth: 520,
@@ -501,11 +494,7 @@ Future<void> showPtiloReverseSearchDialog(
             color: scheme.primaryContainer,
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            Icons.public_rounded,
-            size: 20,
-            color: scheme.onPrimaryContainer,
-          ),
+          child: GlyphIcon(AppGlyphs.globe, size: 20, color: scheme.onPrimaryContainer),
         ),
         title: ptiloL10n(ctx, '以图搜图 (Reverse Search)', 'Reverse Image Search'),
         subtitle: ptiloL10n(
@@ -532,10 +521,7 @@ Future<void> showPtiloReverseSearchDialog(
                       color: scheme.tertiaryContainer,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(
-                      Icons.image_search_rounded,
-                      color: scheme.onTertiaryContainer,
-                    ),
+                    child: GlyphIcon(AppGlyphs.search, color: scheme.onTertiaryContainer),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -581,7 +567,7 @@ Future<void> showPtiloReverseSearchDialog(
                     tone: VenireTone.success,
                   );
                 },
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                icon: const GlyphIcon(AppGlyphs.openExternal, size: 16),
                 label: Text(
                   ptiloL10n(
                     ctx,
@@ -694,7 +680,7 @@ Future<void> showPtiloReverseSearchDialog(
                           minimumSize: const Size(0, 34),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                         ),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                        icon: const GlyphIcon(AppGlyphs.openExternal, size: 15),
                         label: Text(ptiloL10n(ctx, '搜图', 'Search')),
                       ),
                     ],
@@ -752,7 +738,7 @@ Future<void> showPtiloTagWorkspaceDialog(
                     Navigator.of(context).pop();
                     onSearchTag(tag);
                   },
-                  deleteIcon: const Icon(Icons.hub_outlined, size: 16),
+                  deleteIcon: const GlyphIcon(AppGlyphs.connections, size: 16),
                   deleteButtonTooltipMessage: '标签共现与跨源映射分析',
                   onDeleted: () {
                     Navigator.of(context).pop();
@@ -847,7 +833,7 @@ Future<void> showPtiloSubscriptionCenterDialog(
                 tone: VenireTone.success,
               );
             },
-            icon: const Icon(Icons.download_rounded, size: 16),
+            icon: const GlyphIcon(AppGlyphs.download, size: 16),
             label: Text(t.ptilo.export_followed_artist_list),
           ),
         ],
