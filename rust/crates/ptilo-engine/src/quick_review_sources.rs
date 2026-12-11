@@ -16,7 +16,7 @@ fn data_of(v: Value) -> Value {
     v.get("data").cloned().unwrap_or(v)
 }
 
-fn bookmark_cursor(next: &str) -> Option<u64> {
+pub(crate) fn bookmark_cursor(next: &str) -> Option<u64> {
     url::Url::parse(next)
         .ok()?
         .query_pairs()
