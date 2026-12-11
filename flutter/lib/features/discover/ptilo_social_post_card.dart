@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 
+import 'package:venire_design_system/venire_design_system.dart';
 /// 对齐原版 CMP `PtiloAdaptiveSocialFeed.kt`：`SocialFeedMaxWidth = 960.dp`。
 const double kPtiloSocialFeedMaxWidth = 960.0;
 
@@ -225,6 +226,8 @@ class PtiloSocialIllustPost extends StatelessWidget {
                 bookmarked: bookmarked,
                 style: style,
                 info: info,
+                favoriteTags: favoriteTags,
+                blockedTags: blockedTags,
                 showQuickDownload: effectiveShowQuickDownload,
                 onOpenDetail: onOpenDetail,
                 onOpenPage: onOpenPage,
@@ -604,11 +607,7 @@ class _SocialPostAuthor extends StatelessWidget {
               color: scheme.secondaryContainer,
               borderRadius: BorderRadius.circular(999),
             ),
-            child: Icon(
-              Icons.inventory_2_rounded,
-              size: 13,
-              color: scheme.onSecondaryContainer,
-            ),
+            child: GlyphIcon(AppGlyphs.box, size: 13, color: scheme.onSecondaryContainer),
           ),
       ];
       if (pills.isEmpty) return const SizedBox.shrink();
@@ -729,6 +728,8 @@ class _SocialPostMedia extends StatefulWidget {
     required this.bookmarked,
     required this.style,
     required this.info,
+    required this.favoriteTags,
+    required this.blockedTags,
     required this.showQuickDownload,
     required this.onOpenDetail,
     required this.onToggleBookmark,
@@ -744,6 +745,8 @@ class _SocialPostMedia extends StatefulWidget {
   final bool bookmarked;
   final PtiloCardInfoStyle style;
   final PtiloCardInformation info;
+  final Set<String> favoriteTags;
+  final Set<String> blockedTags;
   final bool showQuickDownload;
   final VoidCallback onOpenDetail;
   final ValueChanged<int>? onOpenPage;
@@ -949,29 +952,96 @@ class _SocialPostMediaState extends State<_SocialPostMedia> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (widget.info.showTitle)
-                          Text(
-                            art.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
+                    child: Builder(
+                      builder: (context) {
+                        final overlayTags = widget.info.showTags
+                            ? classifyAndSortCardTags(
+                                tags: art.tags,
+                                favoriteTags: widget.favoriteTags,
+                                blockedTags: widget.blockedTags,
+                                favoritesOnly:
+                                    widget.info.showFavoriteTagsOnly,
+                              )
+                            : const <ClassifiedCardTag>[];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.info.showTitle)
+                              Text(
+                                art.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            if (overlayTags.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: 4,
+                                runSpacing: 3,
+                                children: [
+                                  for (final tag in overlayTags.take(
+                                    widget.info.maxVisibleTags,
+                                  ))
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            tag.kind ==
+                                                TagHighlightKind.favorite
+                                            ? scheme.primaryContainer
+                                                  .withValues(alpha: 0.85)
+                                            : tag.kind ==
+                                                  TagHighlightKind.blocked
+                                            ? scheme.errorContainer.withValues(
+                                                alpha: 0.85,
+                                              )
+                                            : Colors.black.withValues(
+                                                alpha: 0.45,
+                                              ),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: Text(
+                                        '#${tag.name}',
+                                        style: TextStyle(
+                                          color:
+                                              tag.kind ==
+                                                  TagHighlightKind.favorite
+                                              ? scheme.onPrimaryContainer
+                                              : tag.kind ==
+                                                    TagHighlightKind.blocked
+                                              ? scheme.onErrorContainer
+                                              : Colors.white70,
+                                          fontSize: 9.5,
+                                          fontWeight:
+                                              tag.kind ==
+                                                  TagHighlightKind.normal
+                                              ? FontWeight.w500
+                                              : FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 2),
+                            Text(
+                              '收藏 ${formatPtiloCompactCount(art.bookmarkCount)} · ${art.pageCount} 张',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
                             ),
-                          ),
-                        Text(
-                          '收藏 ${formatPtiloCompactCount(art.bookmarkCount)} · ${art.pageCount} 张',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
+                          ],
+                        );
+                      },
                     ),
                   ),
                   BookmarkArtistAnchor(
@@ -1006,7 +1076,7 @@ class _SocialPostMediaState extends State<_SocialPostMedia> {
                         padding: EdgeInsets.zero,
                       ),
                       onPressed: widget.onQuickDownload,
-                      icon: const Icon(Icons.download_rounded, size: 16),
+                      icon: const GlyphIcon(AppGlyphs.download, size: 16),
                     ),
                   ),
                 BookmarkArtistAnchor(
@@ -1056,6 +1126,7 @@ class _SocialPostCaptionBelow extends StatelessWidget {
             tags: artwork.tags,
             favoriteTags: favoriteTags,
             blockedTags: blockedTags,
+            favoritesOnly: info.showFavoriteTagsOnly,
           )
         : const <ClassifiedCardTag>[];
 
@@ -1085,8 +1156,8 @@ class _SocialPostCaptionBelow extends StatelessWidget {
               ))
                 PtiloTagMenuRegion(
                   tag: tag.name,
-                  isFavorite: favoriteTags.contains(tag.name),
-                  isMuted: blockedTags.contains(tag.name),
+                  isFavorite: tag.kind == TagHighlightKind.favorite,
+                  isMuted: tag.kind == TagHighlightKind.blocked,
                   openMenuOnTap: true,
                   onToggleFavorite: onToggleFavoriteTag == null
                       ? null
@@ -1172,7 +1243,7 @@ class _SocialPostFooter extends StatelessWidget {
             ),
             tooltip: '快捷下载',
             onPressed: onQuickDownload,
-            icon: const Icon(Icons.download_rounded, size: 20),
+            icon: const GlyphIcon(AppGlyphs.download, size: 20),
           ),
           const SizedBox(width: 6),
         ],
@@ -1188,12 +1259,9 @@ class _SocialPostFooter extends StatelessWidget {
           ),
           tooltip: bookmarked ? '取消收藏' : '收藏',
           onPressed: onToggleBookmark,
-          icon: Icon(
-            bookmarked
+          icon: VenireAutoGlyphIcon.fromIconData(bookmarked
                 ? Icons.favorite_rounded
-                : Icons.favorite_border_rounded,
-            size: 20,
-          ),
+                : Icons.favorite_border_rounded, size: 20),
         ),
       ],
     );

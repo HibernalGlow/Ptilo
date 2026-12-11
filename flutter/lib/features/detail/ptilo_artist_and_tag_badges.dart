@@ -42,28 +42,38 @@ final class ClassifiedCardTag {
   final TagHighlightKind kind;
 }
 
-/// 按 收藏标签 > 屏蔽标签 > 普通标签 稳定排序。
+/// 按 收藏标签 > 屏蔽标签 > 普通标签 稳定排序；
+/// [favoritesOnly] 为 true 时仅保留已收藏标签。
 List<ClassifiedCardTag> classifyAndSortCardTags({
   required List<String> tags,
   Set<String> favoriteTags = const {},
   Set<String> blockedTags = const {},
+  bool favoritesOnly = false,
 }) {
   final fav = <ClassifiedCardTag>[];
   final blocked = <ClassifiedCardTag>[];
   final normal = <ClassifiedCardTag>[];
+  final normalizedFavorites = favoriteTags.isEmpty
+      ? const <String>{}
+      : {for (final t in favoriteTags) t.trim().toLowerCase()};
+  final normalizedBlocked = blockedTags.isEmpty
+      ? const <String>{}
+      : {for (final t in blockedTags) t.trim().toLowerCase()};
 
   for (final raw in tags) {
     final key = raw.trim().toLowerCase();
     if (key.isEmpty) continue;
-    if (blockedTags.contains(key)) {
-      blocked.add(ClassifiedCardTag(raw, TagHighlightKind.blocked));
-    } else if (favoriteTags.contains(key)) {
+    if (normalizedBlocked.contains(key)) {
+      if (!favoritesOnly) {
+        blocked.add(ClassifiedCardTag(raw, TagHighlightKind.blocked));
+      }
+    } else if (normalizedFavorites.contains(key)) {
       fav.add(ClassifiedCardTag(raw, TagHighlightKind.favorite));
-    } else {
+    } else if (!favoritesOnly) {
       normal.add(ClassifiedCardTag(raw, TagHighlightKind.normal));
     }
   }
-  return [...fav, ...blocked, ...normal];
+  return favoritesOnly ? fav : [...fav, ...blocked, ...normal];
 }
 
 /// 1:1 对齐 Ptilo `PtiloArtistIdentityRow`：
@@ -210,7 +220,7 @@ class PtiloArtistIdentityRow extends StatelessWidget {
             ),
           if (status.state == ArtistRelationshipState.hasBookmarkedWorks) ...[
             const SizedBox(width: 3),
-            Icon(Icons.favorite, size: 11, color: scheme.tertiary),
+            GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 11, color: scheme.tertiary),
           ],
         ],
       ),
@@ -288,7 +298,7 @@ class _ArtistStateMicroBadge extends StatelessWidget {
         border: Border.all(color: scheme.surface, width: 1),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, size: 7, color: fg),
+      child: VenireAutoGlyphIcon.fromIconData(icon, size: 7, color: fg),
     );
   }
 }

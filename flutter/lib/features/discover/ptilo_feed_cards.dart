@@ -127,11 +127,15 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
     final tokens = context.venireTokens;
     final scheme = Theme.of(context).colorScheme;
     final art = widget.artwork;
-    final classifiedTags = classifyAndSortCardTags(
-      tags: art.tags,
-      favoriteTags: widget.favoriteTags,
-      blockedTags: widget.blockedTags,
-    );
+    final cardInfo = PtiloCardSettingsScope.of(context);
+    final classifiedTags = cardInfo.showTags
+        ? classifyAndSortCardTags(
+            tags: art.tags,
+            favoriteTags: widget.favoriteTags,
+            blockedTags: widget.blockedTags,
+            favoritesOnly: cardInfo.showFavoriteTagsOnly,
+          )
+        : const <ClassifiedCardTag>[];
     final mediaUrls = art.resolvedMediaUrls;
     final cardUrls = art.cardCarouselUrls;
     final useCarousel = widget.enableMultiCarousel && cardUrls.length > 1;
@@ -337,11 +341,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                         ),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Icon(
-                        Icons.inventory_2_rounded,
-                        size: 13,
-                        color: scheme.onSecondaryContainer,
-                      ),
+                      child: GlyphIcon(AppGlyphs.box, size: 13, color: scheme.onSecondaryContainer),
                     ),
                   ),
                 ),
@@ -533,8 +533,8 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         for (final tag in classifiedTags.take(maxVisibleTags))
           PtiloTagMenuRegion(
             tag: tag.name,
-            isFavorite: widget.favoriteTags.contains(tag.name),
-            isMuted: widget.blockedTags.contains(tag.name),
+            isFavorite: tag.kind == TagHighlightKind.favorite,
+            isMuted: tag.kind == TagHighlightKind.blocked,
             openMenuOnTap: true,
             onToggleFavorite: widget.onToggleFavoriteTag == null
                 ? null
@@ -631,7 +631,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
               ),
             if (showBookmarkCount) ...[
               const SizedBox(width: 4),
-              const Icon(Icons.favorite, size: 10, color: Color(0xFFFF8A80)),
+              const GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 10, color: Color(0xFFFF8A80)),
               const SizedBox(width: 2),
               Flexible(
                 child: Text(
@@ -670,7 +670,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             tooltip: t.ptilo.quick_download,
             color: onDarkOverlay ? Colors.white70 : scheme.onSurfaceVariant,
             onPressed: widget.onQuickDownload,
-            icon: const Icon(Icons.download_rounded),
+            icon: const GlyphIcon(AppGlyphs.download),
           ),
         BookmarkArtistAnchor(
           store: widget.bookmarkCue,
@@ -830,11 +830,7 @@ class PtiloDiscoverSectionCard extends StatelessWidget {
                           color: scheme.secondaryContainer,
                           borderRadius: BorderRadius.circular(11),
                         ),
-                        child: Icon(
-                          icon,
-                          size: 16,
-                          color: scheme.onSecondaryContainer,
-                        ),
+                        child: VenireAutoGlyphIcon.fromIconData(icon, size: 16, color: scheme.onSecondaryContainer),
                       ),
                     ),
               title: Text(title),
@@ -855,11 +851,7 @@ class PtiloDiscoverSectionCard extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        size: 17,
-                        color: scheme.onSurfaceVariant,
-                      ),
+                      child: GlyphIcon(AppGlyphs.chevronForward, size: 17, color: scheme.onSurfaceVariant),
                     ),
             ),
             const SizedBox(height: 12),

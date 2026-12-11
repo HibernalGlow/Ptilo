@@ -42,6 +42,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_window_chrome.dar
 import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_topic_dialogs.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 part 'ptilo_settings_panes_visual_reading.dart';
@@ -173,7 +174,8 @@ class _PtiloVisualSettingsDetailPaneState
     final tt = Theme.of(context).textTheme;
     final showTitle = settingsStore.boolValue('cards.cardShowTitle', true);
     final showAuthor = settingsStore.boolValue('cards.cardShowAuthor', true);
-    final showTags = settingsStore.boolValue('cards.cardShowTags', false);
+    final tagDisplayMode = PtiloCardTagDisplayMode.fromStore(settingsStore);
+    final showTags = tagDisplayMode != PtiloCardTagDisplayMode.off;
     final showQuickDl = settingsStore.boolValue(
       'cards.cardShowQuickDownload',
       true,
@@ -260,7 +262,7 @@ class _PtiloVisualSettingsDetailPaneState
               controller,
               settingsStore,
             ),
-            icon: const Icon(Icons.visibility_rounded, size: 16),
+            icon: const GlyphIcon(AppGlyphs.eye, fill: 1.0, size: 16),
             label: Text(
               ptiloL10n(context, '卡片预览弹窗', 'Card Preview'),
             ),
@@ -280,11 +282,7 @@ class _PtiloVisualSettingsDetailPaneState
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.grid_view_rounded,
-                    size: 16,
-                    color: scheme.primary,
-                  ),
+                  GlyphIcon(AppGlyphs.dashboard, fill: 1.0, size: 16, color: scheme.primary),
                   const SizedBox(width: 6),
                   Text(
                     ptiloL10n(context, '图片裁剪比例', 'Image Aspect Ratio'),
@@ -416,6 +414,7 @@ class _PtiloVisualSettingsDetailPaneState
                 showTitle: showTitle,
                 titleMaxLines: titleMaxLines,
                 showTags: showTags,
+                tagDisplayMode: tagDisplayMode,
                 showAuthor: showAuthor,
                 showBadges: true,
                 showBookmarks: true,
@@ -509,9 +508,39 @@ class _PtiloVisualSettingsDetailPaneState
         ],
       ),
       PtiloSettingsGroupCard(
-        title: ptiloL10n(context, '标签数量与卡片质感', 'Tags & Card Surface'),
+        title: ptiloL10n(context, '标签显示与卡片质感', 'Tags & Card Surface'),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              ptiloL10n(context, '瀑布流与信息流标签显示', 'Card Tag Display'),
+              style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            PtiloConnectedPillGroup<PtiloCardTagDisplayMode>(
+              keyPrefix: 'cards_tag_display_mode',
+              selectedValue: tagDisplayMode,
+              onSelected: (mode) =>
+                  savePtiloCardTagDisplayMode(settingsStore, mode),
+              options: [
+                (
+                  value: PtiloCardTagDisplayMode.off,
+                  label: ptiloL10n(context, '不显示', 'Off'),
+                  icon: null,
+                ),
+                (
+                  value: PtiloCardTagDisplayMode.favoritesOnly,
+                  label: ptiloL10n(context, '仅已收藏', 'Favorites Only'),
+                  icon: null,
+                ),
+                (
+                  value: PtiloCardTagDisplayMode.all,
+                  label: ptiloL10n(context, '全部标签', 'All Tags'),
+                  icon: null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             PtiloLabeledSliderRow(
               label: ptiloL10n(context, '最多显示标签数', 'Max Visible Tags'),
               valueText: '$maxTags',
