@@ -148,11 +148,7 @@ class _PtiloDetailPreviewWorksCardState
                                       fontWeight: FontWeight.w700,
                                     ),
                               ),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 14,
-                                color: scheme.primary,
-                              ),
+                              GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.primary),
                             ],
                           ),
                         ),
@@ -292,6 +288,8 @@ class _MiniWorkTile extends StatelessWidget {
                 url: item.previewUrl,
                 client: client,
                 fit: BoxFit.cover,
+                isThumbnail: true,
+                decodeLogicalWidth: 200,
                 fallbackTopColor: tint,
                 fallbackBottomColor: tint,
               ),
@@ -436,12 +434,9 @@ class PtiloDetailRelatedArtistsCarouselCard extends StatelessWidget {
                                     height: 28,
                                   ),
                                   onPressed: () => onToggleFollow(targetId),
-                                  icon: Icon(
-                                    followed
+                                  icon: VenireAutoGlyphIcon.fromIconData(followed
                                         ? Icons.check_rounded
-                                        : Icons.person_add_alt_1_rounded,
-                                    size: 15,
-                                  ),
+                                        : Icons.person_add_alt_1_rounded, size: 15),
                                 ),
                               ],
                             ),

@@ -33,6 +33,8 @@ extension _PtiloLibrarySections on _PtiloLibraryViewState {
                               url: item.coverUrl,
                               client: c.client,
                               fit: BoxFit.cover,
+                              isThumbnail: true,
+                              decodeLogicalWidth: 56,
                               fallbackIcon: Icons.history_rounded,
                             ),
                           ),

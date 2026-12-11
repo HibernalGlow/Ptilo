@@ -110,6 +110,8 @@ class PtiloDetailThumbnailDockBar extends StatelessWidget {
                           url: thumbUrl,
                           client: client,
                           fit: BoxFit.cover,
+                          isThumbnail: true,
+                          decodeLogicalWidth: 48,
                           fallbackTopColor: scheme.surfaceContainerHigh,
                           fallbackBottomColor: scheme.surfaceContainer,
                         )
@@ -358,7 +360,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           visibleItems.add(
             ConnectedButtonItem(
               key: const ValueKey('ptilo_detail_pin_toggle'),
-              icon: Icon(icon),
+              icon: VenireAutoGlyphIcon.fromIconData(icon),
               label: compact ? null : Text(label),
               tooltip: tip,
               overflowLabel: tip,
@@ -372,7 +374,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           visibleItems.add(
             ConnectedButtonItem(
               key: const ValueKey('ptilo_detail_pop_out_bubble_btn'),
-              icon: const Icon(Icons.bubble_chart_outlined),
+              icon: const GlyphIcon(AppGlyphs.apps),
               tooltip: '转为悬浮气泡',
               overflowLabel: '转为悬浮气泡',
               onPressed: previewOnly ? () {} : onPinToBubble,
@@ -398,7 +400,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           visibleItems.add(
             ConnectedButtonItem(
               key: const ValueKey('ptilo_detail_toolbar_danmaku_btn'),
-              icon: Icon(icon),
+              icon: VenireAutoGlyphIcon.fromIconData(icon),
               tooltip: label,
               overflowLabel: label,
               selected: danmakuEnabled,
@@ -411,7 +413,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           visibleItems.add(
             ConnectedButtonItem(
               key: const ValueKey('ptilo_detail_top_close_btn'),
-              icon: const Icon(Icons.close_rounded),
+              icon: const GlyphIcon(AppGlyphs.close),
               tooltip: l10n.detail_close,
               overflowLabel: l10n.detail_close,
               onPressed: previewOnly ? () {} : onClose,
@@ -423,7 +425,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           visibleItems.add(
             ConnectedButtonItem(
               key: const ValueKey('ptilo_detail_toolbar_customize_btn'),
-              icon: const Icon(Icons.tune_rounded),
+              icon: const GlyphIcon(AppGlyphs.sliders),
               tooltip: '自定义详情页工具区',
               overflowLabel: '自定义详情页工具区',
               onPressed: previewOnly ? () {} : onCustomize,
@@ -436,7 +438,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
       visibleItems.add(
         ConnectedButtonItem(
           key: const ValueKey('ptilo_detail_collapse_side_btn'),
-          icon: const Icon(Icons.chevron_right_rounded),
+          icon: const GlyphIcon(AppGlyphs.chevronForward),
           tooltip: l10n.collapse,
           overflowLabel: l10n.collapse,
           onPressed: previewOnly ? () {} : onCollapseSide,
@@ -669,7 +671,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
         ? IconButton.filledTonal(
             onPressed: onMore,
             tooltip: l10n.more_actions,
-            icon: const Icon(Icons.more_horiz),
+            icon: const GlyphIcon(AppGlyphs.moreCircle),
           )
         : null;
 
@@ -751,17 +753,9 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (isSideDrawerOpen)
-                            Icon(
-                              Icons.chevron_left_rounded,
-                              size: 15,
-                              color: authorFg,
-                            )
+                            GlyphIcon(AppGlyphs.chevronBack, size: 15, color: authorFg)
                           else
-                            Icon(
-                              Icons.person_rounded,
-                              size: 14,
-                              color: authorFg,
-                            ),
+                            GlyphIcon(AppGlyphs.account, fill: 1.0, size: 14, color: authorFg),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
@@ -775,11 +769,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                           ),
                           const SizedBox(width: 2),
                           if (!isSideDrawerOpen)
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 15,
-                              color: authorFg.withValues(alpha: 0.85),
-                            ),
+                            GlyphIcon(AppGlyphs.chevronForward, size: 15, color: authorFg.withValues(alpha: 0.85)),
                         ],
                       ),
                     ),
@@ -842,11 +832,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              Icons.menu_book_rounded,
-                              size: 14,
-                              color: scheme.onPrimaryContainer,
-                            ),
+                            GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 14, color: scheme.onPrimaryContainer),
                             const SizedBox(width: 4),
                             Text(
                               l10n.detail_read,
@@ -894,11 +880,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                                 turns: isExpanded ? 0.5 : 0.0,
                                 duration: VenireMotion.fastEffects,
                                 curve: VenireMotion.standardSpatialCurve,
-                                child: Icon(
-                                  Icons.keyboard_arrow_up_rounded,
-                                  size: 15,
-                                  color: expandFg.withValues(alpha: 0.85),
-                                ),
+                                child: GlyphIcon(AppGlyphs.chevronUp, size: 15, color: expandFg.withValues(alpha: 0.85)),
                               ),
                             ],
                           ),

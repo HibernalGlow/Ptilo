@@ -307,11 +307,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                                       child: Column(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const Icon(
-                                            Icons.image_outlined,
-                                            size: 46,
-                                            color: Colors.white70,
-                                          ),
+                                          const GlyphIcon(AppGlyphs.photos, size: 46, color: Colors.white70),
                                           const SizedBox(height: 8),
                                           Text(
                                             '${art.displayTitle(c.translationStyle, c.translationEnabled)} (${index + 1}/$totalPages)',
@@ -439,6 +435,8 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                             url: pageUrls[idx],
                             client: c.client,
                             fit: BoxFit.cover,
+                            isThumbnail: true,
+                            decodeLogicalWidth: 64,
                             headers: art.mediaHeaders.isEmpty
                                 ? null
                                 : art.mediaHeaders,
@@ -536,34 +534,25 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                   children: [
                     FilledButton.icon(
                       onPressed: () => c.toggleBookmark(art),
-                      icon: Icon(
-                        isBookmarked
+                      icon: VenireAutoGlyphIcon.fromIconData(isBookmarked
                             ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        size: 16,
-                      ),
+                            : Icons.favorite_border_rounded, size: 16),
                       label: Text(
                         isBookmarked ? t.ptilo.bookmarked : t.ptilo.bookmark,
                       ),
                     ),
                     FilledButton.tonalIcon(
                       onPressed: () => c.toggleKeep(art),
-                      icon: Icon(
-                        isKept
+                      icon: VenireAutoGlyphIcon.fromIconData(isKept
                             ? Icons.bookmark_added_rounded
-                            : Icons.bookmark_add_outlined,
-                        size: 16,
-                      ),
+                            : Icons.bookmark_add_outlined, size: 16),
                       label: Text(isKept ? t.ptilo.kept : t.ptilo.keep),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => c.toggleWatchLater(art),
-                      icon: Icon(
-                        isWatchLater
+                      icon: VenireAutoGlyphIcon.fromIconData(isWatchLater
                             ? Icons.watch_later_rounded
-                            : Icons.watch_later_outlined,
-                        size: 16,
-                      ),
+                            : Icons.watch_later_outlined, size: 16),
                       label: Text(
                         isWatchLater
                             ? t.ptilo.added_to_watch_later
@@ -572,7 +561,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                     ),
                     OutlinedButton.icon(
                       onPressed: () => c.enqueueDownload(art),
-                      icon: const Icon(Icons.download_rounded, size: 16),
+                      icon: const GlyphIcon(AppGlyphs.download, size: 16),
                       label: Text(t.ptilo.download_original),
                     ),
                   ],
@@ -820,7 +809,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                       onPressed: _showFullComments
                           ? () => setState(() => _showFullComments = false)
                           : widget.onClose,
-                      icon: const Icon(Icons.arrow_back_rounded),
+                      icon: const GlyphIcon(AppGlyphs.arrowBack),
                     ),
                     const SizedBox(width: 12),
                   ],
@@ -841,12 +830,9 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                     key: const ValueKey('ptilo_detail_danmaku_btn'),
                     tooltip: '弹幕控制',
                     onPressed: () => showPtiloDanmakuControlSheet(context, c),
-                    icon: Icon(
-                      _showDanmaku
+                    icon: VenireAutoGlyphIcon.fromIconData(_showDanmaku
                           ? Icons.subtitles_rounded
-                          : Icons.subtitles_off_rounded,
-                      size: 18,
-                    ),
+                          : Icons.subtitles_off_rounded, size: 18),
                   ),
                   const SizedBox(width: 4),
                   VenireMoreMenuButton(
