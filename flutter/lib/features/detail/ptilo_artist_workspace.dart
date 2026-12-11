@@ -577,28 +577,20 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         service: handle.service,
         creatorId: handle.creatorId,
         name: widget.workspace.displayTitle,
+        // 点作品直接走 Ptilo 现有的气泡详情页，与 Pixiv 画师页同一路径。
+        onOpenWork: (work, _) {
+          if (work is! MediaWork) return;
+          _controller.openBubbleDetail(
+            _id,
+            _controller.externalWorkToArtworkItem(work),
+          );
+        },
+        // 顶栏返回只退气泡一层，避免 maybePop 穿透外层导航连退两级。
+        onBack: _controller.bubbles.popOneLevel,
       ),
     );
     if (page == null) return null;
-    // 气泡宿主里可能没有 MaterialLocalizations 祖先，页面自带 AppBar/Scaffold 会因此报错。
-    // 页面内 push 的子路由挂在最近的 Navigator 上，所以要在本地化之内再放一个嵌套 Navigator。
-    if (Localizations.of<MaterialLocalizations>(
-          context,
-          MaterialLocalizations,
-        ) !=
-        null) {
-      return page;
-    }
-    return Localizations(
-      locale: Localizations.maybeLocaleOf(context) ?? const Locale('zh'),
-      delegates: const [
-        DefaultMaterialLocalizations.delegate,
-        DefaultWidgetsLocalizations.delegate,
-      ],
-      child: Navigator(
-        onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => page),
-      ),
-    );
+    return _wrapHostedCreatorPage(context, page);
   }
 
   @override

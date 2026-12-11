@@ -8,6 +8,8 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart'
+    show MediaWork;
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
@@ -47,6 +49,7 @@ export 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart' s
 
 part 'ptilo_bubble_workspace_host.dart';
 part 'ptilo_artist_workspace.dart';
+part 'ptilo_artist_creator_host.dart';
 part 'ptilo_artist_workspace_grid.dart';
 part 'ptilo_artist_workspace_profile.dart';
 part 'ptilo_artist_mix_source_bar.dart';

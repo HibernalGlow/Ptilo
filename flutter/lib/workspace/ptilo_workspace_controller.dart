@@ -76,6 +76,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
         );
     registerPtiloRustSources(this.sourceRegistry);
     attachExternalSourceListener();
+    // 唯一作品打开入口：任何创作者页点作品都进 Ptilo 画师气泡里的详情页。
+    VenireCreatorPageHost.registerWorkOpener(_openHostedWork);
     gestureStore.addListener(_notifyWorkspaceListeners);
     bubbles.addListener(_discardClosedBubbleLoads);
     bubbles.addListener(() => this._scheduleBubbleSave());
@@ -854,9 +856,19 @@ final class PtiloWorkspaceController extends ChangeNotifier
     scheduleDebouncedCloudAutoSync();
   }
 
+  void _openHostedWork(Object work, List<Object> all) {
+    if (_disposed || work is! MediaWork) return;
+    final service = work.creatorService?.name;
+    if (service == null || work.artistId.isEmpty) return;
+    final bubbleId = 'booru:${work.sourceId}:$service:${work.artistId}';
+    openArtistBubble(bubbleId, work.artistName);
+    openBubbleDetail(bubbleId, externalWorkToArtworkItem(work));
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    VenireCreatorPageHost.registerWorkOpener(null);
     _autocompleteDebounce?.cancel();
     _bubbleSaveTimer?.cancel();
     _quickReviewAutoSyncDebounce?.cancel();
