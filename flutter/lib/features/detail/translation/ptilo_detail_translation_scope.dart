@@ -9,13 +9,14 @@ import '../../../i18n/strings.g.dart' as app;
 import 'i18n/detail_strings.g.dart';
 
 part 'ptilo_detail_translation_action.dart';
+part 'ptilo_detail_translation_credentials.dart';
 
 String ptiloDetailPlainCaption(String value) => value
     .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
     .replaceAll(RegExp(r'<[^>]+>'), '')
     .trim();
 
-enum _Engine { google, apple, local }
+enum _Engine { google, indexTranslate, baidu, microsoft, apple, local }
 
 typedef PtiloLocalTranslationConfig = ({String url, String model});
 
@@ -88,6 +89,7 @@ class PtiloDetailTranslationScope extends StatefulWidget {
 class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   _Engine _engine = _Engine.google;
   PtiloLocalTranslationConfig? _local;
+  final _credentials = <_Engine, _CloudCredentials>{};
   Map<String, String> _translations = const {};
   bool _visible = false;
   bool _busy = false;
@@ -124,8 +126,9 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       setState(() => _visible = false);
       return;
     }
-    if (_engine == _Engine.local && _local == null) {
-      await _choose(_Engine.local);
+    if ((_engine == _Engine.local && _local == null) ||
+        (_engine.requiresCredentials && !_credentials.containsKey(_engine))) {
+      await _choose(_engine);
       return;
     }
     await _translate();
@@ -159,6 +162,19 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       if (!mounted || revision != _revision || config == null) return;
       if (_local != config) _reset();
       _local = config;
+    } else if (engine.requiresCredentials) {
+      final revision = _revision;
+      final config = await showVenireOverlay<_CloudCredentials>(
+        context: context,
+        builder: (_) => _CloudCredentialsDialog(
+          engine: engine,
+          strings: _strings(context),
+          initial: _credentials[engine],
+        ),
+      );
+      if (!mounted || revision != _revision || config == null) return;
+      if (_credentials[engine] != config) _reset();
+      _credentials[engine] = config;
     }
     if (_engine != engine) _reset();
     _engine = engine;
@@ -177,7 +193,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     }
     final revision = ++_revision;
     final engine = _engine;
-    final local = _local;
+    final config = _credentials[engine];
     final request = TranslationRequest(
       texts: texts,
       source: engine == _Engine.apple ? widget.source : null,
@@ -189,14 +205,21 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       _failed = false;
     });
     try {
-      final translated = await translateTextBatch(
-        engine == _Engine.apple
-            ? const AppleSystemTranslator().call
-            : engine == _Engine.local
-            ? rust.localModel(baseUrl: local!.url, model: local.model)
-            : rust.google,
-        request,
-      );
+      final backend = switch (engine) {
+        _Engine.google => rust.google,
+        _Engine.indexTranslate => rust.indexTranslate(),
+        _Engine.baidu => rust.baidu(appId: config!.account, secret: config.key),
+        _Engine.microsoft => rust.microsoft(
+          key: config!.key,
+          region: config.account,
+        ),
+        _Engine.apple => const AppleSystemTranslator().call,
+        _Engine.local => rust.localModel(
+          baseUrl: _local!.url,
+          model: _local!.model,
+        ),
+      };
+      final translated = await translateTextBatch(backend, request);
       if (!mounted || _revision != revision) return;
       setState(() {
         _translations = {
@@ -216,6 +239,12 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
           strings.unavailable,
         TranslationException(reason: TranslationFailure.unsupported) =>
           strings.unsupported,
+        PtiloBridgeError(code: 'TRANSLATION_CREDENTIALS') =>
+          strings.credentialsRejected,
+        PtiloBridgeError(code: 'TRANSLATION_RATE_LIMITED') =>
+          strings.rateLimited,
+        PtiloBridgeError(code: 'TRANSLATION_UNSUPPORTED_LANGUAGE') =>
+          strings.cloudUnsupported,
         _ => strings.failed,
       };
       setState(() {

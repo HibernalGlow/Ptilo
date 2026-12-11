@@ -17,6 +17,19 @@
     "languagePack": "Download Japanese and the target language for translation in macOS first.",
     "unavailable": "Apple system translation is unavailable in this host (requires macOS 26 or later).",
     "unsupported": "Apple system translation does not support this language pair.",
-    "failed": "Translation failed. Showing the original. Retry or switch engines."
+    "failed": "Translation failed. Showing the original. Retry or switch engines.",
+    "indexTranslate": "Index Translate (online, no key)",
+    "baidu": "Baidu Translate",
+    "microsoft": "Microsoft Translator (Azure)",
+    "cloudCredentials": "Configure $engine",
+    "cloudCredentialsHint": "Credentials are kept in memory on this detail page only. Text is sent to the selected service when you translate.",
+    "baiduAppId": "Baidu App ID",
+    "baiduSecret": "Baidu secret",
+    "microsoftKey": "Azure Translator key",
+    "microsoftRegion": "Azure region (optional for global resources)",
+    "requiredField": "This field is required",
+    "credentialsRejected": "The provider rejected your credentials. Reconfigure them from the engine menu.",
+    "rateLimited": "The provider is rate limited or out of quota. Try again later or switch engines.",
+    "cloudUnsupported": "The selected translation engine does not support this language."
   }
 }

@@ -106,6 +106,56 @@ void main() {
     },
   );
 
+  testWidgets('Index Translate needs no credentials and has a distinct cache', (
+    tester,
+  ) async {
+    final transport = _Transport();
+    await tester.pumpWidget(_surface(PtiloCoreClient(transport: transport)));
+    await tester.tap(_button);
+    transport.resolve(['Google work', 'Google description']);
+    await tester.pumpAndSettle();
+    await _chooseEngine(tester, _strings.indexTranslate);
+    expect(transport.params.last, {
+      'target': 'en',
+      'texts': ['作品', '説明'],
+      'provider': 'index_translate',
+      'enableThinking': false,
+    });
+    transport.resolve(['Index work', 'Index description']);
+    await tester.pumpAndSettle();
+    expect(find.text('作品\nIndex work'), findsOneWidget);
+  });
+
+  for (final (label, provider, account, secretField) in [
+    (_strings.baidu, 'baidu', 'appId', 'secret'),
+    (_strings.microsoft, 'microsoft', 'region', 'key'),
+  ]) {
+    testWidgets('$provider sends credentials only after confirming', (
+      tester,
+    ) async {
+      final transport = _Transport();
+      await tester.pumpWidget(_surface(PtiloCoreClient(transport: transport)));
+      await _chooseEngine(tester, label);
+      expect(transport.params, isEmpty);
+      await tester.tap(find.text(_strings.apply));
+      await tester.pumpAndSettle();
+      expect(find.text(_strings.requiredField), findsWidgets);
+      final fields = find.byType(TextField);
+      expect(tester.widget<TextField>(fields.last).obscureText, true);
+      final accountValue = provider == 'baidu' ? 'test-app' : 'eastus';
+      await tester.enterText(fields.first, accountValue);
+      await tester.enterText(fields.last, 'test-key');
+      await tester.tap(find.text(_strings.apply));
+      await tester.pump();
+      expect(transport.params.single, containsPair('provider', provider));
+      expect(transport.params.single, containsPair(account, accountValue));
+      expect(transport.params.single, containsPair(secretField, 'test-key'));
+      transport.resolve(['Cloud work', 'Cloud description']);
+      await tester.pumpAndSettle();
+      expect(find.text('作品\nCloud work'), findsOneWidget);
+    });
+  }
+
   for (final novel in [false, true]) {
     testWidgets(
       'live ${novel ? 'novel' : 'illustration'} inspector exposes translated metadata',
@@ -205,6 +255,17 @@ void main() {
       },
     );
   }
+}
+
+Future<void> _chooseEngine(WidgetTester tester, String label) async {
+  await tester.tap(
+    find.byKey(const ValueKey('ptilo_detail_translation_engine')),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  // An Index request starts immediately and animates until it completes.
+  await tester.pump();
+  if (label != _strings.indexTranslate) await tester.pumpAndSettle();
 }
 
 Widget _surface(

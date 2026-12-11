@@ -38,7 +38,9 @@ class PtiloDetailTranslateAction extends StatelessWidget {
                   dimension: 16,
                   child: LoadingIndicatorM3E(),
                 )
-              : VenireAutoGlyphIcon.fromIconData(view.failed ? Icons.refresh_rounded : Icons.translate_rounded),
+              : VenireAutoGlyphIcon.fromIconData(
+                  view.failed ? Icons.refresh_rounded : Icons.translate_rounded,
+                ),
           onPressed: view.busy ? null : view.controller._toggle,
         ),
         ConnectedButtonItem(
@@ -52,6 +54,16 @@ class PtiloDetailTranslateAction extends StatelessWidget {
               checked: view.engine == _Engine.google,
               onPressed: () => view.controller._choose(_Engine.google),
             ),
+            for (final (engine, label) in [
+              (_Engine.indexTranslate, strings.indexTranslate),
+              (_Engine.baidu, strings.baidu),
+              (_Engine.microsoft, strings.microsoft),
+            ])
+              VenireMoreMenuItem(
+                label: label,
+                checked: view.engine == engine,
+                onPressed: () => view.controller._choose(engine),
+              ),
             if (AppleSystemTranslator.isHostSupported)
               VenireMoreMenuItem(
                 label: strings.apple,
