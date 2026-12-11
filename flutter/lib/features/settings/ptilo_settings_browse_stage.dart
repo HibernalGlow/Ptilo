@@ -325,6 +325,7 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
         show: ptiloL10n(context, '启用', 'Enable'),
         hidden: ptiloL10n(context, '已关闭', 'Off'),
         close: ptiloL10n(context, '关闭', 'Close'),
+        more: ptiloL10n(context, '其他场景', 'Other scenes'),
       ),
       items: [
         item('footprint', t.ptilo.record_browse_footprint_history,

@@ -435,14 +435,13 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
     );
 
     return [
+      VenireSettingsWideSlot(child: PtiloBrowseSandboxStage(settingsStore: settingsStore)),
       KeyedSubtree(
         key: _jumpKeys[0],
         child: PtiloSettingsSectionHeading(
           title: ptiloL10n(context, '足迹、收藏与关注', 'History, Bookmarks & Follow'),
         ),
       ),
-      // 足迹 / 收藏 / 关注与已收藏过滤这 9 项改在下方浏览沙盒的预览中直接编辑（引线标注）
-      VenireSettingsWideSlot(child: PtiloBrowseSandboxStage(settingsStore: settingsStore)),
       KeyedSubtree(
         key: _jumpKeys[1],
         child: PtiloSettingsSectionHeading(
