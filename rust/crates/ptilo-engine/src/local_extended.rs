@@ -813,7 +813,7 @@ fn default_setting_value(key: &str) -> Option<&'static str> {
         "network.directConnect" => Some("true"),
         "network.useSecureDns" => Some("true"),
         "network.imageHostMode" => Some("PIXIV"),
-        _ => None,
+        _ => crate::settings_detail_media::default_detail_media_value(key),
     }
 }
 

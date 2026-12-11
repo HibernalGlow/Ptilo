@@ -49,6 +49,9 @@ pub fn is_sensitive_key(key: &str) -> bool {
 /// Clamps numeric setting values to safe domain bounds (matching ShaftSettingsCompat,
 /// PulseHubSettingsCompat, and WidgetBoardSettingsCodec).
 pub fn clamp_setting_value(dotted_key: &str, raw: &str) -> String {
+    if let Some(v) = crate::settings_detail_media::clamp_detail_media_value(dotted_key, raw) {
+        return v;
+    }
     let trimmed = raw.trim();
     match dotted_key {
         "cards.detailSidebarWidthDp" | "ptiloExtensions.detailSidebarWidthDp" => {

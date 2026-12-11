@@ -154,7 +154,7 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
         ),
       ),
       // 试弹舞台：按当前方位与时长真实弹出一条通知。
-      PtiloPulseNotificationStage(settingsStore: settingsStore),
+      VenireSettingsWideSlot(child: PtiloPulseNotificationStage(settingsStore: settingsStore)),
       PtiloSegmentedTile(
         index: 0,
         count: 1,
@@ -416,9 +416,9 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
         value: autoRestore,
         onChanged: (v) => settingsStore.setValue('novelReader.autoRestoreProgress', v),
       ),
-      PtiloReaderTestStage(settingsStore: settingsStore),
-      PtiloNovelTypographyStage(settingsStore: settingsStore),
-      PtiloNovelCardAndFilterStage(settingsStore: settingsStore),
+      VenireSettingsWideSlot(child: PtiloReaderTestStage(settingsStore: settingsStore)),
+      VenireSettingsWideSlot(child: PtiloNovelTypographyStage(settingsStore: settingsStore)),
+      VenireSettingsWideSlot(child: PtiloNovelCardAndFilterStage(settingsStore: settingsStore)),
       VenireImageReaderSettingsHost(consumerModuleId: 'ptilo'),
       VenireNovelReaderSettingsHost(fallback: (_) => const SizedBox.shrink()),
     ];
@@ -442,7 +442,7 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
         ),
       ),
       // 足迹 / 收藏 / 关注与已收藏过滤这 9 项改在下方浏览沙盒的预览中直接编辑（引线标注）
-      PtiloBrowseSandboxStage(settingsStore: settingsStore),
+      VenireSettingsWideSlot(child: PtiloBrowseSandboxStage(settingsStore: settingsStore)),
       KeyedSubtree(
         key: _jumpKeys[1],
         child: PtiloSettingsSectionHeading(
@@ -494,8 +494,8 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
           ],
         ),
       ),
-      PtiloSearchV3DefaultsStage(settingsStore: settingsStore),
-      PtiloAiShieldAndMediaStage(settingsStore: settingsStore),
+      VenireSettingsWideSlot(child: PtiloSearchV3DefaultsStage(settingsStore: settingsStore)),
+      VenireSettingsWideSlot(child: PtiloAiShieldAndMediaStage(settingsStore: settingsStore)),
     ];
   }
 }

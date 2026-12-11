@@ -260,11 +260,13 @@ extension _PtiloVisualSettingsQuickReviewPanes
         ],
       ),
       // 批次预览：布局 / 批次数量 / 已读过滤即时反映在下方缩略图。
-      PtiloQuickReviewBatchStage(
-        layout: layout,
-        filterRead: prefs.filterRead,
-        onLayoutSelected: saveLayout,
-        batchSize: batchSize,
+      VenireSettingsWideSlot(
+        child: PtiloQuickReviewBatchStage(
+          layout: layout,
+          filterRead: prefs.filterRead,
+          onLayoutSelected: saveLayout,
+          batchSize: batchSize,
+        ),
       ),
       KeyedSubtree(
         key: _jumpKeys[2],
