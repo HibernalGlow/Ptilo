@@ -720,6 +720,37 @@ mod tests {
     }
 
     #[test]
+    fn artist_query_filters_mixed_works_and_novel_only_collections() {
+        let novels = json!([
+            { "id": "novel:201", "title": "A short story", "mediaType": "novel", "tags": ["NovelTag"] },
+            { "id": "novel:202", "title": "Another story", "mediaType": "novel", "tags": ["OtherTag"] }
+        ]);
+        let mut mixed = novels.as_array().unwrap().clone();
+        mixed.insert(0, json!({ "id": "101", "title": "Short drawing", "mediaType": "illust" }));
+        let filtered = filter_collection(&json!({
+            "scope": "artist", "items": mixed, "query": "short"
+        }));
+        assert_eq!(filtered["totalCount"], 2);
+        assert_eq!(filtered["items"][0]["id"], "101");
+        assert_eq!(filtered["items"][1]["id"], "novel:201");
+
+        let filtered = filter_collection(&json!({
+            "scope": "artist", "items": novels, "query": "short"
+        }));
+        assert_eq!(filtered["totalCount"], 1);
+        assert_eq!(filtered["items"][0]["id"], "novel:201");
+        let filtered = filter_collection(&json!({
+            "scope": "artist", "items": mixed, "mediaType": "novel", "tag": "NovelTag"
+        }));
+        assert_eq!(filtered["totalCount"], 1);
+        assert_eq!(filtered["items"][0]["id"], "novel:201");
+        let filtered = filter_collection(&json!({
+            "scope": "artist", "items": novels, "query": "missing"
+        }));
+        assert_eq!(filtered["totalCount"], 0);
+    }
+
+    #[test]
     fn object_tags_match_translated_name() {
         let r = filter_collection(&json!({ "scope": "artist", "items": sample(), "tag": "白面鸮" }));
         assert_eq!(r["totalCount"], 1);
