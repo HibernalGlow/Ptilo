@@ -36,9 +36,15 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
     setState(() => _loading = true);
     try {
       final results = await Future.wait([
-        widget.client.listOfflineActionsRust().catchError((_) => const <String, Object?>{}),
-        widget.client.getImageCacheStatsRust().catchError((_) => const <String, Object?>{}),
-        widget.client.getResponseCacheStatsRust().catchError((_) => const <String, Object?>{}),
+        widget.client.listOfflineActionsRust().catchError(
+          (_) => const <String, Object?>{},
+        ),
+        widget.client.getImageCacheStatsRust().catchError(
+          (_) => const <String, Object?>{},
+        ),
+        widget.client.getResponseCacheStatsRust().catchError(
+          (_) => const <String, Object?>{},
+        ),
       ]);
       final offline = results[0];
       final disk = results[1];
@@ -51,7 +57,8 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
             : ((offline['count'] as num?)?.toInt() ?? 0);
         _diskFileCount = (disk['fileCount'] as num?)?.toInt() ?? 0;
         _diskTotalBytes = (disk['totalBytes'] as num?)?.toInt() ?? 0;
-        _apiCacheEntries = (apiCache['entries'] as num?)?.toInt() ??
+        _apiCacheEntries =
+            (apiCache['entries'] as num?)?.toInt() ??
             (apiCache['size'] as num?)?.toInt() ??
             0;
       });
@@ -136,9 +143,8 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
               Expanded(
                 child: Text(
                   '离线补发队列 & Rust 缓存管线',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
               IconButton(
@@ -297,9 +303,8 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
               Expanded(
                 child: Text(
                   '阅读进度 & 信息流断点云同步',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
               IconButton(
@@ -312,9 +317,8 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
           const SizedBox(height: 8),
           Text(
             '已记录 ${_readerItems.length} 篇小说/漫画阅读断点 · $_feedCheckpointCount 条信息流进度锚点',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onSurfaceVariant),
           ),
           if (_readerItems.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -335,9 +339,8 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
                     ),
                     Text(
                       '第 ${((item['position'] as num?)?.toInt() ?? 0) + 1}/${(item['total'] as num?)?.toInt() ?? 1} 页',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: scheme.primary,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: scheme.primary),
                     ),
                   ],
                 ),

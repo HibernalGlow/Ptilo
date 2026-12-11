@@ -335,9 +335,8 @@ class _PtiloRecommendedArtistsWidgetState
                     : texts.recommend_history_empty,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
             if (widget.onOpenFullView != null) ...[
@@ -408,8 +407,7 @@ class _PtiloRecommendedArtistsWidgetState
     final scheme = Theme.of(context).colorScheme;
     final rawId = '${artist['id'] ?? ''}';
     final artistId = rawId.startsWith('artist:') ? rawId : 'artist:$rawId';
-    final artistName =
-        (artist['title'] as String?)?.trim().isNotEmpty == true
+    final artistName = (artist['title'] as String?)?.trim().isNotEmpty == true
         ? (artist['title'] as String).trim()
         : '#$rawId';
     final avatarUrl = artist['previewUrl'] as String? ?? '';

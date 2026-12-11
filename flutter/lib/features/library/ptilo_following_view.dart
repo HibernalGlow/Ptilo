@@ -131,11 +131,12 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
   @override
   void initState() {
     super.initState();
-    loadFollowingQuickBarMode(settingsStore: widget.settingsStore).then((saved) {
-      if (mounted && saved != _quickBarMode) {
-        setState(() => _quickBarMode = saved);
-      }
-    });
+    loadFollowingQuickBarMode(settingsStore: widget.settingsStore)
+        .then((saved) {
+          if (mounted && saved != _quickBarMode) {
+            setState(() => _quickBarMode = saved);
+          }
+        });
   }
 
   void _selectRestrict(String next) {
@@ -206,9 +207,8 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
         final spacing = isCompact ? 8.0 : 12.0;
 
         final contentWidth = constraints.maxWidth - hPad * 2;
-        final headerConfig = loadPtiloTopBarCustomization(
-          widget.settingsStore,
-        ).resolveForPage(PtiloTopBarPageIds.following);
+        final headerConfig = loadPtiloTopBarCustomization(widget.settingsStore)
+            .resolveForPage(PtiloTopBarPageIds.following);
         final topBarSpecs = buildPtiloDefaultTopBarSpecs(
           onSync: widget.onSync ?? c.triggerCloudSync,
           onOpenSettings: widget.onOpenSettings,
@@ -327,371 +327,374 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
           child: CustomScrollView(
             key: const ValueKey('ptilo_following_page'),
             restorationId: 'following_scroll',
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                hPad,
-                isCompact ? 12 : 18,
-                hPad,
-                items.isEmpty && c.loadingFollowing ? 108 : spacing + 2,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _PtiloFollowingHeader(
-                      isCompact: isCompact,
-                      headerConfig: headerConfig,
-                      mediaLens: c.mediaLens,
-                      tabs: followingTabs,
-                      topBarSpecs: topBarSpecs,
-                      actionSpecs: followingActionSpecs,
-                      onSelectLens: c.setMediaLens,
-                      workspaceBubble: widget.topBarBubble,
-                      onOpenSearch: widget.onOpenSearch,
-                      onSubmitSearch: widget.onSubmitSearch,
-                      onOpenCustomize:
-                          store != null ? openFollowingCustomizer : null,
-                    ),
-                    const SizedBox(height: 10),
-                    // 筛选与布局模式切换行：左侧合并筛选按钮 + 中间可自定义快捷条 + 右侧布局切换
-                    Row(
-                      children: [
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: isCompact ? 136 : 220,
-                          ),
-                          child: PtiloFollowingFilterButton(
-                            controller: c,
-                            items: lensItems,
-                            restrict: _restrict,
-                            selectedArtistId: _selectedArtistId,
-                            groupByArtist: _groupByArtist,
-                            hideBookmarked: _hideBookmarked,
-                            hideAi: _hideAi,
-                            quickBarMode: activeQuickBarMode,
-                            onSelectRestrict: _selectRestrict,
-                            onSelectArtistFilter: (artistId) => setState(
-                              () => _selectedArtistId = artistId,
-                            ),
-                            onToggleGroupByArtist: () => setState(
-                              () => _groupByArtist = !_groupByArtist,
-                            ),
-                            onToggleHideBookmarked: () => setState(
-                              () => _hideBookmarked = !_hideBookmarked,
-                            ),
-                            onToggleHideAi: () => setState(
-                              () => _hideAi = !_hideAi,
-                            ),
-                            onSelectQuickBarMode: _selectQuickBarMode,
-                            onOpenArtistBubble: widget.onOpenArtist,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: PtiloFollowingQuickFilterStrip(
-                            controller: c,
-                            items: lensItems,
-                            mode: activeQuickBarMode,
-                            restrict: _restrict,
-                            selectedArtistId: _selectedArtistId,
-                            groupByArtist: _groupByArtist,
-                            hideBookmarked: _hideBookmarked,
-                            hideAi: _hideAi,
-                            onSelectRestrict: _selectRestrict,
-                            onSelectArtistFilter: (artistId) => setState(
-                              () => _selectedArtistId = artistId,
-                            ),
-                            onToggleGroupByArtist: () => setState(
-                              () => _groupByArtist = !_groupByArtist,
-                            ),
-                            onToggleHideBookmarked: () => setState(
-                              () => _hideBookmarked = !_hideBookmarked,
-                            ),
-                            onToggleHideAi: () => setState(
-                              () => _hideAi = !_hideAi,
-                            ),
-                            onOpenArtistBubble: widget.onOpenArtist,
-                            onSelectMode: _selectQuickBarMode,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        PtiloCollectionFilterButton(
-                          controller: c,
-                          scopeKey: 'following',
-                          title: t.ptilo.following_feed,
-                          totalCount: baseItems.length,
-                          compact: isCompact,
-                        ),
-                        const SizedBox(width: 8),
-                        _LayoutModeSwitchButton(
-                          layoutMode: c.layoutModeFor('following'),
-                          compact: isCompact,
-                          onOpenPopover: widget.onOpenLayoutPopover,
-                          onToggle: () {
-                            final current = c.layoutModeFor('following');
-                            final next = current == PtiloFeedLayoutMode.masonry
-                                ? PtiloFeedLayoutMode.stream
-                                : PtiloFeedLayoutMode.masonry;
-                            c.setLayoutModeFor('following', next);
-                          },
-                        ),
-                      ],
-                    ),
-                    if (c.collectionFilterFor('following').isActive) ...[
-                      const SizedBox(height: 8),
-                      PtiloCollectionActiveFilterChips(
-                        controller: c,
-                        scopeKey: 'following',
-                        totalCount: baseItems.length,
-                        filteredCount: items.length,
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  hPad,
+                  isCompact ? 12 : 18,
+                  hPad,
+                  items.isEmpty && c.loadingFollowing ? 108 : spacing + 2,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _PtiloFollowingHeader(
+                        isCompact: isCompact,
+                        headerConfig: headerConfig,
+                        mediaLens: c.mediaLens,
+                        tabs: followingTabs,
+                        topBarSpecs: topBarSpecs,
+                        actionSpecs: followingActionSpecs,
+                        onSelectLens: c.setMediaLens,
+                        workspaceBubble: widget.topBarBubble,
+                        onOpenSearch: widget.onOpenSearch,
+                        onSubmitSearch: widget.onSubmitSearch,
+                        onOpenCustomize: store != null
+                            ? openFollowingCustomizer
+                            : null,
                       ),
-                    ],
-                    PtiloResumeProgressBanner(
-                      controller: c,
-                      streamKey: 'following:$_restrict',
-                      onResumeWorkId: (wid) {
-                        final found = items
-                            .where((a) => a.id == wid)
-                            .firstOrNull;
-                        if (found != null) {
-                          widget.onOpenDetail(found);
-                        }
-                      },
-                    ),
-                    if (widget.onOpenRecommendedArtists != null &&
-                        _isReordering) ...[
                       const SizedBox(height: 10),
-                      VenireAdaptiveActionBanner(
-                        leading: Icon(
-                          Icons.dashboard_customize_rounded,
-                          size: 16,
-                          color: scheme.onSecondaryContainer,
-                        ),
-                        message:
-                            '编辑模式：点击小组件或「外观」可自定义无边框、透明与异形容器（常态右键也可直达）',
-                        actions: [
-                          FilledButton.tonalIcon(
-                            onPressed: _shuffleShapes,
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              shape: const StadiumBorder(),
+                      // 筛选与布局模式切换行：左侧合并筛选按钮 + 中间可自定义快捷条 + 右侧布局切换
+                      Row(
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: isCompact ? 136 : 220,
                             ),
-                            icon: const Icon(Icons.shuffle_rounded, size: 14),
-                            label: const Text('随机换形'),
+                            child: PtiloFollowingFilterButton(
+                              controller: c,
+                              items: lensItems,
+                              restrict: _restrict,
+                              selectedArtistId: _selectedArtistId,
+                              groupByArtist: _groupByArtist,
+                              hideBookmarked: _hideBookmarked,
+                              hideAi: _hideAi,
+                              quickBarMode: activeQuickBarMode,
+                              onSelectRestrict: _selectRestrict,
+                              onSelectArtistFilter: (artistId) =>
+                                  setState(() => _selectedArtistId = artistId),
+                              onToggleGroupByArtist: () => setState(
+                                () => _groupByArtist = !_groupByArtist,
+                              ),
+                              onToggleHideBookmarked: () => setState(
+                                () => _hideBookmarked = !_hideBookmarked,
+                              ),
+                              onToggleHideAi: () =>
+                                  setState(() => _hideAi = !_hideAi),
+                              onSelectQuickBarMode: _selectQuickBarMode,
+                              onOpenArtistBubble: widget.onOpenArtist,
+                            ),
                           ),
-                          TextButton(
-                            key: const ValueKey('ptilo_following_reorder_reset'),
-                            onPressed: _resetPlacements,
-                            child: const Text('重置默认'),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: PtiloFollowingQuickFilterStrip(
+                              controller: c,
+                              items: lensItems,
+                              mode: activeQuickBarMode,
+                              restrict: _restrict,
+                              selectedArtistId: _selectedArtistId,
+                              groupByArtist: _groupByArtist,
+                              hideBookmarked: _hideBookmarked,
+                              hideAi: _hideAi,
+                              onSelectRestrict: _selectRestrict,
+                              onSelectArtistFilter: (artistId) =>
+                                  setState(() => _selectedArtistId = artistId),
+                              onToggleGroupByArtist: () => setState(
+                                () => _groupByArtist = !_groupByArtist,
+                              ),
+                              onToggleHideBookmarked: () => setState(
+                                () => _hideBookmarked = !_hideBookmarked,
+                              ),
+                              onToggleHideAi: () =>
+                                  setState(() => _hideAi = !_hideAi),
+                              onOpenArtistBubble: widget.onOpenArtist,
+                              onSelectMode: _selectQuickBarMode,
+                            ),
                           ),
-                          FilledButton.tonal(
-                            key: const ValueKey('ptilo_following_reorder_done'),
-                            onPressed: () =>
-                                setState(() => _isReordering = false),
-                            child: const Text('完成'),
+                          const SizedBox(width: 8),
+                          PtiloCollectionFilterButton(
+                            controller: c,
+                            scopeKey: 'following',
+                            title: t.ptilo.following_feed,
+                            totalCount: baseItems.length,
+                            compact: isCompact,
+                          ),
+                          const SizedBox(width: 8),
+                          _LayoutModeSwitchButton(
+                            layoutMode: c.layoutModeFor('following'),
+                            compact: isCompact,
+                            onOpenPopover: widget.onOpenLayoutPopover,
+                            onToggle: () {
+                              final current = c.layoutModeFor('following');
+                              final next =
+                                  current == PtiloFeedLayoutMode.masonry
+                                  ? PtiloFeedLayoutMode.stream
+                                  : PtiloFeedLayoutMode.masonry;
+                              c.setLayoutModeFor('following', next);
+                            },
                           ),
                         ],
                       ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            if (widget.onOpenRecommendedArtists != null &&
-                (_isReordering || _activePlacements.any((p) => p.visible)))
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(hPad, 0, hPad, spacing + 2),
-                sliver: SliverToBoxAdapter(
-                  child: VenireWidgetBoard(
-                    gridKey: const ValueKey('ptilo_following_super_grid'),
-                    slotKeyPrefix: 'following_slot_',
-                    placements: _activePlacements,
-                    isEditing: _isReordering,
-                    columns: isCompact ? 2 : 4,
-                    cellHeight: isCompact ? 210.0 : 216.0,
-                    spacing: spacing,
-                    shapeShuffleSeed: _shapeShuffleSeed,
-                    moveUpTooltip: t.ptilo.move_forward,
-                    moveDownTooltip: t.ptilo.move_back,
-                    titleResolver: (id) => switch (id) {
-                      PtiloFollowingWidgetIds.recommendedArtists =>
-                        t.ptilo.recommend_artists,
-                      _ => id,
-                    },
-                    cycleSpans: _followingCycleSpans,
-                    hiddenCards: [
-                      for (final p in _activePlacements)
-                        if (!p.visible)
-                          (
-                            id: p.id,
-                            title: p.id ==
-                                    PtiloFollowingWidgetIds.recommendedArtists
-                                ? t.ptilo.recommend_artists
-                                : p.id,
-                            icon: AppGlyphs.account,
-                          ),
-                    ],
-                    canRemoveCard: (_) => true,
-                    onRemoveCard: (id) => _setCardVisible(id, false),
-                    onRestoreCard: (id) => _setCardVisible(id, true),
-                    asyncPacker: (items, cols) async {
-                      final res = await c.client.packWidgetSlotsRust(
-                        items: [for (final p in items) p.toJson()],
-                        columns: cols,
-                      );
-                      final rawRects =
-                          res['rects'] as List<Object?>? ?? const [];
-                      final rects = <WidgetSlotRect>[
-                        for (final item
-                            in rawRects.whereType<Map<String, Object?>>())
-                          WidgetSlotRect(
-                            id: (item['id'] as String?) ?? '',
-                            index: (item['index'] as num?)?.toInt() ?? 0,
-                            col: (item['col'] as num?)?.toInt() ?? 0,
-                            row: (item['row'] as num?)?.toInt() ?? 0,
-                            colSpan: (item['colSpan'] as num?)?.toInt() ?? 1,
-                            rowSpan: (item['rowSpan'] as num?)?.toInt() ?? 1,
-                          ),
-                      ];
-                      if (rects.isEmpty) return null;
-                      return WidgetPackResult(
-                        rects: rects,
-                        totalRows: (res['totalRows'] as num?)?.toInt() ?? 0,
-                        columns: (res['columns'] as num?)?.toInt() ?? cols,
-                      );
-                    },
-                    onUpdatePlacements: (next) {
-                      final updatedById = {for (final p in next) p.id: p};
-                      final merged = <VenireWidgetPlacement>[
-                        for (final p in next) p,
-                        for (final p in _activePlacements)
-                          if (!updatedById.containsKey(p.id)) p,
-                      ];
-                      _updatePlacements(merged);
-                    },
-                    onToggleEditing: () =>
-                        setState(() => _isReordering = !_isReordering),
-                    itemBuilder: (context, scope, editControls) =>
-                        switch (scope.id) {
-                      PtiloFollowingWidgetIds.recommendedArtists =>
-                        PtiloRecommendedArtistsWidget(
+                      if (c.collectionFilterFor('following').isActive) ...[
+                        const SizedBox(height: 8),
+                        PtiloCollectionActiveFilterChips(
                           controller: c,
-                          settingsStore: widget.settingsStore,
-                          onOpenDetail: widget.onOpenDetail,
-                          onOpenArtist: widget.onOpenArtist,
-                          onOpenFullView: widget.onOpenRecommendedArtists,
-                          scope: scope,
-                          editControls: editControls,
-                        ),
-                      _ => const SizedBox.shrink(),
-                    },
-                  ),
-                ),
-              ),
-            if (items.isEmpty && !c.loadingFollowing)
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 108),
-                sliver: SliverToBoxAdapter(
-                  child: M3ECard(
-                    variant: M3ECardVariant.filled,
-                    color: scheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(24),
-                    elevation: 0,
-                    padding: const EdgeInsets.all(28),
-                    child: Column(
-                      children: [
-                        M3EShapeContainer(
-                          kind: M3EShapeKind.clover4Leaf,
-                          width: 48,
-                          height: 48,
-                          color: scheme.primaryContainer,
-                          child: GlyphIcon(
-                            AppGlyphs.account,
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          c.authStatus?.authenticated == false
-                              ? t.ptilo.sign_in_to_view_the_following_feed
-                              : t.ptilo.no_following_feed_yet,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          c.authStatus?.authenticated == false
-                              ? t
-                                    .ptilo
-                                    .sign_in_to_pixiv_to_see_followed_artists_illustration_and_novel_updates_in_one_timeline
-                              : t
-                                    .ptilo
-                                    .follow_more_creators_to_receive_their_latest_illustration_and_novel_updates_here,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
+                          scopeKey: 'following',
+                          totalCount: baseItems.length,
+                          filteredCount: items.length,
                         ),
                       ],
+                      PtiloResumeProgressBanner(
+                        controller: c,
+                        streamKey: 'following:$_restrict',
+                        onResumeWorkId: (wid) {
+                          final found = items
+                              .where((a) => a.id == wid)
+                              .firstOrNull;
+                          if (found != null) {
+                            widget.onOpenDetail(found);
+                          }
+                        },
+                      ),
+                      if (widget.onOpenRecommendedArtists != null &&
+                          _isReordering) ...[
+                        const SizedBox(height: 10),
+                        VenireAdaptiveActionBanner(
+                          leading: Icon(
+                            Icons.dashboard_customize_rounded,
+                            size: 16,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                          message: '编辑模式：点击小组件或「外观」可自定义无边框、透明与异形容器（常态右键也可直达）',
+                          actions: [
+                            FilledButton.tonalIcon(
+                              onPressed: _shuffleShapes,
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                shape: const StadiumBorder(),
+                              ),
+                              icon: const Icon(Icons.shuffle_rounded, size: 14),
+                              label: const Text('随机换形'),
+                            ),
+                            TextButton(
+                              key: const ValueKey(
+                                'ptilo_following_reorder_reset',
+                              ),
+                              onPressed: _resetPlacements,
+                              child: const Text('重置默认'),
+                            ),
+                            FilledButton.tonal(
+                              key: const ValueKey(
+                                'ptilo_following_reorder_done',
+                              ),
+                              onPressed: () =>
+                                  setState(() => _isReordering = false),
+                              child: const Text('完成'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (widget.onOpenRecommendedArtists != null &&
+                  (_isReordering || _activePlacements.any((p) => p.visible)))
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, spacing + 2),
+                  sliver: SliverToBoxAdapter(
+                    child: VenireWidgetBoard(
+                      gridKey: const ValueKey('ptilo_following_super_grid'),
+                      slotKeyPrefix: 'following_slot_',
+                      placements: _activePlacements,
+                      isEditing: _isReordering,
+                      columns: isCompact ? 2 : 4,
+                      cellHeight: isCompact ? 210.0 : 216.0,
+                      spacing: spacing,
+                      shapeShuffleSeed: _shapeShuffleSeed,
+                      moveUpTooltip: t.ptilo.move_forward,
+                      moveDownTooltip: t.ptilo.move_back,
+                      titleResolver: (id) => switch (id) {
+                        PtiloFollowingWidgetIds.recommendedArtists =>
+                          t.ptilo.recommend_artists,
+                        _ => id,
+                      },
+                      cycleSpans: _followingCycleSpans,
+                      hiddenCards: [
+                        for (final p in _activePlacements)
+                          if (!p.visible)
+                            (
+                              id: p.id,
+                              title:
+                                  p.id ==
+                                      PtiloFollowingWidgetIds.recommendedArtists
+                                  ? t.ptilo.recommend_artists
+                                  : p.id,
+                              icon: AppGlyphs.account,
+                            ),
+                      ],
+                      canRemoveCard: (_) => true,
+                      onRemoveCard: (id) => _setCardVisible(id, false),
+                      onRestoreCard: (id) => _setCardVisible(id, true),
+                      asyncPacker: (items, cols) async {
+                        final res = await c.client.packWidgetSlotsRust(
+                          items: [for (final p in items) p.toJson()],
+                          columns: cols,
+                        );
+                        final rawRects =
+                            res['rects'] as List<Object?>? ?? const [];
+                        final rects = <WidgetSlotRect>[
+                          for (final item
+                              in rawRects.whereType<Map<String, Object?>>())
+                            WidgetSlotRect(
+                              id: (item['id'] as String?) ?? '',
+                              index: (item['index'] as num?)?.toInt() ?? 0,
+                              col: (item['col'] as num?)?.toInt() ?? 0,
+                              row: (item['row'] as num?)?.toInt() ?? 0,
+                              colSpan: (item['colSpan'] as num?)?.toInt() ?? 1,
+                              rowSpan: (item['rowSpan'] as num?)?.toInt() ?? 1,
+                            ),
+                        ];
+                        if (rects.isEmpty) return null;
+                        return WidgetPackResult(
+                          rects: rects,
+                          totalRows: (res['totalRows'] as num?)?.toInt() ?? 0,
+                          columns: (res['columns'] as num?)?.toInt() ?? cols,
+                        );
+                      },
+                      onUpdatePlacements: (next) {
+                        final updatedById = {for (final p in next) p.id: p};
+                        final merged = <VenireWidgetPlacement>[
+                          for (final p in next) p,
+                          for (final p in _activePlacements)
+                            if (!updatedById.containsKey(p.id)) p,
+                        ];
+                        _updatePlacements(merged);
+                      },
+                      onToggleEditing: () =>
+                          setState(() => _isReordering = !_isReordering),
+                      itemBuilder: (context, scope, editControls) =>
+                          switch (scope.id) {
+                            PtiloFollowingWidgetIds.recommendedArtists =>
+                              PtiloRecommendedArtistsWidget(
+                                controller: c,
+                                settingsStore: widget.settingsStore,
+                                onOpenDetail: widget.onOpenDetail,
+                                onOpenArtist: widget.onOpenArtist,
+                                onOpenFullView: widget.onOpenRecommendedArtists,
+                                scope: scope,
+                                editControls: editControls,
+                              ),
+                            _ => const SizedBox.shrink(),
+                          },
                     ),
                   ),
                 ),
-              )
-            else if (_groupByArtist)
-              SliverPadding(
-                padding: EdgeInsets.symmetric(horizontal: hPad),
-                sliver: _buildGroupedArtistSliver(
-                  context,
-                  items: items,
-                  spacing: spacing,
+              if (items.isEmpty && !c.loadingFollowing)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 108),
+                  sliver: SliverToBoxAdapter(
+                    child: M3ECard(
+                      variant: M3ECardVariant.filled,
+                      color: scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(24),
+                      elevation: 0,
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        children: [
+                          M3EShapeContainer(
+                            kind: M3EShapeKind.clover4Leaf,
+                            width: 48,
+                            height: 48,
+                            color: scheme.primaryContainer,
+                            child: GlyphIcon(
+                              AppGlyphs.account,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            c.authStatus?.authenticated == false
+                                ? t.ptilo.sign_in_to_view_the_following_feed
+                                : t.ptilo.no_following_feed_yet,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            c.authStatus?.authenticated == false
+                                ? t
+                                      .ptilo
+                                      .sign_in_to_pixiv_to_see_followed_artists_illustration_and_novel_updates_in_one_timeline
+                                : t
+                                      .ptilo
+                                      .follow_more_creators_to_receive_their_latest_illustration_and_novel_updates_here,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else if (_groupByArtist)
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  sliver: _buildGroupedArtistSliver(
+                    context,
+                    items: items,
+                    spacing: spacing,
+                  ),
+                )
+              else if (c.layoutModeFor('following') ==
+                  PtiloFeedLayoutMode.stream)
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  sliver: _buildSocialSliverFeed(
+                    context,
+                    items: items,
+                    width: contentWidth,
+                    spacing: spacing,
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  sliver: _buildMasonrySliver(
+                    context,
+                    items: items,
+                    width: contentWidth,
+                  ),
                 ),
-              )
-            else if (c.layoutModeFor('following') == PtiloFeedLayoutMode.stream)
-              SliverPadding(
-                padding: EdgeInsets.symmetric(horizontal: hPad),
-                sliver: _buildSocialSliverFeed(
-                  context,
-                  items: items,
-                  width: contentWidth,
-                  spacing: spacing,
-                ),
-              )
-            else
-              SliverPadding(
-                padding: EdgeInsets.symmetric(horizontal: hPad),
-                sliver: _buildMasonrySliver(
-                  context,
-                  items: items,
-                  width: contentWidth,
-                ),
-              ),
-            if (items.isNotEmpty)
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 108),
-                sliver: SliverToBoxAdapter(
-                  child: Center(
-                    child: FilledButton.tonal(
-                      key: const ValueKey('following_load_more_btn'),
-                      style: FilledButton.styleFrom(
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 22,
-                          vertical: 12,
+              if (items.isNotEmpty)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 108),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: FilledButton.tonal(
+                        key: const ValueKey('following_load_more_btn'),
+                        style: FilledButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 12,
+                          ),
+                        ),
+                        onPressed: c.loadingFollowing
+                            ? null
+                            : () => c.loadFollowingFeed(refresh: false),
+                        child: Text(
+                          c.loadingFollowing
+                              ? t.ptilo.loading
+                              : t.ptilo.load_more_illustrations,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
-                      onPressed: c.loadingFollowing
-                          ? null
-                          : () => c.loadFollowingFeed(refresh: false),
-                      child: Text(
-                        c.loadingFollowing
-                            ? t.ptilo.loading
-                            : t.ptilo.load_more_illustrations,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         );
@@ -807,9 +810,8 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
       onOpenArtist: widget.onOpenArtist,
       onQuickDownload: c.enqueueDownload,
       onToggleFavoriteTag: c.toggleFavoriteTag,
-      onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-          ? c.removeMuteTag(tag)
-          : c.addMuteTag(tag),
+      onToggleMuteTag: (tag) =>
+          c.mutedTags.contains(tag) ? c.removeMuteTag(tag) : c.addMuteTag(tag),
       onOpenInBubble: c.pinArtworkToBubble,
     );
   }
@@ -985,9 +987,8 @@ class _LayoutModeSwitchButton extends StatelessWidget {
           scheme.secondaryContainer.withValues(alpha: 0.72),
         ),
         foregroundColor: WidgetStatePropertyAll(scheme.onSecondaryContainer),
-        textStyle: Theme.of(
-          context,
-        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+        textStyle: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(fontWeight: FontWeight.w700),
         padding: compact
             ? EdgeInsets.zero
             : const EdgeInsets.symmetric(horizontal: 14),

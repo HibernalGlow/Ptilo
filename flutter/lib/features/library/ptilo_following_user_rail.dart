@@ -30,8 +30,7 @@ class PtiloFollowingUserRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final artists =
-        <({String id, String name, String avatarUrl, int count})>[];
+    final artists = <({String id, String name, String avatarUrl, int count})>[];
     final counts = <String, int>{};
     final meta = <String, ({String name, String avatarUrl})>{};
     for (final art in items) {
@@ -41,7 +40,8 @@ class PtiloFollowingUserRail extends StatelessWidget {
         art.artistId,
         () => (
           name: art.artistName,
-          avatarUrl: controller.artistProfileCache[art.artistId]?.avatarUrl ?? '',
+          avatarUrl:
+              controller.artistProfileCache[art.artistId]?.avatarUrl ?? '',
         ),
       );
     }
@@ -177,15 +177,13 @@ class PtiloGroupedArtistSocialCard extends StatelessWidget {
                         artistName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       Text(
                         '${works.length} 件最新投稿 · 点击进入画师工作空间',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ],
                   ),
