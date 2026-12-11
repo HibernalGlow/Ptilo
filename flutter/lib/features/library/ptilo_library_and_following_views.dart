@@ -30,6 +30,9 @@ export 'package:ptilo_flutter/features/library/ptilo_following_view.dart'
     show PtiloFollowingView;
 
 part 'ptilo_library_filter_and_grid.dart';
+part 'ptilo_library_history_filter.dart';
+part 'ptilo_library_sections.dart';
+part 'ptilo_library_keep_section.dart';
 
 /// 1:1 对齐原版 `PtiloLibraryPage.kt` & `PtiloBookmarkMirrorView.kt` & `PtiloKeepPage.kt` & `PtiloWatchLaterPage.kt`：
 /// 个人收藏库：云端收藏/本地镜像 / 留存 Keep / 稍后再看 / 浏览历史 / 屏蔽 / 官方收藏 / 小说推荐 / 推荐历史 / R-18。
@@ -246,9 +249,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         widget.onOpenSettings != null ||
         widget.topBarBubble != null;
     final headerConfig = store != null
-        ? loadPtiloTopBarCustomization(
-            store,
-          ).resolveForPage(PtiloTopBarPageIds.library)
+        ? loadPtiloTopBarCustomization(store)
+              .resolveForPage(PtiloTopBarPageIds.library)
         : null;
     Future<void> refreshLibrary() async {
       if (_sectionIndex == 0 || _sectionIndex == 9 || _sectionIndex == 3) {
@@ -257,6 +259,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         await c.hydrateFromBackend();
       }
     }
+
     final topBarSpecs = buildPtiloDefaultTopBarSpecs(
       onSync: widget.onSync,
       onOpenSettings: widget.onOpenSettings,
@@ -710,122 +713,16 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
             ),
           ),
         ],
-        if (_sectionIndex == 1) ...[
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(padH, 0, padH, 10),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      M3EShapeContainer(
-                        kind: M3EShapeKind.sunny,
-                        width: 14,
-                        height: 14,
-                        color: scheme.primary,
-                        child: const SizedBox.shrink(),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        t.ptilo.local_keep,
-                        style: textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${filteredKeep.length}',
-                          style: textTheme.labelSmall?.copyWith(
-                            color: scheme.onSecondaryContainer,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      PtiloCollectionFilterButton(
-                        controller: c,
-                        scopeKey: 'library:keep',
-                        title: t.ptilo.local_keep,
-                        totalCount: keptWorks.length,
-                        compact: isPhone,
-                      ),
-                      const SizedBox(width: 6),
-                      ConnectedButtonGroup.singleSelect<String>(
-                        size: ConnectedButtonSize.s,
-                        selected: _keepSort,
-                        onChanged: (next) => setState(() {
-                          _keepSort = next;
-                          _rustMatchedIds = null;
-                        }),
-                        options: const [
-                          ConnectedButtonOption<String>(
-                            value: 'recent',
-                            label: Text('最新留存'),
-                          ),
-                          ConnectedButtonOption<String>(
-                            value: 'oldest',
-                            label: Text('最早留存'),
-                          ),
-                        ],
-                      ),
-                      if (widget.hideSectionHeader) ...[
-                        const SizedBox(width: 6),
-                        _buildLayoutButton('library'),
-                      ],
-                    ],
-                  ),
-                  if (c.collectionFilterFor('library:keep').isActive) ...[
-                    const SizedBox(height: 8),
-                    PtiloCollectionActiveFilterChips(
-                      controller: c,
-                      scopeKey: 'library:keep',
-                      totalCount: keptWorks.length,
-                      filteredCount: filteredKeep.length,
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Card(
-                    color: scheme.secondaryContainer.withValues(alpha: 0.45),
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.inventory_2_rounded),
-                      title: Text(
-                        t
-                            .ptilo
-                            .local_keep_is_fully_independent_of_pixiv_bookmarks_and_watch_later_has_no_rating_field_and_is_persisted_by_pure_kotlin,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+        if (_sectionIndex == 1)
+          ..._buildKeepSlivers(
+            c: c,
+            scheme: scheme,
+            textTheme: textTheme,
+            isPhone: isPhone,
+            padH: padH,
+            filteredKeep: filteredKeep,
+            keptWorks: keptWorks,
           ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(padH, 0, padH, 96),
-            sliver: _buildMasonrySliverSection(
-              context,
-              filteredKeep,
-              'keep',
-              t.ptilo.no_kept_artworks_yet_click_keep_on_any_artwork_detail,
-              t
-                  .ptilo
-                  .local_keep_is_fully_independent_of_pixiv_bookmarks_and_watch_later_has_no_rating_field_and_is_persisted_by_pure_kotlin,
-              destination: 'library',
-              onRemoveBadgeTap: (art) => c.toggleKeep(art),
-              removeTooltip: t.ptilo.cancel_keep,
-            ),
-          ),
-        ],
         if (_sectionIndex == 2) ...[
           SliverPadding(
             padding: EdgeInsets.fromLTRB(padH, 0, padH, 10),
@@ -902,7 +799,9 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                       ],
                     ],
                   ),
-                  if (c.collectionFilterFor('library:watch_later').isActive) ...[
+                  if (c
+                      .collectionFilterFor('library:watch_later')
+                      .isActive) ...[
                     const SizedBox(height: 8),
                     PtiloCollectionActiveFilterChips(
                       controller: c,
@@ -1016,139 +915,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
             ),
           ),
         ],
-        if (_sectionIndex == 3)
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(padH, 0, padH, 96),
-            sliver: c.browseHistory.isEmpty
-                ? SliverToBoxAdapter(
-                    child: PtiloExpressiveEmptyCard(
-                      title: t.ptilo.no_browse_history_yet,
-                      subtitle: t.ptilo.record_browse_footprint_history,
-                    ),
-                  )
-                : SliverList.builder(
-                    itemCount: c.browseHistory.length,
-                    itemBuilder: (context, index) {
-                      final item = c.browseHistory[index];
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        child: ListTile(
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: SizedBox(
-                              width: 48,
-                              height: 48,
-                              child: PtiloAsyncImage(
-                                url: item.coverUrl,
-                                client: c.client,
-                                fit: BoxFit.cover,
-                                fallbackIcon: Icons.history_rounded,
-                              ),
-                            ),
-                          ),
-                          title: Text(item.title),
-                          subtitle: Text(
-                            '${item.authorName} · ${item.pageCount}P · ID ${item.workId}',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        if (_sectionIndex == 4)
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(padH, 0, padH, 96),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey('ptilo_mute_tag_input'),
-                          controller: _muteTagController,
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: t
-                                .ptilo
-                                .enter_tags_to_mute_auto_synced_to_the_kotlin_backend,
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        key: const ValueKey('ptilo_mute_tag_add_btn'),
-                        onPressed: () async {
-                          await c.addMuteTag(_muteTagController.text);
-                          _muteTagController.clear();
-                        },
-                        child: Text(t.ptilo.add_mute),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final tag in c.mutedTags)
-                        InputChip(
-                          label: Text(t.ptilo.muted_tag(ph1: tag)),
-                          onDeleted: () => c.removeMuteTag(tag),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (_sectionIndex == 5)
-          SliverFillRemaining(
-            child: PtiloOfficialFavoritesPane(
-              controller: c,
-              onOpenArtist: (id, name) {
-                if (widget.onOpenArtist != null) {
-                  widget.onOpenArtist!(id, name);
-                } else {
-                  c.openArtistBubble(id, name);
-                }
-              },
-            ),
-          ),
-        if (_sectionIndex == 6)
-          SliverFillRemaining(
-            child: PtiloNovelRecommendationView(
-              controller: c,
-              onOpenDetail: widget.onOpenDetail,
-            ),
-          ),
-        if (_sectionIndex == 7)
-          SliverFillRemaining(
-            child: PtiloRecommendationHistoryView(
-              settingsStore: widget.settingsStore,
-              controller: c,
-              onOpenDetail: widget.onOpenDetail,
-            ),
-          ),
-        if (_sectionIndex == 8)
-          SliverFillRemaining(
-            child: PtiloR18View(
-              controller: c,
-              onBack: widget.hideSectionHeader ? null : _closeR18,
-              settingsStore:
-                  widget.settingsStore ?? PtiloSettingsStore(client: c.client),
-              onOpenDetail: widget.onOpenDetail,
-              onOpenArtist: (id, name) {
-                if (widget.onOpenArtist != null) {
-                  widget.onOpenArtist!(id, name);
-                } else {
-                  c.openArtistBubble(id, name);
-                }
-              },
-            ),
-          ),
+        ..._buildTrailingSlivers(c, padH),
       ],
     );
     final canCloseR18 =
