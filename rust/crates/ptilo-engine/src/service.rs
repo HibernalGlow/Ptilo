@@ -1,6 +1,7 @@
 mod media_and_tools;
 mod local_download_pages;
 mod helpers;
+mod bookmark_mirror_sync;
 mod local_ranking_collect;
 pub(crate) use helpers::*;
 
@@ -152,6 +153,9 @@ impl VendorPixivService {
                 "sync_webdav" => return self.recommendation_sync(params).await,
                 _ => {}
             }
+        }
+        if method == "mirror.sync" {
+            return self.mirror_sync(params).await;
         }
         let pre_net_ver = self.local.network_settings_version();
         if let Some(local_resp) = self.local.try_dispatch(method, params)? {
