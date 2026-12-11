@@ -70,7 +70,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get baidu => 'Baidu Translate';
 	@override String get microsoft => 'Microsoft Translator (Azure)';
 	@override String cloudCredentials({required Object engine}) => 'Configure ${engine}';
-	@override String get cloudCredentialsHint => 'Credentials are kept in memory on this detail page only. Text is sent to the selected service when you translate.';
+	@override String get cloudCredentialsHint => 'Credentials are stored in this device’s secure storage and are not synced. The selected service receives text when it translates.';
 	@override String get baiduAppId => 'Baidu App ID';
 	@override String get baiduSecret => 'Baidu secret';
 	@override String get microsoftKey => 'Azure Translator key';
@@ -79,6 +79,28 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get credentialsRejected => 'The provider rejected your credentials. Reconfigure them from the engine menu.';
 	@override String get rateLimited => 'The provider is rate limited or out of quota. Try again later or switch engines.';
 	@override String get cloudUnsupported => 'The selected translation engine does not support this language.';
+	@override String get automatic => 'Auto-translate details';
+	@override String get automaticHint => 'Translate when opening details. Online engines receive the text you translate.';
+	@override String get settings => 'Detail translation settings';
+	@override String get defaultEngine => 'Default engine';
+	@override String get indexModel => 'Index Translate model';
+	@override String get fallbackOrder => 'Fallback order';
+	@override String get fallbackHint => 'Try from top to bottom only after a failure. Configure Baidu, Microsoft, and local models in the engine menu first.';
+	@override String get addFallback => 'Add fallback engine';
+	@override String get moveUp => 'Move up';
+	@override String get remove => 'Remove';
+	@override String get concurrency => 'Maximum concurrent requests';
+	@override String get serial => '1 (serial)';
+	@override String get segmentLength => 'Segment length';
+	@override String get wholeFields => 'Keep each field whole';
+	@override String segmentChars({required Object count}) => 'Up to ${count} characters';
+	@override String get parallelEngines => 'Engines that share parallel work';
+	@override String get parallelHint => 'Selected engines take turns with the default engine. Add them to the fallback order first. Apple and the engines after it are fallback-only.';
+	@override String get save => 'Save';
+	@override String get saveFailed => 'Could not save detail translation settings.';
+	@override String get notConfigured => 'The translation engine is not configured. Configure it in the engine menu and retry.';
+	@override String get credentialSaveFailed => 'Secure storage is unavailable. Credentials only apply to this detail page.';
+	@override String get invalidLocal => 'Enter a local HTTP URL without credentials or query parameters, and a model name.';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -111,7 +133,7 @@ extension on TranslationsEnUs {
 			'ptilo.baidu' => 'Baidu Translate',
 			'ptilo.microsoft' => 'Microsoft Translator (Azure)',
 			'ptilo.cloudCredentials' => ({required Object engine}) => 'Configure ${engine}',
-			'ptilo.cloudCredentialsHint' => 'Credentials are kept in memory on this detail page only. Text is sent to the selected service when you translate.',
+			'ptilo.cloudCredentialsHint' => 'Credentials are stored in this device’s secure storage and are not synced. The selected service receives text when it translates.',
 			'ptilo.baiduAppId' => 'Baidu App ID',
 			'ptilo.baiduSecret' => 'Baidu secret',
 			'ptilo.microsoftKey' => 'Azure Translator key',
@@ -120,6 +142,28 @@ extension on TranslationsEnUs {
 			'ptilo.credentialsRejected' => 'The provider rejected your credentials. Reconfigure them from the engine menu.',
 			'ptilo.rateLimited' => 'The provider is rate limited or out of quota. Try again later or switch engines.',
 			'ptilo.cloudUnsupported' => 'The selected translation engine does not support this language.',
+			'ptilo.automatic' => 'Auto-translate details',
+			'ptilo.automaticHint' => 'Translate when opening details. Online engines receive the text you translate.',
+			'ptilo.settings' => 'Detail translation settings',
+			'ptilo.defaultEngine' => 'Default engine',
+			'ptilo.indexModel' => 'Index Translate model',
+			'ptilo.fallbackOrder' => 'Fallback order',
+			'ptilo.fallbackHint' => 'Try from top to bottom only after a failure. Configure Baidu, Microsoft, and local models in the engine menu first.',
+			'ptilo.addFallback' => 'Add fallback engine',
+			'ptilo.moveUp' => 'Move up',
+			'ptilo.remove' => 'Remove',
+			'ptilo.concurrency' => 'Maximum concurrent requests',
+			'ptilo.serial' => '1 (serial)',
+			'ptilo.segmentLength' => 'Segment length',
+			'ptilo.wholeFields' => 'Keep each field whole',
+			'ptilo.segmentChars' => ({required Object count}) => 'Up to ${count} characters',
+			'ptilo.parallelEngines' => 'Engines that share parallel work',
+			'ptilo.parallelHint' => 'Selected engines take turns with the default engine. Add them to the fallback order first. Apple and the engines after it are fallback-only.',
+			'ptilo.save' => 'Save',
+			'ptilo.saveFailed' => 'Could not save detail translation settings.',
+			'ptilo.notConfigured' => 'The translation engine is not configured. Configure it in the engine menu and retry.',
+			'ptilo.credentialSaveFailed' => 'Secure storage is unavailable. Credentials only apply to this detail page.',
+			'ptilo.invalidLocal' => 'Enter a local HTTP URL without credentials or query parameters, and a model name.',
 			_ => null,
 		};
 	}

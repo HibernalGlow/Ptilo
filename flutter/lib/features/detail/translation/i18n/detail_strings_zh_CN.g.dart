@@ -112,8 +112,8 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '配置 $engine'
 	String cloudCredentials({required Object engine}) => '配置 ${engine}';
 
-	/// zh-CN: '只在当前详情页内存中保留凭据。翻译时，原文将发送给所选服务。'
-	String get cloudCredentialsHint => '只在当前详情页内存中保留凭据。翻译时，原文将发送给所选服务。';
+	/// zh-CN: '凭据保存到此设备的系统安全存储，不随设置同步。使用此引擎时，原文会发给所选服务。'
+	String get cloudCredentialsHint => '凭据保存到此设备的系统安全存储，不随设置同步。使用此引擎时，原文会发给所选服务。';
 
 	/// zh-CN: '百度 App ID'
 	String get baiduAppId => '百度 App ID';
@@ -138,6 +138,72 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '所选翻译引擎不支持此语言。'
 	String get cloudUnsupported => '所选翻译引擎不支持此语言。';
+
+	/// zh-CN: '自动翻译详情'
+	String get automatic => '自动翻译详情';
+
+	/// zh-CN: '打开详情即翻译。使用在线引擎时，文本会发送到所选服务。'
+	String get automaticHint => '打开详情即翻译。使用在线引擎时，文本会发送到所选服务。';
+
+	/// zh-CN: '详情翻译设置'
+	String get settings => '详情翻译设置';
+
+	/// zh-CN: '默认引擎'
+	String get defaultEngine => '默认引擎';
+
+	/// zh-CN: 'Index Translate 档位'
+	String get indexModel => 'Index Translate 档位';
+
+	/// zh-CN: '回退顺序'
+	String get fallbackOrder => '回退顺序';
+
+	/// zh-CN: '仅在失败时从上到下尝试。百度、微软和本地模型需先从引擎菜单配置。'
+	String get fallbackHint => '仅在失败时从上到下尝试。百度、微软和本地模型需先从引擎菜单配置。';
+
+	/// zh-CN: '添加回退引擎'
+	String get addFallback => '添加回退引擎';
+
+	/// zh-CN: '上移'
+	String get moveUp => '上移';
+
+	/// zh-CN: '移除'
+	String get remove => '移除';
+
+	/// zh-CN: '最大并发数'
+	String get concurrency => '最大并发数';
+
+	/// zh-CN: '1（串行）'
+	String get serial => '1（串行）';
+
+	/// zh-CN: '分段长度'
+	String get segmentLength => '分段长度';
+
+	/// zh-CN: '不拆分单项'
+	String get wholeFields => '不拆分单项';
+
+	/// zh-CN: '每段最多 $count 字符'
+	String segmentChars({required Object count}) => '每段最多 ${count} 字符';
+
+	/// zh-CN: '分担并发的引擎'
+	String get parallelEngines => '分担并发的引擎';
+
+	/// zh-CN: '被选中的引擎和默认引擎轮流处理不同段。请先把引擎加入回退顺序；Apple 及其后的引擎只参与回退。'
+	String get parallelHint => '被选中的引擎和默认引擎轮流处理不同段。请先把引擎加入回退顺序；Apple 及其后的引擎只参与回退。';
+
+	/// zh-CN: '保存'
+	String get save => '保存';
+
+	/// zh-CN: '未能保存详情翻译设置。'
+	String get saveFailed => '未能保存详情翻译设置。';
+
+	/// zh-CN: '翻译引擎尚未配置。请从引擎菜单配置后重试。'
+	String get notConfigured => '翻译引擎尚未配置。请从引擎菜单配置后重试。';
+
+	/// zh-CN: '无法写入系统安全存储，凭据仅在当前详情页有效。'
+	String get credentialSaveFailed => '无法写入系统安全存储，凭据仅在当前详情页有效。';
+
+	/// zh-CN: '请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。'
+	String get invalidLocal => '请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -170,7 +236,7 @@ extension on Translations {
 			'ptilo.baidu' => '百度翻译',
 			'ptilo.microsoft' => '微软翻译（Azure）',
 			'ptilo.cloudCredentials' => ({required Object engine}) => '配置 ${engine}',
-			'ptilo.cloudCredentialsHint' => '只在当前详情页内存中保留凭据。翻译时，原文将发送给所选服务。',
+			'ptilo.cloudCredentialsHint' => '凭据保存到此设备的系统安全存储，不随设置同步。使用此引擎时，原文会发给所选服务。',
 			'ptilo.baiduAppId' => '百度 App ID',
 			'ptilo.baiduSecret' => '百度密钥',
 			'ptilo.microsoftKey' => 'Azure Translator 密钥',
@@ -179,6 +245,28 @@ extension on Translations {
 			'ptilo.credentialsRejected' => '翻译服务拒绝了凭据。请从引擎菜单重新配置。',
 			'ptilo.rateLimited' => '请求过于频繁或额度不足。请稍后重试或切换引擎。',
 			'ptilo.cloudUnsupported' => '所选翻译引擎不支持此语言。',
+			'ptilo.automatic' => '自动翻译详情',
+			'ptilo.automaticHint' => '打开详情即翻译。使用在线引擎时，文本会发送到所选服务。',
+			'ptilo.settings' => '详情翻译设置',
+			'ptilo.defaultEngine' => '默认引擎',
+			'ptilo.indexModel' => 'Index Translate 档位',
+			'ptilo.fallbackOrder' => '回退顺序',
+			'ptilo.fallbackHint' => '仅在失败时从上到下尝试。百度、微软和本地模型需先从引擎菜单配置。',
+			'ptilo.addFallback' => '添加回退引擎',
+			'ptilo.moveUp' => '上移',
+			'ptilo.remove' => '移除',
+			'ptilo.concurrency' => '最大并发数',
+			'ptilo.serial' => '1（串行）',
+			'ptilo.segmentLength' => '分段长度',
+			'ptilo.wholeFields' => '不拆分单项',
+			'ptilo.segmentChars' => ({required Object count}) => '每段最多 ${count} 字符',
+			'ptilo.parallelEngines' => '分担并发的引擎',
+			'ptilo.parallelHint' => '被选中的引擎和默认引擎轮流处理不同段。请先把引擎加入回退顺序；Apple 及其后的引擎只参与回退。',
+			'ptilo.save' => '保存',
+			'ptilo.saveFailed' => '未能保存详情翻译设置。',
+			'ptilo.notConfigured' => '翻译引擎尚未配置。请从引擎菜单配置后重试。',
+			'ptilo.credentialSaveFailed' => '无法写入系统安全存储，凭据仅在当前详情页有效。',
+			'ptilo.invalidLocal' => '请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。',
 			_ => null,
 		};
 	}
