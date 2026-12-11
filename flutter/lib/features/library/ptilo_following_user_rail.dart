@@ -188,7 +188,7 @@ class PtiloGroupedArtistSocialCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded),
+                const GlyphIcon(AppGlyphs.chevronForward),
               ],
             ),
           ),
@@ -216,6 +216,8 @@ class PtiloGroupedArtistSocialCard extends StatelessWidget {
                               url: art.cardThumbnailUrl,
                               client: controller.client,
                               fit: BoxFit.cover,
+                              isThumbnail: true,
+                              decodeLogicalWidth: 160,
                               headers: art.mediaHeaders.isEmpty
                                   ? null
                                   : art.mediaHeaders,
