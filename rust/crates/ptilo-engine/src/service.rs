@@ -1,8 +1,12 @@
-mod media_and_tools;
-mod local_download_pages;
-mod helpers;
+mod bookmark_actions;
 mod bookmark_mirror_sync;
+mod download_paths;
+mod helpers;
+mod initialization;
+mod local_download_pages;
 mod local_ranking_collect;
+mod media_and_tools;
+mod novel_actions;
 pub(crate) use helpers::*;
 
 use std::path::Path;
@@ -10,7 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::stream::{self, StreamExt};
-use pixiv_client::{ClientConfig, Config, PixivApi, PixivError};
+use pixiv_client::{PixivApi, PixivError};
 use ptilo_contracts::PtiloError;
 use serde_json::{Value, json};
 
@@ -41,53 +45,7 @@ pub struct VendorPixivService {
     pub(crate) media: Arc<MediaPipeline>,
 }
 
-impl Default for VendorPixivService {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl VendorPixivService {
-    pub fn new() -> Self {
-        Self::with_config(
-            LocalEngine::new(),
-            Config::default(),
-            ClientConfig::default(),
-        )
-    }
-
-    pub fn with_db_path(db_path: &Path) -> Result<Self, PtiloError> {
-        Ok(Self::with_config(
-            LocalEngine::open(db_path)?,
-            Config::default(),
-            ClientConfig::default(),
-        ))
-    }
-
-    pub fn with_proxy(proxy_url: Option<String>) -> Self {
-        let client_config = ClientConfig {
-            proxy: proxy_url,
-            ..Default::default()
-        };
-        Self::with_config(LocalEngine::new(), Config::default(), client_config)
-    }
-
-    pub(crate) fn with_config(
-        local: LocalEngine,
-        config: Config,
-        client_config: ClientConfig,
-    ) -> Self {
-        let transport = Arc::new(PixivDirectTransport::new());
-        Self {
-            web: PixivWebReads::new(&config, &client_config, Arc::clone(&transport)),
-            session: PixivSession::new(config, client_config, Arc::clone(&transport)),
-            transport,
-            local,
-            cache: Arc::new(ResponseCache::new()),
-            media: Arc::new(MediaPipeline::new()),
-        }
-    }
-
     fn spawn_item_thumbnail_prefetch(&self, data: &Value, extra_urls: Vec<String>) {
         if std::env::var_os("PTILO_DISABLE_AUTO_PREFETCH").is_some() {
             return;
@@ -267,7 +225,8 @@ impl VendorPixivService {
             }
             "sync.now" => {
                 let (cfg, secrets, snapshot) = self.local.load_sync_state()?;
-                let captured_local: Value = serde_json::from_str(&snapshot).unwrap_or_else(|_| json!({}));
+                let captured_local: Value =
+                    serde_json::from_str(&snapshot).unwrap_or_else(|_| json!({}));
                 let mut run_cfg = cfg.clone();
                 if let Some(policy) = params
                     .get("conflictPolicy")
@@ -348,24 +307,33 @@ impl VendorPixivService {
                     .get(&self.local, None, "/v1/walkthrough/illusts", &[])
                     .await
                     .map_err(map_pixiv_error)?;
-                let page: pixiv_client::models::illust::IllustRankingResult = response.json().await
+                let page: pixiv_client::models::illust::IllustRankingResult = response
+                    .json()
+                    .await
                     .map_err(|err| map_pixiv_error(PixivError::Request(err)))?;
-                Ok(envelope(mapper::map_paged_illusts(&page.illusts, page.next_url.as_deref())))
+                Ok(envelope(mapper::map_paged_illusts(
+                    &page.illusts,
+                    page.next_url.as_deref(),
+                )))
             }
             "feed.home" | "feed.new_illusts" | "feed.following" | "ranking.feed" => {
                 self.read_illust_feed(method, params).await
             }
             "search.trending_tags" => self.read_trending_tags().await,
-            "search.illustrations" => {
-                self.search_illustrations_smart(params).await
-            }
+            "search.illustrations" => self.search_illustrations_smart(params).await,
             "search.novels" => {
-                let query = required_str(params, "query")?.trim().trim_start_matches('#').trim();
+                let query = required_str(params, "query")?
+                    .trim()
+                    .trim_start_matches('#')
+                    .trim();
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
                     .map(|v| v as u32);
-                let sort_raw = params.get("sort").and_then(Value::as_str).unwrap_or("date_desc");
+                let sort_raw = params
+                    .get("sort")
+                    .and_then(Value::as_str)
+                    .unwrap_or("date_desc");
                 let sort = match sort_raw {
                     "date_asc" => Some(pixiv_client::models::search::SearchSort::DateAsc),
                     "popular_desc" => Some(pixiv_client::models::search::SearchSort::PopularDesc),
@@ -409,7 +377,10 @@ impl VendorPixivService {
                 })))
             }
             "search.users" => {
-                let query = required_str(params, "query")?.trim().trim_start_matches('#').trim();
+                let query = required_str(params, "query")?
+                    .trim()
+                    .trim_start_matches('#')
+                    .trim();
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
@@ -448,7 +419,11 @@ impl VendorPixivService {
                 })))
             }
             "search.autocomplete" => {
-                let word = params.get("word").and_then(Value::as_str).unwrap_or("").trim();
+                let word = params
+                    .get("word")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
                 if word.is_empty() {
                     return Ok(envelope(Value::Array(Vec::new())));
                 }
@@ -538,7 +513,10 @@ impl VendorPixivService {
                             .await
                             .ok_or_else(|| PixivError::Status(reqwest::StatusCode::UNAUTHORIZED))?;
                         let resp = client
-                            .post(format!("{}/v1/illust/comment/add", base.trim_end_matches('/')))
+                            .post(format!(
+                                "{}/v1/illust/comment/add",
+                                base.trim_end_matches('/')
+                            ))
                             .bearer_auth(tok)
                             .header("Referer", "https://app-api.pixiv.net/")
                             .form(&[
@@ -629,6 +607,9 @@ impl VendorPixivService {
                     data.next_url.as_deref(),
                 )))
             }
+            "novel.bookmarks.add" | "novel.bookmarks.remove" => {
+                self.dispatch_novel_bookmark(method, params).await
+            }
             "bookmark.add" => {
                 let illust_id = required_u64(params, "illustId")?;
                 let restrict = params
@@ -638,11 +619,16 @@ impl VendorPixivService {
                     .filter(|s| !s.is_empty())
                     .unwrap_or("public");
                 self.call_with_refresh(async |api| {
-                    api.illust_bookmark_add(illust_id, Some(restrict), None).await
+                    api.illust_bookmark_add(illust_id, Some(restrict), None)
+                        .await
                 })
                 .await?;
                 // 服务端确认后就地插到镜像表头（对齐 Shaft onIllustBookmarked）；完整元数据由下次回填补齐。
-                let shelf = if restrict == "private" { "illust_private" } else { "illust_public" };
+                let shelf = if restrict == "private" {
+                    "illust_private"
+                } else {
+                    "illust_public"
+                };
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_millis() as i64)
@@ -651,7 +637,9 @@ impl VendorPixivService {
                     "mirror.upsert_batch",
                     &json!({ "shelfKey": shelf, "items": [{ "targetId": illust_id, "bookmarkSeq": now }] }),
                 );
-                self.cache.invalidate_prefix(&format!("illust:{illust_id}:")).await;
+                self.cache
+                    .invalidate_prefix(&format!("illust:{illust_id}:"))
+                    .await;
                 Ok(envelope(
                     json!({ "illustId": illust_id, "bookmarked": true }),
                 ))
@@ -665,37 +653,44 @@ impl VendorPixivService {
                     "mirror.remove_target",
                     &json!({ "contentType": "illust", "targetId": illust_id }),
                 );
-                self.cache.invalidate_prefix(&format!("illust:{illust_id}:")).await;
+                self.cache
+                    .invalidate_prefix(&format!("illust:{illust_id}:"))
+                    .await;
                 Ok(envelope(
                     json!({ "illustId": illust_id, "bookmarked": false }),
                 ))
             }
             "user.workspace_bundle" => {
                 let user_id = required_u64(params, "userId")?;
-                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let force = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let start = Instant::now();
                 let detail_key = format!("user:{user_id}:detail");
                 let illusts_key = format!("user:{user_id}:illust:0");
                 let (profile_res, illusts_res) = tokio::join!(
-                    self.cache.get_or_fetch(&detail_key, ARTIST_DETAIL_TTL, force, || async {
-                        let resp = self
-                            .call_with_refresh(async |api| api.user_detail(user_id).await)
-                            .await?;
-                        let data = unwrap_api_data(resp, "user.detail")?;
-                        Ok(mapper::map_user_detail(&data))
-                    }),
-                    self.cache.get_or_fetch(&illusts_key, ARTIST_LIST_TTL, force, || async {
-                        let resp = self
-                            .call_with_refresh(async |api| {
-                                api.user_illusts(user_id, Some("illust"), None).await
-                            })
-                            .await?;
-                        let data = unwrap_api_data(resp, "user.illustrations")?;
-                        Ok(mapper::map_paged_illusts(
-                            &data.illusts,
-                            data.next_url.as_deref(),
-                        ))
-                    })
+                    self.cache
+                        .get_or_fetch(&detail_key, ARTIST_DETAIL_TTL, force, || async {
+                            let resp = self
+                                .call_with_refresh(async |api| api.user_detail(user_id).await)
+                                .await?;
+                            let data = unwrap_api_data(resp, "user.detail")?;
+                            Ok(mapper::map_user_detail(&data))
+                        }),
+                    self.cache
+                        .get_or_fetch(&illusts_key, ARTIST_LIST_TTL, force, || async {
+                            let resp = self
+                                .call_with_refresh(async |api| {
+                                    api.user_illusts(user_id, Some("illust"), None).await
+                                })
+                                .await?;
+                            let data = unwrap_api_data(resp, "user.illustrations")?;
+                            Ok(mapper::map_paged_illusts(
+                                &data.illusts,
+                                data.next_url.as_deref(),
+                            ))
+                        })
                 );
                 let (profile, profile_cached) = profile_res?;
                 let (illusts, illusts_cached) = illusts_res?;
@@ -723,7 +718,10 @@ impl VendorPixivService {
             }
             "user.detail" => {
                 let user_id = required_u64(params, "userId")?;
-                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let force = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let key = format!("user:{user_id}:detail");
                 let (mapped, _) = self
                     .cache
@@ -739,8 +737,15 @@ impl VendorPixivService {
             }
             "user.illustrations" | "user.manga" => {
                 let user_id = required_u64(params, "userId")?;
-                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
-                let kind = if method == "user.manga" { "manga" } else { "illust" };
+                let force = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let kind = if method == "user.manga" {
+                    "manga"
+                } else {
+                    "illust"
+                };
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
@@ -766,7 +771,10 @@ impl VendorPixivService {
             }
             "user.novels" => {
                 let user_id = required_u64(params, "userId")?;
-                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let force = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let offset = params
                     .get("offset")
                     .and_then(Value::as_u64)
@@ -791,7 +799,10 @@ impl VendorPixivService {
             }
             "user.bookmarks" => {
                 let user_id = required_u64(params, "userId")?;
-                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let force = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let max_id = params.get("maxBookmarkId").and_then(Value::as_u64);
                 let key = format!("user:{user_id}:bookmarks:{}", max_id.unwrap_or(0));
                 let (mapped, _) = self
@@ -815,9 +826,15 @@ impl VendorPixivService {
             }
             "user.related" | "user.following" => {
                 let user_id = required_u64(params, "userId")?;
-                let force = params.get("forceRefresh").and_then(Value::as_bool).unwrap_or(false);
+                let force = params
+                    .get("forceRefresh")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0);
-                let restrict = params.get("restrict").and_then(Value::as_str).unwrap_or("public");
+                let restrict = params
+                    .get("restrict")
+                    .and_then(Value::as_str)
+                    .unwrap_or("public");
                 let path = if method == "user.related" {
                     "/v1/user/related"
                 } else {
@@ -897,24 +914,37 @@ impl VendorPixivService {
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .unwrap_or("public");
-                self.call_with_refresh(async |api| api.user_follow_add(user_id, Some(restrict)).await)
-                    .await?;
-                self.cache.invalidate_prefix(&format!("user:{user_id}:")).await;
+                self.call_with_refresh(async |api| {
+                    api.user_follow_add(user_id, Some(restrict)).await
+                })
+                .await?;
+                self.cache
+                    .invalidate_prefix(&format!("user:{user_id}:"))
+                    .await;
                 Ok(envelope(json!({ "userId": user_id, "followed": true })))
             }
             "user.unfollow" => {
                 let user_id = required_u64(params, "userId")?;
                 self.call_with_refresh(async |api| api.user_follow_delete(user_id).await)
                     .await?;
-                self.cache.invalidate_prefix(&format!("user:{user_id}:")).await;
+                self.cache
+                    .invalidate_prefix(&format!("user:{user_id}:"))
+                    .await;
                 Ok(envelope(json!({ "userId": user_id, "followed": false })))
             }
-            "download.local_pages" | "download.shared_paths" | "download.shared_page"
-            | "download.find_shared_page" | "download.register_shared_page"
-            | "download.find_shared_asset" | "download.register_shared_asset"
+            "download.local_pages"
+            | "download.shared_paths"
+            | "download.shared_page"
+            | "download.find_shared_page"
+            | "download.register_shared_page"
+            | "download.find_shared_asset"
+            | "download.register_shared_asset"
             | "download.list_shared_assets"
-            | "download.illust" | "booru_download.execute_one" => {
-                self.dispatch_file_download(method, params).await
+            | "download.illust"
+            | "booru_download.execute_one" => self.dispatch_file_download(method, params).await,
+            "novel.recommended" | "novel.following" | "novel.read" | "novel.export_txt"
+            | "novel.import_txt" | "download.novel" => {
+                self.dispatch_novel_actions(method, params).await
             }
             "artist.resolve" => Ok(envelope(crate::artist_identity::rpc_resolve(params)?)),
             "artist.works" => Ok(envelope(crate::artist_works_rpc::rpc_works(params).await?)),

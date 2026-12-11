@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_selection_bar.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_sections.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
@@ -65,6 +66,206 @@ Future<void> _mount(
 }
 
 void main() {
+  for (final size in [
+    const Size(360, 800),
+    const Size(400, 890),
+    const Size(1280, 800),
+  ]) {
+    testWidgets(
+      'novel selection toggles and exits without opening reader at $size',
+      (tester) async {
+        final transport = _ArtistTransport(novelsOnly: true);
+        final c = _controller(transport);
+        await _mount(tester, c, size: size);
+        await _tapTab(tester, 'novels');
+        await tester.tap(_key('ptilo_artist_select_mode_btn'));
+        await tester.pumpAndSettle();
+        PtiloArtistSelectionBar selection() =>
+            tester.widget(find.byType(PtiloArtistSelectionBar));
+        expect(selection().totalCount, 2);
+        expect(selection().selectedCount, 0);
+        final novel = _key('ptilo_artist_select_novel:201');
+        await tester.ensureVisible(novel);
+        await tester.tap(novel);
+        await tester.pumpAndSettle();
+        expect(selection().selectedCount, 1);
+        expect(c.bubbles.activeWorkspace?.kind, WorkspaceBubbleKind.artist);
+        expect(transport.paramsFor('novel.read'), isEmpty);
+        await tester.tap(novel);
+        await tester.pumpAndSettle();
+        expect(selection().selectedCount, 0);
+        await tester.ensureVisible(find.text(t.ptilo.select_all));
+        await tester.tap(find.text(t.ptilo.select_all));
+        await tester.pumpAndSettle();
+        expect(selection().selectedCount, 2);
+        await tester.tap(find.text(t.ptilo.deselect_all));
+        await tester.pumpAndSettle();
+        expect(selection().selectedCount, 0);
+        await tester.tap(
+          find.byTooltip(t.ptilo.artist_workspace_finish_selection),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(PtiloArtistSelectionBar), findsNothing);
+        await tester.ensureVisible(_key('ptilo_artist_novel_novel:201'));
+        await tester.tap(_key('ptilo_artist_novel_novel:201'));
+        await tester.pumpAndSettle();
+        expect(c.bubbles.activeWorkspace?.kind, WorkspaceBubbleKind.novel);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'all selects mixed works and routes batch actions by media type',
+    (tester) async {
+      final transport = _ArtistTransport();
+      final c = _controller(transport);
+      await _mount(tester, c, size: const Size(400, 890));
+      await tester.tap(_key('ptilo_artist_select_mode_btn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(t.ptilo.select_all));
+      await tester.pumpAndSettle();
+      final selection = tester.widget<PtiloArtistSelectionBar>(
+        find.byType(PtiloArtistSelectionBar),
+      );
+      expect(selection.totalCount, 4);
+      expect(selection.selectedCount, 4);
+      for (final key in [
+        'artist_batch_bookmark_btn',
+        'artist_batch_keep_btn',
+      ]) {
+        await tester.ensureVisible(_key(key));
+        await tester.tap(_key(key));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(_key('artist_batch_download_btn'));
+      await tester.runAsync(() async {
+        transport.expectedDownloads = 4;
+        final downloadsDone = Completer<void>();
+        transport.downloadsDone = downloadsDone;
+        await tester.tap(_key('artist_batch_download_btn'));
+        await downloadsDone.future;
+      });
+      await tester.pumpAndSettle();
+      expect(transport.paramsFor('bookmark.add').map((p) => p['illustId']), [
+        101,
+        102,
+      ]);
+      expect(
+        transport.paramsFor('novel.bookmarks.add').map((p) => p['novelId']),
+        [201, 202],
+      );
+      expect(transport.paramsFor('keep.toggle').map((p) => p['nativeId']), [
+        '101',
+        '102',
+        'novel:201',
+        'novel:202',
+      ]);
+      expect(transport.paramsFor('download.illust').map((p) => p['illustId']), [
+        101,
+        102,
+      ]);
+      expect(transport.paramsFor('download.novel').map((p) => p['novelId']), [
+        201,
+        202,
+      ]);
+      expect(
+        c.bookmarkedIds,
+        containsAll(['101', '102', 'novel:201', 'novel:202']),
+      );
+      expect(
+        c.keptKeys,
+        containsAll([
+          'pixiv:101',
+          'pixiv:102',
+          'pixiv:novel:201',
+          'pixiv:novel:202',
+        ]),
+      );
+      expect(c.keptIds, isNot(contains(201)));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('novel download retry preserves its original file path', (
+    tester,
+  ) async {
+    final transport = _ArtistTransport(novelsOnly: true);
+    final c = _controller(transport);
+    await _mount(tester, c, size: const Size(400, 890));
+    c.downloadTasks = const [
+      PtiloDownloadTaskSummary(
+        taskId: 'pixiv:novel:201',
+        title: 'A short story',
+        workId: 201,
+        nativeId: 'novel:201',
+        status: 'failed',
+        outputPath: '/saved/artist/stories/201.txt',
+      ),
+    ];
+    await tester.runAsync(() => c.retryDownloadTask('pixiv:novel:201'));
+    await tester.pumpAndSettle();
+    expect(
+      transport.paramsFor('download.novel').single,
+      containsPair('destPath', '/saved/artist/stories/201.txt'),
+    );
+    expect(
+      transport.paramsFor('download.novel').single,
+      containsPair('novelId', 201),
+    );
+    expect(transport.paramsFor('download.illust'), isEmpty);
+    expect(c.lastBackendError, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'filtered novel selection only acts on matching works and clears on tab change',
+    (tester) async {
+      final transport = _ArtistTransport(novelsOnly: true);
+      final c = _controller(transport);
+      await _mount(tester, c, size: const Size(400, 890));
+      await _tapTab(tester, 'novels');
+      transport.filteredIds = ['novel:201'];
+      c.setCollectionFilter(
+        'artist:$_artist',
+        const PtiloUnifiedFilter(query: 'short'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(_key('ptilo_artist_select_mode_btn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(t.ptilo.select_all));
+      await tester.pumpAndSettle();
+      var selection = tester.widget<PtiloArtistSelectionBar>(
+        find.byType(PtiloArtistSelectionBar),
+      );
+      expect(selection.totalCount, 1);
+      expect(selection.selectedCount, 1);
+      await tester.tap(_key('artist_batch_bookmark_btn'));
+      await tester.pumpAndSettle();
+      expect(transport.paramsFor('novel.bookmarks.add').single['novelId'], 201);
+      expect(transport.paramsFor('bookmark.add'), isEmpty);
+      c.keptIds.add(201);
+      final novel = c.artistNovelsCache[_artist]!.first;
+      expect(c.isArtworkKept(novel), isFalse);
+      await c.toggleKeep(novel);
+      expect(c.isArtworkKept(novel), isTrue);
+      await c.toggleBookmark(novel);
+      expect(
+        transport.paramsFor('novel.bookmarks.remove').single['novelId'],
+        201,
+      );
+      await _tapTab(tester, 'all');
+      expect(find.byType(PtiloArtistSelectionBar), findsNothing);
+      await tester.tap(_key('ptilo_artist_select_mode_btn'));
+      await tester.pumpAndSettle();
+      selection = tester.widget<PtiloArtistSelectionBar>(
+        find.byType(PtiloArtistSelectionBar),
+      );
+      expect(selection.selectedCount, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final size in [const Size(400, 890), const Size(1280, 800)]) {
     testWidgets('novel-only artist filters query and counts at $size', (
       tester,
@@ -385,6 +586,9 @@ void main() {
 class _ArtistTransport implements PtiloCoreTransport {
   _ArtistTransport({this.zeroWorks = false, this.novelsOnly = false});
 
+  int expectedDownloads = 0;
+  Completer<void>? downloadsDone;
+
   final bool zeroWorks;
   final bool novelsOnly;
   List<String> filteredIds = [];
@@ -426,6 +630,18 @@ class _ArtistTransport implements PtiloCoreTransport {
     Map<String, Object?> params = const {},
   ]) async {
     calls.add((method, params));
+    if (expectedDownloads > 0 &&
+        (method == 'download.illust' || method == 'download.novel') &&
+        calls
+                .where(
+                  (call) =>
+                      call.$1 == 'download.illust' ||
+                      call.$1 == 'download.novel',
+                )
+                .length ==
+            expectedDownloads) {
+      downloadsDone?.complete();
+    }
     if (method == 'user.novels' && delayedNovels != null) {
       return delayedNovels!.future;
     }
@@ -475,6 +691,13 @@ class _ArtistTransport implements PtiloCoreTransport {
           for (final id in filteredIds) {'id': id},
         ],
       },
+      'keep.toggle' => {'kept': true},
+      'download.illust' || 'download.novel' => {
+        'files': ['/downloads/work'],
+        'outputPath': '/downloads/work',
+      },
+      'bookmark.add' || 'bookmark.remove' => {'bookmarked': true},
+      'novel.bookmarks.add' || 'novel.bookmarks.remove' => {'bookmarked': true},
       'novel.read' => {...novelSummary, 'text': 'This is the story text.'},
       _ => {},
     });
