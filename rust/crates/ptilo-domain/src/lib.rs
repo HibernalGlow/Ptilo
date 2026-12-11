@@ -126,15 +126,15 @@ mod tests {
     #[test]
     fn pack_widget_slots_matches_me_board_zero_gap_layout() {
         let items = vec![
-            WidgetPlacementInput { id: "me_library".into(), cols: 2, rows: 2, visible: true },
-            WidgetPlacementInput { id: "me_downloads".into(), cols: 2, rows: 1, visible: true },
-            WidgetPlacementInput { id: "me_card_style".into(), cols: 2, rows: 1, visible: true },
-            WidgetPlacementInput { id: "me_appearance".into(), cols: 2, rows: 2, visible: true },
-            WidgetPlacementInput { id: "me_dock_nav".into(), cols: 2, rows: 1, visible: true },
-            WidgetPlacementInput { id: "me_system_quick".into(), cols: 2, rows: 1, visible: true },
-            WidgetPlacementInput { id: "me_quick_review".into(), cols: 2, rows: 1, visible: true },
-            WidgetPlacementInput { id: "me_statistics".into(), cols: 1, rows: 1, visible: true },
-            WidgetPlacementInput { id: "me_following_artists".into(), cols: 1, rows: 1, visible: true },
+            WidgetPlacementInput { id: "me_library".into(), cols: 2, rows: 2, visible: true, extra: Default::default() },
+            WidgetPlacementInput { id: "me_downloads".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
+            WidgetPlacementInput { id: "me_card_style".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
+            WidgetPlacementInput { id: "me_appearance".into(), cols: 2, rows: 2, visible: true, extra: Default::default() },
+            WidgetPlacementInput { id: "me_dock_nav".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
+            WidgetPlacementInput { id: "me_system_quick".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
+            WidgetPlacementInput { id: "me_quick_review".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
+            WidgetPlacementInput { id: "me_statistics".into(), cols: 1, rows: 1, visible: true, extra: Default::default() },
+            WidgetPlacementInput { id: "me_following_artists".into(), cols: 1, rows: 1, visible: true, extra: Default::default() },
         ];
         let packed = pack_widget_slots(&items, 4);
         assert_eq!(packed.total_rows, 5);

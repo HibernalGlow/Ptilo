@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 /// Input placement for a WidgetBoard card.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetPlacementInput {
     pub id: String,
@@ -13,6 +13,11 @@ pub struct WidgetPlacementInput {
     pub rows: usize,
     #[serde(default = "default_visible")]
     pub visible: bool,
+    /// Fields this crate does not model (e.g. `customHeightDp`, `groupId`,
+    /// `shape`, `style`, `chrome`) are kept verbatim so a resolve/pack round
+    /// trip never drops client-side layout state.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 const fn default_cols() -> usize {
@@ -153,10 +158,9 @@ pub fn resolve_widget_board(
     for item in saved {
         if known.contains(item.id.as_str()) && seen.insert(item.id.as_str()) {
             merged.push(WidgetPlacementInput {
-                id: item.id.clone(),
                 cols: item.cols.clamp(1, 4),
                 rows: item.rows.clamp(1, 4),
-                visible: item.visible,
+                ..item.clone()
             });
         }
     }
@@ -189,10 +193,9 @@ pub fn cycle_widget_span(
                 .unwrap_or(0);
             let (next_cols, next_rows) = allowed_spans[(pos + 1) % allowed_spans.len()];
             WidgetPlacementInput {
-                id: item.id.clone(),
                 cols: next_cols,
                 rows: next_rows,
-                visible: item.visible,
+                ..item.clone()
             }
         })
         .collect()
@@ -219,4 +222,39 @@ pub fn move_widget_placement(
     let item = out.remove(idx);
     out.insert(target, item);
     out
+}
+
+#[cfg(test)]
+mod extra_field_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn resolve_and_cycle_preserve_unmodelled_fields() {
+        let saved: Vec<WidgetPlacementInput> = serde_json::from_value(json!([
+            {"id": "a", "cols": 2, "rows": 1, "visible": true,
+             "customHeightDp": 312.0, "groupId": "stack_search",
+             "shape": "pill", "style": "tonal", "chrome": "none"}
+        ])).unwrap();
+        let defaults: Vec<WidgetPlacementInput> = serde_json::from_value(json!([
+            {"id": "a"}, {"id": "b"}
+        ])).unwrap();
+
+        let resolved = resolve_widget_board(&saved, &defaults);
+        let out = serde_json::to_value(&resolved).unwrap();
+        assert_eq!(out[0]["customHeightDp"], json!(312.0));
+        assert_eq!(out[0]["groupId"], json!("stack_search"));
+        assert_eq!(out[0]["shape"], json!("pill"));
+        assert_eq!(out[0]["style"], json!("tonal"));
+        assert_eq!(out[0]["chrome"], json!("none"));
+        assert_eq!(out[1]["id"], json!("b"));
+        assert!(out[1].get("customHeightDp").is_none());
+
+        let cycled = cycle_widget_span(&resolved, "a", &[(2, 1), (4, 2)]);
+        let out = serde_json::to_value(&cycled).unwrap();
+        assert_eq!(out[0]["cols"], json!(4));
+        assert_eq!(out[0]["rows"], json!(2));
+        assert_eq!(out[0]["customHeightDp"], json!(312.0));
+        assert_eq!(out[0]["groupId"], json!("stack_search"));
+    }
 }
