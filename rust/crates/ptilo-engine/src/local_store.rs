@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 
 use crate::local_extended::{self, EXTENDED_TABLES_SQL, StoredAccountProfile, StoredAccountTokens};
 
+mod support;
+use support::*;
+
 const EXTRA_LOCAL_TABLES_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS ptilo_watch_later (
     workId INTEGER NOT NULL,
@@ -990,77 +993,5 @@ impl LocalEngine {
         self.conn.lock().map_err(|_| PtiloError::Internal {
             message: "sqlite connection lock poisoned".into(),
         })
-    }
-}
-
-fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
-    ptilo_storage::recommendation_history_repo::migrate(conn)?;
-    conn.execute_batch(ROOM_V14_BASELINE_SQL).map_err(sql_err)?;
-    conn.execute_batch(EXTRA_LOCAL_TABLES_SQL).map_err(sql_err)?;
-    conn.execute_batch(EXTENDED_TABLES_SQL).map_err(sql_err)?;
-    conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
-        .map_err(sql_err)?;
-    conn.execute_batch(crate::search_presets_and_ranking::SEARCH_PRESETS_AND_RANKING_SQL)
-        .map_err(sql_err)?;
-    conn.execute_batch(crate::bookmark_mirror::BOOKMARK_MIRROR_TABLES_SQL)
-        .map_err(sql_err)?;
-    conn.execute_batch(crate::discovery_and_tags::DISCOVERY_AND_SUBSCRIPTIONS_SQL)
-        .map_err(sql_err)?;
-    conn.execute_batch(crate::booru_download_and_diag::BOORU_DOWNLOAD_TABLES_SQL)
-        .map_err(sql_err)?;
-    conn.execute_batch(crate::desktop_storage_ext::DESKTOP_STORAGE_EXT_SQL)
-        .map_err(sql_err)?;
-    conn.execute_batch(crate::p1_domains::P1_DOMAINS_SQL)
-        .map_err(sql_err)?;
-    conn.execute_batch(crate::p2_domains::P2_DOMAINS_SQL)
-        .map_err(sql_err)?;
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS freya_storage_meta (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        );",
-    )
-    .map_err(sql_err)?;
-    Ok(())
-}
-
-fn resolve_default_db_path() -> PathBuf {
-    if let Ok(env_path) = std::env::var("PTILO_RUST_DB_PATH")
-        && !env_path.trim().is_empty()
-    {
-        return PathBuf::from(env_path);
-    }
-    if let Ok(Some(freya_db)) = crate::ffi::freya_desktop_storage::active_rust_path() {
-        return freya_db;
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home).join(".ptilo").join("ptilo_rust.db");
-    }
-    std::env::temp_dir().join("ptilo_rust.db")
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-fn req_i64(params: &Value, key: &str) -> Result<i64, PtiloError> {
-    params
-        .get(key)
-        .and_then(Value::as_i64)
-        .ok_or_else(|| PtiloError::InvalidArgument {
-            message: format!("missing required integer parameter: {key}"),
-        })
-}
-
-fn envelope(data: Value) -> Value {
-    json!({ "ok": true, "data": data })
-}
-
-fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage {
-        message: err.to_string(),
     }
 }
