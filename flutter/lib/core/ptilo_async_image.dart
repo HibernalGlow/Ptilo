@@ -472,7 +472,17 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       logicalWidth,
       efficient ? math.min(dpr, 1.5) : dpr,
     );
-    if (!efficient) return ResizeImage.resizeIfNeeded(width, null, source);
+    if (!efficient) {
+      // Bound both dimensions even for detail images so ultra-tall strips
+      // cannot decode into multi-hundred-MB bitmaps.
+      const maxDetailEdge = 3072;
+      return ResizeImage(
+        source,
+        width: math.min(width ?? maxDetailEdge, maxDetailEdge),
+        height: maxDetailEdge,
+        policy: ResizeImagePolicy.fit,
+      );
+    }
     // Bound both dimensions: a narrow but very tall source can otherwise
     // still decode to a large bitmap. 'fit' preserves the source aspect ratio.
     const maxEdge = 768;
@@ -501,7 +511,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
             ? IconButton.filledTonal(
                 tooltip: t.ptilo.retry_loading_images,
                 onPressed: _handleRetry,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
               )
             : _loading
             ? SizedBox(
@@ -512,11 +522,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
                 ),
               )
             : widget.fallbackIcon != null
-            ? Icon(
-                widget.fallbackIcon,
-                size: 20,
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.42),
-              )
+            ? VenireAutoGlyphIcon.fromIconData(widget.fallbackIcon, size: 20, color: scheme.onSurfaceVariant.withValues(alpha: 0.42))
             : const SizedBox.shrink(),
       ),
     );
@@ -611,18 +617,10 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
           if (wasSynchronouslyLoaded) return child;
           final motion = VenireMotionTheme.of(context);
           if (thumbUnderlay != null) {
-            final loaded = frame != null;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                thumbUnderlay,
-                AnimatedOpacity(
-                  opacity: loaded ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  child: child,
-                ),
-              ],
+            return _PtiloUnderlayReveal(
+              underlay: thumbUnderlay,
+              loaded: frame != null,
+              child: child,
             );
           }
           if (localPath == null || efficient) {
@@ -660,6 +658,58 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
             builder: (context, constraints) =>
                 imageForWidth(context, constraints.maxWidth),
           );
+  }
+}
+
+/// 淡入完成后自动卸载缩略图占位层，避免在详情页持续持有双份纹理。
+class _PtiloUnderlayReveal extends StatefulWidget {
+  const _PtiloUnderlayReveal({
+    required this.underlay,
+    required this.loaded,
+    required this.child,
+  });
+
+  final Widget underlay;
+  final bool loaded;
+  final Widget child;
+
+  @override
+  State<_PtiloUnderlayReveal> createState() => _PtiloUnderlayRevealState();
+}
+
+class _PtiloUnderlayRevealState extends State<_PtiloUnderlayReveal> {
+  bool _underlayRemoved = false;
+
+  @override
+  void didUpdateWidget(covariant _PtiloUnderlayReveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.loaded && _underlayRemoved) {
+      _underlayRemoved = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_underlayRemoved && widget.loaded) {
+      return widget.child;
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.underlay,
+        AnimatedOpacity(
+          opacity: widget.loaded ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          onEnd: () {
+            if (widget.loaded && !_underlayRemoved && mounted) {
+              setState(() => _underlayRemoved = true);
+            }
+          },
+          child: widget.child,
+        ),
+      ],
+    );
   }
 }
 

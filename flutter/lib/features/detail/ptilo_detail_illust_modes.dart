@@ -583,6 +583,27 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
                 }
               },
               onOpenPage: widget.onOpenReader,
+              thumbnailBuilder: (context, idx) {
+                final url = idx < pageUrls.length
+                    ? pageUrls[idx]
+                    : art.previewUrl;
+                return url.isNotEmpty
+                    ? PtiloAsyncImage(
+                        url: url,
+                        client: c.client,
+                        headers: art.mediaHeaders,
+                        isThumbnail: true,
+                        decodeLogicalWidth: 120,
+                        fit: BoxFit.cover,
+                        fallbackTopColor: scheme.surfaceContainerHigh,
+                        fallbackBottomColor: scheme.surfaceContainer,
+                      )
+                    : ColoredBox(
+                        color: scheme.surfaceContainerHigh.withValues(
+                          alpha: 0.65,
+                        ),
+                      );
+              },
               pageBuilder: (context, idx, _) => pageTile(idx),
             )
           : pageTile(0);

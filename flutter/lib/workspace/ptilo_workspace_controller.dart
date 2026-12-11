@@ -29,6 +29,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controller.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart'
     show buildPtiloMediaRequest;
+import 'package:ptilo_flutter/core/ptilo_lru_cache.dart';
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
@@ -171,9 +172,44 @@ final class PtiloWorkspaceController extends ChangeNotifier
       <(String, String), ({PtiloArtworkItem artwork, int page})>{};
 
   void _notifyWorkspaceListeners() => notifyListeners();
+  Timer? _coalescedNotifyTimer;
+  int _notifyGeneration = 0;
+  (int, int, List<PtiloArtworkItem>)? _knownPoolCache;
+
+  static WorkspaceMemorySnapshot? _readWorkspaceMemorySnapshot() {
+    try {
+      final cache = PaintingBinding.instance.imageCache;
+      final maxBytes = cache.maximumSizeBytes;
+      if (maxBytes <= 0) return null;
+      return WorkspaceMemorySnapshot(
+        usedBytes: cache.currentSizeBytes,
+        maxBytes: maxBytes,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _scheduleCoalescedNotify() {
+    if (_disposed || _coalescedNotifyTimer?.isActive == true) return;
+    _coalescedNotifyTimer = Timer(const Duration(milliseconds: 16), () {
+      _coalescedNotifyTimer = null;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  @override
+  void notifyListeners() {
+    _notifyGeneration++;
+    _knownPoolCache = null;
+    super.notifyListeners();
+  }
+
   @override
   final ContentSourceRegistry sourceRegistry;
-  final WorkspaceBubbleController bubbles = WorkspaceBubbleController();
+  late final WorkspaceBubbleController bubbles = WorkspaceBubbleController(
+    memorySnapshotProvider: _readWorkspaceMemorySnapshot,
+  );
   final QuickReviewController quickReview = QuickReviewController(
     useStackMode: true,
   );
@@ -247,24 +283,40 @@ final class PtiloWorkspaceController extends ChangeNotifier
   ({int accountId, Object token, Future<void> future})? _bookmarkHistoryRequest;
   List<PtiloBrowseHistoryItem> browseHistory = [];
 
-  // ── 详情页与气泡工作区实时数据 ──
-  final Map<String, PtiloIllustDetail> detailCache = {};
-  final Map<String, List<PtiloIllustComment>> commentsCache = {};
-  final Map<String, List<PtiloArtworkItem>> relatedCache = {};
-  final Map<String, String?> relatedNextCursorCache = {};
+  // ── 详情页与气泡工作区实时数据（有界 LRU，防止长时间看图/开气泡后 Heap 无限膨胀）──
+  final PtiloLruMap<String, PtiloIllustDetail> detailCache = PtiloLruMap(
+    maxEntries: 100,
+  );
+  final PtiloLruMap<String, List<PtiloIllustComment>> commentsCache =
+      PtiloLruMap(maxEntries: 80);
+  final PtiloLruMap<String, List<PtiloArtworkItem>> relatedCache = PtiloLruMap(
+    maxEntries: 80,
+  );
+  final PtiloLruMap<String, String?> relatedNextCursorCache = PtiloLruMap(
+    maxEntries: 80,
+  );
   bool loadingMoreRelated = false;
-  final Map<String, PtiloUserDetail> artistProfileCache = {};
-  final Map<String, List<PtiloArtworkItem>> artistIllustsCache = {};
-  final Map<String, List<PtiloArtworkItem>> artistMangaCache = {};
-  final Map<String, List<PtiloArtworkItem>> artistBookmarksCache = {};
-  final Map<String, List<PtiloArtworkItem>> artistNovelsCache = {};
+  final PtiloLruMap<String, PtiloUserDetail> artistProfileCache = PtiloLruMap(
+    maxEntries: 60,
+  );
+  final PtiloLruMap<String, List<PtiloArtworkItem>> artistIllustsCache =
+      PtiloLruMap(maxEntries: 32);
+  final PtiloLruMap<String, List<PtiloArtworkItem>> artistMangaCache =
+      PtiloLruMap(maxEntries: 32);
+  final PtiloLruMap<String, List<PtiloArtworkItem>> artistBookmarksCache =
+      PtiloLruMap(maxEntries: 24);
+  final PtiloLruMap<String, List<PtiloArtworkItem>> artistNovelsCache =
+      PtiloLruMap(maxEntries: 24);
   final externalArtistCaches = PtiloExternalArtistCaches();
-  final Map<String, List<({String name, String? translatedName, int count})>>
-  artistTagsCache = {};
-  final Map<String, List<PtiloUserSearchSummary>> artistRelatedCache = {};
+  final PtiloLruMap<String, List<({String name, String? translatedName, int count})>>
+  artistTagsCache = PtiloLruMap(maxEntries: 40);
+  final PtiloLruMap<String, List<PtiloUserSearchSummary>> artistRelatedCache =
+      PtiloLruMap(maxEntries: 40);
   final Map<String, String?> artistActiveTagFilter = {};
   final Set<String> loadingArtistRelatedIds = {};
-  final Map<String, PtiloNovelRead> novelReadCache = {};
+  final PtiloLruMap<String, PtiloNovelRead> novelReadCache = PtiloLruMap(
+    maxEntries: 24,
+  );
 
   @override
   void persistFeedLayoutMode(String destination, String mode) {
@@ -665,13 +717,13 @@ final class PtiloWorkspaceController extends ChangeNotifier
       _safeCall(() => client.getIllustrationDetail(id)).then((detail) {
         if (detail != null && current()) {
           detailCache[art.id] = detail;
-          notifyListeners();
+          _scheduleCoalescedNotify();
         }
       }),
       _safeCall(() => client.getIllustComments(id)).then((comments) {
         if (comments != null && current()) {
           commentsCache[art.id] = comments;
-          notifyListeners();
+          _scheduleCoalescedNotify();
         }
       }),
       _safeCall(() => client.getRelatedIllustrations(id, limit: 12))
@@ -679,7 +731,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
             if (related != null && current()) {
               relatedCache[art.id] = _mapSummaries(related.items);
               relatedNextCursorCache[art.id] = related.nextCursor;
-              notifyListeners();
+              _scheduleCoalescedNotify();
             }
           }),
     ]);
@@ -815,6 +867,18 @@ final class PtiloWorkspaceController extends ChangeNotifier
   }
 
   List<PtiloArtworkItem> get knownArtworksPool {
+    final countSig =
+        recommendItems.length ^
+        (discoverHotItems.length << 4) ^
+        (discoverMonthlyItems.length << 8) ^
+        (rankingItems.length << 12) ^
+        (followingItems.length << 16) ^
+        (remoteSearchItems.length << 20) ^
+        (remoteBookmarkItems.length << 24);
+    final cached = _knownPoolCache;
+    if (cached != null && cached.$1 == _notifyGeneration && cached.$2 == countSig) {
+      return cached.$3;
+    }
     final map = <String, PtiloArtworkItem>{};
     for (final list in [
       recommendItems,
@@ -830,7 +894,40 @@ final class PtiloWorkspaceController extends ChangeNotifier
         map.putIfAbsent(item.id, () => item);
       }
     }
-    return map.values.toList(growable: false);
+    final result = map.values.toList(growable: false);
+    _knownPoolCache = (_notifyGeneration, countSig, result);
+    return result;
+  }
+
+  /// 系统内存压力回调：驱动气泡 Rust LRU 紧急休眠、收缩非活跃数据缓存并清理空闲解码位图。
+  void trimCachesUnderMemoryPressure() {
+    if (_disposed) return;
+    bubbles.trimUnderMemoryPressure(
+      const WorkspaceMemorySnapshot(usedBytes: 95, maxBytes: 100),
+    );
+    final liveArtistIds = <String>{};
+    final liveWorkIds = <String>{};
+    for (final ws in bubbles.workspaces) {
+      if (ws.dormant) continue;
+      if (ws.artistId.isNotEmpty) liveArtistIds.add(ws.artistId);
+      liveArtistIds.add(ws.workspaceId);
+      liveWorkIds.addAll(ws.localDetailStack);
+    }
+    detailCache.trimTo(16, isProtected: liveWorkIds.contains);
+    commentsCache.trimTo(16, isProtected: liveWorkIds.contains);
+    relatedCache.trimTo(16, isProtected: liveWorkIds.contains);
+    relatedNextCursorCache.trimTo(16, isProtected: liveWorkIds.contains);
+    artistProfileCache.trimTo(12, isProtected: liveArtistIds.contains);
+    artistIllustsCache.trimTo(8, isProtected: liveArtistIds.contains);
+    artistMangaCache.trimTo(8, isProtected: liveArtistIds.contains);
+    artistBookmarksCache.trimTo(6, isProtected: liveArtistIds.contains);
+    artistNovelsCache.trimTo(6, isProtected: liveArtistIds.contains);
+    artistTagsCache.trimTo(12, isProtected: liveArtistIds.contains);
+    artistRelatedCache.trimTo(8, isProtected: liveArtistIds.contains);
+    novelReadCache.trimTo(6, isProtected: liveArtistIds.contains);
+    try {
+      PaintingBinding.instance.imageCache.clear();
+    } catch (_) {}
   }
 
   // ── 业务操作（直连 Rust / Kotlin 后端）──
@@ -868,6 +965,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   @override
   void dispose() {
     _disposed = true;
+    _coalescedNotifyTimer?.cancel();
     VenireCreatorPageHost.registerWorkOpener(null);
     _autocompleteDebounce?.cancel();
     _bubbleSaveTimer?.cancel();

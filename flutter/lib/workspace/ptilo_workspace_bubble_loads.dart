@@ -39,9 +39,66 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     }
   }
 
+  void _reportBubbleUsage(String workspaceId, {bool isLoading = false}) {
+    final idx = bubbles.workspaces.indexWhere(
+      (w) => w.workspaceId == workspaceId,
+    );
+    if (idx < 0) return;
+    final ws = bubbles.workspaces[idx];
+    if (ws.dormant) return;
+    final int estimatedBytes;
+    final int itemCount;
+    switch (ws.kind) {
+      case WorkspaceBubbleKind.artist:
+        final artistId = ws.artistId.isEmpty ? ws.workspaceId : ws.artistId;
+        final worksCount =
+            (artistIllustsCache[artistId]?.length ?? 0) +
+            (artistMangaCache[artistId]?.length ?? 0) +
+            (artistNovelsCache[artistId]?.length ?? 0);
+        final bookmarksCount = artistBookmarksCache[artistId]?.length ?? 0;
+        itemCount = worksCount + bookmarksCount;
+        estimatedBytes = estimateArtistWorkspaceBytes(
+          worksCount: worksCount,
+          bookmarksCount: bookmarksCount,
+          artworkTabsCount: ws.localDetailStack.length,
+        );
+      case WorkspaceBubbleKind.novel:
+        final read = novelReadCache[ws.workspaceId];
+        final textChars = read?.text.length ?? 0;
+        final imageCount = read?.embeddedImageUrls.length ?? 0;
+        itemCount = imageCount;
+        estimatedBytes = estimateNovelWorkspaceBytes(
+          textChars: textChars,
+          imageCount: imageCount,
+        );
+      case WorkspaceBubbleKind.specialPanel:
+      case WorkspaceBubbleKind.novelSeries:
+      case WorkspaceBubbleKind.manga:
+      case WorkspaceBubbleKind.custom:
+        itemCount = ws.itemCount;
+        estimatedBytes = estimateSpecialPanelBytes(
+          itemCount: itemCount,
+          hasDetailOpen: ws.localDetailStack.isNotEmpty,
+        );
+    }
+    bubbles.reportWorkspaceUsage(
+      workspaceId,
+      estimatedBytes: estimatedBytes,
+      itemCount: itemCount,
+      isLoading: isLoading,
+    );
+  }
+
   void _discardClosedBubbleLoads() {
     final openIds = {
       for (final workspace in bubbles.workspaces) workspace.workspaceId,
+    };
+    final liveArtistIds = {
+      for (final workspace in bubbles.workspaces)
+        if (!workspace.dormant) ...[
+          workspace.workspaceId,
+          if (workspace.artistId.isNotEmpty) workspace.artistId,
+        ],
     };
     _bubbleRequests.removeWhere(
       (key, req) => req.inBubble && !openIds.contains(key.$1),
@@ -52,6 +109,11 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
           (workspace.workspaceId, workId),
     };
     _bubbleDetails.removeWhere((key, _) => !detailKeys.contains(key));
+    // 关闭或休眠气泡后，顺带把超出常规容量的离屏画师缓存收缩回保护集合内。
+    artistIllustsCache.trimTo(20, isProtected: liveArtistIds.contains);
+    artistMangaCache.trimTo(20, isProtected: liveArtistIds.contains);
+    artistBookmarksCache.trimTo(16, isProtected: liveArtistIds.contains);
+    artistNovelsCache.trimTo(16, isProtected: liveArtistIds.contains);
   }
 
   void openBubbleDetail(
@@ -63,6 +125,7 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
       return;
     _bubbleDetails[(workspaceId, artwork.id)] = (artwork: artwork, page: page);
     bubbles.openLocalDetail(workspaceId, artwork.id);
+    _reportBubbleUsage(workspaceId);
   }
 
   ({PtiloArtworkItem artwork, int page})? bubbleDetail(
@@ -149,7 +212,10 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
         }
       } finally {
         _finishBubbleLoad(artistId, request.token);
-        if (!_disposed) _notifyWorkspaceListeners();
+        if (!_disposed) {
+          _reportBubbleUsage(artistId);
+          _notifyWorkspaceListeners();
+        }
       }
       return;
     }
@@ -230,7 +296,10 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
       ]);
     } finally {
       _finishBubbleLoad(artistId, request.token);
-      if (!_disposed) _notifyWorkspaceListeners();
+      if (!_disposed) {
+        _reportBubbleUsage(artistId);
+        _notifyWorkspaceListeners();
+      }
     }
   }
 
@@ -301,7 +370,10 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
       }
     } finally {
       _finishBubbleLoad(artistId, request.token, content);
-      if (!_disposed) _notifyWorkspaceListeners();
+      if (!_disposed) {
+        _reportBubbleUsage(artistId);
+        _notifyWorkspaceListeners();
+      }
     }
   }
 
@@ -410,6 +482,7 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     _finishBubbleLoad(workspaceId, request.token);
     if (isCurrent && read != null) {
       novelReadCache[workspaceId] = read;
+      _reportBubbleUsage(workspaceId);
       _notifyWorkspaceListeners();
     }
   }
