@@ -183,6 +183,35 @@ impl PixivWebReads {
         path: &str,
         params: &[(&str, &str)],
     ) -> pixiv_client::Result<Response> {
+        self.request(local, token, path, params, None).await
+    }
+
+    pub async fn post_form(
+        &self,
+        local: &LocalEngine,
+        token: Option<&str>,
+        path: &str,
+        form: &[(&str, &str)],
+    ) -> pixiv_client::Result<Value> {
+        let raw: Value = self
+            .request(local, token, path, &[], Some(form))
+            .await?
+            .json()
+            .await?;
+        if raw.get("error").is_some_and(|value| !value.is_null()) {
+            return Err(PixivError::Other("Pixiv returned an error response".into()));
+        }
+        Ok(raw)
+    }
+
+    async fn request(
+        &self,
+        local: &LocalEngine,
+        token: Option<&str>,
+        path: &str,
+        params: &[(&str, &str)],
+        form: Option<&[(&str, &str)]>,
+    ) -> pixiv_client::Result<Response> {
         let build_url = |b: &str| -> pixiv_client::Result<Url> {
             let mut url = Url::parse(&format!("{}{path}", b.trim_end_matches('/')))
                 .map_err(|_| PixivError::Other("invalid Pixiv API URL".into()))?;
@@ -192,8 +221,11 @@ impl PixivWebReads {
             Ok(url)
         };
         let send_req = |c: Client, u: Url| async move {
-            let mut request = c
-                .get(u)
+            let request = match form {
+                Some(form) => c.post(u).form(form),
+                None => c.get(u),
+            };
+            let mut request = request
                 .header("Referer", "https://app-api.pixiv.net/")
                 .header("Accept-Language", "zh_CN")
                 .header("App-Accept-Language", "zh-hans");
@@ -252,11 +284,15 @@ impl PixivWebReads {
         if !status.is_success() {
             // Pixiv sometimes reports an invalid access token as HTTP 400 rather than 401.
             // Do not retry unrelated bad requests or include the response body in diagnostics.
-            if token.is_some() && status == StatusCode::BAD_REQUEST
+            if token.is_some()
+                && status == StatusCode::BAD_REQUEST
                 && let Ok(body) = response.json::<Value>().await
-                && body.pointer("/error/message").and_then(Value::as_str).is_some_and(|message| {
-                    message.contains("OAuth process") && message.contains("Access Token")
-                })
+                && body
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .is_some_and(|message| {
+                        message.contains("OAuth process") && message.contains("Access Token")
+                    })
             {
                 return Err(PixivError::Status(StatusCode::UNAUTHORIZED));
             }
@@ -309,7 +345,9 @@ impl PixivWebReads {
         if let Some(offset) = &offset {
             query.push(("offset", offset));
         }
-        let response = self.get(local, token, "/v3/illust/comments", &query).await?;
+        let response = self
+            .get(local, token, "/v3/illust/comments", &query)
+            .await?;
         map_comments(&response.json().await?)
     }
 }
@@ -338,8 +376,7 @@ fn parse_web_novel(html: &str) -> pixiv_client::Result<Value> {
             {
                 return Some(novel_val);
             }
-            parse_json_object_prefix(raw)
-                .map(|root| root.get("novel").cloned().unwrap_or(root))
+            parse_json_object_prefix(raw).map(|root| root.get("novel").cloned().unwrap_or(root))
         })
         .or_else(|| find_novel_object_in_scripts(html))
         .ok_or_else(|| {

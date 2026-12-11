@@ -49,20 +49,7 @@ extension _PtiloArtistWorkspaceGridExt on _PtiloArtistWorkspaceState {
           }
         },
       );
-      if (!_selecting) return card;
-      final selected = _selected.contains(art.id);
-      return BentoTileSurface(
-        selected: selected,
-        semanticLabel: art.title,
-        onTap: () => _toggleWorkSelection(art.id),
-        child: ExcludeSemantics(
-          child: ExcludeFocus(
-            child: IgnorePointer(
-              child: Padding(padding: const EdgeInsets.all(3), child: card),
-            ),
-          ),
-        ),
-      );
+      return _selectableTile(art, card);
     }
 
     return SliverLayoutBuilder(
@@ -172,16 +159,34 @@ extension _PtiloArtistWorkspaceGridExt on _PtiloArtistWorkspaceState {
     );
   }
 
-  Widget _novelTile(
-    PtiloArtworkItem novel,
-    List<PtiloArtworkItem> allNovels,
-  ) => PtiloArtistExpressiveNovelTile(
-    controller: _controller,
-    artistId: _artistId,
-    authorName: _profile?.name.isNotEmpty == true
-        ? _profile!.name
-        : widget.workspace.displayTitle,
-    novel: novel,
-    allNovels: allNovels,
-  );
+  Widget _selectableTile(PtiloArtworkItem art, Widget tile) {
+    if (!_selecting) return tile;
+    return BentoTileSurface(
+      key: ValueKey('ptilo_artist_select_${art.id}'),
+      selected: _selected.contains(art.id),
+      semanticLabel: art.title,
+      onTap: () => _toggleWorkSelection(art.id),
+      child: ExcludeSemantics(
+        child: ExcludeFocus(
+          child: IgnorePointer(
+            child: Padding(padding: const EdgeInsets.all(3), child: tile),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _novelTile(PtiloArtworkItem novel, List<PtiloArtworkItem> allNovels) =>
+      _selectableTile(
+        novel,
+        PtiloArtistExpressiveNovelTile(
+          controller: _controller,
+          artistId: _artistId,
+          authorName: _profile?.name.isNotEmpty == true
+              ? _profile!.name
+              : widget.workspace.displayTitle,
+          novel: novel,
+          allNovels: allNovels,
+        ),
+      );
 }

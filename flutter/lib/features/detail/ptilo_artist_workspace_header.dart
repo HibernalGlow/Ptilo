@@ -6,6 +6,7 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
     required _ArtistWorkspaceTab tab,
     required String? externalSource,
     required List<PtiloArtworkItem> works,
+    required int selectableCount,
     required int totalCount,
   }) {
     final c = _controller;
@@ -73,7 +74,7 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
             ),
           ],
         );
-        final selectEnabled = !(works.isEmpty && !_selecting);
+        final selectEnabled = selectableCount > 0 || _selecting;
         final followEnabled = profile != null && !_followBusy;
         final actionItems = <ConnectedButtonItem>[
           if (tab.showsArtwork) ...[
@@ -115,25 +116,25 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
                 },
               ),
             ),
-          if (tab.showsArtwork) ...[
-            if (works.isNotEmpty)
-              ConnectedButtonItem(
-                key: const ValueKey('ptilo_artist_quick_review_btn'),
-                tooltip: labels.quick_review,
-                icon: const GlyphIcon(AppGlyphs.paintbrush),
-                onPressed: () => openPtiloScopedQuickReview(
-                  context,
-                  controller: c,
-                  works: works,
-                  title: name,
-                  settingsStore: PtiloCardSettingsScope.storeOf(context),
-                  onOpenDetail: (art) => c.openBubbleDetail(_id, art),
-                  onOpenArtist: (id, artistName) {
-                    if (id != _id) c.openArtistBubble(id, artistName);
-                  },
-                  onHandoffWorks: widget.onHandoffWorks,
-                ),
+          if (tab.showsArtwork && works.isNotEmpty)
+            ConnectedButtonItem(
+              key: const ValueKey('ptilo_artist_quick_review_btn'),
+              tooltip: labels.quick_review,
+              icon: const GlyphIcon(AppGlyphs.paintbrush),
+              onPressed: () => openPtiloScopedQuickReview(
+                context,
+                controller: c,
+                works: works,
+                title: name,
+                settingsStore: PtiloCardSettingsScope.storeOf(context),
+                onOpenDetail: (art) => c.openBubbleDetail(_id, art),
+                onOpenArtist: (id, artistName) {
+                  if (id != _id) c.openArtistBubble(id, artistName);
+                },
+                onHandoffWorks: widget.onHandoffWorks,
               ),
+            ),
+          if (tab.supportsSelection)
             ConnectedButtonItem(
               key: const ValueKey('ptilo_artist_select_mode_btn'),
               tooltip: labels.artist_workspace_select,
@@ -142,7 +143,6 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
               icon: const GlyphIcon(AppGlyphs.checklist),
               onPressed: selectEnabled ? _toggleSelectionMode : null,
             ),
-          ],
           if (widget.onHandoffWorks != null &&
               (handoffItems.isNotEmpty || loadArtistPages != null))
             ConnectedButtonItem(

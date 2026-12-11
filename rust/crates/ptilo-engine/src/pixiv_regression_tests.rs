@@ -27,7 +27,11 @@ impl Fixture {
                 assert_eq!(line.split_whitespace().nth(1), Some(reply.path));
                 assert_eq!(
                     line.split_whitespace().next(),
-                    Some(if reply.oauth_form.is_some() { "POST" } else { "GET" })
+                    Some(if reply.oauth_form.is_some() {
+                        "POST"
+                    } else {
+                        "GET"
+                    })
                 );
                 let mut authorization = None;
                 let mut length = 0;
@@ -49,7 +53,8 @@ impl Fixture {
                 let mut body = vec![0; length];
                 stream.read_exact(&mut body).await.unwrap();
                 if let Some(expected) = reply.oauth_form {
-                    let form = url::form_urlencoded::parse(&body).collect::<std::collections::HashMap<_, _>>();
+                    let form = url::form_urlencoded::parse(&body)
+                        .collect::<std::collections::HashMap<_, _>>();
                     for (key, value) in expected {
                         assert_eq!(form.get(*key).map(|value| value.as_ref()), Some(*value));
                     }
@@ -312,7 +317,10 @@ async fn cold_session_refreshes_only_after_401_persists_and_clears_removed_accou
             ..ok(COMMENTS, Some("Bearer stored"), "")
         },
         Reply {
-            oauth_form: Some(&[("grant_type", "refresh_token"), ("refresh_token", "stored-refresh")]),
+            oauth_form: Some(&[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", "stored-refresh"),
+            ]),
             ..ok(
                 "/auth/token",
                 None,
@@ -380,17 +388,40 @@ async fn pkce_login_persists_account_and_authorizes_ranking_and_trending_after_r
     const RANK: &str = "/v1/illust/ranking?mode=day";
     const TAGS: &str = "/v1/trending-tags/illust";
     let mut fixture = Fixture::launch(vec![
-        ok("/v1/walkthrough/illusts", None, r#"{"illusts":[{"id":41,"title":"Guest work"}]}"#),
+        ok(
+            "/v1/walkthrough/illusts",
+            None,
+            r#"{"illusts":[{"id":41,"title":"Guest work"}]}"#,
+        ),
         Reply {
-            oauth_form: Some(&[("grant_type", "authorization_code"), ("code", "fixture-code"),
+            oauth_form: Some(&[
+                ("grant_type", "authorization_code"),
+                ("code", "fixture-code"),
                 ("code_verifier", "fixture-verifier"),
-                ("redirect_uri", "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback")]),
-            ..ok("/auth/token", None, r#"{"access_token":"fresh","refresh_token":"stored-refresh",
-                "expires_in":7200,"user":{"id":55,"name":"Fixture artist","account":"fixture"}}"#)
+                (
+                    "redirect_uri",
+                    "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback",
+                ),
+            ]),
+            ..ok(
+                "/auth/token",
+                None,
+                r#"{"access_token":"fresh","refresh_token":"stored-refresh",
+                "expires_in":7200,"user":{"id":55,"name":"Fixture artist","account":"fixture"}}"#,
+            )
         },
-        ok(RANK, Some("Bearer fresh"), r#"{"illusts":[{"id":42,"title":"Ranked work"}]}"#),
-        ok(TAGS, Some("Bearer fresh"), r#"{"trend_tags":[{"tag":"Fixture tag","illust":{"id":42,"title":"Ranked work"}}]}"#),
-    ]).await;
+        ok(
+            RANK,
+            Some("Bearer fresh"),
+            r#"{"illusts":[{"id":42,"title":"Ranked work"}]}"#,
+        ),
+        ok(
+            TAGS,
+            Some("Bearer fresh"),
+            r#"{"trend_tags":[{"tag":"Fixture tag","illust":{"id":42,"title":"Ranked work"}}]}"#,
+        ),
+    ])
+    .await;
     let service = fixture.service();
     for method in ["ranking.feed", "search.trending_tags"] {
         let err = service.dispatch_json(method, &json!({})).await.unwrap_err();
@@ -415,7 +446,8 @@ async fn pkce_login_persists_account_and_authorizes_ranking_and_trending_after_r
 
 #[tokio::test]
 async fn illustration_feeds_preserve_query_cursor_and_auth() {
-    const CURSOR: &str = "https://app-api.pixiv.net/v1/illust/recommended?offset=30&content_type=illust";
+    const CURSOR: &str =
+        "https://app-api.pixiv.net/v1/illust/recommended?offset=30&content_type=illust";
     let mut fixture = Fixture::launch(vec![
         ok("/v1/illust/recommended?content_type=illust&include_ranking_illusts=true", Some("Bearer saved"), r#"{
             "illusts":[{"id":81,"title":"Test work 81"}],"next_url":"https://app-api.pixiv.net/v1/illust/recommended?offset=30&content_type=illust"
@@ -430,17 +462,37 @@ async fn illustration_feeds_preserve_query_cursor_and_auth() {
     let first = data(&engine, "feed.home", json!({})).await;
     assert_eq!(first["items"][0]["id"], 81);
     assert_eq!(first["nextCursor"], CURSOR);
-    for cursor in ["https://bad.example/v1/illust/recommended?offset=30",
+    for cursor in [
+        "https://bad.example/v1/illust/recommended?offset=30",
         "https://app-api.pixiv.net:444/v1/illust/recommended?offset=30",
         "https://app-api.pixiv.net/v1/illust/ranking?offset=30",
-        "https://name@app-api.pixiv.net/v1/illust/recommended?offset=30"] {
-        assert!(matches!(engine.dispatch_json("feed.home", &json!({"cursor": cursor})).await,
-            Err(ptilo_contracts::PtiloError::InvalidArgument { .. })));
+        "https://name@app-api.pixiv.net/v1/illust/recommended?offset=30",
+    ] {
+        assert!(matches!(
+            engine
+                .dispatch_json("feed.home", &json!({"cursor": cursor}))
+                .await,
+            Err(ptilo_contracts::PtiloError::InvalidArgument { .. })
+        ));
     }
-    assert_eq!(data(&engine, "feed.home", json!({"cursor": CURSOR})).await["items"][0]["id"], 82);
-    assert_eq!(data(&engine, "feed.new_illusts", json!({"contentType":"manga"})).await["items"][0]["id"], 83);
+    assert_eq!(
+        data(&engine, "feed.home", json!({"cursor": CURSOR})).await["items"][0]["id"],
+        82
+    );
+    assert_eq!(
+        data(&engine, "feed.new_illusts", json!({"contentType":"manga"})).await["items"][0]["id"],
+        83
+    );
     assert_eq!(data(&engine, "feed.following", json!({"cursor":"https://app-api.pixiv.net/v2/illust/follow?restrict=private&offset=30"})).await["items"][0]["id"], 84);
-    assert_eq!(data(&engine, "ranking.feed", json!({"cursor":"https://app-api.pixiv.net/v1/illust/ranking?mode=week&offset=30"})).await["items"][0]["id"], 85);
+    assert_eq!(
+        data(
+            &engine,
+            "ranking.feed",
+            json!({"cursor":"https://app-api.pixiv.net/v1/illust/ranking?mode=week&offset=30"})
+        )
+        .await["items"][0]["id"],
+        85
+    );
     fixture.verify().await;
 }
 
@@ -463,9 +515,22 @@ async fn trending_recovers_from_pixiv_oauth_400_but_not_an_unrelated_400() {
     assert_eq!(tags[0]["tag"], "热门");
     assert_eq!(tags[0]["translatedName"], "Popular");
     assert_eq!(tags[0]["previewUrl"], "https://i.pximg.net/tag.jpg");
-    assert!(engine.dispatch_json("search.trending_tags", &json!({})).await.is_err());
-    assert_eq!(data(&engine, "search.trending_tags", json!({})).await, json!([]));
-    assert!(engine.dispatch_json("search.trending_tags", &json!({})).await.is_err());
+    assert!(
+        engine
+            .dispatch_json("search.trending_tags", &json!({}))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        data(&engine, "search.trending_tags", json!({})).await,
+        json!([])
+    );
+    assert!(
+        engine
+            .dispatch_json("search.trending_tags", &json!({}))
+            .await
+            .is_err()
+    );
     fixture.verify().await;
 }
 
@@ -475,7 +540,8 @@ async fn recommendation_history_drains_saved_pages_before_remote_and_reopens_sam
         "/v1/illust/recommended?offset=30&content_type=illust",
         Some("Bearer saved"),
         r#"{"illusts":[{"id":13,"title":"Remote continuation"}]}"#,
-    )]).await;
+    )])
+    .await;
     let service = fixture.service();
     save(&service, 42, "saved").await;
     let batch = data(&service, "recommendation_history.save_page", json!({
@@ -483,42 +549,68 @@ async fn recommendation_history_drains_saved_pages_before_remote_and_reopens_sam
         "nextCursor":"https://app-api.pixiv.net/v1/illust/recommended?offset=30&content_type=illust",
     })).await;
     let batch_id = &batch["id"];
-    let start = data(&service,"recommendation_history.feed",json!({"accountId":42,
-        "recommendationType":"illust","limit":1})).await;
-    assert_eq!(start["batchId"],*batch_id);
-    assert_eq!(start["items"][0]["id"],10);
-    assert_eq!(start["nextOffset"],1);
-    let local = data(&service,"recommendation_history.feed",json!({"accountId":42,
-        "recommendationType":"illust","limit":1,"batchId":batch_id,"offset":1})).await;
-    assert_eq!(local["items"][0]["id"],11);
-    assert_eq!(local["nextOffset"],2);
-    let stale = service.dispatch_json("recommendation_history.feed", &json!({"accountId":42,
-        "recommendationType":"illust","batchId":batch_id,"offset":1,"continueHistory":true})).await;
+    let start = data(
+        &service,
+        "recommendation_history.feed",
+        json!({"accountId":42,
+        "recommendationType":"illust","limit":1}),
+    )
+    .await;
+    assert_eq!(start["batchId"], *batch_id);
+    assert_eq!(start["items"][0]["id"], 10);
+    assert_eq!(start["nextOffset"], 1);
+    let local = data(
+        &service,
+        "recommendation_history.feed",
+        json!({"accountId":42,
+        "recommendationType":"illust","limit":1,"batchId":batch_id,"offset":1}),
+    )
+    .await;
+    assert_eq!(local["items"][0]["id"], 11);
+    assert_eq!(local["nextOffset"], 2);
+    let stale = service
+        .dispatch_json(
+            "recommendation_history.feed",
+            &json!({"accountId":42,
+        "recommendationType":"illust","batchId":batch_id,"offset":1,"continueHistory":true}),
+        )
+        .await;
     assert!(stale.is_err(), "continuation must not use a stale offset");
     let remote = data(&service,"recommendation_history.feed",json!({"accountId":42,
         "recommendationType":"illust","limit":1,"batchId":batch_id,"offset":2,"continueHistory":true})).await;
-    assert_eq!(remote["items"][0]["id"],13);
-    assert_eq!(remote["nextOffset"],Value::Null);
+    assert_eq!(remote["items"][0]["id"], 13);
+    assert_eq!(remote["nextOffset"], Value::Null);
     fixture.verify().await;
     drop(service);
     let reopened = fixture.service();
-    let restored = data(&reopened,"recommendation_history.feed",json!({"accountId":42,
-        "recommendationType":"illust"})).await;
-    assert_eq!(restored["batchId"],*batch_id);
-    assert_eq!(restored["items"].as_array().unwrap().len(),3);
+    let restored = data(
+        &reopened,
+        "recommendation_history.feed",
+        json!({"accountId":42,
+        "recommendationType":"illust"}),
+    )
+    .await;
+    assert_eq!(restored["batchId"], *batch_id);
+    assert_eq!(restored["items"].as_array().unwrap().len(), 3);
 }
 
 #[tokio::test]
 async fn quick_review_following_scans_past_five_filtered_pages_and_advances_without_recycling() {
     fn following_page(page: usize, ids: &[u64], next: Option<usize>) -> Reply {
-        let path = if page == 0 { "/v2/illust/follow?restrict=all".to_owned() } else {
+        let path = if page == 0 {
+            "/v2/illust/follow?restrict=all".to_owned()
+        } else {
             format!("/v2/illust/follow?restrict=all&offset={}", page * 30)
         };
         let body = json!({
             "illusts": ids.iter().map(|id| json!({"id": id, "title": "Fixture work", "page_count": 1})).collect::<Vec<_>>(),
             "next_url": next.map(|n| format!("https://app-api.pixiv.net/v2/illust/follow?restrict=all&offset={}", n * 30)),
         });
-        ok(Box::leak(path.into_boxed_str()), Some("Bearer saved"), Box::leak(body.to_string().into_boxed_str()))
+        ok(
+            Box::leak(path.into_boxed_str()),
+            Some("Bearer saved"),
+            Box::leak(body.to_string().into_boxed_str()),
+        )
     }
 
     let mut script = Vec::new();
@@ -533,23 +625,50 @@ async fn quick_review_following_scans_past_five_filtered_pages_and_advances_with
     let mut fixture = Fixture::launch(script).await;
     let service = fixture.service();
     save(&service, 5, "saved").await;
-    data(&service, "quick_review.save", json!({"accountId":5,"state":{
-        "preferences":{"source":"following","batchSize":1,"filterRead":true},
-        "statuses": {"1":"read","2":"read","3":"read","4":"read","5":"read","6":"read"},
-        "seenPages": {"6":[0]},
-    }})).await;
+    data(
+        &service,
+        "quick_review.save",
+        json!({"accountId":5,"state":{
+            "preferences":{"source":"following","batchSize":1,"filterRead":true},
+            "statuses": {"1":"read","2":"read","3":"read","4":"read","5":"read","6":"read"},
+            "seenPages": {"6":[0]},
+        }}),
+    )
+    .await;
     let first = data(&service, "quick_review.start", json!({"accountId":5})).await;
     assert_eq!(first["currentBatch"]["workIds"], json!(["71"]), "{first}");
-    let mut state = data(&service, "quick_review.load", json!({"accountId":5})).await["state"].clone();
-    for key in ["sourceOfferedIds", "seenPages"] { state.as_object_mut().unwrap().remove(key); }
-    data(&service, "quick_review.save", json!({"accountId":5, "state":state})).await;
+    let mut state =
+        data(&service, "quick_review.load", json!({"accountId":5})).await["state"].clone();
+    for key in ["sourceOfferedIds", "seenPages"] {
+        state.as_object_mut().unwrap().remove(key);
+    }
+    data(
+        &service,
+        "quick_review.save",
+        json!({"accountId":5, "state":state}),
+    )
+    .await;
     let reopened = fixture.service();
     let state = data(&reopened, "quick_review.load", json!({"accountId":5})).await["state"].clone();
     assert_eq!(state["seenPages"]["6"], json!([0]));
     assert_eq!(state["sourceOfferedIds"], json!(["71"]));
-    assert_eq!(data(&reopened, "quick_review.advance", json!({"accountId":5})).await["currentBatch"]["workIds"], json!(["72"]));
-    assert_eq!(data(&reopened, "quick_review.previous_batch", json!({"accountId":5})).await["currentBatch"]["workIds"], json!(["71"]));
-    assert_eq!(data(&reopened, "quick_review.advance", json!({"accountId":5})).await["currentBatch"]["workIds"], json!(["72"]));
+    assert_eq!(
+        data(&reopened, "quick_review.advance", json!({"accountId":5})).await["currentBatch"]["workIds"],
+        json!(["72"])
+    );
+    assert_eq!(
+        data(
+            &reopened,
+            "quick_review.previous_batch",
+            json!({"accountId":5})
+        )
+        .await["currentBatch"]["workIds"],
+        json!(["71"])
+    );
+    assert_eq!(
+        data(&reopened, "quick_review.advance", json!({"accountId":5})).await["currentBatch"]["workIds"],
+        json!(["72"])
+    );
     let end = data(&reopened, "quick_review.advance", json!({"accountId":5})).await;
     assert_eq!(end["currentBatch"]["workIds"], json!(["72"]));
     assert!(end["error"].is_string());
@@ -564,10 +683,17 @@ async fn quick_review_history_reaches_past_500_with_tied_timestamps() {
     db.execute_batch("WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<540)
         INSERT INTO ptilo_browse_history(workId, workType, visitedAt) SELECT n, 'illust', 1000 FROM ids;
         INSERT INTO ptilo_browse_history(workId, workType, visitedAt) VALUES (999, 'novel', 1001);").unwrap();
-    let statuses: serde_json::Map<String, Value> = (3..=540).map(|id| (id.to_string(), json!("read"))).collect();
-    data(&service, "quick_review.save", json!({"accountId":0,"state":{
-        "preferences":{"batchSize":1}, "statuses":statuses,
-    }})).await;
+    let statuses: serde_json::Map<String, Value> = (3..=540)
+        .map(|id| (id.to_string(), json!("read")))
+        .collect();
+    data(
+        &service,
+        "quick_review.save",
+        json!({"accountId":0,"state":{
+            "preferences":{"batchSize":1}, "statuses":statuses,
+        }}),
+    )
+    .await;
     let first = data(&service, "quick_review.start", json!({"accountId":0})).await;
     assert_eq!(first["currentBatch"]["source"], "history");
     assert_eq!(first["currentBatch"]["workIds"], json!(["2"]));
@@ -575,4 +701,175 @@ async fn quick_review_history_reaches_past_500_with_tied_timestamps() {
     let next = data(&service, "quick_review.advance", json!({"accountId":0})).await;
     assert_eq!(next["currentBatch"]["workIds"], json!(["1"]));
     fixture.verify().await;
+}
+
+#[tokio::test]
+async fn novel_bookmarks_use_novel_endpoints_and_separate_mirror_shelves() {
+    let mut fixture = Fixture::launch(vec![
+        Reply {
+            oauth_form: Some(&[("novel_id", "201"), ("restrict", "private")]),
+            ..ok("/v2/novel/bookmark/add", Some("Bearer saved"), "{}")
+        },
+        Reply {
+            oauth_form: Some(&[("novel_id", "201")]),
+            ..ok("/v1/novel/bookmark/delete", Some("Bearer saved"), "{}")
+        },
+        Reply {
+            status: "403 Forbidden",
+            oauth_form: Some(&[("novel_id", "202"), ("restrict", "public")]),
+            ..ok("/v2/novel/bookmark/add", Some("Bearer saved"), "{}")
+        },
+    ])
+    .await;
+    let service = fixture.service();
+    save(&service, 5, "saved").await;
+    data(
+        &service,
+        "mirror.upsert_batch",
+        json!({"shelfKey":"illust_public", "items":[{"targetId":201}]}),
+    )
+    .await;
+    assert_eq!(
+        data(
+            &service,
+            "novel.bookmarks.add",
+            json!({"novelId":201,"restrict":"private"})
+        )
+        .await["bookmarked"],
+        true
+    );
+    assert_eq!(
+        data(
+            &service,
+            "mirror.query",
+            json!({"shelfKey":"novel_private"})
+        )
+        .await["totalCount"],
+        1
+    );
+    assert_eq!(
+        data(&service, "novel.bookmarks.remove", json!({"novelId":201})).await["bookmarked"],
+        false
+    );
+    assert_eq!(
+        data(
+            &service,
+            "mirror.query",
+            json!({"shelfKey":"novel_private"})
+        )
+        .await["totalCount"],
+        0
+    );
+    assert_eq!(
+        data(
+            &service,
+            "mirror.query",
+            json!({"shelfKey":"illust_public"})
+        )
+        .await["totalCount"],
+        1
+    );
+    assert!(
+        service
+            .dispatch_json("novel.bookmarks.add", &json!({"novelId":202}))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        data(&service, "mirror.query", json!({"shelfKey":"novel_public"})).await["totalCount"],
+        0
+    );
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn novel_download_exports_text_and_retries_failed_tasks() {
+    let mut replies = Vec::new();
+    for _ in 0..2 {
+        replies.push(ok(
+            "/webview/v2/novel?id=201&viewer_version=20221031",
+            Some("Bearer saved"),
+            r#"
+            <script>Object.defineProperty(window, 'pixiv', {value: {"novel": {
+                "title":"A story", "text":"完整正文 🌸\n第二行"
+            }}});</script>"#,
+        ));
+        replies.push(ok(
+            "/v2/novel/detail?novel_id=201",
+            Some("Bearer saved"),
+            r#"
+            {"novel":{"id":201,"title":"A story","user":{"id":5,"name":"Author"}}}"#,
+        ));
+    }
+    let mut fixture = Fixture::launch(replies).await;
+    let service = fixture.service();
+    save(&service, 5, "saved").await;
+    let blocked = fixture.path.join("blocked");
+    std::fs::write(&blocked, b"directory is a file").unwrap();
+    let params =
+        json!({"novelId":201,"outputDir":blocked,"relativePath":"../stories","tags":["StoryTag"]});
+    assert!(
+        service
+            .dispatch_json("download.novel", &params)
+            .await
+            .is_err()
+    );
+    let tasks = data(&service, "tasks.list", json!({})).await;
+    assert_eq!(tasks[0]["taskId"], "pixiv:novel:201");
+    assert_eq!(tasks[0]["status"], "failed");
+    let created = tasks[0]["createdAt"].clone();
+    std::fs::remove_file(&blocked).unwrap();
+    let path = blocked.join("stories/201.txt");
+    let result = data(
+        &service,
+        "download.novel",
+        json!({
+            "novelId":201, "destPath":tasks[0]["outputPath"],
+            "outputDir":fixture.path.join("changed-default"),
+            "relativePath":"changed-template", "tags":["StoryTag"]
+        }),
+    )
+    .await;
+    assert_eq!(result["outputPath"], path.to_string_lossy().as_ref());
+    assert_eq!(result["files"], json!([path.to_string_lossy()]));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("A story\n作者: Author\nID: 201\n标签: StoryTag"));
+    assert!(text.contains("完整正文 🌸\n第二行"));
+    assert_eq!(result["totalBytes"], text.len());
+    let tasks = data(&service, "tasks.list", json!({})).await;
+    assert_eq!(tasks.as_array().unwrap().len(), 1);
+    assert_eq!(tasks[0]["status"], "completed");
+    assert_eq!(tasks[0]["nativeId"], "novel:201");
+    assert_eq!(tasks[0]["createdAt"], created);
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn novel_keep_and_same_numbered_illustration_are_independent() {
+    let fixture = Fixture::launch(vec![]).await;
+    let service = fixture.service();
+    data(&service, "keep.add", json!({"artworkId":201})).await;
+    assert_eq!(
+        data(
+            &service,
+            "keep.toggle",
+            json!({"artworkId":201,"nativeId":"novel:201"})
+        )
+        .await["kept"],
+        true
+    );
+    data(&service, "keep.remove", json!({"artworkId":201})).await;
+    assert_eq!(
+        data(
+            &service,
+            "keep.status",
+            json!({"artworkId":201,"nativeId":"novel:201"})
+        )
+        .await["kept"],
+        true
+    );
+    assert_eq!(
+        data(&service, "keep.status", json!({"artworkId":201})).await["kept"],
+        false
+    );
 }

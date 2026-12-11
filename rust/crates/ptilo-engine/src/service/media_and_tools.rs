@@ -1,88 +1,12 @@
 use super::*;
 
 impl VendorPixivService {
-    pub(super) async fn dispatch_media_and_tools(&self, method: &str, params: &Value) -> Result<Value, PtiloError> {
+    pub(super) async fn dispatch_media_and_tools(
+        &self,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value, PtiloError> {
         match method {
-            "novel.recommended" => {
-                let resp = self
-                    .call_with_refresh(async |api| api.novel_recommended().await)
-                    .await?;
-                let data = unwrap_api_data(resp, method)?;
-                let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
-                Ok(envelope(json!({
-                    "items": items,
-                    "nextCursor": data.next_url,
-                })))
-            }
-            "novel.following" => {
-                let restrict = params
-                    .get("restrict")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("all");
-                let resp = self
-                    .call_with_refresh(async |api| api.novel_follow(Some(restrict)).await)
-                    .await?;
-                let data = unwrap_api_data(resp, method)?;
-                let items: Vec<Value> = data.novels.iter().map(mapper::map_novel_summary).collect();
-                Ok(envelope(json!({
-                    "items": items,
-                    "nextCursor": data.next_url,
-                })))
-            }
-            "novel.read" => {
-                let novel_id = required_u64(params, "novelId")?;
-                let text = self
-                    .call_with_refresh(async |api| {
-                        self.web
-                            .novel(&self.local, api.access_token().await.as_deref(), novel_id)
-                            .await
-                    })
-                    .await?;
-                let detail = self
-                    .call_with_refresh(async |api| api.novel_detail(novel_id).await)
-                    .await
-                    .ok()
-                    .and_then(|r| r.data);
-                Ok(envelope(pixiv_web_reads::map_novel_read(
-                    &text,
-                    detail.as_ref(),
-                    novel_id,
-                )))
-            }
-            "novel.export_txt" => {
-                let dest = required_str(params, "destPath")?;
-                let title = params.get("title").and_then(Value::as_str).unwrap_or("Novel");
-                let author = params.get("authorName").and_then(Value::as_str).unwrap_or("");
-                let novel_id = params.get("novelId").and_then(Value::as_u64).unwrap_or(0);
-                let text = required_str(params, "text")?;
-                let tags: Vec<String> = params
-                    .get("tags")
-                    .and_then(Value::as_array)
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(Value::as_str)
-                            .map(ToOwned::to_owned)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let out = crate::artist_tools::export_novel_to_txt(
-                    Path::new(dest),
-                    title,
-                    author,
-                    novel_id,
-                    &tags,
-                    text,
-                )
-                .await?;
-                Ok(envelope(out))
-            }
-            "novel.import_txt" => {
-                let src = required_str(params, "sourcePath")?;
-                let out = crate::artist_tools::import_novel_from_txt(Path::new(src)).await?;
-                Ok(envelope(out))
-            }
             "media.fetch_image" => {
                 let url = required_str(params, "url")?;
                 let cache_dir = params
@@ -118,10 +42,8 @@ impl VendorPixivService {
                     .and_then(Value::as_str)
                     .map(std::path::PathBuf::from)
                     .unwrap_or_else(MediaPipeline::default_cache_dir);
-                let max_count = params
-                    .get("maxCount")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(12) as usize;
+                let max_count =
+                    params.get("maxCount").and_then(Value::as_u64).unwrap_or(12) as usize;
                 let cfg = self.local.load_effective_network_config();
                 let scheduled = self.media.spawn_prefetch(
                     Arc::clone(&self.transport),
@@ -138,7 +60,9 @@ impl VendorPixivService {
                     .and_then(Value::as_str)
                     .map(std::path::PathBuf::from)
                     .unwrap_or_else(MediaPipeline::default_cache_dir);
-                Ok(envelope(media_pipeline::compute_cache_stats(&cache_dir).await?))
+                Ok(envelope(
+                    media_pipeline::compute_cache_stats(&cache_dir).await?,
+                ))
             }
             "media.cache_clear" => {
                 let cache_dir = params
@@ -146,7 +70,9 @@ impl VendorPixivService {
                     .and_then(Value::as_str)
                     .map(std::path::PathBuf::from)
                     .unwrap_or_else(MediaPipeline::default_cache_dir);
-                Ok(envelope(media_pipeline::clear_disk_cache(&cache_dir).await?))
+                Ok(envelope(
+                    media_pipeline::clear_disk_cache(&cache_dir).await?,
+                ))
             }
             "media.cache_prune" => {
                 let cache_dir = params
@@ -370,7 +296,8 @@ impl VendorPixivService {
             }
             "booru_download.execute_batch" => {
                 let out = crate::external_sites::bulk_and_challenge::execute_bulk_download_batch(
-                    &self.local, params,
+                    &self.local,
+                    params,
                 )
                 .await?;
                 Ok(envelope(out))
@@ -402,10 +329,7 @@ impl VendorPixivService {
                     .get("sourceId")
                     .and_then(Value::as_str)
                     .unwrap_or(engine_raw);
-                let base_url = params
-                    .get("baseUrl")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 let tags: Vec<String> = params
                     .get("tags")
                     .and_then(Value::as_array)
@@ -941,12 +865,8 @@ impl VendorPixivService {
             }
             "network.diagnose" => {
                 let cfg = self.local.load_effective_network_config();
-                let res = crate::network_diag::run_pixiv_diagnostics(
-                    &self.transport,
-                    &cfg,
-                    params,
-                )
-                .await?;
+                let res = crate::network_diag::run_pixiv_diagnostics(&self.transport, &cfg, params)
+                    .await?;
                 Ok(envelope(res))
             }
             "network.race_image_hosts" => {
@@ -963,9 +883,7 @@ impl VendorPixivService {
                     .await;
                 Ok(envelope(report))
             }
-            "network.image_host_stats" => {
-                Ok(envelope(self.transport.image_router().stats_json()))
-            }
+            "network.image_host_stats" => Ok(envelope(self.transport.image_router().stats_json())),
             "network.auto_tune" => {
                 let bypass_proxy = params.get("bypassProxy").and_then(Value::as_bool) == Some(true);
                 let include_image = params
@@ -1028,9 +946,9 @@ impl VendorPixivService {
                         serde_json::from_str(&item.params_json).unwrap_or_else(|_| json!({}));
                     match Box::pin(self.dispatch_json(&item.method, &payload)).await {
                         Ok(_) => {
-                            let _ = self.local.with_conn(|c| {
-                                crate::offline_queue::remove_action(c, item.id)
-                            });
+                            let _ = self
+                                .local
+                                .with_conn(|c| crate::offline_queue::remove_action(c, item.id));
                             succeeded += 1;
                         }
                         Err(err) => {

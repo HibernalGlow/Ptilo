@@ -47,17 +47,22 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     }
     _notifyWorkspaceListeners();
     if (stateStore.revision > 0) {
-      unawaited(_safeCall(() => stateStore.setBookmarked(art.id, !wasBookmarked)));
+      unawaited(
+        _safeCall(() => stateStore.setBookmarked(art.id, !wasBookmarked)),
+      );
     }
     if (art.numericId > 0 && sourceCapabilities.isPixivBacked(art.sourceId)) {
-      await _safeCall(
-        () => wasBookmarked
+      await _safeCall(() {
+        final restrict = bookmarkPrivateByDefault ? 'private' : 'public';
+        if (art.mediaType == PtiloMediaLens.novel) {
+          return wasBookmarked
+              ? client.removeNovelBookmark(art.numericId)
+              : client.addNovelBookmark(art.numericId, restrict: restrict);
+        }
+        return wasBookmarked
             ? client.removeBookmark(art.numericId)
-            : client.addBookmark(
-                art.numericId,
-                restrict: bookmarkPrivateByDefault ? 'private' : 'public',
-              ),
-      );
+            : client.addBookmark(art.numericId, restrict: restrict);
+      });
     }
     if (!wasBookmarked) {
       if (bookmarkAutoFollowAfterStar &&

@@ -46,10 +46,8 @@ pub fn extract_artist_tag_summary(items: &[Value], max_tags: usize) -> Vec<Value
             }
         }
     }
-    let mut sorted: Vec<(String, usize, Option<String>)> = counts
-        .into_iter()
-        .map(|(k, (c, tr))| (k, c, tr))
-        .collect();
+    let mut sorted: Vec<(String, usize, Option<String>)> =
+        counts.into_iter().map(|(k, (c, tr))| (k, c, tr)).collect();
     sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     sorted
         .into_iter()
@@ -83,7 +81,10 @@ pub fn filter_artist_works(params: &Value) -> Value {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_ascii_lowercase);
-    let min_bookmarks = params.get("minBookmarks").and_then(Value::as_u64).unwrap_or(0);
+    let min_bookmarks = params
+        .get("minBookmarks")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     let r18_mode = params
         .get("r18Mode")
         .and_then(Value::as_str)
@@ -115,7 +116,10 @@ pub fn filter_artist_works(params: &Value) -> Value {
             if r18_mode == "r18" && !is_r18 {
                 return false;
             }
-            let is_ai = item.get("isAiGenerated").and_then(Value::as_bool).unwrap_or(false)
+            let is_ai = item
+                .get("isAiGenerated")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
                 || item.get("aiType").and_then(Value::as_u64).unwrap_or(0) == 2;
             if ai_mode == "hide_ai" && is_ai {
                 return false;
@@ -200,11 +204,18 @@ pub async fn export_novel_to_txt(
         tags.join(", "),
         "=".repeat(32)
     );
-    tokio::fs::write(dest_path, header.as_bytes())
-        .await
-        .map_err(|e| PtiloError::Storage {
-            message: format!("failed to write novel txt: {e}"),
-        })?;
+    let destination = dest_path.to_path_buf();
+    let bytes = header.clone().into_bytes();
+    tokio::task::spawn_blocking(move || {
+        freya_download_core::atomic_write_bytes(&destination, &bytes, false)
+    })
+    .await
+    .map_err(|error| PtiloError::Storage {
+        message: error.to_string(),
+    })?
+    .map_err(|error| PtiloError::Storage {
+        message: error.to_string(),
+    })?;
     Ok(json!({
         "destPath": dest_path.to_string_lossy(),
         "sizeBytes": header.len(),
@@ -236,7 +247,10 @@ pub async fn import_novel_from_txt(source_path: &Path) -> Result<Value, PtiloErr
 pub fn format_artwork_metadata_txt(illust: &Value) -> String {
     let id = illust.get("id").and_then(Value::as_u64).unwrap_or(0);
     let title = illust.get("title").and_then(Value::as_str).unwrap_or("");
-    let author = illust.get("authorName").and_then(Value::as_str).unwrap_or("");
+    let author = illust
+        .get("authorName")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let author_id = illust.get("authorId").and_then(Value::as_u64).unwrap_or(0);
     let caption = illust.get("caption").and_then(Value::as_str).unwrap_or("");
     let tags: Vec<&str> = illust

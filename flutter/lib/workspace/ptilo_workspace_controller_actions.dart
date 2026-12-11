@@ -79,7 +79,11 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
             ? await PtiloDownloadOpener.openFile(targetPath)
             : await PtiloDownloadOpener.openDirectory(targetPath);
         if (!outcome.ok) {
-          _notifyDownloadStatus("无法打开", outcome.reason ?? "", tone: VenireTone.error);
+          _notifyDownloadStatus(
+            "无法打开",
+            outcome.reason ?? "",
+            tone: VenireTone.error,
+          );
         }
         return outcome.ok;
       }
@@ -92,12 +96,12 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         return true;
       }
       if (Platform.isLinux) {
-        final openTarget = revealFile ? File(targetPath).parent.path : targetPath;
-        await Process.start(
-          'xdg-open',
-          [openTarget],
-          mode: ProcessStartMode.detached,
-        );
+        final openTarget = revealFile
+            ? File(targetPath).parent.path
+            : targetPath;
+        await Process.start('xdg-open', [
+          openTarget,
+        ], mode: ProcessStartMode.detached);
         return true;
       }
       if (Platform.isWindows) {
@@ -196,11 +200,19 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
 
     try {
       if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
-        final result = await client.downloadIllustration(
-          art.numericId,
-          relativePath: relDir,
-          title: displayTitle,
-        );
+        final result = art.mediaType == PtiloMediaLens.novel
+            ? await client.downloadNovel(
+                art.numericId,
+                relativePath: relDir,
+                title: displayTitle,
+                authorName: art.artistName,
+                tags: art.tags,
+              )
+            : await client.downloadIllustration(
+                art.numericId,
+                relativePath: relDir,
+                title: displayTitle,
+              );
         if (_disposed) return;
         await refreshDownloadTasks();
         final files = (result['files'] as List<Object?>?) ?? const [];
@@ -302,7 +314,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       unawaited(_safeCall(() => stateStore.cancelDownload(taskId)));
     }
     await refreshDownloadTasks();
-    if (downloadTasks.any((t) => t.taskId == taskId && t.status != 'cancelled')) {
+    if (downloadTasks.any(
+      (t) => t.taskId == taskId && t.status != 'cancelled',
+    )) {
       downloadTasks = downloadTasks
           .where((t) => t.taskId != taskId)
           .toList(growable: false);
@@ -322,8 +336,17 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     );
     _notifyDownloadStatus('重新下载', task.title);
     try {
-      if (!task.isExternal && task.workId > 0) {
-        await client.downloadIllustration(task.workId, title: task.title);
+      final isNovel = task.nativeId.startsWith('novel:');
+      if (!task.isExternal && (isNovel || task.workId > 0)) {
+        if (isNovel) {
+          await client.downloadNovel(
+            int.parse(task.nativeId.substring('novel:'.length)),
+            title: task.title,
+            destPath: task.outputPath.isEmpty ? null : task.outputPath,
+          );
+        } else {
+          await client.downloadIllustration(task.workId, title: task.title);
+        }
       } else if (task.mediaUrl.isNotEmpty) {
         final baseDir = await resolveDownloadDirectory();
         await client.enqueueAndExecuteExternalDownload(
@@ -453,7 +476,8 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       return stateStore.current.libraryGuard.keptKeys.contains(key);
     }
     return keptKeys.contains(key) ||
-        (sourceCapabilities.isPixivBacked(art.sourceId) &&
+        (art.mediaType != PtiloMediaLens.novel &&
+            sourceCapabilities.isPixivBacked(art.sourceId) &&
             art.numericId > 0 &&
             keptIds.contains(art.numericId));
   }
@@ -468,12 +492,16 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     );
     if (status.kept) {
       keptKeys.add(key);
-      if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
+      if (art.mediaType != PtiloMediaLens.novel &&
+          sourceCapabilities.isPixivBacked(art.sourceId) &&
+          art.numericId > 0) {
         keptIds.add(art.numericId);
       }
     } else {
       keptKeys.remove(key);
-      if (sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0) {
+      if (art.mediaType != PtiloMediaLens.novel &&
+          sourceCapabilities.isPixivBacked(art.sourceId) &&
+          art.numericId > 0) {
         keptIds.remove(art.numericId);
       }
     }

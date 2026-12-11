@@ -1,29 +1,12 @@
 use std::path::{Path, PathBuf};
 
+pub(super) use super::download_paths::{default_download_dir, prepare_shared_dir, shared_dir};
 use super::*;
 
 use freya_download_core::{
     RegisterAssetRequest, SharedMediaKind, active_freya_layout, atomic_write_bytes,
     extract_extension, find_asset, is_published_file, list_work_assets, register_asset,
 };
-
-pub(super) fn shared_dir(id: u64) -> Option<PathBuf> {
-    if id == 0 {
-        return None;
-    }
-    Some(active_freya_layout()?.shared_pixiv_download_dir(id))
-}
-
-pub(super) fn prepare_shared_dir(id: u64) -> Option<PathBuf> {
-    if id == 0 {
-        return None;
-    }
-    let layout = active_freya_layout()?;
-    let root = layout.shared_pixiv_download_dir(id);
-    freya_core::ensure_root_skeleton(&layout).ok()?;
-    std::fs::create_dir_all(&root).ok()?;
-    Some(root)
-}
 
 fn page_path(root: &Path, id: u64, index: usize, url: &str) -> PathBuf {
     let extension = pixiv_client::downloader::extract_ext(url);
@@ -53,10 +36,6 @@ pub(super) async fn is_published(path: &Path) -> bool {
     tokio::task::spawn_blocking(move || is_published_file(&path))
         .await
         .unwrap_or(false)
-}
-
-pub(super) fn default_download_dir() -> PathBuf {
-    crate::booru_download_and_diag::freya_default_downloads_dir()
 }
 
 /// Resolves complete local page files in `root`. Only a published, nonempty
@@ -472,31 +451,15 @@ impl VendorPixivService {
         params: &Value,
     ) -> Result<Value, PtiloError> {
         let id = required_u64(params, "illustId")?;
-        let explicit = params
-            .get("outputDir")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(crate::booru_download_and_diag::expand_tilde_path);
-        let relative_sub = params
-            .get("relativePath")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(sanitize_relative_subpath);
+        let dir = super::download_paths::resolve_download_dir(
+            &self.local,
+            params,
+            &Path::new("pixiv").join(id.to_string()),
+        );
         let size = params
             .get("size")
             .and_then(Value::as_str)
             .unwrap_or("original");
-        let base_root = explicit.unwrap_or_else(|| {
-            self.local
-                .with_conn(|c| Ok(crate::booru_download_and_diag::resolve_default_downloads_root(Some(c))))
-                .unwrap_or_else(|_| default_download_dir())
-        });
-        let dir = match relative_sub {
-            Some(sub) if !sub.as_os_str().is_empty() => base_root.join(sub),
-            _ => base_root.join("pixiv").join(id.to_string()),
-        };
         let canonical_key = format!("pixiv:{id}");
         let initial_title = params
             .get("title")
@@ -606,7 +569,12 @@ impl VendorPixivService {
                 let dest = dir.join(&job.filename);
                 async move {
                     let size_bytes = self.fetch_shared_page(&job.url, &dest).await?;
-                    Ok((index, job.url, dest.to_string_lossy().into_owned(), size_bytes))
+                    Ok((
+                        index,
+                        job.url,
+                        dest.to_string_lossy().into_owned(),
+                        size_bytes,
+                    ))
                 }
             }))
             .buffered(4)
@@ -720,30 +688,6 @@ fn required_work_id(params: &Value) -> Result<String, PtiloError> {
     Err(PtiloError::InvalidArgument {
         message: "missing required workId or illustId".into(),
     })
-}
-
-fn sanitize_relative_subpath(raw: &str) -> PathBuf {
-    let mut out = PathBuf::new();
-    for seg in raw.split(['/', '\\']) {
-        let trimmed = seg.trim();
-        if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
-            continue;
-        }
-        let cleaned: String = trimmed
-            .chars()
-            .map(|c| {
-                if matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') || c.is_control() {
-                    '_'
-                } else {
-                    c
-                }
-            })
-            .collect();
-        if !cleaned.is_empty() {
-            out.push(cleaned);
-        }
-    }
-    out
 }
 
 fn storage_error(error: impl std::fmt::Display) -> PtiloError {

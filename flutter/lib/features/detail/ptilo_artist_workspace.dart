@@ -21,7 +21,9 @@ enum _ArtistWorkspaceTab {
       this == manga ||
       this == bookmarks;
 
-  bool get supportsFiltering => showsArtwork || this == novels;
+  bool get supportsSelection => showsArtwork || this == novels;
+
+  bool get supportsFiltering => supportsSelection;
 
   PtiloExternalArtistSection? get externalSection => switch (this) {
     tags => PtiloExternalArtistSection.tags,
@@ -378,7 +380,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final novels = filteredItems
         .where((item) => item.mediaType == PtiloMediaLens.novel)
         .toList(growable: false);
-    final selectedWorks = works
+    final selectedWorks = filteredItems
         .where((art) => _selected.contains(art.id))
         .toList();
     final basicLoading = c.isArtistLoading(_artistId);
@@ -421,6 +423,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
               tab: tab,
               externalSource: external,
               works: works,
+              selectableCount: filteredItems.length,
               totalCount: rawItems.length,
             ),
             Expanded(
@@ -491,11 +494,11 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                           ),
                         ),
                       ),
-                    if (_selecting && tab.showsArtwork)
+                    if (_selecting && tab.supportsSelection)
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
                         sliver: SliverToBoxAdapter(
-                          child: _selectionBar(works, selectedWorks),
+                          child: _selectionBar(filteredItems, selectedWorks),
                         ),
                       ),
                     if (tab == _ArtistWorkspaceTab.info && _profile != null)
@@ -545,15 +548,16 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                         ),
                       ),
                     if (novels.isNotEmpty) ...[
-                      ...buildPtiloArtistNovelSeriesSlivers(
-                        context,
-                        controller: c,
-                        artistId: _artistId,
-                        authorName: _profile?.name.isNotEmpty == true
-                            ? _profile!.name
-                            : widget.workspace.displayTitle,
-                        novels: novels,
-                      ),
+                      if (!_selecting)
+                        ...buildPtiloArtistNovelSeriesSlivers(
+                          context,
+                          controller: c,
+                          artistId: _artistId,
+                          authorName: _profile?.name.isNotEmpty == true
+                              ? _profile!.name
+                              : widget.workspace.displayTitle,
+                          novels: novels,
+                        ),
                       if (isAll)
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
