@@ -10,6 +10,7 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_fushi_media_player_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
@@ -101,6 +102,12 @@ class _PtiloSystemSettingsDetailPaneState
     }
     if (widget.section == PtiloSettingSection.permissions) {
       return PtiloPermissionCenterPane(onBack: widget.onBack);
+    }
+    if (widget.section == PtiloSettingSection.fushiMedia) {
+      return PtiloFushiMediaPlayerPane(
+        settingsStore: widget.settingsStore,
+        onBack: widget.onBack,
+      );
     }
     if (widget.section == PtiloSettingSection.diagnostics) {
       return PtiloDiagnosticsCenterPane(
@@ -208,14 +215,11 @@ class _PtiloSystemSettingsDetailPaneState
                               'booru_login_${sources[i].descriptor.id}',
                             ),
                             tooltip: ptiloL10n(context, '登录账号', 'Log In'),
-                            icon: Icon(
-                              widget.controller.sourceRegistry
+                            icon: VenireAutoGlyphIcon.fromIconData(widget.controller.sourceRegistry
                                       .credentialsFor(sources[i].descriptor.id)
                                       .hasCredentials
                                   ? Icons.verified_user_outlined
-                                  : Icons.login_rounded,
-                              size: 18,
-                            ),
+                                  : Icons.login_rounded, size: 18),
                             onPressed: () => showPtiloSiteLoginDialog(
                               context,
                               siteId: sources[i].descriptor.id,
@@ -233,7 +237,7 @@ class _PtiloSystemSettingsDetailPaneState
                               '编辑站点配置',
                               'Edit Site Config',
                             ),
-                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            icon: const GlyphIcon(AppGlyphs.edit, size: 18),
                             onPressed: () => showPtiloBooruSiteEditorDialog(
                               context,
                               siteId: sources[i].descriptor.id,
@@ -250,7 +254,7 @@ class _PtiloSystemSettingsDetailPaneState
                               '导入过盾 Cookie',
                               'Import Clearance Cookie',
                             ),
-                            icon: const Icon(Icons.shield_outlined, size: 18),
+                            icon: const GlyphIcon(AppGlyphs.shield, size: 18),
                             onPressed: () => showPtiloBooruWebVerifyDialog(
                               context,
                               siteId: sources[i].descriptor.id,
@@ -343,11 +347,7 @@ class _PtiloSystemSettingsDetailPaneState
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.language_rounded,
-                    size: 20,
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  GlyphIcon(AppGlyphs.language, size: 20, color: scheme.onSurfaceVariant),
                   const SizedBox(width: 12),
                   Text(
                     ptiloL10n(context, '默认翻译引擎', 'Default Translation Engine'),
@@ -537,11 +537,7 @@ class _PtiloSystemSettingsDetailPaneState
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.check_rounded,
-                            size: 13,
-                            color: scheme.onPrimaryContainer,
-                          ),
+                          GlyphIcon(AppGlyphs.check, size: 13, color: scheme.onPrimaryContainer),
                           const SizedBox(width: 4),
                           Text(
                             ptiloL10n(context, '已就绪', 'Ready'),
@@ -556,7 +552,7 @@ class _PtiloSystemSettingsDetailPaneState
                     const SizedBox(width: 4),
                     IconButton(
                       onPressed: () {},
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      icon: const GlyphIcon(AppGlyphs.delete, size: 18),
                       tooltip: ptiloL10n(context, '清理模型缓存', 'Remove Model'),
                     ),
                   ],
@@ -628,7 +624,7 @@ class _PtiloSystemSettingsDetailPaneState
                       fallbackBottomColor: sample.bottomColor,
                     );
                   },
-                  icon: const Icon(Icons.compare_rounded, size: 16),
+                  icon: const GlyphIcon(AppGlyphs.flip, size: 16),
                   label: Text(
                     ptiloL10n(context, 'AI 分屏对比预览', 'AI Split Compare Preview'),
                   ),

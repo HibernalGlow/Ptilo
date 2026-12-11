@@ -43,6 +43,7 @@ dependencies:
   module_prisma: any
   venire_secure_store: any
   venire_search: any
+  venire_media_player: any
   prism_ui:
     path: ../../FlClash/plugins/prism_ui
 
