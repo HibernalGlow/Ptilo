@@ -30,6 +30,16 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
         onPressed: () => openPrismaArtistsCatalog(
           context,
           registry: controller.sourceRegistry,
+          // 点创作者直接进 Ptilo 画师气泡（与画师页同一入口），作品点击随之走 Ptilo 详情页，
+          // 不再落到 Prisma 自带的 CreatorWorkDetailPage。
+          onOpenCreator: (ctx, creator) {
+            final ref = creator.ref;
+            Navigator.of(ctx).popUntil((route) => route.isFirst);
+            controller.openArtistBubble(
+              'booru:${ref.providerId}:${ref.service}:${ref.creatorId}',
+              creator.effectiveName,
+            );
+          },
         ),
       ),
     if (onOpenLocalPools != null)

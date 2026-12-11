@@ -892,9 +892,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: buildSearchBarWidget(
-                                showChipTray: false,
-                              ),
+                              child: buildSearchBarWidget(showChipTray: false),
                             ),
                             if (_searchMode == 0 && !isExternalSource) ...[
                               const SizedBox(width: 10),
@@ -1058,6 +1056,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                 ),
                 sliver: SliverToBoxAdapter(
                   child: PtiloSearchSuperBoard(
+                    settingsStore: widget.settingsStore,
                     isCompact: isCompact,
                     isEditing: _isEditingBoard,
                     onToggleEditing: () =>
