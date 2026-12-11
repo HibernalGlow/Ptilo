@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
 use serde_json::{Value, json};
 
 mod maintenance;
+mod sync;
 
 /// SQLite schema for the Local Bookmark Mirror Bookshelf (aligned with Ptilo `2e39a27de`).
 pub const BOOKMARK_MIRROR_TABLES_SQL: &str = r#"
@@ -157,6 +158,7 @@ pub fn try_dispatch_bookmark_mirror(
                 .map_err(sql_err)?;
             json!({ "ok": true, "data": { "shelfKey": shelf, "cleared": true } })
         }
+        _ if method.starts_with("mirror.sync_") => return sync::try_dispatch(conn, method, params, now_ms),
         _ => return maintenance::try_dispatch(conn, method, params),
     };
     Ok(Some(out))
