@@ -40,6 +40,7 @@ enum PtiloSettingSection {
   backup('同步与备份', 'WebDAV / GitHub 仓库云同步、JSON 导出与导入恢复', Icons.backup_rounded),
   download('下载配置', '下载目录、命名模板可逆迁移、并发线程、动图格式与分类分流', Icons.folder_rounded),
   permissions('权限中心', '所有文件访问权限、存储、通知与系统权限状态检查及主动重新申请', Icons.verified_user_rounded),
+  fushiMedia('Fushi 播放器', 'Fushi 独立播放器测试台：流媒体直链、本地视频播放、解码后端与画质诊断', Icons.smart_display_rounded),
   diagnostics('调试与性能中心', 'Rust + Flutter 统一日志、实时帧率/内存监控与 Release 一键截屏反馈', Icons.bug_report_rounded),
   about('关于 Ptilo', '版本号、Venire 工作区切换、致谢与 GPL-3.0 开源协议', Icons.info_rounded);
 
@@ -71,6 +72,10 @@ enum PtiloSettingSection {
       LocaleSettings.currentLocale == AppLocale.enUs
           ? 'Permission Center'
           : '权限中心',
+    PtiloSettingSection.fushiMedia =>
+      LocaleSettings.currentLocale == AppLocale.enUs
+          ? 'Fushi Player'
+          : 'Fushi 播放器',
     PtiloSettingSection.diagnostics =>
       LocaleSettings.currentLocale == AppLocale.enUs
           ? 'Debug & Performance'
@@ -146,6 +151,10 @@ enum PtiloSettingSection {
       LocaleSettings.currentLocale == AppLocale.enUs
           ? 'All Files Access, storage, notifications, and system permission re-request'
           : '所有文件访问权限、存储、通知与系统权限状态检查及主动重新申请',
+    PtiloSettingSection.fushiMedia =>
+      LocaleSettings.currentLocale == AppLocale.enUs
+          ? 'Fushi video engine playground: stream URLs, local files, hardware decode & controls'
+          : 'Fushi 独立播放器测试台：流媒体直链、本地视频播放、解码后端与画质诊断',
     PtiloSettingSection.diagnostics =>
       LocaleSettings.currentLocale == AppLocale.enUs
           ? 'Unified Rust + Flutter logs, live FPS/memory monitor & one-click bug feedback'
@@ -309,6 +318,13 @@ const List<PtiloSettingSearchEntry> kPtiloSettingSearchIndex = [
     section: PtiloSettingSection.permissions,
   ),
   PtiloSettingSearchEntry(
+    title: 'Fushi 播放器测试台（流媒体与本地视频）',
+    description: '接入 Fushi 独立播放器内核，支持 HLS/DASH/MP4/RTSP 流媒体与本地视频测试、硬解与后端切换',
+    keywords:
+        'fushi video player media_kit mpv stream hls dash m3u8 rtsp local 播放器 流媒体 本地视频 视频测试 硬解',
+    section: PtiloSettingSection.fushiMedia,
+  ),
+  PtiloSettingSearchEntry(
     title: '调试与性能监控中心（Rust + Flutter 日志）',
     description: '实时 FPS、进程 RSS、Rust/Flutter 统一日志检索、截屏与一键复制 Bug 反馈包',
     keywords:
@@ -397,7 +413,7 @@ class PtiloSettingSectionJumpPill extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(current.icon, size: 16, color: scheme.onSurfaceVariant),
+            VenireAutoGlyphIcon.fromIconData(current.icon, size: 16, color: scheme.onSurfaceVariant),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -408,11 +424,7 @@ class PtiloSettingSectionJumpPill extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 18,
-              color: scheme.onSurfaceVariant,
-            ),
+            GlyphIcon(AppGlyphs.chevronDown, size: 18, color: scheme.onSurfaceVariant),
           ],
         ),
       ),
@@ -509,7 +521,7 @@ class PtiloSettingsPaneHeader extends StatelessWidget {
             IconButton.filledTonal(
               key: const ValueKey('ptilo_settings_detail_back'),
               onPressed: onBack,
-              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
               tooltip: '返回分类',
             ),
             const SizedBox(height: 10),
@@ -703,7 +715,7 @@ class PtiloConnectedPillGroup<T> extends StatelessWidget {
               key: keyPrefix == null
                   ? null
                   : ValueKey('${keyPrefix}_${opt.value}'),
-              icon: opt.icon == null ? null : Icon(opt.icon),
+              icon: opt.icon == null ? null : VenireAutoGlyphIcon.fromIconData(opt.icon),
               label: Text(opt.label),
             ),
         ],
@@ -808,7 +820,7 @@ class _PtiloWrapPillItemState extends State<_PtiloWrapPillItem> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (widget.icon != null) ...[
-                Icon(widget.icon, size: 15, color: fg),
+                VenireAutoGlyphIcon.fromIconData(widget.icon, size: 15, color: fg),
                 const SizedBox(width: 5),
               ],
               Flexible(
@@ -864,7 +876,7 @@ class PtiloSegmentedSwitchTile extends StatelessWidget {
         key: tileKey,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 20, color: scheme.onSurfaceVariant),
+            VenireAutoGlyphIcon.fromIconData(icon, size: 20, color: scheme.onSurfaceVariant),
             const SizedBox(width: 14),
           ],
           Expanded(
@@ -1050,7 +1062,7 @@ class PtiloExpressiveDialogShell extends StatelessWidget {
                       const SizedBox(width: 8),
                       IconButton.filledTonal(
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close_rounded, size: 18),
+                        icon: const GlyphIcon(AppGlyphs.close, size: 18),
                         tooltip: t.ptilo.close,
                       ),
                     ],

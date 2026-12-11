@@ -120,8 +120,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('settings_pane_backup')), findsOneWidget);
 
-    // 验证 18 个分区枚齐全（含权限中心）且真持久化 setValue 生效
-    expect(PtiloSettingSection.values.length, 18);
+    // 验证 20 个分区枚举齐全（含权限中心、Fushi 播放器与调试中心）且真持久化 setValue 生效
+    expect(PtiloSettingSection.values.length, 20);
     await store.setValue('ui.theme', 'dark');
     expect(store.stringValue('ui.theme', 'light'), 'dark');
   });

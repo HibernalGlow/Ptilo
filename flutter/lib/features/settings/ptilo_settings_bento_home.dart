@@ -518,6 +518,69 @@ class PtiloSettingsBentoHome extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        // Row 8.5: Fushi 播放器独立测试台宽幅卡（86dp）
+        SizedBox(
+          height: 86,
+          child: BentoTileSurface(
+            key: const ValueKey('bento_tile_fushi_media'),
+            cornerRadius: 24,
+            selected: _isSelected(PtiloSettingSection.fushiMedia),
+            onTap: () => onSelectSection(PtiloSettingSection.fushiMedia),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  _BadgeIcon(
+                    icon: Icons.smart_display_rounded,
+                    shape: M3EShapeKind.cookie7Sided,
+                    bg: scheme.primaryContainer,
+                    fg: scheme.onPrimaryContainer,
+                    size: 40,
+                    selected: _isSelected(PtiloSettingSection.fushiMedia),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          PtiloSettingSection.fushiMedia.titleT,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                        Text(
+                          LocaleSettings.currentLocale == AppLocale.enUs
+                              ? 'Stream URL · Local Video · libmpv'
+                              : '流媒体直链 · 本地视频 · 独立内核测试',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _MiniPill(
+                    settingsStore.stringValue(
+                              'media.playerBackend',
+                              'fushi',
+                            ) ==
+                            'rossi'
+                        ? 'Rossi · MPV'
+                        : 'Fushi · MPV',
+                    scheme.secondaryContainer,
+                    scheme.onSecondaryContainer,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         // Row 9: 同步与备份 + 关于 Ptilo（78dp）
         SizedBox(
           height: 78,

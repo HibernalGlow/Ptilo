@@ -393,6 +393,45 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
         keywords: const ['JSON', '互导', '剪贴板', 'json'],
       ),
     ],
+    PtiloSettingSection.fushiMedia => [
+      VenireSettingSectionSpec(
+        id: 'fushiMedia.source',
+        title: ptiloL10n(context, '播放源与测试台', 'Media Source & Presets'),
+        icon: Icons.link_rounded,
+        keywords: const [
+          'fushi',
+          '流媒体',
+          '本地视频',
+          'hls',
+          'm3u8',
+          'mp4',
+          'rtsp',
+          'stream',
+          'local',
+          'video',
+        ],
+      ),
+      VenireSettingSectionSpec(
+        id: 'fushiMedia.stage',
+        title: ptiloL10n(context, '实时播放画布', 'Live Player Stage'),
+        icon: Icons.smart_display_rounded,
+        keywords: const ['播放', '画布', '全屏', 'player', 'stage', 'fullscreen'],
+      ),
+      VenireSettingSectionSpec(
+        id: 'fushiMedia.decoder',
+        title: ptiloL10n(context, '内核与解码参数', 'Engine & Decoder'),
+        icon: Icons.tune_rounded,
+        keywords: const [
+          '硬解',
+          '去隔行',
+          'libmpv',
+          'media_kit',
+          'backend',
+          'hardware',
+          'deinterlace',
+        ],
+      ),
+    ],
     _ => const <VenireSettingSectionSpec>[],
   };
 }
