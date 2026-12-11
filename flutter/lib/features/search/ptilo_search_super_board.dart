@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
 /// 搜索看板向内部小组件外壳透传 ADR-0027 外观、顶栏模式、异形与 Layer 3 检查器控制条的轻量作用域。
 class PtiloSearchWidgetVisualScope extends InheritedWidget {
@@ -55,7 +57,11 @@ class PtiloSearchSuperBoard extends StatefulWidget {
     required this.onToggleEditing,
     required this.buildCard,
     this.hiddenIds = const <String>{},
+    this.settingsStore,
   });
+
+  /// 布局真源；为空时仅在页面内存生效（测试/预览）。
+  final PtiloSettingsStore? settingsStore;
 
   /// 暂不参与布局的小组件。
   final Set<String> hiddenIds;
@@ -88,44 +94,50 @@ class _PtiloSearchSuperBoardState extends State<PtiloSearchSuperBoard> {
     WidgetSpan.expanded4x2,
   ];
 
-  /// 1:1 对齐 CMP `DEFAULT_SEARCH_WIDGET_PLACEMENTS`：
-  static const List<VenireWidgetPlacement> _defaultPlacements = [
-    VenireWidgetPlacement(
-      id: 'search_bar',
-      span: WidgetSpan.expanded4x2,
-      surfaceStyle: WidgetSurfaceStyle.tinted,
-      chromeMode: WidgetChromeMode.ambient,
-    ),
-    VenireWidgetPlacement(
-      id: 'search_preset_bar',
-      span: WidgetSpan.wide2x1,
-      surfaceStyle: WidgetSurfaceStyle.transparent,
-      chromeMode: WidgetChromeMode.ambient,
-    ),
-    VenireWidgetPlacement(
-      id: 'search_history_pinned',
-      span: WidgetSpan.wide2x1,
-      surfaceStyle: WidgetSurfaceStyle.tinted,
-      chromeMode: WidgetChromeMode.minimal,
-    ),
-    VenireWidgetPlacement(
-      id: 'search_favorite_tags',
-      span: WidgetSpan.full4x1,
-      surfaceStyle: WidgetSurfaceStyle.borderless,
-      chromeMode: WidgetChromeMode.minimal,
-    ),
-    VenireWidgetPlacement(
-      id: 'search_trending_tags',
-      span: WidgetSpan.expanded4x2,
-      surfaceStyle: WidgetSurfaceStyle.borderless,
-      chromeMode: WidgetChromeMode.minimal,
-    ),
-  ];
+  late List<VenireWidgetPlacement> _placementsState = List.of(
+    widget.settingsStore?.searchPlacements ?? kDefaultSearchWidgetPlacements,
+  );
 
-  late List<VenireWidgetPlacement> _placements = List.of(_defaultPlacements);
+  List<VenireWidgetPlacement> get _placements => _placementsState;
+
+  /// 任何布局变更（含自由高度 / 堆叠）都经此写回 store，杜绝页面内存假状态。
+  set _placements(List<VenireWidgetPlacement> next) {
+    _placementsState = next;
+    widget.settingsStore?.updateSearchPlacements(next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.settingsStore?.addListener(_onStoreChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant PtiloSearchSuperBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settingsStore != widget.settingsStore) {
+      oldWidget.settingsStore?.removeListener(_onStoreChanged);
+      widget.settingsStore?.addListener(_onStoreChanged);
+      _onStoreChanged();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.settingsStore?.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    final store = widget.settingsStore;
+    if (store == null || !mounted) return;
+    final next = store.searchPlacements;
+    if (listEquals(next, _placementsState)) return;
+    setState(() => _placementsState = List.of(next));
+  }
 
   void _resetBoard() {
-    setState(() => _placements = List.of(_defaultPlacements));
+    setState(() => _placements = List.of(kDefaultSearchWidgetPlacements));
   }
 
   void _updatePlacement(VenireWidgetPlacement updated) {
