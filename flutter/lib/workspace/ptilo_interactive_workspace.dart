@@ -170,9 +170,22 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
   }
 
+  void _configureImageCacheBudget() {
+    final cache = PaintingBinding.instance.imageCache;
+    if (cache.maximumSizeBytes <= (100 << 20)) {
+      final isDesktop =
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux;
+      cache.maximumSizeBytes = isDesktop ? (256 << 20) : (160 << 20);
+      cache.maximumSize = isDesktop ? 500 : 300;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _configureImageCacheBudget();
     WidgetsBinding.instance.addObserver(this);
     _controller = PtiloWorkspaceController(
       client: widget.client,
@@ -246,6 +259,11 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     if (state == AppLifecycleState.resumed) {
       unawaited(_controller.syncQuickReviewCloudSilently());
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    _controller.trimCachesUnderMemoryPressure();
   }
 
   @override
@@ -582,14 +600,10 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                 if (id.startsWith('novel:')) _controller.loadNovelContent(id);
               },
               onDismissBubble: (id) => _controller.bubbles.dismissWorkspace(id),
-              body: ListenableBuilder(
+              body: KeyedSubtree(
                 key: _workspaceBodyKey,
-                listenable: Listenable.merge([
-                  _controller,
-                  _controller.bubbles,
-                  _settingsStore,
-                ]),
-                builder: (context, _) {
+                child: Builder(
+                  builder: (context) {
                   final isPhone = VenireViewportScope.widthOf(context) < 600;
                   final liveReview = _controller.client.isLiveKotlinDaemon;
                   final reviewPool = liveReview
@@ -1024,7 +1038,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         ),
                     ],
                   );
-                },
+                  },
+                ),
               ),
             ),
           ),
@@ -1171,7 +1186,13 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   }
 
   Widget _buildBubbleAvatarImage(BuildContext context, String url, BoxFit fit) {
-    return PtiloAsyncImage(url: url, client: _controller.client, fit: fit);
+    return PtiloAsyncImage(
+      url: url,
+      client: _controller.client,
+      fit: fit,
+      isThumbnail: true,
+      decodeLogicalWidth: 48,
+    );
   }
 
   void _selectMobileSegment(int index) {

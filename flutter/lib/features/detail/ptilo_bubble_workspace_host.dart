@@ -31,10 +31,13 @@ class PtiloBubbleWorkspaceHost extends StatefulWidget {
 }
 
 class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
+  static const int _maxRetainedDetailsPerBubble = 2;
+
   final _artistTabs = <String, _ArtistWorkspaceTab>{};
   final _detailStackKeys = <String, GlobalKey>{};
   final _backgroundKeys = <String, GlobalKey>{};
   final _visited = <String>{};
+  final _retainedDetailIdsByWorkspace = <String, List<String>>{};
 
   @override
   Widget build(BuildContext context) {
@@ -46,14 +49,21 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         : null;
     if (activeId != null && ids.contains(activeId)) _visited.add(activeId);
     _visited.retainAll(ids);
+    final liveIds = <String>{
+      for (final ws in workspaces)
+        if (_visited.contains(ws.workspaceId) &&
+            (!ws.dormant || ws.workspaceId == activeId))
+          ws.workspaceId,
+    };
     _artistTabs.removeWhere((id, _) => !ids.contains(id));
-    _backgroundKeys.removeWhere((id, _) => !ids.contains(id));
-    _detailStackKeys.removeWhere((id, _) => !ids.contains(id));
+    _backgroundKeys.removeWhere((id, _) => !liveIds.contains(id));
+    _detailStackKeys.removeWhere((id, _) => !liveIds.contains(id));
+    _retainedDetailIdsByWorkspace.removeWhere((id, _) => !liveIds.contains(id));
     return Stack(
       fit: StackFit.expand,
       children: [
         for (final workspace in workspaces)
-          if (_visited.contains(workspace.workspaceId))
+          if (liveIds.contains(workspace.workspaceId))
             PtiloRetainedSurface(
               key: ValueKey(workspace.workspaceId),
               visible: activeId == workspace.workspaceId,
@@ -278,16 +288,32 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         for (final id in current.localDetailStack)
           if (worksById[id] case final art?) art,
       ];
+      // 限制单气泡内同时挂载的详情宿主数量（保留当前活跃 + 最近 1 个），
+      // 其余保留在顶部标签条/药丸条元数据中，点选即按页码恢复，避免连开多图爆显存。
+      final retainedOrder = _retainedDetailIdsByWorkspace.putIfAbsent(
+        current.workspaceId,
+        () => <String>[],
+      );
+      final validLocalIds = {for (final art in localWorks) art.id};
+      retainedOrder
+        ..removeWhere((id) => !validLocalIds.contains(id))
+        ..remove(localDetailId)
+        ..add(localDetailId);
+      while (retainedOrder.length > _maxRetainedDetailsPerBubble) {
+        retainedOrder.removeAt(0);
+      }
+      final retainedDetailSet = retainedOrder.toSet();
       final detail = KeyedSubtree(
         key: _detailStackKeys.putIfAbsent(current.workspaceId, GlobalKey.new),
         child: Stack(
           fit: StackFit.expand,
           children: [
             for (final detailArt in localWorks)
-              PtiloRetainedSurface(
-                key: ValueKey(detailArt.id),
-                visible: detailArt.id == localDetailId,
-                child: PtiloLiveDetailHost(
+              if (retainedDetailSet.contains(detailArt.id))
+                PtiloRetainedSurface(
+                  key: ValueKey(detailArt.id),
+                  visible: detailArt.id == localDetailId,
+                  child: PtiloLiveDetailHost(
                   artwork: detailArt,
                   controller: c,
                   settingsStore: widget.settingsStore,
@@ -381,7 +407,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
               children: [
                 IconButton(
                   tooltip: t.ptilo.back_one_level,
-                  icon: const Icon(Icons.arrow_back_rounded),
+                  icon: const GlyphIcon(AppGlyphs.arrowBack),
                   onPressed: c.bubbles.popOneLevel,
                 ),
                 Expanded(
