@@ -21,6 +21,8 @@ enum _ArtistWorkspaceTab {
       this == manga ||
       this == bookmarks;
 
+  bool get supportsFiltering => showsArtwork || this == novels;
+
   PtiloExternalArtistSection? get externalSection => switch (this) {
     tags => PtiloExternalArtistSection.tags,
     links => PtiloExternalArtistSection.links,
@@ -267,8 +269,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
           .firstOrNull
           ?.sourceId;
       final candidate = workSource ?? _externalSource;
-      final src =
-          candidate != null && c.sourceRegistry.byId(candidate) != null
+      final src = candidate != null && c.sourceRegistry.byId(candidate) != null
           ? candidate
           : 'pixiv';
       if (c.activeSearchSourceId != src) c.selectSearchSource(src);
@@ -283,283 +284,6 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     );
     c.executeRemoteSearch(refresh: true, mode: 0);
   }
-
-  Widget _header(
-    BuildContext context, {
-    required _ArtistWorkspaceTab tab,
-    required String? externalSource,
-    required List<PtiloArtworkItem> works,
-  }) {
-    final c = _controller;
-    final labels = context.t.ptilo;
-    final profile = _profile;
-    final name = profile?.name.isNotEmpty == true
-        ? profile!.name
-        : widget.workspace.displayTitle;
-    final avatar = PtiloAvatarImage(
-      url: profile?.avatarUrl ?? widget.workspace.avatarUrl ?? '',
-      name: name,
-      client: c.client,
-      size: 32,
-    );
-    final followed = c.followedArtistIds.contains(_artistId);
-    final tabs = _availableTabs;
-    final handoffItems = widget.illustrations.isNotEmpty
-        ? widget.illustrations
-        : c.artistMangaCache[_artistId] ?? const <PtiloArtworkItem>[];
-    final loadArtistPages = widget.onHandoffWorks == null
-        ? null
-        : c.captureReaderArtistPages(_artistId);
-    final layout = c.layoutModeFor(_destination);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 920;
-        final tabStrip = SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          primary: false,
-          child: tabs.length == 1
-              ? DetailMiniPill(label: externalSource!.toUpperCase())
-              : ConnectedButtonGroup.singleSelect<_ArtistWorkspaceTab>(
-                  size: wide ? ConnectedButtonSize.s : ConnectedButtonSize.xs,
-                  height: wide
-                      ? kPtiloConnectedTabHeight
-                      : kPtiloCompactConnectedTabHeight,
-                  selected: tab,
-                  options: [
-                    for (final item in tabs)
-                      ConnectedButtonOption<_ArtistWorkspaceTab>(
-                        value: item,
-                        label: Text(
-                          _tabLabel(item, showCount: wide),
-                          key: ValueKey('ptilo_artist_tab_${item.name}'),
-                        ),
-                      ),
-                  ],
-                  onChanged: _selectTab,
-                ),
-        );
-        final identity = Row(
-          spacing: 8,
-          children: [
-            avatar,
-            Flexible(
-              child: Tooltip(
-                message: profile == null ? name : '$name · UID ${profile.id}',
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-            ),
-          ],
-        );
-        final selectEnabled = !(works.isEmpty && !_selecting);
-        final followEnabled = profile != null && !_followBusy;
-        final actionItems = <ConnectedButtonItem>[
-          if (tab.showsArtwork) ...[
-            ConnectedButtonItem(
-              key: const ValueKey('ptilo_artist_layout_btn'),
-              tooltip:
-                  '${labels.artist_workspace_layout}: ${_layoutLabel(layout)}',
-              icon: VenireAutoGlyphIcon.fromIconData(switch (layout) {
-                PtiloFeedLayoutMode.masonry => Icons.dashboard_rounded,
-                PtiloFeedLayoutMode.grid => Icons.grid_view_rounded,
-                PtiloFeedLayoutMode.stream => Icons.view_stream_rounded,
-              }),
-              onPressed: () => c.setLayoutModeFor(_destination, layout.next),
-            ),
-            ConnectedButtonItem(
-              key: _densityBtnKey,
-              tooltip: '形态与密度自定义',
-              icon: const GlyphIcon(AppGlyphs.sliders),
-              onPressed: _openDensityPopover,
-            ),
-            ConnectedButtonItem(
-              key: const ValueKey('ptilo_artist_collection_filter_btn'),
-              tooltip: '筛选作品',
-              selected: c.collectionFilterFor('artist:$_id').isActive,
-              icon: const GlyphIcon(AppGlyphs.sliders),
-              onPressed: () => showPtiloCollectionFilterSheet(
-                context,
-                initialFilter: c.collectionFilterFor('artist:$_id'),
-                title: name,
-                totalCount: works.length,
-                onApply: (next) {
-                  setState(_selected.clear);
-                  c.setCollectionFilter('artist:$_id', next);
-                },
-              ),
-            ),
-            if (works.isNotEmpty)
-              ConnectedButtonItem(
-                key: const ValueKey('ptilo_artist_quick_review_btn'),
-                tooltip: labels.quick_review,
-                icon: const GlyphIcon(AppGlyphs.paintbrush),
-                onPressed: () => openPtiloScopedQuickReview(
-                  context,
-                  controller: c,
-                  works: works,
-                  title: name,
-                  settingsStore: PtiloCardSettingsScope.storeOf(context),
-                  onOpenDetail: (art) => c.openBubbleDetail(_id, art),
-                  onOpenArtist: (id, artistName) {
-                    if (id != _id) c.openArtistBubble(id, artistName);
-                  },
-                  onHandoffWorks: widget.onHandoffWorks,
-                ),
-              ),
-            ConnectedButtonItem(
-              key: const ValueKey('ptilo_artist_select_mode_btn'),
-              tooltip: labels.artist_workspace_select,
-              selected: _selecting,
-              enabled: selectEnabled,
-              icon: const GlyphIcon(AppGlyphs.checklist),
-              onPressed: selectEnabled
-                  ? () => setState(() {
-                      _selecting = !_selecting;
-                      _selected.clear();
-                    })
-                  : null,
-            ),
-          ],
-          if (widget.onHandoffWorks != null &&
-              (handoffItems.isNotEmpty || loadArtistPages != null))
-            ConnectedButtonItem(
-              key: const ValueKey('ptilo_artist_handoff_rossi'),
-              tooltip: labels.reader_handoff_artist,
-              icon: const GlyphIcon(AppGlyphs.book),
-              onPressed: () => widget.onHandoffWorks!(
-                PtiloReaderWorks(
-                  title: name,
-                  items: handoffItems,
-                  cursor: 'illust:',
-                  loadPage: loadArtistPages,
-                ),
-              ),
-            ),
-          if (externalSource == null) ...[
-            ConnectedButtonItem(
-              key: const ValueKey('ptilo_artist_scoped_search_btn'),
-              tooltip: labels.artist_workspace_search,
-              icon: const GlyphIcon(AppGlyphs.search),
-              onPressed: () => _openSearch(artistName: name),
-            ),
-            ConnectedButtonItem(
-              key: const ValueKey('ptilo_artist_related_btn'),
-              tooltip: labels.artist_related_title,
-              icon: const GlyphIcon(AppGlyphs.account, fill: 1.0),
-              onPressed: () => showPtiloRelatedArtistsSheet(
-                context,
-                controller: c,
-                artistId: _artistId,
-                artistName: name,
-              ),
-            ),
-            ConnectedButtonItem(
-              key: const ValueKey('ptilo_artist_follow_btn'),
-              tooltip: followed
-                  ? labels.artist_workspace_unfollow
-                  : labels.artist_workspace_follow,
-              selected: followed,
-              enabled: followEnabled,
-              icon: VenireAutoGlyphIcon.fromIconData(followed
-                    ? Icons.person_remove_rounded
-                    : Icons.person_add_rounded),
-              onPressed: followEnabled
-                  ? () async {
-                      setState(() => _followBusy = true);
-                      try {
-                        await c.toggleFollowArtist(_artistId);
-                      } finally {
-                        if (mounted) setState(() => _followBusy = false);
-                      }
-                    }
-                  : null,
-            ),
-          ],
-        ];
-        final Widget actions = actionItems.isEmpty
-            ? const SizedBox.shrink()
-            : ConnectedButtonGroup(
-                key: const ValueKey('ptilo_artist_action_group'),
-                size: ConnectedButtonSize.xs,
-                height: kPtiloCompactConnectedTabHeight,
-                items: actionItems,
-              );
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 5),
-          child: wide
-              ? Row(
-                  spacing: 10,
-                  children: [
-                    SizedBox(width: 142, child: identity),
-                    Expanded(child: tabStrip),
-                    actions,
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 5,
-                  children: [
-                    Row(
-                      spacing: 6,
-                      children: [
-                        Expanded(child: identity),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: constraints.maxWidth * 0.68,
-                          ),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            primary: false,
-                            child: actions,
-                          ),
-                        ),
-                      ],
-                    ),
-                    tabStrip,
-                  ],
-                ),
-        );
-      },
-    );
-  }
-
-  String _tabLabel(_ArtistWorkspaceTab tab, {required bool showCount}) {
-    final labels = context.t.ptilo;
-    final profile = _profile;
-    final (label, count) = switch (tab) {
-      _ArtistWorkspaceTab.all => (labels.all, 0),
-      _ArtistWorkspaceTab.illustrations => (
-        _isCreator ? labels.artist_workspace_posts : labels.illustrations,
-        profile?.totalIllusts,
-      ),
-      _ArtistWorkspaceTab.tags => (labels.tags, 0),
-      _ArtistWorkspaceTab.links => (labels.artist_workspace_links, 0),
-      _ArtistWorkspaceTab.announcements => (
-        labels.artist_workspace_announcements,
-        0,
-      ),
-      _ArtistWorkspaceTab.manga => (labels.manga, profile?.totalManga),
-      _ArtistWorkspaceTab.novels => (labels.novels, profile?.totalNovels),
-      _ArtistWorkspaceTab.bookmarks => (
-        labels.artist_workspace_bookmarks,
-        profile?.totalIllustBookmarksPublic,
-      ),
-      _ArtistWorkspaceTab.info => (labels.artist_workspace_info, 0),
-    };
-    return showCount && count != null && count > 0
-        ? labels.artist_workspace_count(label: label, count: count)
-        : label;
-  }
-
-  String _layoutLabel(PtiloFeedLayoutMode layout) => switch (layout) {
-    PtiloFeedLayoutMode.masonry => context.t.ptilo.artist_workspace_masonry,
-    PtiloFeedLayoutMode.grid => context.t.ptilo.grid,
-    PtiloFeedLayoutMode.stream => context.t.ptilo.feed,
-  };
 
   /// Pawchive 系画师直接复用宿主注册的创作者主页（与「创作者」目录同一个页面），
   /// 不再渲染 Ptilo 自己的第二套画师页；宿主未注册时返回 null 走原有实现。
@@ -613,7 +337,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final external = _externalSource;
     final isAll = tab == _ArtistWorkspaceTab.all;
     final manga = c.artistMangaCache[_artistId] ?? const [];
-    final novels = (isAll || tab == _ArtistWorkspaceTab.novels)
+    final rawNovels = (isAll || tab == _ArtistWorkspaceTab.novels)
         ? c.artistNovelsCache[_artistId] ?? const <PtiloArtworkItem>[]
         : const <PtiloArtworkItem>[];
     final mixed =
@@ -636,17 +360,24 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final sectionItems = section == null
         ? const <Map<String, Object?>>[]
         : c.externalArtistSection(_artistId, section);
-    final canFilter = tab.showsArtwork;
+    final canFilter = tab.supportsFiltering;
+    final rawItems = [...rawWorks, ...rawNovels];
     final facets = !canFilter
         ? null
         : c.artistTagFacetsFor(
             _artistId,
-            rawWorks,
+            rawItems,
             preferCached: tab == _ArtistWorkspaceTab.illustrations,
           );
-    final works = canFilter
-        ? c.filterArtistWorksLocally(_id, rawWorks)
-        : rawWorks;
+    final filteredItems = canFilter
+        ? c.filterArtistWorksLocally(_id, rawItems)
+        : rawItems;
+    final works = filteredItems
+        .where((item) => item.mediaType != PtiloMediaLens.novel)
+        .toList(growable: false);
+    final novels = filteredItems
+        .where((item) => item.mediaType == PtiloMediaLens.novel)
+        .toList(growable: false);
     final selectedWorks = works
         .where((art) => _selected.contains(art.id))
         .toList();
@@ -685,7 +416,13 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       children: [
         Column(
           children: [
-            _header(context, tab: tab, externalSource: external, works: works),
+            _header(
+              context,
+              tab: tab,
+              externalSource: external,
+              works: works,
+              totalCount: rawItems.length,
+            ),
             Expanded(
               child: PtiloRecommendationPaging(
                 enabled:
@@ -740,15 +477,16 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                           ),
                         ),
                       ),
-                    if (canFilter && c.collectionFilterFor('artist:$_id').isActive)
+                    if (canFilter &&
+                        c.collectionFilterFor('artist:$_id').isActive)
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                         sliver: SliverToBoxAdapter(
                           child: PtiloCollectionActiveFilterChips(
                             controller: c,
                             scopeKey: 'artist:$_id',
-                            totalCount: rawWorks.length,
-                            filteredCount: works.length,
+                            totalCount: rawItems.length,
+                            filteredCount: filteredItems.length,
                             onChanged: () => setState(_selected.clear),
                           ),
                         ),
@@ -822,7 +560,9 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                           sliver: SliverToBoxAdapter(
                             child: DetailBentoSectionHeader(
                               title: context.t.ptilo.novels,
-                              trailing: [DetailMiniPill(label: '${novels.length} 篇')],
+                              trailing: [
+                                DetailMiniPill(label: '${novels.length} 篇'),
+                              ],
                             ),
                           ),
                         ),
@@ -954,8 +694,9 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       totalCount: works.length,
       onSelectAll: () => setState(() {
         _selected.clear();
-        if (selectedWorks.length < works.length)
+        if (selectedWorks.length < works.length) {
           _selected.addAll(works.map((art) => art.id));
+        }
       }),
       onBatchBookmark: () async {
         for (final work in selectedWorks) {
@@ -977,6 +718,26 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         _selected.clear();
       }),
     );
+  }
+
+  void _clearSelection() => setState(_selected.clear);
+
+  void _toggleSelectionMode() {
+    setState(() {
+      _selecting = !_selecting;
+      _selected.clear();
+    });
+  }
+
+  Future<void> _toggleFollow() async {
+    setState(() => _followBusy = true);
+    try {
+      await _controller.toggleFollowArtist(_artistId);
+    } finally {
+      if (mounted) {
+        setState(() => _followBusy = false);
+      }
+    }
   }
 
   void _toggleWorkSelection(String workId) {

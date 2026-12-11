@@ -65,6 +65,95 @@ Future<void> _mount(
 }
 
 void main() {
+  for (final size in [const Size(400, 890), const Size(1280, 800)]) {
+    testWidgets('novel-only artist filters query and counts at $size', (
+      tester,
+    ) async {
+      final transport = _ArtistTransport(novelsOnly: true);
+      final c = _controller(transport);
+      await _mount(tester, c, size: size);
+      expect(_key('ptilo_artist_novel_novel:201'), findsOneWidget);
+      expect(_key('ptilo_artist_novel_novel:202'), findsOneWidget);
+
+      await tester.tap(_key('ptilo_artist_collection_filter_btn'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        _key('ptilo_collection_filter_query_input'),
+        'short',
+      );
+      transport.filteredIds = ['novel:201'];
+      await tester.tap(_key('ptilo_collection_filter_apply_btn'));
+      await tester.pumpAndSettle();
+
+      final call = transport.paramsFor('collection.filter').last;
+      expect(call['scope'], 'artist');
+      expect(call['query'], 'short');
+      expect((call['items'] as List).map((e) => (e as Map)['id']), [
+        'novel:201',
+        'novel:202',
+      ]);
+      expect(_key('ptilo_artist_novel_novel:201'), findsOneWidget);
+      expect(_key('ptilo_artist_novel_novel:202'), findsNothing);
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await _tapTab(tester, 'novels');
+      expect(_key('ptilo_artist_collection_filter_btn'), findsOneWidget);
+      expect(_key('ptilo_artist_novel_novel:201'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await tester.tap(_key('ptilo_artist_collection_filter_btn'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        _key('ptilo_collection_filter_query_input'),
+        'missing',
+      );
+      transport.filteredIds = [];
+      await tester.tap(_key('ptilo_collection_filter_apply_btn'));
+      await tester.pumpAndSettle();
+      expect(_key('ptilo_artist_novel_novel:201'), findsNothing);
+      expect(_key('ptilo_artist_novel_novel:202'), findsNothing);
+      expect(find.text('0 / 2'), findsOneWidget);
+      expect(find.text(t.ptilo.artist_workspace_empty), findsOneWidget);
+
+      c.clearCollectionFilter('artist:$_artist');
+      await tester.pumpAndSettle();
+      expect(_key('ptilo_artist_novel_novel:201'), findsOneWidget);
+      expect(_key('ptilo_artist_novel_novel:202'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'all artist works share one filter and include novel tag facets',
+    (tester) async {
+      final transport = _ArtistTransport();
+      final c = _controller(transport);
+      await _mount(tester, c, size: const Size(1280, 800));
+      transport.filteredIds = ['101', 'novel:202'];
+      c.updateCollectionFilter(
+        'artist:$_artist',
+        (f) => f.copyWith(tag: 'NovelTag'),
+      );
+      await tester.pumpAndSettle();
+      final call = transport.paramsFor('collection.filter').last;
+      expect((call['items'] as List).map((e) => (e as Map)['id']), [
+        '101',
+        '102',
+        'novel:201',
+        'novel:202',
+      ]);
+      expect(_key('ptilo_artist_work_101'), findsOneWidget);
+      expect(_key('ptilo_artist_work_102'), findsNothing);
+      expect(_key('ptilo_artist_novel_novel:201'), findsNothing);
+      expect(_key('ptilo_artist_novel_novel:202'), findsOneWidget);
+      expect(find.text('2 / 4'), findsOneWidget);
+
+      expect(call['tag'], 'NovelTag');
+      expect(_key('ptilo_artist_tag_filter_NovelTag'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('narrow workspace: profile fields, expandable bio and mute RPC', (
     tester,
   ) async {
@@ -181,6 +270,7 @@ void main() {
       });
 
       c.addSearchArtistFilter('artist:99', 'Other artist');
+      await tester.ensureVisible(_key('ptilo_artist_scoped_search_btn'));
       await tester.tap(_key('ptilo_artist_scoped_search_btn'));
       await tester.pumpAndSettle();
       expect(
@@ -293,9 +383,11 @@ void main() {
 }
 
 class _ArtistTransport implements PtiloCoreTransport {
-  _ArtistTransport({this.zeroWorks = false});
+  _ArtistTransport({this.zeroWorks = false, this.novelsOnly = false});
 
   final bool zeroWorks;
+  final bool novelsOnly;
+  List<String> filteredIds = [];
   final calls = <(String, Map<String, Object?>)>[];
   Completer<PtiloBridgeResponse>? delayedNovels;
 
@@ -344,21 +436,21 @@ class _ArtistTransport implements PtiloCoreTransport {
           'name': 'River Artist',
           'account': 'river',
           'comment': _bio,
-          'totalIllusts': zeroWorks ? 0 : 1,
-          'totalManga': zeroWorks ? 0 : 1,
-          'totalNovels': zeroWorks ? 0 : 1,
+          'totalIllusts': zeroWorks || novelsOnly ? 0 : 1,
+          'totalManga': zeroWorks || novelsOnly ? 0 : 1,
+          'totalNovels': zeroWorks ? 0 : 2,
           'totalFollowUsers': 7,
           'totalIllustBookmarksPublic': 1,
           'webpage': 'https://example.test/river',
         },
         'illusts': {
-          'items': zeroWorks
+          'items': zeroWorks || novelsOnly
               ? <Map<String, Object?>>[]
               : [_work(101, 'Drawing')],
         },
       },
       'user.manga' => {
-        'items': zeroWorks
+        'items': zeroWorks || novelsOnly
             ? <Map<String, Object?>>[]
             : [_work(102, 'Manga sample', type: 'manga')],
       },
@@ -366,7 +458,22 @@ class _ArtistTransport implements PtiloCoreTransport {
         'items': [_work(103, 'Public bookmark')],
       },
       'user.novels' => {
-        'items': zeroWorks ? <Map<String, Object?>>[] : [novelSummary],
+        'items': zeroWorks
+            ? <Map<String, Object?>>[]
+            : [
+                novelSummary,
+                {
+                  ...novelSummary,
+                  'id': 202,
+                  'title': 'Another story',
+                  'tags': ['NovelTag'],
+                },
+              ],
+      },
+      'collection.filter' => {
+        'items': [
+          for (final id in filteredIds) {'id': id},
+        ],
       },
       'novel.read' => {...novelSummary, 'text': 'This is the story text.'},
       _ => {},

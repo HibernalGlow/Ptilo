@@ -80,6 +80,45 @@ void main() {
     },
   );
 
+  test('artist query sends novels with their media type to Rust', () async {
+    final transport = _FakeCollectionTransport()..keepId = 'novel:201';
+    final c = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: transport),
+    );
+    addTearDown(c.dispose);
+    final novel = PtiloArtworkItem.fromNovelSummary(
+      const PtiloNovelSummary(
+        id: 201,
+        title: 'A short story',
+        authorId: 42,
+        authorName: 'River Artist',
+        tags: ['NovelTag'],
+      ),
+      followedArtistIds: {},
+      bookmarkedIds: {},
+      mutedTags: {},
+    );
+    final items = [PtiloWorkspaceController.catalog.first, novel];
+    c.setCollectionFilter(
+      'artist:artist:42',
+      const PtiloUnifiedFilter(query: 'short'),
+    );
+    c.filterArtistWorksLocally('artist:42', items);
+    await pumpEventQueue();
+    final call = transport.calls.lastWhere(
+      (e) => e.method == 'collection.filter',
+    );
+    expect(call.params['scope'], 'artist');
+    expect(call.params['query'], 'short');
+    final sent = (call.params['items'] as List).cast<Map<String, Object?>>();
+    expect(sent.last['id'], 'novel:201');
+    expect(sent.last['type'], 'novel');
+    expect(sent.last['tags'], ['NovelTag']);
+    expect(c.filterArtistWorksLocally('artist:42', items), [novel]);
+    c.clearCollectionFilter('artist:artist:42');
+    expect(c.filterArtistWorksLocally('artist:42', items), items);
+  });
+
   test('search refine query routes through search_refine scope', () async {
     final transport = _FakeCollectionTransport();
     final c = PtiloWorkspaceController(
