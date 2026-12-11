@@ -195,7 +195,8 @@ impl PixivWebReads {
             let mut request = c
                 .get(u)
                 .header("Referer", "https://app-api.pixiv.net/")
-                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+                .header("Accept-Language", "zh_CN")
+                .header("App-Accept-Language", "zh-hans");
             if let Some(token) = token {
                 request = request.bearer_auth(token);
             }

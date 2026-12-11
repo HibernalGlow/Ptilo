@@ -62,7 +62,15 @@ class PtiloDetailTranslationScope extends StatefulWidget {
     String separator = '\n',
   }) {
     final data = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
-    if (data == null || !data.showTranslated) return original;
+    if (data == null) return original;
+    if (!data.showTranslated) {
+      // Pixiv 官方 translated_name 零算力，默认直接展示（对齐 Shaft V3TagFlowView）。
+      final official = knownTranslation?.trim();
+      if (official == null || official.isEmpty || official == original) {
+        return original;
+      }
+      return '$original$separator$official';
+    }
     final translated = knownTranslation ?? data.translations[original];
     if (translated == null ||
         translated.trim().isEmpty ||
