@@ -107,12 +107,14 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
   Future<void> syncQuickReviewCloudSilently({
     bool force = false,
     bool push = false,
+    bool requireAutoEnabled = false,
   }) async {
     if (_disposed || !isLiveBackend || _cloudSyncing) return;
     if (!_cloudSyncConfigured) {
       await refreshCloudSyncSchedule();
       if (_disposed || !_cloudSyncConfigured) return;
     }
+    if (requireAutoEnabled && !_autoSyncEnabled) return;
     final now = DateTime.now();
     if (!force &&
         !push &&
@@ -201,6 +203,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
           ? res.lastSummary
           : res.message;
       if (res.ok) {
+        _notifyRemoteOverwrite(res.overwrittenSettings);
         final dir = res.direction.toUpperCase();
         if (dir == 'PULL' || dir == 'MERGE') {
           await hydrateFromBackend();

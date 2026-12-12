@@ -105,17 +105,84 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
         backAction == PtiloStructuralBackAction.popTab &&
         activeTab != PtiloTab.search &&
         activeTab != PtiloTab.settings;
+    final detailZoneConfig = loadPtiloDetailCustomization(_settingsStore)
+        .resolveForContext(PtiloDetailContextIds.fromMainTab(activeTab));
+    final showDetailPlaceholder =
+        !isPhone &&
+        !_tabDetails.containsKey(activeTab) &&
+        _detailTabSupportsDetail(activeTab) &&
+        !_detailSidebarPlaceholderClosed &&
+        _settingsStore.boolValue(
+          'cards.detailSidebarPlaceholderEnabled',
+          true,
+        ) &&
+        detailZoneConfig.presentationStyle ==
+            PtiloDetailPresentationStyle.sidePanel &&
+        detailZoneConfig.sidebarPinned;
+    final mainFeedSurface = VenirePredictiveBackContainer(
+      key: const ValueKey('main_feed'),
+      enabled: canPredictQuickTabBack,
+      predictiveEnabled: predictiveBackEnabled,
+      onBack: _backToPreviousTab,
+      child: baseContent,
+    );
     final main = Stack(
       fit: StackFit.expand,
       children: [
         if (!_tabDetails.containsKey(activeTab))
-          VenirePredictiveBackContainer(
-            key: const ValueKey('main_feed'),
-            enabled: canPredictQuickTabBack,
-            predictiveEnabled: predictiveBackEnabled,
-            onBack: _backToPreviousTab,
-            child: baseContent,
-          ),
+          if (showDetailPlaceholder)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final sidebarWidth =
+                    (_placeholderSidebarWidth ?? detailZoneConfig.sidebarWidth)
+                        .clamp(280.0, 820.0);
+                final placement = resolvePtiloDetailPlacement(
+                  presentationStyle: detailZoneConfig.presentationStyle,
+                  sidebarSide: detailZoneConfig.sidebarSide,
+                  sidebarPinned: detailZoneConfig.sidebarPinned,
+                  autoAdaptForNarrowWidth:
+                      detailZoneConfig.autoAdaptForNarrowWidth,
+                  narrowWidthFallbackStyle:
+                      detailZoneConfig.narrowWidthFallbackStyle,
+                  availableWidth: constraints.maxWidth,
+                  sidebarWidth: sidebarWidth,
+                  isPhone: false,
+                );
+                final docked = placement.isDocked;
+                return PtiloDetailOverlayHost(
+                  placement: placement,
+                  isPhone: false,
+                  sidebarWidth: sidebarWidth,
+                  onResizeSidebarDelta: docked
+                      ? (delta) => _updatePlaceholderSidebarWidth(
+                          delta,
+                          detailZoneConfig.sidebarWidth,
+                        )
+                      : null,
+                  onResizeSidebarEnd: docked
+                      ? () {
+                          final width = _placeholderSidebarWidth;
+                          if (width == null) return;
+                          final current = loadPtiloDetailCustomization(
+                            _settingsStore,
+                          );
+                          final next = current.updateEffectiveForContext(
+                            PtiloDetailContextIds.fromMainTab(activeTab),
+                            (c) => c.copyWith(sidebarWidth: width),
+                          );
+                          savePtiloDetailCustomization(_settingsStore, next);
+                        }
+                      : null,
+                  onClose: _collapseDetailSidebarPlaceholder,
+                  detail: PtiloIllustInspectorPlaceholder(
+                    sidebarSide: detailZoneConfig.sidebarSide,
+                  ),
+                  background: mainFeedSurface,
+                );
+              },
+            )
+          else
+            mainFeedSurface,
         for (final entry in _tabDetails.entries)
           PtiloRetainedSurface(
             key: ValueKey(entry.key),

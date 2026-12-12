@@ -18,7 +18,9 @@ import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
@@ -33,7 +35,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/core/ptilo_performance.dart';
@@ -135,9 +137,40 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   set _mobileSegmentIndex(int value) => _mobileSegment.value = value;
   final _tabDetails = <PtiloTab, ({PtiloArtworkItem artwork, int page})>{};
   PtiloArtworkItem? get _selectedDetail => _tabDetails[_activeTab]?.artwork;
+  bool _detailSidebarPlaceholderClosed = false;
+  double? _placeholderSidebarWidth;
+
+  bool _detailTabSupportsDetail(PtiloTab tab) => switch (tab) {
+    PtiloTab.recommend ||
+    PtiloTab.discover ||
+    PtiloTab.ranking ||
+    PtiloTab.following ||
+    PtiloTab.search ||
+    PtiloTab.library ||
+    PtiloTab.quickReview ||
+    PtiloTab.downloads => true,
+    PtiloTab.stats || PtiloTab.me || PtiloTab.settings => false,
+  };
 
   void _closeTabDetail(PtiloTab tab) => setState(() => _tabDetails.remove(tab));
+
+  void _updatePlaceholderSidebarWidth(double delta, double fallbackWidth) {
+    setState(() {
+      final current = _placeholderSidebarWidth ?? fallbackWidth;
+      _placeholderSidebarWidth = (current + delta).clamp(280.0, 820.0);
+    });
+  }
+
+  void _collapseDetailSidebarPlaceholder() {
+    setState(() => _detailSidebarPlaceholderClosed = true);
+  }
+  int _libraryTargetSection = 0;
   int _reviewIndex = 0;
+
+  void _openLibrarySection(int sectionIndex) {
+    setState(() => _libraryTargetSection = sectionIndex);
+    _onSelectTab(PtiloTab.library);
+  }
   bool _dismissedTopNotice = false;
   bool _quickHubOpen = false;
   int _quickHubLayout = 0; // 0: 双列, 1: 扇形, 2: 分层
@@ -218,22 +251,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       _settingsStore,
     );
     unawaited(PtiloQuickReviewControlConfigStore.instance.ensureHydrated());
-    Future.wait([
-      _controller.hydrateFromBackend(),
-      _workspaceRegistry.refresh(),
-    ]).then((_) {
-      if (!mounted) return;
-      setState(() => _viewportIdentityReady = true);
-      _prepareTab(_activeTab);
-      unawaited(
-        _controller.refreshCloudSyncSchedule().then((_) {
-          if (mounted) {
-            unawaited(_controller.syncQuickReviewCloudSilently(force: true));
-          }
-        }),
-      );
-    });
-    _settingsStore.hydrate().then((_) {
+    final settingsHydration = _settingsStore.hydrate().then((_) {
       if (!mounted) return;
       applyHydratedSettingsToController(
         settingsStore: _settingsStore,
@@ -243,6 +261,27 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       // 旧版明文 booru.site.<id>.* 迁入钥匙串后清空，并回灌 registry。
       unawaited(
         _controller.siteCredentialVault.hydrate(legacyStore: _settingsStore),
+      );
+    });
+    Future.wait([
+      _controller.hydrateFromBackend(),
+      _workspaceRegistry.refresh(),
+      settingsHydration,
+    ]).then((_) {
+      if (!mounted) return;
+      setState(() => _viewportIdentityReady = true);
+      _prepareTab(_activeTab);
+      unawaited(
+        _controller.refreshCloudSyncSchedule().then((_) {
+          if (mounted) {
+            unawaited(
+              _controller.syncQuickReviewCloudSilently(
+                force: true,
+                requireAutoEnabled: true,
+              ),
+            );
+          }
+        }),
       );
     });
     // 延迟优化：首帧后静默预热 Rossi 图片阅读器与 Fushi 小说阅读器引擎，消除首次打开冷启动等待。
@@ -257,7 +296,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_controller.syncQuickReviewCloudSilently());
+      unawaited(
+        _controller.syncQuickReviewCloudSilently(requireAutoEnabled: true),
+      );
     }
   }
 
@@ -377,6 +418,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     // 进入作品详情时再做一次幂等预热与配色同步，保证点击看图瞬间直出首帧。
     VenireImageReaderHost.prewarm(context);
     setState(() {
+      _detailSidebarPlaceholderClosed = false;
       _tabDetails[_activeTab] = (artwork: art, page: page);
     });
   }
@@ -444,13 +486,20 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   @override
   Widget build(BuildContext context) => PtiloCardSettingsScope(
     store: _settingsStore,
-    child: PtiloPerformanceHost(
-      store: _settingsStore,
-      ownsWindow: !widget.embedded,
-      child: UnmanagedRestorationScope(
-        bucket: bucket,
-        child: PtiloUiStringsScope(
-          child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+    child: ListenableBuilder(
+      listenable: _settingsStore,
+      builder: (context, child) => VenireImageLoadFrameScope(
+        config: loadPtiloImageLoadFrameConfig(_settingsStore),
+        child: child!,
+      ),
+      child: PtiloPerformanceHost(
+        store: _settingsStore,
+        ownsWindow: !widget.embedded,
+        child: UnmanagedRestorationScope(
+          bucket: bucket,
+          child: PtiloUiStringsScope(
+            child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+          ),
         ),
       ),
     ),
@@ -725,6 +774,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                       PtiloLibraryView(
                         allowSystemBack:
                             childBackEnabled && _activeTab == PtiloTab.library,
+                        initialSectionIndex: _libraryTargetSection,
                         controller: _controller,
                         settingsStore: _settingsStore,
                         onOpenDetail: _openDetail,
@@ -860,12 +910,14 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         onToggleSidebarExpanded: () =>
                             _toggleSidebarExpanded(effectiveSidebarExpanded),
                         onNavigateTab: _onSelectTab,
+                        onOpenLibrarySection: _openLibrarySection,
                         onOpenDetail: _openDetail,
                         topBarBubble: _buildMobileTopBarBubble(),
                       ),
                       PtiloDownloadsView(
                         controller: _controller,
                         settingsStore: _settingsStore,
+                        onOpenDetail: _openDetail,
                         onSync: _controller.triggerCloudSync,
                         onOpenSettings: () => _openSpecialPanelOrTab(
                           PtiloTab.settings,
@@ -1102,7 +1154,13 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         );
         final nestedBackContent = PtiloNestedBackScope(
           onConsume: _consumeNestedBack,
-          child: gestureWrapped,
+          child: VenireMagneticLensScope(
+            enabled: _settingsStore.boolValue(
+              'cards.masonryHoverMagnifier',
+              false,
+            ),
+            child: gestureWrapped,
+          ),
         );
         if (hasMotionScope) return nestedBackContent;
         return VenireMotionScope(tier: resolvedTier, child: nestedBackContent);

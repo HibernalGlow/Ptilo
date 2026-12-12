@@ -1,3 +1,4 @@
+import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 
 import 'dart:async';
@@ -208,6 +209,12 @@ final class PtiloWorkspaceController extends ChangeNotifier
   @override
   final ContentSourceRegistry sourceRegistry;
   late final WorkspaceBubbleController bubbles = WorkspaceBubbleController(
+    retentionConfig: const WorkspaceRetentionConfig(
+      maxLiveWorkspaces: 4,
+      maxRetainedCacheBytes: 48 * 1024 * 1024,
+      highMemoryUsageRatio: 0.72,
+      highMemoryTargetLiveCount: 2,
+    ),
     memorySnapshotProvider: _readWorkspaceMemorySnapshot,
   );
   final QuickReviewController quickReview = QuickReviewController(
@@ -237,6 +244,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   List<PtiloArtworkItem> discoverNewItems = [];
   List<PtiloTrendingTag> trendingTags = [];
   List<PtiloSpotlightArticle> spotlightArticles = [];
+  bool loadingDiscoverShelves = false;
 
   List<PtiloArtworkItem> rankingItems = [];
   String? rankingDate;
@@ -520,7 +528,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
         if (modeName != null) {
           for (final m in PtiloFeedLayoutMode.values) {
             if (m.name == modeName) {
-              layoutModesByDestination[dest] = m;
+              // 旧版本持久化的 grid：除本地热度榜预设列表外一律回落为瀑布流。
+              layoutModesByDestination[dest] =
+                  dest == kPtiloPresetGalleryDestination ? m : m.normalized;
               break;
             }
           }
@@ -559,6 +569,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
           restoreRecommendations(),
           _loadDiscoverShelves(),
           loadRankingFeed(activeRanking, refresh: true),
+          if (authStatus?.authenticated == true)
+            loadBookmarksAndHistory(refresh: true),
         ]);
       }
     } catch (e) {
@@ -567,6 +579,65 @@ final class PtiloWorkspaceController extends ChangeNotifier
       isBootstrapping = false;
       notifyListeners();
     }
+  }
+
+  /// 解析当前活跃账号的完整显示资料（优先 authStatus，缺失字段自动回退已登录账号表，避免空白与问号占位）。
+  ({
+    bool authenticated,
+    int? userId,
+    String displayName,
+    String accountHandle,
+    String avatarUrl,
+    bool isPremium,
+  }) get resolvedActiveAccountProfile {
+    final auth = authStatus;
+    final authenticated = auth?.authenticated == true;
+    final uid = auth?.activeUserId;
+    PtiloAccountSummary? matched;
+    if (uid != null && uid > 0) {
+      for (final acc in accounts) {
+        if (acc.userId == uid) {
+          matched = acc;
+          break;
+        }
+      }
+    }
+    matched ??= accounts.where((a) => a.isActive).firstOrNull;
+
+    String firstNonEmpty(String? a, String? b, String fallback) {
+      final ta = a?.trim() ?? '';
+      if (ta.isNotEmpty) return ta;
+      final tb = b?.trim() ?? '';
+      if (tb.isNotEmpty) return tb;
+      return fallback;
+    }
+
+    final resolvedUid = uid ?? matched?.userId;
+    final displayName = authenticated
+        ? firstNonEmpty(
+            auth?.activeUserName,
+            matched?.userName,
+            resolvedUid != null ? 'UID $resolvedUid' : t.ptilo.pixiv_user,
+          )
+        : t.ptilo.not_signed_in_to_pixiv;
+    final accountHandle = firstNonEmpty(
+      auth?.activeUserAccount,
+      matched?.userAccount,
+      '',
+    );
+    final avatarUrl = firstNonEmpty(
+      auth?.activeAvatarUrl,
+      matched?.avatarUrl,
+      '',
+    );
+    return (
+      authenticated: authenticated,
+      userId: resolvedUid,
+      displayName: displayName,
+      accountHandle: accountHandle,
+      avatarUrl: avatarUrl,
+      isPremium: matched?.isPremium ?? false,
+    );
   }
 
   Future<T?> _safeCall<T>(Future<T> Function() fn) async {
@@ -588,38 +659,46 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   Future<void> _loadDiscoverShelves() async {
     final accountId = activeAccountId;
-    final results = await Future.wait([
-      _safeCall(() => client.getTrendingTags()),
-      _safeCall(() => client.getRankingFeed(mode: 'day', limit: 24)),
-      _safeCall(() => client.getRankingFeed(mode: 'month', limit: 24)),
-      _safeCall(() => client.getNewIllusts(limit: 20)),
-      _safeCall(() => client.getSpotlightArticles(limit: 10)),
-    ]);
-
-    if (_disposed || activeAccountId != accountId) return;
-    final tags = results[0] as List<PtiloTrendingTag>?;
-    if (tags != null && tags.isNotEmpty) trendingTags = tags;
-
-    final hot = results[1] as PtiloPagedResult<PtiloIllustSummary>?;
-    if (hot != null && hot.items.isNotEmpty) {
-      discoverHotItems = _mapSummaries(hot.items);
-    }
-
-    final monthly = results[2] as PtiloPagedResult<PtiloIllustSummary>?;
-    if (monthly != null && monthly.items.isNotEmpty) {
-      discoverMonthlyItems = _mapSummaries(monthly.items);
-    }
-
-    final newest = results[3] as PtiloPagedResult<PtiloIllustSummary>?;
-    if (newest != null && newest.items.isNotEmpty) {
-      discoverNewItems = _mapSummaries(newest.items);
-    }
-
-    final spots = results[4] as PtiloPagedResult<PtiloSpotlightArticle>?;
-    if (spots != null && spots.items.isNotEmpty) {
-      spotlightArticles = spots.items;
-    }
+    loadingDiscoverShelves = true;
     notifyListeners();
+    try {
+      final results = await Future.wait([
+        _safeCall(() => client.getTrendingTags()),
+        _safeCall(() => client.getRankingFeed(mode: 'day', limit: 24)),
+        _safeCall(() => client.getRankingFeed(mode: 'month', limit: 24)),
+        _safeCall(() => client.getNewIllusts(limit: 20)),
+        _safeCall(() => client.getSpotlightArticles(limit: 10)),
+      ]);
+
+      if (_disposed || activeAccountId != accountId) return;
+      final tags = results[0] as List<PtiloTrendingTag>?;
+      if (tags != null && tags.isNotEmpty) trendingTags = tags;
+
+      final hot = results[1] as PtiloPagedResult<PtiloIllustSummary>?;
+      if (hot != null && hot.items.isNotEmpty) {
+        discoverHotItems = _mapSummaries(hot.items);
+      }
+
+      final monthly = results[2] as PtiloPagedResult<PtiloIllustSummary>?;
+      if (monthly != null && monthly.items.isNotEmpty) {
+        discoverMonthlyItems = _mapSummaries(monthly.items);
+      }
+
+      final newest = results[3] as PtiloPagedResult<PtiloIllustSummary>?;
+      if (newest != null && newest.items.isNotEmpty) {
+        discoverNewItems = _mapSummaries(newest.items);
+      }
+
+      final spots = results[4] as PtiloPagedResult<PtiloSpotlightArticle>?;
+      if (spots != null && spots.items.isNotEmpty) {
+        spotlightArticles = spots.items;
+      }
+    } finally {
+      if (!_disposed) {
+        loadingDiscoverShelves = false;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> loadRankingFeed(

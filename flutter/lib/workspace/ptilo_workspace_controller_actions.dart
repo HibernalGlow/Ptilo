@@ -3,6 +3,7 @@ part of 'ptilo_workspace_controller.dart';
 extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   static const _downloadNotifyTopic = VenireNotifyTopic(
     id: 'ptilo.download',
+    policy: VenireNotifyPolicy.actionFeedback,
     throttle: Duration.zero,
   );
 
@@ -10,6 +11,12 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     String title,
     String message, {
     VenireTone tone = VenireTone.info,
+    BuildContext? context,
+    bool userInitiated = true,
+    String? taskId,
+    String? outputPath,
+    PtiloDownloadNotifyPhase? systemPhase,
+    bool emitSystemNotification = true,
   }) {
     VenireNotifyGateway.instance.submit(
       VenireNotifyEvent(
@@ -17,10 +24,213 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         tone: tone,
         title: title,
         message: message,
+        userInitiated: userInitiated,
+        context: context,
         duration: const Duration(seconds: 4),
       ),
     );
-    _pushSystemDownload(title, message, tone);
+    if (emitSystemNotification) {
+      _pushSystemDownload(
+        title,
+        message,
+        tone,
+        taskId: taskId,
+        path: outputPath,
+        phase: systemPhase,
+      );
+    }
+  }
+
+  /// 将作品元数据序列化为 `.freya` 共享索引兼容格式（支持 Pixiv 与外部图站）。
+  Map<String, Object?> _artworkToSharedMetadataJson(PtiloArtworkItem art) {
+    return {
+      'workId': art.id,
+      'source': art.sourceId,
+      'title': art.title,
+      'caption': art.caption,
+      'authorId': art.numericArtistId > 0
+          ? '${art.numericArtistId}'
+          : art.artistId,
+      'authorName': art.artistName,
+      'authorAccount': '',
+      'authorAvatarUrl': art.authorAvatarUrl,
+      'tags': [
+        for (final tag in art.tags) {'name': tag},
+      ],
+      'workType': art.mediaType.apiValue,
+      'pageCount': art.pageCount,
+      'width': art.width,
+      'height': art.height,
+      'totalBookmarks': art.bookmarkCount,
+      'totalViews': art.totalViews,
+      'createDate': art.createDate,
+      'isR18': art.isR18,
+      'isAi': art.isAi,
+      'sourceUrl':
+          sourceCapabilities.isPixivBacked(art.sourceId) && art.numericId > 0
+          ? 'https://www.pixiv.net/artworks/${art.numericId}'
+          : '',
+      'previewUrl': art.previewUrl,
+      'pageUrls': art.resolvedMediaUrls,
+      if (art.seriesId != null) 'seriesId': '${art.seriesId}',
+      if (art.seriesTitle != null) 'seriesTitle': art.seriesTitle,
+      'updatedAtMs': DateTime.now().millisecondsSinceEpoch,
+    };
+  }
+
+  /// 优先从内存池 / 详情缓存 / `.freya` 共享元数据索引恢复下载条目对应的作品对象，
+  /// 供下载中心点击条目直接进入图片详情页（即使离线也能完整展示）。
+  Future<PtiloArtworkItem> resolveArtworkForDownloadTask(
+    PtiloDownloadTaskSummary task,
+  ) async {
+    final source = task.sourceId.trim().isNotEmpty
+        ? task.sourceId.trim()
+        : 'pixiv';
+    final idStr = task.nativeId.trim().isNotEmpty
+        ? task.nativeId.trim()
+        : (task.workId > 0 ? '${task.workId}' : task.taskId);
+
+    for (final item in knownArtworksPool) {
+      if (item.sourceId == source &&
+          (item.id == idStr ||
+              (task.workId > 0 && item.numericId == task.workId))) {
+        return item;
+      }
+    }
+
+    final cachedDetail =
+        detailCache[idStr] ??
+        (task.workId > 0 ? detailCache['${task.workId}'] : null);
+    if (cachedDetail != null) {
+      return PtiloArtworkItem.fromSummary(
+        cachedDetail.summary,
+        followedArtistIds: followedArtistIds,
+        bookmarkedIds: bookmarkedIds,
+        mutedTags: mutedTags.toSet(),
+      );
+    }
+
+    if (idStr.isNotEmpty) {
+      final shared = await client.getSharedWorkMetadata(
+        source: source,
+        workId: idStr,
+      );
+      final meta = shared?['metadata'];
+      if (meta is Map<String, Object?>) {
+        final rawTags = (meta['tags'] as List<Object?>? ?? const []);
+        final tags = <String>[
+          for (final entry in rawTags)
+            if (entry is Map &&
+                (entry['name'] as String?)?.trim().isNotEmpty == true)
+              (entry['name'] as String).trim()
+            else if (entry is String && entry.trim().isNotEmpty)
+              entry.trim(),
+        ];
+        final rawPageUrls = (meta['pageUrls'] as List<Object?>? ?? const [])
+            .whereType<String>()
+            .where((u) => u.trim().isNotEmpty)
+            .toList(growable: false);
+        final previewUrl =
+            ((meta['previewUrl'] as String?) ?? '').trim().isNotEmpty
+            ? (meta['previewUrl'] as String).trim()
+            : (rawPageUrls.isNotEmpty ? rawPageUrls.first : task.mediaUrl);
+        final authorIdRaw = ((meta['authorId'] as String?) ?? '').trim();
+        final artistKey = authorIdRaw.startsWith('artist:')
+            ? authorIdRaw
+            : (authorIdRaw.isNotEmpty ? 'artist:$authorIdRaw' : 'artist:0');
+        final workTypeRaw = ((meta['workType'] as String?) ?? 'illust')
+            .toLowerCase();
+        final lens = switch (workTypeRaw) {
+          'manga' => PtiloMediaLens.manga,
+          'ugoira' => PtiloMediaLens.ugoira,
+          'novel' => PtiloMediaLens.novel,
+          _ => PtiloMediaLens.illust,
+        };
+        final authorName = ((meta['authorName'] as String?) ?? '').trim();
+        final title = ((meta['title'] as String?) ?? '').trim();
+        final isFollowed = followedArtistIds.contains(artistKey);
+        final isBookmarked = bookmarkedIds.contains(idStr);
+        final artistStatus = isFollowed
+            ? const ArtistStatusSnapshot(
+                state: ArtistRelationshipState.followed,
+                isFollowed: true,
+              )
+            : isBookmarked
+            ? const ArtistStatusSnapshot(
+                state: ArtistRelationshipState.hasBookmarkedWorks,
+                hasBookmarkedWorks: true,
+              )
+            : const ArtistStatusSnapshot(
+                state: ArtistRelationshipState.neutral,
+              );
+        return PtiloArtworkItem(
+          id: idStr,
+          title: title.isNotEmpty
+              ? title
+              : (task.title.isNotEmpty ? task.title : '#$idStr'),
+          translatedTitle: title.isNotEmpty
+              ? title
+              : (task.title.isNotEmpty ? task.title : '#$idStr'),
+          artistId: artistKey,
+          artistName: authorName.isNotEmpty ? authorName : '未知作者',
+          translatedArtistName: authorName.isNotEmpty ? authorName : '未知作者',
+          width: (meta['width'] as num?)?.toInt() ?? 900,
+          height: (meta['height'] as num?)?.toInt() ?? 1200,
+          pageCount: ((meta['pageCount'] as num?)?.toInt() ?? 1).clamp(1, 999),
+          bookmarkCount: (meta['totalBookmarks'] as num?)?.toInt() ?? 0,
+          tags: tags,
+          topColor: const Color(0xFF4A6648),
+          bottomColor: const Color(0xFF222E21),
+          artistStatus: artistStatus,
+          previewUrl: previewUrl,
+          pageUrls: rawPageUrls.isNotEmpty
+              ? rawPageUrls
+              : (previewUrl.isNotEmpty ? [previewUrl] : const []),
+          authorAvatarUrl: ((meta['authorAvatarUrl'] as String?) ?? '').trim(),
+          totalViews: (meta['totalViews'] as num?)?.toInt() ?? 0,
+          createDate: ((meta['createDate'] as String?) ?? '').trim(),
+          caption: ((meta['caption'] as String?) ?? '').trim(),
+          seriesId: int.tryParse(((meta['seriesId'] as String?) ?? '').trim()),
+          seriesTitle: (meta['seriesTitle'] as String?)?.trim(),
+          mediaType: lens,
+          isAi: meta['isAi'] == true,
+          isR18: meta['isR18'] == true,
+          initialBookmarked: isBookmarked,
+          sourceId: source,
+        );
+      }
+    }
+
+    final fallbackTitle = task.title.trim().isNotEmpty
+        ? task.title.trim()
+        : '#$idStr';
+    final fallbackMedia = task.mediaUrl.trim();
+    return PtiloArtworkItem(
+      id: idStr,
+      title: fallbackTitle,
+      translatedTitle: fallbackTitle,
+      artistId: 'artist:0',
+      artistName: task.sourceDisplayName.isNotEmpty
+          ? task.sourceDisplayName
+          : 'Pixiv',
+      translatedArtistName: task.sourceDisplayName.isNotEmpty
+          ? task.sourceDisplayName
+          : 'Pixiv',
+      width: 900,
+      height: 1200,
+      pageCount: 1,
+      bookmarkCount: 0,
+      tags: const [],
+      topColor: const Color(0xFF4A6648),
+      bottomColor: const Color(0xFF222E21),
+      artistStatus: const ArtistStatusSnapshot(
+        state: ArtistRelationshipState.neutral,
+      ),
+      previewUrl: fallbackMedia,
+      pageUrls: fallbackMedia.isNotEmpty ? [fallbackMedia] : const [],
+      initialBookmarked: bookmarkedIds.contains(idStr),
+      sourceId: source,
+    );
   }
 
   /// 解析当前作品相对 `.freya/projects/ptilo/downloads` 的子目录路径（保留 R18/AI/日期分组/子文件夹设置）。
@@ -80,9 +290,10 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
             : await PtiloDownloadOpener.openDirectory(targetPath);
         if (!outcome.ok) {
           _notifyDownloadStatus(
-            "无法打开",
-            outcome.reason ?? "",
+            '无法打开',
+            outcome.reason ?? '',
             tone: VenireTone.error,
+            emitSystemNotification: false,
           );
         }
         return outcome.ok;
@@ -114,7 +325,12 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       }
     } catch (e) {
       lastBackendError = '打开目录失败：$e';
-      _notifyDownloadStatus('无法打开下载目录', '$e', tone: VenireTone.error);
+      _notifyDownloadStatus(
+        '无法打开下载目录',
+        '$e',
+        tone: VenireTone.error,
+        emitSystemNotification: false,
+      );
     }
     return false;
   }
@@ -140,7 +356,10 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
   }
 
-  Future<void> enqueueDownload(PtiloArtworkItem art) async {
+  Future<void> enqueueDownload(
+    PtiloArtworkItem art, {
+    BuildContext? context,
+  }) async {
     final canonicalKey = '${art.sourceId}:${art.id}';
     final existingActive = downloadTasks.any(
       (t) =>
@@ -148,9 +367,24 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
           (t.status == 'downloading' || t.status == 'queued'),
     );
     if (existingActive) {
-      _notifyDownloadStatus('已在下载队列中', art.title);
+      _notifyDownloadStatus(
+        '已在下载队列中',
+        art.title,
+        context: context,
+        emitSystemNotification: false,
+      );
       return;
     }
+
+    unawaited(
+      _safeCall(
+        () => client.saveSharedWorkMetadata(
+          source: art.sourceId,
+          workId: art.id,
+          metadata: _artworkToSharedMetadataJson(art),
+        ),
+      ),
+    );
 
     final baseDir = await resolveDownloadDirectory();
     final relDir = _resolveRelativeDownloadDir(art);
@@ -183,7 +417,14 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         updatedAt: nowMs,
       ),
     );
-    _notifyDownloadStatus('开始下载', displayTitle);
+    _notifyDownloadStatus(
+      '开始下载',
+      displayTitle,
+      context: context != null && context.mounted ? context : null,
+      taskId: canonicalKey,
+      outputPath: plannedPath,
+      systemPhase: PtiloDownloadNotifyPhase.progress,
+    );
 
     if (stateStore.revision > 0) {
       unawaited(
@@ -216,11 +457,21 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         if (_disposed) return;
         await refreshDownloadTasks();
         final files = (result['files'] as List<Object?>?) ?? const [];
+        final resolvedOut =
+            ((result['outputPath'] as String?) ?? '').trim().isNotEmpty
+            ? (result['outputPath'] as String).trim()
+            : (files.isNotEmpty && files.first is String
+                  ? (files.first as String)
+                  : plannedPath);
         final countLabel = files.length > 1 ? '（共 ${files.length} 页）' : '';
         _notifyDownloadStatus(
           '下载完成',
           '$displayTitle$countLabel · 已保存至 .freya 下载目录',
           tone: VenireTone.success,
+          context: context != null && context.mounted ? context : null,
+          taskId: canonicalKey,
+          outputPath: resolvedOut,
+          systemPhase: PtiloDownloadNotifyPhase.completed,
         );
         return;
       }
@@ -231,7 +482,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
           message: '未找到可下载的原图地址',
         );
       }
-      await client.enqueueAndExecuteExternalDownload(
+      final extResult = await client.enqueueAndExecuteExternalDownload(
         sourceId: art.sourceId,
         nativeId: art.id,
         title: displayTitle,
@@ -240,10 +491,18 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       );
       if (_disposed) return;
       await refreshDownloadTasks();
+      final resolvedOut =
+          ((extResult['destFilePath'] as String?) ?? '').trim().isNotEmpty
+          ? (extResult['destFilePath'] as String).trim()
+          : plannedPath;
       _notifyDownloadStatus(
         '下载完成',
         '$displayTitle · 已保存至 .freya 下载目录',
         tone: VenireTone.success,
+        context: context != null && context.mounted ? context : null,
+        taskId: canonicalKey,
+        outputPath: resolvedOut,
+        systemPhase: PtiloDownloadNotifyPhase.completed,
       );
     } catch (e) {
       if (_disposed) return;
@@ -270,7 +529,15 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
           ),
         );
       }
-      _notifyDownloadStatus('下载失败', '$displayTitle：$e', tone: VenireTone.error);
+      _notifyDownloadStatus(
+        '下载失败',
+        '$displayTitle：$e',
+        tone: VenireTone.error,
+        context: context != null && context.mounted ? context : null,
+        taskId: canonicalKey,
+        outputPath: plannedPath,
+        systemPhase: PtiloDownloadNotifyPhase.failed,
+      );
     }
   }
 
@@ -290,6 +557,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     if (willResume) {
       await _safeCall(() => client.resumeDownloadTask(taskId));
     } else {
+      _cancelDownloadProgressNotify(taskId);
       await _safeCall(() => client.pauseDownloadTask(taskId));
     }
     if (stateStore.revision > 0) {
@@ -309,6 +577,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   }
 
   Future<void> cancelDownload(String taskId) async {
+    _cancelDownloadProgressNotify(taskId);
     await _safeCall(() => client.cancelDownloadTask(taskId));
     if (stateStore.revision > 0) {
       unawaited(_safeCall(() => stateStore.cancelDownload(taskId)));
@@ -324,7 +593,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     }
   }
 
-  Future<void> retryDownloadTask(String taskId) async {
+  Future<void> retryDownloadTask(String taskId, {BuildContext? context}) async {
     final task = downloadTasks.where((t) => t.taskId == taskId).firstOrNull;
     if (task == null) {
       await refreshDownloadTasks();
@@ -334,22 +603,30 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     _upsertOptimisticTask(
       task.copyWith(status: 'downloading', progress: 0.1, clearError: true),
     );
-    _notifyDownloadStatus('重新下载', task.title);
+    _notifyDownloadStatus(
+      '重新下载',
+      task.title,
+      context: context != null && context.mounted ? context : null,
+      taskId: task.taskId,
+      outputPath: task.outputPath,
+      systemPhase: PtiloDownloadNotifyPhase.progress,
+    );
     try {
+      String resolvedOut = task.outputPath;
       final isNovel = task.nativeId.startsWith('novel:');
       if (!task.isExternal && (isNovel || task.workId > 0)) {
-        if (isNovel) {
-          await client.downloadNovel(
-            int.parse(task.nativeId.substring('novel:'.length)),
-            title: task.title,
-            destPath: task.outputPath.isEmpty ? null : task.outputPath,
-          );
-        } else {
-          await client.downloadIllustration(task.workId, title: task.title);
-        }
+        final res = isNovel
+            ? await client.downloadNovel(
+                int.parse(task.nativeId.substring('novel:'.length)),
+                title: task.title,
+                destPath: task.outputPath.isEmpty ? null : task.outputPath,
+              )
+            : await client.downloadIllustration(task.workId, title: task.title);
+        final out = ((res['outputPath'] as String?) ?? '').trim();
+        if (out.isNotEmpty) resolvedOut = out;
       } else if (task.mediaUrl.isNotEmpty) {
         final baseDir = await resolveDownloadDirectory();
-        await client.enqueueAndExecuteExternalDownload(
+        final res = await client.enqueueAndExecuteExternalDownload(
           sourceId: task.sourceId,
           nativeId: task.nativeId.isNotEmpty ? task.nativeId : '${task.workId}',
           title: task.title,
@@ -357,12 +634,30 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
           rootDir: baseDir.isNotEmpty ? baseDir : null,
           destFilePath: task.outputPath.isNotEmpty ? task.outputPath : null,
         );
+        final out = ((res['destFilePath'] as String?) ?? '').trim();
+        if (out.isNotEmpty) resolvedOut = out;
       }
       await refreshDownloadTasks();
-      _notifyDownloadStatus('下载完成', task.title, tone: VenireTone.success);
+      _notifyDownloadStatus(
+        '下载完成',
+        task.title,
+        tone: VenireTone.success,
+        context: context != null && context.mounted ? context : null,
+        taskId: task.taskId,
+        outputPath: resolvedOut,
+        systemPhase: PtiloDownloadNotifyPhase.completed,
+      );
     } catch (e) {
       await refreshDownloadTasks();
-      _notifyDownloadStatus('重试失败', '${task.title}：$e', tone: VenireTone.error);
+      _notifyDownloadStatus(
+        '重试失败',
+        '${task.title}：$e',
+        tone: VenireTone.error,
+        context: context != null && context.mounted ? context : null,
+        taskId: task.taskId,
+        outputPath: task.outputPath,
+        systemPhase: PtiloDownloadNotifyPhase.failed,
+      );
     }
   }
 
@@ -372,7 +667,11 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
         .toList(growable: false);
     if (failed.isEmpty) return;
     await _safeCall(() => client.retryAllFailedDownloadTasks());
-    _notifyDownloadStatus('正在重试失败任务', '共 ${failed.length} 项');
+    _notifyDownloadStatus(
+      '正在重试失败任务',
+      '共 ${failed.length} 项',
+      emitSystemNotification: false,
+    );
     for (final task in failed) {
       if (_disposed) return;
       await retryDownloadTask(task.taskId);
@@ -380,6 +679,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   }
 
   Future<void> deleteDownloadTask(String taskId) async {
+    _cancelDownloadProgressNotify(taskId);
     await _safeCall(() => client.deleteDownloadTask(taskId));
     downloadTasks = downloadTasks
         .where((t) => t.taskId != taskId)
@@ -395,7 +695,11 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     }
     await refreshDownloadTasks();
     if (removed > 0) {
-      _notifyDownloadStatus('已清理已完成记录', '共移除 $removed 项（本地文件已保留）');
+      _notifyDownloadStatus(
+        '已清理已完成记录',
+        '共移除 $removed 项（本地文件已保留）',
+        emitSystemNotification: false,
+      );
     }
     return removed;
   }
@@ -448,67 +752,35 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       accounts.where((a) => a.isActive).firstOrNull?.userId ?? 0;
 
   /// GAP-DISC-003: 按目的地键读取/持久化布局模式。
-  PtiloFeedLayoutMode layoutModeFor(String destination) =>
-      layoutModesByDestination[destination] ??
-      (destination == 'following' || destination == 'artist'
-          ? PtiloFeedLayoutMode.masonry
-          : layoutMode);
+  /// 只有本地热度榜预设列表（`localRankingPresets`）保留 list（grid）布局，
+  /// 其他目的地读到旧的 grid 一律回落为瀑布流。
+  PtiloFeedLayoutMode layoutModeFor(String destination) {
+    final stored =
+        layoutModesByDestination[destination] ??
+        (destination == 'following' || destination == 'artist'
+            ? PtiloFeedLayoutMode.masonry
+            : layoutMode);
+    return destination == kPtiloPresetGalleryDestination
+        ? stored
+        : stored.normalized;
+  }
 
   Future<void> setLayoutModeFor(
     String destination,
     PtiloFeedLayoutMode mode,
   ) async {
-    layoutModesByDestination[destination] = mode;
+    // 只有本地热度榜预设列表允许 grid（list）布局。
+    final effective = destination == kPtiloPresetGalleryDestination
+        ? mode
+        : mode.normalized;
+    layoutModesByDestination[destination] = effective;
     if (destination == 'discover' || destination == 'recommend') {
-      layoutMode = mode;
+      layoutMode = effective;
     }
     _notifyWorkspaceListeners();
-    await _safeCall(() => client.setFeedLayoutModeRust(destination, mode.name));
-  }
-
-  /// GAP-ME-004: 复合键 Keep 查询（兼容 `sourceId:id` 与旧数值 `keptIds`）。
-  String canonicalKeepKey(PtiloArtworkItem art) => '${art.sourceId}:${art.id}';
-
-  bool isArtworkKept(PtiloArtworkItem art) {
-    final key = canonicalKeepKey(art);
-    if (stateStore.revision > 0 &&
-        stateStore.current.libraryGuard.accountId != null) {
-      return stateStore.current.libraryGuard.keptKeys.contains(key);
-    }
-    return keptKeys.contains(key) ||
-        (art.mediaType != PtiloMediaLens.novel &&
-            sourceCapabilities.isPixivBacked(art.sourceId) &&
-            art.numericId > 0 &&
-            keptIds.contains(art.numericId));
-  }
-
-  Future<void> toggleKeep(PtiloArtworkItem art) async {
-    final key = canonicalKeepKey(art);
-    final status = await client.toggleKeep(
-      art.numericId,
-      accountId: activeAccountId,
-      sourceId: art.sourceId,
-      nativeId: art.id,
+    await _safeCall(
+      () => client.setFeedLayoutModeRust(destination, effective.name),
     );
-    if (status.kept) {
-      keptKeys.add(key);
-      if (art.mediaType != PtiloMediaLens.novel &&
-          sourceCapabilities.isPixivBacked(art.sourceId) &&
-          art.numericId > 0) {
-        keptIds.add(art.numericId);
-      }
-    } else {
-      keptKeys.remove(key);
-      if (art.mediaType != PtiloMediaLens.novel &&
-          sourceCapabilities.isPixivBacked(art.sourceId) &&
-          art.numericId > 0) {
-        keptIds.remove(art.numericId);
-      }
-    }
-    if (stateStore.revision > 0) {
-      unawaited(_safeCall(() => stateStore.setKept(key, status.kept)));
-    }
-    _notifyWorkspaceListeners();
   }
 
   Future<void> toggleWatchLater(PtiloArtworkItem art) async {

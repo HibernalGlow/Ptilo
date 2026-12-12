@@ -30,14 +30,41 @@ extension PtiloWorkspaceCollectionLoads on PtiloWorkspaceController {
         !_disposed &&
         activeAccountId == accountId &&
         _bookmarkHistoryRequest?.token == token;
-    final bm = await _safeCall(() => client.listBookmarks(limit: 40));
+    final results = await Future.wait([
+      _safeCall(() => client.listBookmarks(limit: 40)),
+      _safeCall(() => client.listBrowseHistory(limit: 60)),
+      _safeCall(() => client.listWatchLater(accountId: accountId)),
+    ]);
     if (!current()) return;
-    final hist = await _safeCall(() => client.listBrowseHistory(limit: 60));
-    if (!current()) return;
+    final bm = results[0] as PtiloPagedResult<PtiloIllustSummary>?;
+    final hist = results[1] as List<PtiloBrowseHistoryItem>?;
+    final wl = results[2] as List<PtiloWatchLaterItem>?;
     if (bm != null) remoteBookmarkItems = _mapSummaries(bm.items);
     if (hist != null) browseHistory = hist;
+    if (wl != null) watchLaterItems = wl;
     if (bm != null && hist != null) _loadedBookmarkHistoryAccount = accountId;
     _notifyWorkspaceListeners();
+  }
+
+  /// 进入「我的」页面或下拉刷新时自动同步账号资料（头像/昵称）、收藏、稍后再看、浏览历史、下载队列及云端同步。
+  Future<void> refreshMeOverview() async {
+    if (!isLiveBackend || _disposed) return;
+    final authFuture = _safeCall(() => client.getAuthStatus());
+    final accountsFuture = _safeCall(() => client.listAccounts());
+    final tasksFuture = _safeCall(() => client.listDownloadTasks());
+    final bmFuture = loadBookmarksAndHistory(refresh: true);
+    final syncFuture = syncQuickReviewCloudSilently();
+
+    final auth = await authFuture;
+    final loadedAccounts = await accountsFuture;
+    final loadedTasks = await tasksFuture;
+    if (_disposed) return;
+    if (auth != null) authStatus = auth;
+    if (loadedAccounts != null) accounts = loadedAccounts;
+    if (loadedTasks != null) downloadTasks = loadedTasks;
+    _notifyWorkspaceListeners();
+
+    await Future.wait([bmFuture, syncFuture]);
   }
 
   void _invalidateBookmarkHistory() {
