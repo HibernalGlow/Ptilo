@@ -18,12 +18,11 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'ptilo_quick_review_presentation.dart';
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 part 'ptilo_quick_review_chrome.dart';
@@ -471,6 +470,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                 bookmarked: widget.bookmarkedIds.contains(art.id),
                 isKept: widget.keptIds.contains(art.numericId),
                 enableDragFollow: _cardDragFollow,
+                enableHoverMagnifier: false,
                 enableMultiCarousel: multiCarousel,
                 infoStyle: cardInfoStyle,
                 aspectRatio: computePtiloAspectRatio(
@@ -551,7 +551,8 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                 topBarStore,
               ).resolveForPage(PtiloTopBarPageIds.quickReview)
             : null;
-        final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+        final topBarSpecs = PtiloTopBarContextRegistry.buildGlobalActions(
+          pageId: PtiloTopBarPageIds.quickReview,
           onSync: widget.onSync,
           onOpenSettings: widget.onOpenSettings,
           onOpenSearch: widget.onOpenSearch,
@@ -596,14 +597,15 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
         ];
         final openQuickReviewCustomizer = topBarStore == null
             ? null
-            : () => showPtiloTopBarCustomizer(
+            : () => PtiloTopBarContextRegistry.openCustomizer<void>(
                 context,
                 settingsStore: topBarStore,
                 pageId: PtiloTopBarPageIds.quickReview,
                 pageTitle: t.ptilo.quick_review,
                 topBarSpecs: topBarSpecs,
                 pageActionSpecs: reviewActionSpecs,
-                showBrandBarPreview: isPhone && !widget.isBubble && hasBrandHost,
+                showBrandBarPreview:
+                    isPhone && !widget.isBubble && hasBrandHost,
                 supportsMergeRows: false,
                 brandTitle: t.ptilo.quick_review,
                 sectionHeaderTitle: t.ptilo.quick_review,
@@ -626,35 +628,23 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                               if (isPhone &&
                                   !widget.isBubble &&
                                   hasBrandHost &&
-                                  headerConfig != null) ...[
+                                  topBarStore != null) ...[
                                 const SizedBox(height: 8),
-                                PtiloMobileBrandTopBar(
-                                  config: headerConfig,
-                                  actionSpecs: topBarSpecs,
-                                  workspaceBubble: widget.topBarBubble,
+                                PtiloTopBarPageHost<void>(
+                                  pageId: PtiloTopBarPageIds.quickReview,
+                                  settingsStore: topBarStore,
+                                  pageTitle: t.ptilo.quick_review,
+                                  brandTitle: t.ptilo.quick_review,
+                                  sectionHeaderTitle: t.ptilo.quick_review,
+                                  showBrandBar: true,
+                                  showControlRow: false,
+                                  supportsMergeRows: false,
+                                  topBarBubble: widget.topBarBubble,
+                                  onSync: widget.onSync,
+                                  onOpenSettings: widget.onOpenSettings,
                                   onOpenSearch: widget.onOpenSearch,
                                   onSubmitSearch: widget.onSubmitSearch,
-                                  onOpenCustomize: openQuickReviewCustomizer,
-                                  leading: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const PtiloBrandLogo(size: 30),
-                                      const SizedBox(width: 8),
-                                      Flexible(
-                                        child: Text(
-                                          t.ptilo.quick_review,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                  pageActionSpecs: reviewActionSpecs,
                                 ),
                               ],
                               _QuickReviewExpressiveHeader(
