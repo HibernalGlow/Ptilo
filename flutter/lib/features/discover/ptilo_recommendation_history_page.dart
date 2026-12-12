@@ -408,13 +408,14 @@ class _HistoryState extends State<PtiloRecommendationHistoryView> {
                             onPressed: _busy ? null : _sync,
                           ),
                         if (phone)
-                          PopupMenuButton<VoidCallback>(
+                          VenireMoreMenuButton(
                             enabled: !_busy,
-                            onSelected: (action) => action(),
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: _sync,
-                                child: Text(texts.recommend_history_sync),
+                            size: 36,
+                            itemsBuilder: (_) => [
+                              VenireMoreMenuItem(
+                                label: texts.recommend_history_sync,
+                                icon: Icons.sync,
+                                onPressed: _busy ? null : _sync,
                               ),
                             ],
                           ),
@@ -572,6 +573,8 @@ class _HistoryImage extends StatelessWidget {
           : _snapshotText(item, 'authorAvatarUrl'),
       client: client,
       fit: BoxFit.cover,
+      isThumbnail: true,
+      decodeLogicalWidth: 160,
       fallbackTopColor: color,
       fallbackBottomColor: color,
     );

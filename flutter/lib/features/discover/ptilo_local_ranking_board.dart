@@ -417,9 +417,6 @@ class _PtiloLocalRankingCollectedBoardState
                           horizontal: 10,
                           vertical: 8,
                         ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
                       ),
                       onChanged: (kw) => controller.setCollectionFilter(
                         _scopeKey,

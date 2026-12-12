@@ -18,10 +18,10 @@ Future<void> showPtiloArtistRecommendations(
   VoidCallback? onPopOutToBubble,
 }) async {
   controller.loadAuxiliaryRecommendations(PtiloRecommendationType.artist);
-  await showModalBottomSheet<void>(
+  await VenireAdaptiveSheet.show<void>(
     context: context,
-    isScrollControlled: true,
-    builder: (sheetContext) => SafeArea(
+    fitsContent: false,
+    builder: (sheetContext, _) => SafeArea(
       child: FractionallySizedBox(
         heightFactor: 0.86,
         child: PtiloArtistRecommendationsPanel(
@@ -121,7 +121,7 @@ class PtiloArtistRecommendationsPanel extends StatelessWidget {
               ],
             ),
           ),
-          if (feed.loading) const LinearProgressIndicator(),
+          if (feed.loading) const M3EProgressIndicator.linear(),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(12),
@@ -144,6 +144,8 @@ class PtiloArtistRecommendationsPanel extends StatelessWidget {
                                 url: artist['previewUrl'] as String? ?? '',
                                 client: controller.client,
                                 fit: BoxFit.cover,
+                                isThumbnail: true,
+                                decodeLogicalWidth: 48,
                                 fallbackTopColor: color,
                                 fallbackBottomColor: color,
                               ),
@@ -191,6 +193,8 @@ class PtiloArtistRecommendationsPanel extends StatelessWidget {
                                               '',
                                           client: controller.client,
                                           fit: BoxFit.cover,
+                                          isThumbnail: true,
+                                          decodeLogicalWidth: 180,
                                           fallbackTopColor: color,
                                           fallbackBottomColor: color,
                                         ),

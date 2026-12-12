@@ -20,6 +20,7 @@ class _DiscoverHorizontalShelfList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
     Widget buildCard(PtiloArtworkItem art) => PtiloOverlayArtworkCard(
       artwork: art,
       onOpenInBubble: () => controller.pinArtworkToBubble(art),
@@ -81,6 +82,26 @@ class _DiscoverHottestHeroBento extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final isLoading =
+        controller.isBootstrapping || controller.loadingDiscoverShelves;
+    if (items.isEmpty) {
+      if (isLoading) {
+        return _DiscoverHottestSkeleton(badgeShape: badgeShape);
+      }
+      return _DiscoverShelfPlaceholderCard(
+        badgeShape: badgeShape,
+        badgeColor: scheme.primary,
+        onBadgeColor: scheme.onPrimary,
+        badgeIcon: AppGlyphs.fire,
+        title: t.ptilo.hottest_now,
+        emptyMessage: '暂无当前最热作品',
+        emptyHint: '请检查网络连接或账号状态后重试',
+        containerColor: scheme.surfaceContainerLow,
+        foregroundColor: scheme.onSurface,
+        borderColor: scheme.outlineVariant.withValues(alpha: 0.45),
+        onRetry: controller.refreshDiscoverShelves,
+      );
+    }
     if (items.length < 3) {
       return _DiscoverHorizontalShelfList(
         items: items,
@@ -350,6 +371,8 @@ class _DiscoverMonthlyCuratedBento extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final isLoading =
+        controller.isBootstrapping || controller.loadingDiscoverShelves;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -382,7 +405,9 @@ class _DiscoverMonthlyCuratedBento extends StatelessWidget {
               shape: const StadiumBorder(),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: onOpenFullMonthly,
+                onTap: items.isEmpty && !isLoading
+                    ? controller.refreshDiscoverShelves
+                    : onOpenFullMonthly,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -392,14 +417,22 @@ class _DiscoverMonthlyCuratedBento extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '${items.length} 佳作',
+                        items.isEmpty && isLoading
+                            ? '加载中…'
+                            : '${items.length} 佳作',
                         style: textTheme.labelSmall?.copyWith(
                           color: scheme.onSecondaryContainer,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(width: 2),
-                      GlyphIcon(AppGlyphs.chevronForward, size: 15, color: scheme.onSecondaryContainer),
+                      GlyphIcon(
+                        items.isEmpty && !isLoading
+                            ? AppGlyphs.refresh
+                            : AppGlyphs.chevronForward,
+                        size: 15,
+                        color: scheme.onSecondaryContainer,
+                      ),
                     ],
                   ),
                 ),
@@ -409,7 +442,17 @@ class _DiscoverMonthlyCuratedBento extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Expanded(
-          child: items.length >= 3
+          child: items.isEmpty
+              ? (isLoading
+                    ? const _DiscoverMonthlySkeleton()
+                    : _DiscoverInlineEmptyBody(
+                        icon: AppGlyphs.sparkle,
+                        message: '暂无本月收藏精选',
+                        hint: '刷新后将同步 Pixiv 月榜佳作',
+                        foregroundColor: scheme.onSecondaryContainer,
+                        onRetry: controller.refreshDiscoverShelves,
+                      ))
+              : items.length >= 3
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -540,6 +583,7 @@ class _DiscoverArtworkHeroTile extends StatelessWidget {
                 url: artwork.cardThumbnailUrl,
                 client: controller.client,
                 fit: BoxFit.cover,
+                isThumbnail: true,
                 headers: artwork.mediaHeaders.isEmpty
                     ? null
                     : artwork.mediaHeaders,
@@ -595,6 +639,302 @@ class _DiscoverArtworkHeroTile extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DiscoverHottestSkeleton extends StatelessWidget {
+  const _DiscoverHottestSkeleton({required this.badgeShape});
+
+  final M3EShapeKind badgeShape;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          flex: 6,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const VenireSkeletonBox(
+                height: double.infinity,
+                borderRadius: BorderRadius.all(Radius.circular(26)),
+              ),
+              Positioned(
+                top: 10,
+                left: 10,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    M3EShapeContainer(
+                      kind: badgeShape,
+                      width: 34,
+                      height: 34,
+                      color: scheme.primary,
+                      child: Center(
+                        child: Text(
+                          '#1',
+                          style: textTheme.labelMedium?.copyWith(
+                            color: scheme.onPrimary,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: ShapeDecoration(
+                        color: scheme.surface.withValues(alpha: 0.72),
+                        shape: VenireShapes.pillShape,
+                      ),
+                      child: Text(
+                        t.ptilo.hottest_now,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 4,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: const [
+              Expanded(
+                child: VenireSkeletonBox(
+                  height: double.infinity,
+                  borderRadius: BorderRadius.all(Radius.circular(20)),
+                ),
+              ),
+              SizedBox(height: 8),
+              Expanded(
+                child: VenireSkeletonBox(
+                  height: double.infinity,
+                  borderRadius: BorderRadius.all(Radius.circular(20)),
+                ),
+              ),
+              SizedBox(height: 8),
+              VenireSkeletonBox(
+                height: 34,
+                borderRadius: BorderRadius.all(Radius.circular(999)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DiscoverMonthlySkeleton extends StatelessWidget {
+  const _DiscoverMonthlySkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Expanded(
+          flex: 5,
+          child: VenireSkeletonBox(
+            height: double.infinity,
+            borderRadius: BorderRadius.all(Radius.circular(22)),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: const [
+              Expanded(
+                child: VenireSkeletonBox(
+                  height: double.infinity,
+                  borderRadius: BorderRadius.all(Radius.circular(18)),
+                ),
+              ),
+              SizedBox(height: 8),
+              Expanded(
+                child: VenireSkeletonBox(
+                  height: double.infinity,
+                  borderRadius: BorderRadius.all(Radius.circular(18)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DiscoverShelfPlaceholderCard extends StatelessWidget {
+  const _DiscoverShelfPlaceholderCard({
+    required this.badgeShape,
+    required this.badgeColor,
+    required this.onBadgeColor,
+    required this.badgeIcon,
+    required this.title,
+    required this.emptyMessage,
+    required this.emptyHint,
+    required this.containerColor,
+    required this.foregroundColor,
+    required this.borderColor,
+    required this.onRetry,
+  });
+
+  final M3EShapeKind badgeShape;
+  final Color badgeColor;
+  final Color onBadgeColor;
+  final Glyph badgeIcon;
+  final String title;
+  final String emptyMessage;
+  final String emptyHint;
+  final Color containerColor;
+  final Color foregroundColor;
+  final Color borderColor;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: ShapeDecoration(
+        color: containerColor,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(26),
+          side: BorderSide(color: borderColor),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              M3EShapeContainer(
+                kind: badgeShape,
+                width: 30,
+                height: 30,
+                color: badgeColor,
+                child: Center(
+                  child: GlyphIcon(badgeIcon, size: 16, color: onBadgeColor),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.3,
+                    color: foregroundColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: _DiscoverInlineEmptyBody(
+              icon: badgeIcon,
+              message: emptyMessage,
+              hint: emptyHint,
+              foregroundColor: foregroundColor,
+              onRetry: onRetry,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DiscoverInlineEmptyBody extends StatelessWidget {
+  const _DiscoverInlineEmptyBody({
+    required this.icon,
+    required this.message,
+    required this.hint,
+    required this.foregroundColor,
+    required this.onRetry,
+  });
+
+  final Glyph icon;
+  final String message;
+  final String hint;
+  final Color foregroundColor;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: foregroundColor.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              alignment: Alignment.center,
+              child: GlyphIcon(
+                icon,
+                size: 22,
+                color: foregroundColor.withValues(alpha: 0.78),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: foregroundColor,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              hint,
+              textAlign: TextAlign.center,
+              style: textTheme.bodySmall?.copyWith(
+                color: foregroundColor.withValues(alpha: 0.72),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              onPressed: onRetry,
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                shape: const StadiumBorder(),
+              ),
+              icon: const GlyphIcon(AppGlyphs.refresh, size: 15),
+              label: const Text('刷新重试'),
+            ),
+          ],
         ),
       ),
     );

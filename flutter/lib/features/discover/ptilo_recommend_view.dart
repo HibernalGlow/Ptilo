@@ -16,8 +16,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -89,9 +89,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
             .toList(growable: false);
     final isNovelLens = c.mediaLens == PtiloMediaLens.novel;
 
-    final headerConfig = loadPtiloTopBarCustomization(
-      store,
-    ).resolveForPage(PtiloTopBarPageIds.recommend);
+
 
     final tabs = <PtiloHeaderTabOption<int>>[
       PtiloHeaderTabOption<int>(
@@ -257,27 +255,6 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                       ),
                     ];
 
-                    void openRecommendCustomizer() {
-                      if (store == null) return;
-                      showPtiloTopBarCustomizer(
-                        context,
-                        settingsStore: store,
-                        pageId: PtiloTopBarPageIds.recommend,
-                        pageTitle: PtiloTopBarPageIds.labelOf(
-                          PtiloTopBarPageIds.recommend,
-                        ),
-                        topBarSpecs: buildPtiloDefaultTopBarSpecs(
-                          onOpenSettings: widget.onOpenSettings,
-                          onOpenSearch: widget.onOpenSearch,
-                          onOpenQuickReview: widget.onOpenQuickReview,
-                          onRefresh: onRefreshTap,
-                        ),
-                        pageActionSpecs: pageActionSpecs,
-                        sampleTabs: tabs,
-                        showBrandBarPreview: false,
-                      );
-                    }
-
                     final extraOverflow = <VenireMoreMenuItem>[
                       if (effectivePage == 0)
                         for (final (lens, label, icon) in const [
@@ -307,46 +284,38 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                       ),
                     ];
 
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        PtiloWorkspaceTitleAnchor(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 4, right: 12),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const PtiloBrandLogo(size: 24),
-                                const SizedBox(width: 6),
-                                Text(
-                                  PtiloTab.recommend.label,
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w800),
-                                ),
-                              ],
-                            ),
+                    return PtiloTopBarPageHost<int>(
+                      pageId: PtiloTopBarPageIds.recommend,
+                      settingsStore: store,
+                      showBrandBar: false,
+                      onOpenSettings: widget.onOpenSettings,
+                      onOpenSearch: widget.onOpenSearch,
+                      onOpenQuickReview: widget.onOpenQuickReview,
+                      onRefresh: onRefreshTap,
+                      tabs: tabs,
+                      selectedTab: effectivePage,
+                      onTabChanged: (idx) => setState(() => _pageIndex = idx),
+                      pageActionSpecs: pageActionSpecs,
+                      extraOverflowItems: extraOverflow,
+                      maxVisibleActions: maxPrimaryActions,
+                      desktopLeading: PtiloWorkspaceTitleAnchor(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4, right: 12),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const PtiloBrandLogo(size: 24),
+                              const SizedBox(width: 6),
+                              Text(
+                                PtiloTab.recommend.label,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ],
                           ),
                         ),
-                        Expanded(
-                          child: PtiloUnifiedControlRow<int>(
-                            config: headerConfig,
-                            actionSpecs: pageActionSpecs,
-                            tabs: tabs,
-                            selectedTab: effectivePage,
-                            onTabChanged: (idx) =>
-                                setState(() => _pageIndex = idx),
-                            extraOverflowItems: extraOverflow,
-                            onOpenCustomize: store != null
-                                ? openRecommendCustomizer
-                                : null,
-                            maxVisibleActions: maxPrimaryActions,
-                          ),
-                        ),
-                        if (widget.desktopMoreMenu != null) ...[
-                          const SizedBox(width: 6),
-                          widget.desktopMoreMenu!,
-                        ],
-                      ],
+                      ),
+                      desktopTrailing: widget.desktopMoreMenu,
                     );
                   },
                 ),

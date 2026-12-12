@@ -38,9 +38,11 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
     return '$value';
   }
 
-  void _notice(BuildContext context, String text) => ScaffoldMessenger.maybeOf(
+  void _notice(BuildContext context, String text) => CalmToast.show(
     context,
-  )?.showSnackBar(SnackBar(content: Text(text)));
+    title: text,
+    tone: CalmTone.info,
+  );
 
   Future<void> _openBackfill(BuildContext context) async {
     final result = await showPtiloExpressiveDateTimeRangeDialog(
@@ -75,40 +77,40 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
     String day(Object? ms) => ms is num
         ? _fmtDate(DateTime.fromMillisecondsSinceEpoch(ms.toInt()))
         : '—';
-    await showDialog<void>(
+    await showVenireDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text('采集历史版本 · ${preset.name}'),
-        content: items.isEmpty
-            ? const Text('暂无历史版本')
-            : SizedBox(
-                width: 360,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final v in items)
-                      ListTile(
-                        dense: true,
-                        leading: VenireAutoGlyphIcon.fromIconData(v['archivedAt'] == null
-                              ? Icons.check_circle_rounded
-                              : Icons.history_rounded, size: 18),
-                        title: Text(
-                          v['archivedAt'] == null
-                              ? '当前版本'
-                              : '归档 · ${day(v['archivedAt'])}',
-                        ),
-                        subtitle: Text('创建于 ${day(v['createdAt'])}'),
-                      ),
-                  ],
-                ),
-              ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+      title: '采集历史版本 · ${preset.name}',
+      icon: Icons.history_rounded,
+      maxWidth: 420,
+      builder: (_) => items.isEmpty
+          ? const Text('暂无历史版本')
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final v in items)
+                  ListTile(
+                    dense: true,
+                    leading: VenireAutoGlyphIcon.fromIconData(
+                      v['archivedAt'] == null
+                          ? Icons.check_circle_rounded
+                          : Icons.history_rounded,
+                      size: 18,
+                    ),
+                    title: Text(
+                      v['archivedAt'] == null
+                          ? '当前版本'
+                          : '归档 · ${day(v['archivedAt'])}',
+                    ),
+                    subtitle: Text('创建于 ${day(v['createdAt'])}'),
+                  ),
+              ],
+            ),
+      actionsBuilder: (c) => [
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('关闭'),
+        ),
+      ],
     );
   }
 
@@ -431,7 +433,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
-              child: const LinearProgressIndicator(minHeight: 5),
+              child: const M3EProgressIndicator.linear(strokeWidth: 5),
             ),
             if (pages > 0 || newWorks > 0 || updatedWorks > 0) ...[
               const SizedBox(height: 4),

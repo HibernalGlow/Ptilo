@@ -4,6 +4,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
 
+import 'package:ptilo_flutter/features/discover/ptilo_horizontal_feed_pager.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 class PtiloRecommendationPaging extends StatelessWidget {
@@ -20,19 +21,27 @@ class PtiloRecommendationPaging extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (enabled &&
-              TickerMode.valuesOf(context).enabled &&
-              notification.depth == 0 &&
-              notification is ScrollUpdateNotification &&
-              (notification.scrollDelta ?? 0) > 0 &&
-              notification.metrics.extentAfter < 300) {
+      NotificationListener<PtiloHorizontalFeedEndReachedNotification>(
+        onNotification: (_) {
+          if (enabled && TickerMode.valuesOf(context).enabled) {
             onMore();
           }
-          return false;
+          return true;
         },
-        child: child,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (enabled &&
+                TickerMode.valuesOf(context).enabled &&
+                notification.depth == 0 &&
+                notification is ScrollUpdateNotification &&
+                (notification.scrollDelta ?? 0) > 0 &&
+                notification.metrics.extentAfter < 300) {
+              onMore();
+            }
+            return false;
+          },
+          child: child,
+        ),
       );
 }
 
