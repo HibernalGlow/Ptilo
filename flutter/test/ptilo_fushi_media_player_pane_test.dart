@@ -58,7 +58,10 @@ void main() {
       find.byKey(const ValueKey('settings_pane_fushiMedia')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('fake_fushi_video_surface')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('fake_fushi_video_surface')),
+      findsNothing,
+    );
 
     // 1. 展开自定义请求头并载入流媒体地址
     await tester.tap(
@@ -97,26 +100,50 @@ void main() {
     final rossiBtn = find.byKey(
       ValueKey('fushi_media_backend_${MediaPlayerBackendKind.rossi}'),
     );
-    await tester.ensureVisible(rossiBtn);
+    final paneScroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('settings_pane_fushiMedia')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    Future<void> revealDecoderButton(Finder button) async {
+      await tester.scrollUntilVisible(button, 350, scrollable: paneScroll);
+      await tester.pumpAndSettle();
+      await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
+      await tester.pumpAndSettle();
+    }
+
+    await revealDecoderButton(rossiBtn);
     await tester.tap(rossiBtn);
     await tester.pumpAndSettle();
     expect(store.stringValue('media.playerBackend', 'fushi'), 'rossi');
+    final stage = find.byKey(const ValueKey('fushi_media_stage_card'));
+    await tester.ensureVisible(stage);
+    await tester.pumpAndSettle();
     expect(lastSettings?.playerBackend, MediaPlayerBackendKind.rossi);
 
     final fushiBtn = find.byKey(
       ValueKey('fushi_media_backend_${MediaPlayerBackendKind.fushi}'),
     );
+    await revealDecoderButton(fushiBtn);
     await tester.tap(fushiBtn);
     await tester.pumpAndSettle();
     expect(store.stringValue('media.playerBackend', 'rossi'), 'fushi');
+    await tester.ensureVisible(stage);
+    await tester.pumpAndSettle();
     expect(lastSettings?.playerBackend, MediaPlayerBackendKind.fushi);
 
     // 4. 停止并释放会话
     final stopBtn = find.byKey(const ValueKey('fushi_media_stop_btn'));
-    await tester.ensureVisible(stopBtn);
+    await tester.pumpAndSettle();
+    await Scrollable.ensureVisible(tester.element(stopBtn), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(stopBtn);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('fake_fushi_video_surface')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('fake_fushi_video_surface')),
+      findsNothing,
+    );
   });
 
   testWidgets('PtiloSettingsView 可通过 Bento 入口与搜索直达 Fushi 播放器模块', (
@@ -166,6 +193,9 @@ void main() {
       find.byKey(const ValueKey('settings_pane_fushiMedia')),
       findsOneWidget,
     );
-    expect(PtiloSettingSection.values, contains(PtiloSettingSection.fushiMedia));
+    expect(
+      PtiloSettingSection.values,
+      contains(PtiloSettingSection.fushiMedia),
+    );
   });
 }

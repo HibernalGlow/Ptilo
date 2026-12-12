@@ -224,6 +224,12 @@ class PtiloSettingsStore extends ChangeNotifier {
       }
       for (final key in [
         'ui.theme',
+        'media.playerBackend',
+        'media.hardwareDecode',
+        'media.deinterlace',
+        'media.autoplay',
+        'media.controlsPinned',
+        'media.videoFit',
         'ui.language',
         ptiloCompleteBatchAdvancesKey,
         'quickReview.autoEnterReview',

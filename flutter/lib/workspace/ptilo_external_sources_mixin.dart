@@ -9,6 +9,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_video_metadata.dart';
 
 /// 为 `PtiloWorkspaceController` 注入跨模块共享内容源（继承自 `module_prisma` 的全 13+ 站点适配），
 /// 并在 Wave 3 中全面接线至 `ptilo-engine::external_sites` 单一 Rust 内核：
@@ -737,6 +738,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
             if (u is String && u.isNotEmpty) u,
       ];
       final originalUrl = (m['originalUrl'] as String?) ?? '';
+      final primaryFileType = (m['primaryFileType'] as String?) ?? '';
+      final attachments = ptiloExternalAttachments(m['attachments']);
       final previewUrl = (m['previewUrl'] as String?) ?? originalUrl;
       final headers = <String, String>{};
       if (m['mediaHeaders'] is Map) {
@@ -755,7 +758,9 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           sourceId: sid,
           sourceDisplayName: displayName,
           category: srcDesc?.category ?? ContentSourceCategory.booru,
-          kind: pageUrls.length > 1
+          kind: primaryFileType == 'video' || primaryFileType == 'audio'
+              ? MediaWorkKind.audioVideo
+              : pageUrls.length > 1
               ? MediaWorkKind.imageGallery
               : MediaWorkKind.singleImage,
           title: ((m['title'] as String?) ?? '').isNotEmpty
@@ -776,6 +781,9 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
               ? ContentRating.explicit
               : ContentRating.general,
           previewUrl: previewUrl,
+          originalUrl: originalUrl,
+          primaryFileType: primaryFileType,
+          attachments: attachments,
           pageUrls: pageUrls.isNotEmpty
               ? pageUrls
               : (originalUrl.isNotEmpty ? [originalUrl] : const []),
@@ -914,6 +922,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     final safeRatio = work.aspectRatio > 0 ? work.aspectRatio : 0.75;
     final width = 900;
     final height = (width / safeRatio).round().clamp(480, 2000);
+    final videoUrls = ptiloExternalVideoUrls(work);
     final resolvedPageUrls = work.resolvedPageUrls;
     return PtiloArtworkItem(
       id: work.id,
@@ -943,6 +952,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       isR18: work.isR18,
       sourceId: work.sourceId,
       mediaHeaders: work.mediaHeaders,
+      videoUrls: videoUrls,
     );
   }
 }

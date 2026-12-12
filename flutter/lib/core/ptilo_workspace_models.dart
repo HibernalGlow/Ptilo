@@ -113,6 +113,7 @@ final class PtiloSearchPreset {
   final int minBookmarks;
   final String? startDate;
   final String? endDate;
+
   /// 最近一次采集/检查时间（毫秒时间戳），0 表示未知。
   final int lastCheckedAt;
   final int lastKnownCount;
@@ -180,6 +181,7 @@ final class PtiloArtworkItem {
     this.initialBookmarked = false,
     this.sourceId = 'pixiv',
     this.mediaHeaders = const {},
+    this.videoUrls = const {},
   });
 
   factory PtiloArtworkItem.fromSummary(
@@ -191,7 +193,9 @@ final class PtiloArtworkItem {
     final artistKey = 'artist:${dto.authorId}';
     final isFollowed = followedArtistIds.contains(artistKey);
     final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
-    final isMuted = dto.tags.any((t) => lowerMuted.contains(t.trim().toLowerCase()));
+    final isMuted = dto.tags.any(
+      (t) => lowerMuted.contains(t.trim().toLowerCase()),
+    );
     final isBookmarked =
         dto.isBookmarked || bookmarkedIds.contains(dto.id.toString());
     final status = isMuted
@@ -218,7 +222,9 @@ final class PtiloArtworkItem {
       'novel' => PtiloMediaLens.novel,
       _ => PtiloMediaLens.illust,
     };
-    final urls = dto.pageUrls.where((u) => u.isNotEmpty).toList(growable: false);
+    final urls = dto.pageUrls
+        .where((u) => u.isNotEmpty)
+        .toList(growable: false);
     return PtiloArtworkItem(
       id: dto.id.toString(),
       title: dto.title,
@@ -260,9 +266,10 @@ final class PtiloArtworkItem {
     final itemKey = 'novel:${dto.id}';
     final isFollowed = followedArtistIds.contains(artistKey);
     final lowerMuted = {for (final m in mutedTags) m.trim().toLowerCase()};
-    final isMuted = dto.tags.any((t) => lowerMuted.contains(t.trim().toLowerCase()));
-    final isBookmarked =
-        dto.isBookmarked || bookmarkedIds.contains(itemKey);
+    final isMuted = dto.tags.any(
+      (t) => lowerMuted.contains(t.trim().toLowerCase()),
+    );
+    final isBookmarked = dto.isBookmarked || bookmarkedIds.contains(itemKey);
     final status = isMuted
         ? const ArtistStatusSnapshot(
             state: ArtistRelationshipState.blockedOrHasBlockedWorks,
@@ -346,6 +353,7 @@ final class PtiloArtworkItem {
   final bool initialBookmarked;
   final String sourceId;
   final Map<String, String> mediaHeaders;
+  final Set<String> videoUrls;
 
   int get numericId {
     final raw = id.startsWith('novel:') ? id.substring('novel:'.length) : id;
@@ -489,9 +497,7 @@ const List<PtiloArtworkItem> ptiloOfflineFallbackCatalog = [
     tags: ['原创', '厚涂', '花房'],
     topColor: Color(0xFF566B36),
     bottomColor: Color(0xFF232C18),
-    artistStatus: ArtistStatusSnapshot(
-      state: ArtistRelationshipState.neutral,
-    ),
+    artistStatus: ArtistStatusSnapshot(state: ArtistRelationshipState.neutral),
     mediaType: PtiloMediaLens.illust,
     initialBookmarked: false,
   ),
@@ -530,9 +536,7 @@ const List<PtiloArtworkItem> ptiloOfflineFallbackCatalog = [
     tags: ['オリジナル', '日常'],
     topColor: Color(0xFF5B634E),
     bottomColor: Color(0xFF272B21),
-    artistStatus: ArtistStatusSnapshot(
-      state: ArtistRelationshipState.neutral,
-    ),
+    artistStatus: ArtistStatusSnapshot(state: ArtistRelationshipState.neutral),
     mediaType: PtiloMediaLens.novel,
     initialBookmarked: false,
   ),
