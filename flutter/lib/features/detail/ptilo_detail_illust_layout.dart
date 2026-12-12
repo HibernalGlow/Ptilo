@@ -133,219 +133,214 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
 
     final detailBody = LayoutBuilder(
       builder: (context, box) => ListenableBuilder(
-              listenable: _spatialFrame,
-              builder: (context, _) {
-                _viewportWidth = box.maxWidth;
-                _viewportHeight = box.maxHeight;
-                _compact = widget.isPhone || box.maxWidth < 640;
-                final geometry = SpatialAdaptiveEngine.computeLayout(
-                  canvasWidth: box.maxWidth,
-                  canvasHeight: box.maxHeight,
-                  imageAspectRatio: art.aspectRatio,
-                  expandX: _expandX,
-                  expandY: _expandY,
-                  flipProgress: _flipProgress,
-                  isCompactScreen: _compact,
-                  isMultiPage: totalPages > 1,
-                  thumbnailBarHeight: totalPages > 1 ? 66.0 : 60.0,
-                  relatedFocusBoost: _relatedFocusBoostValue,
-                );
-                _sideFirst = geometry.isSideFirstLayout;
+        listenable: _spatialFrame,
+        builder: (context, _) {
+          _viewportWidth = box.maxWidth;
+          _viewportHeight = box.maxHeight;
+          _compact = widget.isPhone || box.maxWidth < 640;
+          final geometry = SpatialAdaptiveEngine.computeLayout(
+            canvasWidth: box.maxWidth,
+            canvasHeight: box.maxHeight,
+            imageAspectRatio: art.aspectRatio,
+            expandX: _expandX,
+            expandY: _expandY,
+            flipProgress: _flipProgress,
+            isCompactScreen: _compact,
+            isMultiPage: totalPages > 1,
+            // 多图切页已内嵌到 VenireDetailMediaView，顶部不再占外部缩略条高度。
+            thumbnailBarHeight: totalPages > 1 ? 0.0 : 60.0,
+            relatedFocusBoost: _relatedFocusBoostValue,
+          );
+          _sideFirst = geometry.isSideFirstLayout;
 
-                final Widget stageContent;
-                if (_sideFirst) {
-                  stageContent = _buildSideFirstLayout(
-                    context,
-                    box: box,
-                    geometry: geometry,
-                    controls: controls,
-                    cards: cards,
-                    thumbDock: thumbDock,
-                    extension: extension,
-                    cloudLinksCard: cloudLinksCard,
-                    commentaryCard: commentaryCard,
-                    buildCanvas: buildCanvas,
-                    buildIdentityCard: buildIdentityCard,
-                    tagsCard: tagsCard,
-                    statsCard: statsCard,
-                    buildArtistMoreCard: buildArtistMoreCard,
-                    buildRelatedCard: buildRelatedCard,
-                    buildCommentsCard: buildCommentsCard,
-                  );
-                } else {
-                  stageContent = _buildStackedSpatialLayout(
-                    context,
-                    box: box,
-                    geometry: geometry,
-                    totalPages: totalPages,
-                    cards: cards,
-                    thumbDock: thumbDock,
-                    extension: extension,
-                    cloudLinksCard: cloudLinksCard,
-                    commentaryCard: commentaryCard,
-                    buildCanvas: buildCanvas,
-                    buildGestureQuickStrip: buildGestureQuickStrip,
-                    buildTopThumbnailDockBar: buildTopThumbnailDockBar,
-                    buildIdentityCard: buildIdentityCard,
-                    tagsCard: tagsCard,
-                    statsCard: statsCard,
-                    buildArtistMoreCard: buildArtistMoreCard,
-                    buildRelatedCard: buildRelatedCard,
-                    buildCommentsCard: buildCommentsCard,
-                  );
-                }
+          final Widget stageContent;
+          if (_sideFirst) {
+            stageContent = _buildSideFirstLayout(
+              context,
+              box: box,
+              geometry: geometry,
+              controls: controls,
+              cards: cards,
+              thumbDock: thumbDock,
+              extension: extension,
+              cloudLinksCard: cloudLinksCard,
+              commentaryCard: commentaryCard,
+              buildCanvas: buildCanvas,
+              buildIdentityCard: buildIdentityCard,
+              tagsCard: tagsCard,
+              statsCard: statsCard,
+              buildArtistMoreCard: buildArtistMoreCard,
+              buildRelatedCard: buildRelatedCard,
+              buildCommentsCard: buildCommentsCard,
+            );
+          } else {
+            stageContent = _buildStackedSpatialLayout(
+              context,
+              box: box,
+              geometry: geometry,
+              totalPages: totalPages,
+              cards: cards,
+              thumbDock: thumbDock,
+              extension: extension,
+              cloudLinksCard: cloudLinksCard,
+              commentaryCard: commentaryCard,
+              buildCanvas: buildCanvas,
+              buildGestureQuickStrip: buildGestureQuickStrip,
+              buildTopThumbnailDockBar: buildTopThumbnailDockBar,
+              buildIdentityCard: buildIdentityCard,
+              tagsCard: tagsCard,
+              statsCard: statsCard,
+              buildArtistMoreCard: buildArtistMoreCard,
+              buildRelatedCard: buildRelatedCard,
+              buildCommentsCard: buildCommentsCard,
+            );
+          }
 
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    stageContent,
-                    // 左滑进入全屏阅读器右侧半圆角跟随胶囊（1:1 CMP SpatialLeftSwipeViewerCue）
-                    if (_viewerSwipeProgress > 0.04)
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        bottom: 0,
-                        child: Center(
-                          child: Transform.translate(
-                            offset: Offset(
-                              24.0 *
-                                  (1.0 - _viewerSwipeProgress.clamp(0.0, 1.0)),
-                              0,
-                            ),
-                            child: Material(
-                              key: const ValueKey(
-                                'ptilo_detail_open_viewer_pill',
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              stageContent,
+              // 左滑进入全屏阅读器右侧半圆角跟随胶囊（1:1 CMP SpatialLeftSwipeViewerCue）
+              if (_viewerSwipeProgress > 0.04)
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: Transform.translate(
+                      offset: Offset(
+                        24.0 * (1.0 - _viewerSwipeProgress.clamp(0.0, 1.0)),
+                        0,
+                      ),
+                      child: Material(
+                        key: const ValueKey('ptilo_detail_open_viewer_pill'),
+                        color: _viewerSwipeProgress >= 0.42
+                            ? scheme.primaryContainer
+                            : scheme.surfaceContainerHighest.withValues(
+                                alpha: 0.94,
                               ),
-                              color: _viewerSwipeProgress >= 0.42
-                                  ? scheme.primaryContainer
-                                  : scheme.surfaceContainerHighest.withValues(
-                                      alpha: 0.94,
-                                    ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: const BorderRadius.horizontal(
-                                  left: Radius.circular(24),
-                                ),
-                                side: BorderSide(
-                                  color: _viewerSwipeProgress >= 0.42
-                                      ? scheme.primary.withValues(alpha: 0.35)
-                                      : scheme.outlineVariant.withValues(
-                                          alpha: 0.28,
-                                        ),
-                                ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(24),
+                          ),
+                          side: BorderSide(
+                            color: _viewerSwipeProgress >= 0.42
+                                ? scheme.primary.withValues(alpha: 0.35)
+                                : scheme.outlineVariant.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        elevation: 6,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GlyphIcon(
+                                AppGlyphs.chevronBack,
+                                size: 16,
+                                color: _viewerSwipeProgress >= 0.42
+                                    ? scheme.onPrimaryContainer
+                                    : scheme.onSurface,
                               ),
-                              elevation: 6,
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  10,
-                                  16,
-                                  10,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    GlyphIcon(AppGlyphs.chevronBack, size: 16, color: _viewerSwipeProgress >= 0.42
+                              const SizedBox(width: 4),
+                              GlyphIcon(
+                                AppGlyphs.openBook,
+                                fill: 1.0,
+                                size: 15,
+                                color: _viewerSwipeProgress >= 0.42
+                                    ? scheme.onPrimaryContainer
+                                    : scheme.onSurface,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _viewerSwipeProgress >= 0.42
+                                    ? context.t.ptilo.detail_reader_release
+                                    : context.t.ptilo.detail_reader_swipe,
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(
+                                      color: _viewerSwipeProgress >= 0.42
                                           ? scheme.onPrimaryContainer
-                                          : scheme.onSurface),
-                                    const SizedBox(width: 4),
-                                    GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 15, color: _viewerSwipeProgress >= 0.42
-                                          ? scheme.onPrimaryContainer
-                                          : scheme.onSurface),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      _viewerSwipeProgress >= 0.42
-                                          ? context
-                                                .t
-                                                .ptilo
-                                                .detail_reader_release
-                                          : context.t.ptilo.detail_reader_swipe,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelLarge
-                                          ?.copyWith(
-                                            color: _viewerSwipeProgress >= 0.42
-                                                ? scheme.onPrimaryContainer
-                                                : scheme.onSurface,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                          : scheme.onSurface,
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                  ],
-                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),
-                    // 任意轴展开时统一底部居中唯一一颗 Expressive 浮动收起胶囊
-                    if (geometry.showUnifiedCollapsePill)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 16,
-                        child: Center(
-                          child: Material(
-                            key: const ValueKey(
-                              'ptilo_detail_unified_collapse_pill',
-                            ),
-                            color: scheme.primaryContainer,
-                            shape: StadiumBorder(
-                              side: BorderSide(
-                                color: scheme.primary.withValues(alpha: 0.24),
+                    ),
+                  ),
+                ),
+              // 任意轴展开时统一底部居中唯一一颗 Expressive 浮动收起胶囊
+              if (geometry.showUnifiedCollapsePill)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 16,
+                  child: Center(
+                    child: Material(
+                      key: const ValueKey('ptilo_detail_unified_collapse_pill'),
+                      color: scheme.primaryContainer,
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: scheme.primary.withValues(alpha: 0.24),
+                        ),
+                      ),
+                      elevation: 6,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: _collapseAllAxes,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GlyphIcon(
+                                AppGlyphs.chevronDown,
+                                size: 16,
+                                color: scheme.onPrimaryContainer,
                               ),
-                            ),
-                            elevation: 6,
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: _collapseAllAxes,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 10,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    GlyphIcon(AppGlyphs.chevronDown, size: 16, color: scheme.onPrimaryContainer),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      _flipProgress > 0.12
-                                          ? context.t.ptilo.detail_restore_image
-                                          : context.t.ptilo.collapse,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelLarge
-                                          ?.copyWith(
-                                            color: scheme.onPrimaryContainer,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _flipProgress > 0.12
+                                    ? context.t.ptilo.detail_restore_image
+                                    : context.t.ptilo.collapse,
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(
+                                      color: scheme.onPrimaryContainer,
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                  ],
-                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),
-                    // 专注瀑布流舞台浮层（1:1 CMP SpatialRelatedFocusStageOverlay）
-                    if (_showRelatedFocusStage && related.isNotEmpty)
-                      _buildRelatedFocusStageOverlay(
-                        context,
-                        art: art,
-                        primaryThumbUrl: pageUrls.isNotEmpty
-                            ? pageUrls[_activePage.clamp(
-                                0,
-                                pageUrls.length - 1,
-                              )]
-                            : art.previewUrl,
-                        related: related,
-                      ),
-                  ],
-                );
+                    ),
+                  ),
+                ),
+              // 专注瀑布流舞台浮层（1:1 CMP SpatialRelatedFocusStageOverlay）
+              if (_showRelatedFocusStage && related.isNotEmpty)
+                _buildRelatedFocusStageOverlay(
+                  context,
+                  art: art,
+                  primaryThumbUrl: pageUrls.isNotEmpty
+                      ? pageUrls[_activePage.clamp(0, pageUrls.length - 1)]
+                      : art.previewUrl,
+                  related: related,
+                ),
+            ],
+          );
         },
       ),
     );
 
-    if (widget.presentationStyle ==
+    if (effectivePtiloDetailPresentationStyle(
+          context,
+          widget.presentationStyle,
+        ) ==
         PtiloDetailPresentationStyle.floatingCenter) {
       return VenireHoverRevealOverlay(
         overlayKey: const ValueKey('ptilo_detail_centered_hover_back_overlay'),
@@ -494,7 +489,11 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        GlyphIcon(AppGlyphs.chevronBack, size: 16, color: scheme.onPrimaryContainer),
+                        GlyphIcon(
+                          AppGlyphs.chevronBack,
+                          size: 16,
+                          color: scheme.onPrimaryContainer,
+                        ),
                         const SizedBox(width: 4),
                         Text(
                           '展开详情',
@@ -778,7 +777,12 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                       children: [
                         Row(
                           children: [
-                            GlyphIcon(AppGlyphs.account, fill: 1.0, size: 16, color: scheme.primary),
+                            GlyphIcon(
+                              AppGlyphs.account,
+                              fill: 1.0,
+                              size: 16,
+                              color: scheme.primary,
+                            ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -793,7 +797,10 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                             ),
                             IconButton.filledTonal(
                               onPressed: () => _animateAxes(x: 0),
-                              icon: const GlyphIcon(AppGlyphs.arrowBack, size: 16),
+                              icon: const GlyphIcon(
+                                AppGlyphs.arrowBack,
+                                size: 16,
+                              ),
                               tooltip: '收起侧栏',
                             ),
                           ],

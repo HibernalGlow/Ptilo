@@ -166,18 +166,12 @@ class _LocalModelDialogState extends State<_LocalModelDialog> {
           TextField(
             controller: _url,
             keyboardType: TextInputType.url,
-            decoration: InputDecoration(
-              labelText: t.endpoint,
-              border: const OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: t.endpoint),
           ),
           const SizedBox(height: 10),
           TextField(
             controller: _model,
-            decoration: InputDecoration(
-              labelText: t.model,
-              border: const OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: t.model),
           ),
         ],
       ),

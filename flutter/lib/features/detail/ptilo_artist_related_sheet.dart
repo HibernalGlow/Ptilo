@@ -61,12 +61,10 @@ Future<void> showPtiloRelatedArtistsSheet(
   required String artistName,
 }) async {
   controller.loadArtistRelated(artistId);
-  await showModalBottomSheet<void>(
+  await VenireAdaptiveSheet.show<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (sheetCtx) {
+    fitsContent: true,
+    builder: (sheetCtx, _) {
       return ListenableBuilder(
         listenable: controller,
         builder: (context, _) {

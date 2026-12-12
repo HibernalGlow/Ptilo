@@ -84,12 +84,20 @@ class PtiloMangaSeriesWorkspaceHost extends StatefulWidget {
 class _PtiloMangaSeriesWorkspaceHostState
     extends State<PtiloMangaSeriesWorkspaceHost> {
   late List<PtiloArtworkItem> _works;
+  bool _isLoadingManga = false;
   bool _reversedOrder = false;
+
+  bool _readIsLoadingManga() {
+    final aid = widget.artistId?.trim() ?? '';
+    return aid.isNotEmpty &&
+        widget.controller.isArtistLoading(aid, PtiloArtistContent.manga);
+  }
 
   @override
   void initState() {
     super.initState();
     _works = _collectWorks();
+    _isLoadingManga = _readIsLoadingManga();
     widget.controller.addListener(_onControllerChanged);
     final aid = widget.artistId?.trim() ?? '';
     if (aid.isNotEmpty &&
@@ -110,10 +118,14 @@ class _PtiloMangaSeriesWorkspaceHostState
   void _onControllerChanged() {
     if (!mounted) return;
     final next = _collectWorks();
-    if (next.length != _works.length || !_sameIds(next, _works)) {
-      setState(() => _works = next);
-    } else {
-      setState(() {});
+    final loading = _readIsLoadingManga();
+    if (next.length != _works.length ||
+        !_sameIds(next, _works) ||
+        loading != _isLoadingManga) {
+      setState(() {
+        _works = next;
+        _isLoadingManga = loading;
+      });
     }
   }
 
@@ -357,6 +369,8 @@ class _PtiloMangaSeriesWorkspaceHostState
                                 url: resolvedCover,
                                 client: widget.controller.client,
                                 fit: BoxFit.cover,
+                                isThumbnail: true,
+                                decodeLogicalWidth: 80,
                                 fallbackIcon: Icons.auto_stories_rounded,
                               ),
                             ),
@@ -450,7 +464,7 @@ class _PtiloMangaSeriesWorkspaceHostState
             ],
             if (isLoadingManga) ...[
               const SizedBox(height: 8),
-              const LinearProgressIndicator(minHeight: 2),
+              const M3EProgressIndicator.linear(strokeWidth: 2),
             ],
             const SizedBox(height: 10),
             Padding(
@@ -549,6 +563,8 @@ class _PtiloMangaSeriesWorkspaceHostState
                                         url: work.previewUrl,
                                         client: widget.controller.client,
                                         fit: BoxFit.cover,
+                                        isThumbnail: true,
+                                        decodeLogicalWidth: 64,
                                         fallbackIcon:
                                             Icons.auto_stories_rounded,
                                       ),

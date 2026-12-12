@@ -1,12 +1,15 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart'
     show MediaWork;
@@ -21,8 +24,11 @@ import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_download_feedback.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
@@ -33,8 +39,12 @@ import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_manga_series_section.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_novel_series_section.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_novel_download_studio.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
@@ -48,6 +58,7 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 export 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart' show PtiloNovelHandoffCallback;
 
 part 'ptilo_bubble_workspace_host.dart';
+part 'ptilo_artist_hero_banner.dart';
 part 'ptilo_artist_workspace.dart';
 part 'ptilo_artist_workspace_header.dart';
 part 'ptilo_artist_creator_host.dart';
@@ -242,222 +253,205 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
           isMultiPage: totalPages > 1,
         );
 
-        final mediaStage = Column(
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CenteredMediaCarousel(
-                      pageCount: totalPages.clamp(1, 200),
-                      initialPage: _currentPage,
-                      onPageChanged: (idx) {
-                        if (idx != _currentPage && mounted) {
-                          setState(() => _currentPage = idx);
-                        }
-                      },
-                      onPageTap: (idx) =>
-                          widget.onHandoffToRossi(art, page: idx),
-                      pageBuilder: (context, index, active) {
-                        final url = index < pageUrls.length
-                            ? pageUrls[index]
-                            : art.previewUrl;
-                        return InteractiveViewer(
-                          minScale: 1.0,
-                          maxScale: 4.0,
-                          child: Container(
-                            color: Colors.black.withValues(alpha: 0.28),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (_ugoiraGifPath != null &&
-                                    _ugoiraPlaying &&
-                                    index == 0)
-                                  Image.file(
-                                    File(_ugoiraGifPath!),
-                                    key: const ValueKey('ptilo_detail_ugoira_gif'),
-                                    fit: BoxFit.contain,
-                                    gaplessPlayback: true,
-                                  )
-                                else
-                                  PtiloAsyncImage(
-                                    url: url,
-                                    thumbnailUrl: index == 0
-                                        ? art.cardThumbnailUrl
-                                        : null,
-                                    client: c.client,
-                                    fit: BoxFit.contain,
-                                    headers: art.mediaHeaders.isEmpty
-                                        ? null
-                                        : art.mediaHeaders,
-                                    fallbackTopColor: art.topColor.withValues(
-                                      alpha: active ? 0.85 : 0.45,
-                                    ),
-                                    fallbackBottomColor: art.bottomColor
-                                        .withValues(alpha: active ? 0.92 : 0.55),
-                                    allowRetry: true,
-                                  ),
-                                if (url.isEmpty && active)
-                                  Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 20,
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const GlyphIcon(AppGlyphs.photos, size: 46, color: Colors.white70),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            '${art.displayTitle(c.translationStyle, c.translationEnabled)} (${index + 1}/$totalPages)',
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            textAlign: TextAlign.center,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium
-                                                ?.copyWith(color: Colors.white),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '${art.artistName} · ${totalPages}P',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelMedium
-                                                ?.copyWith(
-                                                  color: Colors.white70,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    if (_showDanmaku)
-                      IgnorePointer(
-                        child: DanmakuOverlay(
-                          enabledSources: c.danmakuSources,
-                          entries: danmakuEntries,
-                          filterSpam: c.danmakuSpamFilterEnabled,
-                        ),
-                      ),
-                    if (art.mediaType == PtiloMediaLens.ugoira ||
-                        (detail?.summary.isUgoira ?? false))
-                      Positioned(
-                        left: 12,
-                        right: 12,
-                        bottom: 12,
-                        child: Center(
-                          child: _ugoiraLoading
-                              ? Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.65),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: LoadingIndicatorM3E(
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        '正在合成动图...',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              : PtiloUgoiraControlsOverlay(
-                                  frameCount: totalPages.clamp(2, 120),
-                                  playing: _ugoiraPlaying,
-                                  onPlayingChanged: (playing) =>
-                                      setState(() => _ugoiraPlaying = playing),
-                                  onFrameChanged: (idx) => setState(
-                                    () => _currentPage =
-                                        idx.clamp(0, totalPages - 1),
-                                  ),
-                                ),
-                        ),
-                      ),
-                  ],
+        final mediaStore = widget.settingsStore;
+        final mediaStage = ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              VenireDetailMediaView(
+                key: const ValueKey('ptilo_bento_detail_media_pager'),
+                mediaKey: '${art.sourceId}:${art.id}',
+                config: loadPtiloSideDetailConfig(
+                  mediaStore,
+                  tabsMinWidth: 640,
                 ),
-              ),
-            ),
-            // 多图底部缩略图条（对齐原版 Ptilo 多图详情不叠左下圆点）
-            if (totalPages > 1 && pageUrls.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: SizedBox(
-                  height: 62,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: pageUrls.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, idx) {
-                      final active = idx == _currentPage;
-                      return GestureDetector(
-                        onTap: () => setState(() => _currentPage = idx),
-                        child: AnimatedContainer(
-                          duration: VenireMotion.fastEffects,
-                          curve: VenireMotion.standardSpatialCurve,
-                          width: 56,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: active
-                                  ? scheme.primary
-                                  : scheme.outlineVariant,
-                              width: active ? 2.2 : 1,
+                thumbnailSettings: loadPtiloThumbnailBarSettings(mediaStore),
+                pageCount: totalPages.clamp(1, 200),
+                initialPage: _currentPage,
+                pageLabel: (i) => context.t.ptilo.detail_page_n(n: i + 1),
+                indicatorSemanticsLabel: (active, total) => '$active/$total',
+                customizeTooltip: '定制多图缩略图底栏',
+                onOpenCustomization: mediaStore == null
+                    ? null
+                    : () => showPtiloThumbnailBarCustomizeDialog(
+                        context,
+                        mediaStore,
+                      ),
+                onPageChanged: (idx) {
+                  if (idx != _currentPage && mounted) {
+                    setState(() => _currentPage = idx);
+                  }
+                },
+                onOpenPage: (idx) => widget.onHandoffToRossi(art, page: idx),
+                thumbnailBuilder: (context, idx) {
+                  final url = idx < pageUrls.length
+                      ? pageUrls[idx]
+                      : art.previewUrl;
+                  return PtiloAsyncImage(
+                    url: url,
+                    client: c.client,
+                    fit: BoxFit.cover,
+                    isThumbnail: true,
+                    decodeLogicalWidth: 96,
+                    headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+                    fallbackTopColor: art.topColor,
+                    fallbackBottomColor: art.bottomColor,
+                  );
+                },
+                pageBuilder: (context, index, active) {
+                  final url = index < pageUrls.length
+                      ? pageUrls[index]
+                      : art.previewUrl;
+                  return InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: 4.0,
+                    child: Container(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (_ugoiraGifPath != null &&
+                              _ugoiraPlaying &&
+                              index == 0)
+                            Image.file(
+                              File(_ugoiraGifPath!),
+                              key: const ValueKey('ptilo_detail_ugoira_gif'),
+                              fit: BoxFit.contain,
+                              gaplessPlayback: true,
+                            )
+                          else
+                            PtiloAsyncImage(
+                              url: url,
+                              thumbnailUrl: index == 0
+                                  ? art.cardThumbnailUrl
+                                  : null,
+                              client: c.client,
+                              fit: BoxFit.contain,
+                              headers: art.mediaHeaders.isEmpty
+                                  ? null
+                                  : art.mediaHeaders,
+                              fallbackTopColor: art.topColor.withValues(
+                                alpha: active ? 0.85 : 0.45,
+                              ),
+                              fallbackBottomColor: art.bottomColor.withValues(
+                                alpha: active ? 0.92 : 0.55,
+                              ),
+                              allowRetry: true,
                             ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: PtiloAsyncImage(
-                            url: pageUrls[idx],
-                            client: c.client,
-                            fit: BoxFit.cover,
-                            isThumbnail: true,
-                            decodeLogicalWidth: 64,
-                            headers: art.mediaHeaders.isEmpty
-                                ? null
-                                : art.mediaHeaders,
-                            fallbackTopColor: art.topColor,
-                            fallbackBottomColor: art.bottomColor,
-                          ),
-                        ),
-                      );
-                    },
+                          if (url.isEmpty && active)
+                            Center(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const GlyphIcon(
+                                      AppGlyphs.photos,
+                                      size: 46,
+                                      color: Colors.white70,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      '${art.displayTitle(c.translationStyle, c.translationEnabled)} (${index + 1}/$totalPages)',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(color: Colors.white),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${art.artistName} · ${totalPages}P',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(color: Colors.white70),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              if (_showDanmaku)
+                IgnorePointer(
+                  child: DanmakuOverlay(
+                    enabledSources: c.danmakuSources,
+                    entries: danmakuEntries,
+                    filterSpam: c.danmakuSpamFilterEnabled,
                   ),
                 ),
-              ),
-          ],
+              if (art.mediaType == PtiloMediaLens.ugoira ||
+                  (detail?.summary.isUgoira ?? false))
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 12,
+                  child: Center(
+                    child: _ugoiraLoading
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: LoadingIndicatorM3E(
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  '正在合成动图...',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : PtiloUgoiraControlsOverlay(
+                            frameCount: totalPages.clamp(2, 120),
+                            playing: _ugoiraPlaying,
+                            onPlayingChanged: (playing) =>
+                                setState(() => _ugoiraPlaying = playing),
+                            onFrameChanged: (idx) => setState(
+                              () =>
+                                  _currentPage = idx.clamp(0, totalPages - 1),
+                            ),
+                          ),
+                  ),
+                ),
+            ],
+          ),
         );
 
         final bentoInfo = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // 1. 作品标题与基础统计卡片
-            Card(
+            VenireSurfaceCard(
+              padding: EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -492,7 +486,8 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
             ),
             const SizedBox(height: 6),
             // 2. 画师卡片
-            Card(
+            VenireSurfaceCard(
+              padding: EdgeInsets.zero,
               child: ListTile(
                 onTap: () => c.openArtistBubble(art.artistId, art.artistName),
                 leading: PtiloAvatarImage(
@@ -526,7 +521,8 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
             ),
             const SizedBox(height: 6),
             // 3. 快捷操作胶囊组
-            Card(
+            VenireSurfaceCard(
+              padding: EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.all(10),
                 child: Wrap(
@@ -560,18 +556,48 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                             : t.ptilo.watch_later,
                       ),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: () => c.enqueueDownload(art),
-                      icon: const GlyphIcon(AppGlyphs.download, size: 16),
-                      label: Text(t.ptilo.download_original),
+                    ListenableBuilder(
+                      listenable: c,
+                      builder: (context, _) {
+                        final dlTask = findPtiloArtworkDownloadTask(c, art);
+                        final active = isPtiloDownloadTaskActive(dlTask);
+                        final done = dlTask?.status == 'completed';
+                        final failed =
+                            dlTask?.status == 'failed' ||
+                            dlTask?.status == 'cancelled';
+                        final label = active
+                            ? '下载中…'
+                            : done
+                            ? '已下载'
+                            : failed
+                            ? '重试下载'
+                            : t.ptilo.download_original;
+                        return OutlinedButton.icon(
+                          onPressed: () => triggerPtiloDetailDownload(
+                            context,
+                            c,
+                            art,
+                          ),
+                          icon: PtiloDetailDownloadButtonIcon(
+                            task: dlTask,
+                            size: 16,
+                          ),
+                          label: Text(label),
+                        );
+                      },
                     ),
                   ],
                 ),
               ),
             ),
+            PtiloDetailDownloadProgressBanner(
+              controller: c,
+              artwork: art,
+            ),
             const SizedBox(height: 6),
             // 4. 三态高亮标签（点击直达搜索）
-            Card(
+            VenireSurfaceCard(
+              padding: EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Wrap(
@@ -593,7 +619,8 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
             ),
             const SizedBox(height: 6),
             // 6. 评论区（实时读取 + 发表评论 + 展开全部评论子视图）
-            Card(
+            VenireSurfaceCard(
+              padding: EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
@@ -627,8 +654,16 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                             controller: _commentController,
                             decoration: InputDecoration(
                               isDense: true,
+                              filled: true,
+                              fillColor: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerHighest
+                                  .withValues(alpha: 0.6),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
                               hintText: t.ptilo.post_a_comment_and_sync_danmaku,
-                              border: OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -680,7 +715,8 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
             // 7. 相关作品微型瀑布流 + 分页加载（对齐原版 `aec0be7bc`）
             if (related.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Card(
+              VenireSurfaceCard(
+                padding: EdgeInsets.zero,
                 key: const ValueKey('ptilo_detail_related_micro_masonry'),
                 child: Padding(
                   padding: const EdgeInsets.all(12),

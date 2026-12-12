@@ -62,7 +62,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get localHint => 'Start a local inference server first. For Ollama, use http://127.0.0.1:11434/v1.';
 	@override String get cancel => 'Cancel';
 	@override String get apply => 'Translate';
-	@override String get languagePack => 'Download Japanese and the target language for translation in macOS first.';
+	@override String languagePack({required Object source, required Object target}) => 'Apple system translation cannot access the language packs for ${source} → ${target}. Check that both languages are downloaded, then retry.';
 	@override String get unavailable => 'Apple system translation is unavailable in this host (requires macOS 26 or later).';
 	@override String get unsupported => 'Apple system translation does not support this language pair.';
 	@override String get failed => 'Translation failed. Showing the original. Retry or switch engines.';
@@ -125,7 +125,7 @@ extension on TranslationsEnUs {
 			'ptilo.localHint' => 'Start a local inference server first. For Ollama, use http://127.0.0.1:11434/v1.',
 			'ptilo.cancel' => 'Cancel',
 			'ptilo.apply' => 'Translate',
-			'ptilo.languagePack' => 'Download Japanese and the target language for translation in macOS first.',
+			'ptilo.languagePack' => ({required Object source, required Object target}) => 'Apple system translation cannot access the language packs for ${source} → ${target}. Check that both languages are downloaded, then retry.',
 			'ptilo.unavailable' => 'Apple system translation is unavailable in this host (requires macOS 26 or later).',
 			'ptilo.unsupported' => 'Apple system translation does not support this language pair.',
 			'ptilo.failed' => 'Translation failed. Showing the original. Retry or switch engines.',

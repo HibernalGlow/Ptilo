@@ -6,6 +6,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_spatial_dock.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_image_load_frame_settings_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -84,9 +85,7 @@ enum _DetailLayoutChoice {
   static _DetailLayoutChoice fromConfig(PtiloDetailZoneConfig cfg) =>
       switch (cfg.presentationStyle) {
         PtiloDetailPresentationStyle.sidePanel =>
-          cfg.sidebarSide == PtiloDetailSidebarSide.left
-              ? sideLeft
-              : sideRight,
+          cfg.sidebarSide == PtiloDetailSidebarSide.left ? sideLeft : sideRight,
         PtiloDetailPresentationStyle.floatingCenter => floatingCenter,
         PtiloDetailPresentationStyle.domeSheet => domeSheet,
       };
@@ -137,7 +136,8 @@ class _PtiloDetailLiveSettingsBodyState
           );
     savePtiloDetailCustomization(widget.settingsStore, next);
     if (widget.onChangeStyle != null) {
-      final effectiveId = widget.initialContextId ?? PtiloDetailContextIds.other;
+      final effectiveId =
+          widget.initialContextId ?? PtiloDetailContextIds.other;
       final resolved = next.resolveForContext(effectiveId);
       widget.onChangeStyle!(resolved.presentationStyle, resolved.sidebarSide);
     }
@@ -218,7 +218,11 @@ class _PtiloDetailLiveSettingsBodyState
                       width: 34,
                       height: 34,
                       color: scheme.primaryContainer,
-                      child: GlyphIcon(AppGlyphs.sliders, size: 17, color: scheme.onPrimaryContainer),
+                      child: GlyphIcon(
+                        AppGlyphs.sliders,
+                        size: 17,
+                        color: scheme.onPrimaryContainer,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -300,11 +304,15 @@ class _PtiloDetailLiveSettingsBodyState
                     ),
                     child: Row(
                       children: [
-                        VenireAutoGlyphIcon.fromIconData(isOverridden
+                        VenireAutoGlyphIcon.fromIconData(
+                          isOverridden
                               ? Icons.layers_rounded
-                              : Icons.link_rounded, size: 16, color: isOverridden
+                              : Icons.link_rounded,
+                          size: 16,
+                          color: isOverridden
                               ? scheme.primary
-                              : scheme.onSurfaceVariant),
+                              : scheme.onSurfaceVariant,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -428,6 +436,74 @@ class _PtiloDetailLiveSettingsBodyState
                             (value: opt, label: opt.label, icon: opt.icon),
                         ],
                       ),
+                      const SizedBox(height: 10),
+                      PtiloSegmentedSwitchTile(
+                        tileKey: const ValueKey(
+                          'detail_live_auto_narrow_width',
+                        ),
+                        index: 0,
+                        count: 1,
+                        icon: Icons.fit_screen_rounded,
+                        title: ptiloL10n(
+                          context,
+                          '窄宽度自动切换布局',
+                          'Adapt layout for narrow widths',
+                        ),
+                        subtitle: ptiloL10n(
+                          context,
+                          '侧栏空间不足时自动切换到备用详情模式，默认使用悬浮居中',
+                          'Switch to a fallback detail mode when the sidebar leaves too little room; floating center is the default',
+                        ),
+                        value: cfg.autoAdaptForNarrowWidth,
+                        onChanged: (v) => _mutateConfig(
+                          customization,
+                          (c) => c.copyWith(autoAdaptForNarrowWidth: v),
+                        ),
+                      ),
+                      if (cfg.autoAdaptForNarrowWidth) ...[
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            ptiloL10n(
+                              context,
+                              '空间不足时使用',
+                              'Fallback mode when space is tight',
+                            ),
+                            style: tt.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        PtiloConnectedPillGroup<PtiloDetailPresentationStyle>(
+                          keyPrefix: 'detail_live_narrow_fallback',
+                          expand: false,
+                          selectedValue: cfg.narrowWidthFallbackStyle,
+                          onSelected: (style) => _mutateConfig(
+                            customization,
+                            (c) => c.copyWith(narrowWidthFallbackStyle: style),
+                          ),
+                          options: [
+                            (
+                              value:
+                                  PtiloDetailPresentationStyle.floatingCenter,
+                              label: ptiloL10n(
+                                context,
+                                '悬浮居中',
+                                'Floating center',
+                              ),
+                              icon: Icons.picture_in_picture_alt_rounded,
+                            ),
+                            (
+                              value: PtiloDetailPresentationStyle.domeSheet,
+                              label: ptiloL10n(context, '圆顶展开', 'Dome sheet'),
+                              icon: Icons.vertical_align_top_rounded,
+                            ),
+                          ],
+                        ),
+                      ],
                       if (cfg.presentationStyle ==
                           PtiloDetailPresentationStyle.sidePanel) ...[
                         const SizedBox(height: 10),
@@ -436,7 +512,11 @@ class _PtiloDetailLiveSettingsBodyState
                           index: 0,
                           count: 1,
                           icon: Icons.push_pin_rounded,
-                          title: ptiloL10n(context, '固定侧栏 (Pin)', 'Pin Sidebar'),
+                          title: ptiloL10n(
+                            context,
+                            '固定侧栏 (Pin)',
+                            'Pin Sidebar',
+                          ),
                           subtitle: ptiloL10n(
                             context,
                             '开启时停靠在内容旁；关闭后以悬浮侧栏覆盖显示',
@@ -483,7 +563,7 @@ class _PtiloDetailLiveSettingsBodyState
                     children: [
                       for (var i = 0; i < rules.length; i++) ...[
                         if (i > 0)
-                          Divider(
+                          VenireDivider(
                             height: 1,
                             color: scheme.outlineVariant.withValues(
                               alpha: 0.25,
@@ -501,41 +581,47 @@ class _PtiloDetailLiveSettingsBodyState
                                     InkWell(
                                       borderRadius: BorderRadius.circular(6),
                                       onTap: i > 0
-                                          ? () => _moveRule(
-                                              customization,
-                                              i,
-                                              -1,
-                                            )
+                                          ? () =>
+                                                _moveRule(customization, i, -1)
                                           : null,
-                                      child: GlyphIcon(AppGlyphs.chevronUp, size: 16, color: i > 0
+                                      child: GlyphIcon(
+                                        AppGlyphs.chevronUp,
+                                        size: 16,
+                                        color: i > 0
                                             ? scheme.onSurfaceVariant
                                             : scheme.onSurface.withValues(
                                                 alpha: 0.2,
-                                              )),
+                                              ),
+                                      ),
                                     ),
                                     InkWell(
                                       borderRadius: BorderRadius.circular(6),
                                       onTap: i < rules.length - 1
-                                          ? () => _moveRule(
-                                              customization,
-                                              i,
-                                              1,
-                                            )
+                                          ? () => _moveRule(customization, i, 1)
                                           : null,
-                                      child: GlyphIcon(AppGlyphs.chevronDown, size: 16, color: i < rules.length - 1
+                                      child: GlyphIcon(
+                                        AppGlyphs.chevronDown,
+                                        size: 16,
+                                        color: i < rules.length - 1
                                             ? scheme.onSurfaceVariant
                                             : scheme.onSurface.withValues(
                                                 alpha: 0.2,
-                                              )),
+                                              ),
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              VenireAutoGlyphIcon.fromIconData(_iconForAction(rules[i].id), size: 17, color: rules[i].placement ==
+                              VenireAutoGlyphIcon.fromIconData(
+                                _iconForAction(rules[i].id),
+                                size: 17,
+                                color:
+                                    rules[i].placement ==
                                         PtiloHeaderItemPlacement.hidden
                                     ? scheme.onSurface.withValues(alpha: 0.35)
-                                    : scheme.onSurfaceVariant),
+                                    : scheme.onSurfaceVariant,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -567,7 +653,8 @@ class _PtiloDetailLiveSettingsBodyState
                                 height: 28,
                                 selected: rules[i].placement,
                                 options: [
-                                  for (final p in PtiloHeaderItemPlacement.values)
+                                  for (final p
+                                      in PtiloHeaderItemPlacement.values)
                                     ConnectedButtonOption(
                                       value: p,
                                       label: Text(p.label),
@@ -640,10 +727,11 @@ class _PtiloDetailLiveSettingsBodyState
                       PtiloConnectedPillGroup<bool>(
                         keyPrefix: 'detail_live_danmaku_toggle',
                         selectedValue: danmakuActive,
-                        onSelected: (enabled) => widget.settingsStore.setValues({
-                          'danmaku.enabled': enabled,
-                          if (enabled) 'danmaku.showInDetail': true,
-                        }),
+                        onSelected: (enabled) =>
+                            widget.settingsStore.setValues({
+                              'danmaku.enabled': enabled,
+                              if (enabled) 'danmaku.showInDetail': true,
+                            }),
                         options: [
                           (
                             value: false,
@@ -728,6 +816,10 @@ class _PtiloDetailLiveSettingsBodyState
                     ],
                   ),
                 ),
+                const SizedBox(height: 14),
+
+                // 5. 图片加载边框动画
+                PtiloImageLoadFrameSettingsCard(store: widget.settingsStore),
               ],
             ),
           );
@@ -799,7 +891,11 @@ class _LiveDetailToolbarPreview extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          GlyphIcon(AppGlyphs.arrowBack, size: 11, color: scheme.onSurface),
+                          GlyphIcon(
+                            AppGlyphs.arrowBack,
+                            size: 11,
+                            color: scheme.onSurface,
+                          ),
                           const SizedBox(width: 3),
                           Text(
                             '返回',

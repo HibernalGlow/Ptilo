@@ -1,0 +1,112 @@
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
+
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+
+/// 详情页图片加载边框动画设置键。
+const String kPtiloDetailImageLoadFrameEnabledKey =
+    'appearance.detailImageLoadFrameEnabled';
+const String kPtiloDetailImageLoadFrameStyleKey =
+    'appearance.detailImageLoadFrameStyle';
+const String kPtiloDetailImageLoadFrameCenterIndicatorKey =
+    'appearance.detailImageLoadFrameCenterIndicator';
+
+/// 从 [PtiloSettingsStore] 读取详情页图片加载边框动画配置。
+VenireImageLoadFrameConfig loadPtiloImageLoadFrameConfig(
+  PtiloSettingsStore? store,
+) {
+  if (store == null) return const VenireImageLoadFrameConfig();
+  final enabled = store.boolValue(kPtiloDetailImageLoadFrameEnabledKey, true);
+  final style = switch (store.stringValue(
+    kPtiloDetailImageLoadFrameStyleKey,
+    'auto',
+  )) {
+    'energy' => VenireImageLoadFrameStyle.energy,
+    'expressive' => VenireImageLoadFrameStyle.expressive,
+    'static' => VenireImageLoadFrameStyle.staticBorder,
+    _ => VenireImageLoadFrameStyle.auto,
+  };
+  final showCenter = store.boolValue(
+    kPtiloDetailImageLoadFrameCenterIndicatorKey,
+    false,
+  );
+  return VenireImageLoadFrameConfig(
+    enabled: enabled,
+    style: style,
+    showCenterIndicator: showCenter,
+  );
+}
+
+/// 将 [VenireImageLoadFrameStyle] 编码为持久化字符串。
+String encodePtiloImageLoadFrameStyle(VenireImageLoadFrameStyle style) =>
+    switch (style) {
+      VenireImageLoadFrameStyle.auto => 'auto',
+      VenireImageLoadFrameStyle.energy => 'energy',
+      VenireImageLoadFrameStyle.expressive => 'expressive',
+      VenireImageLoadFrameStyle.staticBorder => 'static',
+    };
+
+/// 从 [PtiloSettingsStore] 读取多图缩略条外观配置（对齐 `showPtiloThumbnailBarCustomizeDialog`）。
+VenireThumbnailBarSettings loadPtiloThumbnailBarSettings(
+  PtiloSettingsStore? store,
+) {
+  if (store == null) return const VenireThumbnailBarSettings();
+  final pos = store.stringValue('appearance.thumbnailCounterPos', 'right');
+  final containerStyle = store.stringValue(
+    'appearance.thumbnailContainerStyle',
+    'capsule',
+  );
+  final itemShape = store.stringValue('appearance.thumbnailItemShape', 'morph');
+  final thumbSize = store
+      .intValue('appearance.thumbnailBaseSizeDp', 40)
+      .toDouble()
+      .clamp(32.0, 56.0);
+  final visibleCount = store.intValue('appearance.thumbnailStripCount', 0);
+  final showCounter = store.boolValue('appearance.thumbnailShowCounter', true);
+
+  return VenireThumbnailBarSettings(
+    indicatorPosition: pos == 'left'
+        ? VenireThumbnailIndicatorPosition.left
+        : VenireThumbnailIndicatorPosition.right,
+    containerStyle: switch (containerStyle) {
+      'card' => VenireThumbnailContainerStyle.roundedCard,
+      'glass' => VenireThumbnailContainerStyle.translucentGlass,
+      'minimal' => VenireThumbnailContainerStyle.seamlessFlat,
+      _ => VenireThumbnailContainerStyle.capsule,
+    },
+    itemShape: switch (itemShape) {
+      'round' => VenireThumbnailItemShape.circle,
+      'square' => VenireThumbnailItemShape.roundedSquare,
+      _ => VenireThumbnailItemShape.expressiveMorph,
+    },
+    thumbnailSize: thumbSize,
+    maxVisibleThumbnails: visibleCount < 0 ? 0 : visibleCount,
+    showPageIndicator: showCounter,
+  );
+}
+
+/// 从 [PtiloSettingsStore] 读取侧栏多图切换模式、标签位置与图片加载边框配置。
+VenireSideDetailConfig loadPtiloSideDetailConfig(
+  PtiloSettingsStore? store, {
+  required double tabsMinWidth,
+}) {
+  if (store == null) {
+    return VenireSideDetailConfig(tabsMinWidth: tabsMinWidth);
+  }
+  final mode = switch (store.stringValue('appearance.detailMediaMode', 'auto')) {
+    'tabs' => VenireDetailMediaMode.tabs,
+    'strip' => VenireDetailMediaMode.strip,
+    _ => VenireDetailMediaMode.auto,
+  };
+  final placement =
+      switch (store.stringValue('appearance.detailTabsPlacement', 'overlay')) {
+        'outside' => VenireDetailTabsPlacement.outside,
+        _ => VenireDetailTabsPlacement.overlay,
+      };
+  return VenireSideDetailConfig(
+    tabsMinWidth: tabsMinWidth,
+    mediaMode: mode,
+    tabsPlacement: placement,
+    imageLoadFrame: loadPtiloImageLoadFrameConfig(store),
+  );
+}

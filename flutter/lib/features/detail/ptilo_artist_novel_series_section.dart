@@ -10,15 +10,16 @@ import 'package:venire_design_system/venire_design_system.dart';
 /// 画师工作区内的 Expressive 小说系列横滑书架与条目卡片（参考 CMP `PtiloArtistSeriesTabs.kt`）。
 List<({String title, List<PtiloArtworkItem> chapters})>
 groupPtiloArtistNovelSeries(List<PtiloArtworkItem> novels) {
-  final grouped = <String, List<PtiloArtworkItem>>{};
+  final grouped = <(int?, String), List<PtiloArtworkItem>>{};
   for (final novel in novels) {
     final title = (novel.seriesTitle ?? '').trim();
     if (title.isEmpty) continue;
-    grouped.putIfAbsent(title, () => <PtiloArtworkItem>[]).add(novel);
+    final key = (novel.seriesId, novel.seriesId == null ? title : '');
+    grouped.putIfAbsent(key, () => <PtiloArtworkItem>[]).add(novel);
   }
   return [
-    for (final entry in grouped.entries)
-      (title: entry.key, chapters: entry.value),
+    for (final chapters in grouped.values)
+      (title: chapters.first.seriesTitle!.trim(), chapters: chapters),
   ];
 }
 
@@ -29,14 +30,18 @@ void openPtiloArtistNovelSeriesSheet(
   required String authorName,
   required String seriesTitle,
   required List<PtiloArtworkItem> chapters,
+  int? seriesId,
 }) {
   final coverUrl = chapters
       .map((e) => e.previewUrl)
       .firstWhere((u) => u.isNotEmpty, orElse: () => '');
+  final ids = chapters.map((chapter) => chapter.seriesId).whereType<int>().toSet();
+  final resolvedId = seriesId ?? (ids.length == 1 ? ids.single : null);
   showPtiloNovelSeriesWorkspaceSheet(
     context,
     controller: controller,
     seriesTitle: seriesTitle,
+    seriesId: resolvedId?.toString(),
     artistId: artistId,
     authorName: authorName,
     coverUrl: coverUrl,
@@ -196,6 +201,8 @@ class PtiloArtistExpressiveNovelTile extends StatelessWidget {
                     url: novel.previewUrl,
                     client: controller.client,
                     fit: BoxFit.cover,
+                    isThumbnail: true,
+                    decodeLogicalWidth: 64,
                     fallbackIcon: Icons.menu_book_rounded,
                   ),
                 ),
@@ -226,9 +233,9 @@ class PtiloArtistExpressiveNovelTile extends StatelessWidget {
                           onTap: () {
                             final sameSeries = allNovels
                                 .where(
-                                  (item) =>
-                                      (item.seriesTitle ?? '').trim() ==
-                                      seriesTitle,
+                                  (item) => novel.seriesId != null
+                                      ? novel.seriesId == item.seriesId
+                                      : (item.seriesTitle ?? '').trim() == seriesTitle,
                                 )
                                 .toList(growable: false);
                             openPtiloArtistNovelSeriesSheet(
@@ -237,6 +244,7 @@ class PtiloArtistExpressiveNovelTile extends StatelessWidget {
                               artistId: artistId,
                               authorName: authorName,
                               seriesTitle: seriesTitle,
+                              seriesId: novel.seriesId,
                               chapters:
                                   sameSeries.isNotEmpty ? sameSeries : [novel],
                             );

@@ -50,6 +50,7 @@ class _PtiloArtistWorkspace extends StatefulWidget {
     required this.initialTab,
     required this.onTabChanged,
     required this.illustrations,
+    this.settingsStore,
     this.onHandoffWorks,
   });
 
@@ -59,6 +60,7 @@ class _PtiloArtistWorkspace extends StatefulWidget {
   final _ArtistWorkspaceTab? initialTab;
   final ValueChanged<_ArtistWorkspaceTab> onTabChanged;
   final List<PtiloArtworkItem> illustrations;
+  final PtiloSettingsStore? settingsStore;
   final ValueChanged<PtiloReaderWorks>? onHandoffWorks;
 
   @override
@@ -74,24 +76,6 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   bool _autoRedirectedToBookmarks = false;
   bool _pendingAutoBookmarksLoad = false;
   final _selected = <String>{};
-  final _densityBtnKey = GlobalKey();
-
-  void _openDensityPopover() {
-    final store =
-        PtiloCardSettingsScope.storeOf(context) ??
-        PtiloSettingsStore(client: _controller.client);
-    showPtiloFeedDensityPopover(
-      context: context,
-      anchorOf: () {
-        final box = _densityBtnKey.currentContext?.findRenderObject();
-        if (box is! RenderBox || !box.hasSize) return null;
-        return box.localToGlobal(Offset.zero) & box.size;
-      },
-      controller: _controller,
-      store: store,
-      destination: _destination,
-    );
-  }
 
   PtiloWorkspaceController get _controller => widget.controller;
   String get _id => widget.workspace.workspaceId;
@@ -425,6 +409,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
               works: works,
               selectableCount: filteredItems.length,
               totalCount: rawItems.length,
+              tagFacets: facets ?? const [],
             ),
             Expanded(
               child: PtiloRecommendationPaging(
@@ -440,8 +425,31 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                   slivers: [
                     if (loading && (works.isNotEmpty || novels.isNotEmpty))
                       const SliverToBoxAdapter(
-                        child: LinearProgressIndicator(),
+                        child: M3EProgressIndicator.linear(),
                       ),
+                    SliverToBoxAdapter(
+                      child: _PtiloArtistHeroBanner(
+                        key: ValueKey('ptilo_artist_hero_$_artistId'),
+                        controller: c,
+                        artistId: _artistId,
+                        displayName: widget.workspace.displayTitle,
+                        profile: _profile,
+                        avatarUrl: widget.workspace.avatarUrl ?? '',
+                        followed: c.followedArtistIds.contains(_artistId),
+                        followBusy: _followBusy,
+                        isExternal: external != null,
+                        fallbackArtworkUrl: widget.illustrations.isNotEmpty
+                            ? widget.illustrations.first.cardThumbnailUrl
+                            : (rawWorks.isNotEmpty
+                                  ? rawWorks.first.cardThumbnailUrl
+                                  : null),
+                        onToggleFollow: _profile == null ? null : _toggleFollow,
+                        onOpenInfoTab:
+                            external == null && tab != _ArtistWorkspaceTab.info
+                            ? () => _selectTab(_ArtistWorkspaceTab.info)
+                            : null,
+                      ),
+                    ),
                     if (tab.showsArtwork &&
                         c.artistMix(_artistId).handles.length > 1)
                       SliverPadding(
@@ -463,20 +471,6 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                             ),
                             controller: c,
                             artistId: _artistId,
-                          ),
-                        ),
-                      ),
-                    if (facets?.isNotEmpty == true)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-                        sliver: SliverToBoxAdapter(
-                          child: PtiloArtistTagFilterBar(
-                            facets: facets!,
-                            activeTag: c.artistActiveTagFilter[_id],
-                            onSelectTag: (tag) {
-                              setState(_selected.clear);
-                              c.setArtistTagFilter(_id, tag);
-                            },
                           ),
                         ),
                       ),
@@ -507,6 +501,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                           key: ValueKey(_id),
                           profile: _profile!,
                           controller: c,
+                          showHeaderCard: false,
                         ),
                       ),
                     if ((isAll || tab == _ArtistWorkspaceTab.manga) &&
@@ -646,22 +641,12 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final labels = context.t.ptilo;
     final stage = WorkspaceStageScope.maybeOf(context);
     final showFloatingAction = stage?.hostsWindowActions != true;
-    // 与气泡体系统一：复用 WorkspaceContextBottomBar 的 Rhythm 胶囊底栏。
-    Widget tonal({
-      required String tooltip,
-      required IconData icon,
-      VoidCallback? onPressed,
-    }) => IconButton.filledTonal(
-      tooltip: tooltip,
-      constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-      padding: EdgeInsets.zero,
-      iconSize: 18,
-      onPressed: onPressed,
-      icon: VenireAutoGlyphIcon.fromIconData(icon),
-    );
+    // 与气泡体系统一：全部底栏动作汇入单一连续 ConnectedButtonGroup，长按即可自定义。
     return WorkspaceContextBottomBar(
       barTestTag: 'ptilo_artist_workspace_dock',
       closeTestTag: 'ptilo_artist_workspace_close',
+      customizationScopeId: 'ptilo_artist_workspace_dock',
+      customizationTitle: '画师底栏',
       onClose: () {
         if (c.stateStore.revision > 0) {
           c.stateStore.closeArtist().catchError((_) => c.stateStore.current);
@@ -672,16 +657,21 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
           ? c.bubbles.toggleFloatingMode
           : null,
       hasContextActions: true,
-      contextActions: [
-        tonal(
+      contextActionItems: [
+        WorkspaceBottomBarAction(
+          id: 'back',
+          label: labels.back_one_level,
           tooltip: labels.back_one_level,
-          icon: Icons.arrow_back_rounded,
+          icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
           onPressed: c.bubbles.popOneLevel,
         ),
         if (!hosted)
-          tonal(
+          WorkspaceBottomBarAction(
+            id: 'refresh',
+            label: labels.refresh_artist_artworks,
             tooltip: labels.refresh_artist_artworks,
-            icon: Icons.refresh_rounded,
+            enabled: !loading,
+            icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
             onPressed: loading ? null : _refresh,
           ),
       ],
@@ -713,6 +703,28 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         }
       },
       onBatchDownload: () async {
+        final novels = selectedWorks.where((work) => work.mediaType == PtiloMediaLens.novel);
+        if (selectedWorks.isNotEmpty && novels.length == selectedWorks.length) {
+          await showPtiloNovelMergeStudioSheet(
+            context,
+            client: c.client,
+            onDownloadsChanged: c.refreshDownloadTasks,
+            items: [
+              for (final work in novels)
+                PtiloNovelMergeItem(
+                  id: work.id,
+                  title: work.title,
+                  authorName: work.artistName,
+                  seriesId: work.seriesId,
+                  seriesTitle: work.seriesTitle,
+                  totalBookmarks: work.bookmarkCount,
+                  createDate: work.createDate,
+                  tags: work.tags,
+                ),
+            ],
+          );
+          return;
+        }
         for (final work in selectedWorks) {
           await c.enqueueDownload(work);
         }

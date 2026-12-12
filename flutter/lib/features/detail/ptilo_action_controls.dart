@@ -278,6 +278,8 @@ class PtiloMobileRankMiniCard extends StatelessWidget {
             url: artwork.cardThumbnailUrl,
             client: client,
             fit: BoxFit.cover,
+            isThumbnail: true,
+            decodeLogicalWidth: 140,
             headers: artwork.mediaHeaders.isEmpty ? null : artwork.mediaHeaders,
             fallbackTopColor: artwork.topColor.withValues(alpha: 0.65),
             fallbackBottomColor: artwork.bottomColor,

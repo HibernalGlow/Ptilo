@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 /// 1:1 对齐 Ptilo CMP `DetailPresentationStyle`。
@@ -45,6 +46,97 @@ enum PtiloDetailPlacement {
   };
 
   bool get isPinned => this == dockedRight || this == dockedLeft;
+}
+
+/// 详情外层根据局部宽度解析出的实际呈现模式。
+///
+/// 配置模型保留用户选择的默认模式；该作用域只描述当前这一帧实际采用的
+/// 外层布局，让详情内部工具条、返回手势和标题栏跟随自动适配后的模式。
+class PtiloDetailPresentationScope extends InheritedWidget {
+  const PtiloDetailPresentationScope({
+    super.key,
+    required this.placement,
+    required super.child,
+  });
+
+  final PtiloDetailPlacement placement;
+
+  @override
+  bool updateShouldNotify(PtiloDetailPresentationScope oldWidget) =>
+      oldWidget.placement != placement;
+}
+
+PtiloDetailPresentationStyle effectivePtiloDetailPresentationStyle(
+  BuildContext context,
+  PtiloDetailPresentationStyle fallback,
+) =>
+    context
+        .dependOnInheritedWidgetOfExactType<PtiloDetailPresentationScope>()
+        ?.placement
+        .presentationStyle ??
+    fallback;
+
+/// 侧栏在并排布局中必须为内容保留的最小背景宽度。
+///
+/// 这个值用于详情宿主和未选中作品的占位侧栏，保证两条路径在中间宽度下
+/// 采用同一套响应式切换规则。默认 420dp 侧栏在可用宽度小于 980dp 时
+/// 自动退出并排布局，避免主内容被压缩成不可用的窄列。
+const double kPtiloDetailMinimumBackgroundWidth = 560.0;
+
+bool ptiloDetailNeedsNarrowWidthFallback({
+  required double availableWidth,
+  required double sidebarWidth,
+}) {
+  if (!availableWidth.isFinite || availableWidth <= 0) return false;
+  final effectiveSidebarWidth = sidebarWidth.clamp(280.0, 820.0);
+  return availableWidth <
+      effectiveSidebarWidth + kPtiloDetailMinimumBackgroundWidth;
+}
+
+/// 根据详情宿主的局部宽度解析最终布局。
+///
+/// [presentationStyle] 仍然代表用户保存的默认模式；窄宽度自动适配只在
+/// 保存模式为侧栏时临时替换最终呈现，不会改写用户的持久化选择。
+PtiloDetailPlacement resolvePtiloDetailPlacement({
+  required PtiloDetailPresentationStyle presentationStyle,
+  required PtiloDetailSidebarSide sidebarSide,
+  required bool sidebarPinned,
+  required bool autoAdaptForNarrowWidth,
+  required PtiloDetailPresentationStyle narrowWidthFallbackStyle,
+  required double availableWidth,
+  required double sidebarWidth,
+  required bool isPhone,
+}) {
+  if (isPhone) {
+    return presentationStyle == PtiloDetailPresentationStyle.domeSheet
+        ? PtiloDetailPlacement.dome
+        : PtiloDetailPlacement.center;
+  }
+
+  var effectiveStyle = presentationStyle;
+  if (presentationStyle == PtiloDetailPresentationStyle.sidePanel &&
+      autoAdaptForNarrowWidth &&
+      ptiloDetailNeedsNarrowWidthFallback(
+        availableWidth: availableWidth,
+        sidebarWidth: sidebarWidth,
+      )) {
+    effectiveStyle = narrowWidthFallbackStyle;
+  }
+
+  return switch (effectiveStyle) {
+    PtiloDetailPresentationStyle.sidePanel => switch ((
+      sidebarSide,
+      sidebarPinned,
+    )) {
+      (PtiloDetailSidebarSide.right, true) => PtiloDetailPlacement.dockedRight,
+      (PtiloDetailSidebarSide.left, true) => PtiloDetailPlacement.dockedLeft,
+      (PtiloDetailSidebarSide.right, false) =>
+        PtiloDetailPlacement.floatingRight,
+      (PtiloDetailSidebarSide.left, false) => PtiloDetailPlacement.floatingLeft,
+    },
+    PtiloDetailPresentationStyle.floatingCenter => PtiloDetailPlacement.center,
+    PtiloDetailPresentationStyle.domeSheet => PtiloDetailPlacement.dome,
+  };
 }
 
 /// 1:1 复刻 `DetailStyleSwitcher`（34dp 圆形 tonal 图标按钮 + 四形态下拉菜单）。
@@ -182,7 +274,11 @@ class PtiloDetailStyleSwitcher extends StatelessWidget {
         child: SizedBox(
           width: 34,
           height: 34,
-          child: VenireAutoGlyphIcon.fromIconData(activeIcon, size: 17, color: scheme.onSecondaryContainer),
+          child: VenireAutoGlyphIcon.fromIconData(
+            activeIcon,
+            size: 17,
+            color: scheme.onSecondaryContainer,
+          ),
         ),
       ),
     );
@@ -348,12 +444,16 @@ class PtiloDetailOverlayHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scopedDetail = PtiloDetailPresentationScope(
+      placement: placement,
+      child: detail,
+    );
     final scheme = Theme.of(context).colorScheme;
     if (placement.isDocked) {
       return PtiloDockedDetailRow(
         placement: placement,
         sidebarWidth: sidebarWidth,
-        detail: detail,
+        detail: scopedDetail,
         background: background,
         onResizeDelta: onResizeSidebarDelta,
         onResizeEnd: onResizeSidebarEnd,
@@ -398,7 +498,7 @@ class PtiloDetailOverlayHost extends StatelessWidget {
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: detail,
+                    child: scopedDetail,
                   ),
                 ),
               ),
@@ -428,7 +528,7 @@ class PtiloDetailOverlayHost extends StatelessWidget {
                     borderRadius: BorderRadius.circular(isPhone ? 0 : 28),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: SizedBox.expand(child: detail),
+                  child: SizedBox.expand(child: scopedDetail),
                 ),
               ),
             ),
@@ -457,7 +557,7 @@ class PtiloDetailOverlayHost extends StatelessWidget {
                       ),
                     ),
                     clipBehavior: Clip.antiAlias,
-                    child: detail,
+                    child: scopedDetail,
                   ),
                 ),
               ),
@@ -482,4 +582,109 @@ class PtiloDetailMotionBox extends StatelessWidget {
     curve: VenireMotion.standardSpatialCurve,
     child: child,
   );
+}
+
+/// 1:1 复刻 CMP `IllustInspectorPlaceholder`：
+/// 未选中作品时的停靠侧栏占位面板，保留详情栏位宽避免首次点击作品时内容区跳变。
+class PtiloIllustInspectorPlaceholder extends StatelessWidget {
+  const PtiloIllustInspectorPlaceholder({
+    super.key,
+    required this.sidebarSide,
+    this.bottomPadding = 16,
+  });
+
+  final PtiloDetailSidebarSide sidebarSide;
+  final double bottomPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      key: const ValueKey('ptilo_detail_sidebar_placeholder'),
+      padding: EdgeInsets.only(
+        left: sidebarSide == PtiloDetailSidebarSide.left ? 16 : 0,
+        right: sidebarSide == PtiloDetailSidebarSide.right ? 16 : 0,
+        top: 8,
+        bottom: bottomPadding,
+      ),
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        elevation: 1,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.28),
+          ),
+          borderRadius: BorderRadius.circular(28),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer.withValues(alpha: 0.55),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: GlyphIcon(
+                    AppGlyphs.sidebar(0),
+                    size: 28,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  ptiloL10n(context, '尚未选择作品', 'No artwork selected'),
+                  style: tt.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  ptiloL10n(
+                    context,
+                    '点击任意插画，就在这里查看标题、画师、标签与评论。',
+                    'Select any illustration to inspect its title, artist, tags, and comments here.',
+                  ),
+                  style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Text(
+                    ptiloL10n(
+                      context,
+                      '拖拽边缘调宽 · 轻点握把收起',
+                      'Drag edge to resize · Tap handle to collapse',
+                    ),
+                    style: tt.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
