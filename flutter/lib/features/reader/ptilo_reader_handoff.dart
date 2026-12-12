@@ -20,6 +20,30 @@ import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 /// reader resolves the Rust-encoded animated GIF on demand.
 const String kPtiloUgoiraSchemePrefix = 'ptilo-ugoira://';
 
+/// 直接将作品移交 Rossi 阅读器打开的回调签名。
+typedef PtiloRossiHandoffCallback =
+    Future<void> Function(PtiloArtworkItem art, {int page});
+
+/// 向 Ptilo 子树广播「直接移交 Rossi 阅读器」入口，使所有作品卡片与下载卡片的右键/长按菜单
+/// 无需先进入详情页即可一键打开 Rossi 阅读器。
+class PtiloRossiHandoffScope extends InheritedWidget {
+  const PtiloRossiHandoffScope({
+    super.key,
+    required this.onOpenInRossi,
+    required super.child,
+  });
+
+  final PtiloRossiHandoffCallback onOpenInRossi;
+
+  static PtiloRossiHandoffCallback? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<PtiloRossiHandoffScope>()
+      ?.onOpenInRossi;
+
+  @override
+  bool updateShouldNotify(PtiloRossiHandoffScope oldWidget) =>
+      onOpenInRossi != oldWidget.onOpenInRossi;
+}
+
 /// Builds a canonical virtual ugoira page URL for RossiReader handoff.
 String ptiloUgoiraPageUrl(int illustId) => '$kPtiloUgoiraSchemePrefix$illustId';
 
@@ -137,15 +161,23 @@ OpenMediaRequest? buildPtiloMediaRequest({
   ReaderSessionDelegate? sessionDelegate,
   MediaReaderCollection? collection,
   PtiloSourceCapabilityRegistry? sourceCapabilities,
+  Iterable<String> videoUrls = const [],
 }) {
   final isUgoira =
       art.mediaType == PtiloMediaLens.ugoira ||
       (detail?.summary.isUgoira ?? false);
-  final rawPageUrls = (detail != null && detail.pageUrls.isNotEmpty)
+  // 视频页与图片页排在同一条 Reader 泳道里：先图片、后视频，
+  // 与详情页 _mediaPages() 的顺序保持一致，页码才能直接透传。
+  final videos = videoUrls.isEmpty ? art.videoUrls : videoUrls.toSet();
+  final basePages = (detail != null && detail.pageUrls.isNotEmpty)
       ? detail.pageUrls
-      : art.resolvedMediaUrls
-            .where((url) => !art.videoUrls.contains(url))
-            .toList(growable: false);
+      : art.resolvedMediaUrls;
+  final rawPageUrls = [
+    for (final url in basePages)
+      if (!videos.contains(url)) url,
+    for (final url in videos)
+      if (!basePages.contains(url)) url,
+  ];
   final fallbackCoverUrl = rawPageUrls.isNotEmpty
       ? rawPageUrls.first
       : art.previewUrl;
@@ -196,6 +228,15 @@ OpenMediaRequest? buildPtiloMediaRequest({
     pageUrls: pageUrls,
     headers: effectiveHeaders,
     imageFileResolver: (url) async {
+            // 视频页不预下载：已下载过的直接播本地，否则交回 null 让阅读器
+            // 用 URL 在线流式播放；整段下载会让大视频点开后长时间黑屏。
+            if (videos.contains(url)) {
+              return client?.findDownloadedExternalVideo(
+                source: art.sourceId,
+                workId: art.id,
+                mediaUrl: url,
+              );
+            }
             // 详情页已落盘的原图优先，无论 Kotlin 守护进程是否在线。
             final diskHit = PtiloImageCacheCoordinator.instance.peekCachedPath(
               url,
@@ -290,6 +331,7 @@ Future<CapabilityResult?> handoffIllustToRossi({
   int page = 0,
   ReaderSessionDelegate? sessionDelegate,
   MediaReaderCollection? collection,
+  Iterable<String> videoUrls = const [],
 }) async {
   final request = buildPtiloMediaRequest(
     art: art,
@@ -298,6 +340,7 @@ Future<CapabilityResult?> handoffIllustToRossi({
     page: page,
     sessionDelegate: sessionDelegate,
     collection: collection,
+    videoUrls: videoUrls,
   );
   if (request == null) {
     if (context.mounted) {

@@ -16,7 +16,6 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
-import 'package:ptilo_flutter/features/detail/ptilo_external_video_player.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
@@ -183,7 +182,10 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       math.max(0, widget.artwork.pageCount - 1),
     );
     if (widget.controller.isLiveBackend && widget.artwork.artistId.isNotEmpty) {
-      widget.controller.loadArtistRelated(widget.artwork.artistId);
+      widget.controller.loadArtistRelated(
+        widget.artwork.artistId,
+        seedTags: widget.artwork.tags,
+      );
     }
   }
 
@@ -208,7 +210,10 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       _viewerSwipeProgress = 0.0;
       if (widget.controller.isLiveBackend &&
           widget.artwork.artistId.isNotEmpty) {
-        widget.controller.loadArtistRelated(widget.artwork.artistId);
+        widget.controller.loadArtistRelated(
+          widget.artwork.artistId,
+          seedTags: widget.artwork.tags,
+        );
       }
     }
   }
@@ -477,24 +482,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   }
 
   void _openMediaPage(int index) {
-    final artwork = widget.artwork;
-    final pages = _mediaPages();
-    final media = widget.controller.externalDetailMedia(artwork);
-    final videoUrls = media?.videoUrls ?? artwork.videoUrls;
-    if (index >= 0 &&
-        index < pages.length &&
-        videoUrls.contains(pages[index])) {
-      showPtiloExternalVideoPlayer(
-        context,
-        artwork: artwork,
-        urls: pages.where(videoUrls.contains).toList(growable: false),
-        mediaHeaders: {...artwork.mediaHeaders, ...?media?.headers},
-        selectedUrl: pages[index],
-        controller: widget.controller,
-        settingsStore: widget.settingsStore,
-      );
-      return;
-    }
+    // 视频页与图片页同一条阅读器泳道：不再单独 push 一个播放器页面。
     widget.onOpenReader(index);
   }
 
@@ -560,6 +548,12 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         final imageBody = imageUrl.isNotEmpty
             ? PtiloAsyncImage(
                 url: imageUrl,
+                thumbnailUrl: (!isVideo && idx == 0 && art.cardThumbnailUrl.isNotEmpty)
+                    ? art.cardThumbnailUrl
+                    : null,
+                priority: isFocused
+                    ? PtiloImageLoadPriority.focused
+                    : PtiloImageLoadPriority.high,
                 client: c.client,
                 headers: headers,
                 fallbackIcon: Icons.broken_image_outlined,
@@ -730,7 +724,11 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
           seriesTitle: detail?.summary.seriesTitle ?? art.seriesTitle,
           onOpenSeries: widget.onOpenSeries,
           onOpenArtist: widget.onOpenArtist,
-          onToggleFollow: () => c.toggleFollowArtist(art.artistId),
+          onToggleFollow: () => c.toggleFollowArtist(
+            art.artistId,
+            artistName: art.artistName,
+            avatarUrl: art.authorAvatarUrl,
+          ),
           onDownload: () => c.enqueueDownload(art),
           onToggleBookmark: () => c.toggleBookmark(art),
           onToggleKeep: () => c.toggleKeep(art),

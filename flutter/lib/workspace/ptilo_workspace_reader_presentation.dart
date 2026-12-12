@@ -34,6 +34,12 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
             detail: detail,
             client: _controller.client,
             sourceCapabilities: _controller.sourceCapabilities,
+            videoUrls:
+                _controller
+                    .externalDetailMedia(work)
+                    ?.videoUrls
+                    .toList(growable: false) ??
+                const <String>[],
             sessionDelegate: buildPtiloReaderSessionDelegate(
               _controller,
               work,
