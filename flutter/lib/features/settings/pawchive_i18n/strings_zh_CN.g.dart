@@ -71,6 +71,9 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// zh-CN: '加载收藏作品失败'
 	String get favoriteWorksLoadFailed => '加载收藏作品失败';
+
+	/// zh-CN: '从 Pawchive 同步作品'
+	String get syncWorks => '从 Pawchive 同步作品';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -93,6 +96,7 @@ extension on Translations {
 			'favoriteWorks' => '作品',
 			'noSavedWorks' => '还没有收藏作品',
 			'favoriteWorksLoadFailed' => '加载收藏作品失败',
+			'syncWorks' => '从 Pawchive 同步作品',
 			_ => null,
 		};
 	}

@@ -10,5 +10,6 @@
   "favoriteCreators": "Creators",
   "favoriteWorks": "Works",
   "noSavedWorks": "No saved works yet",
-  "favoriteWorksLoadFailed": "Could not load favorite works"
+  "favoriteWorksLoadFailed": "Could not load favorite works",
+  "syncWorks": "Sync works from Pawchive"
 }

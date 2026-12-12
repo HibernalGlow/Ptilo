@@ -50,6 +50,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override String get favoriteWorks => 'Works';
 	@override String get noSavedWorks => 'No saved works yet';
 	@override String get favoriteWorksLoadFailed => 'Could not load favorite works';
+	@override String get syncWorks => 'Sync works from Pawchive';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -72,6 +73,7 @@ extension on TranslationsEnUs {
 			'favoriteWorks' => 'Works',
 			'noSavedWorks' => 'No saved works yet',
 			'favoriteWorksLoadFailed' => 'Could not load favorite works',
+			'syncWorks' => 'Sync works from Pawchive',
 			_ => null,
 		};
 	}
