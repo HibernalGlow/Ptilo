@@ -58,13 +58,25 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
     };
   }
 
-  Future<void> _act(Future<bool> Function() f, String Function() ok) async {
+  Future<void> _act(Future<bool> Function() f, String? Function() ok) async {
+    if (_c.busy) return;
+    setState(() => _status = null);
     final success = await f();
-    if (!mounted) return;
-    setState(
-      () => _status = success
-          ? ok()
-          : (_c.lastError == null ? null : _error(_c.lastError!)),
+    if (mounted && success) setState(() => _status = ok());
+  }
+
+  void _submit() {
+    if (_c.busy) return;
+    FocusScope.of(context).unfocus();
+    final t = context.t.ptilo;
+    _act(
+      () => _cookieMode
+          ? _c.loginWithCookie(_secret.text, user: _user.text)
+          : _c.loginWithPassword(_user.text, _secret.text),
+      () {
+        _secret.clear();
+        return t.pawchive_imported(count: _c.lastImported);
+      },
     );
   }
 
@@ -73,43 +85,62 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
     final t = context.t.ptilo;
     return ListenableBuilder(
       listenable: _c,
-      builder: (context, _) => M3ECard(
-        key: const ValueKey('ptilo_pawchive_account_card'),
-        variant: M3ECardVariant.filled,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              t.pawchive_account_title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _c.loggedIn
-                  ? t.pawchive_logged_in(
-                      user: _c.username,
-                      count: _c.creatorHandles.length,
-                    )
-                  : t.pawchive_logged_out,
-            ),
-            const SizedBox(height: 12),
-            if (!_c.loggedIn) ..._loginFields(t) else ..._actions(t),
-            if (_c.busy) ...[
-              const SizedBox(height: 8),
-              const M3EProgressIndicator.linear(),
+      builder: (context, _) {
+        final error = _c.lastError;
+        final failure = error != null
+            ? _error(error)
+            : (_c.localFailure ? t.failed : null);
+        return M3ECard(
+          key: const ValueKey('ptilo_pawchive_account_card'),
+          variant: M3ECardVariant.filled,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                t.pawchive_account_title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _c.loggedIn
+                      ? t.pawchive_logged_in(
+                          user: _c.username,
+                          count: _c.creatorHandles.length,
+                        )
+                      : (_c.busy ? t.loading : t.pawchive_logged_out),
+                  key: const ValueKey('ptilo_pawchive_account_state'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (!_c.loggedIn) ..._loginFields(t) else ..._actions(t),
+              if (_c.busy) ...[
+                const SizedBox(height: 8),
+                const M3EProgressIndicator.linear(),
+              ],
+              if (failure != null || _status != null) ...[
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    failure ?? _status!,
+                    key: const ValueKey('ptilo_pawchive_status'),
+                    style: failure == null
+                        ? null
+                        : TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+              ],
             ],
-            if (_status != null) ...[
-              const SizedBox(height: 8),
-              Text(_status!, key: const ValueKey('ptilo_pawchive_status')),
-            ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
-  List<Widget> _loginFields(dynamic t) => [
+  List<Widget> _loginFields(Translations$ptilo$zh_CN t) => [
     ConnectedButtonGroup.singleSelect<bool>(
       equalWidth: true,
       size: ConnectedButtonSize.s,
@@ -117,26 +148,39 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
       options: [
         ConnectedButtonOption<bool>(
           value: true,
-          label: Text(t.pawchive_mode_cookie as String),
+          label: Text(t.pawchive_mode_cookie),
+          enabled: !_c.busy,
         ),
         ConnectedButtonOption<bool>(
           value: false,
-          label: Text(t.pawchive_mode_password as String),
+          label: Text(t.pawchive_mode_password),
+          enabled: !_c.busy,
         ),
       ],
-      onChanged: (next) => setState(() => _cookieMode = next),
+      onChanged: (next) {
+        if (next == _cookieMode) return;
+        _secret.clear();
+        setState(() => _cookieMode = next);
+      },
     ),
     const SizedBox(height: 8),
     TextField(
       key: const ValueKey('ptilo_pawchive_user'),
       controller: _user,
+      enabled: !_c.busy,
+      textInputAction: TextInputAction.next,
       decoration: InputDecoration(labelText: t.pawchive_username),
     ),
     const SizedBox(height: 8),
     TextField(
       key: const ValueKey('ptilo_pawchive_secret'),
       controller: _secret,
+      enabled: !_c.busy,
       obscureText: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _submit(),
       decoration: InputDecoration(
         labelText: _cookieMode ? t.pawchive_cookie : t.pawchive_password,
       ),
@@ -144,22 +188,12 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
     const SizedBox(height: 8),
     FilledButton(
       key: const ValueKey('ptilo_pawchive_login'),
-      onPressed: _c.busy
-          ? null
-          : () => _act(
-              () => _cookieMode
-                  ? _c.loginWithCookie(_secret.text, user: _user.text)
-                  : _c.loginWithPassword(_user.text, _secret.text),
-              () {
-                _secret.clear();
-                return t.pawchive_imported(count: _c.lastImported) as String;
-              },
-            ),
+      onPressed: _c.busy ? null : _submit,
       child: Text(t.pawchive_login),
     ),
   ];
 
-  List<Widget> _actions(dynamic t) => [
+  List<Widget> _actions(Translations$ptilo$zh_CN t) => [
     Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -172,7 +206,7 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
               ? null
               : () => _act(
                   _c.importFavorites,
-                  () => t.pawchive_imported(count: _c.lastImported) as String,
+                  () => t.pawchive_imported(count: _c.lastImported),
                 ),
         ),
         FilledButton.tonalIcon(
@@ -183,17 +217,12 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
               ? null
               : () => _act(
                   _c.pushFavorites,
-                  () => t.pawchive_pushed(count: _c.lastPushed) as String,
+                  () => t.pawchive_pushed(count: _c.lastPushed),
                 ),
         ),
         TextButton(
           key: const ValueKey('ptilo_pawchive_logout'),
-          onPressed: _c.busy
-              ? null
-              : () async {
-                  await _c.logout();
-                  if (mounted) setState(() => _status = null);
-                },
+          onPressed: _c.busy ? null : () => _act(_c.logout, () => null),
           child: Text(t.pawchive_logout),
         ),
       ],

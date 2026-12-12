@@ -9,6 +9,7 @@ import 'package:venire_secure_store/venire_secure_store.dart';
 
 class _Backend implements PtiloCoreTransport {
   final calls = <(String, Map<String, Object?>)>[];
+  bool failWrites = false;
   @override
   String get transportName => 'pawchive-fixture';
   @override
@@ -23,6 +24,9 @@ class _Backend implements PtiloCoreTransport {
     Map<String, Object?> params = const {},
   ]) async {
     calls.add((method, params));
+    if (failWrites && method == 'settings.set') {
+      throw StateError('write failed');
+    }
     return PtiloBridgeResponse(
       id: '1',
       ok: true,
@@ -101,4 +105,35 @@ void main() {
     expect(c.loggedIn, isFalse);
     expect(secure.values.containsKey(ptiloPawchiveCookieKey), isFalse);
   });
+
+  test('failed settings write rolls back an uncommitted session', () async {
+    backend.failWrites = true;
+
+    expect(await c.loginWithCookie('abc'), isFalse);
+    expect(c.localFailure, isTrue);
+    expect(c.loggedIn, isFalse);
+    expect(c.creatorHandles, isEmpty);
+    expect(secure.values, isEmpty);
+  });
+
+  test(
+    'restoring a stored cookie verifies it before showing signed in',
+    () async {
+      secure.values[ptiloPawchiveCookieKey] = 'stale';
+      site.status = 401;
+
+      expect(await c.restore(), isFalse);
+      expect(c.loggedIn, isFalse);
+      expect(c.lastError, PawchiveAccountError.sessionExpired);
+      expect(secure.values, isEmpty);
+
+      secure.values[ptiloPawchiveCookieKey] = 'valid';
+      site.status = 200;
+
+      expect(await c.restore(), isTrue);
+      expect(c.loggedIn, isTrue);
+      expect(c.lastError, isNull);
+      expect(site.calls.map((call) => call.$1), ['GET', 'GET']);
+    },
+  );
 }
