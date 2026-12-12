@@ -95,7 +95,9 @@ extension _PtiloLibraryKeepSection on _PtiloLibraryViewState {
                 ),
               ],
               const SizedBox(height: 8),
-              Card(
+              M3ECard(
+                variant: M3ECardVariant.filled,
+                padding: EdgeInsets.zero,
                 color: scheme.secondaryContainer.withValues(alpha: 0.45),
                 child: ListTile(
                   dense: true,

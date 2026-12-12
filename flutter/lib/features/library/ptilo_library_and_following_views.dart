@@ -17,12 +17,12 @@ import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -157,9 +157,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         child: IconButton.filledTonal(
           key: _layoutBtnKey,
           onPressed: () {
-            final values = PtiloFeedLayoutMode.values;
-            final next = values[(values.indexOf(layout) + 1) % values.length];
-            c.setLayoutModeFor(destination, next);
+            c.setLayoutModeFor(destination, layout.nextSelectable);
           },
           icon: VenireAutoGlyphIcon.fromIconData(icon, size: 18),
         ),
@@ -260,13 +258,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       }
     }
 
-    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
-      onSync: widget.onSync,
-      onOpenSettings: widget.onOpenSettings,
-      onOpenSearch: widget.onOpenSearch,
-      onOpenQuickReview: widget.onOpenQuickReview,
-      onRefresh: () => refreshLibrary(),
-    );
+
     final currentLayout = c.layoutModeFor(_destinationForSection);
     final layoutIcon = switch (currentLayout) {
       PtiloFeedLayoutMode.masonry => Icons.dashboard_rounded,
@@ -326,10 +318,10 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
           label: '切换布局（长按调列数）',
           icon: VenireAutoGlyphIcon.fromIconData(layoutIcon, size: 18),
           onPressed: () {
-            final values = PtiloFeedLayoutMode.values;
-            final next =
-                values[(values.indexOf(currentLayout) + 1) % values.length];
-            c.setLayoutModeFor(_destinationForSection, next);
+            c.setLayoutModeFor(
+              _destinationForSection,
+              currentLayout.nextSelectable,
+            );
           },
           onLongPressAnchored: (_) =>
               _openDensityPopover(_destinationForSection),
@@ -410,119 +402,39 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.fire, fill: 1.0),
       ),
     ];
-    final openLibraryCustomizer = store == null
-        ? null
-        : () => showPtiloTopBarCustomizer(
-            context,
-            settingsStore: store,
-            pageId: PtiloTopBarPageIds.library,
-            pageTitle: PtiloTopBarPageIds.labelOf(PtiloTopBarPageIds.library),
-            topBarSpecs: topBarSpecs,
-            pageActionSpecs: libraryActionSpecs,
-            sampleTabs: sectionTabOptions.take(4).toList(growable: false),
-            showBrandBarPreview: isPhone && hasBrandHost,
-            supportsMergeRows: false,
-            brandTitle: PtiloTopBarPageIds.labelOf(PtiloTopBarPageIds.library),
-            sectionHeaderTitle: PtiloTopBarPageIds.labelOf(
-              PtiloTopBarPageIds.library,
-            ),
-          );
-    final headerRow = Row(
-      children: [
-        Expanded(
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: PtiloWorkspaceTitleAnchor(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  M3EShapeContainer(
-                    kind: M3EShapeKind.clover4Leaf,
-                    width: 28,
-                    height: 28,
-                    color: scheme.primaryContainer,
-                    child: GlyphIcon(AppGlyphs.book, fill: 1.0, size: 16, color: scheme.onPrimaryContainer),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      t.ptilo.bookmarks_local_keep_watch_later_muted,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          (isPhone
-                                  ? textTheme.titleMedium
-                                  : textTheme.titleLarge)
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
+    final libraryTitleLeading = Flexible(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: PtiloWorkspaceTitleAnchor(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              M3EShapeContainer(
+                kind: M3EShapeKind.clover4Leaf,
+                width: 28,
+                height: 28,
+                color: scheme.primaryContainer,
+                child: GlyphIcon(
+                  AppGlyphs.book,
+                  fill: 1.0,
+                  size: 16,
+                  color: scheme.onPrimaryContainer,
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  t.ptilo.bookmarks_local_keep_watch_later_muted,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: (isPhone ? textTheme.titleMedium : textTheme.titleLarge)
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
         ),
-        if (headerConfig != null)
-          PtiloCustomizableActionGroup(
-            specs: libraryActionSpecs,
-            rules: headerConfig.pageActions,
-            onOpenCustomize: openLibraryCustomizer,
-            size: ConnectedButtonSize.xs,
-            height: 36,
-            autoOverflow: headerConfig.pageActions.isEmpty,
-          )
-        else ...[
-          if (_sectionIndex == 0 || _sectionIndex == 9) ...[
-            if (!isPhone) ...[
-              VenireAnimatedPill(
-                selected: _novelMarkersOnly,
-                onTap: () =>
-                    setState(() => _novelMarkersOnly = !_novelMarkersOnly),
-                label: '云端书签',
-              ),
-              const SizedBox(width: 6),
-            ],
-            ConnectedButtonGroup(
-              size: ConnectedButtonSize.xs,
-              height: 36,
-              items: [
-                ConnectedButtonItem(
-                  key: const ValueKey('ptilo_library_open_mirror_sheet_btn'),
-                  onPressed: () => showPtiloBookmarkMirrorSheet(
-                    context,
-                    controller: c,
-                    onOpenDetail: widget.onOpenDetail,
-                  ),
-                  icon: const GlyphIcon(AppGlyphs.bookmark),
-                  tooltip: '本地书签镜像 & 跨源书签',
-                ),
-                ConnectedButtonItem(
-                  onPressed: () => showPtiloFollowingUsersDialog(context, c),
-                  icon: const GlyphIcon(AppGlyphs.heart, fill: 1.0),
-                  tooltip: t.ptilo.followed_artists,
-                ),
-                ConnectedButtonItem(
-                  onPressed: () => showPtiloPersonalProfileDialog(
-                    context,
-                    c,
-                    onOpenLibrary: () => setState(() => _sectionIndex = 0),
-                    onOpenFollowing: () =>
-                        showPtiloFollowingUsersDialog(context, c),
-                  ),
-                  icon: const GlyphIcon(AppGlyphs.account),
-                  tooltip: t.ptilo.homepage,
-                ),
-              ],
-            ),
-          ],
-          if (_sectionIndex == 0 ||
-              _sectionIndex == 1 ||
-              _sectionIndex == 2 ||
-              _sectionIndex == 9) ...[
-            const SizedBox(width: 6),
-            _buildLayoutButton(_destinationForSection),
-          ],
-        ],
-      ],
+      ),
     );
 
     final library = CustomScrollView(
@@ -536,45 +448,30 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (isPhone && hasBrandHost && headerConfig != null) ...[
-                    PtiloMobileBrandTopBar(
-                      config: headerConfig,
-                      actionSpecs: topBarSpecs,
-                      workspaceBubble: widget.topBarBubble,
-                      onOpenSearch: widget.onOpenSearch,
-                      onSubmitSearch: widget.onSubmitSearch,
-                      onOpenCustomize: openLibraryCustomizer,
-                      leading: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const PtiloBrandLogo(size: 30),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              PtiloTopBarPageIds.labelOf(
-                                PtiloTopBarPageIds.library,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                  PtiloTopBarPageHost<int>(
+                    pageId: PtiloTopBarPageIds.library,
+                    settingsStore: store,
+                    showBrandBar: isPhone && hasBrandHost,
+                    brandTitle: PtiloTopBarPageIds.labelOf(
+                      PtiloTopBarPageIds.library,
                     ),
-                    const SizedBox(height: 8),
-                  ],
-                  if (openLibraryCustomizer != null)
-                    GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onLongPress: openLibraryCustomizer,
-                      onSecondaryTap: openLibraryCustomizer,
-                      child: headerRow,
-                    )
-                  else
-                    headerRow,
+                    sectionHeaderTitle: PtiloTopBarPageIds.labelOf(
+                      PtiloTopBarPageIds.library,
+                    ),
+                    supportsMergeRows: false,
+                    topBarBubble: widget.topBarBubble,
+                    onSync: widget.onSync,
+                    onOpenSettings: widget.onOpenSettings,
+                    onOpenSearch: widget.onOpenSearch,
+                    onSubmitSearch: widget.onSubmitSearch,
+                    onOpenQuickReview: widget.onOpenQuickReview,
+                    onRefresh: () => refreshLibrary(),
+                    desktopLeading: libraryTitleLeading,
+                    tabs: sectionTabOptions.take(4).toList(growable: false),
+                    pageActionSpecs: libraryActionSpecs,
+                    actionSize: ConnectedButtonSize.xs,
+                    actionHeight: 36,
+                  ),
                   const SizedBox(height: 10),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -637,6 +534,18 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
           )
         else
           const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        if (store != null)
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: padH),
+            sliver: SliverToBoxAdapter(
+              child: PtiloPageTopWidgetBoard(
+                pageId: 'library',
+                store: store,
+                controller: c,
+                onOpenSettings: widget.onOpenSettings,
+              ),
+            ),
+          ),
         if (_sectionIndex == 0 || _sectionIndex == 9) ...[
           SliverPadding(
             padding: EdgeInsets.fromLTRB(padH, 0, padH, 10),
@@ -821,9 +730,6 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                               isDense: true,
                               hintText: '在稍后再看中搜索作品/作者/标签...',
                               prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(999),
-                              ),
                             ),
                           ),
                         ),

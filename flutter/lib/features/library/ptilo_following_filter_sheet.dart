@@ -369,11 +369,12 @@ class PtiloFollowingFilterButton extends StatelessWidget {
                 onChanged: (v) => setState(() => query = v),
                 decoration: InputDecoration(
                   isDense: true,
+                  filled: true,
+                  fillColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
                   hintText: '搜索画师（共 ${artists.length} 位）',
                   prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
                 ),
               ),
               const SizedBox(height: 4),

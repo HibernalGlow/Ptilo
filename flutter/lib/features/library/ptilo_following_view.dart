@@ -21,7 +21,7 @@ import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻原版 `PtiloFollowingPage.kt`（严格对齐 `07_following.png` 横竖屏双基线）：
@@ -207,15 +207,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
         final spacing = isCompact ? 8.0 : 12.0;
 
         final contentWidth = constraints.maxWidth - hPad * 2;
-        final headerConfig = loadPtiloTopBarCustomization(widget.settingsStore)
-            .resolveForPage(PtiloTopBarPageIds.following);
-        final topBarSpecs = buildPtiloDefaultTopBarSpecs(
-          onSync: widget.onSync ?? c.triggerCloudSync,
-          onOpenSettings: widget.onOpenSettings,
-          onOpenSearch: widget.onOpenSearch,
-          onOpenQuickReview: widget.onOpenQuickReview,
-          onRefresh: () => c.loadFollowingFeed(refresh: true),
-        );
+
         final followingActionSpecs = [
           PtiloHeaderActionSpec(
             id: 'quickReview',
@@ -296,28 +288,30 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
             ),
           ),
         ];
-        final store = widget.settingsStore;
-        void openFollowingCustomizer() {
-          if (store == null) return;
-          showPtiloTopBarCustomizer(
-            context,
-            settingsStore: store,
-            pageId: PtiloTopBarPageIds.following,
-            pageTitle: PtiloTopBarPageIds.labelOf(PtiloTopBarPageIds.following),
-            topBarSpecs: topBarSpecs,
-            pageActionSpecs: followingActionSpecs,
-            sampleTabs: [
-              for (var i = 0; i < followingTabs.length; i++)
-                PtiloHeaderTabOption<int>(
-                  value: i,
-                  label: followingTabs[i].label,
-                  iconBuilder: followingTabs[i].iconBuilder,
-                ),
-            ],
-            showBrandBarPreview: isCompact,
-            brandTitle: t.ptilo.following_feed,
-          );
-        }
+        final effectiveLens = c.mediaLens == PtiloMediaLens.manga
+            ? PtiloMediaLens.illust
+            : c.mediaLens;
+        final followingTitleRow = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            M3EShapeContainer(
+              kind: M3EShapeKind.clover4Leaf,
+              width: 14,
+              height: 14,
+              color: scheme.primary,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                t.ptilo.following_feed,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        );
 
         return VenireTopEdgeRefresh(
           onRefresh: () => c.loadFollowingFeed(refresh: true),
@@ -336,20 +330,35 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _PtiloFollowingHeader(
-                        isCompact: isCompact,
-                        headerConfig: headerConfig,
-                        mediaLens: c.mediaLens,
-                        tabs: followingTabs,
-                        topBarSpecs: topBarSpecs,
-                        actionSpecs: followingActionSpecs,
-                        onSelectLens: c.setMediaLens,
-                        workspaceBubble: widget.topBarBubble,
+                      PtiloTopBarPageHost<PtiloMediaLens>(
+                        pageId: PtiloTopBarPageIds.following,
+                        settingsStore: widget.settingsStore,
+                        brandTitle: t.ptilo.following_feed,
+                        showBrandBar: isCompact,
+                        brandLeading: followingTitleRow,
+                        desktopLeading: isCompact
+                            ? null
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  top: 4,
+                                  right: 12,
+                                ),
+                                child: PtiloWorkspaceTitleAnchor(
+                                  child: followingTitleRow,
+                                ),
+                              ),
+                        topBarBubble: widget.topBarBubble,
+                        onSync: widget.onSync ?? c.triggerCloudSync,
+                        onOpenSettings: widget.onOpenSettings,
                         onOpenSearch: widget.onOpenSearch,
                         onSubmitSearch: widget.onSubmitSearch,
-                        onOpenCustomize: store != null
-                            ? openFollowingCustomizer
-                            : null,
+                        onOpenQuickReview: widget.onOpenQuickReview,
+                        onRefresh: () => c.loadFollowingFeed(refresh: true),
+                        tabs: followingTabs,
+                        selectedTab: effectiveLens,
+                        onTabChanged: c.setMediaLens,
+                        pageActionSpecs: followingActionSpecs,
+                        brandRowSpacing: 10,
                       ),
                       const SizedBox(height: 10),
                       // 筛选与布局模式切换行：左侧合并筛选按钮 + 中间可自定义快捷条 + 右侧布局切换
@@ -810,111 +819,6 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
   }
 }
 
-class _PtiloFollowingHeader extends StatelessWidget {
-  const _PtiloFollowingHeader({
-    required this.isCompact,
-    required this.headerConfig,
-    required this.mediaLens,
-    required this.tabs,
-    required this.topBarSpecs,
-    required this.actionSpecs,
-    required this.onSelectLens,
-    this.workspaceBubble,
-    this.onOpenSearch,
-    this.onSubmitSearch,
-    this.onOpenCustomize,
-  });
-
-  final bool isCompact;
-  final PtiloTopBarZoneConfig headerConfig;
-  final PtiloMediaLens mediaLens;
-  final List<PtiloHeaderTabOption<PtiloMediaLens>> tabs;
-  final List<PtiloHeaderActionSpec> topBarSpecs;
-  final List<PtiloHeaderActionSpec> actionSpecs;
-  final ValueChanged<PtiloMediaLens> onSelectLens;
-  final Widget? workspaceBubble;
-  final VoidCallback? onOpenSearch;
-  final ValueChanged<String>? onSubmitSearch;
-  final VoidCallback? onOpenCustomize;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final effectiveLens = mediaLens == PtiloMediaLens.manga
-        ? PtiloMediaLens.illust
-        : mediaLens;
-    final titleRow = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        M3EShapeContainer(
-          kind: M3EShapeKind.clover4Leaf,
-          width: 14,
-          height: 14,
-          color: scheme.primary,
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            t.ptilo.following_feed,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
-    );
-
-    if (isCompact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PtiloMobileBrandTopBar(
-            config: headerConfig,
-            actionSpecs: topBarSpecs,
-            workspaceBubble: workspaceBubble,
-            onOpenSearch: onOpenSearch,
-            onSubmitSearch: onSubmitSearch,
-            onOpenCustomize: onOpenCustomize,
-            leading: titleRow,
-          ),
-          const SizedBox(height: 10),
-          PtiloUnifiedControlRow<PtiloMediaLens>(
-            config: headerConfig,
-            actionSpecs: actionSpecs,
-            tabs: tabs,
-            selectedTab: effectiveLens,
-            onTabChanged: onSelectLens,
-            onOpenCustomize: onOpenCustomize,
-          ),
-        ],
-      );
-    }
-
-    return Row(
-      children: [
-        PtiloWorkspaceTitleAnchor(child: titleRow),
-        const Spacer(),
-        PtiloAdaptiveSegmentedTabs<PtiloMediaLens>(
-          options: tabs,
-          selected: effectiveLens,
-          onChanged: onSelectLens,
-          mode: headerConfig.tabDisplayMode,
-          spacing: 3,
-        ),
-        const SizedBox(width: 8),
-        PtiloCustomizableActionGroup(
-          specs: actionSpecs,
-          rules: headerConfig.pageActions,
-          onOpenCustomize: onOpenCustomize,
-          size: ConnectedButtonSize.s,
-          height: kPtiloConnectedTabHeight,
-          autoOverflow: false,
-        ),
-      ],
-    );
-  }
-}
 
 class _LayoutModeSwitchButton extends StatelessWidget {
   const _LayoutModeSwitchButton({

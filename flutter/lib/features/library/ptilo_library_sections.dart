@@ -21,7 +21,8 @@ extension _PtiloLibrarySections on _PtiloLibraryViewState {
                   itemCount: history.length,
                   itemBuilder: (context, index) {
                     final item = history[index];
-                    return Card(
+                    return VenireSurfaceCard(
+                      padding: EdgeInsets.zero,
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
                         leading: ClipRRect(
@@ -66,7 +67,6 @@ extension _PtiloLibrarySections on _PtiloLibraryViewState {
                           hintText: t
                               .ptilo
                               .enter_tags_to_mute_auto_synced_to_the_kotlin_backend,
-                          border: const OutlineInputBorder(),
                         ),
                       ),
                     ),
