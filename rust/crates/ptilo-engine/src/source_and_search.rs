@@ -709,6 +709,35 @@ fn resolve_canonical_key(params: &Value) -> Result<String, PtiloError> {
     })
 }
 
+/// Merge account favorites without replacing existing local bookmark metadata.
+pub(crate) fn insert_new_source_bookmarks(
+    conn: &Connection,
+    items: &[Value],
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
+    let transaction = conn.unchecked_transaction().map_err(sql_err)?;
+    let mut added = 0;
+    {
+        let mut exists = transaction
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM ptilo_local_source_bookmarks WHERE canonicalKey = ?1)",
+            )
+            .map_err(sql_err)?;
+        for item in items {
+            let key = resolve_canonical_key(item)?;
+            if !exists
+                .query_row([key], |row| row.get::<_, bool>(0))
+                .map_err(sql_err)?
+            {
+                upsert_local_source_bookmark(&transaction, item, now_ms)?;
+                added += 1;
+            }
+        }
+    }
+    transaction.commit().map_err(sql_err)?;
+    Ok(added)
+}
+
 fn upsert_local_source_bookmark(
     conn: &Connection,
     params: &Value,

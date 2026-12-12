@@ -3,6 +3,7 @@ import 'package:module_prisma/module_prisma.dart'
     show canOpenPrismaArtistsCatalog;
 
 import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_strings.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
@@ -29,9 +30,9 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
       PtiloHeaderActionSpec(
         id: 'artists',
         key: const ValueKey('ptilo_search_artists_btn'),
-        label: '创作者',
-        tooltip: '创作者目录',
-        icon: const GlyphIcon(AppGlyphs.search, size: 18),
+        label: context.pawchiveStrings.creators,
+        tooltip: context.pawchiveStrings.creatorDirectory,
+        icon: const GlyphIcon(AppGlyphs.account, size: 18),
         onPressed: () => openPtiloSearchPawchiveCatalog(
           context,
           client: controller.client,

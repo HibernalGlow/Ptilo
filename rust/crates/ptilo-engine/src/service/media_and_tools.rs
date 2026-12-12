@@ -669,6 +669,18 @@ impl VendorPixivService {
                 .await?;
                 Ok(envelope(json!({ "wiki": wiki })))
             }
+            "pawchive.import_post_favorites" => {
+                let session = required_str(params, "session")?;
+                match crate::external_sites::pawchive::favorites::fetch(session).await? {
+                    Some((items, skipped)) => self.local.with_conn(|conn| {
+                        let added = crate::source_and_search::insert_new_source_bookmarks(
+                            conn, &items, self.local.clock_now_ms(),
+                        )?;
+                        Ok(envelope(json!({"added": added, "existing": items.len() - added, "skipped": skipped})))
+                    }),
+                    None => Ok(envelope(json!({"sessionExpired": true}))),
+                }
+            }
             "pawchive.creators" => {
                 let engine_raw = params
                     .get("engine")

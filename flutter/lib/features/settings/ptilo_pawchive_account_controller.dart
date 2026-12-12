@@ -11,6 +11,8 @@ import 'package:venire_secure_store/venire_secure_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
+typedef PtiloPawchiveWorkImport = ({int added, int existing, int skipped});
+
 const ptiloPawchiveCookieKey = 'ptilo.pawchive.cookie';
 const ptiloPawchiveUserKey = 'pawchive.username';
 const ptiloPawchiveCreatorsKey = 'pawchive.favoriteCreators';
@@ -150,6 +152,36 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
   Future<bool> importFavorites() => _run(() async {
     final cookie = await _cookie();
     await _merge(await service.fetchFavorites(cookie: cookie));
+  });
+
+  PtiloPawchiveWorkImport? lastWorkImport;
+
+  Future<bool> importWorkFavorites() => _run(() async {
+    lastWorkImport = null;
+    final response = await settingsStore.client.transport.invoke(
+      'pawchive.import_post_favorites',
+      {'session': PawchiveAccountService.normalizeCookie(await _cookie())},
+    );
+    if (response.error?.code == 'storage') {
+      throw const _PawchivePersistenceFailure();
+    }
+    final result = response.result;
+    final data = result is Map ? result['data'] : null;
+    if (!response.ok || data is! Map) {
+      throw const PawchiveAccountException(PawchiveAccountError.server);
+    }
+    if (data['sessionExpired'] == true) {
+      throw const PawchiveAccountException(PawchiveAccountError.sessionExpired);
+    }
+    if (data case {
+      'added': final int added,
+      'existing': final int existing,
+      'skipped': final int skipped,
+    }) {
+      lastWorkImport = (added: added, existing: existing, skipped: skipped);
+    } else {
+      throw const PawchiveAccountException(PawchiveAccountError.server);
+    }
   });
 
   /// 把本地有、远端没有的创作者推送收藏。

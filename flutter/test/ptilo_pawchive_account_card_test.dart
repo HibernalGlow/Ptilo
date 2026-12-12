@@ -9,10 +9,14 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_strings.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 
 class _Backend implements PtiloCoreTransport {
+  Map<String, Object?>? importParams;
+  Map<String, Object?> importResult = {'added': 2, 'existing': 1, 'skipped': 1};
+
   @override
   String get transportName => 'pawchive-card-fixture';
   @override
@@ -25,11 +29,18 @@ class _Backend implements PtiloCoreTransport {
   Future<PtiloBridgeResponse> invoke(
     String method, [
     Map<String, Object?> params = const {},
-  ]) async => PtiloBridgeResponse(
-    id: '1',
-    ok: true,
-    result: {'ok': true, 'data': <String, Object?>{}},
-  );
+  ]) async {
+    final isImport = method == 'pawchive.import_post_favorites';
+    if (isImport) importParams = params;
+    return PtiloBridgeResponse(
+      id: '1',
+      ok: true,
+      result: {
+        'ok': true,
+        'data': isImport ? importResult : <String, Object?>{},
+      },
+    );
+  }
 }
 
 class _Site implements PawchiveAccountTransport {
@@ -69,13 +80,14 @@ Future<void> _pumpCard(
   WidgetTester tester,
   _Site site, {
   VenireSecureStore? secureStore,
+  _Backend? backend,
 }) async {
   tester.view.physicalSize = const Size(360, 780);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final store = PtiloSettingsStore(
-    client: PtiloCoreClient(transport: _Backend()),
+    client: PtiloCoreClient(transport: backend ?? _Backend()),
   );
   final controller = PtiloPawchiveAccountController(
     settingsStore: store,
@@ -119,6 +131,38 @@ void main() {
     await tester.tap(k('logout'));
     await tester.pumpAndSettle();
     expect(k('login'), findsOneWidget);
+  });
+
+  testWidgets('work import reuses login, reports counts and handles expiry', (
+    tester,
+  ) async {
+    final backend = _Backend();
+    await _pumpCard(tester, _Site(), backend: backend);
+    await tester.enterText(k('secret'), 'session=abc');
+    await tester.tap(k('login'));
+    await tester.pumpAndSettle();
+    final strings = tester.element(k('account_card')).pawchiveStrings;
+    final import = k('import_works');
+    expect(find.text(strings.importWorks), findsOneWidget);
+    await tester.tap(import);
+    await tester.pumpAndSettle();
+    expect(backend.importParams, {'session': 'abc'});
+    expect(
+      tester.widget<Text>(k('status')).data,
+      '${strings.worksImported(added: 2, existing: 1)} ${strings.worksSkipped(count: 1)}',
+    );
+
+    backend.importResult = {'added': 0, 'existing': 0, 'skipped': 0};
+    await tester.tap(import);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(k('status')).data, strings.workFavoritesEmpty);
+
+    backend.importResult = {'sessionExpired': true};
+    await tester.tap(import);
+    await tester.pumpAndSettle();
+    expect(import, findsNothing);
+    expect(tester.widget<Text>(k('status')).data, t.ptilo.pawchive_err_expired);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('password submit shows progress, rejection, and retry success', (
