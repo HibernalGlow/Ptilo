@@ -13,6 +13,7 @@ Future<void> showPtiloExternalVideoPlayer(
   required PtiloArtworkItem artwork,
   required List<String> urls,
   required String selectedUrl,
+  required Map<String, String> mediaHeaders,
   required PtiloWorkspaceController controller,
   required PtiloSettingsStore? settingsStore,
 }) => Navigator.of(context).push<void>(
@@ -22,6 +23,7 @@ Future<void> showPtiloExternalVideoPlayer(
       artwork: artwork,
       urls: urls,
       selectedUrl: selectedUrl,
+      mediaHeaders: mediaHeaders,
       controller: controller,
       settingsStore: settingsStore,
     ),
@@ -33,6 +35,7 @@ class _ExternalVideoPlayer extends StatefulWidget {
     required this.artwork,
     required this.urls,
     required this.selectedUrl,
+    required this.mediaHeaders,
     required this.controller,
     required this.settingsStore,
   });
@@ -40,6 +43,7 @@ class _ExternalVideoPlayer extends StatefulWidget {
   final PtiloArtworkItem artwork;
   final List<String> urls;
   final String selectedUrl;
+  final Map<String, String> mediaHeaders;
   final PtiloWorkspaceController controller;
   final PtiloSettingsStore? settingsStore;
 
@@ -58,7 +62,7 @@ class _ExternalVideoPlayerState extends State<_ExternalVideoPlayer> {
         source: url,
         headers: PtiloAsyncImage.effectiveNetworkHeadersFor(
           url,
-          headers: widget.artwork.mediaHeaders,
+          headers: widget.mediaHeaders,
         ),
       ),
   ];

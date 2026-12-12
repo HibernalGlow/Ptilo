@@ -466,6 +466,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
 
   List<String> _mediaPages() {
     final art = widget.artwork;
+    final external = widget.controller.externalDetailMedia(art);
+    if (external != null) return external.pages;
     final detailUrls = widget.controller.detailCache[art.id]?.pageUrls;
     final pages = detailUrls != null && detailUrls.isNotEmpty
         ? detailUrls
@@ -477,13 +479,16 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   void _openMediaPage(int index) {
     final artwork = widget.artwork;
     final pages = _mediaPages();
+    final media = widget.controller.externalDetailMedia(artwork);
+    final videoUrls = media?.videoUrls ?? artwork.videoUrls;
     if (index >= 0 &&
         index < pages.length &&
-        artwork.videoUrls.contains(pages[index])) {
+        videoUrls.contains(pages[index])) {
       showPtiloExternalVideoPlayer(
         context,
         artwork: artwork,
-        urls: pages.where(artwork.videoUrls.contains).toList(growable: false),
+        urls: pages.where(videoUrls.contains).toList(growable: false),
+        mediaHeaders: {...artwork.mediaHeaders, ...?media?.headers},
         selectedUrl: pages[index],
         controller: widget.controller,
         settingsStore: widget.settingsStore,
@@ -500,9 +505,12 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     final scheme = Theme.of(context).colorScheme;
     final detail = c.detailCache[art.id];
     final pageUrls = _mediaPages();
-    final totalPages = art.videoUrls.isEmpty
-        ? math.max(1, math.max(pageUrls.length, art.pageCount))
-        : pageUrls.length;
+    final media = c.externalDetailMedia(art);
+    final videoUrls = media?.videoUrls ?? art.videoUrls;
+    final headers = {...art.mediaHeaders, ...?media?.headers};
+    final totalPages = media != null || videoUrls.isNotEmpty
+        ? math.max(1, pageUrls.length)
+        : math.max(1, math.max(pageUrls.length, art.pageCount));
     final comments =
         widget.commentsOverride ??
         c.commentsCache[art.id] ??
@@ -539,19 +547,21 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       lastDecodeWidth = decodeWidth;
       lastSideFirst = _sideFirst;
 
-      final videoCover = art.videoUrls.contains(art.previewUrl)
-          ? ''
+      final previewUrl = detail?.summary.previewUrl;
+      final cover = previewUrl != null && previewUrl.isNotEmpty
+          ? previewUrl
           : art.previewUrl;
+      final videoCover = videoUrls.contains(cover) ? '' : cover;
       Widget pageTile(int idx) {
         final url = idx < pageUrls.length ? pageUrls[idx] : art.previewUrl;
         final isFocused = idx == _activePage;
-        final isVideo = art.videoUrls.contains(url);
+        final isVideo = videoUrls.contains(url);
         final imageUrl = isVideo ? videoCover : url;
         final imageBody = imageUrl.isNotEmpty
             ? PtiloAsyncImage(
                 url: imageUrl,
                 client: c.client,
-                headers: art.mediaHeaders,
+                headers: headers,
                 fallbackIcon: Icons.broken_image_outlined,
                 // Expressive 轮播：铺满轮播项并裁切，项宽变化只改变露出区域。
                 fit: totalPages > 1 ? BoxFit.cover : BoxFit.contain,
@@ -655,12 +665,12 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
                 final url = idx < pageUrls.length
                     ? pageUrls[idx]
                     : art.previewUrl;
-                final cover = art.videoUrls.contains(url) ? videoCover : url;
+                final cover = videoUrls.contains(url) ? videoCover : url;
                 return cover.isNotEmpty
                     ? PtiloAsyncImage(
                         url: cover,
                         client: c.client,
-                        headers: art.mediaHeaders,
+                        headers: headers,
                         isThumbnail: true,
                         decodeLogicalWidth: 120,
                         fit: BoxFit.cover,

@@ -143,7 +143,9 @@ OpenMediaRequest? buildPtiloMediaRequest({
       (detail?.summary.isUgoira ?? false);
   final rawPageUrls = (detail != null && detail.pageUrls.isNotEmpty)
       ? detail.pageUrls
-      : art.resolvedMediaUrls;
+      : art.resolvedMediaUrls
+            .where((url) => !art.videoUrls.contains(url))
+            .toList(growable: false);
   final fallbackCoverUrl = rawPageUrls.isNotEmpty
       ? rawPageUrls.first
       : art.previewUrl;

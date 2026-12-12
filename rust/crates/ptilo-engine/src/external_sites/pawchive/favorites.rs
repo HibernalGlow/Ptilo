@@ -94,6 +94,33 @@ fn parse_bookmarks(data: &Value, base: &str) -> Result<(Vec<Value>, usize), Ptil
             continue;
         }
         let mut bookmark = item.to_summary_json();
+        let mut pages = Vec::new();
+        let mut media_seen = HashSet::new();
+        for url in &item.page_urls {
+            if media_seen.insert(url) {
+                pages.push(url.clone());
+            }
+        }
+        for attachment in &item.attachments {
+            if attachment.kind == "video"
+                && !attachment.preview_only
+                && media_seen.insert(&attachment.url)
+            {
+                pages.push(attachment.url.clone());
+            }
+        }
+        if pages.is_empty()
+            && !item.file_url.is_empty()
+            && !item.attachments.iter().any(|attachment| {
+                attachment.url == item.file_url
+                    && attachment.kind == "video"
+                    && attachment.preview_only
+            })
+        {
+            pages.push(item.file_url.clone());
+        }
+        bookmark["pageCount"] = json!(pages.len().max(1));
+        bookmark["pageUrls"] = json!(pages);
         bookmark["sourceDisplayName"] = json!("Pawchive");
         bookmark["authorTag"] = json!(item.author_id);
         bookmark["favoriteCount"] = json!(item.favorite_count);
@@ -119,7 +146,7 @@ mod tests {
             for (status, body) in [
                 (
                     "200 OK",
-                    r#"[{"id":"12","user":"34","service":"patreon","title":"A work","file":{"path":"/ab/cover.jpg"}},{"id":"bad"}]"#,
+                    r#"[{"id":"12","user":"34","service":"patreon","title":"A work","file":{"path":"/ab/cover.jpg","server":"https://images.example.invalid"},"attachments":[{"path":"/cd/clip.mp4","server":"https://videos.example.invalid"},{"path":"/ef/preview.mp4","preview_only":true}]},{"id":"bad"}]"#,
                 ),
                 ("200 OK", "[]"),
                 ("401 Unauthorized", "{}"),
@@ -168,7 +195,15 @@ mod tests {
         assert_eq!(work["authorTag"], "patreon:34");
         assert_eq!(work["savedAtEpochMs"], 10);
         assert_eq!(work["sourceUrl"], format!("{base}/patreon/user/34/post/12"));
-        assert_eq!(work["pageUrls"].as_array().unwrap().len(), 1);
+        assert_eq!(work["pageCount"], 2);
+        assert_eq!(
+            work["pageUrls"],
+            json!([
+                "https://images.example.invalid/data/ab/cover.jpg",
+                "https://videos.example.invalid/data/cd/clip.mp4"
+            ])
+        );
+        assert_eq!(work["mediaHeaders"]["Referer"], format!("{base}/"));
         assert_eq!(
             fetch_from(&client, &base, &creds).await.unwrap(),
             Some((vec![], 0))

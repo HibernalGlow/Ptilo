@@ -375,14 +375,18 @@ final class PtiloArtworkItem {
   /// [resolvedMediaUrls]。
   String get cardThumbnailUrl {
     final preview = previewUrl.trim();
-    if (preview.isNotEmpty) return preview;
-    final media = resolvedMediaUrls;
-    return media.isNotEmpty ? media.first : '';
+    if (preview.isNotEmpty && !videoUrls.contains(preview)) return preview;
+    return resolvedMediaUrls.firstWhere(
+      (url) => !videoUrls.contains(url),
+      orElse: () => '',
+    );
   }
 
   /// 卡片多图轮播用的 URL 列表：首张封面优先使用 [cardThumbnailUrl]，其余分页沿用 [resolvedMediaUrls]。
   List<String> get cardCarouselUrls {
-    final media = resolvedMediaUrls;
+    final media = resolvedMediaUrls
+        .where((url) => !videoUrls.contains(url))
+        .toList(growable: false);
     final thumb = cardThumbnailUrl;
     if (media.isEmpty) {
       return thumb.isNotEmpty ? [thumb] : const [];

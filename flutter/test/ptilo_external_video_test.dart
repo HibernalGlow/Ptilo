@@ -6,6 +6,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/library/ptilo_bookmark_row.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_media_preferences.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -16,6 +17,8 @@ import 'package:venire_media_player/venire_media_player.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 const _videoUrl = 'https://media.example.invalid/download/signed?token=abc';
+const _coverUrl = 'https://media.example.invalid/cover.png';
+const _postId = 'patreon:34:12';
 const _headers = {'Referer': 'https://source.example.invalid/'};
 
 MediaWork _work({
@@ -85,9 +88,13 @@ void main() {
     },
   );
 
-  for (final sourceId in ['danbooru', 'pawchive']) {
+  for (final (sourceId, legacy) in [
+    ('danbooru', false),
+    ('pawchive', false),
+    ('pawchive', true),
+  ]) {
     testWidgets(
-      '$sourceId plays, downloads and reopens the same Fushi video offline',
+      '$sourceId ${legacy ? 'legacy mixed bookmark' : 'video post'} plays, downloads and reopens the same Fushi video offline',
       (tester) async {
         tester.view.physicalSize = const Size(840, 1640);
         tester.view.devicePixelRatio = 2;
@@ -135,7 +142,10 @@ void main() {
         addTearDown(() => directory.deleteSync(recursive: true));
         final cachedFile = File('${directory.path}/movie.mp4');
         cachedFile.writeAsStringSync('native port fixture');
-        final download = _VideoDownloadTransport(cachedFile.path);
+        final download = _VideoDownloadTransport(
+          cachedFile.path,
+          legacy: legacy,
+        );
         final client = PtiloCoreClient(transport: download);
         final controller = PtiloWorkspaceController(client: client);
         final settings = PtiloSettingsStore(client: client);
@@ -146,47 +156,69 @@ void main() {
           MediaPlayerBackendKind.rossi,
         );
         await settings.setValue(PtiloMediaPreferences.backendKey, 'fushi');
-        final artwork = controller.externalWorkToArtworkItem(
-          _work(
-            sourceId: sourceId,
-            primary: 'video',
-            original: _videoUrl,
-            attachments: sourceId == 'pawchive'
-                ? ptiloExternalAttachments([
-                    {'url': _videoUrl, 'kind': 'video'},
-                  ])
-                : const [],
-          ),
-        );
+        final artwork = legacy
+            ? ptiloBookmarkRowToArtwork({
+                'sourceId': sourceId,
+                'workId': _postId,
+                'pageUrls': [_coverUrl],
+                'previewUrl': _coverUrl,
+                'pageCount': 2,
+                'mediaType': 'illust',
+              }, const ColorScheme.light())
+            : controller.externalWorkToArtworkItem(
+                _work(
+                  sourceId: sourceId,
+                  primary: 'video',
+                  original: _videoUrl,
+                  attachments: sourceId == 'pawchive'
+                      ? ptiloExternalAttachments([
+                          {'url': _videoUrl, 'kind': 'video'},
+                        ])
+                      : const [],
+                ),
+              );
         await tester.pumpWidget(
           TranslationProvider(
             child: MaterialApp(
               theme: VenireTheme.build(brightness: Brightness.light)
                   .copyWith(splashFactory: NoSplash.splashFactory),
               home: Scaffold(
-                body: PtiloIllustInspectorPane(
-                  artwork: artwork,
-                  controller: controller,
-                  settingsStore: settings,
-                  presentationStyle:
-                      PtiloDetailPresentationStyle.floatingCenter,
-                  sidebarSide: PtiloDetailSidebarSide.right,
-                  sidebarPinned: false,
-                  isPhone: true,
-                  onChangeStyle: (_, _) {},
-                  onTogglePinned: () {},
-                  onClose: () {},
-                  onOpenArtwork: (_) {},
-                  onOpenArtist: () {},
-                  onOpenTagSearch: (_) {},
-                  onOpenReader: (_) =>
-                      fail('Video was sent to the image reader'),
+                body: ListenableBuilder(
+                  listenable: controller,
+                  builder: (context, _) => PtiloIllustInspectorPane(
+                    artwork: artwork,
+                    controller: controller,
+                    settingsStore: settings,
+                    presentationStyle:
+                        PtiloDetailPresentationStyle.floatingCenter,
+                    sidebarSide: PtiloDetailSidebarSide.right,
+                    sidebarPinned: false,
+                    isPhone: true,
+                    onChangeStyle: (_, _) {},
+                    onTogglePinned: () {},
+                    onClose: () {},
+                    onOpenArtwork: (_) {},
+                    onOpenArtist: () {},
+                    onOpenTagSearch: (_) {},
+                    onOpenReader: (_) =>
+                        fail('Video was sent to the image reader'),
+                  ),
                 ),
               ),
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500));
+        if (legacy) {
+          expect(artwork.videoUrls, isEmpty);
+          expect(find.byIcon(Icons.play_arrow_rounded), findsNothing);
+          await controller.loadArtworkDetailExtras(artwork);
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(controller.detailCache[artwork.id]?.pageUrls, [_coverUrl]);
+          expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+          await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+          await tester.pump(const Duration(milliseconds: 500));
+        }
         await tester.tap(find.byIcon(Icons.play_arrow_rounded));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
@@ -200,20 +232,20 @@ void main() {
         expect(surface.settings.playerBackend, MediaPlayerBackendKind.fushi);
         expect(surface.participatesInReaderBindings, isFalse);
         await tester.tap(find.byKey(const ValueKey('fushi-playback-tools')));
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500));
         expect(find.text('Embedded subtitle'), findsOneWidget);
         Navigator.of(tester.element(find.byType(VideoPageSurface))).pop();
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500));
         await tester.tap(find.byKey(const ValueKey('download-current-video')));
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500));
         expect(download.executed?['referer'], _headers['Referer']);
         expect(download.executed?['mediaUrl'], _videoUrl);
         expect(download.executed?['sourceId'], sourceId);
         expect(find.text(cachedFile.path), findsOneWidget);
         Navigator.of(tester.element(find.byType(VideoPageSurface))).pop();
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500));
         await tester.tap(find.byIcon(Icons.play_arrow_rounded));
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500));
         expect(openedUrl, Uri.file(cachedFile.path).toString());
         expect(openedHeaders, isEmpty);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -224,14 +256,16 @@ void main() {
 }
 
 final class _VideoDownloadTransport implements PtiloCoreTransport {
-  _VideoDownloadTransport(this.path);
+  _VideoDownloadTransport(this.path, {required this.legacy});
+
+  final bool legacy;
 
   final String path;
   final loopback = LoopbackPtiloTransport();
   Map<String, Object?>? executed;
 
   @override
-  String get transportName => 'video-download-test';
+  String get transportName => legacy ? 'rust-frb-test' : 'video-download-test';
 
   @override
   bool get isConnected => loopback.isConnected;
@@ -248,6 +282,25 @@ final class _VideoDownloadTransport implements PtiloCoreTransport {
     Map<String, Object?> params = const {},
   ]) async {
     switch (method) {
+      case 'booru.post_detail':
+        expect(params['postId'], _postId);
+        return _ok({
+          'nativeId': _postId,
+          'title': 'Mixed bookmark',
+          'previewUrl': _coverUrl,
+          'pageUrls': [_coverUrl],
+          'primaryFileType': 'photo',
+          'attachments': [
+            {'url': _coverUrl, 'kind': 'photo'},
+            {'url': _videoUrl, 'kind': 'video'},
+            {
+              'url': 'https://media.example.invalid/preview.mp4',
+              'kind': 'video',
+              'previewOnly': true,
+            },
+          ],
+          'mediaHeaders': _headers,
+        });
       case 'download.get_work_metadata':
         return _ok({
           'assets': [
