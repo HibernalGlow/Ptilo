@@ -9,6 +9,7 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
+import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_fushi_media_player_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
@@ -57,7 +58,6 @@ class PtiloSystemSettingsDetailPane extends StatefulWidget {
 class _PtiloSystemSettingsDetailPaneState
     extends State<PtiloSystemSettingsDetailPane> {
   final TextEditingController _muteTagCtrl = TextEditingController();
-  final TextEditingController _templateCtrl = TextEditingController();
   final TextEditingController _dirCtrl = TextEditingController();
   final List<GlobalKey> _jumpKeys = List.generate(4, (_) => GlobalKey());
 
@@ -66,17 +66,12 @@ class _PtiloSystemSettingsDetailPaneState
   @override
   void initState() {
     super.initState();
-    _templateCtrl.text = widget.settingsStore.stringValue(
-      'download.pathTemplate',
-      widget.controller.downloadPathTemplate,
-    );
     _dirCtrl.text = widget.settingsStore.stringValue('download.dir', '');
   }
 
   @override
   void dispose() {
     _muteTagCtrl.dispose();
-    _templateCtrl.dispose();
     _dirCtrl.dispose();
     super.dispose();
   }
@@ -713,10 +708,6 @@ class _PtiloSystemSettingsDetailPaneState
                         context,
                         '输入要屏蔽的标签...',
                         'Enter tag to mute...',
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: BorderSide.none,
                       ),
                     ),
                   ),

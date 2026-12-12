@@ -149,11 +149,83 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
     super.dispose();
   }
 
-  String _resolvedBackendId() {
-    if (_backendKind == MediaPlayerBackendKind.rossi) return 'rossi.mpv';
+  String _resolvedBackendLabel(BuildContext context) {
+    if (_backendKind == MediaPlayerBackendKind.rossi) {
+      return ptiloL10n(context, 'Rossi MPV', 'Rossi MPV');
+    }
     return FushiMediaHostRegistry.instance.hasLiveHostController
-        ? 'fushi.host_port'
-        : 'fushi.video_player';
+        ? ptiloL10n(context, 'Fushi 宿主内核', 'Fushi Host')
+        : ptiloL10n(context, 'Fushi 独立内核', 'Fushi Engine');
+  }
+
+  VideoLabels _buildVideoLabels(BuildContext context) {
+    String t(String zh, String en) => ptiloL10n(context, zh, en);
+    return VideoLabels(
+      play: t('播放', 'Play'),
+      pause: t('暂停', 'Pause'),
+      backward: t('后退 10 秒', 'Back 10s'),
+      forward: t('前进 10 秒', 'Forward 10s'),
+      loop: t('切换循环', 'Cycle loop'),
+      loopSingle: t('单曲循环', 'Loop single'),
+      loopOff: t('关闭循环', 'Loop off'),
+      speed: t('倍速', 'Speed'),
+      volume: t('音量', 'Volume'),
+      subtitles: t('字幕', 'Subtitles'),
+      subtitleOff: t('关闭字幕', 'Subtitles off'),
+      filters: t('画面滤镜', 'Color filters'),
+      resetFilters: t('重置滤镜', 'Reset filters'),
+      abLoop: t('A-B 循环', 'A-B loop'),
+      abClear: t('清除 A-B', 'Clear A-B'),
+      screenshot: t('截图', 'Screenshot'),
+      audioOnly: t('仅音频', 'Audio only'),
+      seekMode: t('精细定位', 'Seek mode'),
+      fullscreen: t('全屏', 'Fullscreen'),
+      pin: t('常驻控制栏', 'Pin controls'),
+      unpin: t('取消常驻', 'Unpin controls'),
+      info: t('媒体信息', 'Media info'),
+      frameStepForward: t('下一帧', 'Next frame'),
+      frameStepBackward: t('上一帧', 'Previous frame'),
+      pip: t('画中画', 'Picture in picture'),
+      audio: t('音轨', 'Audio track'),
+      audioOff: t('关闭音频', 'Disable audio'),
+      more: t('更多', 'More'),
+      muted: t('已静音', 'Muted'),
+      brightness: t('亮度', 'Brightness'),
+      contrast: t('对比度', 'Contrast'),
+      saturation: t('饱和度', 'Saturation'),
+      reset: t('重置', 'Reset'),
+      subSize: t('字号', 'Font size'),
+      subBg: t('背景不透明度', 'Background opacity'),
+      subBottom: t('底部边距', 'Bottom margin'),
+      subLargeYellow: t('大号黄字', 'Large yellow'),
+      cannotPlay: t('无法播放该媒体', 'Unable to play media'),
+      noBytes: t('缺少可播放路径或数据', 'No playable bytes or path'),
+      notAvailable: '—',
+      duration: t('总时长', 'Duration'),
+      position: t('当前位置', 'Position'),
+      size: t('分辨率', 'Dimensions'),
+      rotation: t('旋转角度', 'Rotation'),
+      dar: t('显示比例', 'Display aspect ratio'),
+      fps: t('帧率', 'Frame rate'),
+      bitrate: t('码率', 'Bitrate'),
+      videoCodec: t('视频编码', 'Video codec'),
+      audioCodec: t('音频编码', 'Audio codec'),
+      avDrift: t('音画同步偏差', 'A/V drift'),
+      loopMode: t('循环模式', 'Loop mode'),
+      playbackRate: t('播放倍速', 'Playback rate'),
+      abRange: t('A-B 区间', 'A-B range'),
+      sidecarSubtitles: t('外挂字幕', 'Sidecar subtitles'),
+      playlist: t('文件列表', 'Files'),
+      history: t('播放历史', 'History'),
+      playerTab: t('播放器', 'Player'),
+      previousItem: t('上一个文件', 'Previous file'),
+      nextItem: t('下一个文件', 'Next file'),
+      clearHistory: t('清空历史', 'Clear history'),
+      removeEntry: t('移除记录', 'Remove entry'),
+      emptyPlaylist: t('队列中暂无媒体文件', 'No media files in queue'),
+      emptyHistory: t('暂无播放历史', 'No playback history yet'),
+      completedTag: t('已播完', 'Completed'),
+    );
   }
 
   VideoPageSettings _buildSettings(BuildContext context) {
@@ -234,19 +306,20 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
       headers: isNetwork ? _collectHeaders() : const <String, String>{},
     );
     _sourceCtrl.text = source;
+    final backendLabel = _resolvedBackendLabel(context);
     setState(() {
       _activeTarget = target;
       _statusIsError = false;
       _statusMessage = isNetwork
           ? ptiloL10n(
               context,
-              '已载入流媒体源（${_resolvedBackendId()}）',
-              'Loaded stream source (${_resolvedBackendId()})',
+              '已载入流媒体源（$backendLabel）',
+              'Loaded stream source ($backendLabel)',
             )
           : ptiloL10n(
               context,
-              '已载入本地视频（${_resolvedBackendId()}）',
-              'Loaded local video (${_resolvedBackendId()})',
+              '已载入本地视频（$backendLabel）',
+              'Loaded local video ($backendLabel)',
             );
     });
     await _recordRecent(source);
@@ -285,7 +358,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
 
   Future<void> _openFullscreen(VideoPageTarget target) async {
     final settings = _buildSettings(context);
-    await showDialog<void>(
+    await showVenireOverlay<void>(
       context: context,
       barrierColor: Colors.black87,
       builder: (dialogCtx) => Dialog.fullscreen(
@@ -298,6 +371,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
                 target: target,
                 settings: settings,
                 onFullscreen: () => Navigator.of(dialogCtx).pop(),
+                isFullscreen: true,
               ),
             ),
             Positioned(
@@ -321,6 +395,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
     required VideoPageTarget target,
     required VideoPageSettings settings,
     required VoidCallback onFullscreen,
+    bool isFullscreen = false,
   }) {
     if (widget.surfaceBuilder != null) {
       return widget.surfaceBuilder!(
@@ -334,8 +409,12 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
     return VideoPageSurface(
       key: ValueKey('fushi_surface_${target.pageIndex}_${_backendKind.name}'),
       target: target,
+      labels: _buildVideoLabels(context),
       settings: settings,
       fit: _videoFit,
+      animateWave: false,
+      enableZoomPan: isFullscreen,
+      enableFramePreview: false,
       enableKeyboardShortcuts: true,
       onFullscreen: onFullscreen,
       onScreenshotTaken: (savedPath) {
@@ -383,11 +462,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
                 '输入流媒体 URL（如 .m3u8 / .mp4 / rtsp://）或本地视频路径...',
                 'Enter stream URL (.m3u8 / .mp4 / rtsp://) or local file path...',
               ),
-              prefixIcon: const Icon(Icons.link_rounded, size: 18),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(999),
-                borderSide: BorderSide.none,
-              ),
+              prefixIcon: const GlyphIcon(AppGlyphs.link, size: 18),
             ),
             onSubmitted: _loadSource,
           ),
@@ -405,13 +480,16 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
               FilledButton.tonalIcon(
                 key: const ValueKey('fushi_media_pick_local_btn'),
                 onPressed: _pickLocalVideo,
-                icon: const Icon(Icons.folder_open_rounded, size: 16),
+                icon: const GlyphIcon(AppGlyphs.folder, size: 16),
                 label: Text(ptiloL10n(context, '选择本地视频', 'Pick Local Video')),
               ),
               OutlinedButton.icon(
                 key: const ValueKey('fushi_media_toggle_headers_btn'),
                 onPressed: () => setState(() => _showHeaders = !_showHeaders),
-                icon: const Icon(Icons.http_rounded, size: 16),
+                icon: const VenireAutoGlyphIcon.fromIconData(
+                  Icons.http_rounded,
+                  size: 16,
+                ),
                 label: Text(
                   _showHeaders
                       ? ptiloL10n(context, '收起请求头', 'Hide Headers')
@@ -440,30 +518,35 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
                   TextField(
                     key: const ValueKey('fushi_media_header_referer'),
                     controller: _refererCtrl,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isDense: true,
-                      labelText: 'Referer',
-                      border: OutlineInputBorder(),
+                      labelText: ptiloL10n(context, '来源页（Referer）', 'Referer'),
                     ),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     key: const ValueKey('fushi_media_header_ua'),
                     controller: _uaCtrl,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isDense: true,
-                      labelText: 'User-Agent',
-                      border: OutlineInputBorder(),
+                      labelText: ptiloL10n(
+                        context,
+                        '客户端标识（User-Agent）',
+                        'User-Agent',
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     key: const ValueKey('fushi_media_header_auth'),
                     controller: _authCtrl,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       isDense: true,
-                      labelText: 'Authorization',
-                      border: OutlineInputBorder(),
+                      labelText: ptiloL10n(
+                        context,
+                        '鉴权令牌（Authorization）',
+                        'Authorization',
+                      ),
                     ),
                   ),
                 ],
@@ -612,7 +695,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    _resolvedBackendId(),
+                    _resolvedBackendLabel(context),
                     style: tt.labelSmall?.copyWith(
                       color: scheme.onSecondaryContainer,
                       fontWeight: FontWeight.w800,
@@ -625,7 +708,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
                     key: const ValueKey('fushi_media_fullscreen_btn'),
                     tooltip: ptiloL10n(context, '全屏测试', 'Fullscreen'),
                     onPressed: () => _openFullscreen(target),
-                    icon: const Icon(Icons.fullscreen_rounded, size: 18),
+                    icon: const GlyphIcon(AppGlyphs.fullscreen, size: 18),
                   ),
                 ],
               ],
@@ -640,16 +723,14 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
               ),
             ],
             const SizedBox(height: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: Container(
-                  color: target == null
-                      ? scheme.surfaceContainerHighest
-                      : Colors.black,
-                  child: target == null
-                      ? Center(
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: target == null
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: ColoredBox(
+                        color: scheme.surfaceContainerHighest,
+                        child: Center(
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Column(
@@ -686,15 +767,20 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
                               ],
                             ),
                           ),
-                        )
-                      : _buildSurface(
+                        ),
+                      ),
+                    )
+                  : ClipRect(
+                      child: ColoredBox(
+                        color: Colors.black,
+                        child: _buildSurface(
                           context,
                           target: target,
                           settings: _buildSettings(context),
                           onFullscreen: () => _openFullscreen(target),
                         ),
-                ),
-              ),
+                      ),
+                    ),
             ),
           ],
         ),

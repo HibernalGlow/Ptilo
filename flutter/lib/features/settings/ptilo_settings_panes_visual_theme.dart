@@ -116,6 +116,9 @@ extension _PtiloVisualSettingsThemeAppearancePanes
     );
 
     return [
+      VenireSettingsWideSlot(
+        child: PtiloThemeLiveStage(settingsStore: settingsStore),
+      ),
       // 0: 实时主题预览大卡（1:1 对齐 baseline_29）
       KeyedSubtree(
         key: _jumpKeys[0],

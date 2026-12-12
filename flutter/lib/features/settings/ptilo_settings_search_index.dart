@@ -39,8 +39,8 @@ const List<PtiloSettingSearchEntry> kPtiloSettingSearchIndex = [
   ),
   PtiloSettingSearchEntry(
     title: '画框比例与插画卡片叠层',
-    description: '瀑布流/网格比例、信息叠层、多图轮播与密度偏移',
-    keywords: 'frame card tag overlay 画框 卡片 瀑布流 比例 叠层 密度 轮播',
+    description: '瀑布流/网格比例、信息叠层、多图轮播、密度偏移与悬停磁力放大镜',
+    keywords: 'frame card tag overlay magnifier lens hover wave 画框 卡片 瀑布流 比例 叠层 密度 轮播 悬停 放大镜 磁力 引力 波浪',
     section: PtiloSettingSection.cards,
   ),
   PtiloSettingSearchEntry(
@@ -72,6 +72,13 @@ const List<PtiloSettingSearchEntry> kPtiloSettingSearchIndex = [
     title: '界面语言与作品详情展开方式',
     description: '简体中文/English/日本語、详情停靠与悬浮居中、多图缩略图底栏',
     keywords: 'language detail inspector thumbnail 语言 详情 悬浮 缩略图',
+    section: PtiloSettingSection.appearance,
+  ),
+  PtiloSettingSearchEntry(
+    title: '详情页图片加载边框动画',
+    description: '开关图片加载边框动效、切换能量流光/M3E波浪/静态描边及中心加载指示器',
+    keywords:
+        'image load frame border animation loading sweep wavy energy 图片 加载 边框 动画 动效 流光 波浪 指示器 详情页',
     section: PtiloSettingSection.appearance,
   ),
   PtiloSettingSearchEntry(

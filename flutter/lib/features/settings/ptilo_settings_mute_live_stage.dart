@@ -1,0 +1,280 @@
+import 'dart:async';
+
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart';
+
+/// 收藏与屏蔽实时预览舞台：
+/// 直接复用两张真实信息流卡片 [PtiloRealArtworkPreviewCard] 对比呈现正常作品与命中屏蔽标签的作品拦截效果。
+class PtiloMuteLiveStage extends StatefulWidget {
+  const PtiloMuteLiveStage({
+    super.key,
+    required this.controller,
+    required this.settingsStore,
+  });
+
+  final PtiloWorkspaceController controller;
+  final PtiloSettingsStore settingsStore;
+
+  @override
+  State<PtiloMuteLiveStage> createState() => _PtiloMuteLiveStageState();
+}
+
+class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
+  PtiloSettingsStore get _store => widget.settingsStore;
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _store.addListener(_onChanged);
+    widget.controller.addListener(_onChanged);
+  }
+
+  @override
+  void didUpdateWidget(PtiloMuteLiveStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.settingsStore, widget.settingsStore)) {
+      oldWidget.settingsStore.removeListener(_onChanged);
+      widget.settingsStore.addListener(_onChanged);
+    }
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_onChanged);
+      widget.controller.addListener(_onChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_onChanged);
+    widget.controller.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+
+    final masterEnabled = _store.boolValue('browsing.enabled', true);
+    final discoverCtx = _store.boolValue('browsing.discover', true);
+    final searchCtx = _store.boolValue('browsing.search', true);
+    final artistWorksCtx = _store.boolValue('browsing.artistWorks', false);
+    final libraryCtx = _store.boolValue('browsing.library', false);
+    final mutedCount = widget.controller.mutedTags.length;
+    final blockedPreviewTags = widget.controller.mutedTags.isNotEmpty
+        ? widget.controller.mutedTags.toSet()
+        : const {'R-18', 'AI'};
+    final intercepted = masterEnabled && discoverCtx;
+
+    void setBool(String key, bool v) => unawaited(_store.setValue(key, v));
+
+    final stageCanvas = Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            VenirePreviewTarget(
+              id: 'mute_master',
+              child: VenireStageStatusChip(
+                label: masterEnabled
+                    ? ptiloL10n(context, '屏蔽过滤开启', 'Mute Filter On')
+                    : ptiloL10n(context, '屏蔽过滤关闭', 'Mute Filter Off'),
+                icon: Icons.block_rounded,
+                emphasized: masterEnabled,
+              ),
+            ),
+            VenirePreviewTarget(
+              id: 'mute_contexts',
+              child: VenireStageStatusChip(
+                label:
+                    '${ptiloL10n(context, '已屏蔽标签', 'Muted Tags')}: $mutedCount',
+                icon: Icons.label_off_outlined,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: PtiloRealArtworkPreviewCard(
+                store: _store,
+                infoStyle: PtiloCardInfoStyle.overlay,
+                aspectMode: PtiloCardAspectMode.square,
+                artwork: ptiloSamplePreviewArtwork,
+                maxWidth: 228,
+                minWidth: 124,
+                height: 164,
+                centered: false,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  AnimatedOpacity(
+                    opacity: intercepted ? 0.34 : 1.0,
+                    duration: const Duration(milliseconds: 180),
+                    child: PtiloRealArtworkPreviewCard(
+                      store: _store,
+                      infoStyle: PtiloCardInfoStyle.overlay,
+                      aspectMode: PtiloCardAspectMode.square,
+                      artwork: ptiloSamplePreviewArtworkAlt,
+                      blockedTags: blockedPreviewTags,
+                      bookmarked: false,
+                      maxWidth: 228,
+                      minWidth: 124,
+                      height: 164,
+                      centered: false,
+                    ),
+                  ),
+                  if (intercepted)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.errorContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.visibility_off_rounded,
+                            size: 13,
+                            color: scheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            ptiloL10n(context, '已拦截', 'Muted'),
+                            style: tt.labelSmall?.copyWith(
+                              color: scheme.onErrorContainer,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return VenireSettingsLivePreview(
+      // 宽屏用引线完整标注，窄屏自动切换为编号列表。
+      overflow: VenireLivePreviewOverflow.callout,
+      key: const ValueKey('mute_live_preview'),
+      strings: VenireLivePreviewStrings(
+        show: ptiloL10n(context, '启用', 'Enable'),
+        hidden: ptiloL10n(context, '关闭', 'Off'),
+        close: ptiloL10n(context, '关闭', 'Close'),
+      ),
+      items: [
+        VenireLivePreviewItem(
+          id: 'mute_master',
+          label: ptiloL10n(context, '浏览上下文屏蔽总开关', 'Context Mute Master'),
+          visible: masterEnabled,
+          onVisibleChanged: (v) => setBool('browsing.enabled', v),
+          editorBuilder: (_) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              VenireSwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  ptiloL10n(context, '发现与推荐', 'Discover & Recommend'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                value: discoverCtx,
+                onChanged: (v) => setBool('browsing.discover', v),
+              ),
+              VenireSwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  ptiloL10n(context, '搜索结果', 'Search Results'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                value: searchCtx,
+                onChanged: (v) => setBool('browsing.search', v),
+              ),
+            ],
+          ),
+        ),
+        VenireLivePreviewItem(
+          id: 'mute_contexts',
+          label: ptiloL10n(context, '快速预设标签', 'Quick Mute Presets'),
+          visible: mutedCount > 0,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in const ['R-18', 'R-18G', 'AI'])
+                  FilterChip(
+                    label: Text(tag),
+                    selected: widget.controller.mutedTags.contains(tag),
+                    onSelected: (sel) {
+                      if (sel) {
+                        unawaited(widget.controller.addMuteTag(tag));
+                      } else {
+                        unawaited(widget.controller.removeMuteTag(tag));
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        VenireLivePreviewItem(
+          id: 'ctx_artist',
+          label: ptiloL10n(context, '画师作品页启用屏蔽', 'Mute on Artist Works'),
+          visible: artistWorksCtx,
+          placement: VenireLivePreviewPlacement.callout,
+          onVisibleChanged: (v) => setBool('browsing.artistWorks', v),
+          editorBuilder: (_) => const SizedBox.shrink(),
+        ),
+        VenireLivePreviewItem(
+          id: 'ctx_library',
+          label: ptiloL10n(context, '收藏库启用屏蔽', 'Mute in Library'),
+          visible: libraryCtx,
+          placement: VenireLivePreviewPlacement.callout,
+          onVisibleChanged: (v) => setBool('browsing.library', v),
+          editorBuilder: (_) => const SizedBox.shrink(),
+        ),
+      ],
+      stageBuilder: (_) => VenirePreviewStage(
+        key: const ValueKey('mute_live_stage'),
+        title: ptiloL10n(context, '屏蔽与过滤实时舞台', 'Mute & Filter Live Stage'),
+        subtitle: ptiloL10n(
+          context,
+          '点击过滤开关或预设标签胶囊即时预览拦截效果；其余场景在侧边引线中',
+          'Tap filter status or tag presets to preview muting; extra contexts sit in callouts',
+        ),
+        icon: Icons.block_rounded,
+        stage: stageCanvas,
+      ),
+    );
+  }
+}

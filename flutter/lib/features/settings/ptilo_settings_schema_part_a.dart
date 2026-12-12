@@ -381,7 +381,7 @@ const List<PtiloSettingFieldSpec> kPtiloSettingsSchemaPartA = [
     label: 'Detail Sidebar Placeholder Enabled',
     ktType: 'Boolean',
     kind: PtiloSettingFieldKind.toggle,
-    defaultValue: 'false',
+    defaultValue: 'true',
   ),
   PtiloSettingFieldSpec(
     key: 'cards.hideSingleArtworkTab',

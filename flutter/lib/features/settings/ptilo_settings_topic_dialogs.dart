@@ -263,9 +263,6 @@ showPtiloCreateTopicBottomSheet(BuildContext context) {
                   controller: ctrl,
                   decoration: InputDecoration(
                     labelText: ptiloL10n(ctx, '主题名称', 'Topic Name'),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 14),

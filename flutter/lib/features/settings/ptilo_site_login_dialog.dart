@@ -193,7 +193,6 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
           decoration: InputDecoration(
             isDense: true,
             labelText: label,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
       );

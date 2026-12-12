@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -41,6 +43,14 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
             'appearance.thumbnailShowCounter',
             true,
           );
+          final mediaMode = store.stringValue(
+            'appearance.detailMediaMode',
+            'auto',
+          );
+          final tabsPlacement = store.stringValue(
+            'appearance.detailTabsPlacement',
+            'overlay',
+          );
 
           final styleLabel = switch (containerStyle) {
             'card' => ptiloL10n(context, '圆角卡片', 'Rounded Card'),
@@ -80,6 +90,8 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
                     store.setValue('appearance.thumbnailBaseSizeDp', 40);
                     store.setValue('appearance.thumbnailStripCount', 0);
                     store.setValue('appearance.thumbnailShowCounter', true);
+                    store.setValue('appearance.detailMediaMode', 'auto');
+                    store.setValue('appearance.detailTabsPlacement', 'overlay');
                   },
                   child: Text(
                     ptiloSettingTranslations(context).ptilo.restore_defaults,
@@ -128,88 +140,77 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
                         ],
                       ),
                       const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: containerStyle == 'minimal'
-                              ? Colors.transparent
-                              : scheme.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(
-                            containerStyle == 'card' ? 16 : 999,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            if (showCounterBtn && pos == 'left') ...[
-                              _ThumbCounterPill('${activePage + 1}/16'),
-                              const SizedBox(width: 6),
-                            ],
-                            Expanded(
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: [
-                                    for (var i = 0; i < 9; i++) ...[
-                                      if (i > 0) const SizedBox(width: 6),
-                                      GestureDetector(
-                                        onTap: () =>
-                                            setState(() => activePage = i),
-                                        child: Container(
-                                          width: thumbSize
-                                              .toDouble()
-                                              .clamp(30, 52),
-                                          height: thumbSize
-                                              .toDouble()
-                                              .clamp(30, 52),
-                                          decoration: BoxDecoration(
-                                            color: i == activePage
-                                                ? scheme.primaryContainer
-                                                : scheme.surfaceContainerHighest,
-                                            borderRadius: BorderRadius.circular(
-                                              itemShape == 'square'
-                                                  ? 8
-                                                  : (itemShape == 'round'
-                                                      ? 26
-                                                      : (i == activePage
-                                                          ? 12
-                                                          : 20)),
-                                            ),
-                                            border: i == activePage
-                                                ? Border.all(
-                                                    color: scheme.primary,
-                                                    width: 2,
-                                                  )
-                                                : null,
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Text(
-                                            'P${i + 1}',
-                                            style: tt.labelSmall?.copyWith(
-                                              fontWeight: FontWeight.w800,
-                                              color: i == activePage
-                                                  ? scheme.onPrimaryContainer
-                                                  : scheme.onSurfaceVariant,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (showCounterBtn && pos == 'right') ...[
-                              const SizedBox(width: 6),
-                              _ThumbCounterPill('${activePage + 1}/16'),
-                            ],
-                          ],
+                      Center(
+                        child: VenireDetailThumbnailStrip(
+                          pageCount: 16,
+                          activePage: activePage,
+                          settings: loadPtiloThumbnailBarSettings(store),
+                          onSelectPage: (i) => setState(() => activePage = i),
                         ),
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  ptiloL10n(context, '多图切换模式', 'Multi-Page Switch Mode'),
+                  style: tt.labelLarge?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                PtiloConnectedPillGroup<String>(
+                  keyPrefix: 'detail_media_mode',
+                  expand: true,
+                  selectedValue: mediaMode,
+                  onSelected: (v) =>
+                      store.setValue('appearance.detailMediaMode', v),
+                  options: [
+                    (
+                      value: 'auto',
+                      label: ptiloL10n(context, '自动', 'Auto'),
+                      icon: null,
+                    ),
+                    (
+                      value: 'tabs',
+                      label: ptiloL10n(context, '标签页', 'Tabs'),
+                      icon: null,
+                    ),
+                    (
+                      value: 'strip',
+                      label: ptiloL10n(context, '缩略条', 'Strip'),
+                      icon: null,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  ptiloL10n(context, '标签栏位置', 'Tabs Placement'),
+                  style: tt.labelLarge?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                PtiloConnectedPillGroup<String>(
+                  keyPrefix: 'detail_tabs_placement',
+                  expand: true,
+                  selectedValue: tabsPlacement,
+                  onSelected: (v) =>
+                      store.setValue('appearance.detailTabsPlacement', v),
+                  options: [
+                    (
+                      value: 'overlay',
+                      label: ptiloL10n(context, '画布内嵌', 'Overlay'),
+                      icon: null,
+                    ),
+                    (
+                      value: 'outside',
+                      label: ptiloL10n(context, '画布下方', 'Outside'),
+                      icon: null,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -392,7 +393,7 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
                   style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 10),
-                Divider(
+                VenireDivider(
                   height: 1,
                   color: scheme.outlineVariant.withValues(alpha: 0.45),
                 ),
@@ -443,29 +444,3 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
     ),
   );
 }
-
-class _ThumbCounterPill extends StatelessWidget {
-  const _ThumbCounterPill(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: scheme.onPrimaryContainer,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-

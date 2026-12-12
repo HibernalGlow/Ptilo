@@ -4,7 +4,6 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
   List<Widget> _buildDownloadPane(BuildContext context) {
     final store = widget.settingsStore;
     final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
     final concurrent = store.intValue('download.concurrent', 3);
     final r18Split = store.boolValue('download.r18DivideSave', false);
     final aiSplit = store.boolValue(
@@ -46,64 +45,19 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
           PtiloSegmentedTile(
             index: 1,
             count: 2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: _dirCtrl,
-                  onChanged: (v) => store.setValue('download.dir', v.trim()),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHigh,
-                    labelText: ptiloL10n(
-                      context,
-                      '保存基础目录（留空为默认）',
-                      'Save Base Directory (blank = default)',
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
+            child: TextField(
+              controller: _dirCtrl,
+              onChanged: (v) => store.setValue('download.dir', v.trim()),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: scheme.surfaceContainerHigh,
+                labelText: ptiloL10n(
+                  context,
+                  '保存基础目录（留空为默认）',
+                  'Save Base Directory (blank = default)',
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _templateCtrl,
-                  onSubmitted: (v) {
-                    widget.controller.updateDownloadPathTemplate(v);
-                    store.setValue('download.pathTemplate', v);
-                  },
-                  onChanged: (v) => store.setValue('download.pathTemplate', v),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHigh,
-                    labelText: ptiloL10n(
-                      context,
-                      '文件命名模板 ({id} {title} {page})',
-                      'Filename Template ({id} {title} {page})',
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${ptiloL10n(context, '预览', 'Preview')}: 123456_${ptiloL10n(context, '示例作品', 'Sample')}_p${pageFrom1 ? (padZero ? '01' : '1') : (padZero ? '00' : '0')}.jpg',
-                  style: tt.bodySmall?.copyWith(color: scheme.primary),
-                ),
-                Text(
-                  ptiloL10n(
-                    context,
-                    '变量: {id} {title} {page} {author} {ext} · 条件块 {?_p=1:_p{page}} · 补零 {page:000}',
-                    'Vars: {id} {title} {page} {author} {ext}',
-                  ),
-                  style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -191,17 +145,30 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
           ),
         ),
       ),
-      if (widget.controller.previousPathTemplate != null)
-        KeyedSubtree(
-          key: _jumpKeys[3],
-          child: OutlinedButton(
-            onPressed: () {
-              widget.controller.rollbackDownloadPathTemplate();
-              _templateCtrl.text = widget.controller.downloadPathTemplate;
+      KeyedSubtree(
+        key: _jumpKeys[3],
+        child: VenireSettingsWideSlot(
+          child: PtiloDownloadPathPlannerCard(
+            template: store.stringValue(
+              'download.pathTemplate',
+              widget.controller.downloadPathTemplate,
+            ),
+            previousTemplate: widget.controller.previousPathTemplate,
+            settingsStore: store,
+            onApply: (tpl) {
+              widget.controller.updateDownloadPathTemplate(tpl);
+              store.setValue('download.pathTemplate', tpl);
             },
-            child: Text(t.ptilo.rollback),
+            onRollback: () {
+              widget.controller.rollbackDownloadPathTemplate();
+              store.setValue(
+                'download.pathTemplate',
+                widget.controller.downloadPathTemplate,
+              );
+            },
           ),
         ),
+      ),
       VenireSettingsWideSlot(child: PtiloDownloadPipelineStage(settingsStore: store)),
     ];
   }

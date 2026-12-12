@@ -69,6 +69,13 @@ extension _PtiloVisualSettingsNavPane on _PtiloVisualSettingsDetailPaneState {
         '${railStyle == 'CLASSIC_RAIL' ? ptiloL10n(context, '经典侧栏', 'Classic Rail') : ptiloL10n(context, '悬浮导航岛', 'Floating Island')} · $visibleCount ${ptiloL10n(context, '入口', 'items')} · ${quickReviewInBubble ? ptiloL10n(context, '气泡开', 'Bubbles On') : ptiloL10n(context, '气泡关', 'Bubbles Off')}';
 
     return [
+      VenireSettingsWideSlot(
+        child: PtiloNavigationLiveStage(
+          settingsStore: settingsStore,
+          sidebarExpanded: sidebarExpanded,
+          onToggleSidebarExpanded: onToggleSidebarExpanded,
+        ),
+      ),
       // 实时结构线框预览卡（1:1 对齐 baseline_31）
       M3ECard(
         variant: M3ECardVariant.filled,

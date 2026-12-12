@@ -370,7 +370,6 @@ class PtiloSyncJsonSection extends StatelessWidget {
                   hintText: t
                       .ptilo
                       .click_export_json_to_view_or_paste_a_config_json_and_click_import_restore,
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 10),

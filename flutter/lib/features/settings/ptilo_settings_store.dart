@@ -48,37 +48,47 @@ class PtiloSettingsStore extends ChangeNotifier {
   Map<String, Object>? _changesDuringHydrate;
   bool _boardsEditedDuringHydrate = false;
 
-  List<PtiloMeWidgetPlacement> _mePlacements = List.of(
-    kDefaultMeWidgetPlacements,
-  );
-  List<PtiloMeWidgetPlacement> _discoverPlacements = List.of(
-    kDefaultDiscoverWidgetPlacements,
-  );
-  List<PtiloMeWidgetPlacement> _followingPlacements = List.of(
-    kDefaultFollowingWidgetPlacements,
-  );
-  List<PtiloMeWidgetPlacement> _statsPlacements = List.of(
-    kDefaultStatsWidgetPlacements,
-  );
-  List<PtiloMeWidgetPlacement> _searchPlacements = List.of(
-    kDefaultSearchWidgetPlacements,
-  );
+  static final Map<String, List<PtiloMeWidgetPlacement>> _defaultBoards = {
+    'me': kDefaultMeWidgetPlacements,
+    'discover': kDefaultDiscoverWidgetPlacements,
+    'following': kDefaultFollowingWidgetPlacements,
+    'stats': kDefaultStatsWidgetPlacements,
+    'search': kDefaultSearchWidgetPlacements,
+  };
+
+  static final Map<String, List<String>> _builtInAllowedIds = {
+    'me': PtiloMeWidgetIds.all,
+    'discover': PtiloDiscoverWidgetIds.all,
+    'following': PtiloFollowingWidgetIds.all,
+    'stats': PtiloStatsWidgetIds.all,
+    'search': PtiloSearchWidgetIds.all,
+  };
+
+  final Map<String, List<PtiloMeWidgetPlacement>> _boardPlacements = {
+    'me': List.of(kDefaultMeWidgetPlacements),
+    'discover': List.of(kDefaultDiscoverWidgetPlacements),
+    'following': List.of(kDefaultFollowingWidgetPlacements),
+    'stats': List.of(kDefaultStatsWidgetPlacements),
+    'search': List.of(kDefaultSearchWidgetPlacements),
+  };
 
   bool get hydrated => _hydrated;
   bool get loading => _loading;
   String? get lastError => _lastError;
   String? get lastDiagnosticsJson => _lastDiagnosticsJson;
   bool get runningDiagnostics => _runningDiagnostics;
-  List<PtiloMeWidgetPlacement> get mePlacements =>
-      List.unmodifiable(_mePlacements);
+
+  List<PtiloMeWidgetPlacement> boardPlacements(String boardId) =>
+      List.unmodifiable(_boardPlacements[boardId] ?? const []);
+
+  List<PtiloMeWidgetPlacement> get mePlacements => boardPlacements('me');
   List<PtiloMeWidgetPlacement> get discoverPlacements =>
-      List.unmodifiable(_discoverPlacements);
+      boardPlacements('discover');
   List<PtiloMeWidgetPlacement> get followingPlacements =>
-      List.unmodifiable(_followingPlacements);
-  List<PtiloMeWidgetPlacement> get statsPlacements =>
-      List.unmodifiable(_statsPlacements);
+      boardPlacements('following');
+  List<PtiloMeWidgetPlacement> get statsPlacements => boardPlacements('stats');
   List<PtiloMeWidgetPlacement> get searchPlacements =>
-      List.unmodifiable(_searchPlacements);
+      boardPlacements('search');
 
   /// 便捷读取：先查 KV，再查 JSON 快照，最后回落默认值。
   String stringValue(String key, String fallback) {
@@ -238,10 +248,14 @@ class PtiloSettingsStore extends ChangeNotifier {
         'contextMenu.layout.ptilo_detail_more',
         'cards.cardTagDisplayMode',
         'cards.cardShowTags',
+        'cards.masonryHorizontalMode',
+        'cards.masonryHoverMagnifier',
+        'cards.socialHorizontalMode',
         'cards.detailPresentationStyle',
         'cards.detailSidebarSide',
         'cards.detailSidebarPinned',
         'cards.detailSidebarWidthDp',
+        'cards.detailSidebarPlaceholderEnabled',
         'detail.sidebarWidth',
         'danmaku.enabled',
         'danmaku.showInDetail',
@@ -453,101 +467,107 @@ class PtiloSettingsStore extends ChangeNotifier {
     }
   }
 
-  /// 更新「我的」小组件布局并通过 Rust 一等小组件 RPC 持久化（GAP-SET-003）。
-  Future<void> updateMePlacements(List<PtiloMeWidgetPlacement> next) async {
-    _mePlacements = List.of(next);
+  static bool isComposableSettingWidgetId(String id) =>
+      id.startsWith('setting:') ||
+      id == 'settings:recent' ||
+      id == 'settings:frequent';
+
+  /// 更新任意看板的布局（支持内置 5 大看板与 `pageTop.<page>` 等子页面看板）。
+  Future<void> updateBoardPlacements(
+    String boardId,
+    List<PtiloMeWidgetPlacement> next,
+  ) async {
+    if (next.isEmpty && !_defaultBoards.containsKey(boardId)) {
+      _boardPlacements.remove(boardId);
+    } else {
+      _boardPlacements[boardId] = List.of(next);
+    }
     await _persistWidgetBoards();
   }
+
+  /// 向指定看板固定（或更新）一个设置/动态小组件。
+  Future<void> pinWidgetToBoard(
+    String boardId,
+    PtiloMeWidgetPlacement placement,
+  ) async {
+    final current = List<PtiloMeWidgetPlacement>.of(
+      _boardPlacements[boardId] ?? const [],
+    );
+    final idx = current.indexWhere((e) => e.id == placement.id);
+    if (idx >= 0) {
+      current[idx] = current[idx].copyWith(
+        visible: true,
+        span: placement.span,
+        presentation: placement.presentation,
+      );
+    } else {
+      current.add(placement);
+    }
+    await updateBoardPlacements(boardId, current);
+  }
+
+  /// 从指定看板取消固定某个动态小组件。
+  Future<void> unpinWidgetFromBoard(String boardId, String widgetId) async {
+    final current = _boardPlacements[boardId];
+    if (current == null) return;
+    final next = current.where((e) => e.id != widgetId).toList(growable: false);
+    await updateBoardPlacements(boardId, next);
+  }
+
+  /// 更新「我的」小组件布局并通过 Rust 一等小组件 RPC 持久化（GAP-SET-003）。
+  Future<void> updateMePlacements(List<PtiloMeWidgetPlacement> next) =>
+      updateBoardPlacements('me', next);
 
   Future<void> resetMePlacements() =>
       updateMePlacements(kDefaultMeWidgetPlacements);
 
   /// 更新「发现」小组件布局，与「我的」共用同一套看板持久化契约。
-  Future<void> updateDiscoverPlacements(
-    List<PtiloMeWidgetPlacement> next,
-  ) async {
-    _discoverPlacements = List.of(next);
-    await _persistWidgetBoards();
-  }
+  Future<void> updateDiscoverPlacements(List<PtiloMeWidgetPlacement> next) =>
+      updateBoardPlacements('discover', next);
 
   Future<void> resetDiscoverPlacements() =>
       updateDiscoverPlacements(kDefaultDiscoverWidgetPlacements);
 
   /// 更新「动态」小组件布局，与「我的」「发现」「数据中心」共用同一套看板持久化契约。
-  Future<void> updateFollowingPlacements(
-    List<PtiloMeWidgetPlacement> next,
-  ) async {
-    _followingPlacements = List.of(next);
-    await _persistWidgetBoards();
-  }
+  Future<void> updateFollowingPlacements(List<PtiloMeWidgetPlacement> next) =>
+      updateBoardPlacements('following', next);
 
   Future<void> resetFollowingPlacements() =>
       updateFollowingPlacements(kDefaultFollowingWidgetPlacements);
 
   /// 更新「数据中心」小组件布局，与「我的」「发现」共用同一套看板持久化契约。
-  Future<void> updateStatsPlacements(List<PtiloMeWidgetPlacement> next) async {
-    _statsPlacements = List.of(next);
-    await _persistWidgetBoards();
-  }
+  Future<void> updateStatsPlacements(List<PtiloMeWidgetPlacement> next) =>
+      updateBoardPlacements('stats', next);
 
   Future<void> resetStatsPlacements() =>
       updateStatsPlacements(kDefaultStatsWidgetPlacements);
 
   /// 更新「搜索」超级看板布局（含自由高度 / 堆叠分组），与其他看板共用同一套持久化契约。
-  Future<void> updateSearchPlacements(List<PtiloMeWidgetPlacement> next) async {
-    _searchPlacements = List.of(next);
-    await _persistWidgetBoards();
-  }
+  Future<void> updateSearchPlacements(List<PtiloMeWidgetPlacement> next) =>
+      updateBoardPlacements('search', next);
 
   Future<void> resetSearchPlacements() =>
       updateSearchPlacements(kDefaultSearchWidgetPlacements);
 
   Future<void> _persistWidgetBoards() async {
     _boardsEditedDuringHydrate = true;
-    final meJson = _mePlacements.map((e) => e.toJson()).toList(growable: false);
-    final discoverJson = _discoverPlacements
-        .map((e) => e.toJson())
-        .toList(growable: false);
-    final followingJson = _followingPlacements
-        .map((e) => e.toJson())
-        .toList(growable: false);
-    final statsJson = _statsPlacements
-        .map((e) => e.toJson())
-        .toList(growable: false);
-    final searchJson = _searchPlacements
-        .map((e) => e.toJson())
-        .toList(growable: false);
-    _writeNested(_rawSnapshot, 'ptiloExtensions.widgetBoards.me.items', meJson);
+    final boardsPayloadMap = <String, Object?>{};
+    final kvFallbackPatch = <String, Object>{};
+    for (final entry in _boardPlacements.entries) {
+      final itemsJson = entry.value
+          .map((e) => e.toJson())
+          .toList(growable: false);
+      boardsPayloadMap[entry.key] = {'items': itemsJson};
+      kvFallbackPatch['ptiloExtensions.widgetBoards.${entry.key}.items'] =
+          itemsJson;
+    }
     _writeNested(
       _rawSnapshot,
-      'ptiloExtensions.widgetBoards.discover.items',
-      discoverJson,
-    );
-    _writeNested(
-      _rawSnapshot,
-      'ptiloExtensions.widgetBoards.following.items',
-      followingJson,
-    );
-    _writeNested(
-      _rawSnapshot,
-      'ptiloExtensions.widgetBoards.stats.items',
-      statsJson,
-    );
-    _writeNested(
-      _rawSnapshot,
-      'ptiloExtensions.widgetBoards.search.items',
-      searchJson,
+      'ptiloExtensions.widgetBoards',
+      boardsPayloadMap,
     );
     notifyListeners();
-    final boardPayload = jsonEncode({
-      'widgetBoards': {
-        'me': {'items': meJson},
-        'discover': {'items': discoverJson},
-        'following': {'items': followingJson},
-        'stats': {'items': statsJson},
-        'search': {'items': searchJson},
-      },
-    });
+    final boardPayload = jsonEncode({'widgetBoards': boardsPayloadMap});
     final write = _settingsWrites.then((_) async {
       try {
         final response = await client.transport.invoke(
@@ -566,13 +586,7 @@ class PtiloSettingsStore extends ChangeNotifier {
     _settingsWrites = write.then((_) {});
     final imported = await write;
     if (imported) return;
-    await setValues({
-      'ptiloExtensions.widgetBoards.me.items': meJson,
-      'ptiloExtensions.widgetBoards.discover.items': discoverJson,
-      'ptiloExtensions.widgetBoards.following.items': followingJson,
-      'ptiloExtensions.widgetBoards.stats.items': statsJson,
-      'ptiloExtensions.widgetBoards.search.items': searchJson,
-    });
+    await setValues(kvFallbackPatch);
   }
 
   Future<void> _hydrateMePlacementsFromRust() async {
@@ -590,42 +604,58 @@ class PtiloSettingsStore extends ChangeNotifier {
           final boards = decoded['widgetBoards'] is Map
               ? decoded['widgetBoards'] as Map
               : decoded;
-          final me = boards['me'];
-          if (me is Map && me['items'] is List) {
-            _applyParsedMePlacements(me['items'] as List);
-          }
-          final discover = boards['discover'];
-          if (discover is Map && discover['items'] is List) {
-            _applyParsedDiscoverPlacements(discover['items'] as List);
-          }
-          final following = boards['following'];
-          if (following is Map && following['items'] is List) {
-            _applyParsedFollowingPlacements(following['items'] as List);
-          }
-          final stats = boards['stats'];
-          if (stats is Map && stats['items'] is List) {
-            _applyParsedStatsPlacements(stats['items'] as List);
-          }
-          final search = boards['search'];
-          if (search is Map && search['items'] is List) {
-            _applyParsedSearchPlacements(search['items'] as List);
-          }
+          _applyBoardsMap(boards);
         }
       }
     } catch (_) {}
   }
 
+  void _applyBoardsMap(Map<dynamic, dynamic> boards) {
+    for (final entry in boards.entries) {
+      final boardId = entry.key?.toString();
+      final val = entry.value;
+      if (boardId == null || boardId.isEmpty) continue;
+      if (val is Map && val['items'] is List) {
+        _applyParsedBoard(boardId, val['items'] as List);
+      }
+    }
+  }
+
+  void _applyParsedBoard(String boardId, List<dynamic> raw) {
+    final defaults = _defaultBoards[boardId];
+    final allowedIds = _builtInAllowedIds[boardId];
+    if (defaults != null && allowedIds != null) {
+      final parsed = _parseBoardPlacements(
+        raw,
+        allowedIds: allowedIds,
+        defaults: defaults,
+      );
+      if (parsed.isNotEmpty) {
+        _boardPlacements[boardId] = parsed;
+      }
+      return;
+    }
+    final parsed = _parseBoardPlacements(
+      raw,
+      allowedIds: null,
+      defaults: const [],
+    );
+    if (parsed.isNotEmpty) {
+      _boardPlacements[boardId] = parsed;
+    } else {
+      _boardPlacements.remove(boardId);
+    }
+  }
+
   void _restoreMePlacementsFromSnapshot() {
-    final raw = _readNested('ptiloExtensions.widgetBoards.me.items');
-    if (raw is List && raw.isNotEmpty) {
-      _applyParsedMePlacements(raw);
+    final boardsRaw = _readNested('ptiloExtensions.widgetBoards');
+    if (boardsRaw is Map) {
+      _applyBoardsMap(boardsRaw);
     }
     final discoverRaw = _readNested(
       'ptiloExtensions.widgetBoards.discover.items',
     );
-    if (discoverRaw is List && discoverRaw.isNotEmpty) {
-      _applyParsedDiscoverPlacements(discoverRaw);
-    } else {
+    if (discoverRaw is! List || discoverRaw.isEmpty) {
       final legacyOrder = stringValue('discover.shelfModuleOrder', '');
       if (legacyOrder.trim().isNotEmpty) {
         try {
@@ -643,7 +673,9 @@ class PtiloSettingsStore extends ChangeNotifier {
             for (final def in kDefaultDiscoverWidgetPlacements) {
               if (seen.add(def.id)) migrated.add(def);
             }
-            if (migrated.isNotEmpty) _discoverPlacements = migrated;
+            if (migrated.isNotEmpty) {
+              _boardPlacements['discover'] = migrated;
+            }
           }
         } catch (_) {}
       }
@@ -651,9 +683,7 @@ class PtiloSettingsStore extends ChangeNotifier {
     final followingRaw = _readNested(
       'ptiloExtensions.widgetBoards.following.items',
     );
-    if (followingRaw is List && followingRaw.isNotEmpty) {
-      _applyParsedFollowingPlacements(followingRaw);
-    } else {
+    if (followingRaw is! List || followingRaw.isEmpty) {
       final legacyStyle = stringValue(
         'following.recommendedArtistsWidgetStyle',
         '',
@@ -662,79 +692,16 @@ class PtiloSettingsStore extends ChangeNotifier {
         try {
           final decoded = jsonDecode(legacyStyle);
           if (decoded is Map) {
-            _applyParsedFollowingPlacements([decoded]);
+            _applyParsedBoard('following', [decoded]);
           }
         } catch (_) {}
       }
-    }
-    final statsRaw = _readNested('ptiloExtensions.widgetBoards.stats.items');
-    if (statsRaw is List && statsRaw.isNotEmpty) {
-      _applyParsedStatsPlacements(statsRaw);
-    }
-    final searchRaw = _readNested('ptiloExtensions.widgetBoards.search.items');
-    if (searchRaw is List && searchRaw.isNotEmpty) {
-      _applyParsedSearchPlacements(searchRaw);
-    }
-  }
-
-  void _applyParsedMePlacements(List<dynamic> raw) {
-    final parsed = _parseBoardPlacements(
-      raw,
-      allowedIds: PtiloMeWidgetIds.all,
-      defaults: kDefaultMeWidgetPlacements,
-    );
-    if (parsed.isNotEmpty) {
-      _mePlacements = parsed;
-    }
-  }
-
-  void _applyParsedDiscoverPlacements(List<dynamic> raw) {
-    final parsed = _parseBoardPlacements(
-      raw,
-      allowedIds: PtiloDiscoverWidgetIds.all,
-      defaults: kDefaultDiscoverWidgetPlacements,
-    );
-    if (parsed.isNotEmpty) {
-      _discoverPlacements = parsed;
-    }
-  }
-
-  void _applyParsedFollowingPlacements(List<dynamic> raw) {
-    final parsed = _parseBoardPlacements(
-      raw,
-      allowedIds: PtiloFollowingWidgetIds.all,
-      defaults: kDefaultFollowingWidgetPlacements,
-    );
-    if (parsed.isNotEmpty) {
-      _followingPlacements = parsed;
-    }
-  }
-
-  void _applyParsedStatsPlacements(List<dynamic> raw) {
-    final parsed = _parseBoardPlacements(
-      raw,
-      allowedIds: PtiloStatsWidgetIds.all,
-      defaults: kDefaultStatsWidgetPlacements,
-    );
-    if (parsed.isNotEmpty) {
-      _statsPlacements = parsed;
-    }
-  }
-
-  void _applyParsedSearchPlacements(List<dynamic> raw) {
-    final parsed = _parseBoardPlacements(
-      raw,
-      allowedIds: PtiloSearchWidgetIds.all,
-      defaults: kDefaultSearchWidgetPlacements,
-    );
-    if (parsed.isNotEmpty) {
-      _searchPlacements = parsed;
     }
   }
 
   List<PtiloMeWidgetPlacement> _parseBoardPlacements(
     List<dynamic> raw, {
-    required List<String> allowedIds,
+    required List<String>? allowedIds,
     required List<PtiloMeWidgetPlacement> defaults,
   }) {
     final defaultsById = {for (final d in defaults) d.id: d};
@@ -760,7 +727,11 @@ class PtiloSettingsStore extends ChangeNotifier {
             );
           }
         }
-        if (allowedIds.contains(p.id) && seen.add(p.id)) {
+        final allowed =
+            allowedIds == null ||
+            allowedIds.contains(p.id) ||
+            isComposableSettingWidgetId(p.id);
+        if (allowed && seen.add(p.id)) {
           parsed.add(p);
         }
       }

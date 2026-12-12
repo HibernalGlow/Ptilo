@@ -507,7 +507,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                         labelText: t
                             .ptilo
                             .webdav_server_address_e_g_https_dav_jianguoyun_com_dav,
-                        border: OutlineInputBorder(),
                       ),
                     ),
                     if (_webDavUrlCtrl.text.trim().startsWith('http://')) ...[
@@ -527,7 +526,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                       decoration: InputDecoration(
                         isDense: true,
                         labelText: t.ptilo.remote_file_path,
-                        border: OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -540,7 +538,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                             decoration: InputDecoration(
                               isDense: true,
                               labelText: t.ptilo.username,
-                              border: OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -557,7 +554,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                                         .ptilo
                                         .password_app_password_saved_leave_blank_to_keep
                                   : t.ptilo.password_app_password,
-                              border: const OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -587,7 +583,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                             : t
                                   .ptilo
                                   .github_personal_access_token_repo_scope_required,
-                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -601,7 +596,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                             decoration: InputDecoration(
                               isDense: true,
                               labelText: t.ptilo.repository_owner_repo,
-                              border: OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -614,7 +608,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                             decoration: InputDecoration(
                               isDense: true,
                               labelText: t.ptilo.branch,
-                              border: OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -627,7 +620,6 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                       decoration: InputDecoration(
                         isDense: true,
                         labelText: t.ptilo.sync_file_path,
-                        border: OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -924,7 +916,6 @@ class _PtiloSyncPathDialogState extends State<_PtiloSyncPathDialog> {
         controller: _ctrl,
         decoration: InputDecoration(
           labelText: widget.label,
-          border: const OutlineInputBorder(),
         ),
       ),
     );
