@@ -8,12 +8,9 @@
 //  ObjC 桥要么引 `objc2`；本仓在 Apple 侧已有同形态先例（`com.breeze.macos/activity`、
 //  `GpuPresentBridgeMac`）。
 //
-//  API 形状是**从 SDK 的 swiftinterface 现读并用探针验过**的（`.local/apple-probe/`）：
-//   - `LanguageAvailability.status(from:to:)` → installed / supported / unsupported
-//   - `TranslationSession` 唯一的公开构造器是 `init(installedSource:target:)`（macOS 26+），
-//     **名字本身就要求语言包已装**；SDK 里没有任何下载入口（`canRequestDownloads` 在本机实测
-//     为 false），所以「没装」只能回状态让 Dart 侧引导用户去系统设置，别在这儿试。
-//   - 整批一次 `translations(from:)`：漫画一页 15 块，逐条建会话会把 300 ms 变成几秒。
+//  `status` 供界面展示；实际翻译以会话结果和 TranslationError 为准。
+//  macOS 26+ 的 `installedSource` 会话只能使用已安装的资源，不会弹出下载授权。
+//  保持一次调用翻译整批文本，避免逐条创建会话。
 //
 import Cocoa
 import FlutterMacOS
@@ -90,7 +87,21 @@ class TranslationBridgeMac: NSObject {
                 // 条数必须等长：Dart 侧按块下标回填，少一条就整页串行（那边也有硬校验，两边都要有）。
                 reply(["texts": responses.map { $0.targetText }], result)
             } catch {
-                result(FlutterError(code: "translate", message: "系统翻译失败：\(error)", details: nil))
+                let code: String
+                switch error {
+                case TranslationError.notInstalled:
+                    code = "notInstalled"
+                case TranslationError.unsupportedSourceLanguage,
+                     TranslationError.unsupportedTargetLanguage,
+                     TranslationError.unsupportedLanguagePairing:
+                    code = "unsupported"
+                default:
+                    code = "translate"
+                }
+                let message = "系统翻译失败：\(error)"
+                DispatchQueue.main.async {
+                    result(FlutterError(code: code, message: message, details: nil))
+                }
             }
         }
     }
