@@ -44,14 +44,11 @@ void main() {
         of: status,
         matching: find.byType(SelectionArea),
       );
-      final pane = find.byKey(const ValueKey('settings_pane_backup'));
-      await tester.scrollUntilVisible(
-        syncNow,
-        300,
-        scrollable: find
-            .descendant(of: pane, matching: find.byType(Scrollable))
-            .first,
+      await tester.tap(
+        find.byKey(const ValueKey('settings_pager_tab_backup.sync')),
       );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(syncNow);
       await tester.pumpAndSettle();
 
       void expectStatus(String message) {

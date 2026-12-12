@@ -115,6 +115,28 @@ void main() {
     );
   }
 
+  testWidgets('novel selection download opens the merge studio for checked works', (tester) async {
+    final transport = _ArtistTransport(novelsOnly: true);
+    final c = _controller(transport);
+    await _mount(tester, c, size: const Size(737, 510));
+    await _tapTab(tester, 'novels');
+    await tester.tap(_key('ptilo_artist_select_mode_btn'));
+    await tester.pumpAndSettle();
+    final novel = _key('ptilo_artist_select_novel:201');
+    await tester.ensureVisible(novel);
+    await tester.tap(novel);
+    await tester.pumpAndSettle();
+    final download = _key('artist_batch_download_btn');
+    await tester.ensureVisible(download);
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(_key('ptilo_novel_merge_studio_sheet'), findsOneWidget);
+    expect(transport.paramsFor('download.novel'), isEmpty);
+    expect(transport.paramsFor('download.novels'), isEmpty);
+    expect((transport.paramsFor('novel.merge.sort').single['items'] as List).single['id'], '201');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'all selects mixed works and routes batch actions by media type',
     (tester) async {
@@ -349,8 +371,9 @@ void main() {
       expect(_key('ptilo_artist_novel_novel:202'), findsOneWidget);
       expect(find.text('2 / 4'), findsOneWidget);
 
-      expect(call['tag'], 'NovelTag');
-      expect(_key('ptilo_artist_tag_filter_NovelTag'), findsOneWidget);
+      await tester.tap(_key('ptilo_artist_collection_filter_btn'));
+      await tester.pumpAndSettle();
+      expect(_key('ptilo_collection_tag_filter_NovelTag'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -364,7 +387,8 @@ void main() {
 
     expect(c.bubbles.activeWorkspace?.displayTitle, 'River Artist');
     await _tapTab(tester, 'info');
-    expect(find.text('UID 42 · @river'), findsOneWidget);
+    expect(find.text('42'), findsOneWidget);
+    expect(find.text('@river'), findsOneWidget);
     expect(find.text('https://example.test/river'), findsOneWidget);
     final bioText = find.text(_bio);
     expect(tester.widget<Text>(bioText).maxLines, 6);
@@ -463,11 +487,11 @@ void main() {
 
       await tester.tap(_key('ptilo_artist_layout_btn'));
       await tester.pumpAndSettle();
-      expect(c.layoutModeFor('artist'), PtiloFeedLayoutMode.grid);
+      expect(c.layoutModeFor('artist'), PtiloFeedLayoutMode.stream);
       expect(c.layoutModeFor('discover'), PtiloFeedLayoutMode.masonry);
       expect(transport.paramsFor('feed.layout.set').single, {
         'destination': 'artist',
-        'layoutMode': 'grid',
+        'layoutMode': 'stream',
       });
 
       c.addSearchArtistFilter('artist:99', 'Other artist');
@@ -646,6 +670,7 @@ class _ArtistTransport implements PtiloCoreTransport {
       return delayedNovels!.future;
     }
     return ok(switch (method) {
+      'novel.merge.sort' => {'items': params['items']},
       'user.workspace_bundle' => {
         'profile': {
           'id': 42,
@@ -696,8 +721,6 @@ class _ArtistTransport implements PtiloCoreTransport {
         'files': ['/downloads/work'],
         'outputPath': '/downloads/work',
       },
-      'bookmark.add' || 'bookmark.remove' => {'bookmarked': true},
-      'novel.bookmarks.add' || 'novel.bookmarks.remove' => {'bookmarked': true},
       'novel.read' => {...novelSummary, 'text': 'This is the story text.'},
       _ => {},
     });

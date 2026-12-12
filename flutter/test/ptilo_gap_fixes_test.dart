@@ -13,7 +13,6 @@ import 'package:ptilo_flutter/features/reader/ptilo_manga_reader_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
-import 'package:ptilo_flutter/features/reader/ptilo_novel_reader_view.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
@@ -25,6 +24,8 @@ import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
+
+part 'ptilo_gap_ranking_catalog_test_part.dart';
 
 final class _NoopDispatcher implements CapabilityDispatcher {
   @override
@@ -618,81 +619,7 @@ void main() {
     },
   );
 
-  testWidgets(
-    'GAP-READ-006: novel merge studio smart sort places 第2章 before 第10章',
-    (tester) async {
-      await tester.pumpWidget(
-        _wrapTestApp(
-          Builder(
-            builder: (context) => FilledButton(
-              onPressed: () => showPtiloNovelMergeStudioSheet(
-                context,
-                items: const [
-                  PtiloNovelMergeItem(
-                    id: '10',
-                    title: '第10章 终幕',
-                    authorName: 'A',
-                    content: 'c10',
-                  ),
-                  PtiloNovelMergeItem(
-                    id: '2',
-                    title: '第2章 起步',
-                    authorName: 'A',
-                    content: 'c2',
-                  ),
-                ],
-              ),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(const ValueKey('novel_merge_smart_sort_btn')),
-      );
-      await tester.pumpAndSettle();
-
-      final y2 = tester.getTopLeft(find.text('第2章 起步')).dy;
-      final y10 = tester.getTopLeft(find.text('第10章 终幕')).dy;
-      expect(y2, lessThan(y10));
-    },
-  );
-
-  test(
-    'GAP-SRCH-005: ranking catalog matches 19 CMP/Rust modes with R-18 filter',
-    () {
-      final nonLocal = PtiloRankingDimension.forCategory(
-        includeR18: true,
-        includeLocal: false,
-      );
-      expect(nonLocal.length, 19);
-      expect(
-        PtiloRankingDimension.forCategory(
-          manga: false,
-          includeR18: true,
-          includeLocal: false,
-        ).length,
-        14,
-      );
-      expect(
-        PtiloRankingDimension.forCategory(
-          manga: true,
-          includeR18: true,
-          includeLocal: false,
-        ).length,
-        5,
-      );
-      final safeOnly = PtiloRankingDimension.forCategory(
-        includeR18: false,
-        includeLocal: false,
-      );
-      expect(safeOnly.every((d) => !d.isR18), isTrue);
-      expect(safeOnly.length, 12);
-    },
-  );
+  registerRankingCatalogGapTest();
 
   test('GAP-REV-001/002/003: QuickReview persists per account and scoped reset preserves other batches & clears undo', () async {
     final persisted = <int, Map<String, Object?>>{};

@@ -2,8 +2,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 final _discoverPage = find.byKey(const ValueKey('ptilo_discover_page'));
 
@@ -58,6 +60,57 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(transport.refreshRequests, 0);
+  }, variant: _platforms);
+
+  testWidgets('Discover derives medium layout from its local content width', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1600, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: _RefreshTransport()),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 760,
+              child: PtiloDiscoverView(
+                controller: controller,
+                onOpenDetail: (_, {page = 0}) {},
+                onOpenArtist: (_, _) {},
+                onOpenTagSearch: (_) {},
+                onOpenRecommend: () {},
+                onOpenRanking: () {},
+                onOpenSearch: () {},
+                onOpenQuickReview: () {},
+                onOpenSettings: () {},
+                onOpenLayoutPopover: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<SuperGrid>(
+            find.byKey(const ValueKey('ptilo_discover_super_grid')),
+          )
+          .crossAxisCount,
+      3,
+    );
+    // The same 1600dp window is deliberately hosting a 760dp content pane.
+    // Medium mode must not render the expanded text label for the feed action.
+    expect(find.text(t.ptilo.feed), findsNothing);
   }, variant: _platforms);
 
   testWidgets('desktop wheel scrolling back to the top does not refresh', (
