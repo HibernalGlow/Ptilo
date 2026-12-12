@@ -1,3 +1,5 @@
+mod external_credentials;
+
 use super::*;
 
 impl VendorPixivService {
@@ -371,13 +373,7 @@ impl VendorPixivService {
                             .collect()
                     })
                     .unwrap_or_default();
-                let mut creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
-                let _ = self.local.with_conn(|c| {
-                    crate::external_sites::bulk_and_challenge::merge_stored_session_into_credentials(
-                        c, source_id, &mut creds,
-                    );
-                    Ok(())
-                });
+                let creds = self.external_site_credentials(params, source_id);
                 let req = crate::external_sites::ExternalSearchRequest {
                     engine,
                     source_id: source_id.to_string(),
@@ -418,13 +414,7 @@ impl VendorPixivService {
                     .unwrap_or(engine_raw);
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 let post_id = required_str(params, "postId")?;
-                let mut creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
-                let _ = self.local.with_conn(|c| {
-                    crate::external_sites::bulk_and_challenge::merge_stored_session_into_credentials(
-                        c, source_id, &mut creds,
-                    );
-                    Ok(())
-                });
+                let creds = self.external_site_credentials(params, source_id);
                 let post = crate::external_sites::fetch_external_post_detail(
                     engine, source_id, base_url, post_id, &creds,
                 )
@@ -483,7 +473,7 @@ impl VendorPixivService {
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 let query = params.get("query").and_then(Value::as_str).unwrap_or("");
                 let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(20) as u32;
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let items = crate::external_sites::capabilities_and_discovery::autocomplete_tags(
                     engine, source_id, base_url, query, limit, &creds,
                 )
@@ -506,9 +496,17 @@ impl VendorPixivService {
                 let date = params.get("date").and_then(Value::as_str);
                 let page = params.get("page").and_then(Value::as_u64).unwrap_or(1) as u32;
                 let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(30) as u32;
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let ratings = params
+                    .get("ratings")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>();
+                let creds = self.external_site_credentials(params, source_id);
                 let res = crate::external_sites::capabilities_and_discovery::fetch_popular_posts(
-                    engine, source_id, base_url, range, date, page, limit, &creds,
+                    engine, source_id, base_url, range, date, page, limit, &ratings, &creds,
                 )
                 .await?;
                 let items: Vec<Value> = res
@@ -613,7 +611,18 @@ impl VendorPixivService {
                 })))
             }
             "booru.fanout_search" => {
-                let req = crate::external_sites::fanout::parse_fanout_rpc_params(params)?;
+                let mut req = crate::external_sites::fanout::parse_fanout_rpc_params(params)?;
+                if let Some(proxy) = self
+                    .local
+                    .load_effective_network_config()
+                    .explicit_proxy_url()
+                {
+                    for target in &mut req.sources {
+                        if target.credentials.proxy_url.trim().is_empty() {
+                            target.credentials.proxy_url.clone_from(&proxy);
+                        }
+                    }
+                }
                 let res = crate::external_sites::fanout::fanout_search(&req).await?;
                 Ok(envelope(
                     crate::external_sites::fanout::fanout_response_to_json(&res),

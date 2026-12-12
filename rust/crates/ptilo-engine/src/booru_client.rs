@@ -107,58 +107,93 @@ pub fn normalize_booru_response(
     source_id: &str,
     raw: &Value,
 ) -> Vec<BooruPostItem> {
-    let array = match engine {
-        BooruEngineKind::Gelbooru => raw
-            .get("post")
-            .and_then(Value::as_array)
-            .or_else(|| raw.as_array()),
-        _ => raw.as_array(),
-    };
-    let Some(list) = array else {
-        return Vec::new();
-    };
-    list.iter()
-        .filter_map(|item| normalize_single_post(source_id, item))
+    booru_rows(engine, raw)
+        .iter()
+        .filter_map(|row| normalize_single_post(source_id, row))
         .collect()
 }
 
-fn normalize_single_post(source_id: &str, raw: &Value) -> Option<BooruPostItem> {
-    let id = raw.get("id").and_then(|v| {
-        v.as_u64()
-            .map(|n| n.to_string())
-            .or_else(|| v.as_str().map(ToOwned::to_owned))
-    })?;
-    let tag_str = raw
-        .get("tag_string")
-        .or_else(|| raw.get("tags"))
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let tags: Vec<String> = tag_str
-        .split_whitespace()
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .collect();
-    let artist = raw
-        .get("tag_string_artist")
-        .or_else(|| raw.get("author"))
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
+/// Gelbooru 0.2 variants wrap either a list or a single post, sometimes twice.
+pub(crate) fn booru_rows(engine: BooruEngineKind, raw: &Value) -> &[Value] {
+    let rows = if engine == BooruEngineKind::Gelbooru {
+        raw.get("post")
+            .or_else(|| raw.pointer("/posts/post"))
+            .or_else(|| raw.get("posts"))
+            .unwrap_or(raw)
+    } else {
+        raw
+    };
+    if let Some(list) = rows.as_array() {
+        list
+    } else if rows.get("id").is_some() {
+        std::slice::from_ref(rows)
+    } else {
+        &[]
+    }
+}
+
+pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<BooruPostItem> {
+    let id = raw.get("id")?;
+    let id = id
+        .as_u64()
+        .or_else(|| id.as_str()?.trim().parse().ok())?
+        .to_string();
+    let text = |keys: &[&str]| {
+        keys.iter().find_map(|k| {
+            raw.get(k)?
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+    };
+    let number = |keys: &[&str], default| {
+        keys.iter()
+            .find_map(|k| {
+                let v = raw.get(k)?;
+                v.as_i64()
+                    .and_then(|n| i32::try_from(n).ok())
+                    .or_else(|| v.as_str()?.trim().parse().ok())
+            })
+            .unwrap_or(default)
+    };
+    let tags: Vec<String> = match raw.get("tags").and_then(Value::as_array) {
+        Some(list) => list
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        None => text(&["tag_string", "tags"])
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+    };
+    let artist = text(&["tag_string_artist", "author"])
         .unwrap_or(source_id)
-        .to_string();
-    let preview_url = raw
-        .get("large_file_url")
-        .or_else(|| raw.get("sample_url"))
-        .or_else(|| raw.get("preview_file_url"))
-        .or_else(|| raw.get("preview_url"))
-        .or_else(|| raw.get("file_url"))
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let file_url = raw
-        .get("file_url")
-        .and_then(Value::as_str)
-        .unwrap_or(&preview_url)
-        .to_string();
+        .to_owned();
+    let preview_url = text(&[
+        "preview_file_url",
+        "preview_url",
+        "previewUrl",
+        "sample_url",
+        "sampleUrl",
+        "large_file_url",
+        "file_url",
+        "fileUrl",
+    ])
+    .unwrap_or_default()
+    .to_owned();
+    let file_url = text(&[
+        "file_url",
+        "fileUrl",
+        "large_file_url",
+        "sample_url",
+        "sampleUrl",
+    ])
+    .unwrap_or(&preview_url)
+    .to_owned();
     let title = tags.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
 
     Some(BooruPostItem {
@@ -170,23 +205,11 @@ fn normalize_single_post(source_id: &str, raw: &Value) -> Option<BooruPostItem> 
             title
         },
         author_name: artist,
-        rating: raw
-            .get("rating")
-            .and_then(Value::as_str)
-            .unwrap_or("g")
-            .to_string(),
-        width: raw
-            .get("image_width")
-            .or_else(|| raw.get("width"))
-            .and_then(Value::as_i64)
-            .unwrap_or(900) as i32,
-        height: raw
-            .get("image_height")
-            .or_else(|| raw.get("height"))
-            .and_then(Value::as_i64)
-            .unwrap_or(1200) as i32,
-        score: raw.get("score").and_then(Value::as_i64).unwrap_or(0) as i32,
-        favorite_count: raw.get("fav_count").and_then(Value::as_i64).unwrap_or(0) as i32,
+        rating: text(&["rating"]).unwrap_or("unknown").to_owned(),
+        width: number(&["image_width", "width"], 900),
+        height: number(&["image_height", "height"], 1200),
+        score: number(&["score"], 0),
+        favorite_count: number(&["fav_count"], 0),
         md5: raw
             .get("md5")
             .and_then(Value::as_str)
