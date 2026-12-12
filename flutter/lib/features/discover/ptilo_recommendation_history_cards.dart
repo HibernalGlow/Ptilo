@@ -573,7 +573,6 @@ class _HistoryLocatorState extends State<_HistoryLocator> {
             autofocus: true,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              border: const OutlineInputBorder(),
               labelText: texts.recommend_history_locate_hint,
             ),
             onChanged: (text) => setState(() => _value = text),

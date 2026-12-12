@@ -10,6 +10,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_artwork_magnifier_lens.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
@@ -19,6 +20,7 @@ export 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 export 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_stage.dart';
 
 part 'ptilo_feed_tag_and_article_cards.dart';
+part 'ptilo_feed_card_metadata.dart';
 
 /// 1:1 复刻原版 Ptilo `PtiloIllustMasonryCard`：
 /// - 真实图片渲染（纯血 Kotlin ECH 磁盘缓存 + Referer 回退）；
@@ -42,6 +44,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
     this.infoStyle = PtiloCardInfoStyle.overlay,
     this.enableMultiCarousel = false,
     this.enableDragFollow = true,
+    this.enableHoverMagnifier = true,
     this.aspectRatio,
     this.rankBadge,
     this.metaBadge,
@@ -71,6 +74,9 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
 
   /// 按压时的弹性放大与拖动跟随动效；关闭后卡片不再跟随指针位移。
   final bool enableDragFollow;
+
+  /// 桌面端悬停磁力放大镜波浪；需同时开启 `cards.masonryHoverMagnifier`。
+  final bool enableHoverMagnifier;
   final double? aspectRatio;
   final int? rankBadge;
   final String? metaBadge;
@@ -82,6 +88,8 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
   final ValueChanged<String>? onToggleMuteTag;
   final ValueChanged<String>? onSearchTagFromMenu;
   final VoidCallback? onOpenInBubble;
+
+  /// Isolates a fragment of this same card for the settings layer canvas.
 
   @override
   State<PtiloOverlayArtworkCard> createState() =>
@@ -128,6 +136,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
     final scheme = Theme.of(context).colorScheme;
     final art = widget.artwork;
     final cardInfo = PtiloCardSettingsScope.of(context);
+    final isPreviewing = VenireSettingAnchor.isPreviewing(context);
     final classifiedTags = cardInfo.showTags
         ? classifyAndSortCardTags(
             tags: art.tags,
@@ -136,6 +145,15 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             favoritesOnly: cardInfo.showFavoriteTagsOnly,
           )
         : const <ClassifiedCardTag>[];
+    final storedRadius = PtiloCardSettingsScope.storeOf(context);
+    final cardRadius = storedRadius?.hasKey('cards.cardCornerRadiusDp') == true
+        ? BorderRadius.circular(
+            storedRadius!
+                .intValue('cards.cardCornerRadiusDp', 18)
+                .clamp(0, 64)
+                .toDouble(),
+          )
+        : tokens.cardRadius;
     final mediaUrls = art.resolvedMediaUrls;
     final cardUrls = art.cardCarouselUrls;
     final useCarousel = widget.enableMultiCarousel && cardUrls.length > 1;
@@ -154,7 +172,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
           final isConstrainedHeight = containerHeight < 168.0;
           final isTightCard = isLandscape || isConstrainedHeight;
           final hasTopBadges =
-              PtiloCardSettingsScope.of(context).showBadges &&
+              cardInfo.showBadges &&
               (widget.rankBadge != null ||
                   art.pageCount > 1 ||
                   mediaUrls.length > 1 ||
@@ -267,60 +285,25 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                   ),
                 ),
               // 顶部角标组（排名 / 页数 / 系列 / AI / R-18）
-              if (PtiloCardSettingsScope.of(context).showBadges)
+              if (cardInfo.showBadges || isPreviewing)
                 Positioned(
                   top: badgeInset,
                   left: badgeInset,
                   child: IgnorePointer(
-                    child: Wrap(
-                      spacing: isTightCard ? 3 : 4,
-                      children: [
-                        if (widget.rankBadge != null &&
-                            PtiloCardSettingsScope.of(context).showRankBadge)
-                          _CornerBadge(
-                            label: '#${widget.rankBadge}',
-                            background: scheme.primary,
-                            foreground: scheme.onPrimary,
-                          ),
-                        if ((art.pageCount > 1 || mediaUrls.length > 1) &&
-                            PtiloCardSettingsScope.of(context).showPageBadge)
-                          _CornerBadge(
-                            label: useCarousel
-                                ? '${(_activePage + 1).clamp(1, mediaUrls.length)}/${mediaUrls.length}P'
-                                : '${art.pageCount > mediaUrls.length ? art.pageCount : mediaUrls.length}P',
-                            background: Colors.black.withValues(alpha: 0.62),
-                            foreground: Colors.white,
-                          ),
-                        if (art.seriesId != null)
-                          _CornerBadge(
-                            label: t.ptilo.series,
-                            background: scheme.secondaryContainer,
-                            foreground: scheme.onSecondaryContainer,
-                          ),
-                        if (art.isAi &&
-                            PtiloCardSettingsScope.of(context).showAiBadge)
-                          _CornerBadge(
-                            label: 'AI',
-                            background: scheme.tertiaryContainer,
-                            foreground: scheme.onTertiaryContainer,
-                          ),
-                        if (art.isR18 &&
-                            PtiloCardSettingsScope.of(context).showR18Badge)
-                          _CornerBadge(
-                            label: 'R-18',
-                            background: scheme.errorContainer,
-                            foreground: scheme.onErrorContainer,
-                          ),
-                        if (widget.metaBadge != null &&
-                            widget.metaBadge!.isNotEmpty)
-                          _CornerBadge(
-                            label: widget.metaBadge!,
-                            background: scheme.secondaryContainer.withValues(
-                              alpha: 0.94,
+                    ignoring: !isPreviewing,
+                    child: VenireSettingAnchor(
+                      id: 'badges',
+                      child: cardInfo.showBadges
+                          ? _buildCardBadges(
+                              context,
+                              cardInfo,
+                              compact: isTightCard,
+                              useCarousel: useCarousel,
+                            )
+                          : const _PreviewHiddenAnchorSlot(
+                              label: '3P',
+                              onDark: true,
                             ),
-                            foreground: scheme.onSecondaryContainer,
-                          ),
-                      ],
                     ),
                   ),
                 ),
@@ -341,7 +324,11 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                         ),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: GlyphIcon(AppGlyphs.box, size: 13, color: scheme.onSecondaryContainer),
+                      child: GlyphIcon(
+                        AppGlyphs.box,
+                        size: 13,
+                        color: scheme.onSecondaryContainer,
+                      ),
                     ),
                   ),
                 ),
@@ -404,12 +391,13 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                     child: ClipRect(
                       child: _buildMetaContent(
                         context,
+                        cardInfo,
                         classifiedTags,
                         onDarkOverlay: true,
                         compact: isTightCard,
                         narrowCard: constraints.maxWidth < 210,
                         budget: PtiloOverlayBudget.resolve(
-                          info: PtiloCardSettingsScope.of(context),
+                          info: cardInfo,
                           containerHeight: containerHeight,
                           isTightCard: isTightCard,
                         ),
@@ -449,289 +437,152 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
           )
         : buildImageArea();
 
-    final card = M3ECard(
-      variant: M3ECardVariant.filled,
-      color: scheme.surfaceContainerLow,
-      borderRadius: tokens.cardRadius,
-      elevation: PtiloCardSettingsScope.of(context).elevation,
-      padding: EdgeInsets.zero,
-      onPressed: widget.onOpenDetail,
-      child: widget.infoStyle == PtiloCardInfoStyle.below
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                mediaBox,
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 8, 9),
-                  child: _buildMetaContent(
-                    context,
-                    classifiedTags,
-                    onDarkOverlay: false,
+    final card = VenireSettingAnchor(
+      id: 'surface',
+      child: M3ECard(
+        variant: M3ECardVariant.filled,
+        color: scheme.surfaceContainerLow,
+        borderRadius: cardRadius,
+        elevation: cardInfo.elevation,
+        padding: EdgeInsets.zero,
+        onPressed: widget.onOpenDetail,
+        child: widget.infoStyle == PtiloCardInfoStyle.below
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  mediaBox,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 8, 9),
+                    child: _buildMetaContent(
+                      context,
+                      cardInfo,
+                      classifiedTags,
+                      onDarkOverlay: false,
+                    ),
                   ),
-                ),
-              ],
-            )
-          : mediaBox,
-    );
-    return PtiloSceneContextMenuRegion(
-      title: art.title,
-      artworkId: art.id,
-      bookmarked: widget.bookmarked,
-      isKept: widget.isKept,
-      onOpenDetail: widget.onOpenDetail,
-      onToggleBookmark: widget.onToggleBookmark,
-      onToggleKeep: widget.onToggleKeep,
-      onOpenArtist: widget.onOpenArtist,
-      onQuickDownload: widget.onQuickDownload,
-      onOpenInBubble: widget.onOpenInBubble,
-      child: VenireElasticPress(
-        enabled: widget.enableDragFollow,
-        child: PtiloCardSettingsScope.of(context).borderWidth <= 0
-            ? card
-            : DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  borderRadius: tokens.cardRadius,
-                  border: Border.all(
-                    color: scheme.outlineVariant,
-                    width: PtiloCardSettingsScope.of(context).borderWidth,
-                  ),
-                ),
-                child: card,
-              ),
+                ],
+              )
+            : mediaBox,
       ),
     );
-  }
-
-  Widget _buildMetaContent(
-    BuildContext context,
-    List<ClassifiedCardTag> classifiedTags, {
-    required bool onDarkOverlay,
-    bool compact = false,
-    bool narrowCard = false,
-    PtiloOverlayBudget? budget,
-  }) {
-    final info = PtiloCardSettingsScope.of(context);
-    final showTags =
-        (budget?.showTags ?? info.showTags) && classifiedTags.isNotEmpty;
-    final scheme = Theme.of(context).colorScheme;
-    final art = widget.artwork;
-    final titleColor = onDarkOverlay ? Colors.white : scheme.onSurface;
-    final tagBg = onDarkOverlay
-        ? Colors.black.withValues(alpha: 0.45)
-        : scheme.surfaceContainerHighest;
-    final tagFg = onDarkOverlay ? Colors.white70 : scheme.onSurfaceVariant;
-    // 紧致横卡下将可见标签收敛为 1 个、标题限制 1 行，避免浮层撑高侵入画面中央净空。
-    final maxVisibleTags = compact ? 1 : info.maxVisibleTags;
-
-    final tags = Wrap(
-      clipBehavior: onDarkOverlay ? Clip.hardEdge : Clip.none,
-      spacing: 4,
-      runSpacing: 3,
-      children: [
-        for (final tag in classifiedTags.take(maxVisibleTags))
-          PtiloTagMenuRegion(
-            tag: tag.name,
-            isFavorite: tag.kind == TagHighlightKind.favorite,
-            isMuted: tag.kind == TagHighlightKind.blocked,
-            openMenuOnTap: true,
-            onToggleFavorite: widget.onToggleFavoriteTag == null
-                ? null
-                : () => widget.onToggleFavoriteTag!(tag.name),
-            onToggleMute: widget.onToggleMuteTag == null
-                ? null
-                : () => widget.onToggleMuteTag!(tag.name),
-            onSearchTagFromMenu: widget.onSearchTagFromMenu,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-              decoration: BoxDecoration(
-                color: tag.kind == TagHighlightKind.favorite
-                    ? scheme.primaryContainer.withValues(alpha: 0.85)
-                    : tag.kind == TagHighlightKind.blocked
-                    ? scheme.errorContainer.withValues(alpha: 0.85)
-                    : tagBg,
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Text(
-                '#${tag.name}',
-                style: TextStyle(
-                  color: tag.kind == TagHighlightKind.favorite
-                      ? scheme.onPrimaryContainer
-                      : tag.kind == TagHighlightKind.blocked
-                      ? scheme.onErrorContainer
-                      : tagFg,
-                  fontSize: 9.5,
-                  fontWeight: tag.kind == TagHighlightKind.normal
-                      ? FontWeight.w500
-                      : FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-        if (classifiedTags.length > maxVisibleTags)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-            decoration: BoxDecoration(
-              color: onDarkOverlay
-                  ? Colors.white.withValues(alpha: 0.14)
-                  : scheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              '+${classifiedTags.length - maxVisibleTags}',
-              style: TextStyle(color: tagFg, fontSize: 9.5),
-            ),
-          ),
-      ],
-    );
-
-    final labels = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (info.showTitle)
-          Text(
-            art.title,
-            maxLines: budget?.titleMaxLines ?? info.titleMaxLines,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: titleColor,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              height: 1.25,
-            ),
-          ),
-        if (showTags) ...[
-          if (info.showTitle) SizedBox(height: compact ? 3 : 5),
-          tags,
-        ],
-      ],
-    );
-    // 画师身份行在窄卡上会被右侧快捷操作挤到 50dp 左右，收藏数必须按可用宽度
-    // 自适应隐藏，否则 Row 会直接溢出（旧版纵向堆叠时被 48dp 按钮高度掩盖）。
-    final identityRow = LayoutBuilder(
-      builder: (context, constraints) {
-        final showBookmarkCount =
-            info.showBookmarks && constraints.maxWidth >= 96;
-        return Row(
-          children: [
-            if (info.showAuthor || info.showAuthorAvatar)
-              Flexible(
-                child: PtiloArtistIdentityRow(
-                  showName: info.showAuthor,
-                  showAvatar: info.showAuthorAvatar,
-                  authorName: art.artistName,
-                  status: art.artistStatus,
-                  avatarSize: 18,
-                  compact: true,
-                  onDarkOverlay: onDarkOverlay,
-                  onTap: widget.onOpenArtist,
-                ),
-              ),
-            if (showBookmarkCount) ...[
-              const SizedBox(width: 4),
-              const GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 10, color: Color(0xFFFF8A80)),
-              const SizedBox(width: 2),
-              Flexible(
-                child: Text(
-                  info.formatCount(art.bookmarkCount),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFFF8A80),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+    final wrappedCard = RepaintBoundary(
+      child: PtiloSceneContextMenuRegion(
+        title: art.title,
+        artworkId: art.id,
+        bookmarked: widget.bookmarked,
+        isKept: widget.isKept,
+        onOpenDetail: widget.onOpenDetail,
+        onToggleBookmark: widget.onToggleBookmark,
+        onToggleKeep: widget.onToggleKeep,
+        onOpenArtist: widget.onOpenArtist,
+        onQuickDownload: widget.onQuickDownload,
+        onOpenInBubble: widget.onOpenInBubble,
+        child: VenireElasticPress(
+          enabled: widget.enableDragFollow,
+          child: cardInfo.borderWidth <= 0
+              ? card
+              : DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: cardRadius,
+                    border: Border.all(
+                      color: scheme.outlineVariant,
+                      width: cardInfo.borderWidth,
+                    ),
                   ),
+                  child: card,
                 ),
-              ),
-            ],
-          ],
-        );
-      },
-    );
-
-    // 浮层模式下快捷操作按 CMP `PtiloCardQuickActions` 收敛到 32dp，
-    // 对齐 `PtiloExpressiveBookmarkButton(size = 32.dp, iconSize = 16.dp)`。
-    final actionSize = onDarkOverlay ? 32.0 : 26.0;
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if ((widget.showQuickDownload || info.showQuickDownload) &&
-            widget.onQuickDownload != null &&
-            !narrowCard)
-          IconButton(
-            padding: EdgeInsets.zero,
-            constraints: BoxConstraints.tightFor(
-              width: actionSize,
-              height: actionSize,
-            ),
-            iconSize: onDarkOverlay ? 15 : 14,
-            tooltip: t.ptilo.quick_download,
-            color: onDarkOverlay ? Colors.white70 : scheme.onSurfaceVariant,
-            onPressed: widget.onQuickDownload,
-            icon: const GlyphIcon(AppGlyphs.download),
-          ),
-        BookmarkArtistAnchor(
-          store: widget.bookmarkCue,
-          sourceKey: '${widget.sourcePrefix}:${art.id}',
-          workId: art.id,
-          artistName: art.artistName,
-          bookmarked: widget.bookmarked,
-          onToggleBookmark: widget.onToggleBookmark,
-          onOpenArtist: widget.onOpenArtist,
-          compact: onDarkOverlay,
         ),
-      ],
+      ),
     );
-
-    if (onDarkOverlay) {
-      // 1:1 对齐 CMP `PtiloIllustMasonryCard` 的 OVERLAY 布局：标题 / 标签 /
-      // 画师行在左列，快捷操作作为右列底部对齐的兄弟节点，不再纵向堆叠。
-      // 短卡浮层预算（36–44dp）容不下默认 48dp 的 IconButton 高度，
-      // 纵向堆叠必然触发 RenderFlex 溢出；横向并排后高度由 32dp 操作行封顶。
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.topLeft,
-                maxHeight: double.infinity,
-                fit: OverflowBoxFit.deferToChild,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    labels,
-                    if (info.showIdentityRow) ...[
-                      SizedBox(height: compact ? 2 : 3),
-                      identityRow,
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          actions,
-        ],
-      );
+    if (!widget.enableHoverMagnifier || !cardInfo.masonryHoverMagnifier) {
+      return wrappedCard;
     }
+    return VenireMagneticLensItem(
+      itemKey: '${widget.sourcePrefix}:${art.id}',
+      lensBuilder: (lensContext, lensWidth) => PtiloArtworkMagnifierLensCard(
+        artwork: art,
+        lensWidth: lensWidth,
+        cardInfo: cardInfo,
+        client: widget.client,
+        bookmarked: widget.bookmarked,
+        isKept: widget.isKept,
+        aspectRatio: widget.aspectRatio,
+        rankBadge: widget.rankBadge,
+        metaBadge: widget.metaBadge,
+        favoriteTags: widget.favoriteTags,
+        blockedTags: widget.blockedTags,
+        onOpenDetail: widget.onOpenDetail,
+        onToggleBookmark: widget.onToggleBookmark,
+        onOpenArtist: widget.onOpenArtist,
+        onToggleKeep: widget.onToggleKeep,
+        onQuickDownload: widget.onQuickDownload,
+        onToggleFavoriteTag: widget.onToggleFavoriteTag,
+        onToggleMuteTag: widget.onToggleMuteTag,
+        onSearchTagFromMenu: widget.onSearchTagFromMenu,
+      ),
+      child: wrappedCard,
+    );
+  }
+}
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        labels,
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            Expanded(child: identityRow),
-            actions,
+/// 仅在设置实时预览中且对应元素关闭时渲染的虚线占位，确保引线与点击交互仍有目标。
+class _PreviewHiddenAnchorSlot extends StatelessWidget {
+  const _PreviewHiddenAnchorSlot({
+    this.label,
+    this.showDownloadIcon = false,
+    required this.onDark,
+  });
+
+  final String? label;
+  final bool showDownloadIcon;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = onDark
+        ? Colors.white.withValues(alpha: 0.64)
+        : scheme.onSurfaceVariant.withValues(alpha: 0.72);
+    final borderColor = onDark
+        ? Colors.white.withValues(alpha: 0.42)
+        : scheme.outlineVariant;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: showDownloadIcon && label == null ? 5 : 6,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: (onDark ? Colors.black : scheme.surfaceContainerHighest)
+            .withValues(alpha: 0.24),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showDownloadIcon)
+            GlyphIcon(AppGlyphs.download, size: 12, color: fg),
+          if (label != null) ...[
+            if (showDownloadIcon) const SizedBox(width: 3),
+            Flexible(
+              child: Text(
+                label!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                  decoration: TextDecoration.lineThrough,
+                  decorationColor: fg,
+                ),
+              ),
+            ),
           ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -791,16 +642,14 @@ class PtiloDiscoverSectionCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final energy = theme.extension<VenireEnergyTheme>();
     final accent = energyAccent ?? VenireEnergyAccentFamily.blue;
-    return Card(
+    return VenireSurfaceCard(
+      variant: VenireSurfaceVariant.tonal,
       margin: EdgeInsets.zero,
-      elevation: 0,
-      color: energy != null ? energy.surfaceLow : scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: energy != null
-            ? BorderSide(color: energy.outlineVariant, width: 1)
-            : BorderSide.none,
-      ),
+      padding: EdgeInsets.zero,
+      borderRadius: BorderRadius.circular(24),
+      side: energy != null
+          ? BorderSide(color: energy.outlineVariant, width: 1)
+          : BorderSide.none,
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -830,7 +679,11 @@ class PtiloDiscoverSectionCard extends StatelessWidget {
                           color: scheme.secondaryContainer,
                           borderRadius: BorderRadius.circular(11),
                         ),
-                        child: VenireAutoGlyphIcon.fromIconData(icon, size: 16, color: scheme.onSecondaryContainer),
+                        child: VenireAutoGlyphIcon.fromIconData(
+                          icon,
+                          size: 16,
+                          color: scheme.onSecondaryContainer,
+                        ),
                       ),
                     ),
               title: Text(title),
@@ -851,7 +704,11 @@ class PtiloDiscoverSectionCard extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: GlyphIcon(AppGlyphs.chevronForward, size: 17, color: scheme.onSurfaceVariant),
+                      child: GlyphIcon(
+                        AppGlyphs.chevronForward,
+                        size: 17,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
             ),
             const SizedBox(height: 12),

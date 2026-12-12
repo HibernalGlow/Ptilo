@@ -85,7 +85,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
     try {
       final layout = await _client.getSetting(_layoutKey);
       if (!_isCurrent || _layoutChanged || layout == null) return;
-      final modes = PtiloFeedLayoutMode.values.where(
+      final modes = PtiloFeedLayoutMode.selectable.where(
         (mode) => mode.name.toUpperCase() == layout.toUpperCase(),
       );
       if (modes.isNotEmpty) setState(() => _layout = modes.first);
@@ -381,26 +381,35 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
                   label: texts.quick_review,
                   onPressed: _items.isEmpty ? null : _review,
                 ),
-                PopupMenuButton<PtiloFeedLayoutMode>(
+                VenireMoreMenuButton(
                   tooltip: texts.recommend_history_layout,
-                  icon: const GlyphIcon(AppGlyphs.columnsThree),
-                  initialValue: _layout,
-                  onSelected: _chooseLayout,
-                  itemBuilder: (_) => [
-                    for (final mode in PtiloFeedLayoutMode.values)
-                      CheckedPopupMenuItem(
-                        value: mode,
-                        checked: _layout == mode,
-                        child: Text(switch (mode) {
+                  size: 36,
+                  itemsBuilder: (_) => [
+                    for (final mode in PtiloFeedLayoutMode.selectable)
+                      VenireMoreMenuItem(
+                        label: switch (mode) {
                           PtiloFeedLayoutMode.masonry =>
                             texts.recommend_history_layout_masonry,
                           PtiloFeedLayoutMode.grid =>
                             texts.recommend_history_layout_grid,
                           PtiloFeedLayoutMode.stream =>
                             texts.recommend_history_layout_stream,
-                        }),
+                        },
+                        checked: _layout == mode,
+                        onPressed: () => _chooseLayout(mode),
                       ),
                   ],
+                  child: SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: Center(
+                      child: GlyphIcon(
+                        AppGlyphs.columnsThree,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ],
@@ -568,7 +577,7 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
             ),
           ],
         ),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const M3EProgressIndicator.linear(),
         if (_error case final Object error)
           ListTile(
             title: Text(texts.recommend_history_failed(error: error)),

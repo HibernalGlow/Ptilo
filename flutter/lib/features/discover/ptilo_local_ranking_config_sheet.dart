@@ -36,15 +36,10 @@ Future<void> showPtiloLocalRankingConfigSheet(
     );
     return;
   }
-  await showModalBottomSheet<void>(
+  await VenireAdaptiveSheet.show<void>(
     context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (c) => ConstrainedBox(
+    fitsContent: true,
+    builder: (c, _) => ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(c).height * 0.86,
       ),
@@ -160,7 +155,7 @@ class _ConfigBody extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Switch(
+          VenireSwitch(
             key: ValueKey('ptilo_collection_cfg_$key'),
             value: cfg[key] == true,
             onChanged: (v) => _save(key, v),
@@ -219,9 +214,6 @@ class _ConfigBody extends StatelessWidget {
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 8,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
                 onFieldSubmitted: (s) {
@@ -289,7 +281,7 @@ class _ConfigBody extends StatelessWidget {
                     groupCard('自动采集与触发', [
                       for (var i = 0; i < _triggerSwitches.length; i++) ...[
                         if (i > 0)
-                          Divider(
+                          VenireDivider(
                             height: 10,
                             color: scheme.outlineVariant.withValues(
                               alpha: 0.35,
@@ -305,7 +297,7 @@ class _ConfigBody extends StatelessWidget {
                     groupCard('范围与热度快照', [
                       for (var i = 0; i < _scopeSwitches.length; i++) ...[
                         if (i > 0)
-                          Divider(
+                          VenireDivider(
                             height: 10,
                             color: scheme.outlineVariant.withValues(
                               alpha: 0.35,
@@ -321,7 +313,7 @@ class _ConfigBody extends StatelessWidget {
                     groupCard('频率与上限参数', [
                       for (var i = 0; i < _numbers.length; i++) ...[
                         if (i > 0)
-                          Divider(
+                          VenireDivider(
                             height: 8,
                             color: scheme.outlineVariant.withValues(
                               alpha: 0.3,

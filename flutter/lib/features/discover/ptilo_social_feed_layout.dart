@@ -6,6 +6,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_horizontal_feed_pager.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_post_card.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
@@ -119,8 +120,137 @@ Widget buildPtiloSocialFeedSliver(
       .toDouble();
   final wide = width >= threshold;
   final cellMin = resolvePtiloSocialCellMinWidth(width, spacing, socialMin);
+  final arrangement = resolvePtiloSocialArrangement(context);
 
-  switch (resolvePtiloSocialArrangement(context)) {
+  if (PtiloCardSettingsScope.of(context).socialHorizontalMode) {
+    if (items.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+    Widget buildMergedGroup(
+      List<PtiloArtworkItem> g, {
+      required bool constrain,
+    }) {
+      final Widget content;
+      if (g.length == 1) {
+        content = buildPost(g.first);
+      } else if (buildCompactTile != null) {
+        content = PtiloCompactSocialPostGroup(
+          first: g[0],
+          second: g[1],
+          tileBuilder: buildCompactTile,
+        );
+      } else {
+        content = _MergedPair(g, buildPost);
+      }
+      return constrain ? _constrainSocialPost(content) : content;
+    }
+
+    switch (arrangement) {
+      case PtiloSocialArrangement.single:
+        return SliverToBoxAdapter(
+          child: PtiloHorizontalFeedPager(
+            pageCount: items.length,
+            itemCount: items.length,
+            modeLabel: 'social_single',
+            pageBuilder: (ctx, idx, _) =>
+                _constrainSocialPost(buildPost(items[idx])),
+          ),
+        );
+      case PtiloSocialArrangement.double:
+        final cols = wide ? _adaptiveColumns(width, spacing, cellMin) : 2;
+        final rows = _packSpanRows(items, cols);
+        final rowStarts = <int>[];
+        var cursor = 0;
+        for (final row in rows) {
+          rowStarts.add(cursor);
+          cursor += row.length;
+        }
+        return SliverToBoxAdapter(
+          child: PtiloHorizontalFeedPager(
+            pageCount: rows.length,
+            itemCount: items.length,
+            modeLabel: 'social_double',
+            pageRangeLabelBuilder: (idx) {
+              final start = rowStarts[idx] + 1;
+              final end = rowStarts[idx] + rows[idx].length;
+              return start == end
+                  ? '$start / ${items.length}'
+                  : '$start–$end / ${items.length}';
+            },
+            pageBuilder: (ctx, idx, _) {
+              final row = rows[idx];
+              if (row.length == 1 && _isMultiImage(row.first)) {
+                return _constrainSocialPost(buildPost(row.first));
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var c = 0; c < cols; c++) ...[
+                    if (c > 0) SizedBox(width: spacing),
+                    Expanded(
+                      child: c < row.length
+                          ? buildPost(row[c])
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        );
+      case PtiloSocialArrangement.merged:
+        final groups = _groupMergedRows(items);
+        final groupsPerPage = wide
+            ? _adaptiveColumns(width, spacing, cellMin).clamp(1, 3)
+            : 1;
+        final pages = <List<List<PtiloArtworkItem>>>[];
+        final pageItemStarts = <int>[];
+        var itemCursor = 0;
+        for (var i = 0; i < groups.length; i += groupsPerPage) {
+          final end = math.min(i + groupsPerPage, groups.length);
+          final slice = groups.sublist(i, end);
+          pages.add(slice);
+          pageItemStarts.add(itemCursor);
+          for (final g in slice) {
+            itemCursor += g.length;
+          }
+        }
+        return SliverToBoxAdapter(
+          child: PtiloHorizontalFeedPager(
+            pageCount: pages.length,
+            itemCount: items.length,
+            modeLabel: 'social_merged',
+            pageRangeLabelBuilder: (idx) {
+              final count = pages[idx].fold<int>(0, (s, g) => s + g.length);
+              final start = pageItemStarts[idx] + 1;
+              final end = pageItemStarts[idx] + count;
+              return start == end
+                  ? '$start / ${items.length}'
+                  : '$start–$end / ${items.length}';
+            },
+            pageBuilder: (ctx, idx, _) {
+              final slice = pages[idx];
+              if (slice.length == 1) {
+                return buildMergedGroup(slice.first, constrain: !wide);
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var c = 0; c < slice.length; c++) ...[
+                    if (c > 0) SizedBox(width: spacing),
+                    Expanded(
+                      child: buildMergedGroup(slice[c], constrain: false),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
+        );
+    }
+  }
+
+  switch (arrangement) {
     case PtiloSocialArrangement.single:
       return _spacedList(
         count: items.length,
@@ -176,6 +306,7 @@ Widget buildPtiloSocialFeedSliver(
           columnCount: _adaptiveColumns(width, spacing, cellMin),
           mainAxisSpacing: spacing,
           crossAxisSpacing: spacing,
+          allowHorizontalMode: false,
           itemBuilder: (context, g, _) => buildGroup(g, constrain: false),
         );
       }
