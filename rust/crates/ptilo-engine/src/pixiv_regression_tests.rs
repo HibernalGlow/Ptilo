@@ -873,3 +873,117 @@ async fn novel_keep_and_same_numbered_illustration_are_independent() {
         false
     );
 }
+
+#[tokio::test]
+async fn novel_download_series_follows_pages_and_deduplicates_chapters() {
+    let mut fixture = Fixture::launch(vec![
+        ok(
+            "/v2/novel/series?series_id=42",
+            Some("Bearer saved"),
+            r#"{
+            "novel_series_detail":{"id":42,"title":"The series"},
+            "novels":[{"id":10,"title":"Last","series":{"id":42,"content_order":"3"}},
+                      {"id":2,"title":"First","series":{"id":42,"content_order":"1"}}],
+            "next_url":"https://app-api.pixiv.net/v2/novel/series?series_id=42&last_order=3"
+        }"#,
+        ),
+        ok(
+            "/v2/novel/series?series_id=42&last_order=3",
+            Some("Bearer saved"),
+            r#"{
+            "novels":[{"id":10,"title":"Duplicate"},
+                      {"id":8,"title":"Middle","series":{"id":42,"content_order":"2"}}]
+        }"#,
+        ),
+    ])
+    .await;
+    let service = fixture.service();
+    save(&service, 5, "saved").await;
+    let result = data(&service, "novel.series", json!({"seriesId":42})).await;
+    assert_eq!(result["seriesTitle"], "The series");
+    let ids: Vec<_> = result["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| &item["id"])
+        .collect();
+    assert_eq!(ids, vec![&json!(2), &json!(8), &json!(10)]);
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn novel_download_merge_resolves_real_body_and_preserves_selected_order() {
+    let web = "/webview/v2/novel?id=2&viewer_version=20221031";
+    let detail = "/v2/novel/detail?novel_id=2";
+    let mut fixture = Fixture::launch(vec![
+        ok(web, Some("Bearer saved"), r#"<script>Object.defineProperty(window, 'pixiv', {value: {"novel":{"title":"First","text":"Remote full text"}}});</script>"#),
+        ok(detail, Some("Bearer saved"), r#"{"novel":{"id":2,"title":"First","user":{"id":5,"name":"Author"}}}"#),
+    ]).await;
+    let service = fixture.service();
+    save(&service, 5, "saved").await;
+    let export = data(
+        &service,
+        "download.novels",
+        json!({
+            "mode":"merge", "format":"epub", "outputDir":fixture.path.join("books"),
+            "bookTitle":"Custom / title", "items":[
+                {"id":"10","title":"Last","content":"Local full text"},
+                {"id":"2","title":"First"},
+                {"id":"2","title":"Duplicate"}
+            ],
+        }),
+    )
+    .await;
+    assert_eq!(export["completedCount"], 2);
+    let path = PathBuf::from(export["outputPath"].as_str().unwrap());
+    assert!(
+        path.file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("Custom _ title")
+    );
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+    for (number, expected) in [(1, "Local full text"), (2, "Remote full text")] {
+        let mut chapter = String::new();
+        std::io::Read::read_to_string(
+            &mut zip
+                .by_name(&format!("OEBPS/chapter_{number:04}.xhtml"))
+                .unwrap(),
+            &mut chapter,
+        )
+        .unwrap();
+        assert!(chapter.contains(expected));
+    }
+    let tasks = data(&service, "tasks.list", json!({})).await;
+    assert_eq!(tasks[0]["outputPath"], export["outputPath"]);
+    assert_eq!(tasks[0]["status"], "completed");
+    fixture.verify().await;
+}
+
+#[tokio::test]
+async fn novel_download_failed_merge_does_not_publish_an_incomplete_book() {
+    let mut fixture = Fixture::launch(vec![ok(
+        "/webview/v2/novel?id=2&viewer_version=20221031", Some("Bearer saved"),
+        r#"<script>Object.defineProperty(window, 'pixiv', {value: {"novel":{"title":"Unavailable","text":" "}}});</script>"#,
+    ), ok("/v2/novel/detail?novel_id=2", Some("Bearer saved"), r#"{"novel":{"id":2,"title":"Unavailable"}}"#)]).await;
+    let service = fixture.service();
+    save(&service, 5, "saved").await;
+    let output = fixture.path.join("books");
+    let result = service
+        .dispatch_json(
+            "download.novels",
+            &json!({
+                "mode":"merge", "format":"txt", "outputDir":output,
+                "items":[{"id":"1","title":"Local","content":"Body"},{"id":"2"}]
+            }),
+        )
+        .await;
+    assert!(result.is_err());
+    assert!(!output.exists());
+    assert_eq!(data(&service, "tasks.list", json!({})).await, json!([]));
+    fixture.verify().await;
+}
+
+#[path = "pixiv_regression_novel_batch.rs"]
+mod novel_batch;
