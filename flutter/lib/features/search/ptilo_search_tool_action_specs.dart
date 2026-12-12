@@ -6,7 +6,6 @@ import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_strings.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
-import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
@@ -24,7 +23,6 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
   required VoidCallback onOpenTagWorkspace,
   required VoidCallback onOpenSubscriptions,
 }) {
-  final settingsStore = PtiloCardSettingsScope.storeOf(context);
   return [
     if (canOpenPrismaArtistsCatalog(controller.sourceRegistry))
       PtiloHeaderActionSpec(
@@ -33,26 +31,9 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
         label: context.pawchiveStrings.creators,
         tooltip: context.pawchiveStrings.creatorDirectory,
         icon: const GlyphIcon(AppGlyphs.account, size: 18),
-        onPressed: () => openPtiloSearchPawchiveCatalog(
-          context,
-          client: controller.client,
-          registry: controller.sourceRegistry,
-          settingsStore: settingsStore,
-          onOpenWork: (ctx, work) {
-            Navigator.of(ctx).pop();
-            controller.openArtistBubble(work.artistId, work.artistName);
-            controller.openBubbleDetail(work.artistId, work);
-          },
-          // 点创作者直接进 Ptilo 画师气泡（与画师页同一入口），作品点击随之走 Ptilo 详情页，
-          // 不再落到 Prisma 自带的 CreatorWorkDetailPage。
-          onOpenCreator: (ctx, creator) {
-            final ref = creator.ref;
-            Navigator.of(ctx).popUntil((route) => route.isFirst);
-            controller.openArtistBubble(
-              'booru:${ref.providerId}:${ref.service}:${ref.creatorId}',
-              creator.effectiveName,
-            );
-          },
+        onPressed: () => openPtiloPawchiveCatalogBubble(
+          controller.bubbles,
+          title: context.pawchiveStrings.creators,
         ),
       ),
     if (onOpenLocalPools != null)
