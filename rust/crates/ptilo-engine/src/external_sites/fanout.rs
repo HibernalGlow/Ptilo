@@ -51,6 +51,8 @@ pub struct FanoutSourceStat {
     pub source_id: String,
     pub engine: ExternalSiteEngine,
     pub result_count: usize,
+    #[serde(default)]
+    pub has_next_page: bool,
     pub elapsed_ms: u64,
     pub retried: bool,
     pub timed_out: bool,
@@ -323,6 +325,7 @@ async fn execute_single_target(
                     source_id: target.source_id,
                     engine: target.engine,
                     result_count: count,
+                    has_next_page: res.has_next_page,
                     elapsed_ms,
                     retried,
                     timed_out: false,
@@ -336,6 +339,7 @@ async fn execute_single_target(
                 source_id: target.source_id,
                 engine: target.engine,
                 result_count: 0,
+                has_next_page: false,
                 elapsed_ms,
                 retried,
                 timed_out,
@@ -588,6 +592,7 @@ pub fn fanout_response_to_json(res: &FanoutSearchResponse) -> Value {
         "hiddenCount": res.hidden_count,
         "deduplicatedCount": res.deduplicated_count,
         "perSourceStats": res.per_source_stats,
+        "hasNextPage": res.per_source_stats.iter().any(|stat| stat.has_next_page),
     })
 }
 

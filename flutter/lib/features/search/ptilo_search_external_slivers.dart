@@ -32,6 +32,19 @@ List<Widget> buildPtiloSearchExternalSlivers({
   final isBooru =
       c.activeSearchSourceId.startsWith('booru') ||
       activeSrc?.descriptor.category == ContentSourceCategory.booru;
+  final caps = c.externalSiteCapabilitiesCache[c.activeSearchSourceId];
+  final popularRanges = caps?['popularRanges'];
+  final availableModes = switch (popularRanges) {
+    List ranges => [
+      0,
+      if (ranges.contains('day')) 1,
+      if (ranges.contains('week')) 2,
+      if (ranges.contains('month')) 3,
+    ],
+    _ when caps?['supportsPopular'] == false => const [0],
+    _ => const [0, 1, 2, 3],
+  };
+  final feedMode = caps == null ? booruFeedMode : c.activeExternalFeedMode;
   final extScopeKey = 'ext_search:${c.activeSearchSourceId}';
   final rawExternalItems = [
     for (final work in c.activeExternalWorks)
@@ -46,11 +59,11 @@ List<Widget> buildPtiloSearchExternalSlivers({
     items: rawExternalArtworks,
   );
   final extEntryById = {
-    for (final e in rawExternalItems) e.art.id: e,
+    for (final e in rawExternalItems) (e.art.sourceId, e.art.id): e,
   };
   final externalItems = [
     for (final art in filteredExternalArtworks)
-      if (extEntryById[art.id] != null) extEntryById[art.id]!,
+      if (extEntryById[(art.sourceId, art.id)] case final entry?) entry,
   ];
   return [
     SliverPadding(
@@ -61,7 +74,8 @@ List<Widget> buildPtiloSearchExternalSlivers({
           children: [
             if (isBooru) ...[
               PtiloBooruFeedModeStrip(
-                selectedMode: booruFeedMode,
+                selectedMode: availableModes.contains(feedMode) ? feedMode : 0,
+                availableModes: availableModes,
                 onSelectMode: onSelectBooruFeedMode,
                 onCycleLayout: () {
                   c.setLayoutModeFor('search', layout.nextSelectable);

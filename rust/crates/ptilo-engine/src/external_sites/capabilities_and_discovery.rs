@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 
 use super::{
     ExternalPostItem, ExternalSearchRequest, ExternalSearchResponse, ExternalSiteCredentials,
-    ExternalSiteEngine, blacklist_and_dtext, booruflow_adapters, boorusama_adapters,
-    build_http_client, pawchive, search_external_site,
+    ExternalSiteEngine, blacklist_and_dtext, build_http_client, classic_booru, pawchive,
+    search_external_site,
 };
 
 const ENGINE_UA: &str = "Venire-Ptilo-Rust/1.0 (BooruFlow+Prisma+Boorusama)";
@@ -510,18 +510,9 @@ pub async fn autocomplete_tags(
         ExternalSiteEngine::Moebooru => {
             format!("{base}/tag.json?order=count&limit={clamped}&name={enc}*")
         }
-        ExternalSiteEngine::Gelbooru => {
-            let mut u = format!(
-                "{base}/index.php?page=dapi&s=tag&q=index&json=1&orderby=count&limit={clamped}&name_pattern={enc}%"
-            );
-            if !creds.api_key.is_empty() && !creds.user_id.is_empty() {
-                u.push_str(&format!(
-                    "&api_key={}&user_id={}",
-                    creds.api_key, creds.user_id
-                ));
-            }
-            u
-        }
+        ExternalSiteEngine::Gelbooru => format!(
+            "{base}/index.php?page=dapi&s=tag&q=index&json=1&orderby=count&limit={clamped}&name_pattern={enc}%25"
+        ),
         ExternalSiteEngine::E621 => {
             format!("{base}/tags/autocomplete.json?search[name_matches]={enc}")
         }
@@ -540,6 +531,15 @@ pub async fn autocomplete_tags(
         _ => return Ok(Vec::new()),
     };
 
+    if matches!(
+        engine,
+        ExternalSiteEngine::Danbooru | ExternalSiteEngine::Gelbooru | ExternalSiteEngine::Moebooru
+    ) {
+        let raw = classic_booru::get_json(engine, &url, creds).await?;
+        let mut items = parse_autocomplete_response(engine, &raw);
+        items.truncate(clamped as usize);
+        return Ok(items);
+    }
     let client = build_http_client(&creds.proxy_url, 12)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
     if engine == ExternalSiteEngine::E621 && !creds.username.is_empty() && !creds.api_key.is_empty()
@@ -574,6 +574,7 @@ pub async fn fetch_popular_posts(
     date: Option<&str>,
     page: u32,
     limit: u32,
+    ratings: &[String],
     creds: &ExternalSiteCredentials,
 ) -> Result<ExternalSearchResponse, PtiloError> {
     let base = creds.effective_base(engine, source_id, base_url);
@@ -586,84 +587,34 @@ pub async fn fetch_popular_posts(
     let limit = limit.clamp(1, 100);
 
     match engine {
-        ExternalSiteEngine::Danbooru => {
-            let mut url = format!(
-                "{base}/explore/posts/popular.json?scale={scale}&page={page}&limit={limit}"
-            );
-            if let Some(d) = date.filter(|s| !s.trim().is_empty()) {
-                url.push_str(&format!("&date={}", d.trim()));
-            }
-            let client = build_http_client(&creds.proxy_url, 20)?;
-            let resp = client
-                .get(&url)
-                .header("User-Agent", ENGINE_UA)
-                .send()
-                .await
-                .map_err(|e| PtiloError::Internal {
-                    message: format!("danbooru popular failed: {e}"),
-                })?;
-            if !resp.status().is_success() {
-                return Err(PtiloError::Internal {
-                    message: format!("danbooru popular HTTP {}", resp.status().as_u16()),
-                });
-            }
-            let raw: Value = resp.json().await.map_err(|e| PtiloError::Internal {
-                message: format!("danbooru popular parse failed: {e}"),
-            })?;
-            let posts = crate::booru_client::normalize_booru_response(
-                ptilo_network::BooruEngineKind::Danbooru,
-                source_id,
-                &raw,
-            );
-            let items: Vec<ExternalPostItem> = posts
-                .into_iter()
-                .map(|p| booru_post_to_external(p, &base))
-                .collect();
-            let has_next = items.len() >= limit as usize;
+        ExternalSiteEngine::Danbooru | ExternalSiteEngine::Moebooru => {
+            let paged = engine == ExternalSiteEngine::Danbooru;
+            let url = if paged {
+                let mut url = format!(
+                    "{base}/explore/posts/popular.json?scale={scale}&page={page}&limit={limit}"
+                );
+                if let Some(date) = date.filter(|d| !d.trim().is_empty()) {
+                    let encoded: String =
+                        url::form_urlencoded::byte_serialize(date.trim().as_bytes()).collect();
+                    url.push_str(&format!("&date={encoded}"));
+                }
+                url
+            } else {
+                let endpoint = match scale {
+                    "week" => "popular_by_week.json",
+                    "month" => "popular_by_month.json",
+                    _ => "popular_by_day.json",
+                };
+                format!("{base}/post/{endpoint}")
+            };
+            let raw = classic_booru::get_json(engine, &url, creds).await?;
+            let (items, count) =
+                classic_booru::parse_page(engine, source_id, &base, &raw, ratings, &[])?;
+            let has_next = paged && page < u32::MAX && count >= limit as usize;
             Ok(ExternalSearchResponse {
                 items,
                 next_cursor: has_next.then(|| (page + 1).to_string()),
                 has_next_page: has_next,
-                plan: json!({ "requestUrl": url, "scale": scale }),
-            })
-        }
-        ExternalSiteEngine::Moebooru => {
-            let endpoint = match scale {
-                "week" => "popular_by_week.json",
-                "month" => "popular_by_month.json",
-                _ => "popular_by_day.json",
-            };
-            let url = format!("{base}/post/{endpoint}");
-            let client = build_http_client(&creds.proxy_url, 20)?;
-            let resp = client
-                .get(&url)
-                .header("User-Agent", ENGINE_UA)
-                .send()
-                .await
-                .map_err(|e| PtiloError::Internal {
-                    message: format!("moebooru popular failed: {e}"),
-                })?;
-            if !resp.status().is_success() {
-                return Err(PtiloError::Internal {
-                    message: format!("moebooru popular HTTP {}", resp.status().as_u16()),
-                });
-            }
-            let raw: Value = resp.json().await.map_err(|e| PtiloError::Internal {
-                message: format!("moebooru popular parse failed: {e}"),
-            })?;
-            let posts = crate::booru_client::normalize_booru_response(
-                ptilo_network::BooruEngineKind::Moebooru,
-                source_id,
-                &raw,
-            );
-            let items: Vec<ExternalPostItem> = posts
-                .into_iter()
-                .map(|p| booru_post_to_external(p, &base))
-                .collect();
-            Ok(ExternalSearchResponse {
-                items,
-                next_cursor: None,
-                has_next_page: false,
                 plan: json!({ "requestUrl": url, "scale": scale }),
             })
         }
@@ -679,7 +630,7 @@ pub async fn fetch_popular_posts(
                 sort: "popular_desc".into(),
                 cursor: None,
                 creator_service: None,
-                ratings: Vec::new(),
+                ratings: ratings.to_vec(),
                 credentials: creds.clone(),
             };
             search_external_site(&req).await
@@ -949,40 +900,6 @@ pub async fn fetch_related_posts(
         }
     }
     Ok(items)
-}
-
-fn booru_post_to_external(p: crate::booru_client::BooruPostItem, base: &str) -> ExternalPostItem {
-    let _ = booruflow_adapters::wallhaven_sorting;
-    let _ = boorusama_adapters::parse_zerochan_post;
-    ExternalPostItem {
-        source_id: p.source_id,
-        native_id: p.native_id.clone(),
-        title: p.title,
-        author_id: p.author_name.clone(),
-        author_name: p.author_name,
-        author_avatar_url: String::new(),
-        rating: p.rating,
-        width: p.width,
-        height: p.height,
-        score: p.score,
-        favorite_count: p.favorite_count,
-        md5: p.md5,
-        preview_url: p.preview_url,
-        file_url: p.file_url.clone(),
-        page_urls: if p.file_url.is_empty() {
-            vec![]
-        } else {
-            vec![p.file_url]
-        },
-        tags: p.tags,
-        media_headers: std::collections::BTreeMap::new(),
-        description: String::new(),
-        source_url: format!("{base}/posts/{}", p.native_id),
-        primary_file_type: "photo".into(),
-        creator_service: None,
-        attachments: Vec::new(),
-        published_at: None,
-    }
 }
 
 #[cfg(test)]

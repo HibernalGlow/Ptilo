@@ -720,8 +720,10 @@ class PtiloBooruFeedModeStrip extends StatelessWidget {
     required this.onCycleLayout,
     required this.onRefresh,
     this.onOpenLayoutPopover,
+    this.availableModes = const [0, 1, 2, 3],
   });
 
+  final List<int> availableModes;
   final int selectedMode; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
   final ValueChanged<int> onSelectMode;
   final VoidCallback onCycleLayout;
@@ -743,7 +745,7 @@ class PtiloBooruFeedModeStrip extends StatelessWidget {
               height: kPtiloConnectedTabHeight,
               selected: selectedMode,
               options: [
-                for (var idx = 0; idx < labels.length; idx++)
+                for (final idx in availableModes)
                   ConnectedButtonOption<int>(
                     value: idx,
                     label: Text(labels[idx]),
