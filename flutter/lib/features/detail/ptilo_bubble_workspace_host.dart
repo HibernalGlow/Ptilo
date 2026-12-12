@@ -142,6 +142,27 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         onHandoffNovelToFushi: widget.onHandoffNovelToFushi,
       );
     }
+    if (current.kind == WorkspaceBubbleKind.custom &&
+        current.customKind == ptiloPawchiveCatalogWorkspaceKind) {
+      return PtiloSearchPawchiveCatalog(
+        key: ObjectKey(widget.settingsStore ?? c.client),
+        client: c.client,
+        registry: c.sourceRegistry,
+        settingsStore: widget.settingsStore,
+        onBack: c.bubbles.navigateBackInWorkspace,
+        onOpenCreator: (_, creator) {
+          final ref = creator.ref;
+          c.openArtistBubble(
+            'booru:${ref.providerId}:${ref.service}:${ref.creatorId}',
+            creator.effectiveName,
+          );
+        },
+        onOpenWork: (_, work) {
+          c.openArtistBubble(work.artistId, work.artistName);
+          c.openBubbleDetail(work.artistId, work);
+        },
+      );
+    }
     final isFloatingWindow =
         c.bubbles.windowMode == WorkspaceWindowMode.floating;
     if (current.kind == WorkspaceBubbleKind.specialPanel &&

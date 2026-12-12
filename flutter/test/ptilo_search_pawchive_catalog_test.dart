@@ -6,15 +6,19 @@ import 'package:module_prisma/module_prisma.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
-import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_strings.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/ptilo_app.dart';
+import 'package:venire_contracts/venire_contracts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 class _Backend implements PtiloCoreTransport {
+  _Backend({this.fallback});
+
+  final PtiloCoreTransport? fallback;
   final values = <String, Object?>{};
   int workImports = 0;
   final works = <Map<String, Object?>>[
@@ -26,9 +30,9 @@ class _Backend implements PtiloCoreTransport {
   @override
   bool get isConnected => true;
   @override
-  Future<void> connect() async {}
+  Future<void> connect() async => fallback?.connect();
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() async => fallback?.disconnect();
   @override
   Future<PtiloBridgeResponse> invoke(
     String method, [
@@ -70,6 +74,7 @@ class _Backend implements PtiloCoreTransport {
         },
       );
     }
+    if (fallback != null) return fallback!.invoke(method, params);
     expect(method, 'settings.set');
     values[params['key'] as String] = params['value'];
     return const PtiloBridgeResponse(id: '1', ok: true);
@@ -107,6 +112,115 @@ class _Site implements PawchiveAccountTransport, PrismaHttpTransport {
 }
 
 void main() {
+  testWidgets('creator directory collapses on back and tab switches', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 850);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final registry = ContentSourceRegistry.instance;
+    final previous = registry.byId('pawchive');
+    registry.register(PawchiveSourceAdapter(transport: _Site()));
+    addTearDown(() {
+      if (previous == null) {
+        registry.unregister('pawchive');
+      } else {
+        registry.register(previous);
+      }
+    });
+    final client = PtiloCoreClient(
+      transport: _Backend(fallback: LoopbackPtiloTransport()),
+    );
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(store.dispose);
+    try {
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            home: PtiloInteractiveWorkspace(
+              dispatcher: _NoopDispatcher(),
+              client: client,
+              settingsStore: store,
+              embedded: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      PtiloNavigationShell shell() => tester.widget<PtiloNavigationShell>(
+        find.byType(PtiloNavigationShell),
+      );
+      final bubbles = shell().bubbleController;
+      void selectTab(PtiloTab tab) => shell().onTabSelect(tab);
+      final entry = find.byKey(const ValueKey('ptilo_search_artists_btn'));
+      final catalog = find.byType(PtiloSearchPawchiveCatalog);
+      final favoriteTab = find.byKey(
+        const ValueKey('creator_list_tab_favorites'),
+      );
+
+      selectTab(PtiloTab.search);
+      await tester.pumpAndSettle();
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(catalog, findsOneWidget);
+      expect(Navigator.of(tester.element(catalog)).canPop(), isFalse);
+      final originalCatalog = tester.state(catalog);
+      expect(
+        bubbles.activeWorkspace?.workspaceId,
+        ptiloPawchiveCatalogWorkspaceId,
+      );
+      expect(bubbles.activeWorkspace?.pinnedAsBubble, isTrue);
+      await tester.tap(favoriteTab);
+      await tester.pumpAndSettle();
+      final works = find.text(
+        tester.element(catalog).pawchiveStrings.favoriteWorks,
+      );
+      await tester.tap(works);
+      await tester.pumpAndSettle();
+      final emptyWorks = find.text(
+        tester.element(catalog).pawchiveStrings.noSavedWorks,
+      );
+      expect(emptyWorks, findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(catalog, findsNothing);
+      expect(bubbles.isWorkspaceFocused, isFalse);
+      expect(
+        bubbles.workspaces.single.workspaceId,
+        ptiloPawchiveCatalogWorkspaceId,
+      );
+
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(tester.state(catalog), same(originalCatalog));
+      expect(emptyWorks, findsOneWidget);
+      expect(bubbles.workspaces, hasLength(1));
+
+      selectTab(PtiloTab.discover);
+      await tester.pumpAndSettle();
+      expect(catalog, findsNothing);
+      expect(bubbles.isWorkspaceFocused, isFalse);
+      bubbles.selectWorkspace(ptiloPawchiveCatalogWorkspaceId);
+      await tester.pumpAndSettle();
+      expect(tester.state(catalog), same(originalCatalog));
+      expect(emptyWorks, findsOneWidget);
+
+      final back = find.descendant(
+        of: catalog,
+        matching: find.byTooltip(t.ptilo.back_one_level),
+      );
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(catalog, findsNothing);
+      expect(bubbles.workspaces, hasLength(1));
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets(
     'creator catalog restores the settings account and shares favorites',
     (tester) async {
@@ -139,28 +253,17 @@ void main() {
       await tester.pumpWidget(
         TranslationProvider(
           child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) {
-                  return TextButton(
-                    onPressed: () => openPtiloSearchPawchiveCatalog(
-                      context,
-                      client: client,
-                      registry: registry,
-                      settingsStore: store,
-                      accountController: catalogAccount,
-                      onOpenCreator: (_, _) {},
-                      onOpenWork: (_, work) => openedWork = work,
-                    ),
-                    child: const Text('Open catalog'),
-                  );
-                },
-              ),
+            home: PtiloSearchPawchiveCatalog(
+              client: client,
+              registry: registry,
+              settingsStore: store,
+              accountController: catalogAccount,
+              onOpenCreator: (_, _) {},
+              onOpenWork: (_, work) => openedWork = work,
             ),
           ),
         ),
       );
-      await tester.tap(find.text('Open catalog'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('creator_list_tab_favorites')),
@@ -254,4 +357,10 @@ void main() {
       expect(find.text('River'), findsOneWidget);
     },
   );
+}
+
+class _NoopDispatcher implements CapabilityDispatcher {
+  @override
+  Future<CapabilityResult> dispatch(CapabilityRequest request) async =>
+      CapabilityResult.unhandled('Not used by this fixture');
 }

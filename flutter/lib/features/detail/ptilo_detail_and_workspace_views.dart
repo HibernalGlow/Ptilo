@@ -50,6 +50,7 @@ import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_ranking_and_search_views.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommended_artists_store.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
