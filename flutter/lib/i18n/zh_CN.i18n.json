@@ -1,6 +1,10 @@
 {
   "@@locale": "zh_CN",
   "ptilo": {
+    "video_player_backend": "视频播放器",
+    "video_player_backend_description": "WebView 直接在内嵌网页中播放网络视频，不启动 mpv。",
+    "video_player_fushi": "Fushi",
+    "video_player_webview": "WebView（应急）",
     "reader_handoff_previous": "上一部作品",
     "reader_handoff_next": "下一部作品",
     "reader_handoff_failed": "未能加载作品，请重试。",

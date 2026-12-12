@@ -50,6 +50,10 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	final TranslationsEnUs _root; // ignore: unused_field
 
 	// Translations
+	@override String get video_player_backend => 'Video player';
+	@override String get video_player_backend_description => 'WebView plays network videos in the embedded web page without starting mpv.';
+	@override String get video_player_fushi => 'Fushi';
+	@override String get video_player_webview => 'WebView (fallback)';
 	@override String get reader_handoff_previous => 'Previous work';
 	@override String get reader_handoff_next => 'Next work';
 	@override String get reader_handoff_failed => 'Could not load this work. Try again.';
@@ -1296,6 +1300,10 @@ class _Translations$novelDownloadStudio$en_US extends Translations$novelDownload
 extension on TranslationsEnUs {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'ptilo.video_player_backend' => 'Video player',
+			'ptilo.video_player_backend_description' => 'WebView plays network videos in the embedded web page without starting mpv.',
+			'ptilo.video_player_fushi' => 'Fushi',
+			'ptilo.video_player_webview' => 'WebView (fallback)',
 			'ptilo.reader_handoff_previous' => 'Previous work',
 			'ptilo.reader_handoff_next' => 'Next work',
 			'ptilo.reader_handoff_failed' => 'Could not load this work. Try again.',
@@ -1804,12 +1812,12 @@ extension on TranslationsEnUs {
 			'ptilo.illustration_card' => 'Illustration card',
 			'ptilo.illustration_cards_frame_customization' => 'Illustration cards & frame customization',
 			'ptilo.illustrations' => 'Illustrations',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.illustrations_manga' => 'Illustrations & Manga',
 			'ptilo.illustrations_manga_illustcount' => ({required Object ph1}) => 'Illustrations & Manga ${ph1}',
 			'ptilo.illustrations_profile_totalillusts_manga_profile_totalmanga_novels_profile_totalnovels_follows_profile_totalfollowusers' => ({required Object ph1, required Object ph2, required Object ph3, required Object ph4}) => 'Illustrations ${ph1} · Manga ${ph2} · Novels ${ph3} · Follows ${ph4}',
 			'ptilo.image_host_mirror' => 'Image Host Mirror',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.image_host_system' => 'Image Host & System',
 			'ptilo.image_read_timeout' => 'Image read timeout',
 			'ptilo.image_recognition_rules' => 'Image recognition & rules',
@@ -2318,12 +2326,12 @@ extension on TranslationsEnUs {
 			'ptilo.collapse_sidebar_long_press_right_click_to_switch_forms' => 'Collapse sidebar (long-press/right-click to switch forms)',
 			'ptilo.expand_sidebar_long_press_right_click_to_switch_forms' => 'Expand sidebar (long-press/right-click to switch forms)',
 			'ptilo.no_readable_image_pages_yet' => 'No readable image pages yet',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.right_open_rtl' => 'Right-open RTL',
 			'ptilo.left_open_ltr' => 'Left-open LTR',
 			'ptilo.rossi_viewer' => 'Rossi viewer',
 			'ptilo.more_actions' => 'More actions',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.switch_sidebar_style_current' => ({required Object ph1}) => 'Switch sidebar style (${ph1})',
 			'ptilo.sidebar_style_fushi_expressive' => 'Fushi rail',
 			'ptilo.sidebar_style_floating_islands' => 'Floating islands',

@@ -53,6 +53,18 @@ class Translations$ptilo$zh_CN {
 
 	// Translations
 
+	/// zh-CN: '视频播放器'
+	String get video_player_backend => '视频播放器';
+
+	/// zh-CN: 'WebView 直接在内嵌网页中播放网络视频，不启动 mpv。'
+	String get video_player_backend_description => 'WebView 直接在内嵌网页中播放网络视频，不启动 mpv。';
+
+	/// zh-CN: 'Fushi'
+	String get video_player_fushi => 'Fushi';
+
+	/// zh-CN: 'WebView（应急）'
+	String get video_player_webview => 'WebView（应急）';
+
 	/// zh-CN: '上一部作品'
 	String get reader_handoff_previous => '上一部作品';
 
@@ -3752,6 +3764,10 @@ class Translations$novelDownloadStudio$zh_CN {
 extension on Translations {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'ptilo.video_player_backend' => '视频播放器',
+			'ptilo.video_player_backend_description' => 'WebView 直接在内嵌网页中播放网络视频，不启动 mpv。',
+			'ptilo.video_player_fushi' => 'Fushi',
+			'ptilo.video_player_webview' => 'WebView（应急）',
 			'ptilo.reader_handoff_previous' => '上一部作品',
 			'ptilo.reader_handoff_next' => '下一部作品',
 			'ptilo.reader_handoff_failed' => '未能加载作品，请重试。',
@@ -4260,12 +4276,12 @@ extension on Translations {
 			'ptilo.illustration_card' => '插画卡片',
 			'ptilo.illustration_cards_frame_customization' => '插画卡片与画框定制',
 			'ptilo.illustrations' => '插画作品',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.illustrations_manga' => '插画·漫画',
 			'ptilo.illustrations_manga_illustcount' => ({required Object ph1}) => '插画·漫画 ${ph1}',
 			'ptilo.illustrations_profile_totalillusts_manga_profile_totalmanga_novels_profile_totalnovels_follows_profile_totalfollowusers' => ({required Object ph1, required Object ph2, required Object ph3, required Object ph4}) => '插画 ${ph1} · 漫画 ${ph2} · 小说 ${ph3} · 关注 ${ph4}',
 			'ptilo.image_host_mirror' => '图床镜像',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.image_host_system' => '图床与系统',
 			'ptilo.image_read_timeout' => '图片读取超时',
 			'ptilo.image_recognition_rules' => '识图与规则',
@@ -4774,12 +4790,12 @@ extension on Translations {
 			'ptilo.collapse_sidebar_long_press_right_click_to_switch_forms' => '收起侧栏（长按/右键切换三形态）',
 			'ptilo.expand_sidebar_long_press_right_click_to_switch_forms' => '展开侧栏（长按/右键切换三形态）',
 			'ptilo.no_readable_image_pages_yet' => '暂无可阅读图片页',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.right_open_rtl' => '右开 RTL',
 			'ptilo.left_open_ltr' => '左开 LTR',
 			'ptilo.rossi_viewer' => 'Rossi 看图',
 			'ptilo.more_actions' => '更多操作',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.switch_sidebar_style_current' => ({required Object ph1}) => '切换侧栏形态（${ph1}）',
 			'ptilo.sidebar_style_fushi_expressive' => 'Fushi 侧栏',
 			'ptilo.sidebar_style_floating_islands' => '双悬浮岛',

@@ -1,6 +1,10 @@
 {
   "@@locale": "en_US",
   "ptilo": {
+    "video_player_backend": "Video player",
+    "video_player_backend_description": "WebView plays network videos in the embedded web page without starting mpv.",
+    "video_player_fushi": "Fushi",
+    "video_player_webview": "WebView (fallback)",
     "reader_handoff_previous": "Previous work",
     "reader_handoff_next": "Next work",
     "reader_handoff_failed": "Could not load this work. Try again.",
