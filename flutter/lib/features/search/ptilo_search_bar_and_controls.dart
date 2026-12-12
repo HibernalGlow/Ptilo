@@ -331,14 +331,14 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                       ),
                     ),
                     if (suggestions.isNotEmpty)
-                      Divider(
+                      VenireDivider(
                         height: 1,
                         color: scheme.outlineVariant.withValues(alpha: 0.24),
                       ),
                   ],
                   for (var i = 0; i < suggestions.length; i++) ...[
                     if (i > 0)
-                      Divider(
+                      VenireDivider(
                         height: 1,
                         indent: 40,
                         color: scheme.outlineVariant.withValues(alpha: 0.16),
@@ -1220,7 +1220,6 @@ Future<void> showSaveOrUpdatePresetDialog(
                 controller: nameCtrl,
                 decoration: const InputDecoration(
                   labelText: '预设名称',
-                  border: OutlineInputBorder(),
                   isDense: true,
                 ),
               ),

@@ -64,9 +64,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
                 selectedMode: booruFeedMode,
                 onSelectMode: onSelectBooruFeedMode,
                 onCycleLayout: () {
-                  final vals = PtiloFeedLayoutMode.values;
-                  final next = vals[(vals.indexOf(layout) + 1) % vals.length];
-                  c.setLayoutModeFor('search', next);
+                  c.setLayoutModeFor('search', layout.nextSelectable);
                 },
                 onOpenLayoutPopover: onOpenLayoutPopover,
                 onRefresh: () => c.executeRemoteSearch(refresh: true),

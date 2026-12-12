@@ -30,8 +30,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_special_panel_bubble_actions.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -359,10 +359,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
   }
 
   void _cycleSearchLayout(PtiloWorkspaceController c) {
-    final current = c.layoutModeFor('search');
-    final values = PtiloFeedLayoutMode.values;
-    final next = values[(values.indexOf(current) + 1) % values.length];
-    c.setLayoutModeFor('search', next);
+    c.setLayoutModeFor('search', c.layoutModeFor('search').nextSelectable);
   }
 
   String _pinnedSearchWorkspaceId(PtiloWorkspaceController c) {
@@ -583,7 +580,8 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
       }
     }
 
-    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
+    final topBarSpecs = PtiloTopBarContextRegistry.buildGlobalActions(
+      pageId: PtiloTopBarPageIds.search,
       onSync: widget.onSync,
       onOpenSettings: widget.onOpenSettings,
       onOpenQuickReview: widget.onOpenQuickReview,
@@ -652,28 +650,29 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
         onPressed: () => refreshSearchPage(),
       ),
     ];
+    final searchPreviewTabs = <PtiloHeaderTabOption<int>>[
+      PtiloHeaderTabOption<int>(
+        value: 0,
+        label: '搜索',
+        iconBuilder: (_) => const GlyphIcon(AppGlyphs.search, size: 18),
+      ),
+      PtiloHeaderTabOption<int>(
+        value: 1,
+        label: '本地',
+        iconBuilder: (_) =>
+            const GlyphIcon(AppGlyphs.viewAgenda, fill: 1.0, size: 18),
+      ),
+    ];
     final openSearchCustomizer = store == null
         ? null
-        : () => showPtiloTopBarCustomizer(
+        : () => PtiloTopBarContextRegistry.openCustomizer<int>(
             context,
             settingsStore: store,
             pageId: PtiloTopBarPageIds.search,
             pageTitle: t.ptilo.search,
             topBarSpecs: topBarSpecs,
             pageActionSpecs: searchActionSpecs,
-            sampleTabs: [
-              PtiloHeaderTabOption<int>(
-                value: 0,
-                label: '搜索',
-                iconBuilder: (_) => const GlyphIcon(AppGlyphs.search, size: 18),
-              ),
-              PtiloHeaderTabOption<int>(
-                value: 1,
-                label: '本地',
-                iconBuilder: (_) =>
-                    const GlyphIcon(AppGlyphs.viewAgenda, fill: 1.0, size: 18),
-              ),
-            ],
+            tabs: searchPreviewTabs,
             showBrandBarPreview: isCompact && hasBrandHost,
             brandTitle: t.ptilo.search,
           );
@@ -714,29 +713,22 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                     if (isCompact &&
                         !widget.isFloatingWindow &&
                         hasBrandHost &&
-                        headerConfig != null) ...[
-                      PtiloMobileBrandTopBar(
-                        config: headerConfig,
-                        actionSpecs: topBarSpecs,
-                        workspaceBubble: widget.topBarBubble,
+                        store != null) ...[
+                      PtiloTopBarPageHost<int>(
+                        pageId: PtiloTopBarPageIds.search,
+                        settingsStore: store,
+                        pageTitle: t.ptilo.search,
+                        brandTitle: t.ptilo.search,
+                        showBrandBar: true,
+                        showControlRow: false,
+                        topBarBubble: widget.topBarBubble,
+                        onSync: widget.onSync,
+                        onOpenSettings: widget.onOpenSettings,
                         onSubmitSearch: _searchWithTerm,
-                        onOpenCustomize: openSearchCustomizer,
-                        leading: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const PtiloBrandLogo(size: 30),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                t.ptilo.search,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ],
-                        ),
+                        onOpenQuickReview: widget.onOpenQuickReview,
+                        onRefresh: () => refreshSearchPage(),
+                        tabs: searchPreviewTabs,
+                        pageActionSpecs: searchActionSpecs,
                       ),
                       const SizedBox(height: 8),
                     ] else if (!isCompact && !widget.isFloatingWindow) ...[

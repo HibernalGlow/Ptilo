@@ -188,6 +188,7 @@ class _CarouselSlide extends StatelessWidget {
         PtiloAsyncImage(
           url: art.previewUrl,
           client: controller.client,
+          isThumbnail: true,
           fallbackTopColor: art.topColor,
           fallbackBottomColor: art.bottomColor,
         ),
@@ -248,10 +249,10 @@ class _PtiloPresetGalleryGridState extends State<PtiloPresetGalleryGrid> {
   Widget _tile(BuildContext context, PtiloSearchPreset p, {required bool feed}) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return Card.filled(
+    return VenireSurfaceCard(
+      padding: EdgeInsets.zero,
       key: ValueKey('preset_gallery_tile_${p.id}'),
       margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => widget.onSelect(p.id),
         child: Column(
@@ -280,6 +281,7 @@ class _PtiloPresetGalleryGridState extends State<PtiloPresetGalleryGrid> {
                       : PtiloAsyncImage(
                           url: art.previewUrl,
                           client: widget.controller.client,
+                          isThumbnail: true,
                           fallbackTopColor: art.topColor,
                           fallbackBottomColor: art.bottomColor,
                         ),

@@ -94,7 +94,6 @@ class _PtiloSearchPresetEditDialogState
     isDense: true,
     labelText: label,
     hintText: hint,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
   );
 
   @override

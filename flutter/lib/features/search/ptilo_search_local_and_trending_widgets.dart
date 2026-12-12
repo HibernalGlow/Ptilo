@@ -150,6 +150,8 @@ class _TrendingTagCoverTile extends StatelessWidget {
               url: previewUrl,
               client: controller.client,
               fit: BoxFit.cover,
+              isThumbnail: true,
+              decodeLogicalWidth: 200,
               fallbackTopColor: topColor,
               fallbackBottomColor: bottomColor,
             ),
@@ -341,9 +343,6 @@ class _PtiloSearchLocalTabContentState
                         ),
                         hintText:
                             t.ptilo.enter_a_seed_tag_e_g_ptilopsis_arknights,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
                       ),
                     ),
                   ),
@@ -691,6 +690,8 @@ class PtiloSearchArtistResultsSliver extends StatelessWidget {
                                     url: items[i].cardThumbnailUrl,
                                     client: client,
                                     fit: BoxFit.cover,
+                                    isThumbnail: true,
+                                    decodeLogicalWidth: 140,
                                     fallbackTopColor: items[i].topColor,
                                     fallbackBottomColor: items[i].bottomColor,
                                   )
