@@ -7,10 +7,13 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_spatial_dock.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_image_load_frame_settings_card.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 打开「作品详情页与工具区」统一自定义面板：
@@ -143,31 +146,11 @@ class _PtiloDetailLiveSettingsBodyState
     }
   }
 
-  void _setRulePlacement(
+  void _setToolbarRules(
     PtiloDetailCustomization current,
-    String actionId,
-    PtiloHeaderItemPlacement placement,
+    List<PtiloHeaderItemRule> next,
   ) {
-    _mutateConfig(current, (cfg) {
-      final rules = cfg.normalizedToolbarRules();
-      return cfg.copyWith(
-        toolbarActions: [
-          for (final r in rules)
-            if (r.id == actionId) r.copyWith(placement: placement) else r,
-        ],
-      );
-    });
-  }
-
-  void _moveRule(PtiloDetailCustomization current, int index, int delta) {
-    _mutateConfig(current, (cfg) {
-      final rules = List<PtiloHeaderItemRule>.of(cfg.normalizedToolbarRules());
-      final target = index + delta;
-      if (target < 0 || target >= rules.length) return cfg;
-      final item = rules.removeAt(index);
-      rules.insert(target, item);
-      return cfg.copyWith(toolbarActions: rules);
-    });
+    _mutateConfig(current, (cfg) => cfg.copyWith(toolbarActions: next));
   }
 
   IconData _iconForAction(String id) => switch (id) {
@@ -372,6 +355,9 @@ class _PtiloDetailLiveSettingsBodyState
                     config: cfg,
                     danmaku: danmaku,
                     enabledSources: widget.controller.danmakuSources,
+                    imageLoadFrame: loadPtiloImageLoadFrameConfig(
+                      widget.settingsStore,
+                    ),
                   ),
                   actions: [
                     TextButton.icon(
@@ -384,6 +370,11 @@ class _PtiloDetailLiveSettingsBodyState
                               PtiloDetailZoneConfig.globalDefault,
                             ),
                           );
+                          widget.settingsStore.setValues({
+                            kPtiloDetailImageLoadFrameEnabledKey: true,
+                            kPtiloDetailImageLoadFrameStyleKey: 'auto',
+                            kPtiloDetailImageLoadFrameCenterIndicatorKey: false,
+                          });
                         } else {
                           savePtiloDetailCustomization(
                             widget.settingsStore,
@@ -402,7 +393,14 @@ class _PtiloDetailLiveSettingsBodyState
                 ),
                 const SizedBox(height: 14),
 
-                // 2. 展开方式、固定与侧栏宽度（持久化）
+                // 2. 图片加载边框动画（直接联动上方实时预览画布）
+                PtiloImageLoadFrameSettingsCard(
+                  store: widget.settingsStore,
+                  showPreview: false,
+                ),
+                const SizedBox(height: 14),
+
+                // 3. 展开方式、固定与侧栏宽度（持久化）
                 PtiloSettingsGroupCard(
                   title: ptiloL10n(
                     context,
@@ -561,115 +559,49 @@ class _PtiloDetailLiveSettingsBodyState
                   ),
                   child: Column(
                     children: [
-                      for (var i = 0; i < rules.length; i++) ...[
-                        if (i > 0)
-                          VenireDivider(
-                            height: 1,
-                            color: scheme.outlineVariant.withValues(
-                              alpha: 0.25,
-                            ),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 26,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(6),
-                                      onTap: i > 0
-                                          ? () =>
-                                                _moveRule(customization, i, -1)
-                                          : null,
-                                      child: GlyphIcon(
-                                        AppGlyphs.chevronUp,
-                                        size: 16,
-                                        color: i > 0
-                                            ? scheme.onSurfaceVariant
-                                            : scheme.onSurface.withValues(
-                                                alpha: 0.2,
-                                              ),
-                                      ),
-                                    ),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(6),
-                                      onTap: i < rules.length - 1
-                                          ? () => _moveRule(customization, i, 1)
-                                          : null,
-                                      child: GlyphIcon(
-                                        AppGlyphs.chevronDown,
-                                        size: 16,
-                                        color: i < rules.length - 1
-                                            ? scheme.onSurfaceVariant
-                                            : scheme.onSurface.withValues(
-                                                alpha: 0.2,
-                                              ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              VenireAutoGlyphIcon.fromIconData(
-                                _iconForAction(rules[i].id),
+                      PtiloActionRuleEditor(
+                        specs: [
+                          for (final r in rules)
+                            PtiloHeaderActionSpec(
+                              id: r.id,
+                              key: ValueKey('detail_toolbar_rule_${r.id}'),
+                              label: PtiloDetailToolbarActionIds.labelOf(r.id),
+                              icon: VenireAutoGlyphIcon.fromIconData(
+                                _iconForAction(r.id),
                                 size: 17,
-                                color:
-                                    rules[i].placement ==
-                                        PtiloHeaderItemPlacement.hidden
-                                    ? scheme.onSurface.withValues(alpha: 0.35)
-                                    : scheme.onSurfaceVariant,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  PtiloDetailToolbarActionIds.labelOf(
-                                    rules[i].id,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: tt.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color:
-                                        rules[i].placement ==
-                                            PtiloHeaderItemPlacement.hidden
-                                        ? scheme.onSurface.withValues(
-                                            alpha: 0.45,
-                                          )
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              ConnectedButtonGroup.singleSelect<
-                                PtiloHeaderItemPlacement
-                              >(
-                                key: ValueKey(
-                                  'detail_toolbar_rule_${rules[i].id}',
-                                ),
-                                size: ConnectedButtonSize.xs,
-                                height: 28,
-                                selected: rules[i].placement,
-                                options: [
-                                  for (final p
-                                      in PtiloHeaderItemPlacement.values)
-                                    ConnectedButtonOption(
-                                      value: p,
-                                      label: Text(p.label),
-                                    ),
-                                ],
-                                onChanged: (next) => _setRulePlacement(
-                                  customization,
-                                  rules[i].id,
-                                  next,
-                                ),
-                              ),
-                            ],
+                              defaultPlacement: PtiloDetailZoneConfig
+                                  .defaultToolbarActions
+                                  .firstWhere(
+                                    (d) => d.id == r.id,
+                                    orElse: () => r,
+                                  )
+                                  .placement,
+                            ),
+                        ],
+                        rules: rules,
+                        mode: VenireActionRuleEditorMode.fromWire(
+                          widget.settingsStore.stringValue(
+                            kPtiloTopBarEditorModeKey,
+                            VenireTopWorkspaceRuleKernel
+                                .preferredMode
+                                .value
+                                .name,
                           ),
+                          fallback:
+                              VenireTopWorkspaceRuleKernel.preferredMode.value,
                         ),
-                      ],
+                        onModeChanged: (next) {
+                          VenireTopWorkspaceRuleKernel.preferredMode.value =
+                              next;
+                          widget.settingsStore.setValue(
+                            kPtiloTopBarEditorModeKey,
+                            next.name,
+                          );
+                        },
+                        onRulesChanged: (next) =>
+                            _setToolbarRules(customization, next),
+                      ),
                       const SizedBox(height: 8),
                       PtiloSegmentedSwitchTile(
                         tileKey: const ValueKey('detail_live_compact_buttons'),
@@ -816,10 +748,6 @@ class _PtiloDetailLiveSettingsBodyState
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-
-                // 5. 图片加载边框动画
-                PtiloImageLoadFrameSettingsCard(store: widget.settingsStore),
               ],
             ),
           );
@@ -834,11 +762,13 @@ class _LiveDetailToolbarPreview extends StatelessWidget {
     required this.config,
     required this.danmaku,
     required this.enabledSources,
+    required this.imageLoadFrame,
   });
 
   final PtiloDetailZoneConfig config;
   final PtiloDanmakuConfig danmaku;
   final Set<DanmakuSource> enabledSources;
+  final VenireImageLoadFrameConfig imageLoadFrame;
 
   @override
   Widget build(BuildContext context) {
@@ -852,9 +782,14 @@ class _LiveDetailToolbarPreview extends StatelessWidget {
         SizedBox(
           height: 76,
           width: double.infinity,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Stack(
+          child: VenireImageLoadFrame(
+            enabled: imageLoadFrame.enabled,
+            style: imageLoadFrame.style,
+            showCenterIndicator: imageLoadFrame.showCenterIndicator,
+            borderRadius: 14,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Stack(
               fit: StackFit.expand,
               children: [
                 const VenireStageArtworkTile(seed: 1, radius: 14),
@@ -909,7 +844,8 @@ class _LiveDetailToolbarPreview extends StatelessWidget {
                       ),
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

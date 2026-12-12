@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -153,11 +154,11 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         VenirePreviewTarget(
           id: 'palette',
           child: Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(10),
             decoration: ShapeDecoration(
               color: amoled && isDark
                   ? Colors.black
@@ -172,16 +173,16 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(
-                  flex: 11,
+                SizedBox(
+                  width: 132,
                   child: PtiloRealArtworkPreviewCard(
                     store: _store,
                     infoStyle: PtiloCardInfoStyle.overlay,
                     aspectMode: PtiloCardAspectMode.square,
                     artwork: ptiloSamplePreviewArtwork,
-                    maxWidth: 176,
-                    minWidth: 124,
-                    height: 146,
+                    maxWidth: 132,
+                    minWidth: 110,
+                    height: 132,
                     centered: false,
                   ),
                 ),
@@ -226,8 +227,10 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
                           const SizedBox(width: 5),
                           swatchDot(scheme.tertiary),
                           const Spacer(),
-                          IgnorePointer(
-                            child: VenireSwitch(value: true, onChanged: (_) {}),
+                          PtiloMiniBadgePill(
+                            text: isEnergy ? 'Energy' : 'M3E',
+                            bg: scheme.primaryContainer,
+                            fg: scheme.onPrimaryContainer,
                           ),
                         ],
                       ),
@@ -260,37 +263,93 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
         VenireLivePreviewItem(
           id: 'pack',
           label: ptiloL10n(context, '界面设计风格', 'UI Design Language'),
-          description: ptiloL10n(
-            context,
-            '单击在 M3 Expressive 与 EnergyUI 间快速切换；控制控件形态、容器层次与高光质感。',
-            'Tap to switch between M3 Expressive and EnergyUI, changing component shapes, surfaces, and glow style.',
-          ),
+          importance: 3,
+          bentoWeight: 1.85,
           visible: true,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            final next = isEnergy
-                ? ExpressiveThemePack.packId
-                : EnergyThemePack.packId;
-            unawaited(_store.updateAppearance(shell: shell, themePackId: next));
-          },
-          editorBuilder: (_) => Padding(
+          editorBuilder: (editorCtx) => Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: PtiloConnectedPillGroup<String>(
-              expand: false,
-              selectedValue: activeThemePackId,
-              onSelected: (packId) => unawaited(
-                _store.updateAppearance(shell: shell, themePackId: packId),
-              ),
-              options: const [
-                (
-                  value: ExpressiveThemePack.packId,
-                  label: 'M3 Expressive',
-                  icon: null,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PtiloConnectedPillGroup<String>(
+                  expand: false,
+                  selectedValue: activeThemePackId,
+                  onSelected: (packId) => unawaited(
+                    _store.updateAppearance(shell: shell, themePackId: packId),
+                  ),
+                  options: const [
+                    (
+                      value: ExpressiveThemePack.packId,
+                      label: 'M3 Expressive',
+                      icon: null,
+                    ),
+                    (
+                      value: EnergyThemePack.packId,
+                      label: 'EnergyUI',
+                      icon: null,
+                    ),
+                  ],
                 ),
-                (
-                  value: EnergyThemePack.packId,
-                  label: 'EnergyUI',
-                  icon: null,
+                FilledButton.tonalIcon(
+                  key: const ValueKey('ptilo_settings_open_energy_playground'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.of(editorCtx).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Builder(
+                          builder: (innerCtx) {
+                            final curDark =
+                                Theme.of(innerCtx).brightness ==
+                                Brightness.dark;
+                            final liveEnergy =
+                                Theme.of(innerCtx)
+                                    .extension<VenireEnergyTheme>() !=
+                                null;
+                            return VenireEnergyPlaygroundView(
+                              brightness: curDark
+                                  ? Brightness.dark
+                                  : Brightness.light,
+                              isEnergyStyle: liveEnergy || isEnergy,
+                              onToggleBrightness: shell == null
+                                  ? null
+                                  : () => unawaited(
+                                      _store.updateAppearance(
+                                        shell: shell,
+                                        mode: shell.isDarkMode
+                                            ? ThemeMode.light
+                                            : ThemeMode.dark,
+                                      ),
+                                    ),
+                              onToggleThemeStyle: shell == null
+                                  ? null
+                                  : () => unawaited(
+                                      _store.updateAppearance(
+                                        shell: shell,
+                                        themePackId:
+                                            shell.themePackId ==
+                                                EnergyThemePack.packId
+                                            ? ExpressiveThemePack.packId
+                                            : EnergyThemePack.packId,
+                                      ),
+                                    ),
+                            );
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const GlyphIcon(AppGlyphs.science, size: 15),
+                  label: Text(
+                    ptiloL10n(context, 'EnergyUI 实验台', 'Energy Playground'),
+                  ),
                 ),
               ],
             ),
@@ -298,19 +357,9 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
         ),
         VenireLivePreviewItem(
           id: 'brightness',
-          label: t.ptilo.dark_mode,
-          visible: isDark,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) => unawaited(
-            _store.updateAppearance(
-              shell: shell,
-              mode: v ? ThemeMode.dark : ThemeMode.light,
-            ),
-          ),
-        ),
-        VenireLivePreviewItem(
-          id: 'palette',
-          label: ptiloL10n(context, '动态色板预设', 'Color Palette Preset'),
+          label: ptiloL10n(context, '明暗模式与纯黑背景', 'Brightness & AMOLED'),
+          importance: 3,
+          bentoWeight: 1.55,
           visible: true,
           editorBuilder: (_) => Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -318,14 +367,108 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final preset in VenirePalettePreset.values)
-                  VenireAnimatedPill(
-                    label: preset.label(VenireUiStringsScope.of(context)),
-                    selected: activePreset == preset,
-                    onTap: () => unawaited(
-                      _store.updateAppearance(shell: shell, preset: preset),
+                PtiloExpressiveToggleChip(
+                  key: const ValueKey('ptilo_settings_dark_mode'),
+                  label: t.ptilo.dark_mode,
+                  icon: isDark
+                      ? Icons.dark_mode_rounded
+                      : Icons.light_mode_rounded,
+                  selected: isDark,
+                  accentColor: scheme.primary,
+                  onTap: () => unawaited(
+                    _store.updateAppearance(
+                      shell: shell,
+                      mode: isDark ? ThemeMode.light : ThemeMode.dark,
                     ),
                   ),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: t.ptilo.amoled_pure_black_background,
+                  icon: Icons.contrast_outlined,
+                  selected: amoled,
+                  accentColor: scheme.secondary,
+                  onTap: () => unawaited(
+                    _store.updateAppearance(shell: shell, amoledBlack: !amoled),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        VenireLivePreviewItem(
+          id: 'palette',
+          label: ptiloL10n(context, '动态色板预设', 'Color Palette Preset'),
+          importance: 3,
+          bentoWeight: 2.2,
+          visible: true,
+          editorBuilder: (editorCtx) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final preset in VenirePalettePreset.values)
+                  PtiloExpressiveToggleChip(
+                    key: ValueKey('ptilo_settings_preset_${preset.name}'),
+                    label: preset.label(VenireUiStringsScope.of(editorCtx)),
+                    selected: activePreset == preset,
+                    accentColor: preset.seedColor,
+                    leading: Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: preset.seedColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: scheme.onSurface.withValues(alpha: 0.22),
+                          width: 0.8,
+                        ),
+                      ),
+                    ),
+                    onTap: () => unawaited(
+                      _store.updateAppearance(
+                        shell: shell,
+                        preset: preset,
+                        presetId: preset.name,
+                        themePackId: preset == VenirePalettePreset.energy
+                            ? EnergyThemePack.packId
+                            : null,
+                      ),
+                    ),
+                  ),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('ptilo_theme_save_preset_btn'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  onPressed: () async {
+                    final ok = await _store.updateAppearance(
+                      preset: activePreset,
+                      themePackId: activeThemePackId,
+                      mode: isDark ? ThemeMode.dark : ThemeMode.light,
+                      amoledBlack: amoled,
+                    );
+                    if (editorCtx.mounted) {
+                      final strings = ptiloSettingTranslations(editorCtx);
+                      VenireToast.show(
+                        editorCtx,
+                        ok
+                            ? strings.ptilo.current_appearance_saved
+                            : strings.ptilo.current_appearance_save_failed,
+                        tone: ok ? VenireTone.success : VenireTone.error,
+                      );
+                    }
+                  },
+                  icon: const GlyphIcon(AppGlyphs.add, size: 15),
+                  label: Text(
+                    ptiloL10n(context, '保存预设', 'Save Preset'),
+                  ),
+                ),
               ],
             ),
           ),
@@ -333,21 +476,9 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
         VenireLivePreviewItem(
           id: 'contrast',
           label: ptiloL10n(context, '色彩对比度', 'Color Contrast'),
-          description: ptiloL10n(
-            context,
-            '单击在「标准 → 中 → 高」对比度间循环切换，提升文字与控件边缘的可读性。',
-            'Tap to cycle Standard → Medium → High contrast for crisper text and control separation.',
-          ),
+          importance: 2,
+          bentoWeight: 1.5,
           visible: true,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            final next = switch (contrast) {
-              'standard' => 'medium',
-              'medium' => 'high',
-              _ => 'standard',
-            };
-            unawaited(_store.setValue('appearance.themeContrastLevel', next));
-          },
           editorBuilder: (_) => Padding(
             padding: const EdgeInsets.only(top: 6),
             child: PtiloConnectedPillGroup<String>(
@@ -361,15 +492,6 @@ class _PtiloThemeLiveStageState extends State<PtiloThemeLiveStage> {
                 (value: 'high', label: t.ptilo.high_contrast, icon: null),
               ],
             ),
-          ),
-        ),
-        VenireLivePreviewItem(
-          id: 'amoled',
-          label: t.ptilo.amoled_pure_black_background,
-          visible: amoled,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) => unawaited(
-            _store.updateAppearance(shell: shell, amoledBlack: v),
           ),
         ),
       ],

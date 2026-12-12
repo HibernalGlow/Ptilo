@@ -111,9 +111,9 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
       store: _store,
       infoStyle: widget.controller.cardInfoStyle,
       aspectMode: widget.controller.cardAspectMode,
-      maxWidth: isHorizontal ? 196 : 232,
+      maxWidth: isHorizontal ? 196 : 226,
       minWidth: 142,
-      height: 166,
+      height: 152,
       centered: false,
       enableMultiCarousel: carousel,
       enableDragFollow: dragFollow,
@@ -248,7 +248,7 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
     final Widget recommendedArtistStrip = VenirePreviewTarget(
       id: 'recommended_artists',
       child: SizedBox(
-        height: 100,
+        height: 92,
         child: VenireRecommendedCreatorCard(
           name: ptiloSamplePreviewArtwork.artistName,
           serviceLabel: ptiloL10n(

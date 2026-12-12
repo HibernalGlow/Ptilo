@@ -4,6 +4,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_notifications/venire_notifications.dart';
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/core/ptilo_notifications.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -56,7 +57,6 @@ class _PtiloPulseHubLiveStageState extends State<PtiloPulseHubLiveStage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
 
     final inAppEnabled = _store.boolValue(
       'navigation.inAppNotificationsEnabled',
@@ -211,58 +211,129 @@ class _PtiloPulseHubLiveStageState extends State<PtiloPulseHubLiveStage> {
         VenireLivePreviewItem(
           id: 'notif_popup',
           label: ptiloL10n(context, '应用内通知与方位', 'In-App Alert Position'),
-          visible: inAppEnabled,
-          onVisibleChanged: (v) => unawaited(
-            _store.setValue('navigation.inAppNotificationsEnabled', v),
-          ),
-          editorBuilder: (_) => Column(
+          importance: 3,
+          bentoWeight: 2.1,
+          visible: true,
+          editorBuilder: (editorCtx) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 6),
-              PtiloConnectedPillGroup<String>(
-                expand: false,
-                selectedValue: notifPos,
-                onSelected: (v) => unawaited(
-                  _store.setValue('navigation.topNotificationPosition', v),
-                ),
-                options: [
-                  (
-                    value: 'TOP_BAR_OVERLAY',
-                    label: t.ptilo.stage_notif_pos_overlay,
-                    icon: null,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '应用内通知', 'In-App Alerts'),
+                    icon: Icons.notifications_active_rounded,
+                    selected: inAppEnabled,
+                    accentColor: scheme.primary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.inAppNotificationsEnabled',
+                        !inAppEnabled,
+                      ),
+                    ),
                   ),
-                  (
-                    value: 'BELOW_TOP_BAR',
-                    label: t.ptilo.stage_notif_pos_below,
-                    icon: null,
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '阅读进度恢复', 'Resume Alert'),
+                    icon: Icons.history_rounded,
+                    selected: resumeNotify,
+                    accentColor: scheme.secondary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.inAppNotifyResumeProgress',
+                        !resumeNotify,
+                      ),
+                    ),
                   ),
-                  (
-                    value: 'TOP_END',
-                    label: t.ptilo.stage_notif_pos_top_end,
-                    icon: null,
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '本次运行勿扰', 'Session Mute'),
+                    icon: Icons.notifications_off_rounded,
+                    selected: sessionMuted,
+                    accentColor: scheme.tertiary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.inAppNotificationSessionMuted',
+                        !sessionMuted,
+                      ),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
-              PtiloConnectedPillGroup<int>(
-                expand: false,
-                selectedValue: notifDuration <= 0 ? 0 : notifDuration,
-                onSelected: (v) => unawaited(
-                  _store.setValue(
-                    'navigation.topNotificationDurationSeconds',
-                    v,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PtiloConnectedPillGroup<String>(
+                    expand: false,
+                    selectedValue: notifPos,
+                    onSelected: (v) => unawaited(
+                      _store.setValue('navigation.topNotificationPosition', v),
+                    ),
+                    options: [
+                      (
+                        value: 'TOP_BAR_OVERLAY',
+                        label: t.ptilo.stage_notif_pos_overlay,
+                        icon: null,
+                      ),
+                      (
+                        value: 'BELOW_TOP_BAR',
+                        label: t.ptilo.stage_notif_pos_below,
+                        icon: null,
+                      ),
+                      (
+                        value: 'TOP_END',
+                        label: t.ptilo.stage_notif_pos_top_end,
+                        icon: null,
+                      ),
+                    ],
                   ),
-                ),
-                options: [
-                  (
-                    value: 0,
-                    label: ptiloL10n(context, '常驻', 'Sticky'),
-                    icon: null,
+                  PtiloConnectedPillGroup<int>(
+                    expand: false,
+                    selectedValue: notifDuration <= 0 ? 0 : notifDuration,
+                    onSelected: (v) => unawaited(
+                      _store.setValue(
+                        'navigation.topNotificationDurationSeconds',
+                        v,
+                      ),
+                    ),
+                    options: [
+                      (
+                        value: 0,
+                        label: ptiloL10n(context, '常驻', 'Sticky'),
+                        icon: null,
+                      ),
+                      (value: 5, label: '5s', icon: null),
+                      (value: 8, label: '8s', icon: null),
+                      (value: 12, label: '12s', icon: null),
+                      (value: 20, label: '20s', icon: null),
+                    ],
                   ),
-                  (value: 5, label: '5s', icon: null),
-                  (value: 8, label: '8s', icon: null),
-                  (value: 12, label: '12s', icon: null),
+                  FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                    onPressed: () {
+                      VenireToast.show(
+                        editorCtx,
+                        ptiloL10n(
+                          editorCtx,
+                          '应用内通知试弹 · 方位已生效',
+                          'Test alert · Placement applied',
+                        ),
+                      );
+                    },
+                    icon: const GlyphIcon(AppGlyphs.bolt, size: 14),
+                    label: Text(ptiloL10n(context, '试弹', 'Test')),
+                  ),
                 ],
               ),
             ],
@@ -271,60 +342,69 @@ class _PtiloPulseHubLiveStageState extends State<PtiloPulseHubLiveStage> {
         VenireLivePreviewItem(
           id: 'pulse_hub',
           label: t.ptilo.enable_pulse_hub,
-          visible: pulseEnabled,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('navigation.pulseHubEnabled', v)),
-          editorBuilder: (_) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${t.ptilo.carousel_interval}: ${interval}s',
-                style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              VenireSlider(
-                value: interval.clamp(3, 20).toDouble(),
-                min: 3,
-                max: 20,
-                divisions: 17,
-                onChanged: (v) => unawaited(
-                  _store.setValue(
-                    'navigation.pulseHubCarouselIntervalSeconds',
-                    v.round(),
+          importance: 3,
+          bentoWeight: 2.15,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    PtiloExpressiveToggleChip(
+                      label: ptiloL10n(context, '启用脉搏中枢', 'Enable Pulse Hub'),
+                      icon: Icons.monitor_heart_rounded,
+                      selected: pulseEnabled,
+                      accentColor: scheme.primary,
+                      onTap: () => unawaited(
+                        _store.setValue(
+                          'navigation.pulseHubEnabled',
+                          !pulseEnabled,
+                        ),
+                      ),
+                    ),
+                    PtiloExpressiveToggleChip(
+                      label: ptiloL10n(context, '自动轮播', 'Auto Carousel'),
+                      icon: Icons.autorenew_rounded,
+                      selected: autoCarousel,
+                      accentColor: scheme.secondary,
+                      onTap: () => unawaited(
+                        _store.setValue(
+                          'navigation.pulseHubAutoCarousel',
+                          !autoCarousel,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                PtiloExpressiveScrubPill(
+                  label: t.ptilo.carousel_interval,
+                  valueText: '${interval}s',
+                  value: interval.clamp(3, 20).toDouble(),
+                  min: 3,
+                  max: 20,
+                  divisions: 17,
+                  accentColor: scheme.primary,
+                  leading: VenireAutoGlyphIcon.fromIconData(
+                    Icons.monitor_heart_rounded,
+                    size: 14,
+                    color: scheme.primary,
+                  ),
+                  onChanged: (v) => unawaited(
+                    _store.setValue(
+                      'navigation.pulseHubCarouselIntervalSeconds',
+                      v.round(),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        VenireLivePreviewItem(
-          id: 'resume_notify',
-          label: ptiloL10n(context, '阅读进度恢复提示', 'Resume Progress Alert'),
-          visible: resumeNotify,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) => unawaited(
-            _store.setValue('navigation.inAppNotifyResumeProgress', v),
-          ),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'auto_carousel',
-          label: t.ptilo.auto_carousel_notifications_quick_components,
-          visible: autoCarousel,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('navigation.pulseHubAutoCarousel', v)),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'session_muted',
-          label: ptiloL10n(context, '本次运行勿扰', 'Session Do Not Disturb'),
-          visible: sessionMuted,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) => unawaited(
-            _store.setValue('navigation.inAppNotificationSessionMuted', v),
-          ),
-          editorBuilder: (_) => const SizedBox.shrink(),
         ),
       ],
       stageBuilder: (_) => VenirePreviewStage(

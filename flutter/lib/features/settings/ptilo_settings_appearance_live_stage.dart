@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
@@ -306,28 +307,9 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
         VenireLivePreviewItem(
           id: 'language',
           label: t.ptilo.interface_language_language,
-          description: ptiloL10n(
-            context,
-            '单击在简体中文、English 与日本語间顺次切换；更改会立即应用到界面文案。',
-            'Tap to cycle between Simplified Chinese, English, and Japanese; applies immediately across UI.',
-          ),
+          importance: 3,
+          bentoWeight: 1.5,
           visible: true,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            final next = switch (langCode) {
-              'zh' => 'en',
-              'en' => 'ja',
-              _ => 'zh',
-            };
-            if (next == 'ja') {
-              unawaited(_store.setValue('ui.language', 'ja'));
-            } else {
-              ptiloApplySettingsLocale(
-                _store,
-                next == 'en' ? AppLocale.enUs : AppLocale.zhCn,
-              );
-            }
-          },
           editorBuilder: (_) => Padding(
             padding: const EdgeInsets.only(top: 6),
             child: PtiloConnectedPillGroup<String>(
@@ -357,12 +339,9 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
         ),
         VenireLivePreviewItem(
           id: 'detail_layout',
-          label: ptiloL10n(context, '详情布局与工具区 · 组件设置', 'Detail Layout & Toolbar'),
-          description: ptiloL10n(
-            context,
-            '展开方式、固定侧栏、侧栏宽度、工具栏排序与按场景覆盖已集成在详情组件实时设置中。',
-            'Presentation style, sidebar pin/width, toolbar order, and per-context overrides live in the detail component settings.',
-          ),
+          label: ptiloL10n(context, '详情布局与工具区', 'Detail Layout & Toolbar'),
+          importance: 3,
+          bentoWeight: 2.1,
           visible: true,
           editorBuilder: (editorCtx) => Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -373,6 +352,7 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     PtiloMiniBadgePill(
                       text: switch (detailMode) {
@@ -400,25 +380,78 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                FilledButton.tonalIcon(
-                  key: const ValueKey('stage_jump_detail_live_settings'),
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    PtiloExpressiveToggleChip(
+                      label: ptiloL10n(context, '单作品隐藏标签栏', 'Hide Single Tab'),
+                      icon: Icons.tab_unselected_rounded,
+                      selected: hideSingleTab,
+                      accentColor: scheme.primary,
+                      onTap: () => unawaited(
+                        _store.setValue(
+                          'appearance.hideSingleArtworkTab',
+                          !hideSingleTab,
+                        ),
+                      ),
                     ),
-                  ),
-                  onPressed: () => showPtiloDetailLiveSettingsSheet(
-                    editorCtx,
-                    controller: widget.controller,
-                    settingsStore: _store,
-                  ),
-                  icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
-                  label: Text(
-                    ptiloL10n(context, '打开详情组件设置', 'Open Detail Settings'),
-                  ),
+                    PtiloExpressiveToggleChip(
+                      label: ptiloL10n(context, '空态占位面板', 'Empty Placeholder'),
+                      icon: Icons.view_sidebar_outlined,
+                      selected: showPlaceholder,
+                      accentColor: scheme.secondary,
+                      onTap: () => unawaited(
+                        _store.setValue(
+                          'appearance.showDetailPlaceholder',
+                          !showPlaceholder,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('stage_jump_detail_live_settings'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
+                      onPressed: () => showPtiloDetailLiveSettingsSheet(
+                        editorCtx,
+                        controller: widget.controller,
+                        settingsStore: _store,
+                      ),
+                      icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
+                      label: Text(
+                        ptiloL10n(context, '详情组件设置', 'Detail Settings'),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('settings_open_thumbnail_customize'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
+                      onPressed: () =>
+                          showPtiloThumbnailBarCustomizeDialog(editorCtx, _store),
+                      icon: const GlyphIcon(AppGlyphs.columnsTwo, size: 14),
+                      label: Text(
+                        ptiloL10n(context, '缩略图底栏', 'Thumbnail Strip'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -427,120 +460,113 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
         VenireLivePreviewItem(
           id: 'danmaku',
           label: t.ptilo.enable_shaft_spam_non_text_comment_filter,
-          visible: spamFilter,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) {
-            widget.controller.toggleDanmakuSpamFilter(v);
-            unawaited(_store.setValue('danmaku.spamFilterEnabled', v));
-          },
+          importance: 2,
+          bentoWeight: 2.15,
+          visible: true,
           editorBuilder: (editorCtx) => Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: OutlinedButton.icon(
-              key: const ValueKey('stage_jump_danmaku_control_sheet'),
-              style: OutlinedButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '过滤水军弹幕', 'Filter Spam'),
+                  icon: Icons.shield_outlined,
+                  selected: spamFilter,
+                  accentColor: scheme.primary,
+                  onTap: () {
+                    final next = !spamFilter;
+                    widget.controller.toggleDanmakuSpamFilter(next);
+                    unawaited(_store.setValue('danmaku.spamFilterEnabled', next));
+                  },
                 ),
-              ),
-              onPressed: () =>
-                  showPtiloDanmakuControlSheet(editorCtx, widget.controller),
-              icon: const GlyphIcon(AppGlyphs.subtitles, size: 14),
-              label: Text(
-                ptiloL10n(context, '打开弹幕控制抽屉', 'Open Danmaku Sheet'),
-              ),
-            ),
-          ),
-        ),
-        VenireLivePreviewItem(
-          id: 'motion',
-          label: translations.ptilo.motion_tier_title,
-          description: ptiloL10n(
-            context,
-            '单击在「关闭 → 减弱 → 标准 → 丰富」间顺次切换，用于平衡过渡顺滑度与低开销表现。',
-            'Tap to cycle Off → Reduced → Standard → Rich to balance expressive motion with lower overhead.',
-          ),
-          visible: motionTier != VenireMotionTier.off,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            const tiers = VenireMotionTier.values;
-            final next = tiers[(tiers.indexOf(motionTier) + 1) % tiers.length];
-            unawaited(_store.updateAppearance(shell: shell, motionTier: next));
-          },
-          onVisibleChanged: (v) => unawaited(
-            _store.updateAppearance(
-              shell: shell,
-              motionTier: v ? VenireMotionTier.rich : VenireMotionTier.off,
-            ),
-          ),
-          editorBuilder: (_) => Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: PtiloConnectedPillGroup<VenireMotionTier>(
-              expand: false,
-              selectedValue: motionTier,
-              onSelected: (tier) => unawaited(
-                _store.updateAppearance(shell: shell, motionTier: tier),
-              ),
-              options: [
-                (
-                  value: VenireMotionTier.off,
-                  label: translations.ptilo.motion_tier_off,
-                  icon: null,
-                ),
-                (
-                  value: VenireMotionTier.reduced,
-                  label: translations.ptilo.motion_tier_reduced,
-                  icon: null,
-                ),
-                (
-                  value: VenireMotionTier.standard,
-                  label: translations.ptilo.motion_tier_standard,
-                  icon: null,
-                ),
-                (
-                  value: VenireMotionTier.rich,
-                  label: translations.ptilo.motion_tier_rich,
-                  icon: null,
+                for (final src in DanmakuSource.values)
+                  PtiloExpressiveToggleChip(
+                    label: src.label,
+                    selected: widget.controller.danmakuSources.contains(src),
+                    accentColor: scheme.secondary,
+                    onTap: () {
+                      final next = !widget.controller.danmakuSources.contains(src);
+                      widget.controller.toggleDanmakuSource(src, next);
+                      unawaited(_store.setValue('danmaku.source.${src.name}', next));
+                    },
+                  ),
+                OutlinedButton.icon(
+                  key: const ValueKey('stage_jump_danmaku_control_sheet'),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                  ),
+                  onPressed: () =>
+                      showPtiloDanmakuControlSheet(editorCtx, widget.controller),
+                  icon: const GlyphIcon(AppGlyphs.subtitles, size: 14),
+                  label: Text(
+                    ptiloL10n(context, '弹幕控制抽屉', 'Danmaku Sheet'),
+                  ),
                 ),
               ],
             ),
           ),
         ),
         VenireLivePreviewItem(
-          id: 'shape_morph',
-          label: t.ptilo.md3e_shape_morphing_motion,
-          visible: shapeMorph,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('appearance.shapeMorphEnabled', v)),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'hide_single_tab',
-          label: ptiloL10n(
-            context,
-            '单作品自动隐藏标签栏',
-            'Auto-hide Single Artwork Tab',
+          id: 'motion',
+          label: translations.ptilo.motion_tier_title,
+          importance: 3,
+          bentoWeight: 2.15,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PtiloConnectedPillGroup<VenireMotionTier>(
+                  expand: false,
+                  selectedValue: motionTier,
+                  onSelected: (tier) => unawaited(
+                    _store.updateAppearance(shell: shell, motionTier: tier),
+                  ),
+                  options: [
+                    (
+                      value: VenireMotionTier.off,
+                      label: translations.ptilo.motion_tier_off,
+                      icon: null,
+                    ),
+                    (
+                      value: VenireMotionTier.reduced,
+                      label: translations.ptilo.motion_tier_reduced,
+                      icon: null,
+                    ),
+                    (
+                      value: VenireMotionTier.standard,
+                      label: translations.ptilo.motion_tier_standard,
+                      icon: null,
+                    ),
+                    (
+                      value: VenireMotionTier.rich,
+                      label: translations.ptilo.motion_tier_rich,
+                      icon: null,
+                    ),
+                  ],
+                ),
+                PtiloExpressiveToggleChip(
+                  label: t.ptilo.md3e_shape_morphing_motion,
+                  icon: Icons.auto_awesome_rounded,
+                  selected: shapeMorph,
+                  accentColor: scheme.tertiary,
+                  onTap: () => unawaited(
+                    _store.setValue('appearance.shapeMorphEnabled', !shapeMorph),
+                  ),
+                ),
+              ],
+            ),
           ),
-          visible: hideSingleTab,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('appearance.hideSingleArtworkTab', v)),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'show_placeholder',
-          label: ptiloL10n(
-            context,
-            '空态显示占位面板',
-            'Show Placeholder When Empty',
-          ),
-          visible: showPlaceholder,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('appearance.showDetailPlaceholder', v)),
-          editorBuilder: (_) => const SizedBox.shrink(),
         ),
       ],
       stageBuilder: (_) => VenirePreviewStage(

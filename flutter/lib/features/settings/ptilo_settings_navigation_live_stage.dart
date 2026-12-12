@@ -3,11 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
-import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
-import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_virtual_top_bar_settings_page.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -110,31 +109,34 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       PtiloTab.me,
     ];
 
-    final realBottomDock = IgnorePointer(
-      child: VenireFloatingNavigation(
-        reduceMotion: true,
-        visible: true,
-        selectedIndex: 0,
-        style: isDockedBottom
-            ? VenireDockStyle.expressiveDocked
-            : VenireDockStyle.expressiveFloating,
-        labelMode: widget.sidebarExpanded
-            ? VenireDockLabelMode.always
-            : VenireDockLabelMode.selectedOnly,
-        onDestinationSelected: (_) {},
-        destinations: [
-          for (final tab in sampleTabs)
-            VenireFloatingDestination(
-              label: tab.labelT,
-              glyph: tab.glyph,
-              icon: PtiloVectorIcon(tab.icon, size: 20, filled: false),
-              selectedIcon: PtiloVectorIcon(
-                tab.selectedIcon,
-                size: 20,
-                filled: true,
+    final realBottomDock = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: IgnorePointer(
+        child: VenireFloatingNavigation(
+          reduceMotion: true,
+          visible: true,
+          selectedIndex: 0,
+          style: isDockedBottom
+              ? VenireDockStyle.expressiveDocked
+              : VenireDockStyle.expressiveFloating,
+          labelMode: widget.sidebarExpanded
+              ? VenireDockLabelMode.always
+              : VenireDockLabelMode.selectedOnly,
+          onDestinationSelected: (_) {},
+          destinations: [
+            for (final tab in sampleTabs)
+              VenireFloatingDestination(
+                label: tab.labelT,
+                glyph: tab.glyph,
+                icon: PtiloVectorIcon(tab.icon, size: 20, filled: false),
+                selectedIcon: PtiloVectorIcon(
+                  tab.selectedIcon,
+                  size: 20,
+                  filled: true,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
 
@@ -355,91 +357,101 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
         VenireLivePreviewItem(
           id: 'dock_style',
           label: ptiloL10n(context, 'Dock 与侧栏形态', 'Dock & Rail Morphology'),
+          importance: 3,
+          bentoWeight: 2.15,
           visible: true,
           editorBuilder: (_) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 6),
-              PtiloConnectedPillGroup<PtiloDockStyle>(
-                expand: false,
-                selectedValue: dockStyle,
-                onSelected: (style) {
-                  unawaited(
-                    _store.setValue(
-                      'navigation.dock.style',
-                      style.storageValue,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final item in [
+                    (
+                      PtiloDockStyle.floatingBottom,
+                      ptiloL10n(context, '悬浮胶囊', 'Floating'),
                     ),
-                  );
-                  unawaited(
-                    _store.setValue(
-                      'navigation.dock.desktopStyle',
-                      style.storageValue,
+                    (
+                      PtiloDockStyle.dockedBottom,
+                      ptiloL10n(context, '底部通栏', 'Docked'),
                     ),
-                  );
-                },
-                options: [
-                  (
-                    value: PtiloDockStyle.floatingBottom,
-                    label: ptiloL10n(context, '悬浮胶囊', 'Floating'),
-                    icon: null,
-                  ),
-                  (
-                    value: PtiloDockStyle.dockedBottom,
-                    label: ptiloL10n(context, '底部通栏', 'Docked'),
-                    icon: null,
-                  ),
-                  (
-                    value: PtiloDockStyle.sideRail,
-                    label: ptiloL10n(context, '侧边栏', 'Side Rail'),
-                    icon: null,
-                  ),
+                    (
+                      PtiloDockStyle.sideRail,
+                      ptiloL10n(context, '侧边栏', 'Side Rail'),
+                    ),
+                  ])
+                    PtiloVisualOptionTile(
+                      label: item.$2,
+                      selected: dockStyle == item.$1,
+                      glyph: _MiniDockMorphGlyph(
+                        style: item.$1,
+                        selected: dockStyle == item.$1,
+                      ),
+                      onTap: () {
+                        unawaited(
+                          _store.setValue(
+                            'navigation.dock.style',
+                            item.$1.storageValue,
+                          ),
+                        );
+                        unawaited(
+                          _store.setValue(
+                            'navigation.dock.desktopStyle',
+                            item.$1.storageValue,
+                          ),
+                        );
+                      },
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
-              VenireSwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  ptiloL10n(context, '展开导航文字', 'Expand Rail Labels'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                value: widget.sidebarExpanded,
-                onChanged: (_) {
-                  widget.onToggleSidebarExpanded();
-                  unawaited(
-                    _store.setValue(
-                      'navigation.sidebarExpanded',
-                      !widget.sidebarExpanded,
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 6),
-              Builder(
-                builder: (btnCtx) => FilledButton.tonalIcon(
-                  key: const ValueKey('stage_jump_dock_customize'),
-                  style: FilledButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '展开导航文字', 'Expand Rail Labels'),
+                    selected: widget.sidebarExpanded,
+                    onTap: () {
+                      widget.onToggleSidebarExpanded();
+                      unawaited(
+                        _store.setValue(
+                          'navigation.sidebarExpanded',
+                          !widget.sidebarExpanded,
+                        ),
+                      );
+                    },
+                  ),
+                  Builder(
+                    builder: (btnCtx) => FilledButton.tonalIcon(
+                      key: const ValueKey('stage_jump_dock_customize'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                      ),
+                      onPressed: () => showPtiloDockCustomizationDialog(
+                        btnCtx,
+                        settingsStore: _store,
+                      ),
+                      icon: const GlyphIcon(AppGlyphs.layoutTabs, size: 15),
+                      label: Text(
+                        ptiloL10n(
+                          context,
+                          '自定义侧栏与 Tab 顺序',
+                          'Customize Dock & Tabs',
+                        ),
+                      ),
                     ),
                   ),
-                  onPressed: () => showPtiloDockCustomizationDialog(
-                    btnCtx,
-                    settingsStore: _store,
-                  ),
-                  icon: const GlyphIcon(AppGlyphs.layoutTabs, size: 15),
-                  label: Text(
-                    ptiloL10n(
-                      context,
-                      '自定义侧栏与 Tab 顺序',
-                      'Customize Dock & Tabs',
-                    ),
-                  ),
-                ),
+                ],
               ),
             ],
           ),
@@ -447,118 +459,199 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
         VenireLivePreviewItem(
           id: 'top_bar',
           label: ptiloL10n(context, '紧凑顶栏样式', 'Compact Top Bar'),
-          visible: compactTopBar,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('navigation.compactTopBar', v)),
+          importance: 3,
+          bentoWeight: 1.65,
+          visible: true,
           editorBuilder: (editorCtx) => Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: OutlinedButton.icon(
-              key: const ValueKey('stage_jump_virtual_top_bar'),
-              style: OutlinedButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '紧凑顶栏', 'Compact'),
+                  selected: compactTopBar,
+                  onTap: () => unawaited(
+                    _store.setValue('navigation.compactTopBar', !compactTopBar),
+                  ),
                 ),
-              ),
-              onPressed: () => PtiloVirtualTopBarSettingsPage.open(
-                editorCtx,
-                settingsStore: _store,
-              ),
-              icon: const GlyphIcon(AppGlyphs.sliders, size: 14),
-              label: Text(ptiloL10n(context, '自定义顶部功能区', 'Customize Top Bar')),
+                OutlinedButton.icon(
+                  key: const ValueKey('stage_jump_virtual_top_bar'),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                  ),
+                  onPressed: () => PtiloVirtualTopBarSettingsPage.open(
+                    editorCtx,
+                    settingsStore: _store,
+                  ),
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 14),
+                  label: Text(
+                    ptiloL10n(context, '自定义顶部功能区', 'Customize Top Bar'),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
         VenireLivePreviewItem(
           id: 'bubbles',
           label: ptiloL10n(context, '工作区气泡与摆位', 'Workspace Bubbles'),
-          visible: quickReviewInBubble,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('navigation.quickReviewInBubble', v)),
+          importance: 2,
+          bentoWeight: 2.1,
+          visible: true,
           editorBuilder: (_) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 6),
-              PtiloConnectedPillGroup<MobileBubblePlacement>(
-                expand: false,
-                selectedValue: mobileBubblePlacement,
-                onSelected: (v) => unawaited(
-                  _store.setValue(
-                    'navigation.mobileBubblePlacement',
-                    v.settingValue,
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '启动恢复气泡', 'Restore on Startup'),
+                    icon: Icons.restore_rounded,
+                    selected: restoreBubbles,
+                    accentColor: scheme.primary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.restoreBubblesOnStartup',
+                        !restoreBubbles,
+                      ),
+                    ),
                   ),
-                ),
-                options: [
-                  (
-                    value: MobileBubblePlacement.inTopBar,
-                    label: ptiloL10n(context, '顶栏', 'Top'),
-                    icon: null,
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '气泡化快审', 'Bubble Review'),
+                    icon: Icons.bolt_rounded,
+                    selected: quickReviewInBubble,
+                    accentColor: scheme.secondary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.quickReviewInBubble',
+                        !quickReviewInBubble,
+                      ),
+                    ),
                   ),
-                  (
-                    value: MobileBubblePlacement.inBottomDock,
-                    label: ptiloL10n(context, '底栏', 'Dock'),
-                    icon: null,
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '搜索气泡', 'Search Bubble'),
+                    selected: _store.boolValue('navigation.searchInBubble', false),
+                    accentColor: scheme.tertiary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.searchInBubble',
+                        !_store.boolValue('navigation.searchInBubble', false),
+                      ),
+                    ),
                   ),
-                  (
-                    value: MobileBubblePlacement.floatingAboveDock,
-                    label: ptiloL10n(context, '悬浮', 'Float'),
-                    icon: null,
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '标签搜索气泡', 'Tag Search'),
+                    selected: _store.boolValue('navigation.tagSearchInBubble', true),
+                    accentColor: scheme.primary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.tagSearchInBubble',
+                        !_store.boolValue('navigation.tagSearchInBubble', true),
+                      ),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
-              PtiloConnectedPillGroup<String>(
-                expand: false,
-                selectedValue: floatingStageStyle,
-                onSelected: (v) => unawaited(
-                  _store.setValue('navigation.floatingStageStyle', v),
-                ),
-                options: [
-                  (
-                    value: 'floating',
-                    label: ptiloL10n(context, '悬浮卡片', 'Floating'),
-                    icon: null,
-                  ),
-                  (
-                    value: 'fused',
-                    label: ptiloL10n(context, '无缝融合', 'Fused'),
-                    icon: null,
-                  ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final p in [
+                    (MobileBubblePlacement.inTopBar, ptiloL10n(context, '顶栏', 'Top')),
+                    (MobileBubblePlacement.inBottomDock, ptiloL10n(context, '底栏', 'Dock')),
+                    (MobileBubblePlacement.floatingAboveDock, ptiloL10n(context, '悬浮', 'Float')),
+                  ])
+                    PtiloVisualOptionTile(
+                      height: 34,
+                      label: p.$2,
+                      selected: mobileBubblePlacement == p.$1,
+                      accentColor: scheme.secondary,
+                      glyph: _MiniBubblePlacementGlyph(
+                        placement: p.$1,
+                        selected: mobileBubblePlacement == p.$1,
+                      ),
+                      onTap: () => unawaited(
+                        _store.setValue(
+                          'navigation.mobileBubblePlacement',
+                          p.$1.settingValue,
+                        ),
+                      ),
+                    ),
+                  for (final s in [
+                    ('floating', ptiloL10n(context, '悬浮卡片', 'Floating')),
+                    ('fused', ptiloL10n(context, '无缝融合', 'Fused')),
+                  ])
+                    PtiloVisualOptionTile(
+                      height: 34,
+                      label: s.$2,
+                      selected: floatingStageStyle == s.$1,
+                      accentColor: scheme.tertiary,
+                      glyph: _MiniStageStyleGlyph(
+                        fused: s.$1 == 'fused',
+                        selected: floatingStageStyle == s.$1,
+                      ),
+                      onTap: () => unawaited(
+                        _store.setValue('navigation.floatingStageStyle', s.$1),
+                      ),
+                    ),
                 ],
               ),
             ],
           ),
         ),
         VenireLivePreviewItem(
-          id: 'restore_bubbles',
-          label: ptiloL10n(context, '启动时恢复工作区气泡', 'Restore Bubbles on Startup'),
-          visible: restoreBubbles,
+          id: 'gestures',
+          label: ptiloL10n(context, '手势与退出保护', 'Gestures & Exit'),
+          importance: 1,
+          bentoWeight: 1.5,
+          visible: true,
           placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) => unawaited(
-            _store.setValue('navigation.restoreBubblesOnStartup', v),
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '预测性返回', 'Predictive Back'),
+                  icon: Icons.gesture_rounded,
+                  selected: predictiveBack,
+                  accentColor: scheme.primary,
+                  onTap: () => unawaited(
+                    _store.setValue(
+                      'navigation.predictiveBackEnabled',
+                      !predictiveBack,
+                    ),
+                  ),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: strings.confirm_exit_setting,
+                  icon: Icons.exit_to_app_rounded,
+                  selected: confirmExit,
+                  accentColor: scheme.secondary,
+                  onTap: () => unawaited(
+                    _store.setValue(
+                      'navigation.confirmExitEnabled',
+                      !confirmExit,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'predictive_back',
-          label: t.ptilo.enable_predictive_back_gesture_predictive_back,
-          visible: predictiveBack,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('navigation.predictiveBackEnabled', v)),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'confirm_exit',
-          label: strings.confirm_exit_setting,
-          visible: confirmExit,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('navigation.confirmExitEnabled', v)),
-          editorBuilder: (_) => const SizedBox.shrink(),
         ),
       ],
       stageBuilder: (_) => VenirePreviewStage(
@@ -575,6 +668,149 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
         ),
         icon: Icons.dock_rounded,
         stage: stageCanvas,
+      ),
+    );
+  }
+}
+
+class _MiniDockMorphGlyph extends StatelessWidget {
+  const _MiniDockMorphGlyph({required this.style, required this.selected});
+
+  final PtiloDockStyle style;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = selected ? scheme.primary : scheme.onSurfaceVariant;
+    return Container(
+      width: 24,
+      height: 18,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: selected ? accent : scheme.outlineVariant,
+          width: selected ? 1.2 : 0.9,
+        ),
+      ),
+      child: switch (style) {
+        PtiloDockStyle.floatingBottom => Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              width: 14,
+              height: 4.5,
+              margin: const EdgeInsets.only(bottom: 1),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: selected ? 0.9 : 0.55),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        PtiloDockStyle.dockedBottom => Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              width: double.infinity,
+              height: 4.5,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: selected ? 0.9 : 0.55),
+                borderRadius: BorderRadius.circular(1.5),
+              ),
+            ),
+          ),
+        PtiloDockStyle.sideRail => Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              width: 5,
+              height: double.infinity,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: selected ? 0.9 : 0.55),
+                borderRadius: BorderRadius.circular(1.5),
+              ),
+            ),
+          ),
+      },
+    );
+  }
+}
+
+class _MiniBubblePlacementGlyph extends StatelessWidget {
+  const _MiniBubblePlacementGlyph({
+    required this.placement,
+    required this.selected,
+  });
+
+  final MobileBubblePlacement placement;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = selected ? scheme.secondary : scheme.onSurfaceVariant;
+    final align = switch (placement) {
+      MobileBubblePlacement.inTopBar => Alignment.topRight,
+      MobileBubblePlacement.inBottomDock => Alignment.bottomCenter,
+      MobileBubblePlacement.floatingAboveDock => Alignment.centerRight,
+    };
+    return Container(
+      width: 20,
+      height: 16,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: selected ? accent : scheme.outlineVariant,
+          width: selected ? 1.2 : 0.9,
+        ),
+      ),
+      child: Align(
+        alignment: align,
+        child: Container(
+          width: 5.5,
+          height: 5.5,
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: selected ? 0.95 : 0.6),
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStageStyleGlyph extends StatelessWidget {
+  const _MiniStageStyleGlyph({required this.fused, required this.selected});
+
+  final bool fused;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = selected ? scheme.tertiary : scheme.onSurfaceVariant;
+    return Container(
+      width: 20,
+      height: 16,
+      padding: EdgeInsets.all(fused ? 1 : 2.5),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: selected ? accent : scheme.outlineVariant,
+          width: selected ? 1.2 : 0.9,
+        ),
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: selected ? 0.45 : 0.25),
+          borderRadius: BorderRadius.circular(fused ? 1.5 : 3.5),
+          border: Border.all(
+            color: accent.withValues(alpha: selected ? 0.9 : 0.5),
+            width: 0.9,
+          ),
+        ),
       ),
     );
   }

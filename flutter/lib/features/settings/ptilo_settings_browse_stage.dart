@@ -7,7 +7,9 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
 /// 浏览行为沙盒：
@@ -179,10 +181,10 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         if (visible.isEmpty)
           SizedBox(
-            height: 96,
+            height: 80,
             child: Center(
               child: Text(
                 t.ptilo.browse_stage_empty,
@@ -194,7 +196,7 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
           VenirePreviewTarget(
             id: 'unbookmark',
             child: SizedBox(
-            height: 128,
+            height: 92,
             child: ListView.separated(
               key: const ValueKey('browse_stage_list'),
               scrollDirection: Axis.horizontal,
@@ -252,78 +254,66 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
       ],
     );
 
-    final controls = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final controls = Row(
       children: [
         Text(
           t.ptilo.browse_stage_context,
-          style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w800),
+          style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w800),
         ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            VenireVisualOptionCard<String>(
-              key: const ValueKey('browse_stage_scene_rank'),
-              value: 'rank',
+        const SizedBox(width: 8),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: PtiloConnectedPillGroup<String>(
+              expand: false,
               selectedValue: _scene,
-              label: t.ptilo.browse_stage_ctx_rank,
               onSelected: (v) => setState(() => _scene = v),
-              preview: (ctx) => const _ScenePreview(kind: 'rank'),
+              options: [
+                (
+                  value: 'rank',
+                  label: t.ptilo.browse_stage_ctx_rank,
+                  icon: Icons.leaderboard_rounded,
+                ),
+                (
+                  value: 'recommend',
+                  label: t.ptilo.browse_stage_ctx_recommend,
+                  icon: Icons.auto_awesome_rounded,
+                ),
+                (
+                  value: 'search',
+                  label: t.ptilo.browse_stage_ctx_search,
+                  icon: Icons.search_rounded,
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            VenireVisualOptionCard<String>(
-              key: const ValueKey('browse_stage_scene_recommend'),
-              value: 'recommend',
-              selectedValue: _scene,
-              label: t.ptilo.browse_stage_ctx_recommend,
-              onSelected: (v) => setState(() => _scene = v),
-              preview: (ctx) => const _ScenePreview(kind: 'recommend'),
-            ),
-            const SizedBox(width: 8),
-            VenireVisualOptionCard<String>(
-              key: const ValueKey('browse_stage_scene_search'),
-              value: 'search',
-              selectedValue: _scene,
-              label: t.ptilo.browse_stage_ctx_search,
-              onSelected: (v) => setState(() => _scene = v),
-              preview: (ctx) => const _ScenePreview(kind: 'search'),
-            ),
-          ],
+          ),
         ),
       ],
     );
 
     void set(String key, bool v) => unawaited(_store.setValue(key, v));
-    Widget sw(String label, String key, bool value) => VenireSwitchListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
-      value: value,
-      onChanged: (v) => set(key, v),
+    final resumeFeed = _store.boolValue('browsing.rememberFeedProgress', true);
+    final filterComment = _store.boolValue(
+      'bookmark.filterComment',
+      _store.boolValue('browsing.filterComment', false),
     );
-    VenireLivePreviewItem item(
-      String id,
-      String label,
-      String key,
-      bool value, {
-      List<Widget> extra = const [],
-      VenireLivePreviewInteraction interaction =
-          VenireLivePreviewInteraction.editor,
-    }) => VenireLivePreviewItem(
-      id: id,
-      label: label,
-      visible: value,
-      interaction: interaction,
-      onVisibleChanged: (v) => set(key, v),
-      editorBuilder: (_) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: extra,
-      ),
+    final noRefreshArtists = !_store.boolValue(
+      'browsing.recommendedArtistsRefreshOnEnter',
+      false,
+    );
+    final autoLoadMore = _store.boolValue(
+      'browsing.autoLoadMoreRecommendations',
+      false,
+    );
+    final filterRank = _store.boolValue('browsing.filterRankBookmarked', false);
+    final filterRecmd = _store.boolValue('browsing.filterRecmdBookmarked', false);
+    final filterSearch = _store.boolValue(
+      'browsing.searchFilterBookmarked',
+      false,
     );
 
     return VenireSettingsLivePreview(
       key: const ValueKey('browse_live_preview'),
-      // 宽屏用彩色引线完整标注，窄屏自动切换为同色编号；真开关原位直操。
       overflow: VenireLivePreviewOverflow.callout,
       strings: VenireLivePreviewStrings(
         show: ptiloL10n(context, '启用', 'Enable'),
@@ -332,83 +322,163 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
         tapToToggle: ptiloL10n(context, '点击开关', 'Tap to toggle'),
       ),
       items: [
-        item(
-          'footprint',
-          t.ptilo.record_browse_footprint_history,
-          'browsing.recordHistory',
-          _recordHistory,
-          interaction: VenireLivePreviewInteraction.toggle,
-        ),
-        item(
-          'private',
-          t.ptilo.bookmark_artworks_privately_by_default,
-          'bookmark.privateByDefault',
-          _privateByDefault,
-          interaction: VenireLivePreviewInteraction.toggle,
-        ),
-        item(
-          'follow',
-          ptiloL10n(context, '收藏后自动关注', 'Follow Artist on Bookmark'),
-          'bookmark.followArtistOnBookmark',
-          _followOnBookmark,
-          extra: [
-            sw(
-              ptiloL10n(context, '默认私密关注', 'Private Follow by Default'),
-              'bookmark.privateFollowByDefault',
-              _privateFollow,
+        VenireLivePreviewItem(
+          id: 'footprint',
+          label: ptiloL10n(context, '足迹与收藏行为', 'History & Bookmarks'),
+          importance: 3,
+          bentoWeight: 2.15,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: t.ptilo.record_browse_footprint_history,
+                  icon: Icons.history_rounded,
+                  selected: _recordHistory,
+                  accentColor: scheme.primary,
+                  onTap: () => set('browsing.recordHistory', !_recordHistory),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: t.ptilo.bookmark_artworks_privately_by_default,
+                  icon: Icons.lock_rounded,
+                  selected: _privateByDefault,
+                  accentColor: scheme.secondary,
+                  onTap: () =>
+                      set('bookmark.privateByDefault', !_privateByDefault),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '允许取消收藏', 'Allow Unbookmark'),
+                  icon: Icons.favorite_border_rounded,
+                  selected: _allowUnbookmark,
+                  accentColor: scheme.tertiary,
+                  onTap: () =>
+                      set('bookmark.allowUnbookmark', !_allowUnbookmark),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '收藏插入相关推荐', 'Insert Related'),
+                  icon: Icons.auto_awesome_rounded,
+                  selected: _insertRelated,
+                  accentColor: scheme.primary,
+                  onTap: () => set(
+                    'browsing.insertRelatedOnBookmark',
+                    !_insertRelated,
+                  ),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '记住瀑布流进度', 'Remember Feed Progress'),
+                  icon: Icons.bookmark_added_rounded,
+                  selected: resumeFeed,
+                  accentColor: scheme.secondary,
+                  onTap: () => set('browsing.rememberFeedProgress', !resumeFeed),
+                ),
+              ],
             ),
-          ],
-        ),
-        item(
-          'related',
-          ptiloL10n(
-            context,
-            '收藏后自动插入相关推荐',
-            'Insert Related Artworks on Bookmark',
           ),
-          'browsing.insertRelatedOnBookmark',
-          _insertRelated,
-          interaction: VenireLivePreviewInteraction.toggle,
         ),
-        item(
-          'unbookmark',
-          ptiloL10n(context, '允许取消收藏', 'Allow Unbookmark'),
-          'bookmark.allowUnbookmark',
-          _allowUnbookmark,
+        VenireLivePreviewItem(
+          id: 'follow',
+          label: ptiloL10n(context, '画师关注与推荐流', 'Artist Follow & Feeds'),
+          importance: 3,
+          bentoWeight: 2.15,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '自动关注画师', 'Auto Follow'),
+                  icon: Icons.person_add_alt_1_rounded,
+                  selected: _followOnBookmark,
+                  accentColor: scheme.primary,
+                  onTap: () => set(
+                    'bookmark.followArtistOnBookmark',
+                    !_followOnBookmark,
+                  ),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '默认私密关注', 'Private Follow'),
+                  icon: Icons.lock_outline_rounded,
+                  selected: _privateFollow,
+                  accentColor: scheme.secondary,
+                  onTap: () =>
+                      set('bookmark.privateFollowByDefault', !_privateFollow),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: t.ptilo.recommend_artists_no_refresh,
+                  icon: Icons.refresh_rounded,
+                  selected: noRefreshArtists,
+                  accentColor: scheme.tertiary,
+                  onTap: () => set(
+                    'browsing.recommendedArtistsRefreshOnEnter',
+                    noRefreshArtists,
+                  ),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: t.ptilo.recommend_auto_more,
+                  icon: Icons.expand_more_rounded,
+                  selected: autoLoadMore,
+                  accentColor: scheme.primary,
+                  onTap: () => set(
+                    'browsing.autoLoadMoreRecommendations',
+                    !autoLoadMore,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
         VenireLivePreviewItem(
           id: 'filter',
-          label: ptiloL10n(context, '已收藏作品过滤', 'Bookmarked Artwork Filter'),
-          visible: _filterForScene,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) => set(
-            switch (_scene) {
-              'rank' => 'browsing.filterRankBookmarked',
-              'search' => 'browsing.searchFilterBookmarked',
-              _ => 'browsing.filterRecmdBookmarked',
-            },
-            v,
+          label: ptiloL10n(context, '已收藏过滤与评论净化', 'Bookmarked & Comment Filter'),
+          importance: 3,
+          bentoWeight: 2.15,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '榜单隐藏已收藏', 'Hide in Rankings'),
+                  icon: Icons.filter_alt_rounded,
+                  selected: filterRank,
+                  accentColor: scheme.primary,
+                  onTap: () =>
+                      set('browsing.filterRankBookmarked', !filterRank),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '推荐隐藏已收藏', 'Hide in Recmd'),
+                  icon: Icons.filter_alt_rounded,
+                  selected: filterRecmd,
+                  accentColor: scheme.secondary,
+                  onTap: () =>
+                      set('browsing.filterRecmdBookmarked', !filterRecmd),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '搜索隐藏已收藏', 'Hide in Search'),
+                  icon: Icons.search_off_rounded,
+                  selected: filterSearch,
+                  accentColor: scheme.tertiary,
+                  onTap: () =>
+                      set('browsing.searchFilterBookmarked', !filterSearch),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '过滤垃圾评论', 'Filter Spam Comments'),
+                  icon: Icons.forum_rounded,
+                  selected: filterComment,
+                  accentColor: scheme.primary,
+                  onTap: () => set('bookmark.filterComment', !filterComment),
+                ),
+              ],
+            ),
           ),
         ),
-        // 其余两个场景在当前预览画面中不出现：无 VenirePreviewTarget，自动走引线卡片
-        for (final (scene, key, label) in [
-          ('rank', 'browsing.filterRankBookmarked',
-              t.ptilo.hide_bookmarked_artworks_in_rankings),
-          ('recmd', 'browsing.filterRecmdBookmarked',
-              t.ptilo.hide_bookmarked_artworks_in_the_recommendation_feed),
-          ('search', 'browsing.searchFilterBookmarked',
-              ptiloL10n(context, '搜索结果过滤已收藏',
-                  'Hide Bookmarked in Search Results')),
-        ])
-          if (scene != (_scene == 'rank' || _scene == 'search' ? _scene : 'recmd'))
-            VenireLivePreviewItem(
-              id: 'filter_$scene',
-              label: label,
-              visible: _store.boolValue(key, false),
-              onVisibleChanged: (v) => set(key, v),
-              placement: VenireLivePreviewPlacement.callout,
-              editorBuilder: (_) => const SizedBox.shrink(),
-            ),
       ],
       stageBuilder: (_) => _buildStageCard(stage, controls),
     );
@@ -558,114 +628,3 @@ class _SandboxCard extends StatelessWidget {
   }
 }
 
-class _ScenePreview extends StatelessWidget {
-  const _ScenePreview({required this.kind});
-
-  final String kind;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    switch (kind) {
-      case 'rank':
-        return Column(
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) const SizedBox(height: 3),
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 7,
-                      decoration: BoxDecoration(
-                        color: i == 0
-                            ? scheme.primary
-                            : scheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        );
-      case 'search':
-        return Column(
-          children: [
-            Container(
-              height: 7,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Expanded(
-              child: Row(
-                children: [
-                  for (var i = 0; i < 3; i++) ...[
-                    if (i > 0) const SizedBox(width: 3),
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: i == 0
-                              ? scheme.primary
-                              : scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        );
-      default:
-        return Row(
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) const SizedBox(width: 3),
-              Expanded(
-                child: Column(
-                  children: [
-                    Expanded(
-                      flex: i == 1 ? 8 : 12,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: i == 1
-                              ? scheme.primary
-                              : scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Expanded(
-                      flex: i == 1 ? 12 : 8,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        );
-    }
-  }
-}

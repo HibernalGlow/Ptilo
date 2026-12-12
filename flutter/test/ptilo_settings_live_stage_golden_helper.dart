@@ -9,30 +9,60 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-Future<void> _loadFont(String family, String file) async {
+Future<void> _loadFont(String family, List<String> candidates) async {
   final roots = [
     if (Platform.environment['FLUTTER_ROOT'] case final r?) r,
     '/opt/homebrew/share/flutter',
   ];
-  File? f;
-  for (final root in roots) {
-    final c = File('$root/bin/cache/artifacts/material_fonts/$file');
-    if (c.existsSync()) {
-      f = c;
-      break;
+  final loader = FontLoader(family);
+  var loaded = 0;
+  for (final candidate in candidates) {
+    File? f;
+    if (candidate.startsWith('/')) {
+      final abs = File(candidate);
+      if (abs.existsSync()) f = abs;
+    } else {
+      for (final root in roots) {
+        final c = File('$root/bin/cache/artifacts/material_fonts/$candidate');
+        if (c.existsSync()) {
+          f = c;
+          break;
+        }
+      }
+    }
+    if (f != null) {
+      loader.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+      loaded++;
     }
   }
-  if (f == null) return;
-  final loader = FontLoader(family)
-    ..addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
-  await loader.load();
+  if (loaded > 0) {
+    await loader.load();
+  }
 }
 
-/// 加载确定性字体（避免测试环境渲染方块）并固定中文 locale。
+/// 加载确定性西文 + 真实中文字体（避免测试环境用窄方块低估中文宽度导致漏检截断）并固定中文 locale。
 Future<void> setupPtiloStageGoldenEnv() async {
   LocaleSettings.setLocale(AppLocale.zhCn);
-  await _loadFont('Roboto', 'Roboto-Regular.ttf');
-  await _loadFont('MaterialIcons', 'MaterialIcons-Regular.otf');
+  await _loadFont('Roboto', ['Roboto-Regular.ttf']);
+  await _loadFont('PtiloTestCJK', [
+    '/Users/glow/Base/Code/Freya/Venire/vendor/rossi/asset/fonts/LXGWWenKaiLite-Regular.ttf',
+  ]);
+  await _loadFont('MaterialIcons', ['MaterialIcons-Regular.otf']);
+}
+
+/// 统一测试主题：附加真实中文字体回退链，确保中文字符按真实 1em 宽度排版与换行。
+ThemeData buildPtiloStageTestTheme({Brightness brightness = Brightness.dark}) {
+  final base = VenireTheme.build(
+    brightness: brightness,
+  ).copyWith(splashFactory: InkRipple.splashFactory);
+  return base.copyWith(
+    textTheme: base.textTheme.apply(
+      fontFamilyFallback: const ['PtiloTestCJK', 'Roboto'],
+    ),
+    primaryTextTheme: base.primaryTextTheme.apply(
+      fontFamilyFallback: const ['PtiloTestCJK', 'Roboto'],
+    ),
+  );
 }
 
 /// 离线、确定性设置存储与控制器对（走 LoopbackPtiloTransport，无网络/磁盘副作用）。
@@ -138,3 +168,61 @@ void registerPtiloStagePairGoldens({
     );
   });
 }
+
+/// 严格门禁：检查 [VenireSettingsLivePreview] / [VenireWidgetBoard] 中所有 Bento 槽位
+/// 是否发生内部垂直截断（`SingleChildScrollView` 产生 `maxScrollExtent > tolerance`）。
+///
+/// `_wrapBoardSlot` 用 `SingleChildScrollView` 包裹每个 Bento 卡片，导致内容超出格子高度时
+/// Flutter 不会抛出 `RenderFlex overflow`，而是静默截断并出现滚动条。本门禁直接读取每个槽位
+/// 垂直 `Scrollable` 的 `maxScrollExtent`，任何 > [tolerance] 的截断都会立即报错并指出具体卡片 ID
+/// 与所需高度，彻底杜绝静默截断。
+void expectNoBentoCellClipping(
+  WidgetTester tester, {
+  required String stageName,
+  required double width,
+  double tolerance = 0.5,
+}) {
+  final violations = <String>[];
+
+  final keyedSubtrees = find.byType(KeyedSubtree);
+  for (final element in keyedSubtrees.evaluate()) {
+    final key = element.widget.key;
+    if (key is! ValueKey<String>) continue;
+    final slotKey = key.value;
+    final isItemSlot = slotKey.startsWith('venire-preview-grid-item-');
+    final isStageSlot = slotKey == 'venire-preview-stage-grid-item';
+    if (!isItemSlot && !isStageSlot) continue;
+
+    final slotFinder = find.byKey(key);
+    final scrollables = find.descendant(
+      of: slotFinder,
+      matching: find.byType(Scrollable),
+    );
+    for (final scrollElement in scrollables.evaluate()) {
+      final state = (scrollElement as StatefulElement).state;
+      if (state is! ScrollableState) continue;
+      if (state.widget.axis != Axis.vertical) continue;
+      final pos = state.position;
+      if (!pos.hasContentDimensions || !pos.hasViewportDimension) continue;
+      if (pos.maxScrollExtent > tolerance) {
+        final contentH = pos.viewportDimension + pos.maxScrollExtent;
+        violations.add(
+          '[$slotKey] 垂直截断 +${pos.maxScrollExtent.toStringAsFixed(1)}dp '
+          '(格子高 ${pos.viewportDimension.toStringAsFixed(1)}dp, '
+          '内容高 ${contentH.toStringAsFixed(1)}dp)',
+        );
+      }
+      // 舞台槽位只检查最外层槽位包装滚动器，避免误伤舞台内嵌子列表
+      if (isStageSlot) break;
+    }
+  }
+
+  expect(
+    violations,
+    isEmpty,
+    reason:
+        '$stageName @${width.round()}dp 存在 ${violations.length} 处 Bento 卡片内部截断：\n'
+        '${violations.map((v) => '  • $v').join('\n')}',
+  );
+}
+
