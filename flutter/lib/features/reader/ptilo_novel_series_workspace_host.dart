@@ -1,14 +1,13 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
-import 'package:ptilo_flutter/features/reader/ptilo_novel_reader_view.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_novel_download_studio.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 构造用于打开小说气泡或章节的轻量占位作品项。
@@ -70,7 +69,7 @@ String _normalizeSeriesNovelId(String raw) {
 
 /// 1:1 对齐 CMP `PtiloNovelSeriesWorkspaceHost.kt` 的 Material 3 Expressive 小说系列工作空间：
 /// - MD3E Bento 头部卡片（封面、可点击作者胶囊、章数/字数/预计阅读时长统计）；
-/// - 快捷动作条（从第 1 章开读、最新章、正序/倒序切换）+ `ConnectedButtonGroup` 工具条（批量合并、导出/导入 TXT）；
+/// - 快捷动作条（从第 1 章开读、最新章、正序/倒序切换）+ `ConnectedButtonGroup` 工具条（批量合并、下载系列、导入 TXT）；
 /// - 自动拉取同画师小说列表补全同系列章节，并使用分段超椭圆列表展示进度与直达阅读器。
 Future<void> showPtiloNovelSeriesWorkspaceSheet(
   BuildContext context, {
@@ -138,13 +137,45 @@ class _PtiloNovelSeriesWorkspaceHostState
     extends State<PtiloNovelSeriesWorkspaceHost> {
   final Map<String, ({int position, int total})> _progressByNovelId = {};
   late List<PtiloNovelSeriesChapter> _chapters;
-  bool _exporting = false;
+  bool _isLoadingNovels = false;
   bool _reversedOrder = false;
+
+  int? get _remoteSeriesId {
+    final id = int.tryParse(widget.seriesId ?? '');
+    return id != null && id > 0 ? id : null;
+  }
+
+  Future<void> _openDownloadStudio({required bool merge}) =>
+      showPtiloNovelMergeStudioSheet(
+        context,
+        client: widget.controller.client,
+        seriesId: _remoteSeriesId,
+        startWithMerge: merge,
+        onDownloadsChanged: widget.controller.refreshDownloadTasks,
+        items: [
+          for (final chapter in _chapters)
+            PtiloNovelMergeItem(
+              id: chapter.novelId,
+              title: chapter.title,
+              authorName: chapter.authorName.isEmpty ? widget.authorName : chapter.authorName,
+              content: chapter.text,
+              seriesTitle: widget.seriesTitle,
+              textLength: chapter.textLength,
+            ),
+        ],
+      );
+
+  bool _readIsLoadingNovels() {
+    final aid = widget.artistId?.trim() ?? '';
+    return aid.isNotEmpty &&
+        widget.controller.isArtistLoading(aid, PtiloArtistContent.novels);
+  }
 
   @override
   void initState() {
     super.initState();
     _chapters = _collectChapters();
+    _isLoadingNovels = _readIsLoadingNovels();
     widget.controller.addListener(_onControllerChanged);
     _loadChapterProgress();
     final aid = widget.artistId?.trim() ?? '';
@@ -166,12 +197,15 @@ class _PtiloNovelSeriesWorkspaceHostState
   void _onControllerChanged() {
     if (!mounted) return;
     final next = _collectChapters();
-    if (next.length != _chapters.length ||
-        !_sameChapterIds(next, _chapters)) {
-      setState(() => _chapters = next);
-      _loadChapterProgress();
-    } else {
-      setState(() {});
+    final loading = _readIsLoadingNovels();
+    final chaptersChanged =
+        next.length != _chapters.length || !_sameChapterIds(next, _chapters);
+    if (chaptersChanged || loading != _isLoadingNovels) {
+      setState(() {
+        _chapters = next;
+        _isLoadingNovels = loading;
+      });
+      if (chaptersChanged) _loadChapterProgress();
     }
   }
 
@@ -344,60 +378,6 @@ class _PtiloNovelSeriesWorkspaceHostState
         previewUrl: ch.coverUrl,
       ),
     );
-  }
-
-  Future<void> _exportSeriesTxt() async {
-    if (_exporting || _chapters.isEmpty) return;
-    setState(() => _exporting = true);
-    try {
-      final buf = StringBuffer();
-      for (var i = 0; i < _chapters.length; i++) {
-        final ch = _chapters[i];
-        var body = ch.text;
-        if (body.isEmpty) {
-          final nid = int.tryParse(_normalizeSeriesNovelId(ch.novelId));
-          if (nid != null && nid > 0 && widget.controller.isLiveBackend) {
-            try {
-              final loaded = await widget.controller.client.readNovel(nid);
-              body = loaded.text;
-            } catch (_) {}
-          }
-        }
-        buf.writeln('第 ${i + 1} 章 ${ch.title}');
-        buf.writeln();
-        buf.writeln(body);
-        buf.writeln('\n');
-      }
-      final safeName = widget.seriesTitle
-          .replaceAll(RegExp(r'[^\w\u4e00-\u9fff-]+'), '_')
-          .trim();
-      final dir = Directory('${Directory.systemTemp.path}/ptilo_novels');
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      final dest =
-          '${dir.path}/${safeName.isEmpty ? 'novel_series' : safeName}.txt';
-      await widget.controller.client.exportNovelTxtRust(
-        destPath: dest,
-        title: widget.seriesTitle,
-        authorName: widget.authorName,
-        novelId: int.tryParse(widget.seriesId ?? '') ?? 0,
-        text: buf.toString(),
-      );
-      if (!mounted) return;
-      VenireToast.show(
-        context,
-        '已导出系列 TXT：$dest',
-        tone: VenireTone.success,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      VenireToast.show(
-        context,
-        '导出系列 TXT 失败：$e',
-        tone: VenireTone.error,
-      );
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
   }
 
   Future<void> _importLocalTxtDialog() async {
@@ -622,6 +602,8 @@ class _PtiloNovelSeriesWorkspaceHostState
                                 url: resolvedCover,
                                 client: widget.controller.client,
                                 fit: BoxFit.cover,
+                                isThumbnail: true,
+                                decodeLogicalWidth: 80,
                                 fallbackIcon: Icons.menu_book_rounded,
                               ),
                             ),
@@ -687,7 +669,7 @@ class _PtiloNovelSeriesWorkspaceHostState
               ),
             ),
             const SizedBox(height: 10),
-            // 工具条：ConnectedButtonGroup（合并工坊 / 导出 TXT / 导入 TXT）
+            // 工具条：ConnectedButtonGroup（合并工坊 / 下载系列 / 导入 TXT）
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConnectedButtonGroup(
@@ -696,41 +678,17 @@ class _PtiloNovelSeriesWorkspaceHostState
                   ConnectedButtonItem(
                     key: const ValueKey('novel_series_merge_btn'),
                     icon: const GlyphIcon(AppGlyphs.split),
-                    label: const Text('批量合并工坊'),
-                    enabled: _chapters.isNotEmpty,
-                    onPressed: _chapters.isEmpty
-                        ? null
-                        : () => showPtiloNovelMergeStudioSheet(
-                            context,
-                            client: widget.controller.client,
-                            items: [
-                              for (final ch in _chapters)
-                                PtiloNovelMergeItem(
-                                  id: ch.novelId,
-                                  title: ch.title,
-                                  authorName: ch.authorName.isEmpty
-                                      ? widget.authorName
-                                      : ch.authorName,
-                                  content: ch.text,
-                                  seriesTitle: widget.seriesTitle,
-                                ),
-                            ],
-                          ),
+                    label: Text(context.t.ptilo.batch_novel_merge_studio),
+                    enabled: _remoteSeriesId != null || _chapters.isNotEmpty,
+                    onPressed: () => _openDownloadStudio(merge: true),
                   ),
-                  ConnectedButtonItem(
-                    key: const ValueKey('novel_series_export_txt_btn'),
-                    icon: _exporting
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: LoadingIndicatorM3E(),
-                          )
-                        : const GlyphIcon(AppGlyphs.download),
-                    label: const Text('导出系列 TXT'),
-                    enabled: !_exporting && _chapters.isNotEmpty,
-                    onPressed:
-                        (_exporting || _chapters.isEmpty) ? null : _exportSeriesTxt,
-                  ),
+                  if (_remoteSeriesId != null)
+                    ConnectedButtonItem(
+                      key: const ValueKey('novel_series_download_btn'),
+                      icon: const GlyphIcon(AppGlyphs.download),
+                      label: Text(context.t.novelDownloadStudio.downloadSeries),
+                      onPressed: () => _openDownloadStudio(merge: false),
+                    ),
                   ConnectedButtonItem(
                     key: const ValueKey('novel_series_import_txt_btn'),
                     icon: const GlyphIcon(AppGlyphs.folder),

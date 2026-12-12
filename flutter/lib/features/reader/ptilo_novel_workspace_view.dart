@@ -217,7 +217,8 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: Card(
+              child: VenireSurfaceCard(
+                padding: EdgeInsets.zero,
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
                   child: SelectableText(
@@ -270,6 +271,7 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
     void openMergeStudio() => showPtiloNovelMergeStudioSheet(
       context,
       client: c.client,
+      onDownloadsChanged: c.refreshDownloadTasks,
       items: [
         PtiloNovelMergeItem(
           id: novelId,
@@ -326,7 +328,8 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
                   WorkspaceWindowMode.fullscreen,
               sessionDelegate: sessionDelegate,
             ),
-            fallback: (_) => Card(
+            fallback: (_) => VenireSurfaceCard(
+              padding: EdgeInsets.zero,
               margin: const EdgeInsets.all(16),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
