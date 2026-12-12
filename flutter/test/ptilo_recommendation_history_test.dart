@@ -69,10 +69,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.text(t.ptilo.recommend_history_batches(count: 1)),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('abcde123')), findsOneWidget);
+    expect(find.byKey(const ValueKey('def12345')), findsNothing);
 
     await tester.tap(find.byTooltip(t.ptilo.recommend_history_sync));
     await tester.pumpAndSettle();
@@ -83,10 +81,10 @@ void main() {
       'recommendation_history.list',
     ]);
     expect(transport.calls[1].$2['accountId'], 42);
-    expect(
-      find.text(t.ptilo.recommend_history_batches(count: 2)),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('abcde123')), findsOneWidget);
+    expect(find.byKey(const ValueKey('def12345')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(
