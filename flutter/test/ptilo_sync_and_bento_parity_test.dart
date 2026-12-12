@@ -49,11 +49,15 @@ void main() {
     expect(find.byKey(const ValueKey('bento_tile_theme')), findsOneWidget);
     expect(find.text('Aa'), findsOneWidget);
 
-    // 验证右侧同步面板顶部分区快速跳转胶囊与导入/导出分区
+    // 验证右侧同步面板顶部分区横向切换胶囊与导入分区
     expect(
       find.byKey(const ValueKey('ptilo_settings_jump_pill')),
       findsOneWidget,
     );
+    await tester.tap(
+      find.byKey(const ValueKey('settings_pager_tab_backup.import')),
+    );
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('ptilo_sync_import_zip_tile')),
       findsOneWidget,
@@ -63,13 +67,12 @@ void main() {
       findsOneWidget,
     );
 
-    // 滚动到同步配置区并选择 WebDAV
-    final webdavChip = find.byKey(const ValueKey('sync_provider_WEBDAV'));
-    await tester.scrollUntilVisible(
-      webdavChip,
-      300,
-      scrollable: find.byType(Scrollable).last,
+    // 切换到同步配置分区并选择 WebDAV
+    await tester.tap(
+      find.byKey(const ValueKey('settings_pager_tab_backup.sync')),
     );
+    await tester.pumpAndSettle();
+    final webdavChip = find.byKey(const ValueKey('sync_provider_WEBDAV'));
     await tester.ensureVisible(webdavChip);
     await tester.pumpAndSettle();
     await tester.tap(webdavChip);

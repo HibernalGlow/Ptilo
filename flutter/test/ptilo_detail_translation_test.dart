@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
@@ -10,6 +12,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart' as app;
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
+import 'package:venire_translation/venire_translation.dart';
 import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/features/detail/translation/i18n/detail_strings.g.dart'
     as detail;
@@ -183,6 +186,59 @@ void main() {
       expect(transport.params, hasLength(3));
     },
   );
+
+  for (final packAvailable in [true, false]) {
+    testWidgets(
+      'first Apple auto-translation ${packAvailable ? 'recovers' : 'shows the missing pair'} after a retry',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        final messenger = tester.binding.defaultBinaryMessenger;
+        final channel = AppleSystemTranslator.channel;
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        var attempts = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          expect(call.method, 'translate');
+          expect(call.arguments, {
+            'source': 'ja',
+            'target': 'en',
+            'texts': ['作品', '説明'],
+          });
+          if (++attempts == 1 || !packAvailable) {
+            throw PlatformException(code: 'notInstalled');
+          }
+          return {
+            'texts': ['Work', 'Description'],
+          };
+        });
+        final transport = _Transport()
+          ..saved = {'automatic': true, 'engine': 'apple'};
+        final client = PtiloCoreClient(transport: transport);
+        final store = PtiloSettingsStore(client: client);
+        addTearDown(store.dispose);
+        await store.hydrate();
+        await tester.pumpWidget(_surface(client, store: store));
+        await tester.pump();
+        expect(attempts, 1);
+        final warning = find.text(
+          _strings.languagePack(source: 'ja', target: 'en'),
+        );
+        expect(warning, findsNothing);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpAndSettle();
+        expect(attempts, 2);
+        expect(transport.params, isEmpty);
+        if (packAvailable) {
+          expect(find.text('作品\nWork'), findsOneWidget);
+          expect(warning, findsNothing);
+        } else {
+          expect(find.text('作品'), findsOneWidget);
+          expect(warning, findsOneWidget);
+          await tester.pump(const Duration(seconds: 3));
+        }
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
+  }
 
   testWidgets(
     'restored settings send concurrency and fallback order, keep partial results',
