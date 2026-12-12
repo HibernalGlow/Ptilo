@@ -150,6 +150,202 @@ Map<String, List<PtiloDownloadTaskSummary>> ptiloGroupDownloads(
   return out;
 }
 
+/// 紧凑单行下载遥测条：替代原先占据半屏的三联大指标卡与两排重复 Chip，
+/// 单行展示进行中/已完成/失败/已下载/占用/速度，并支持点击计数快速切换状态。
+class PtiloDownloadCompactStatsBar extends StatefulWidget {
+  const PtiloDownloadCompactStatsBar({
+    super.key,
+    required this.controller,
+    required this.labels,
+    required this.runningCount,
+    required this.completedCount,
+    required this.failedCount,
+    required this.selectedFilterIndex,
+    required this.onSelectFilterIndex,
+    required this.grouping,
+    required this.onCycleGrouping,
+  });
+
+  final PtiloWorkspaceController controller;
+  final PtiloDownloadCenterLabels labels;
+  final int runningCount;
+  final int completedCount;
+  final int failedCount;
+  final int selectedFilterIndex;
+  final ValueChanged<int> onSelectFilterIndex;
+  final PtiloDownloadGrouping grouping;
+  final VoidCallback onCycleGrouping;
+
+  @override
+  State<PtiloDownloadCompactStatsBar> createState() =>
+      _PtiloDownloadCompactStatsBarState();
+}
+
+class _PtiloDownloadCompactStatsBarState
+    extends State<PtiloDownloadCompactStatsBar> {
+  Future<int>? _storage;
+  int _sig = -1;
+  final _speed = PtiloDownloadSpeedMeter();
+  int _speedSig = -1;
+
+  void _refreshStorage(List<PtiloDownloadTaskSummary> tasks) {
+    final sig = Object.hashAll([
+      for (final t in tasks) Object.hash(t.taskId, t.status),
+    ]);
+    if (sig == _sig) return;
+    _sig = sig;
+    _storage = ptiloDownloadStorageBytes(tasks);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final l = widget.labels;
+    final tasks = widget.controller.downloadTasks;
+    _refreshStorage(tasks);
+    final speedSig = Object.hashAll([
+      for (final t in tasks) Object.hash(t.taskId, t.downloadedBytes),
+    ]);
+    if (speedSig != _speedSig) {
+      _speedSig = speedSig;
+      _speed.sample(tasks);
+    }
+    final downloadedBytes = tasks.fold<int>(0, (s, t) => s + t.downloadedBytes);
+    final speedBytes = _speed.bytesPerSec.round();
+    final groupingLabel = switch (widget.grouping) {
+      PtiloDownloadGrouping.none => l.groupNone,
+      PtiloDownloadGrouping.work => l.groupWork,
+      PtiloDownloadGrouping.source => l.groupSource,
+    };
+
+    Widget metricPill({
+      Key? key,
+      required IconData icon,
+      required String text,
+      Color? bg,
+      Color? fg,
+      VoidCallback? onTap,
+    }) {
+      final pill = Container(
+        key: key,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: bg ?? scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            VenireAutoGlyphIcon.fromIconData(
+              icon,
+              size: 13,
+              color: fg ?? scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              text,
+              style: textTheme.labelSmall?.copyWith(
+                color: fg ?? scheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      );
+      if (onTap == null) return pill;
+      return InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: pill,
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          metricPill(
+            icon: Icons.downloading_rounded,
+            text: '进行中 ${widget.runningCount}',
+            bg: widget.selectedFilterIndex == 1 || widget.runningCount > 0
+                ? scheme.primaryContainer
+                : scheme.surfaceContainerHigh,
+            fg: widget.selectedFilterIndex == 1 || widget.runningCount > 0
+                ? scheme.onPrimaryContainer
+                : scheme.onSurfaceVariant,
+            onTap: () => widget.onSelectFilterIndex(
+              widget.selectedFilterIndex == 1 ? 0 : 1,
+            ),
+          ),
+          const SizedBox(width: 6),
+          metricPill(
+            icon: Icons.download_done_rounded,
+            text: '已完成 ${widget.completedCount}',
+            bg: widget.selectedFilterIndex == 2
+                ? scheme.secondaryContainer
+                : scheme.surfaceContainerHigh,
+            fg: widget.selectedFilterIndex == 2
+                ? scheme.onSecondaryContainer
+                : scheme.onSurfaceVariant,
+            onTap: () => widget.onSelectFilterIndex(
+              widget.selectedFilterIndex == 2 ? 0 : 2,
+            ),
+          ),
+          if (widget.failedCount > 0 || widget.selectedFilterIndex == 3) ...[
+            const SizedBox(width: 6),
+            metricPill(
+              icon: Icons.error_outline_rounded,
+              text: '${l.failed} ${widget.failedCount}',
+              bg: scheme.errorContainer,
+              fg: scheme.onErrorContainer,
+              onTap: () => widget.onSelectFilterIndex(
+                widget.selectedFilterIndex == 3 ? 0 : 3,
+              ),
+            ),
+          ],
+          const SizedBox(width: 6),
+          metricPill(
+            key: const ValueKey('ptilo_download_speed_chip'),
+            icon: Icons.speed_rounded,
+            text: '${ptiloFormatBytes(speedBytes)}/s',
+            bg: speedBytes > 0
+                ? scheme.tertiaryContainer
+                : scheme.surfaceContainerLow,
+            fg: speedBytes > 0
+                ? scheme.onTertiaryContainer
+                : scheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+          FutureBuilder<int>(
+            future: _storage,
+            builder: (_, s) => metricPill(
+              icon: Icons.sd_storage_outlined,
+              text: s.hasData
+                  ? ptiloFormatBytes(s.data!)
+                  : ptiloFormatBytes(downloadedBytes),
+              bg: scheme.surfaceContainerLow,
+              fg: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 6),
+          metricPill(
+            icon: Icons.view_agenda_outlined,
+            text: groupingLabel,
+            bg: widget.grouping != PtiloDownloadGrouping.none
+                ? scheme.secondaryContainer
+                : scheme.surfaceContainerLow,
+            fg: widget.grouping != PtiloDownloadGrouping.none
+                ? scheme.onSecondaryContainer
+                : scheme.onSurfaceVariant,
+            onTap: widget.onCycleGrouping,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 概览胶囊 + 五档筛选 + 分组切换 + 批量操作。
 class PtiloDownloadCenterToolbar extends StatefulWidget {
   const PtiloDownloadCenterToolbar({
@@ -275,24 +471,23 @@ class _PtiloDownloadCenterToolbarState
         Row(
           children: [
             Expanded(
-              child: SegmentedButton<PtiloDownloadGrouping>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
+              child: ConnectedButtonGroup.singleSelect<PtiloDownloadGrouping>(
+                selected: widget.grouping,
+                onChanged: widget.onGroupingChanged,
+                options: [
+                  ConnectedButtonOption(
                     value: PtiloDownloadGrouping.none,
                     label: Text(l.groupNone),
                   ),
-                  ButtonSegment(
+                  ConnectedButtonOption(
                     value: PtiloDownloadGrouping.work,
                     label: Text(l.groupWork),
                   ),
-                  ButtonSegment(
+                  ConnectedButtonOption(
                     value: PtiloDownloadGrouping.source,
                     label: Text(l.groupSource),
                   ),
                 ],
-                selected: {widget.grouping},
-                onSelectionChanged: (s) => widget.onGroupingChanged(s.first),
               ),
             ),
             const SizedBox(width: 8),
@@ -337,43 +532,161 @@ class _PtiloDownloadCenterToolbarState
   }
 }
 
-/// 长按任务的操作菜单：打开 / 打开目录 / 复制路径 / 失败详情 / 删除记录 / 连文件删除。
+/// 长按（移动端）或右键（桌面端）任务的操作菜单：
+/// 查看作品详情 / 系统打开 / 打开所在目录 / 复制路径 / 重试 / 失败详情 / 删除记录 / 连文件删除。
 Future<void> showPtiloDownloadTaskMenu(
   BuildContext context, {
   required PtiloWorkspaceController controller,
   required PtiloDownloadTaskSummary task,
   required PtiloDownloadCenterLabels labels,
-}) {
+  VoidCallback? onOpenDetail,
+  Offset? anchorPosition,
+}) async {
   final error = task.errorMessage?.trim() ?? '';
-  return showModalBottomSheet<void>(
+  final canRetry = task.status == 'failed' || task.status == 'cancelled';
+  final hasPath = task.outputPath.isNotEmpty;
+
+  Future<void> copyPath() async {
+    if (!hasPath) return;
+    await Clipboard.setData(ClipboardData(text: task.outputPath));
+    if (context.mounted) {
+      CalmToast.show(
+        context,
+        title: labels.copied,
+        tone: CalmTone.success,
+      );
+    }
+  }
+
+  Future<void> confirmDeleteWithFiles() async {
+    final ok = await showVenireDialog<bool>(
+      context: context,
+      title: labels.deleteConfirmTitle,
+      icon: Icons.delete_forever_rounded,
+      builder: (_) => Text('${labels.deleteConfirmBody}\n${task.outputPath}'),
+      actionsBuilder: (d) => [
+        TextButton(
+          onPressed: () => Navigator.of(d).pop(false),
+          child: Text(labels.cancel),
+        ),
+        FilledButton(
+          key: const ValueKey('ptilo_download_confirm_delete'),
+          onPressed: () => Navigator.of(d).pop(true),
+          child: Text(labels.confirmDelete),
+        ),
+      ],
+    );
+    if (ok == true) {
+      await controller.deleteDownloadTaskWithFiles(task);
+    }
+  }
+
+  if (anchorPosition != null) {
+    final anchorRect = Rect.fromLTWH(
+      anchorPosition.dx,
+      anchorPosition.dy,
+      1,
+      1,
+    );
+    await showVenireAnchoredMenu(
+      context: context,
+      anchorOf: () => anchorRect,
+      items: [
+        if (onOpenDetail != null)
+          VenireMoreMenuItem(
+            label: '查看作品详情',
+            icon: Icons.image_outlined,
+            onPressed: onOpenDetail,
+          ),
+        VenireMoreMenuItem(
+          label: labels.open,
+          leading: const GlyphIcon(AppGlyphs.openExternal, size: 18),
+          onPressed: hasPath
+              ? () => controller.openDownloadedFile(task.outputPath)
+              : null,
+        ),
+        VenireMoreMenuItem(
+          label: labels.openFolder,
+          leading: const GlyphIcon(AppGlyphs.folder, size: 18),
+          onPressed: hasPath
+              ? () => controller.openDownloadDirectory(
+                  specificPath: task.outputPath,
+                )
+              : null,
+        ),
+        VenireMoreMenuItem(
+          label: labels.copyPath,
+          leading: const GlyphIcon(AppGlyphs.copy, size: 18),
+          onPressed: hasPath ? () => copyPath() : null,
+        ),
+        if (canRetry)
+          VenireMoreMenuItem(
+            label: '重试下载',
+            leading: const GlyphIcon(AppGlyphs.reset, size: 18),
+            onPressed: () => controller.retryDownloadTask(task.taskId),
+          ),
+        VenireMoreMenuItem(
+          label: labels.deleteRecord,
+          icon: Icons.playlist_remove_rounded,
+          dividerBefore: true,
+          onPressed: () => controller.deleteDownloadTask(task.taskId),
+        ),
+        VenireMoreMenuItem(
+          label: labels.deleteWithFiles,
+          icon: Icons.delete_forever_rounded,
+          danger: true,
+          onPressed: () => confirmDeleteWithFiles(),
+        ),
+      ],
+    );
+    return;
+  }
+
+  return VenireAdaptiveSheet.show<void>(
     context: context,
-    showDragHandle: true,
-    builder: (sheet) {
+    fitsContent: true,
+    builder: (sheet, scrollController) {
       void run(Future<void> Function() action) {
         Navigator.of(sheet).pop();
         action();
       }
 
-      return SafeArea(
-        child: SingleChildScrollView(
+      return SingleChildScrollView(
+        controller: scrollController,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (error.isNotEmpty)
                 ListTile(
-                  leading: GlyphIcon(AppGlyphs.error, color: Theme.of(sheet).colorScheme.error),
+                  leading: GlyphIcon(
+                    AppGlyphs.error,
+                    color: Theme.of(sheet).colorScheme.error,
+                  ),
                   title: Text(labels.errorDetail),
                   subtitle: SelectableText(error),
+                ),
+              if (onOpenDetail != null)
+                ListTile(
+                  leading: const VenireAutoGlyphIcon.fromIconData(
+                    Icons.image_outlined,
+                  ),
+                  title: const Text('查看作品详情'),
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    onOpenDetail();
+                  },
                 ),
               ListTile(
                 leading: const GlyphIcon(AppGlyphs.openExternal),
                 title: Text(labels.open),
+                enabled: hasPath,
                 onTap: () =>
                     run(() => controller.openDownloadedFile(task.outputPath)),
               ),
               ListTile(
                 leading: const GlyphIcon(AppGlyphs.folder),
                 title: Text(labels.openFolder),
+                enabled: hasPath,
                 onTap: () => run(
                   () => controller.openDownloadDirectory(
                     specificPath: task.outputPath,
@@ -383,54 +696,35 @@ Future<void> showPtiloDownloadTaskMenu(
               ListTile(
                 leading: const GlyphIcon(AppGlyphs.copy),
                 title: Text(labels.copyPath),
-                enabled: task.outputPath.isNotEmpty,
-                onTap: () => run(() async {
-                  await Clipboard.setData(ClipboardData(text: task.outputPath));
-                  if (context.mounted) {
-                    ScaffoldMessenger.maybeOf(context)
-                        ?.showSnackBar(SnackBar(content: Text(labels.copied)));
-                  }
-                }),
+                enabled: hasPath,
+                onTap: () => run(copyPath),
               ),
+              if (canRetry)
+                ListTile(
+                  leading: const GlyphIcon(AppGlyphs.reset),
+                  title: const Text('重试下载'),
+                  onTap: () =>
+                      run(() => controller.retryDownloadTask(task.taskId)),
+                ),
               ListTile(
-                leading: const VenireAutoGlyphIcon.fromIconData(Icons.playlist_remove_rounded),
+                leading: const VenireAutoGlyphIcon.fromIconData(
+                  Icons.playlist_remove_rounded,
+                ),
                 title: Text(labels.deleteRecord),
                 onTap: () =>
                     run(() => controller.deleteDownloadTask(task.taskId)),
               ),
               ListTile(
-                leading: VenireAutoGlyphIcon.fromIconData(Icons.delete_forever_rounded, color: Theme.of(sheet).colorScheme.error),
+                leading: VenireAutoGlyphIcon.fromIconData(
+                  Icons.delete_forever_rounded,
+                  color: Theme.of(sheet).colorScheme.error,
+                ),
                 title: Text(labels.deleteWithFiles),
-                onTap: () => run(() async {
-                  final ok = await showDialog<bool>(
-                    context: context,
-                    builder: (d) => AlertDialog(
-                      title: Text(labels.deleteConfirmTitle),
-                      content: Text(
-                        '${labels.deleteConfirmBody}\n${task.outputPath}',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(d).pop(false),
-                          child: Text(labels.cancel),
-                        ),
-                        FilledButton(
-                          key: const ValueKey('ptilo_download_confirm_delete'),
-                          onPressed: () => Navigator.of(d).pop(true),
-                          child: Text(labels.confirmDelete),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (ok == true) {
-                    await controller.deleteDownloadTaskWithFiles(task);
-                  }
-                }),
+                onTap: () => run(confirmDeleteWithFiles),
               ),
             ],
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
 }
