@@ -12,9 +12,8 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::search_presets_and_ranking::{
-    load_favorite_tags, load_search_presets_full, normalize_search_sort,
-    restore_favorite_tags, restore_preset_collected_works_sync, upsert_collected_works_for_preset,
-    upsert_search_preset,
+    load_favorite_tags, load_search_presets_full, normalize_search_sort, restore_favorite_tags,
+    restore_preset_collected_works_sync, upsert_collected_works_for_preset, upsert_search_preset,
 };
 use crate::settings_compat::{
     build_shaft_settings_json_value, is_sensitive_key, sanitize_widget_boards_value,
@@ -93,9 +92,11 @@ pub fn decode_maybe_gzip_json(bytes: &[u8]) -> Result<Value, PtiloError> {
     if is_gzip(bytes) {
         let mut decoder = GzDecoder::new(bytes).take((MAX_ENVELOPE_CLEAR_BYTES + 1) as u64);
         let mut clear = Vec::new();
-        decoder.read_to_end(&mut clear).map_err(|e| PtiloError::InvalidArgument {
-            message: format!("failed to decompress GZIP sync payload: {e}"),
-        })?;
+        decoder
+            .read_to_end(&mut clear)
+            .map_err(|e| PtiloError::InvalidArgument {
+                message: format!("failed to decompress GZIP sync payload: {e}"),
+            })?;
         if clear.len() > MAX_ENVELOPE_CLEAR_BYTES {
             return Err(PtiloError::InvalidArgument {
                 message: "decompressed sync payload exceeds 16 MiB limit".into(),
@@ -212,12 +213,20 @@ pub fn extract_and_restore_from_ptilo_extensions(
 
     // 1. Search Presets
     if has_presets_table
-        && let Some(raw_presets) = ext_obj.get("searchPresets").and_then(parse_maybe_json_value)
+        && let Some(raw_presets) = ext_obj
+            .get("searchPresets")
+            .and_then(parse_maybe_json_value)
         && let Some(arr) = raw_presets.as_array()
     {
         for (idx, item) in arr.iter().enumerate() {
-            let Some(obj) = item.as_object() else { continue };
-            let query = obj.get("query").and_then(Value::as_str).unwrap_or("").trim();
+            let Some(obj) = item.as_object() else {
+                continue;
+            };
+            let query = obj
+                .get("query")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if query.is_empty() {
                 continue;
             }
@@ -257,8 +266,8 @@ pub fn extract_and_restore_from_ptilo_extensions(
     let mut seen_pixiv_history = HashSet::<String>::new();
     if has_history_table
         && let Some(raw_by_prov) = ext_obj
-        .get("searchHistoryByProvider")
-        .and_then(parse_maybe_json_value)
+            .get("searchHistoryByProvider")
+            .and_then(parse_maybe_json_value)
         && let Some(by_prov) = raw_by_prov.as_object()
     {
         for (provider_id, list_val) in by_prov {
@@ -266,7 +275,9 @@ pub fn extract_and_restore_from_ptilo_extensions(
             if pid.is_empty() {
                 continue;
             }
-            let Some(terms) = list_val.as_array() else { continue };
+            let Some(terms) = list_val.as_array() else {
+                continue;
+            };
             for (idx, term_val) in terms.iter().enumerate() {
                 let term = term_val.as_str().unwrap_or("").trim();
                 if term.is_empty() {
@@ -283,7 +294,9 @@ pub fn extract_and_restore_from_ptilo_extensions(
     }
 
     if has_history_table
-        && let Some(raw_hist) = ext_obj.get("searchHistory").and_then(parse_maybe_json_value)
+        && let Some(raw_hist) = ext_obj
+            .get("searchHistory")
+            .and_then(parse_maybe_json_value)
         && let Some(terms) = raw_hist.as_array()
     {
         for (idx, term_val) in terms.iter().enumerate() {
@@ -302,8 +315,8 @@ pub fn extract_and_restore_from_ptilo_extensions(
     let mut seen_pixiv_pinned = HashSet::<String>::new();
     if has_history_table
         && let Some(raw_pinned_by_prov) = ext_obj
-        .get("pinnedSearchesByProvider")
-        .and_then(parse_maybe_json_value)
+            .get("pinnedSearchesByProvider")
+            .and_then(parse_maybe_json_value)
         && let Some(by_prov) = raw_pinned_by_prov.as_object()
     {
         for (provider_id, list_val) in by_prov {
@@ -311,7 +324,9 @@ pub fn extract_and_restore_from_ptilo_extensions(
             if pid.is_empty() {
                 continue;
             }
-            let Some(terms) = list_val.as_array() else { continue };
+            let Some(terms) = list_val.as_array() else {
+                continue;
+            };
             for (idx, term_val) in terms.iter().enumerate() {
                 let term = term_val.as_str().unwrap_or("").trim();
                 if term.is_empty() {
@@ -328,7 +343,9 @@ pub fn extract_and_restore_from_ptilo_extensions(
     }
 
     if has_history_table
-        && let Some(raw_pinned) = ext_obj.get("pinnedSearches").and_then(parse_maybe_json_value)
+        && let Some(raw_pinned) = ext_obj
+            .get("pinnedSearches")
+            .and_then(parse_maybe_json_value)
         && let Some(terms) = raw_pinned.as_array()
     {
         for (idx, term_val) in terms.iter().enumerate() {
@@ -418,13 +435,14 @@ pub fn backfill_from_settings_kv_extensions(
             .optional()
             .map_err(sql_err)?;
         if let Some(raw_val) = val_opt {
-            let parsed = serde_json::from_str::<Value>(&raw_val)
-                .unwrap_or_else(|_| Value::String(raw_val));
+            let parsed =
+                serde_json::from_str::<Value>(&raw_val).unwrap_or_else(|_| Value::String(raw_val));
             ext_map.insert(field.to_string(), parsed);
         }
     }
 
-    conn.execute_batch("SAVEPOINT ptilo_ext_backfill;").map_err(sql_err)?;
+    conn.execute_batch("SAVEPOINT ptilo_ext_backfill;")
+        .map_err(sql_err)?;
     let res = (|| -> Result<ExtensionRestoreStats, PtiloError> {
         let stats = if ext_map.is_empty() {
             ExtensionRestoreStats::default()
@@ -638,7 +656,8 @@ pub fn import_from_room_db(
                             Ok(Value::Object(m)) => m,
                             _ => Map::new(),
                         };
-                        obj.entry("id".to_string()).or_insert_with(|| json!(work_id));
+                        obj.entry("id".to_string())
+                            .or_insert_with(|| json!(work_id));
                         if bm > 0 || !obj.contains_key("bookmarks") {
                             obj.insert("bookmarks".into(), json!(bm));
                         }
@@ -665,8 +684,11 @@ pub fn import_from_room_db(
         }
 
         // 3. 收藏标签：旧版存于同目录 tomato `app_database` 的 string_preference。
-        report.favorite_tags =
-            crate::room_favorite_tags_import::import_sibling_favorite_tags(conn, room_db_path, now_ms)?;
+        report.favorite_tags = crate::room_favorite_tags_import::import_sibling_favorite_tags(
+            conn,
+            room_db_path,
+            now_ms,
+        )?;
 
         Ok(report)
     })();
@@ -769,7 +791,10 @@ fn ensure_qr_state_shape(m: &mut Map<String, Value>, aid: i64) {
     }
 }
 
-fn load_qr_blob_obj(conn: &Connection, key: &str) -> Result<Option<Map<String, Value>>, PtiloError> {
+fn load_qr_blob_obj(
+    conn: &Connection,
+    key: &str,
+) -> Result<Option<Map<String, Value>>, PtiloError> {
     for ns in ["quick_review_primary", "quick_review_backup"] {
         let raw: Option<String> = conn
             .query_row(
@@ -850,7 +875,10 @@ fn merge_legacy_mark_list(
     let mut count = 0usize;
     let mut tombstones_ref = tombstones_map;
     for item in items {
-        let Some(wid) = item.get("workId").or_else(|| item.get("id")).and_then(qr_work_id_str)
+        let Some(wid) = item
+            .get("workId")
+            .or_else(|| item.get("id"))
+            .and_then(qr_work_id_str)
         else {
             continue;
         };
@@ -961,7 +989,10 @@ pub fn import_from_quick_review_legacy_file(
         }
     }
     let root = parsed.ok_or_else(|| PtiloError::NotFound {
-        message: format!("No valid Quick Review state file found at {}", path.display()),
+        message: format!(
+            "No valid Quick Review state file found at {}",
+            path.display()
+        ),
     })?;
     import_from_quick_review_legacy_value(conn, &root, now_ms)
 }
@@ -1154,7 +1185,11 @@ pub fn export_quick_review_states_map(conn: &Connection) -> Result<Map<String, V
         .map_err(sql_err)?;
     let rows = stmt
         .query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
         })
         .map_err(sql_err)?;
     let mut out = Map::new();
@@ -1185,7 +1220,9 @@ fn merge_media_mark_maps(
     remote_ts: i64,
 ) -> (Map<String, Value>, Map<String, Value>, Map<String, Value>) {
     let mut keys = BTreeSet::new();
-    for src in [local_st, remote_st, local_sp, remote_sp, local_ig, remote_ig] {
+    for src in [
+        local_st, remote_st, local_sp, remote_sp, local_ig, remote_ig,
+    ] {
         if let Some(m) = src {
             keys.extend(m.keys().cloned());
         }
@@ -1244,8 +1281,14 @@ fn merge_media_mark_maps(
             seen_pages.insert(k.clone(), json!(sorted));
         }
 
-        let lig = local_ig.and_then(|m| m.get(&k)).and_then(Value::as_bool).unwrap_or(false);
-        let rig = remote_ig.and_then(|m| m.get(&k)).and_then(Value::as_bool).unwrap_or(false);
+        let lig = local_ig
+            .and_then(|m| m.get(&k))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let rig = remote_ig
+            .and_then(|m| m.get(&k))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         if lig || rig {
             ignore_bm.insert(k, json!(true));
         }
@@ -1269,8 +1312,14 @@ fn merge_single_qr_account_state(
 
     let local_ts = l.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
     let remote_ts = r.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
-    let local_wm = l.get("resetWatermarkMs").and_then(Value::as_i64).unwrap_or(0);
-    let remote_wm = r.get("resetWatermarkMs").and_then(Value::as_i64).unwrap_or(0);
+    let local_wm = l
+        .get("resetWatermarkMs")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let remote_wm = r
+        .get("resetWatermarkMs")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let merged_wm = local_wm.max(remote_wm);
 
     let mut tombstones = Map::new();
@@ -1342,7 +1391,10 @@ fn merge_single_qr_account_state(
         .is_some_and(|m| !m.is_empty());
     let prefs_holder = if local_prefs_non_empty { l } else { r };
     if let Some(prefs) = prefs_holder.get("preferences").and_then(Value::as_object) {
-        out.insert("preferences".into(), Value::Object(normalize_qr_preferences(prefs)));
+        out.insert(
+            "preferences".into(),
+            Value::Object(normalize_qr_preferences(prefs)),
+        );
     }
 
     if merged_wm > 0 {
@@ -1361,7 +1413,10 @@ fn merge_single_qr_account_state(
     out.insert("ignoreBookmarkRead".into(), Value::Object(ignore_bm));
     out.insert("novelStatuses".into(), Value::Object(novel_statuses));
     out.insert("novelSeenPages".into(), Value::Object(novel_seen_pages));
-    out.insert("novelIgnoreBookmarkRead".into(), Value::Object(novel_ignore_bm));
+    out.insert(
+        "novelIgnoreBookmarkRead".into(),
+        Value::Object(novel_ignore_bm),
+    );
     out.insert("resetTombstones".into(), Value::Object(tombstones));
     Some(out)
 }
@@ -1432,7 +1487,11 @@ pub fn import_quick_review_states_value(
             .and_then(Value::as_object)
             .map(|m| {
                 m.values()
-                    .filter(|v| v.as_str().map(normalize_qr_status).is_some_and(|s| s != "unread"))
+                    .filter(|v| {
+                        v.as_str()
+                            .map(normalize_qr_status)
+                            .is_some_and(|s| s != "unread")
+                    })
                     .count()
             })
             .unwrap_or(0);
@@ -1441,7 +1500,11 @@ pub fn import_quick_review_states_value(
             .and_then(Value::as_object)
             .map(|m| {
                 m.values()
-                    .filter(|v| v.as_str().map(normalize_qr_status).is_some_and(|s| s != "unread"))
+                    .filter(|v| {
+                        v.as_str()
+                            .map(normalize_qr_status)
+                            .is_some_and(|s| s != "unread")
+                    })
                     .count()
             })
             .unwrap_or(0);
@@ -1541,10 +1604,7 @@ fn flatten_group_to_kv(prefix: &str, obj: &Map<String, Value>, out: &mut Map<Str
             continue;
         }
         if let Value::Object(child) = v
-            && matches!(
-                k.as_str(),
-                "thumbnailBar" | "pulseHub" | "widgetBoards" | "perTargetModes"
-            )
+            && crate::settings_compat::should_recurse_settings_subgroup(prefix, k)
         {
             flatten_group_to_kv(&full_key, child, out);
         } else {
@@ -1553,10 +1613,7 @@ fn flatten_group_to_kv(prefix: &str, obj: &Map<String, Value>, out: &mut Map<Str
     }
 }
 
-fn extract_search_terms_from_extensions(
-    ext: &Map<String, Value>,
-    now_ms: i64,
-) -> Vec<Value> {
+fn extract_search_terms_from_extensions(ext: &Map<String, Value>, now_ms: i64) -> Vec<Value> {
     let mut out = Vec::new();
     let mut seen_history = HashSet::<(String, String)>::new();
     let mut seen_pinned = HashSet::<(String, String)>::new();
@@ -1574,8 +1631,7 @@ fn extract_search_terms_from_extensions(
             if let Some(arr) = arr_val.as_array() {
                 for (idx, item) in arr.iter().enumerate() {
                     let term = item.as_str().unwrap_or("").trim();
-                    if term.is_empty()
-                        || !seen_history.insert((pid.to_string(), term.to_string()))
+                    if term.is_empty() || !seen_history.insert((pid.to_string(), term.to_string()))
                     {
                         continue;
                     }
@@ -1620,9 +1676,7 @@ fn extract_search_terms_from_extensions(
             if let Some(arr) = arr_val.as_array() {
                 for (idx, item) in arr.iter().enumerate() {
                     let term = item.as_str().unwrap_or("").trim();
-                    if term.is_empty()
-                        || !seen_pinned.insert((pid.to_string(), term.to_string()))
-                    {
+                    if term.is_empty() || !seen_pinned.insert((pid.to_string(), term.to_string())) {
                         continue;
                     }
                     out.push(json!({
@@ -1730,10 +1784,7 @@ pub fn normalize_remote_snapshot(raw: &Value, now_ms: i64) -> Value {
         .map(|ext| extract_search_terms_from_extensions(ext, exported_at))
         .unwrap_or_default();
 
-    let mut widget_boards_raw = raw
-        .get("widgetBoards")
-        .filter(|v| v.is_object())
-        .cloned();
+    let mut widget_boards_raw = raw.get("widgetBoards").filter(|v| v.is_object()).cloned();
     let is_wb_empty = widget_boards_raw
         .as_ref()
         .and_then(Value::as_object)
@@ -1934,52 +1985,207 @@ pub fn to_kotlin_size_filter(raw: &str) -> &'static str {
     }
 }
 
-/// Converts a preset JSON object (from Rust SQLite or sync snapshot) into Kotlin `SearchPreset`.
+/// Canonicalizes a search preset into Rust's normalized representation so CMP enum casing
+/// (`POPULAR_DESC`, `PARTIAL_MATCH_FOR_TAGS`) and Rust SQLite casing (`popular_desc`,
+/// `partial_match_for_tags`) compare equal during 3-way merge without false diffs.
+pub(crate) fn canonicalize_search_preset(preset: &Value) -> Value {
+    let mut out = preset.as_object().cloned().unwrap_or_default();
+    let id = preset
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let name = preset.get("name").and_then(Value::as_str).unwrap_or("");
+    let query = preset.get("query").and_then(Value::as_str).unwrap_or("");
+    let sort = normalize_search_sort(
+        preset
+            .get("sort")
+            .and_then(Value::as_str)
+            .unwrap_or("popular_desc"),
+    );
+    let search_target = match preset
+        .get("searchTarget")
+        .and_then(Value::as_str)
+        .unwrap_or("partial_match_for_tags")
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "exact_match_for_tags" | "exact" => "exact_match_for_tags",
+        "title_and_caption" => "title_and_caption",
+        _ => "partial_match_for_tags",
+    };
+    let hide_ai_flag = preset
+        .get("hideAi")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let ai_filter = to_kotlin_ai_filter(
+        preset.get("aiFilter").and_then(Value::as_str).unwrap_or(""),
+        hide_ai_flag,
+    );
+    let hide_r18_flag = preset
+        .get("hideR18")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let r18_filter = to_kotlin_r18_filter(
+        preset
+            .get("r18Filter")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+        hide_r18_flag,
+    );
+    let size_filter = to_kotlin_size_filter(
+        preset
+            .get("sizeFilter")
+            .and_then(Value::as_str)
+            .unwrap_or("ALL"),
+    );
+    let min_bookmarks = preset
+        .get("minBookmarks")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let auto_check = preset
+        .get("autoCheckEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let unread = preset
+        .get("unreadNewCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let last_known = preset
+        .get("lastKnownCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let sort_order = preset.get("sortOrder").and_then(Value::as_i64).unwrap_or(0);
+    let updated_at = preset.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
+    let last_checked_at = preset
+        .get("lastCheckedAt")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    out.insert("id".into(), json!(id));
+    out.insert("name".into(), json!(name));
+    out.insert("query".into(), json!(query));
+    out.insert("sort".into(), json!(sort));
+    out.insert("searchTarget".into(), json!(search_target));
+    out.insert("aiFilter".into(), json!(ai_filter));
+    out.insert("r18Filter".into(), json!(r18_filter));
+    out.insert("sizeFilter".into(), json!(size_filter));
+    out.insert("minBookmarks".into(), json!(min_bookmarks));
+    out.insert("autoCheckEnabled".into(), json!(auto_check));
+    out.insert("unreadNewCount".into(), json!(unread));
+    out.insert("lastKnownCount".into(), json!(last_known));
+    out.insert("hideAi".into(), json!(ai_filter == "HIDE_AI"));
+    out.insert("hideR18".into(), json!(r18_filter == "SAFE_ONLY"));
+    out.insert("sortOrder".into(), json!(sort_order));
+    out.insert("updatedAt".into(), json!(updated_at));
+    out.insert("lastCheckedAt".into(), json!(last_checked_at));
+    // Remove derived/transient fields that differ purely by local SQLite count.
+    out.remove("collectedCount");
+    if out.get("startDate").is_some_and(Value::is_null) {
+        out.remove("startDate");
+    }
+    if out.get("endDate").is_some_and(Value::is_null) {
+        out.remove("endDate");
+    }
+    Value::Object(out)
+}
+
+/// Converts a preset JSON object (from Rust SQLite or sync snapshot) into Kotlin `SearchPreset`,
+/// preserving extended Venire metadata (`sortOrder`, `updatedAt`, `startDate`, `endDate`, `lastCheckedAt`).
 pub fn format_preset_for_cmp(preset: &Value) -> Value {
     let id = preset.get("id").and_then(Value::as_str).unwrap_or("");
     let name = preset.get("name").and_then(Value::as_str).unwrap_or("");
     let query = preset.get("query").and_then(Value::as_str).unwrap_or("");
-    let sort = to_kotlin_search_sort(preset.get("sort").and_then(Value::as_str).unwrap_or("date_desc"));
+    let sort = to_kotlin_search_sort(
+        preset
+            .get("sort")
+            .and_then(Value::as_str)
+            .unwrap_or("date_desc"),
+    );
     let search_target = to_kotlin_search_target(
         preset
             .get("searchTarget")
             .and_then(Value::as_str)
             .unwrap_or("partial_match_for_tags"),
     );
-    let hide_ai = preset.get("hideAi").and_then(Value::as_bool).unwrap_or(false);
+    let hide_ai = preset
+        .get("hideAi")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let ai_filter = to_kotlin_ai_filter(
         preset.get("aiFilter").and_then(Value::as_str).unwrap_or(""),
         hide_ai,
     );
-    let hide_r18 = preset.get("hideR18").and_then(Value::as_bool).unwrap_or(false);
+    let hide_r18 = preset
+        .get("hideR18")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let r18_filter = to_kotlin_r18_filter(
-        preset.get("r18Filter").and_then(Value::as_str).unwrap_or(""),
+        preset
+            .get("r18Filter")
+            .and_then(Value::as_str)
+            .unwrap_or(""),
         hide_r18,
     );
     let size_filter = to_kotlin_size_filter(
-        preset.get("sizeFilter").and_then(Value::as_str).unwrap_or("ALL"),
+        preset
+            .get("sizeFilter")
+            .and_then(Value::as_str)
+            .unwrap_or("ALL"),
     );
-    let min_bookmarks = preset.get("minBookmarks").and_then(Value::as_i64).unwrap_or(0);
+    let min_bookmarks = preset
+        .get("minBookmarks")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let auto_check = preset
         .get("autoCheckEnabled")
         .and_then(Value::as_bool)
         .unwrap_or(true);
-    let unread = preset.get("unreadNewCount").and_then(Value::as_i64).unwrap_or(0);
-    let last_known = preset.get("lastKnownCount").and_then(Value::as_i64).unwrap_or(0);
-    json!({
-        "id": id,
-        "name": name,
-        "query": query,
-        "sort": sort,
-        "searchTarget": search_target,
-        "aiFilter": ai_filter,
-        "r18Filter": r18_filter,
-        "sizeFilter": size_filter,
-        "minBookmarks": min_bookmarks,
-        "lastKnownCount": last_known,
-        "unreadNewCount": unread,
-        "autoCheckEnabled": auto_check,
-    })
+    let unread = preset
+        .get("unreadNewCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let last_known = preset
+        .get("lastKnownCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let mut obj = serde_json::Map::new();
+    obj.insert("id".into(), json!(id));
+    obj.insert("name".into(), json!(name));
+    obj.insert("query".into(), json!(query));
+    obj.insert("sort".into(), json!(sort));
+    obj.insert("searchTarget".into(), json!(search_target));
+    obj.insert("aiFilter".into(), json!(ai_filter));
+    obj.insert("r18Filter".into(), json!(r18_filter));
+    obj.insert("sizeFilter".into(), json!(size_filter));
+    obj.insert("minBookmarks".into(), json!(min_bookmarks));
+    obj.insert("lastKnownCount".into(), json!(last_known));
+    obj.insert("unreadNewCount".into(), json!(unread));
+    obj.insert("autoCheckEnabled".into(), json!(auto_check));
+    if let Some(order) = preset.get("sortOrder").and_then(Value::as_i64) {
+        obj.insert("sortOrder".into(), json!(order));
+    }
+    if let Some(updated_at) = preset.get("updatedAt").and_then(Value::as_i64) {
+        obj.insert("updatedAt".into(), json!(updated_at));
+    }
+    if let Some(last_checked) = preset.get("lastCheckedAt").and_then(Value::as_i64) {
+        obj.insert("lastCheckedAt".into(), json!(last_checked));
+    }
+    if let Some(start_date) = preset
+        .get("startDate")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
+        obj.insert("startDate".into(), json!(start_date));
+    }
+    if let Some(end_date) = preset
+        .get("endDate")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
+        obj.insert("endDate".into(), json!(end_date));
+    }
+    Value::Object(obj)
 }
 
 /// Flattens either `presetWorks` or CMP `{ v, w }` into deduplicated `(presetId, workId)` items.
@@ -1997,8 +2203,14 @@ pub fn flatten_preset_collections_to_works(val: Option<&Value>) -> Vec<Value> {
     if let Some(arr) = obj.get("presetWorks").and_then(Value::as_array) {
         out.extend(arr.iter().cloned());
     }
-    let works_arr = obj.get("w").or_else(|| obj.get("works")).and_then(Value::as_array);
-    let versions_arr = obj.get("v").or_else(|| obj.get("versions")).and_then(Value::as_array);
+    let works_arr = obj
+        .get("w")
+        .or_else(|| obj.get("works"))
+        .and_then(Value::as_array);
+    let versions_arr = obj
+        .get("v")
+        .or_else(|| obj.get("versions"))
+        .and_then(Value::as_array);
     if let (Some(works), Some(versions)) = (works_arr, versions_arr) {
         let mut by_id = HashMap::<i64, &Value>::new();
         for w in works {
@@ -2036,8 +2248,16 @@ pub fn flatten_preset_collections_to_works(val: Option<&Value>) -> Vec<Value> {
             let selected: Vec<&Value> = if !active.is_empty() {
                 active
             } else if let Some(latest) = vers.iter().copied().max_by_key(|ver| {
-                let arch = ver.get("archivedAt").or_else(|| ver.get("a")).and_then(Value::as_i64).unwrap_or(0);
-                let created = ver.get("createdAt").or_else(|| ver.get("c")).and_then(Value::as_i64).unwrap_or(0);
+                let arch = ver
+                    .get("archivedAt")
+                    .or_else(|| ver.get("a"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                let created = ver
+                    .get("createdAt")
+                    .or_else(|| ver.get("c"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
                 (arch, created)
             }) {
                 vec![latest]
@@ -2045,7 +2265,11 @@ pub fn flatten_preset_collections_to_works(val: Option<&Value>) -> Vec<Value> {
                 Vec::new()
             };
             for ver in selected {
-                let Some(links) = ver.get("links").or_else(|| ver.get("l")).and_then(Value::as_array) else {
+                let Some(links) = ver
+                    .get("links")
+                    .or_else(|| ver.get("l"))
+                    .and_then(Value::as_array)
+                else {
                     continue;
                 };
                 for link in links {
@@ -2077,8 +2301,16 @@ fn canonicalize_collected_work(preset_id: &str, w: &Value, link: &Value) -> Valu
         .or_else(|| w.get("w"))
         .and_then(Value::as_i64)
         .unwrap_or(0);
-    let title = w.get("title").or_else(|| w.get("t")).and_then(Value::as_str).unwrap_or("");
-    let author_id = w.get("authorId").or_else(|| w.get("au")).and_then(Value::as_i64).unwrap_or(0);
+    let title = w
+        .get("title")
+        .or_else(|| w.get("t"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let author_id = w
+        .get("authorId")
+        .or_else(|| w.get("au"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let author_name = w
         .get("authorName")
         .or_else(|| w.get("author"))
@@ -2092,9 +2324,24 @@ fn canonicalize_collected_work(preset_id: &str, w: &Value, link: &Value) -> Valu
         .or_else(|| w.get("th"))
         .and_then(Value::as_str)
         .unwrap_or("");
-    let page_count = w.get("pageCount").or_else(|| w.get("pc")).and_then(Value::as_i64).unwrap_or(1).max(1);
-    let width = w.get("width").or_else(|| w.get("wd")).and_then(Value::as_i64).filter(|v| *v > 0).unwrap_or(900);
-    let height = w.get("height").or_else(|| w.get("ht")).and_then(Value::as_i64).filter(|v| *v > 0).unwrap_or(1200);
+    let page_count = w
+        .get("pageCount")
+        .or_else(|| w.get("pc"))
+        .and_then(Value::as_i64)
+        .unwrap_or(1)
+        .max(1);
+    let width = w
+        .get("width")
+        .or_else(|| w.get("wd"))
+        .and_then(Value::as_i64)
+        .filter(|v| *v > 0)
+        .unwrap_or(900);
+    let height = w
+        .get("height")
+        .or_else(|| w.get("ht"))
+        .and_then(Value::as_i64)
+        .filter(|v| *v > 0)
+        .unwrap_or(1200);
     let bookmarks = w
         .get("totalBookmarks")
         .or_else(|| w.get("bookmarks"))
@@ -2111,14 +2358,28 @@ fn canonicalize_collected_work(preset_id: &str, w: &Value, link: &Value) -> Valu
         .or_else(|| link.get("fv"))
         .and_then(Value::as_i64)
         .unwrap_or(0);
-    let work_type = w.get("type").or_else(|| w.get("workType")).and_then(Value::as_str).unwrap_or("illust");
+    let work_type = w
+        .get("type")
+        .or_else(|| w.get("workType"))
+        .and_then(Value::as_str)
+        .unwrap_or("illust");
     let is_ai = w.get("isAi").and_then(Value::as_bool).unwrap_or_else(|| {
-        w.get("aiType").or_else(|| w.get("ai")).and_then(Value::as_i64).is_some_and(|x| x == 2)
+        w.get("aiType")
+            .or_else(|| w.get("ai"))
+            .and_then(Value::as_i64)
+            .is_some_and(|x| x == 2)
     });
     let is_r18 = w.get("isR18").and_then(Value::as_bool).unwrap_or_else(|| {
-        w.get("restriction").or_else(|| w.get("r")).and_then(Value::as_i64).is_some_and(|x| x > 0)
+        w.get("restriction")
+            .or_else(|| w.get("r"))
+            .and_then(Value::as_i64)
+            .is_some_and(|x| x > 0)
     });
-    let tags = w.get("tags").or_else(|| w.get("tg")).cloned().unwrap_or_else(|| json!([]));
+    let tags = w
+        .get("tags")
+        .or_else(|| w.get("tg"))
+        .cloned()
+        .unwrap_or_else(|| json!([]));
     let published_at = w
         .get("createDate")
         .or_else(|| w.get("publishedAt"))
@@ -2214,11 +2475,7 @@ fn item_key_merge_arrays(
                     false
                 } else {
                     conflicts += 1;
-                    if rs != ls {
-                        rs > ls
-                    } else {
-                        remote_preferred
-                    }
+                    if rs != ls { rs > ls } else { remote_preferred }
                 };
                 if choose_remote {
                     remote_changed += 1;
@@ -2267,11 +2524,25 @@ pub fn merge_domain_three_way(
 ) -> (Option<Value>, usize, usize, usize) {
     match domain {
         "searchPresets" => {
+            let canon = |src: Option<&Value>| -> Option<Value> {
+                let arr = src?.as_array()?;
+                Some(Value::Array(
+                    arr.iter().map(canonicalize_search_preset).collect(),
+                ))
+            };
+            let b_c = canon(base);
+            let l_c = canon(local);
+            let r_c = canon(remote);
             let (items, lc, rc, c) = item_key_merge_arrays(
-                base,
-                local,
-                remote,
-                |v| v.get("id").and_then(Value::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+                b_c.as_ref(),
+                l_c.as_ref(),
+                r_c.as_ref(),
+                |v| {
+                    v.get("id")
+                        .and_then(Value::as_str)
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                },
                 |v| {
                     v.get("updatedAt")
                         .or_else(|| v.get("lastCheckedAt"))
@@ -2292,7 +2563,10 @@ pub fn merge_domain_three_way(
                     if term.is_empty() {
                         return None;
                     }
-                    let pid = v.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
+                    let pid = v
+                        .get("providerId")
+                        .and_then(Value::as_str)
+                        .unwrap_or("pixiv");
                     let pinned = v.get("isPinned").and_then(Value::as_bool).unwrap_or(false);
                     Some(format!("{pid}:{pinned}:{term}"))
                 },
@@ -2351,7 +2625,10 @@ pub fn merge_domain_three_way(
                 remote,
                 |v| {
                     let wid = v.get("workId").and_then(Value::as_i64)?;
-                    let wt = v.get("workType").and_then(Value::as_str).unwrap_or("illust");
+                    let wt = v
+                        .get("workType")
+                        .and_then(Value::as_str)
+                        .unwrap_or("illust");
                     Some(format!("{wt}:{wid}"))
                 },
                 |v| v.get("visitedAt").and_then(Value::as_i64).unwrap_or(0),
@@ -2366,7 +2643,10 @@ pub fn merge_domain_three_way(
                 remote,
                 |v| {
                     let wid = v.get("workId").and_then(Value::as_i64)?;
-                    let wt = v.get("workType").and_then(Value::as_str).unwrap_or("illust");
+                    let wt = v
+                        .get("workType")
+                        .and_then(Value::as_str)
+                        .unwrap_or("illust");
                     Some(format!("{wt}:{wid}"))
                 },
                 |v| v.get("addedAt").and_then(Value::as_i64).unwrap_or(0),
@@ -2376,7 +2656,9 @@ pub fn merge_domain_three_way(
         }
         "mutes" => {
             let get_arr = |src: Option<&Value>, field: &str| -> Option<Value> {
-                src?.get(field).and_then(Value::as_array).map(|a| Value::Array(a.clone()))
+                src?.get(field)
+                    .and_then(Value::as_array)
+                    .map(|a| Value::Array(a.clone()))
             };
             let (tags, lc1, rc1, c1) = item_key_merge_arrays(
                 get_arr(base, "tags").as_ref(),
@@ -2395,7 +2677,11 @@ pub fn merge_domain_three_way(
                 get_arr(base, "users").as_ref(),
                 get_arr(local, "users").as_ref(),
                 get_arr(remote, "users").as_ref(),
-                |v| v.get("userId").and_then(Value::as_i64).map(|id| id.to_string()),
+                |v| {
+                    v.get("userId")
+                        .and_then(Value::as_i64)
+                        .map(|id| id.to_string())
+                },
                 |v| v.get("createdAt").and_then(Value::as_i64).unwrap_or(0),
                 remote_preferred,
             );
@@ -2405,7 +2691,10 @@ pub fn merge_domain_three_way(
                 get_arr(remote, "works").as_ref(),
                 |v| {
                     let wid = v.get("workId").and_then(Value::as_i64)?;
-                    let wt = v.get("workType").and_then(Value::as_str).unwrap_or("illust");
+                    let wt = v
+                        .get("workType")
+                        .and_then(Value::as_str)
+                        .unwrap_or("illust");
                     Some(format!("{wt}:{wid}"))
                 },
                 |v| v.get("createdAt").and_then(Value::as_i64).unwrap_or(0),
@@ -2428,7 +2717,10 @@ pub fn merge_domain_three_way(
                 remote.map(|_| &r_flat),
                 |v| {
                     let pid = v.get("presetId").and_then(Value::as_str)?.trim();
-                    let wid = v.get("workId").or_else(|| v.get("id")).and_then(Value::as_i64)?;
+                    let wid = v
+                        .get("workId")
+                        .or_else(|| v.get("id"))
+                        .and_then(Value::as_i64)?;
                     if pid.is_empty() || wid <= 0 {
                         return None;
                     }
@@ -2441,13 +2733,19 @@ pub fn merge_domain_three_way(
         }
         "collections" => {
             let get_arr = |src: Option<&Value>, field: &str| -> Option<Value> {
-                src?.get(field).and_then(Value::as_array).map(|a| Value::Array(a.clone()))
+                src?.get(field)
+                    .and_then(Value::as_array)
+                    .map(|a| Value::Array(a.clone()))
             };
             let (pools, lc1, rc1, c1) = item_key_merge_arrays(
                 get_arr(base, "pools").as_ref(),
                 get_arr(local, "pools").as_ref(),
                 get_arr(remote, "pools").as_ref(),
-                |v| v.get("poolId").and_then(Value::as_str).map(ToOwned::to_owned),
+                |v| {
+                    v.get("poolId")
+                        .and_then(Value::as_str)
+                        .map(ToOwned::to_owned)
+                },
                 |v| v.get("updatedAt").and_then(Value::as_i64).unwrap_or(0),
                 remote_preferred,
             );
@@ -2455,7 +2753,11 @@ pub fn merge_domain_three_way(
                 get_arr(base, "sourceBookmarks").as_ref(),
                 get_arr(local, "sourceBookmarks").as_ref(),
                 get_arr(remote, "sourceBookmarks").as_ref(),
-                |v| v.get("canonicalKey").and_then(Value::as_str).map(ToOwned::to_owned),
+                |v| {
+                    v.get("canonicalKey")
+                        .and_then(Value::as_str)
+                        .map(ToOwned::to_owned)
+                },
                 |v| v.get("savedAt").and_then(Value::as_i64).unwrap_or(0),
                 remote_preferred,
             );
@@ -2468,7 +2770,10 @@ pub fn merge_domain_three_way(
                 r_pw.as_ref(),
                 |v| {
                     let pid = v.get("presetId").and_then(Value::as_str)?.trim();
-                    let wid = v.get("workId").or_else(|| v.get("id")).and_then(Value::as_i64)?;
+                    let wid = v
+                        .get("workId")
+                        .or_else(|| v.get("id"))
+                        .and_then(Value::as_i64)?;
                     Some(format!("{pid}:{wid}"))
                 },
                 |v| v.get("observedAt").and_then(Value::as_i64).unwrap_or(0),
@@ -2504,7 +2809,12 @@ pub fn merge_domain_three_way(
                 base,
                 local,
                 remote,
-                |v| v.get("id").and_then(Value::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+                |v| {
+                    v.get("id")
+                        .and_then(Value::as_str)
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                },
                 |v| {
                     let checked = v.get("lastCheckedAt").and_then(Value::as_i64).unwrap_or(0);
                     let created = v.get("createdAt").and_then(Value::as_i64).unwrap_or(0);
@@ -2516,13 +2826,20 @@ pub fn merge_domain_three_way(
         }
         "readerArchive" => merge_reader_archive_three_way(base, local, remote, remote_preferred),
         "workspaceBubbles" => merge_keyed_lww_map_three_way(base, local, remote, remote_preferred),
-        "discoveryProfile" => merge_discovery_profile_three_way(base, local, remote, remote_preferred),
+        "discoveryProfile" => {
+            merge_discovery_profile_three_way(base, local, remote, remote_preferred)
+        }
         "providerVisibility" => {
             let (items, lc, rc, c) = item_key_merge_arrays(
                 base,
                 local,
                 remote,
-                |v| v.get("providerId").and_then(Value::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+                |v| {
+                    v.get("providerId")
+                        .and_then(Value::as_str)
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                },
                 |v| v.get("updatedAt").and_then(Value::as_i64).unwrap_or(0),
                 remote_preferred,
             );
@@ -2534,7 +2851,12 @@ pub fn merge_domain_three_way(
                 base,
                 local,
                 remote,
-                |v| v.get("presetId").and_then(Value::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+                |v| {
+                    v.get("presetId")
+                        .and_then(Value::as_str)
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                },
                 |v| v.get("updatedAt").and_then(Value::as_i64).unwrap_or(0),
                 remote_preferred,
             );
@@ -2603,7 +2925,11 @@ pub fn merge_pinned_authors_setting_values(
         base.map(|_| &b_arr),
         Some(&l_arr),
         Some(&r_arr),
-        |v| v.get("userId").and_then(Value::as_i64).map(|id| id.to_string()),
+        |v| {
+            v.get("userId")
+                .and_then(Value::as_i64)
+                .map(|id| id.to_string())
+        },
         |v| v.get("pinnedAt").and_then(Value::as_i64).unwrap_or(0),
         remote_preferred,
     );
@@ -2632,7 +2958,8 @@ fn cmp_comic_archive_to_reader_archive(val: &Value) -> Option<Value> {
     let mut progress = Vec::new();
     if let Some(p_arr) = obj.get("p").and_then(Value::as_array) {
         for entry in p_arr {
-            let Some(illust_id) = entry.get("i").and_then(Value::as_i64).filter(|id| *id > 0) else {
+            let Some(illust_id) = entry.get("i").and_then(Value::as_i64).filter(|id| *id > 0)
+            else {
                 continue;
             };
             let p_obj = entry.get("p").and_then(Value::as_object);
@@ -2647,7 +2974,12 @@ fn cmp_comic_archive_to_reader_archive(val: &Value) -> Option<Value> {
             let updated_at = p_obj
                 .and_then(|m| m.get("u").or_else(|| m.get("updatedAt")))
                 .and_then(Value::as_i64)
-                .or_else(|| entry.get("v").and_then(|v| v.get("t")).and_then(Value::as_i64))
+                .or_else(|| {
+                    entry
+                        .get("v")
+                        .and_then(|v| v.get("t"))
+                        .and_then(Value::as_i64)
+                })
                 .unwrap_or(0);
             progress.push(json!({
                 "accountId": 0,
@@ -2664,7 +2996,8 @@ fn cmp_comic_archive_to_reader_archive(val: &Value) -> Option<Value> {
     let mut bookmarks = Vec::new();
     if let Some(b_arr) = obj.get("b").and_then(Value::as_array) {
         for entry in b_arr {
-            let Some(entry_illust_id) = entry.get("i").and_then(Value::as_i64).filter(|id| *id > 0) else {
+            let Some(entry_illust_id) = entry.get("i").and_then(Value::as_i64).filter(|id| *id > 0)
+            else {
                 continue;
             };
             let Some(items) = entry.get("b").and_then(Value::as_array) else {
@@ -2740,7 +3073,11 @@ fn reader_archive_to_cmp_comic_archive(val: &Value) -> Option<Value> {
             let Some(illust_id) = parse_illust_work_id(wk) else {
                 continue;
             };
-            let bid = item.get("bookmarkId").and_then(Value::as_str).unwrap_or("").trim();
+            let bid = item
+                .get("bookmarkId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if bid.is_empty() {
                 continue;
             }
@@ -2813,16 +3150,27 @@ fn merge_workspaces_three_way(
             let max_ts = |src: &Value| -> i64 {
                 src.get("workspaces")
                     .and_then(Value::as_array)
-                    .map(|a| a.iter().filter_map(|w| w.get("updatedAt").and_then(Value::as_i64)).max().unwrap_or(0))
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|w| w.get("updatedAt").and_then(Value::as_i64))
+                            .max()
+                            .unwrap_or(0)
+                    })
                     .unwrap_or(0)
             };
             let l_ts = max_ts(l);
             let r_ts = max_ts(r);
-            let pick_remote_active = if r_ts != l_ts { r_ts > l_ts } else { remote_preferred };
-            let active = if pick_remote_active {
-                r.get("activeWorkspaceId").or_else(|| l.get("activeWorkspaceId"))
+            let pick_remote_active = if r_ts != l_ts {
+                r_ts > l_ts
             } else {
-                l.get("activeWorkspaceId").or_else(|| r.get("activeWorkspaceId"))
+                remote_preferred
+            };
+            let active = if pick_remote_active {
+                r.get("activeWorkspaceId")
+                    .or_else(|| l.get("activeWorkspaceId"))
+            } else {
+                l.get("activeWorkspaceId")
+                    .or_else(|| r.get("activeWorkspaceId"))
             }
             .cloned()
             .unwrap_or(Value::Null);
@@ -2843,12 +3191,16 @@ fn merge_feed_progress_three_way(
     remote_preferred: bool,
 ) -> (Option<Value>, usize, usize, usize) {
     let get_arr = |src: Option<&Value>, field: &str| -> Option<Value> {
-        src?.get(field).and_then(Value::as_array).map(|a| Value::Array(a.clone()))
+        src?.get(field)
+            .and_then(Value::as_array)
+            .map(|a| Value::Array(a.clone()))
     };
     let cp_key = |v: &Value| -> Option<String> {
         let aid = v.get("accountId").and_then(Value::as_i64).unwrap_or(0);
         let sk = v.get("streamKey").and_then(Value::as_str)?.trim();
-        if sk.is_empty() { return None; }
+        if sk.is_empty() {
+            return None;
+        }
         Some(format!("{aid}:{sk}"))
     };
     let (mut checkpoints, lc1, rc1, c1) = item_key_merge_arrays(
@@ -2869,10 +3221,17 @@ fn merge_feed_progress_three_way(
     );
     let tb_map: HashMap<String, i64> = tombstones
         .iter()
-        .filter_map(|t| Some((cp_key(t)?, t.get("deletedAt").and_then(Value::as_i64).unwrap_or(0))))
+        .filter_map(|t| {
+            Some((
+                cp_key(t)?,
+                t.get("deletedAt").and_then(Value::as_i64).unwrap_or(0),
+            ))
+        })
         .collect();
     checkpoints.retain(|cp| {
-        let Some(k) = cp_key(cp) else { return false; };
+        let Some(k) = cp_key(cp) else {
+            return false;
+        };
         let upd = cp.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
         tb_map.get(&k).is_none_or(|del| upd > *del)
     });
@@ -2891,7 +3250,9 @@ fn merge_keeps_three_way(
     remote_preferred: bool,
 ) -> (Option<Value>, usize, usize, usize) {
     let get_arr = |src: Option<&Value>, field: &str| -> Option<Value> {
-        src?.get(field).and_then(Value::as_array).map(|a| Value::Array(a.clone()))
+        src?.get(field)
+            .and_then(Value::as_array)
+            .map(|a| Value::Array(a.clone()))
     };
     let (acct_keeps, lc1, rc1, c1) = item_key_merge_arrays(
         get_arr(base, "accountKeeps").as_ref(),
@@ -2934,7 +3295,9 @@ fn merge_reader_archive_three_way(
     remote_preferred: bool,
 ) -> (Option<Value>, usize, usize, usize) {
     let get_arr = |src: Option<&Value>, field: &str| -> Option<Value> {
-        src?.get(field).and_then(Value::as_array).map(|a| Value::Array(a.clone()))
+        src?.get(field)
+            .and_then(Value::as_array)
+            .map(|a| Value::Array(a.clone()))
     };
     let (progress, lc1, rc1, c1) = item_key_merge_arrays(
         get_arr(base, "progress").as_ref(),
@@ -2980,8 +3343,12 @@ fn merge_keyed_lww_map_three_way(
     let lm = local.and_then(Value::as_object);
     let rm = remote.and_then(Value::as_object);
     let mut keys = BTreeSet::new();
-    if let Some(m) = lm { keys.extend(m.keys().cloned()); }
-    if let Some(m) = rm { keys.extend(m.keys().cloned()); }
+    if let Some(m) = lm {
+        keys.extend(m.keys().cloned());
+    }
+    if let Some(m) = rm {
+        keys.extend(m.keys().cloned());
+    }
     let mut out = Map::new();
     let mut lc = 0usize;
     let mut rc = 0usize;
@@ -2991,7 +3358,9 @@ fn merge_keyed_lww_map_three_way(
         let lv = lm.and_then(|m| m.get(&k));
         let rv = rm.and_then(|m| m.get(&k));
         match (lv, rv) {
-            (Some(l), Some(r)) if l == r => { out.insert(k, l.clone()); }
+            (Some(l), Some(r)) if l == r => {
+                out.insert(k, l.clone());
+            }
             (Some(l), Some(r)) => {
                 let choose_remote = if Some(l) == bv && Some(r) != bv {
                     true
@@ -3012,12 +3381,22 @@ fn merge_keyed_lww_map_three_way(
                 }
             }
             (Some(l), None) => {
-                if let Some(b) = bv && b == l { rc += 1; continue; }
+                if let Some(b) = bv
+                    && b == l
+                {
+                    rc += 1;
+                    continue;
+                }
                 lc += 1;
                 out.insert(k, l.clone());
             }
             (None, Some(r)) => {
-                if let Some(b) = bv && b == r { lc += 1; continue; }
+                if let Some(b) = bv
+                    && b == r
+                {
+                    lc += 1;
+                    continue;
+                }
                 rc += 1;
                 out.insert(k, r.clone());
             }
@@ -3046,7 +3425,11 @@ fn merge_discovery_profile_three_way(
             }
             let l_ts = l.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
             let r_ts = r.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
-            let choose_remote = if r_ts != l_ts { r_ts > l_ts } else { remote_preferred };
+            let choose_remote = if r_ts != l_ts {
+                r_ts > l_ts
+            } else {
+                remote_preferred
+            };
             let mut out = if choose_remote { r.clone() } else { l.clone() };
             let mut dismissed = BTreeSet::<String>::new();
             for src in [l, r] {
@@ -3129,6 +3512,7 @@ pub fn build_cmp_sync_envelope_value(
                         "authorName": item.get("authorName").and_then(Value::as_str).unwrap_or(""),
                         "coverUrl": item.get("coverUrl").and_then(Value::as_str).unwrap_or(""),
                         "workType": item.get("workType").and_then(Value::as_str).unwrap_or("illust"),
+                        "pageCount": item.get("pageCount").and_then(Value::as_i64).unwrap_or(1),
                         "visitedAt": item.get("visitedAt").and_then(Value::as_i64).unwrap_or(now_ms),
                     }))
                 })
@@ -3244,7 +3628,9 @@ pub fn build_cmp_sync_envelope_value(
         env["gestureCommandsJson"] = Value::String(gesture_cfg.to_string());
     }
     let pinned_authors = normalize_pinned_authors_array(
-        merged.get("settings").and_then(|s| s.get("bookmark.pinnedAuthors")),
+        merged
+            .get("settings")
+            .and_then(|s| s.get("bookmark.pinnedAuthors")),
     );
     if !pinned_authors.is_empty() {
         env["pinnedAuthors"] = Value::Array(pinned_authors);
@@ -3311,7 +3697,11 @@ pub fn build_cmp_sync_envelope_value(
     if let Ok(raw_no_fp) = serde_json::to_string(&env) {
         let mut hasher = Sha256::new();
         hasher.update(raw_no_fp.as_bytes());
-        let fp: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let fp: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         env["contentFingerprint"] = Value::String(fp);
     }
     env
@@ -3341,7 +3731,10 @@ fn build_shaft_settings_json_from_merged(merged: &Value, now_ms: i64) -> Option<
         .and_then(|v| v.as_object().cloned())
         .unwrap_or_default();
     unknown.remove("ptiloAccount");
-    if let Some(ext_obj) = unknown.get_mut("ptiloExtensions").and_then(Value::as_object_mut) {
+    if let Some(ext_obj) = unknown
+        .get_mut("ptiloExtensions")
+        .and_then(Value::as_object_mut)
+    {
         for key in [
             "widgetBoards",
             "searchPresets",
@@ -3367,15 +3760,32 @@ fn build_shaft_settings_json_from_merged(merged: &Value, now_ms: i64) -> Option<
         let mut hist_by_prov: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut pin_by_prov: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for item in hist {
-            let pid = item.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
-            let term = item.get("term").and_then(Value::as_str).unwrap_or("").trim();
+            let pid = item
+                .get("providerId")
+                .and_then(Value::as_str)
+                .unwrap_or("pixiv");
+            let term = item
+                .get("term")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if term.is_empty() {
                 continue;
             }
-            if item.get("isPinned").and_then(Value::as_bool).unwrap_or(false) {
-                pin_by_prov.entry(pid.to_string()).or_default().push(term.to_string());
+            if item
+                .get("isPinned")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                pin_by_prov
+                    .entry(pid.to_string())
+                    .or_default()
+                    .push(term.to_string());
             } else {
-                hist_by_prov.entry(pid.to_string()).or_default().push(term.to_string());
+                hist_by_prov
+                    .entry(pid.to_string())
+                    .or_default()
+                    .push(term.to_string());
             }
         }
         if let Some(p) = hist_by_prov.get("pixiv") {
@@ -3397,13 +3807,8 @@ fn build_shaft_settings_json_from_merged(merged: &Value, now_ms: i64) -> Option<
         live_ext.insert("lastLocalRankingPresetId".into(), json!(last_id));
     }
     let _ = now_ms;
-    let doc = build_shaft_settings_json_value(
-        &kv,
-        unknown,
-        merged.get("widgetBoards"),
-        live_ext,
-        None,
-    );
+    let doc =
+        build_shaft_settings_json_value(&kv, unknown, merged.get("widgetBoards"), live_ext, None);
     serde_json::to_string(&doc).ok()
 }
 
@@ -3513,16 +3918,32 @@ pub fn capture_live_search_extensions(conn: &Connection) -> Result<Map<String, V
     let mut pinned_by_provider: BTreeMap<String, Vec<String>> = BTreeMap::new();
     if let Some(arr) = terms_val.as_array() {
         for item in arr {
-            let pid = item.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
-            let term = item.get("term").and_then(Value::as_str).unwrap_or("").trim();
+            let pid = item
+                .get("providerId")
+                .and_then(Value::as_str)
+                .unwrap_or("pixiv");
+            let term = item
+                .get("term")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if term.is_empty() {
                 continue;
             }
-            let pinned = item.get("isPinned").and_then(Value::as_bool).unwrap_or(false);
+            let pinned = item
+                .get("isPinned")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             if pinned {
-                pinned_by_provider.entry(pid.to_string()).or_default().push(term.to_string());
+                pinned_by_provider
+                    .entry(pid.to_string())
+                    .or_default()
+                    .push(term.to_string());
             } else {
-                history_by_provider.entry(pid.to_string()).or_default().push(term.to_string());
+                history_by_provider
+                    .entry(pid.to_string())
+                    .or_default()
+                    .push(term.to_string());
             }
         }
     }
@@ -3717,7 +4138,10 @@ mod tests {
 
         let plain = serde_json::to_vec(&payload).unwrap();
         assert!(!is_gzip(&plain));
-        assert_eq!(decode_maybe_gzip_json(&plain).expect("decode plain"), payload);
+        assert_eq!(
+            decode_maybe_gzip_json(&plain).expect("decode plain"),
+            payload
+        );
 
         assert!(decode_maybe_gzip_json(b"").is_err());
         assert!(decode_maybe_gzip_json(b"\x1f\x8bcorrupt").is_err());
@@ -3781,11 +4205,17 @@ mod tests {
         assert_eq!(norm["settings"]["network.directConnect"], json!(true));
         let engine = mem_engine();
         engine.apply_merged_sync_snapshot(&norm).unwrap();
-        let listed = engine.try_dispatch("local_ranking.list", &json!({ "presetId": "p1" })).unwrap().unwrap();
+        let listed = engine
+            .try_dispatch("local_ranking.list", &json!({ "presetId": "p1" }))
+            .unwrap()
+            .unwrap();
         assert_eq!(listed["data"]["totalCount"], 1);
         assert_eq!(listed["data"]["items"][0]["id"], 777);
         assert_eq!(listed["data"]["items"][0]["totalBookmarks"], 6500);
-        assert_eq!(listed["data"]["items"][0]["previewUrl"], "https://img/777.jpg");
+        assert_eq!(
+            listed["data"]["items"][0]["previewUrl"],
+            "https://img/777.jpg"
+        );
     }
 
     #[test]
@@ -3862,7 +4292,10 @@ mod tests {
         {
             let engine = LocalEngine::open(&rust_path).unwrap();
             // 启动不再自动继承旧 Room 库：打开后应为空，须走显式离线导入入口。
-            let before = engine.try_dispatch("search.presets.list", &json!({})).unwrap().unwrap();
+            let before = engine
+                .try_dispatch("search.presets.list", &json!({}))
+                .unwrap()
+                .unwrap();
             assert!(before["data"]["items"].as_array().unwrap().is_empty());
             let report = engine
                 .try_dispatch(
@@ -3872,28 +4305,42 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(report["data"]["favoriteTags"], 0);
-            let presets = engine.try_dispatch("search.presets.list", &json!({})).unwrap().unwrap();
+            let presets = engine
+                .try_dispatch("search.presets.list", &json!({}))
+                .unwrap()
+                .unwrap();
             assert_eq!(presets["data"]["items"].as_array().unwrap().len(), 1);
             assert_eq!(presets["data"]["items"][0]["id"], "p_room");
             assert_eq!(presets["data"]["items"][0]["sort"], "popular_desc");
             assert_eq!(presets["data"]["lastLocalRankingPresetId"], "p_room");
 
-            let hist = engine.try_dispatch("search.history.list", &json!({ "providerId": "pixiv" })).unwrap().unwrap();
+            let hist = engine
+                .try_dispatch("search.history.list", &json!({ "providerId": "pixiv" }))
+                .unwrap()
+                .unwrap();
             assert_eq!(hist["data"]["history"], json!(["白面鸮", "风景"]));
             assert_eq!(hist["data"]["pinned"], json!(["白面鸮"]));
 
-            let ranking = engine.try_dispatch("local_ranking.list", &json!({ "presetId": "p_room" })).unwrap().unwrap();
+            let ranking = engine
+                .try_dispatch("local_ranking.list", &json!({ "presetId": "p_room" }))
+                .unwrap()
+                .unwrap();
             assert_eq!(ranking["data"]["totalCount"], 1);
             assert_eq!(ranking["data"]["items"][0]["id"], 99001);
             assert_eq!(ranking["data"]["items"][0]["width"], 900);
             assert_eq!(ranking["data"]["items"][0]["height"], 1200);
 
             // Delete preset & verify second open does NOT resurrect it
-            engine.try_dispatch("search.presets.delete", &json!({ "id": "p_room" })).unwrap();
+            engine
+                .try_dispatch("search.presets.delete", &json!({ "id": "p_room" }))
+                .unwrap();
         }
         {
             let engine2 = LocalEngine::open(&rust_path).unwrap();
-            let presets2 = engine2.try_dispatch("search.presets.list", &json!({})).unwrap().unwrap();
+            let presets2 = engine2
+                .try_dispatch("search.presets.list", &json!({}))
+                .unwrap()
+                .unwrap();
             assert!(presets2["data"]["items"].as_array().unwrap().is_empty());
         }
 
@@ -3939,32 +4386,50 @@ mod tests {
         {
             let engine = LocalEngine::open(&rust_path).unwrap();
             // Pre-seed a Venire mark with higher rank ('read') on 1001 and custom batchHistory before simulating legacy inheritance
-            engine.try_dispatch("quick_review.save", &json!({
-                "accountId": 29371886,
-                "state": {
-                    "accountId": 29371886,
-                    "batchSeq": 2,
-                    "batchHistoryIndex": 0,
-                    "batchHistory": [{ "id": "qr-batch-2", "workIds": ["90001"] }],
-                    "statuses": { "1001": "read", "90001": "read" },
-                    "preferences": {}
-                }
-            })).unwrap();
+            engine
+                .try_dispatch(
+                    "quick_review.save",
+                    &json!({
+                        "accountId": 29371886,
+                        "state": {
+                            "accountId": 29371886,
+                            "batchSeq": 2,
+                            "batchHistoryIndex": 0,
+                            "batchHistory": [{ "id": "qr-batch-2", "workIds": ["90001"] }],
+                            "statuses": { "1001": "read", "90001": "read" },
+                            "preferences": {}
+                        }
+                    }),
+                )
+                .unwrap();
         }
         // Run import directly onto pre-existing DB (simulating first launch with updated binary on existing ptilo_rust.db)
         {
             let conn = Connection::open(&rust_path).unwrap();
-            conn.execute("DELETE FROM ptilo_settings_kv WHERE key = ?1;", params![QUICK_REVIEW_LEGACY_INHERIT_MARKER_KEY]).unwrap();
-            let rep = inherit_from_sibling_quick_review_once(&conn, &qr_dir, 9000).unwrap().unwrap();
+            conn.execute(
+                "DELETE FROM ptilo_settings_kv WHERE key = ?1;",
+                params![QUICK_REVIEW_LEGACY_INHERIT_MARKER_KEY],
+            )
+            .unwrap();
+            let rep = inherit_from_sibling_quick_review_once(&conn, &qr_dir, 9000)
+                .unwrap()
+                .unwrap();
             assert_eq!(rep.accounts, 1);
             assert_eq!(rep.illust_marks, 4);
             assert_eq!(rep.novel_marks, 1);
             // Sentinel blocks second run
-            assert!(inherit_from_sibling_quick_review_once(&conn, &qr_dir, 9001).unwrap().is_none());
+            assert!(
+                inherit_from_sibling_quick_review_once(&conn, &qr_dir, 9001)
+                    .unwrap()
+                    .is_none()
+            );
         }
         {
             let engine = LocalEngine::open(&rust_path).unwrap();
-            let loaded = engine.try_dispatch("quick_review.load", &json!({ "accountId": 29371886 })).unwrap().unwrap();
+            let loaded = engine
+                .try_dispatch("quick_review.load", &json!({ "accountId": 29371886 }))
+                .unwrap()
+                .unwrap();
             let st = &loaded["data"]["state"];
             // 1001 keeps higher-rank 'read' rather than downgrading to legacy 'viewed'
             assert_eq!(st["statuses"]["1001"], "read");
@@ -4088,16 +4553,21 @@ mod tests {
             norm["settings"]["gesture.engineConfigJson"],
             "{\"version\":2,\"bindings\":[]}"
         );
-        let pinned_parsed: Vec<Value> = serde_json::from_str(
-            norm["settings"]["bookmark.pinnedAuthors"].as_str().unwrap(),
-        )
-        .unwrap();
+        let pinned_parsed: Vec<Value> =
+            serde_json::from_str(norm["settings"]["bookmark.pinnedAuthors"].as_str().unwrap())
+                .unwrap();
         assert_eq!(pinned_parsed[0]["userId"], 200);
         assert_eq!(pinned_parsed[1]["userId"], 100);
-        assert_eq!(norm["readerArchive"]["progress"][0]["workKey"], "illust:123456");
+        assert_eq!(
+            norm["readerArchive"]["progress"][0]["workKey"],
+            "illust:123456"
+        );
         assert_eq!(norm["readerArchive"]["progress"][0]["position"], 7);
         assert_eq!(norm["readerArchive"]["progress"][0]["total"], 20);
-        assert_eq!(norm["readerArchive"]["bookmarks"][0]["bookmarkId"], "bm_cmp_1");
+        assert_eq!(
+            norm["readerArchive"]["bookmarks"][0]["bookmarkId"],
+            "bm_cmp_1"
+        );
         assert_eq!(norm["readerArchive"]["bookmarks"][0]["position"], 4);
 
         let engine = mem_engine();
@@ -4105,7 +4575,10 @@ mod tests {
         let (_, _, snap_json) = engine.load_sync_state().unwrap();
         let snap: Value = serde_json::from_str(&snap_json).unwrap();
         let env = build_cmp_sync_envelope_value(&snap, None, 9500);
-        assert_eq!(env["gestureCommandsJson"], "{\"version\":2,\"bindings\":[]}");
+        assert_eq!(
+            env["gestureCommandsJson"],
+            "{\"version\":2,\"bindings\":[]}"
+        );
         assert_eq!(env["pinnedAuthors"].as_array().unwrap().len(), 2);
         assert_eq!(env["pinnedAuthors"][0]["userId"], 200);
         assert_eq!(env["comicReaderArchive"]["p"][0]["i"], 123456);
