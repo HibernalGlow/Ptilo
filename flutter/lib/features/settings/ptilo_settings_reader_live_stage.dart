@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
-import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
@@ -234,47 +234,34 @@ class _PtiloReaderLiveStageState extends State<PtiloReaderLiveStage> {
         VenireLivePreviewItem(
           id: 'default_viewer',
           label: ptiloL10n(context, '默认图片阅读器', 'Default Image Reader'),
-          description: ptiloL10n(
-            context,
-            '单击在「原生查看器 → Comic V3 → 多图自动 V3」间顺次切换，决定打开作品时的默认引擎。',
-            'Tap to cycle Native Viewer → Comic V3 → Auto V3 for multi-page artworks.',
-          ),
+          importance: 3,
+          bentoWeight: 1.8,
           visible: true,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            final next = switch (defaultViewer) {
-              'NATIVE' => 'COMIC_V3',
-              'COMIC_V3' => 'AUTO_COMIC_FOR_MULTI_PAGE',
-              _ => 'NATIVE',
-            };
-            unawaited(
-              _store.setValue('ptiloExtensions.defaultImageViewerMode', next),
-            );
-          },
           editorBuilder: (_) => Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: PtiloConnectedPillGroup<String>(
-              expand: false,
-              selectedValue: defaultViewer,
-              onSelected: (v) => unawaited(
-                _store.setValue('ptiloExtensions.defaultImageViewerMode', v),
-              ),
-              options: [
-                (
-                  value: 'NATIVE',
-                  label: t.ptilo.stage_viewer_native,
-                  icon: null,
-                ),
-                (
-                  value: 'COMIC_V3',
-                  label: t.ptilo.stage_viewer_comic_v3,
-                  icon: null,
-                ),
-                (
-                  value: 'AUTO_COMIC_FOR_MULTI_PAGE',
-                  label: t.ptilo.stage_viewer_auto_v3,
-                  icon: null,
-                ),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final item in [
+                  ('NATIVE', t.ptilo.stage_viewer_native),
+                  ('COMIC_V3', t.ptilo.stage_viewer_comic_v3),
+                  ('AUTO_COMIC_FOR_MULTI_PAGE', t.ptilo.stage_viewer_auto_v3),
+                ])
+                  PtiloVisualOptionTile(
+                    label: item.$2,
+                    selected: defaultViewer == item.$1,
+                    glyph: _MiniReaderEngineGlyph(
+                      mode: item.$1,
+                      selected: defaultViewer == item.$1,
+                    ),
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'ptiloExtensions.defaultImageViewerMode',
+                        item.$1,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -282,95 +269,114 @@ class _PtiloReaderLiveStageState extends State<PtiloReaderLiveStage> {
         VenireLivePreviewItem(
           id: 'comic_flow',
           label: ptiloL10n(context, '多图排版与翻页方向', 'Layout & Direction'),
+          importance: 3,
+          bentoWeight: 2.15,
           visible: true,
-          editorBuilder: (_) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 6),
-              PtiloConnectedPillGroup<String>(
-                expand: false,
-                selectedValue: viewerMode,
-                onSelected: (v) => unawaited(_store.setValue('reader.mode', v)),
-                options: [
-                  (
-                    value: 'PAGED',
-                    label: ptiloL10n(context, '分页', 'Paged'),
-                    icon: null,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final m in [
+                  ('PAGED', ptiloL10n(context, '分页', 'Paged')),
+                  ('ADAPTIVE', ptiloL10n(context, '自适应', 'Adaptive')),
+                ])
+                  PtiloVisualOptionTile(
+                    label: m.$2,
+                    selected: viewerMode == m.$1,
+                    accentColor: scheme.primary,
+                    glyph: _MiniPageFlowGlyph(
+                      paged: m.$1 == 'PAGED',
+                      selected: viewerMode == m.$1,
+                    ),
+                    onTap: () => unawaited(_store.setValue('reader.mode', m.$1)),
                   ),
-                  (
-                    value: 'ADAPTIVE',
-                    label: ptiloL10n(context, '自适应', 'Adaptive'),
-                    icon: null,
+                for (final d in [
+                  ('LTR', ptiloL10n(context, '左开 LTR', 'LTR')),
+                  ('RTL', ptiloL10n(context, '右开 RTL', 'RTL')),
+                ])
+                  PtiloVisualOptionTile(
+                    label: d.$2,
+                    selected: direction == d.$1,
+                    accentColor: scheme.secondary,
+                    glyph: _MiniReadingDirGlyph(
+                      rtl: d.$1 == 'RTL',
+                      selected: direction == d.$1,
+                    ),
+                    onTap: () =>
+                        unawaited(_store.setValue('reader.direction', d.$1)),
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              PtiloConnectedPillGroup<String>(
-                expand: false,
-                selectedValue: direction,
-                onSelected: (v) =>
-                    unawaited(_store.setValue('reader.direction', v)),
-                options: [
-                  (
-                    value: 'LTR',
-                    label: ptiloL10n(context, '左开 LTR', 'LTR'),
-                    icon: null,
-                  ),
-                  (
-                    value: 'RTL',
-                    label: ptiloL10n(context, '右开 RTL', 'RTL'),
-                    icon: null,
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         VenireLivePreviewItem(
           id: 'novel_typo',
-          label: ptiloL10n(context, '小说字号与行距', 'Novel Typography'),
+          label: ptiloL10n(context, '小说字号、行距与进度', 'Novel Typography & Progress'),
+          importance: 3,
+          bentoWeight: 2.2,
           visible: true,
-          editorBuilder: (_) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${ptiloL10n(context, '字号', 'Font Size')}: ${novelFont}sp',
-                style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              VenireSlider(
-                value: novelFont.clamp(12, 28).toDouble(),
-                min: 12,
-                max: 28,
-                divisions: 16,
-                onChanged: (v) => unawaited(
-                  _store.setValue('novelReader.fontSizeSp', v.round()),
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PtiloExpressiveScrubPill(
+                  label: ptiloL10n(context, '字号', 'Font Size'),
+                  valueText: '${novelFont}sp',
+                  value: novelFont.clamp(12, 28).toDouble(),
+                  min: 12,
+                  max: 28,
+                  divisions: 16,
+                  accentColor: scheme.primary,
+                  leading: VenireAutoGlyphIcon.fromIconData(
+                    Icons.format_size_rounded,
+                    size: 14,
+                    color: scheme.primary,
+                  ),
+                  onChanged: (v) => unawaited(
+                    _store.setValue('novelReader.fontSizeSp', v.round()),
+                  ),
                 ),
-              ),
-              Text(
-                '${ptiloL10n(context, '行距', 'Line Height')}: ${novelLine.toStringAsFixed(1)}x',
-                style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              VenireSlider(
-                value: novelLine.clamp(1.2, 2.4),
-                min: 1.2,
-                max: 2.4,
-                divisions: 12,
-                onChanged: (v) => unawaited(
-                  _store.setValue('novelReader.lineHeightMultiplier', v),
+                const SizedBox(height: 6),
+                PtiloExpressiveScrubPill(
+                  label: ptiloL10n(context, '行距', 'Line Height'),
+                  valueText: '${novelLine.toStringAsFixed(1)}x',
+                  value: novelLine.clamp(1.2, 2.4),
+                  min: 1.2,
+                  max: 2.4,
+                  divisions: 12,
+                  accentColor: scheme.secondary,
+                  leading: VenireAutoGlyphIcon.fromIconData(
+                    Icons.format_line_spacing_rounded,
+                    size: 14,
+                    color: scheme.secondary,
+                  ),
+                  onChanged: (v) => unawaited(
+                    _store.setValue('novelReader.lineHeightMultiplier', v),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '静默恢复上次阅读进度', 'Auto-Restore Progress'),
+                    icon: Icons.history_rounded,
+                    selected: autoRestore,
+                    accentColor: scheme.tertiary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'novelReader.autoRestoreProgress',
+                        !autoRestore,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        VenireLivePreviewItem(
-          id: 'auto_restore',
-          label: t.ptilo.silently_restore_the_last_reading_progress_each_time,
-          visible: autoRestore,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('novelReader.autoRestoreProgress', v)),
         ),
       ],
       stageBuilder: (_) => VenirePreviewStage(
@@ -383,6 +389,185 @@ class _PtiloReaderLiveStageState extends State<PtiloReaderLiveStage> {
         ),
         icon: Icons.menu_book_rounded,
         stage: stageCanvas,
+      ),
+    );
+  }
+}
+
+class _MiniReaderEngineGlyph extends StatelessWidget {
+  const _MiniReaderEngineGlyph({required this.mode, required this.selected});
+
+  final String mode;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = selected ? scheme.primary : scheme.onSurfaceVariant;
+    return Container(
+      width: 22,
+      height: 17,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: selected ? accent : scheme.outlineVariant,
+          width: selected ? 1.2 : 0.9,
+        ),
+      ),
+      child: switch (mode) {
+        'NATIVE' => Container(
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: selected ? 0.65 : 0.35),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        'COMIC_V3' => Row(
+            children: [
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: selected ? 0.78 : 0.4),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 1.5),
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: selected ? 0.45 : 0.22),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        _ => Stack(
+            children: [
+              Positioned.fill(
+                left: 3,
+                top: 2,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: selected ? 0.35 : 0.18),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                right: 3,
+                bottom: 2,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: selected ? 0.8 : 0.45),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+      },
+    );
+  }
+}
+
+class _MiniPageFlowGlyph extends StatelessWidget {
+  const _MiniPageFlowGlyph({required this.paged, required this.selected});
+
+  final bool paged;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = selected ? scheme.primary : scheme.onSurfaceVariant;
+    return Container(
+      width: 22,
+      height: 17,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: selected ? accent : scheme.outlineVariant,
+          width: selected ? 1.2 : 0.9,
+        ),
+      ),
+      child: paged
+          ? Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: selected ? 0.75 : 0.4),
+                      borderRadius: BorderRadius.circular(1.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 1.5),
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: selected ? 0.45 : 0.22),
+                      borderRadius: BorderRadius.circular(1.5),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              children: [
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: selected ? 0.75 : 0.4),
+                      borderRadius: BorderRadius.circular(1.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 1.5),
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: selected ? 0.42 : 0.2),
+                      borderRadius: BorderRadius.circular(1.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _MiniReadingDirGlyph extends StatelessWidget {
+  const _MiniReadingDirGlyph({required this.rtl, required this.selected});
+
+  final bool rtl;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = selected ? scheme.secondary : scheme.onSurfaceVariant;
+    return Container(
+      width: 20,
+      height: 17,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: selected ? accent : scheme.outlineVariant,
+          width: selected ? 1.2 : 0.9,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        rtl ? Icons.west_rounded : Icons.east_rounded,
+        size: 12,
+        color: accent,
       ),
     );
   }

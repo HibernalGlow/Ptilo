@@ -3,6 +3,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -434,6 +435,12 @@ class _PtiloDanmakuStudioStageState extends State<PtiloDanmakuStudioStage> {
       stage: stage,
       controls: controls,
       actions: [
+        FilledButton.tonalIcon(
+          key: const ValueKey('danmaku_studio_open_control_sheet'),
+          onPressed: () => showPtiloDanmakuControlSheet(context, widget.controller),
+          icon: const GlyphIcon(AppGlyphs.subtitles, size: 15),
+          label: Text(ptiloL10n(context, '打开弹幕控制抽屉', 'Danmaku Sheet')),
+        ),
         FilledButton.tonalIcon(
           key: const ValueKey('danmaku_stage_emit_btn'),
           onPressed: _emitSample,

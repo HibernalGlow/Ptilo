@@ -1,20 +1,20 @@
-import 'dart:async';
-
-import 'package:venire_design_system/venire_design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_presentation.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 
 /// 快速回顾实时预览舞台：
-/// 直接复用真实信息流卡片 [PtiloRealArtworkPreviewCard]，按所选浏览布局与已读过滤实时排布。
+/// 直接复用真实信息流卡片 [PtiloRealArtworkPreviewCard] 预览当前回顾布局与已读过滤，
+/// 并提供直达组件级自定义设置抽屉 [showPtiloQuickReviewOptionsSheet] 的快捷入口。
 class PtiloQuickReviewLiveStage extends StatefulWidget {
   const PtiloQuickReviewLiveStage({
     super.key,
@@ -64,8 +64,56 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
     super.dispose();
   }
 
+  void _openQuickReviewOptionsSheet(BuildContext sheetContext) {
+    final review = widget.controller.quickReview;
+    final original = review.preferences;
+    final legacy = PtiloQuickReviewControlConfigStore.instance;
+    final presentation = ptiloQuickReviewPresentation(_store, review);
+    final autoAdvance = _store.boolValue(
+      ptiloCompleteBatchAdvancesKey,
+      legacy.savedAutoAdvance ?? review.autoAdvance,
+    );
+    final autoEnter = _store.boolValue(
+      'quickReview.autoEnterReview',
+      legacy.savedAutoEnterReview ?? true,
+    );
+    showPtiloQuickReviewOptionsSheet(
+      context: sheetContext,
+      preferences: original,
+      hasAccount: widget.controller.accounts.any((a) => a.isActive),
+      hasBatch: review.currentBatch != null,
+      busy: !widget.controller.quickReviewReady || review.busy,
+      presentation: presentation,
+      onPresentationChange: (v) =>
+          savePtiloQuickReviewPresentation(_store, review, v),
+      autoAdvance: autoAdvance,
+      onAutoAdvanceChange: (v) =>
+          _store.setValues({ptiloCompleteBatchAdvancesKey: v}, optimistic: false),
+      autoEnterReview: autoEnter,
+      onAutoEnterReviewChange: (v) =>
+          _store.setValues({'quickReview.autoEnterReview': v}, optimistic: false),
+      controlStore: legacy,
+      saveError: () => review.error ?? t.ptilo.failed,
+      gridLabel: t.ptilo.grid,
+      onSave: (next) async {
+        final before = original.toJson();
+        final patch = {
+          for (final entry in next.toJson().entries)
+            if (before[entry.key] != entry.value) entry.key: entry.value,
+        };
+        if (patch.isEmpty) return true;
+        return widget.controller.saveQuickReviewPreferencePatch(
+          patch,
+          refill: true,
+        );
+      },
+      onReset: review.resetRead,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final review = widget.controller.quickReview;
     final prefs = review.preferences;
     final layout = ptiloQuickReviewPresentation(_store, review);
@@ -79,8 +127,12 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
       legacy.savedAutoEnterReview ?? true,
     );
 
-    void patchPrefs(Map<String, Object?> patch) =>
-        unawaited(widget.controller.saveQuickReviewPreferencePatch(patch));
+    final layoutLabel = switch (layout) {
+      'grid' => t.ptilo.grid,
+      'social' => t.ptilo.feed,
+      'stack' => t.ptilo.card_stack,
+      _ => t.ptilo.waterfall,
+    };
 
     final Widget realFeedPreview = switch (layout) {
       'stack' => SizedBox(
@@ -183,12 +235,7 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
             VenirePreviewTarget(
               id: 'layout',
               child: VenireStageStatusChip(
-                label: switch (layout) {
-                  'grid' => t.ptilo.grid,
-                  'social' => t.ptilo.feed,
-                  'stack' => t.ptilo.card_stack,
-                  _ => t.ptilo.waterfall,
-                },
+                label: layoutLabel,
                 icon: Icons.dashboard_rounded,
                 emphasized: true,
               ),
@@ -200,15 +247,12 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
                 icon: Icons.bolt_rounded,
               ),
             ),
-            VenirePreviewTarget(
-              id: 'filter_read',
-              child: VenireStageStatusChip(
-                label: prefs.filterRead
-                    ? ptiloL10n(context, '仅未读', 'Unread Only')
-                    : ptiloL10n(context, '含已读', 'All Items'),
-                icon: Icons.check_circle_outline_rounded,
-                emphasized: prefs.filterRead,
-              ),
+            VenireStageStatusChip(
+              label: prefs.filterRead
+                  ? ptiloL10n(context, '仅未读', 'Unread Only')
+                  : ptiloL10n(context, '含已读', 'All Items'),
+              icon: Icons.check_circle_outline_rounded,
+              emphasized: prefs.filterRead,
             ),
           ],
         ),
@@ -218,7 +262,6 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
     );
 
     return VenireSettingsLivePreview(
-      // 宽屏用彩色引线完整标注，窄屏自动切换为同色编号；真开关与切换项原位直操。
       overflow: VenireLivePreviewOverflow.callout,
       key: const ValueKey('quick_review_live_preview'),
       strings: VenireLivePreviewStrings(
@@ -228,132 +271,238 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
         tapToToggle: ptiloL10n(context, '点击开关', 'Tap to toggle'),
         tapToCycleHoldDetails: ptiloL10n(
           context,
-          '点击切换 · 长按查看说明',
-          'Tap to cycle · Hold for details',
+          '点击查看 · 组件内自定义',
+          'Tap to inspect · Built into component',
         ),
       ),
       items: [
         VenireLivePreviewItem(
           id: 'layout',
-          label: ptiloL10n(context, '回顾浏览布局', 'Review Layout'),
-          description: ptiloL10n(
+          label: ptiloL10n(
             context,
-            '单击在「瀑布流 → 网格 → 动态流 → 卡片栈」间循环切换，实时预览排布密度。',
-            'Tap to cycle Waterfall → Grid → Feed → Card Stack and preview density live.',
+            '回顾布局与交互',
+            'Review Layout & Interaction',
           ),
+          importance: 3,
+          bentoWeight: 2.15,
           visible: true,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            const order = ['masonry', 'grid', 'social', 'stack'];
-            final idx = order.indexOf(layout);
-            final next = order[(idx < 0 ? 0 : idx + 1) % order.length];
-            unawaited(savePtiloQuickReviewPresentation(_store, review, next));
-          },
-          editorBuilder: (_) => Padding(
+          editorBuilder: (editorCtx) => Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: PtiloConnectedPillGroup<String>(
-              expand: false,
-              selectedValue: layout,
-              onSelected: (v) =>
-                  unawaited(savePtiloQuickReviewPresentation(_store, review, v)),
-              options: [
-                (value: 'masonry', label: t.ptilo.waterfall, icon: null),
-                (value: 'grid', label: t.ptilo.grid, icon: null),
-                (value: 'social', label: t.ptilo.feed, icon: null),
-                (value: 'stack', label: t.ptilo.card_stack, icon: null),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PtiloConnectedPillGroup<String>(
+                  expand: false,
+                  selectedValue: layout,
+                  onSelected: (v) =>
+                      savePtiloQuickReviewPresentation(_store, review, v),
+                  options: [
+                    (value: 'masonry', label: t.ptilo.waterfall, icon: null),
+                    (value: 'grid', label: t.ptilo.grid, icon: null),
+                    (value: 'social', label: t.ptilo.feed, icon: null),
+                    (value: 'stack', label: t.ptilo.card_stack, icon: null),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PtiloExpressiveToggleChip(
+                      label: ptiloL10n(context, '点图进详情', 'Tap → Detail'),
+                      icon: Icons.open_in_new_rounded,
+                      selected: prefs.openDetailOnImageTap,
+                      accentColor: scheme.primary,
+                      onTap: () => widget.controller.saveQuickReviewPreferencePatch(
+                        {'openDetailOnImageTap': !prefs.openDetailOnImageTap},
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('stage_jump_quick_review_options'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
+                      onPressed: () => _openQuickReviewOptionsSheet(editorCtx),
+                      icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
+                      label: Text(
+                        ptiloL10n(context, '回顾组件设置', 'Review Options'),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
         ),
         VenireLivePreviewItem(
           id: 'source',
-          label: ptiloL10n(context, '作品来源与类型', 'Source & Media Type'),
+          label: ptiloL10n(
+            context,
+            '来源、类型与已读过滤',
+            'Source, Media & Read Filter',
+          ),
+          importance: 3,
+          bentoWeight: 2.15,
           visible: true,
-          editorBuilder: (_) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 6),
-              PtiloConnectedPillGroup<QuickReviewSource>(
-                expand: false,
-                selectedValue: prefs.source,
-                onSelected: (v) => patchPrefs({'source': v.name}),
-                options: [
-                  (
-                    value: QuickReviewSource.following,
-                    label: t.ptilo.following_feed,
-                    icon: null,
-                  ),
-                  (
-                    value: QuickReviewSource.bookmarks,
-                    label: t.ptilo.bookmark,
-                    icon: null,
-                  ),
-                  (
-                    value: QuickReviewSource.history,
-                    label: ptiloL10n(context, '历史', 'History'),
-                    icon: null,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              PtiloConnectedPillGroup<QuickReviewMedia>(
-                expand: false,
-                selectedValue: prefs.media,
-                onSelected: (v) => patchPrefs({'media': v.name}),
-                options: [
-                  (
-                    value: QuickReviewMedia.illustrations,
-                    label: ptiloL10n(context, '仅图片', 'Images'),
-                    icon: null,
-                  ),
-                  (
-                    value: QuickReviewMedia.novels,
-                    label: ptiloL10n(context, '仅小说', 'Novels'),
-                    icon: null,
-                  ),
-                  (
-                    value: QuickReviewMedia.both,
-                    label: ptiloL10n(context, '全部', 'Both'),
-                    icon: null,
-                  ),
-                ],
-              ),
-            ],
+          editorBuilder: (editorCtx) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PtiloConnectedPillGroup<QuickReviewSource>(
+                  expand: false,
+                  selectedValue: prefs.source,
+                  onSelected: (v) =>
+                      widget.controller.saveQuickReviewPreferencePatch({
+                        'source': v.name,
+                      }),
+                  options: [
+                    (
+                      value: QuickReviewSource.following,
+                      label: t.ptilo.following_feed,
+                      icon: null,
+                    ),
+                    (
+                      value: QuickReviewSource.bookmarks,
+                      label: t.ptilo.bookmark,
+                      icon: null,
+                    ),
+                    (
+                      value: QuickReviewSource.history,
+                      label: ptiloL10n(context, '历史', 'History'),
+                      icon: null,
+                    ),
+                    (
+                      value: QuickReviewSource.both,
+                      label: ptiloL10n(context, '收藏+历史', 'Both'),
+                      icon: null,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PtiloConnectedPillGroup<QuickReviewMedia>(
+                      expand: false,
+                      selectedValue: prefs.media,
+                      onSelected: (v) =>
+                          widget.controller.saveQuickReviewPreferencePatch({
+                            'media': v.name,
+                          }),
+                      options: [
+                        (
+                          value: QuickReviewMedia.illustrations,
+                          label: ptiloL10n(context, '图片', 'Images'),
+                          icon: null,
+                        ),
+                        (
+                          value: QuickReviewMedia.novels,
+                          label: ptiloL10n(context, '小说', 'Novels'),
+                          icon: null,
+                        ),
+                        (
+                          value: QuickReviewMedia.both,
+                          label: ptiloL10n(context, '全部', 'All'),
+                          icon: null,
+                        ),
+                      ],
+                    ),
+                    PtiloExpressiveToggleChip(
+                      label: ptiloL10n(context, '过滤已读', 'Unread Only'),
+                      icon: Icons.check_circle_outline_rounded,
+                      selected: prefs.filterRead,
+                      accentColor: scheme.secondary,
+                      onTap: () => widget.controller.saveQuickReviewPreferencePatch(
+                        {'filterRead': !prefs.filterRead},
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('stage_jump_quick_review_source_options'),
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
+                      onPressed: () => _openQuickReviewOptionsSheet(editorCtx),
+                      icon: const GlyphIcon(AppGlyphs.sliders, size: 14),
+                      label: Text(
+                        ptiloL10n(context, '更多来源', 'More'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         VenireLivePreviewItem(
-          id: 'filter_read',
-          label: ptiloL10n(context, '过滤已读内容', 'Filter Already Read'),
-          visible: prefs.filterRead,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) => patchPrefs({'filterRead': v}),
-        ),
-        VenireLivePreviewItem(
-          id: 'open_detail',
-          label: ptiloL10n(context, '点击图片进入详情页', 'Open Detail on Tap'),
-          visible: prefs.openDetailOnImageTap,
+          id: 'flow',
+          label: ptiloL10n(
+            context,
+            '流转节奏与轮盘',
+            'Batch Flow & Control Dial',
+          ),
+          importance: 2,
+          bentoWeight: 1.75,
+          visible: true,
           placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) => patchPrefs({'openDetailOnImageTap': v}),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'auto_advance',
-          label: ptiloL10n(context, '完成后进入下一批', 'Auto Advance Batch'),
-          visible: autoAdvance,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue(ptiloCompleteBatchAdvancesKey, v)),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'auto_enter',
-          label: ptiloL10n(context, '进入时直接开始回顾', 'Auto-Start on Entry'),
-          visible: autoEnter,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('quickReview.autoEnterReview', v)),
-          editorBuilder: (_) => const SizedBox.shrink(),
+          editorBuilder: (editorCtx) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '自动下一批', 'Auto Advance'),
+                  icon: Icons.fast_forward_rounded,
+                  selected: autoAdvance,
+                  accentColor: scheme.primary,
+                  onTap: () => _store.setValues(
+                    {ptiloCompleteBatchAdvancesKey: !autoAdvance},
+                    optimistic: false,
+                  ),
+                ),
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '进入直接开始', 'Auto Start'),
+                  icon: Icons.play_circle_outline_rounded,
+                  selected: autoEnter,
+                  accentColor: scheme.tertiary,
+                  onTap: () => _store.setValues(
+                    {'quickReview.autoEnterReview': !autoEnter},
+                    optimistic: false,
+                  ),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('stage_jump_quick_review_flow_options'),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  onPressed: () => _openQuickReviewOptionsSheet(editorCtx),
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 14),
+                  label: Text(
+                    ptiloL10n(context, '轮盘与批次', 'Dial & Batch'),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
       stageBuilder: (_) => VenirePreviewStage(
@@ -361,8 +510,8 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
         title: ptiloL10n(context, '快速回顾实时舞台', 'Quick Review Live Stage'),
         subtitle: ptiloL10n(
           context,
-          '点击布局、来源或已读过滤胶囊原地切换；流转节奏开关在侧边引线中',
-          'Tap layout, source or read filter chips to edit in place; flow toggles sit in callouts',
+          '实时预览当前回顾排布；点击任意项可直达快速回顾组件内自带设置',
+          'Live preview of active review layout; tap any item to jump to Quick Review options',
         ),
         icon: Icons.bolt_rounded,
         stage: stageCanvas,

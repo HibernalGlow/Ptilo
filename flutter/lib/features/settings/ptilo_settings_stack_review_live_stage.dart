@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_presentation.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -64,7 +66,6 @@ class _PtiloStackReviewLiveStageState extends State<PtiloStackReviewLiveStage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
     final review = widget.controller.quickReview;
     final enabled = ptiloQuickReviewPresentation(_store, review) == 'stack';
     final switchThreshold = _store
@@ -164,61 +165,151 @@ class _PtiloStackReviewLiveStageState extends State<PtiloStackReviewLiveStage> {
         VenireLivePreviewItem(
           id: 'switch_threshold',
           label: t.ptilo.card_switch_threshold,
+          importance: 3,
+          bentoWeight: 1.2,
           visible: true,
-          editorBuilder: (_) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${(switchThreshold * 100).round()}%',
-                style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: PtiloExpressiveScrubPill(
+              label: ptiloL10n(context, '切卡阈值', 'Switch'),
+              valueText: '${(switchThreshold * 100).round()}%',
+              value: switchThreshold,
+              min: 0.10,
+              max: 0.45,
+              divisions: 7,
+              accentColor: scheme.primary,
+              leading: VenireAutoGlyphIcon.fromIconData(
+                Icons.swipe_rounded,
+                size: 14,
+                color: scheme.primary,
               ),
-              VenireSlider(
-                value: switchThreshold,
-                min: 0.10,
-                max: 0.45,
-                divisions: 7,
-                onChanged: (v) => unawaited(
-                  _store.setValue('stackReview.switchThresholdFraction', v),
-                ),
+              onChanged: (v) => unawaited(
+                _store.setValue('stackReview.switchThresholdFraction', v),
               ),
-            ],
+            ),
           ),
         ),
         VenireLivePreviewItem(
           id: 'expand_threshold',
           label: t.ptilo.stack_expand_threshold,
+          importance: 3,
+          bentoWeight: 1.2,
           visible: true,
-          editorBuilder: (_) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${(expandThreshold * 100).round()}%',
-                style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: PtiloExpressiveScrubPill(
+              label: ptiloL10n(context, '展开阈值', 'Expand'),
+              valueText: '${(expandThreshold * 100).round()}%',
+              value: expandThreshold,
+              min: 0.25,
+              max: 0.60,
+              divisions: 7,
+              accentColor: scheme.secondary,
+              leading: VenireAutoGlyphIcon.fromIconData(
+                Icons.open_in_full_rounded,
+                size: 14,
+                color: scheme.secondary,
               ),
-              VenireSlider(
-                value: expandThreshold,
-                min: 0.25,
-                max: 0.60,
-                divisions: 7,
-                onChanged: (v) => unawaited(
-                  _store.setValue('stackReview.expandThresholdFraction', v),
-                ),
+              onChanged: (v) => unawaited(
+                _store.setValue('stackReview.expandThresholdFraction', v),
               ),
-            ],
+            ),
           ),
         ),
         VenireLivePreviewItem(
           id: 'stack_enabled',
-          label: t.ptilo.enable_card_stack_spatial_review_mode,
-          visible: enabled,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) => unawaited(
-            savePtiloQuickReviewPresentation(
-              _store,
-              review,
-              v ? 'stack' : 'masonry',
+          label: ptiloL10n(
+            context,
+            '卡片栈浏览形态',
+            'Stack Presentation',
+          ),
+          importance: 2,
+          bentoWeight: 1.5,
+          visible: true,
+          editorBuilder: (editorCtx) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '启用卡片栈模式', 'Enable Stack Mode'),
+                  icon: Icons.layers_rounded,
+                  selected: enabled,
+                  accentColor: scheme.primary,
+                  onTap: () => unawaited(
+                    savePtiloQuickReviewPresentation(
+                      _store,
+                      review,
+                      enabled ? 'masonry' : 'stack',
+                    ),
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('stage_jump_stack_review_options'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  onPressed: () {
+                    final original = review.preferences;
+                    final legacy = PtiloQuickReviewControlConfigStore.instance;
+                    final autoAdvance = _store.boolValue(
+                      ptiloCompleteBatchAdvancesKey,
+                      legacy.savedAutoAdvance ?? review.autoAdvance,
+                    );
+                    final autoEnter = _store.boolValue(
+                      'quickReview.autoEnterReview',
+                      legacy.savedAutoEnterReview ?? true,
+                    );
+                    showPtiloQuickReviewOptionsSheet(
+                      context: editorCtx,
+                      preferences: original,
+                      hasAccount: widget.controller.accounts.any((a) => a.isActive),
+                      hasBatch: review.currentBatch != null,
+                      busy: !widget.controller.quickReviewReady || review.busy,
+                      presentation: ptiloQuickReviewPresentation(_store, review),
+                      onPresentationChange: (v) =>
+                          savePtiloQuickReviewPresentation(_store, review, v),
+                      autoAdvance: autoAdvance,
+                      onAutoAdvanceChange: (v) => _store.setValues(
+                        {ptiloCompleteBatchAdvancesKey: v},
+                        optimistic: false,
+                      ),
+                      autoEnterReview: autoEnter,
+                      onAutoEnterReviewChange: (v) => _store.setValues(
+                        {'quickReview.autoEnterReview': v},
+                        optimistic: false,
+                      ),
+                      controlStore: legacy,
+                      saveError: () => review.error ?? t.ptilo.failed,
+                      gridLabel: t.ptilo.grid,
+                      onSave: (next) async {
+                        final before = original.toJson();
+                        final patch = {
+                          for (final entry in next.toJson().entries)
+                            if (before[entry.key] != entry.value)
+                              entry.key: entry.value,
+                        };
+                        if (patch.isEmpty) return true;
+                        return widget.controller.saveQuickReviewPreferencePatch(
+                          patch,
+                          refill: true,
+                        );
+                      },
+                      onReset: review.resetRead,
+                    );
+                  },
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
+                  label: Text(
+                    ptiloL10n(context, '打开回顾布局设置', 'Open Review Options'),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

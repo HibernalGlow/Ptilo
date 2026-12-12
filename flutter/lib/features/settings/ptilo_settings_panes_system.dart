@@ -15,7 +15,9 @@ import 'package:ptilo_flutter/features/settings/ptilo_fushi_media_player_pane.da
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_ai_translate_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_mute_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_login_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
@@ -61,7 +63,6 @@ class _PtiloSystemSettingsDetailPaneState
   final TextEditingController _dirCtrl = TextEditingController();
   final List<GlobalKey> _jumpKeys = List.generate(4, (_) => GlobalKey());
 
-  int _muteCategoryTab = 0; // 0: 标签屏蔽, 1: 画师屏蔽, 2: 作品屏蔽
 
   @override
   void initState() {
@@ -303,14 +304,6 @@ class _PtiloSystemSettingsDetailPaneState
   List<Widget> _buildAiTranslatePane(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final store = widget.settingsStore;
-    final cloudEngine = store.stringValue(
-      'aiTranslate.cloudEngine',
-      'GOOGLE_FREE',
-    );
-    final modelMirror = store.stringValue('aiTranslate.modelMirror', 'DIRECT');
-    final excludeAi = store.boolValue('aiTranslate.hideAiWorks', false);
-
     const models = [
       ('Real-ESRGAN', '4MB', '通用动漫超分，速度快'),
       ('Real-CUGAN', '4MB', '动漫专用，线条更锐利'),
@@ -319,115 +312,10 @@ class _PtiloSystemSettingsDetailPaneState
     ];
 
     return [
-      KeyedSubtree(
-        key: _jumpKeys[0],
-        child: PtiloSettingsSectionHeading(
-          title: ptiloL10n(
-            context,
-            '云端翻译引擎（漫画 / 小说 / 评论）',
-            'Cloud Translation Engine',
-          ),
-        ),
-      ),
-      M3ECard(
-        variant: M3ECardVariant.filled,
-        color: ptiloSettingsCardBackground(scheme),
-        borderRadius: BorderRadius.circular(24),
-        elevation: 0,
-        padding: const EdgeInsets.all(16),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  GlyphIcon(AppGlyphs.language, size: 20, color: scheme.onSurfaceVariant),
-                  const SizedBox(width: 12),
-                  Text(
-                    ptiloL10n(context, '默认翻译引擎', 'Default Translation Engine'),
-                    style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.only(left: 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PtiloConnectedPillGroup<String>(
-                      keyPrefix: 'ai_cloud_engine',
-                      selectedValue: cloudEngine,
-                      onSelected: (v) =>
-                          store.setValue('aiTranslate.cloudEngine', v),
-                      options: [
-                        (
-                          value: 'GOOGLE_FREE',
-                          label: ptiloL10n(
-                            context,
-                            'Google 网页翻译（免密钥）',
-                            'Google Web Translate',
-                          ),
-                          icon: null,
-                        ),
-                        (
-                          value: 'OPENAI_COMPAT',
-                          label: ptiloL10n(
-                            context,
-                            'OpenAI 兼容 AI（文本/漫画识图）',
-                            'OpenAI Compatible AI',
-                          ),
-                          icon: null,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        FilledButton(
-                          onPressed: () => store.setValue(
-                            'aiTranslate.cloudEngine',
-                            cloudEngine,
-                          ),
-                          child: Text(
-                            ptiloL10n(context, '保存配置', 'Save Config'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonal(
-                          onPressed: () {
-                            VenireToast.show(
-                              context,
-                              ptiloL10n(
-                                context,
-                                '翻译引擎探测正常 ($cloudEngine)',
-                                'Translation probe OK ($cloudEngine)',
-                              ),
-                              tone: VenireTone.success,
-                            );
-                          },
-                          child: Text(
-                            ptiloL10n(context, '测试翻译', 'Test Translate'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      KeyedSubtree(
-        key: _jumpKeys[1],
-        child: PtiloSettingsSectionHeading(
-          title: ptiloL10n(
-            context,
-            'MediaAI 端侧离线模型管理',
-            'MediaAI On-Device Models',
-          ),
+      VenireSettingsWideSlot(
+        child: PtiloAiTranslateLiveStage(
+          controller: widget.controller,
+          settingsStore: widget.settingsStore,
         ),
       ),
       PtiloSettingsGroupCard(
@@ -444,34 +332,6 @@ class _PtiloSystemSettingsDetailPaneState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              ptiloL10n(context, '模型下载加速线路', 'Model Download Mirror'),
-              style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            PtiloConnectedPillGroup<String>(
-              keyPrefix: 'ai_model_mirror',
-              selectedValue: modelMirror,
-              onSelected: (v) => store.setValue('aiTranslate.modelMirror', v),
-              options: [
-                (
-                  value: 'DIRECT',
-                  label: ptiloL10n(context, '直连 GitHub', 'Direct GitHub'),
-                  icon: null,
-                ),
-                (
-                  value: 'GH_PROXY',
-                  label: ptiloL10n(context, 'gh-proxy 加速', 'gh-proxy'),
-                  icon: null,
-                ),
-                (
-                  value: 'GHFAST',
-                  label: ptiloL10n(context, 'ghfast 加速', 'ghfast'),
-                  icon: null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
             for (var i = 0; i < models.length; i++)
               PtiloSegmentedTile(
                 index: i,
@@ -532,7 +392,11 @@ class _PtiloSystemSettingsDetailPaneState
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          GlyphIcon(AppGlyphs.check, size: 13, color: scheme.onPrimaryContainer),
+                          GlyphIcon(
+                            AppGlyphs.check,
+                            size: 13,
+                            color: scheme.onPrimaryContainer,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             ptiloL10n(context, '已就绪', 'Ready'),
@@ -544,89 +408,36 @@ class _PtiloSystemSettingsDetailPaneState
                         ],
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      onPressed: () {},
-                      icon: const GlyphIcon(AppGlyphs.delete, size: 18),
-                      tooltip: ptiloL10n(context, '清理模型缓存', 'Remove Model'),
-                    ),
                   ],
                 ),
               ),
-          ],
-        ),
-      ),
-      KeyedSubtree(
-        key: _jumpKeys[2],
-        child: PtiloSettingsGroupCard(
-          title: t.ptilo.on_device_translation_bilingual_style,
-          subtitle: t
-              .ptilo
-              .for_artwork_titles_artist_names_tags_and_comments_supports_direct_replacement_or_bilingual_comparison,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PtiloSegmentedSwitchTile(
-                index: 0,
-                count: 2,
-                title: t.ptilo.enable_lightweight_on_device_translation,
-                value: widget.controller.translationEnabled,
-                onChanged: (v) {
-                  widget.controller.toggleTranslationEnabled(v);
-                  store.setValue('aiTranslate.enabled', v);
-                },
-              ),
-              PtiloSegmentedSwitchTile(
-                index: 1,
-                count: 2,
-                title: t.ptilo.filter_ai_generated_artworks_in_place,
-                value: excludeAi,
-                onChanged: (v) => store.setValue('aiTranslate.hideAiWorks', v),
-              ),
-              const SizedBox(height: 10),
-              PtiloConnectedPillGroup<PtiloTranslationDisplayStyle>(
-                keyPrefix: 'ai_trans_style',
-                selectedValue: widget.controller.translationStyle,
-                onSelected: (style) {
-                  widget.controller.setTranslationStyle(style);
-                  store.setValue('aiTranslate.displayStyle', style.name);
-                },
-                options: [
-                  for (final style in PtiloTranslationDisplayStyle.values)
-                    (value: style, label: style.label, icon: null),
-                ],
-              ),
-              const SizedBox(height: 12),
-              KeyedSubtree(
-                key: _jumpKeys[3],
-                child: FilledButton.tonalIcon(
-                  key: const ValueKey('settings_open_ai_compare_preview'),
-                  onPressed: () {
-                    final pool = widget.controller.knownArtworksPool;
-                    final sample = pool.isNotEmpty
-                        ? pool.first
-                        : PtiloWorkspaceController.catalog.first;
-                    showPtiloAiCompareDialog(
-                      context,
-                      title: sample.displayTitle(
-                        widget.controller.translationStyle,
-                        widget.controller.translationEnabled,
-                      ),
-                      originalUrl: sample.previewUrl,
-                      enhancedUrl: sample.previewUrl,
-                      client: widget.controller.client,
-                      fallbackTopColor: sample.topColor,
-                      fallbackBottomColor: sample.bottomColor,
-                    );
-                  },
-                  icon: const GlyphIcon(AppGlyphs.flip, size: 16),
-                  label: Text(
-                    ptiloL10n(context, 'AI 分屏对比预览', 'AI Split Compare Preview'),
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              key: const ValueKey('settings_open_ai_compare_preview'),
+              onPressed: () {
+                final pool = widget.controller.knownArtworksPool;
+                final sample = pool.isNotEmpty
+                    ? pool.first
+                    : PtiloWorkspaceController.catalog.first;
+                showPtiloAiCompareDialog(
+                  context,
+                  title: sample.displayTitle(
+                    widget.controller.translationStyle,
+                    widget.controller.translationEnabled,
                   ),
-                ),
+                  originalUrl: sample.previewUrl,
+                  enhancedUrl: sample.previewUrl,
+                  client: widget.controller.client,
+                  fallbackTopColor: sample.topColor,
+                  fallbackBottomColor: sample.bottomColor,
+                );
+              },
+              icon: const GlyphIcon(AppGlyphs.flip, size: 16),
+              label: Text(
+                ptiloL10n(context, 'AI 分屏对比预览', 'AI Split Compare Preview'),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ];
@@ -635,58 +446,16 @@ class _PtiloSystemSettingsDetailPaneState
   List<Widget> _buildMutePane(BuildContext context) {
     final store = widget.settingsStore;
     final scheme = Theme.of(context).colorScheme;
-    final contextFilterEnabled = store.boolValue('browsing.enabled', true);
-    const browseContexts = <(String, String, bool)>[
-      ('discover', '发现与推荐', true),
-      ('following', '关注动态', true),
-      ('search', '搜索结果', true),
-      ('localRanking', '排行榜 / 本地排行', true),
-      ('quickReview', '快速浏览', true),
-      ('related', '相关作品', true),
-      ('artistWorks', '画师作品', false),
-      ('library', '收藏库', false),
-    ];
-    const quickMutePresets = [
-      'R-18',
-      'R-18G',
-      'AI',
-      '腐',
-      '猎奇',
-      'BL',
-      '百合',
-      '男同',
-      '女装',
-    ];
 
     return [
-      PtiloPawchiveAccountCard(settingsStore: store),
-      const SizedBox(height: 12),
-      // 3 段式屏蔽类别导航：标签屏蔽 / 画师屏蔽 / 作品屏蔽
-      PtiloConnectedPillGroup<int>(
-        keyPrefix: 'mute_cat_tab',
-        selectedValue: _muteCategoryTab,
-        onSelected: (v) => setState(() => _muteCategoryTab = v),
-        options: [
-          (
-            value: 0,
-            label:
-                '${ptiloL10n(context, '标签屏蔽', 'Muted Tags')} (${widget.controller.mutedTags.length})',
-            icon: null,
-          ),
-          (
-            value: 1,
-            label: '${ptiloL10n(context, '画师屏蔽', 'Muted Artists')} (0)',
-            icon: null,
-          ),
-          (
-            value: 2,
-            label: '${ptiloL10n(context, '作品屏蔽', 'Muted Works')} (0)',
-            icon: null,
-          ),
-        ],
+      VenireSettingsWideSlot(
+        child: PtiloMuteLiveStage(
+          controller: widget.controller,
+          settingsStore: store,
+        ),
       ),
       PtiloSettingsGroupCard(
-        title: ptiloL10n(context, '添加标签黑名单', 'Add Muted Tag'),
+        title: ptiloL10n(context, '自定义屏蔽标签', 'Custom Muted Tags'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -724,44 +493,8 @@ class _PtiloSystemSettingsDetailPaneState
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              ptiloL10n(context, '常见一键预设：', 'Quick Presets:'),
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final presetTag in quickMutePresets)
-                  ActionChip(
-                    side: BorderSide.none,
-                    backgroundColor: scheme.surfaceContainerHigh,
-                    shape: const StadiumBorder(),
-                    label: Text(presetTag),
-                    onPressed: () => widget.controller.addMuteTag(presetTag),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (widget.controller.mutedTags.isEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  ptiloL10n(context, '尚未添加任何屏蔽标签', 'No muted tags yet'),
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              )
-            else
+            if (widget.controller.mutedTags.isNotEmpty) ...[
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -776,47 +509,11 @@ class _PtiloSystemSettingsDetailPaneState
                     ),
                 ],
               ),
+            ],
           ],
         ),
       ),
-      PtiloSettingsGroupCard(
-        title: ptiloL10n(context, '按浏览上下文独立屏蔽过滤', 'Per-Context Mute Filtering'),
-        subtitle: ptiloL10n(
-          context,
-          '分别控制 8 个页面上下文是否启用屏蔽规则过滤',
-          'Toggle mute rules across 8 browsing contexts',
-        ),
-        child: Column(
-          children: [
-            PtiloSegmentedSwitchTile(
-              tileKey: const ValueKey('mute_ctx_master_enabled'),
-              index: 0,
-              count: browseContexts.length + 1,
-              title: ptiloL10n(
-                context,
-                '启用浏览上下文屏蔽过滤总开关',
-                'Enable Context Mute Filtering',
-              ),
-              value: contextFilterEnabled,
-              onChanged: (v) => store.setValue('browsing.enabled', v),
-            ),
-            for (var i = 0; i < browseContexts.length; i++)
-              PtiloSegmentedSwitchTile(
-                tileKey: ValueKey('mute_ctx_${browseContexts[i].$1}'),
-                index: i + 1,
-                count: browseContexts.length + 1,
-                title: browseContexts[i].$2,
-                value: store.boolValue(
-                  'browsing.${browseContexts[i].$1}',
-                  browseContexts[i].$3,
-                ),
-                onChanged: (v) =>
-                    store.setValue('browsing.${browseContexts[i].$1}', v),
-              ),
-          ],
-        ),
-      ),
-      VenireSettingsWideSlot(child: PtiloBookmarkInteractionStage(settingsStore: store)),
+      PtiloPawchiveAccountCard(settingsStore: store),
     ];
   }
 }

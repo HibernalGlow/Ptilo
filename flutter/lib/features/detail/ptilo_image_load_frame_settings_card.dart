@@ -6,16 +6,18 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
-/// 详情页「图片加载边框动画」配置卡片（内置实时预览）。
+/// 详情页「图片加载边框动画」配置卡片（可选内置实时预览）。
 ///
-/// 同时复用于「设置 → 外观与详情」和「详情页实时自定义面板」。
+/// 在「自定义详情页与工具区」中可直接联动顶部预览舞台（`showPreview: false`）。
 class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
   const PtiloImageLoadFrameSettingsCard({
     super.key,
     required this.store,
+    this.showPreview = true,
   });
 
   final PtiloSettingsStore store;
+  final bool showPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -30,8 +32,8 @@ class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
           key: const ValueKey('ptilo_image_load_frame_settings_card'),
           title: ptiloL10n(
             context,
-            '详情页图片加载边框动画',
-            'Detail Image Loading Border Animation',
+            '图片加载边框动画',
+            'Image Loading Border Animation',
           ),
           subtitle: ptiloL10n(
             context,
@@ -41,79 +43,81 @@ class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 实时效果预览舞台
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerLowest,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 112,
-                      height: 72,
-                      child: VenireImageLoadFrame(
-                        key: const ValueKey('ptilo_image_load_frame_preview'),
-                        enabled: config.enabled,
-                        style: config.style,
-                        showCenterIndicator: config.showCenterIndicator,
-                        borderRadius: 14,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.image_outlined,
-                              size: 22,
-                              color: scheme.onSurfaceVariant.withValues(
-                                alpha: 0.72,
+              if (showPreview) ...[
+                // 实时效果预览舞台
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 112,
+                        height: 72,
+                        child: VenireImageLoadFrame(
+                          key: const ValueKey('ptilo_image_load_frame_preview'),
+                          enabled: config.enabled,
+                          style: config.style,
+                          showCenterIndicator: config.showCenterIndicator,
+                          borderRadius: 14,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: scheme.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Center(
+                              child: Icon(
+                                Icons.image_outlined,
+                                size: 22,
+                                color: scheme.onSurfaceVariant.withValues(
+                                  alpha: 0.72,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            config.enabled
-                                ? ptiloL10n(context, '实时预览', 'Live Preview')
-                                : ptiloL10n(
-                                    context,
-                                    '边框动画已关闭',
-                                    'Border Animation Off',
-                                  ),
-                            style: tt.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: config.enabled
-                                  ? scheme.primary
-                                  : scheme.onSurfaceVariant,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              config.enabled
+                                  ? ptiloL10n(context, '实时预览', 'Live Preview')
+                                  : ptiloL10n(
+                                      context,
+                                      '边框动画已关闭',
+                                      'Border Animation Off',
+                                    ),
+                              style: tt.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: config.enabled
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _describeConfig(context, config),
-                            style: tt.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                            const SizedBox(height: 4),
+                            Text(
+                              _describeConfig(context, config),
+                              style: tt.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
+                const SizedBox(height: 10),
+              ],
               // 总开关
               PtiloConnectedPillGroup<bool>(
                 keyPrefix: 'detail_image_load_frame_toggle',

@@ -318,71 +318,74 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       ),
       editorBuilder: (_) => Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 6),
-          PtiloConnectedPillGroup<PtiloCardInfoStyle>(
-            expand: false,
-            selectedValue: controller.cardInfoStyle,
+          PtiloFrameStyleTileGroup(
+            selected: controller.cardInfoStyle,
+            cornerRadiusDp: cornerRadius,
+            borderWidthDp: borderDp,
+            elevationDp: elevationDp,
+            belowLabel: ptiloL10n(context, '图下栏', 'Below'),
+            overlayLabel: ptiloL10n(context, '叠层', 'Overlay'),
+            minimalLabel: ptiloL10n(context, '纯图', 'Pure'),
             onSelected: (style) {
               controller.setCardInfoStyle(style);
               unawaited(store.setValue('cards.cardInfoStyle', style.name));
             },
-            options: [
-              (
-                value: PtiloCardInfoStyle.below,
-                label: ptiloL10n(context, '图下栏', 'Below'),
-                icon: null,
-              ),
-              (
-                value: PtiloCardInfoStyle.overlay,
-                label: ptiloL10n(context, '叠层', 'Overlay'),
-                icon: null,
-              ),
-              (
-                value: PtiloCardInfoStyle.minimal,
-                label: ptiloL10n(context, '纯图', 'Pure'),
-                icon: null,
-              ),
-            ],
           ),
           const SizedBox(height: 8),
-          PtiloCompactSlider(
-            label: ptiloL10n(context, '圆角', 'Radius'),
+          PtiloExpressiveScrubPill(
+            label: ptiloL10n(context, '圆角半径', 'Corner Radius'),
             valueText: '${cornerRadius}dp',
             value: cornerRadius.toDouble(),
             min: 4,
             max: 32,
             divisions: 14,
+            accentColor: scheme.primary,
+            leading: PtiloCornerRadiusGlyph(
+              radiusDp: cornerRadius,
+              color: scheme.primary,
+            ),
             onChanged: (v) => unawaited(
               store.setValue('cards.cardCornerRadiusDp', v.round()),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
-                child: PtiloCompactSlider(
+                child: PtiloExpressiveScrubPill(
                   label: ptiloL10n(context, '边框', 'Border'),
                   valueText: '${borderDp}dp',
                   value: borderDp.toDouble(),
                   min: 0,
                   max: 4,
                   divisions: 4,
+                  accentColor: scheme.secondary,
+                  leading: PtiloBorderStrokeGlyph(
+                    borderDp: borderDp,
+                    color: scheme.secondary,
+                  ),
                   onChanged: (v) => unawaited(
                     store.setValue('cards.cardBorderWidthDp', v.round()),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: PtiloCompactSlider(
+                child: PtiloExpressiveScrubPill(
                   label: ptiloL10n(context, '阴影', 'Elev'),
                   valueText: '${elevationDp}dp',
                   value: elevationDp.toDouble(),
                   min: 0,
                   max: 12,
                   divisions: 12,
+                  accentColor: scheme.tertiary,
+                  leading: PtiloElevationShadowGlyph(
+                    elevationDp: elevationDp,
+                    color: scheme.tertiary,
+                  ),
                   onChanged: (v) => unawaited(
                     store.setValue('cards.cardElevationDp', v.round()),
                   ),
@@ -404,8 +407,8 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       sectionLabel: sectionLabel,
       icon: Icons.title_rounded,
       importance: 3,
-      visible: showTitle,
-      onVisibleChanged: (v) => setBool('cards.cardShowTitle', v),
+      bentoWeight: 1.75,
+      visible: true,
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => Padding(
         padding: const EdgeInsets.only(top: 6),
@@ -413,6 +416,16 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
           spacing: 6,
           runSpacing: 6,
           children: [
+            PtiloExpressiveToggleChip(
+              label: ptiloL10n(context, '作品标题', 'Title'),
+              selected: showTitle,
+              leading: Icon(
+                Icons.title_rounded,
+                size: 12,
+                color: showTitle ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              onTap: () => setBool('cards.cardShowTitle', !showTitle),
+            ),
             PtiloExpressiveToggleChip(
               label: ptiloL10n(context, '收藏数', 'Bookmarks'),
               selected: showBookmarks,
@@ -447,25 +460,39 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       sectionLabel: sectionLabel,
       icon: Icons.person_outline_rounded,
       importance: 3,
-      visible: showAuthor,
-      onVisibleChanged: (v) => setBool('cards.cardShowAuthor', v),
+      bentoWeight: 1.2,
+      visible: true,
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            PtiloExpressiveToggleChip(
-              label: ptiloL10n(context, '画师头像', 'Artist Avatar'),
-              selected: showAvatar,
-              leading: VenireCreatorAvatar(
-                name: ptiloSamplePreviewArtwork.artistName,
-                size: 16,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PtiloExpressiveToggleChip(
+                label: ptiloL10n(context, '画师名', 'Name'),
+                selected: showAuthor,
+                leading: Icon(
+                  Icons.person_rounded,
+                  size: 12,
+                  color: showAuthor ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                onTap: () => setBool('cards.cardShowAuthor', !showAuthor),
               ),
-              onTap: () => setBool('cards.cardShowAuthorAvatar', !showAvatar),
-            ),
-          ],
+              const SizedBox(width: 6),
+              PtiloExpressiveToggleChip(
+                label: ptiloL10n(context, '头像', 'Avatar'),
+                selected: showAvatar,
+                leading: VenireCreatorAvatar(
+                  name: ptiloSamplePreviewArtwork.artistName,
+                  size: 15,
+                ),
+                onTap: () => setBool('cards.cardShowAuthorAvatar', !showAvatar),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -579,57 +606,71 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       sectionLabel: sectionLabel,
       icon: Icons.auto_awesome_outlined,
       importance: 3,
-      visible: showBadges,
-      onVisibleChanged: (v) => setBool('cards.cardShowBadges', v),
+      bentoWeight: 1.75,
+      visible: true,
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            PtiloExpressiveToggleChip(
-              label: ptiloL10n(context, '页数', 'Pages'),
-              selected: showPageBadge,
-              leading: PtiloMiniBadgePill(
-                text: '3P',
-                bg: scheme.inverseSurface,
-                fg: scheme.onInverseSurface,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PtiloExpressiveToggleChip(
+                label: ptiloL10n(context, '总', 'All'),
+                selected: showBadges,
+                leading: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 12,
+                  color: showBadges ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                onTap: () => setBool('cards.cardShowBadges', !showBadges),
               ),
-              onTap: () => setBool('cards.cardShowPageBadge', !showPageBadge),
-            ),
-            PtiloExpressiveToggleChip(
-              selected: showAiBadge,
-              activeColor: scheme.tertiary,
-              leading: PtiloMiniBadgePill(
-                text: 'AI',
-                bg: scheme.tertiaryContainer,
-                fg: scheme.onTertiaryContainer,
+              const SizedBox(width: 5),
+              PtiloExpressiveToggleChip(
+                selected: showPageBadge,
+                leading: PtiloMiniBadgePill(
+                  text: '3P',
+                  bg: scheme.inverseSurface,
+                  fg: scheme.onInverseSurface,
+                ),
+                onTap: () => setBool('cards.cardShowPageBadge', !showPageBadge),
               ),
-              onTap: () => setBool('cards.cardShowAiBadge', !showAiBadge),
-            ),
-            PtiloExpressiveToggleChip(
-              label: ptiloL10n(context, '排名', 'Rank'),
-              selected: showRankBadge,
-              activeColor: scheme.secondary,
-              leading: PtiloMiniBadgePill(
-                text: '#1',
-                bg: scheme.secondaryContainer,
-                fg: scheme.onSecondaryContainer,
+              const SizedBox(width: 5),
+              PtiloExpressiveToggleChip(
+                selected: showAiBadge,
+                activeColor: scheme.tertiary,
+                leading: PtiloMiniBadgePill(
+                  text: 'AI',
+                  bg: scheme.tertiaryContainer,
+                  fg: scheme.onTertiaryContainer,
+                ),
+                onTap: () => setBool('cards.cardShowAiBadge', !showAiBadge),
               ),
-              onTap: () => setBool('cards.cardShowRankBadge', !showRankBadge),
-            ),
-            PtiloExpressiveToggleChip(
-              selected: showR18Badge,
-              activeColor: scheme.error,
-              leading: PtiloMiniBadgePill(
-                text: 'R-18',
-                bg: scheme.errorContainer,
-                fg: scheme.onErrorContainer,
+              const SizedBox(width: 5),
+              PtiloExpressiveToggleChip(
+                selected: showRankBadge,
+                activeColor: scheme.secondary,
+                leading: PtiloMiniBadgePill(
+                  text: '#1',
+                  bg: scheme.secondaryContainer,
+                  fg: scheme.onSecondaryContainer,
+                ),
+                onTap: () => setBool('cards.cardShowRankBadge', !showRankBadge),
               ),
-              onTap: () => setBool('cards.cardShowR18Badge', !showR18Badge),
-            ),
-          ],
+              const SizedBox(width: 5),
+              PtiloExpressiveToggleChip(
+                selected: showR18Badge,
+                activeColor: scheme.error,
+                leading: PtiloMiniBadgePill(
+                  text: 'R-18',
+                  bg: scheme.errorContainer,
+                  fg: scheme.onErrorContainer,
+                ),
+                onTap: () => setBool('cards.cardShowR18Badge', !showR18Badge),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -660,11 +701,6 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
         'cards.cardDragFollow',
       ],
       label: ptiloL10n(context, '流式布局与交互 · 组件设置', 'Feed Layout & Motion'),
-      description: ptiloL10n(
-        context,
-        '列宽、间距、画幅比例、悬停磁力放大镜、多图轮播、横向翻页与拖动跟随已集成在信息流组件自带设置中，点击直接打开组件面板调整。',
-        'Column width, spacing, aspect ratio, hover magnifier, carousel, horizontal paging, and drag follow live inside the feed component customizer.',
-      ),
       sectionLabel: sectionLabel,
       icon: Icons.tune_rounded,
       importance: 2,
@@ -677,99 +713,98 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (editorCtx) => Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                PtiloMiniBadgePill(
-                  text: '$aspectLabel · ${minWidthDp}dp · ${gridSpacingDp}dp',
-                  bg: scheme.surfaceContainerHighest,
-                  fg: scheme.onSurfaceVariant,
-                ),
-                if (isVenireDesktopPlatform && hoverMagnifier)
-                  PtiloMiniBadgePill(
-                    text: ptiloL10n(context, '放大镜开', 'Lens On'),
-                    bg: scheme.primaryContainer,
-                    fg: scheme.onPrimaryContainer,
-                  ),
-                if (carousel)
-                  PtiloMiniBadgePill(
-                    text: ptiloL10n(context, '多图轮播', 'Carousel'),
-                    bg: scheme.secondaryContainer,
-                    fg: scheme.onSecondaryContainer,
-                  ),
-                if (masonryHorizontal || socialHorizontal)
-                  PtiloMiniBadgePill(
-                    text: ptiloL10n(context, '横向翻页', 'Horizontal'),
-                    bg: scheme.tertiaryContainer,
-                    fg: scheme.onTertiaryContainer,
-                  ),
-                if (dragFollow)
-                  PtiloMiniBadgePill(
-                    text: ptiloL10n(context, '拖动跟随', 'Drag Follow'),
-                    bg: scheme.secondaryContainer,
-                    fg: scheme.onSecondaryContainer,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                Builder(
-                  builder: (btnCtx) => FilledButton.tonalIcon(
-                    key: const ValueKey('settings_jump_feed_density_popover'),
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                    ),
-                    onPressed: () => showPtiloFeedDensityPopover(
-                      context: btnCtx,
-                      anchorOf: () {
-                        final box = btnCtx.findRenderObject();
-                        if (box is! RenderBox ||
-                            !box.hasSize ||
-                            !box.attached) {
-                          return null;
-                        }
-                        return box.localToGlobal(Offset.zero) & box.size;
-                      },
-                      controller: controller,
-                      store: store,
-                    ),
-                    icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
-                    label: Text(
-                      ptiloL10n(context, '瀑布流与放大镜设置', 'Feed & Lens Settings'),
-                    ),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('settings_jump_layout_density_sheet'),
-                  style: OutlinedButton.styleFrom(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Builder(
+                builder: (btnCtx) => FilledButton.tonalIcon(
+                  key: const ValueKey('settings_jump_feed_density_popover'),
+                  style: FilledButton.styleFrom(
                     visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: 9,
+                      vertical: 4,
                     ),
                   ),
-                  onPressed: () =>
-                      showPtiloLayoutDensitySheet(editorCtx, controller),
-                  icon: const GlyphIcon(AppGlyphs.dashboard, size: 14),
+                  onPressed: () => showPtiloFeedDensityPopover(
+                    context: btnCtx,
+                    anchorOf: () {
+                      final box = btnCtx.findRenderObject();
+                      if (box is! RenderBox || !box.hasSize || !box.attached) {
+                        return null;
+                      }
+                      return box.localToGlobal(Offset.zero) & box.size;
+                    },
+                    controller: controller,
+                    store: store,
+                  ),
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 13),
                   label: Text(
-                    ptiloL10n(context, '密度与拖动跟随', 'Density & Motion'),
+                    ptiloL10n(context, '瀑布流/放大镜', 'Feed & Lens'),
                   ),
                 ),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton.icon(
+                key: const ValueKey('settings_jump_layout_density_sheet'),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                ),
+                onPressed: () =>
+                    showPtiloLayoutDensitySheet(editorCtx, controller),
+                icon: const GlyphIcon(AppGlyphs.dashboard, size: 13),
+                label: Text(
+                  ptiloL10n(context, '密度/跟随', 'Density'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              PtiloMiniBadgePill(
+                text: '$aspectLabel · ${minWidthDp}dp · ${gridSpacingDp}dp',
+                bg: scheme.surfaceContainerHighest,
+                fg: scheme.onSurfaceVariant,
+              ),
+              if (isVenireDesktopPlatform && hoverMagnifier) ...[
+                const SizedBox(width: 4),
+                PtiloMiniBadgePill(
+                  text: ptiloL10n(context, '放大镜', 'Lens'),
+                  bg: scheme.primaryContainer,
+                  fg: scheme.onPrimaryContainer,
+                ),
               ],
-            ),
-          ],
+              if (carousel) ...[
+                const SizedBox(width: 4),
+                PtiloMiniBadgePill(
+                  text: ptiloL10n(context, '轮播', 'Carousel'),
+                  bg: scheme.secondaryContainer,
+                  fg: scheme.onSecondaryContainer,
+                ),
+              ],
+              if (masonryHorizontal || socialHorizontal) ...[
+                const SizedBox(width: 4),
+                PtiloMiniBadgePill(
+                  text: ptiloL10n(context, '横翻', 'Horiz'),
+                  bg: scheme.tertiaryContainer,
+                  fg: scheme.onTertiaryContainer,
+                ),
+              ],
+              if (dragFollow) ...[
+                const SizedBox(width: 4),
+                PtiloMiniBadgePill(
+                  text: ptiloL10n(context, '跟随', 'Drag'),
+                  bg: scheme.secondaryContainer,
+                  fg: scheme.onSecondaryContainer,
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     ),
@@ -785,8 +820,8 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       sectionLabel: sectionLabel,
       icon: Icons.flare_rounded,
       importance: 1,
-      visible: spotlightDefault,
-      onVisibleChanged: (v) => setBool('cards.detailMediaSpotlightDefault', v),
+      bentoWeight: 1.75,
+      visible: true,
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => Padding(
         padding: const EdgeInsets.only(top: 6),
@@ -795,6 +830,21 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            PtiloExpressiveToggleChip(
+              label: ptiloL10n(context, '默认开启', 'Default On'),
+              selected: spotlightDefault,
+              leading: Icon(
+                Icons.flare_rounded,
+                size: 12,
+                color: spotlightDefault
+                    ? scheme.primary
+                    : scheme.onSurfaceVariant,
+              ),
+              onTap: () => setBool(
+                'cards.detailMediaSpotlightDefault',
+                !spotlightDefault,
+              ),
+            ),
             PtiloConnectedPillGroup<String>(
               expand: false,
               selectedValue: spotlightDock,
@@ -838,21 +888,21 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
         ),
       ),
     ),
-    // ---- Ring 3 (importance: 0)：外圈推荐画师数量滑块，直接连线主舞台推荐画师组件 ----
+    // ---- Ring 3 (importance: 2)：推荐画师数量滑块，1x1 与画师名称并排紧贴主舞台 ----
     VenireSettingEntry(
       id: 'cards.recommended_artists',
       keys: const ['cards.recommendedArtistPreviewCount'],
       label: ptiloL10n(context, '推荐画师作品数', 'Artist Previews'),
       sectionLabel: sectionLabel,
       icon: Icons.people_outline_rounded,
-      importance: 0,
-      bentoWeight: 1.75,
+      importance: 2,
+      bentoWeight: 1.2,
       visible: true,
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: PtiloCompactSlider(
-          label: ptiloL10n(context, '每位画师展示', 'Per artist'),
+        child: PtiloExpressiveScrubPill(
+          label: ptiloL10n(context, '每位画师', 'Per artist'),
           valueText: ptiloL10n(
             context,
             '$artistPreviewCount 件',
@@ -862,6 +912,12 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
           min: 1,
           max: 12,
           divisions: 11,
+          accentColor: scheme.primary,
+          leading: Icon(
+            Icons.auto_awesome_mosaic_rounded,
+            size: 14,
+            color: scheme.primary,
+          ),
           onChanged: (v) => unawaited(
             store.setValue('cards.recommendedArtistPreviewCount', v.round()),
           ),

@@ -212,7 +212,14 @@ void main() {
       PtiloDetailPresentationStyle.sidePanel,
     );
 
-    // 4. 在快速回顾上下文中将「悬浮气泡」按钮设为「隐藏」→ 仅在快速回顾中隐藏
+    // 4. 在快速回顾上下文中切换到列表视图并将「悬浮气泡」按钮设为「隐藏」→ 仅在快速回顾中隐藏
+    final listModeBtn = find.byKey(
+      const ValueKey('venire_rule_editor_mode_list'),
+    );
+    await tester.ensureVisible(listModeBtn);
+    await tester.tap(listModeBtn);
+    await tester.pumpAndSettle();
+
     final bubbleRule = find.byKey(
       const ValueKey('detail_toolbar_rule_bubble'),
     );

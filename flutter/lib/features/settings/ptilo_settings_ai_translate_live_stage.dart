@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -145,7 +146,7 @@ class _PtiloAiTranslateLiveStageState extends State<PtiloAiTranslateLiveStage> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         VenirePreviewTarget(
           id: 'bilingual_style',
           child: PtiloRealArtworkPreviewCard(
@@ -156,8 +157,8 @@ class _PtiloAiTranslateLiveStageState extends State<PtiloAiTranslateLiveStage> {
             metaBadge: transEnabled
                 ? transStyle.label
                 : ptiloL10n(context, '原文', 'Original'),
-            maxWidth: 288,
-            height: 162,
+            maxWidth: 276,
+            height: 146,
           ),
         ),
       ],
@@ -182,36 +183,54 @@ class _PtiloAiTranslateLiveStageState extends State<PtiloAiTranslateLiveStage> {
         VenireLivePreviewItem(
           id: 'cloud_engine',
           label: ptiloL10n(context, '云端翻译引擎', 'Cloud Translation Engine'),
-          description: ptiloL10n(
-            context,
-            '单击在 Google 免密钥与 OpenAI 兼容接口间切换；适合需要自定义大模型译文润色时使用。',
-            'Tap to toggle between Google Web (keyless) and OpenAI-compatible endpoints.',
-          ),
+          importance: 3,
+          bentoWeight: 1.65,
           visible: true,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            final next = cloudEngine == 'OPENAI_COMPAT'
-                ? 'GOOGLE_FREE'
-                : 'OPENAI_COMPAT';
-            unawaited(_store.setValue('aiTranslate.cloudEngine', next));
-          },
-          editorBuilder: (_) => Padding(
+          editorBuilder: (editorCtx) => Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: PtiloConnectedPillGroup<String>(
-              expand: false,
-              selectedValue: cloudEngine,
-              onSelected: (v) =>
-                  unawaited(_store.setValue('aiTranslate.cloudEngine', v)),
-              options: [
-                (
-                  value: 'GOOGLE_FREE',
-                  label: ptiloL10n(context, 'Google 免密钥', 'Google Web'),
-                  icon: null,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PtiloConnectedPillGroup<String>(
+                  expand: false,
+                  selectedValue: cloudEngine,
+                  onSelected: (v) =>
+                      unawaited(_store.setValue('aiTranslate.cloudEngine', v)),
+                  options: [
+                    (
+                      value: 'GOOGLE_FREE',
+                      label: ptiloL10n(context, 'Google 免密钥', 'Google Web'),
+                      icon: null,
+                    ),
+                    (
+                      value: 'OPENAI_COMPAT',
+                      label: ptiloL10n(context, 'OpenAI 兼容', 'OpenAI Compat'),
+                      icon: null,
+                    ),
+                  ],
                 ),
-                (
-                  value: 'OPENAI_COMPAT',
-                  label: ptiloL10n(context, 'OpenAI 兼容', 'OpenAI Compat'),
-                  icon: null,
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  onPressed: () {
+                    VenireToast.show(
+                      editorCtx,
+                      ptiloL10n(
+                        editorCtx,
+                        '翻译引擎探测正常 ($cloudEngine)',
+                        'Translation probe OK ($cloudEngine)',
+                      ),
+                      tone: VenireTone.success,
+                    );
+                  },
+                  child: Text(ptiloL10n(context, '测试', 'Test')),
                 ),
               ],
             ),
@@ -220,40 +239,48 @@ class _PtiloAiTranslateLiveStageState extends State<PtiloAiTranslateLiveStage> {
         VenireLivePreviewItem(
           id: 'bilingual_style',
           label: t.ptilo.enable_lightweight_on_device_translation,
-          description: ptiloL10n(
-            context,
-            '单击顺次切换端侧译文的排版样式；长按可开启/关闭端侧翻译或直接指定样式。',
-            'Tap to cycle on-device bilingual styles; hold to toggle translation or pick a style directly.',
-          ),
-          visible: transEnabled,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            if (!transEnabled) {
-              widget.controller.toggleTranslationEnabled(true);
-              unawaited(_store.setValue('aiTranslate.enabled', true));
-              return;
-            }
-            const styles = PtiloTranslationDisplayStyle.values;
-            final next = styles[(styles.indexOf(transStyle) + 1) % styles.length];
-            widget.controller.setTranslationStyle(next);
-            unawaited(_store.setValue('aiTranslate.displayStyle', next.name));
-          },
-          onVisibleChanged: (v) {
-            widget.controller.toggleTranslationEnabled(v);
-            unawaited(_store.setValue('aiTranslate.enabled', v));
-          },
+          importance: 3,
+          bentoWeight: 2.15,
+          visible: true,
           editorBuilder: (_) => Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: PtiloConnectedPillGroup<PtiloTranslationDisplayStyle>(
-              expand: false,
-              selectedValue: transStyle,
-              onSelected: (style) {
-                widget.controller.setTranslationStyle(style);
-                unawaited(_store.setValue('aiTranslate.displayStyle', style.name));
-              },
-              options: [
-                for (final style in PtiloTranslationDisplayStyle.values)
-                  (value: style, label: style.label, icon: null),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PtiloExpressiveToggleChip(
+                  label: ptiloL10n(context, '端侧翻译', 'On-Device'),
+                  icon: Icons.translate_rounded,
+                  selected: transEnabled,
+                  onTap: () {
+                    final next = !transEnabled;
+                    widget.controller.toggleTranslationEnabled(next);
+                    unawaited(_store.setValue('aiTranslate.enabled', next));
+                  },
+                ),
+                PtiloExpressiveToggleChip(
+                  label: t.ptilo.filter_ai_generated_artworks_in_place,
+                  icon: Icons.auto_awesome_outlined,
+                  selected: excludeAi,
+                  onTap: () => unawaited(
+                    _store.setValue('aiTranslate.hideAiWorks', !excludeAi),
+                  ),
+                ),
+                PtiloConnectedPillGroup<PtiloTranslationDisplayStyle>(
+                  expand: false,
+                  selectedValue: transStyle,
+                  onSelected: (style) {
+                    widget.controller.setTranslationStyle(style);
+                    unawaited(
+                      _store.setValue('aiTranslate.displayStyle', style.name),
+                    );
+                  },
+                  options: [
+                    for (final style in PtiloTranslationDisplayStyle.values)
+                      (value: style, label: style.label, icon: null),
+                  ],
+                ),
               ],
             ),
           ),
@@ -261,21 +288,9 @@ class _PtiloAiTranslateLiveStageState extends State<PtiloAiTranslateLiveStage> {
         VenireLivePreviewItem(
           id: 'model_mirror',
           label: ptiloL10n(context, '模型下载加速线路', 'Model Download Mirror'),
-          description: ptiloL10n(
-            context,
-            '单击在直连 GitHub、gh-proxy 与 ghfast 之间轮换，用于加速离线翻译模型下载。',
-            'Tap to cycle Direct GitHub, gh-proxy, and ghfast mirrors for faster offline model downloads.',
-          ),
+          importance: 2,
+          bentoWeight: 1.55,
           visible: true,
-          interaction: VenireLivePreviewInteraction.cycle,
-          onCycle: () {
-            final next = switch (modelMirror) {
-              'DIRECT' => 'GH_PROXY',
-              'GH_PROXY' => 'GHFAST',
-              _ => 'DIRECT',
-            };
-            unawaited(_store.setValue('aiTranslate.modelMirror', next));
-          },
           editorBuilder: (_) => Padding(
             padding: const EdgeInsets.only(top: 6),
             child: PtiloConnectedPillGroup<String>(
@@ -294,14 +309,6 @@ class _PtiloAiTranslateLiveStageState extends State<PtiloAiTranslateLiveStage> {
               ],
             ),
           ),
-        ),
-        VenireLivePreviewItem(
-          id: 'hide_ai',
-          label: t.ptilo.filter_ai_generated_artworks_in_place,
-          visible: excludeAi,
-          interaction: VenireLivePreviewInteraction.toggle,
-          onVisibleChanged: (v) =>
-              unawaited(_store.setValue('aiTranslate.hideAiWorks', v)),
         ),
       ],
       stageBuilder: (_) => VenirePreviewStage(

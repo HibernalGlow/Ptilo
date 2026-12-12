@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -65,9 +66,6 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
 
     final masterEnabled = _store.boolValue('browsing.enabled', true);
     final discoverCtx = _store.boolValue('browsing.discover', true);
-    final searchCtx = _store.boolValue('browsing.search', true);
-    final artistWorksCtx = _store.boolValue('browsing.artistWorks', false);
-    final libraryCtx = _store.boolValue('browsing.library', false);
     final mutedCount = widget.controller.mutedTags.length;
     final blockedPreviewTags = widget.controller.mutedTags.isNotEmpty
         ? widget.controller.mutedTags.toSet()
@@ -104,43 +102,51 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: PtiloRealArtworkPreviewCard(
-                store: _store,
-                infoStyle: PtiloCardInfoStyle.overlay,
-                aspectMode: PtiloCardAspectMode.square,
-                artwork: ptiloSamplePreviewArtwork,
-                maxWidth: 228,
-                minWidth: 124,
-                height: 164,
-                centered: false,
+              child: Center(
+                child: SizedBox(
+                  width: 146,
+                  child: PtiloRealArtworkPreviewCard(
+                    store: _store,
+                    infoStyle: PtiloCardInfoStyle.overlay,
+                    aspectMode: PtiloCardAspectMode.landscape,
+                    artwork: ptiloSamplePreviewArtwork,
+                    maxWidth: 146,
+                    minWidth: 116,
+                    height: 116,
+                    centered: false,
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  AnimatedOpacity(
-                    opacity: intercepted ? 0.34 : 1.0,
-                    duration: const Duration(milliseconds: 180),
-                    child: PtiloRealArtworkPreviewCard(
-                      store: _store,
-                      infoStyle: PtiloCardInfoStyle.overlay,
-                      aspectMode: PtiloCardAspectMode.square,
-                      artwork: ptiloSamplePreviewArtworkAlt,
-                      blockedTags: blockedPreviewTags,
-                      bookmarked: false,
-                      maxWidth: 228,
-                      minWidth: 124,
-                      height: 164,
-                      centered: false,
-                    ),
-                  ),
+              child: Center(
+                child: SizedBox(
+                  width: 146,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      AnimatedOpacity(
+                        opacity: intercepted ? 0.34 : 1.0,
+                        duration: const Duration(milliseconds: 180),
+                        child: PtiloRealArtworkPreviewCard(
+                          store: _store,
+                          infoStyle: PtiloCardInfoStyle.overlay,
+                          aspectMode: PtiloCardAspectMode.landscape,
+                          artwork: ptiloSamplePreviewArtworkAlt,
+                          blockedTags: blockedPreviewTags,
+                          bookmarked: false,
+                          maxWidth: 146,
+                          minWidth: 116,
+                          height: 116,
+                          centered: false,
+                        ),
+                      ),
                   if (intercepted)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -170,7 +176,9 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
                         ],
                       ),
                     ),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -190,52 +198,87 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
       items: [
         VenireLivePreviewItem(
           id: 'mute_master',
-          label: ptiloL10n(context, '浏览上下文屏蔽总开关', 'Context Mute Master'),
-          visible: masterEnabled,
-          onVisibleChanged: (v) => setBool('browsing.enabled', v),
-          editorBuilder: (_) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              VenireSwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  ptiloL10n(context, '发现与推荐', 'Discover & Recommend'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                value: discoverCtx,
-                onChanged: (v) => setBool('browsing.discover', v),
-              ),
-              VenireSwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  ptiloL10n(context, '搜索结果', 'Search Results'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                value: searchCtx,
-                onChanged: (v) => setBool('browsing.search', v),
-              ),
-            ],
-          ),
-        ),
-        VenireLivePreviewItem(
-          id: 'mute_contexts',
-          label: ptiloL10n(context, '快速预设标签', 'Quick Mute Presets'),
-          visible: mutedCount > 0,
+          label: ptiloL10n(context, '浏览上下文屏蔽规则', 'Context Mute Rules'),
+          importance: 3,
+          bentoWeight: 2.1,
+          visible: true,
           editorBuilder: (_) => Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final tag in const ['R-18', 'R-18G', 'AI'])
-                  FilterChip(
-                    label: Text(tag),
+                PtiloExpressiveToggleChip(
+                  key: const ValueKey('mute_ctx_master_enabled'),
+                  label: ptiloL10n(context, '总开关', 'Master'),
+                  selected: masterEnabled,
+                  leading: VenireAutoGlyphIcon.fromIconData(
+                    Icons.block_rounded,
+                    size: 12,
+                    color: masterEnabled
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
+                  onTap: () => setBool('browsing.enabled', !masterEnabled),
+                ),
+                for (final (ctxKey, ctxLabel, ctxDefault) in const [
+                  ('discover', '发现与推荐', true),
+                  ('following', '关注动态', true),
+                  ('search', '搜索结果', true),
+                  ('localRanking', '排行榜', true),
+                  ('quickReview', '快速回顾', true),
+                  ('related', '相关作品', true),
+                  ('artistWorks', '画师作品', false),
+                  ('library', '收藏库', false),
+                ])
+                  PtiloExpressiveToggleChip(
+                    key: ValueKey('mute_ctx_$ctxKey'),
+                    label: ctxLabel,
+                    selected: _store.boolValue('browsing.$ctxKey', ctxDefault),
+                    onTap: () => setBool(
+                      'browsing.$ctxKey',
+                      !_store.boolValue('browsing.$ctxKey', ctxDefault),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        VenireLivePreviewItem(
+          id: 'mute_contexts',
+          label: ptiloL10n(context, '快速预设标签', 'Quick Mute Presets'),
+          importance: 3,
+          bentoWeight: 2.15,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final tag in const [
+                  'R-18',
+                  'R-18G',
+                  'AI',
+                  '腐',
+                  '猎奇',
+                  'BL',
+                  '百合',
+                ])
+                  PtiloExpressiveToggleChip(
                     selected: widget.controller.mutedTags.contains(tag),
-                    onSelected: (sel) {
+                    activeColor: tag == 'AI' ? scheme.tertiary : scheme.error,
+                    leading: PtiloMiniBadgePill(
+                      text: tag,
+                      bg: tag == 'AI'
+                          ? scheme.tertiaryContainer
+                          : scheme.errorContainer,
+                      fg: tag == 'AI'
+                          ? scheme.onTertiaryContainer
+                          : scheme.onErrorContainer,
+                    ),
+                    onTap: () {
+                      final sel = !widget.controller.mutedTags.contains(tag);
                       if (sel) {
                         unawaited(widget.controller.addMuteTag(tag));
                       } else {
@@ -246,22 +289,6 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
               ],
             ),
           ),
-        ),
-        VenireLivePreviewItem(
-          id: 'ctx_artist',
-          label: ptiloL10n(context, '画师作品页启用屏蔽', 'Mute on Artist Works'),
-          visible: artistWorksCtx,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) => setBool('browsing.artistWorks', v),
-          editorBuilder: (_) => const SizedBox.shrink(),
-        ),
-        VenireLivePreviewItem(
-          id: 'ctx_library',
-          label: ptiloL10n(context, '收藏库启用屏蔽', 'Mute in Library'),
-          visible: libraryCtx,
-          placement: VenireLivePreviewPlacement.callout,
-          onVisibleChanged: (v) => setBool('browsing.library', v),
-          editorBuilder: (_) => const SizedBox.shrink(),
         ),
       ],
       stageBuilder: (_) => VenirePreviewStage(

@@ -50,8 +50,7 @@ Future<Size> _pumpAndVerifyDesktop(
     TranslationProvider(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: VenireTheme.build(brightness: Brightness.dark)
-            .copyWith(splashFactory: InkRipple.splashFactory),
+        theme: buildPtiloStageTestTheme(brightness: Brightness.dark),
         home: VenireExpressiveThemeBridge(
           child: RepaintBoundary(
             key: boundaryKey,
@@ -82,7 +81,17 @@ Future<Size> _pumpAndVerifyDesktop(
     findsNothing,
     reason: '所有设置卡片必须使用 Expressive 可视化微组件，禁止堆叠 VenireSwitchListTile',
   );
+  expect(
+    find.byType(VenireSwitch),
+    findsNothing,
+    reason: '所有主开关必须融入 Expressive 视觉胶囊栏，禁止右上角堆砌传统 VenireSwitch',
+  );
   expect(find.byType(VenireWidgetBoard), findsOneWidget);
+  expectNoBentoCellClipping(
+    tester,
+    stageName: 'PtiloCardsLiveStage',
+    width: stageWidth,
+  );
 
   final stageSize = tester.getSize(find.byType(PtiloCardsLiveStage));
   debugPrint(
@@ -114,7 +123,7 @@ void main() {
       tester,
       viewport: const Size(1280, 760),
       stageWidth: 1200,
-      maxHeightBudget: 700,
+      maxHeightBudget: 620,
       outPngPath: '/tmp/ptilo_cards_stage_desktop.png',
     );
   });
@@ -128,7 +137,7 @@ void main() {
       tester,
       viewport: const Size(940, 780),
       stageWidth: 900,
-      maxHeightBudget: 740,
+      maxHeightBudget: 620,
       outPngPath: '/tmp/ptilo_cards_stage_900.png',
     );
   });
