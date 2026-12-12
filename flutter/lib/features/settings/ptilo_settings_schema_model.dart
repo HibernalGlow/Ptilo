@@ -219,9 +219,6 @@ class _PtiloSchemaSettingsSectionState
                         icon: const GlyphIcon(AppGlyphs.close, size: 16),
                       ),
                 hintText: t.ptilo.filter_field_name_or_type,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -398,7 +395,6 @@ class _InlineSchemaTextFieldState extends State<_InlineSchemaTextField> {
         isDense: true,
         labelText: widget.label,
         helperText: widget.helper,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }

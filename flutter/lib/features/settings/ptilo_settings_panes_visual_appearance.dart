@@ -53,6 +53,12 @@ extension _PtiloVisualSettingsAppearancePane
     );
 
     return [
+      VenireSettingsWideSlot(
+        child: PtiloAppearanceLiveStage(
+          controller: controller,
+          settingsStore: settingsStore,
+        ),
+      ),
       KeyedSubtree(
         key: _jumpKeys[0],
         child: PtiloSettingsGroupCard(
@@ -235,6 +241,7 @@ extension _PtiloVisualSettingsAppearancePane
           ),
         ),
       ),
+      PtiloImageLoadFrameSettingsCard(store: settingsStore),
       KeyedSubtree(
         key: _jumpKeys[2],
         child: PtiloSegmentedTile(

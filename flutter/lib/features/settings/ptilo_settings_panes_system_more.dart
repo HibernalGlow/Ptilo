@@ -427,9 +427,6 @@ class _PtiloBackupRestorePaneState extends State<PtiloBackupRestorePane> {
                     maxLines: 6,
                     decoration: InputDecoration(
                       hintText: 'Shaft / Ptilo JSON',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
                     ),
                   ),
                 ],

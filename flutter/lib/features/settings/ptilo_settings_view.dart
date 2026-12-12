@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -18,6 +20,29 @@ import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/workspace/ptilo_special_panel_bubble_actions.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+const ptiloSettingsBentoSectionOrder = <PtiloSettingSection>[
+  PtiloSettingSection.cards,
+  PtiloSettingSection.theme,
+  PtiloSettingSection.reader,
+  PtiloSettingSection.navigation,
+  PtiloSettingSection.appearance,
+  PtiloSettingSection.quickReview,
+  PtiloSettingSection.stackReview,
+  PtiloSettingSection.pulseHub,
+  PtiloSettingSection.gestureCommands,
+  PtiloSettingSection.browse,
+  PtiloSettingSection.aiTranslate,
+  PtiloSettingSection.mute,
+  PtiloSettingSection.network,
+  PtiloSettingSection.download,
+  PtiloSettingSection.booruSources,
+  PtiloSettingSection.permissions,
+  PtiloSettingSection.diagnostics,
+  PtiloSettingSection.fushiMedia,
+  PtiloSettingSection.backup,
+  PtiloSettingSection.about,
+];
+
 /// 1:1 复刻原版 `PtiloSettingsScreen.kt`：
 /// - 桌面/平板采用 List-Detail 双栏骨架（左侧 316/372dp 全局搜索框 + Bento 视觉首页，右侧 `AnimatedSwitcher` 渲染各分区详情页）；
 /// - 手机端自动切为单栏进出导航，带二级返回按钮；
@@ -30,6 +55,7 @@ class PtiloSettingsView extends StatefulWidget {
     required this.sidebarExpanded,
     required this.onToggleSidebarExpanded,
     this.initialSection = PtiloSettingSection.cards,
+    this.collapsedSidebarOrder = ptiloSettingsBentoSectionOrder,
     this.showBackButton = false,
     this.onBack,
     this.allowSystemBack = true,
@@ -45,6 +71,9 @@ class PtiloSettingsView extends StatefulWidget {
   final bool sidebarExpanded;
   final VoidCallback onToggleSidebarExpanded;
   final PtiloSettingSection initialSection;
+
+  /// Initial order for hosts. A saved user order takes precedence.
+  final List<PtiloSettingSection> collapsedSidebarOrder;
   final bool showBackButton;
   final VoidCallback? onBack;
   final bool allowSystemBack;
@@ -70,6 +99,27 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
       _sectionName.value = section.name;
   bool get _showDetailOnCompact => _compactDetail.value;
   set _showDetailOnCompact(bool value) => _compactDetail.value = value;
+
+  List<PtiloSettingSection> get _collapsedSidebarSections {
+    var customOrder = widget.collapsedSidebarOrder;
+    final stored = _store.stringValue('settings.sidebarOrder', '');
+    if (stored.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(stored);
+        if (decoded is List) {
+          final byName = PtiloSettingSection.values.asNameMap();
+          customOrder = [for (final id in decoded) ?byName[id]];
+        }
+      } on FormatException {
+        // Older or malformed preferences fall back to the Bento order.
+      }
+    }
+    return {
+      ...customOrder,
+      ...ptiloSettingsBentoSectionOrder,
+      ...PtiloSettingSection.values,
+    }.toList(growable: false);
+  }
 
   @override
   String get restorationId => 'settings_navigation';
@@ -97,63 +147,114 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
     setState(() {});
   }
 
-  /// 收起后的图标轨道：保留分区切换，把横向空间让给详情区宽屏舞台。
+  /// 收起后的分区导航复用主侧栏组件，保持两处选中状态与交互一致。
   Widget _buildCollapsedRail(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
+    final sections = _collapsedSidebarSections;
+    return VenireSidebar(
       key: const ValueKey('ptilo_settings_collapsed_rail'),
-      children: [
-        const SizedBox(height: 18),
-        IconButton.filledTonal(
-          key: const ValueKey('ptilo_settings_bento_toggle'),
-          onPressed: _toggleBentoCollapsed,
-          tooltip: t.ptilo.settings,
-          icon: GlyphIcon(AppGlyphs.sidebar(0), size: 20),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(10, 4, 10, 110),
-            children: [
-              for (final sec in PtiloSettingSection.values)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Tooltip(
-                    message: sec.titleT,
-                    preferBelow: false,
-                    child: Material(
-                      color: sec == _selectedSection
-                          ? scheme.secondaryContainer
-                          : Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          sec == _selectedSection ? 18 : 28,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        key: ValueKey('settings_rail_${sec.name}'),
-                        onTap: () => _selectSection(sec, isCompact: false),
-                        child: SizedBox(
-                          height: 48,
-                          child: Icon(
-                            sec.icon,
-                            size: 22,
-                            color: sec == _selectedSection
-                                ? scheme.onSecondaryContainer
-                                : scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+      destinations: [
+        for (final section in sections)
+          VenireSidebarDestination(
+            id: section.name,
+            label: section.titleT,
+            glyph: _glyphForSettingsSection(section),
+            tooltip: section.titleT,
           ),
-        ),
       ],
+      selectedIndex: sections.indexOf(_selectedSection),
+      expanded: false,
+      compactWidth: 76,
+      expandedWidth: 372,
+      toggleKey: const ValueKey('ptilo_settings_bento_toggle'),
+      togglePlacement: VenireSidebarTogglePlacement.top,
+      toggleExpandLabel: t.ptilo.expand,
+      toggleCollapseLabel: t.ptilo.collapse,
+      toggleTooltip: t.ptilo.expand,
+      onToggle: _toggleBentoCollapsed,
+      onCustomize: () => _customizeSidebar(context),
+      customizeLabel: context.t.ptilo.settings_sidebar_order_title,
+      reduceMotion: _store.boolValue('appearance.reducedMotion', false),
+      onSelected: (index) => _selectSection(sections[index], isCompact: false),
     );
   }
+
+  Future<void> _customizeSidebar(BuildContext context) {
+    final strings = context.t.ptilo;
+    final defaultOrder = {
+      ...widget.collapsedSidebarOrder,
+      ...ptiloSettingsBentoSectionOrder,
+      ...PtiloSettingSection.values,
+    };
+    return showVenireNavigationCustomizationDialog(
+      context,
+      dialogKey: const ValueKey('ptilo_settings_sidebar_order_dialog'),
+      availableEntries: [
+        for (final section in defaultOrder)
+          VenireNavigationEntrySpec(
+            id: section.name,
+            label: section.titleT,
+            icon: GlyphIcon(_glyphForSettingsSection(section)),
+            glyph: _glyphForSettingsSection(section),
+          ),
+      ],
+      desktop: VenireNavigationLayoutDraft(
+        main: [for (final section in _collapsedSidebarSections) section.name],
+        actions: const [],
+      ),
+      defaultDesktop: VenireNavigationLayoutDraft(
+        main: [for (final section in defaultOrder) section.name],
+        actions: const [],
+      ),
+      minMainPages: PtiloSettingSection.values.length,
+      showActionsSection: false,
+      labels: VenireNavigationCustomizationLabels(
+        title: strings.settings_sidebar_order_title,
+        hint: strings.settings_sidebar_order_hint,
+        desktopTab: strings.nav_customize_desktop_tab,
+        mobileTab: strings.nav_customize_mobile_tab,
+        mainSection: strings.settings,
+        actionsSection: strings.nav_customize_actions_section,
+        actionsHint: strings.nav_customize_actions_hint,
+        available: strings.nav_customize_available,
+        actionTag: strings.nav_customize_action_tag,
+        moveToActions: strings.nav_customize_move_to_actions,
+        moveToMain: strings.nav_customize_move_to_main,
+        hide: strings.nav_customize_hide,
+        reset: strings.nav_customize_reset,
+        cancel: strings.cancel,
+        save: strings.nav_customize_save,
+        saveFailed: strings.nav_customize_save_failed,
+        done: strings.done,
+      ),
+      onSave: (desktop, _) => _store.setValues({
+        'settings.sidebarOrder': desktop.main,
+      }, optimistic: false),
+    );
+  }
+
+  Glyph _glyphForSettingsSection(PtiloSettingSection section) =>
+      switch (section) {
+        PtiloSettingSection.cards => AppGlyphs.dashboard,
+        PtiloSettingSection.theme => AppGlyphs.palette,
+        PtiloSettingSection.reader => AppGlyphs.openBook,
+        PtiloSettingSection.navigation => AppGlyphs.compass,
+        PtiloSettingSection.appearance => AppGlyphs.devices,
+        PtiloSettingSection.quickReview => AppGlyphs.refresh,
+        PtiloSettingSection.stackReview => AppGlyphs.layers,
+        PtiloSettingSection.pulseHub => AppGlyphs.bell,
+        PtiloSettingSection.gestureCommands => AppGlyphs.gesture,
+        PtiloSettingSection.browse => AppGlyphs.bookmark,
+        PtiloSettingSection.aiTranslate => AppGlyphs.translate,
+        PtiloSettingSection.mute => AppGlyphs.gavel,
+        PtiloSettingSection.network => AppGlyphs.networkCheck,
+        PtiloSettingSection.download => AppGlyphs.download,
+        PtiloSettingSection.booruSources => AppGlyphs.apps,
+        PtiloSettingSection.permissions => AppGlyphs.shield,
+        PtiloSettingSection.diagnostics => AppGlyphs.bug,
+        PtiloSettingSection.fushiMedia => AppGlyphs.play,
+        PtiloSettingSection.backup => AppGlyphs.cloudSync,
+        PtiloSettingSection.about => AppGlyphs.info,
+      };
 
   static const _visualSections = {
     PtiloSettingSection.cards,

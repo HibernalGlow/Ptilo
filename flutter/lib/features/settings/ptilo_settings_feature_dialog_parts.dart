@@ -537,7 +537,7 @@ Future<String?> showPtiloRankingDatePickerDialog(
                         ],
                       ),
                     ),
-                    const Divider(height: 22),
+                    const VenireDivider(height: 22),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [

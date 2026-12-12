@@ -526,13 +526,12 @@ class _PtiloDirectTestPaneState extends State<PtiloDirectTestPane> {
                         const SizedBox(height: 12),
                       ],
                       // 作品 API 探测 OutlinedCard（28dp）
-                      Card.outlined(
+                      VenireSurfaceCard(
+                        variant: VenireSurfaceVariant.outlined,
                         margin: EdgeInsets.zero,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          side: BorderSide(color: scheme.outlineVariant),
-                        ),
-                        color: scheme.surface,
+                        padding: EdgeInsets.zero,
+                        borderRadius: BorderRadius.circular(28),
+                        side: BorderSide(color: scheme.outlineVariant),
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -556,9 +555,6 @@ class _PtiloDirectTestPaneState extends State<PtiloDirectTestPane> {
                                   errorText: _invalidIllustId
                                       ? t.ptilo.enter_a_positive_integer_id
                                       : null,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
                                 ),
                               ),
                               const SizedBox(height: 12),

@@ -35,6 +35,9 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
     );
 
     return [
+      VenireSettingsWideSlot(
+        child: PtiloPulseHubLiveStage(settingsStore: settingsStore),
+      ),
       KeyedSubtree(
         key: _jumpKeys[0],
         child: PtiloSettingsSectionHeading(
@@ -271,6 +274,9 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
     final autoRestore = settingsStore.boolValue('novelReader.autoRestoreProgress', true);
 
     return [
+      VenireSettingsWideSlot(
+        child: PtiloReaderLiveStage(settingsStore: settingsStore),
+      ),
       KeyedSubtree(
         key: _jumpKeys[0],
         child: PtiloSettingsSectionHeading(

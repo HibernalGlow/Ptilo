@@ -174,7 +174,7 @@ class PtiloExpressiveDialogShell extends StatelessWidget {
                       ),
                       if (showHeaderDivider) ...[
                         const SizedBox(height: 12),
-                        Divider(
+                        VenireDivider(
                           height: 1,
                           color: scheme.outlineVariant.withValues(alpha: 0.45),
                         ),
@@ -186,7 +186,7 @@ class PtiloExpressiveDialogShell extends StatelessWidget {
                       if (footer != null) ...[
                         if (showFooterDivider) ...[
                           const SizedBox(height: 12),
-                          Divider(
+                          VenireDivider(
                             height: 1,
                             color: scheme.outlineVariant.withValues(alpha: 0.45),
                           ),

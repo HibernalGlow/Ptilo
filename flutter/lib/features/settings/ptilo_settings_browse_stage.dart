@@ -294,7 +294,7 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
     );
 
     void set(String key, bool v) => unawaited(_store.setValue(key, v));
-    Widget sw(String label, String key, bool value) => SwitchListTile(
+    Widget sw(String label, String key, bool value) => VenireSwitchListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -305,12 +305,15 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
       String id,
       String label,
       String key,
-      bool value, [
+      bool value, {
       List<Widget> extra = const [],
-    ]) => VenireLivePreviewItem(
+      VenireLivePreviewInteraction interaction =
+          VenireLivePreviewInteraction.editor,
+    }) => VenireLivePreviewItem(
       id: id,
       label: label,
       visible: value,
+      interaction: interaction,
       onVisibleChanged: (v) => set(key, v),
       editorBuilder: (_) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -320,34 +323,64 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
 
     return VenireSettingsLivePreview(
       key: const ValueKey('browse_live_preview'),
-      // 默认 auto：原地气泡优先，放不下或预览中不出现的项才走引线
+      // 宽屏用彩色引线完整标注，窄屏自动切换为同色编号；真开关原位直操。
+      overflow: VenireLivePreviewOverflow.callout,
       strings: VenireLivePreviewStrings(
         show: ptiloL10n(context, '启用', 'Enable'),
         hidden: ptiloL10n(context, '已关闭', 'Off'),
         close: ptiloL10n(context, '关闭', 'Close'),
-        more: ptiloL10n(context, '其他场景', 'Other scenes'),
+        tapToToggle: ptiloL10n(context, '点击开关', 'Tap to toggle'),
       ),
       items: [
-        item('footprint', t.ptilo.record_browse_footprint_history,
-            'browsing.recordHistory', _recordHistory),
-        item('private', t.ptilo.bookmark_artworks_privately_by_default,
-            'bookmark.privateByDefault', _privateByDefault),
-        item('follow',
-            ptiloL10n(context, '收藏后自动关注', 'Follow Artist on Bookmark'),
-            'bookmark.followArtistOnBookmark', _followOnBookmark, [
-          sw(ptiloL10n(context, '默认私密关注', 'Private Follow by Default'),
-              'bookmark.privateFollowByDefault', _privateFollow),
-        ]),
-        item('related',
-            ptiloL10n(context, '收藏后自动插入相关推荐',
-                'Insert Related Artworks on Bookmark'),
-            'browsing.insertRelatedOnBookmark', _insertRelated),
-        item('unbookmark', ptiloL10n(context, '允许取消收藏', 'Allow Unbookmark'),
-            'bookmark.allowUnbookmark', _allowUnbookmark),
+        item(
+          'footprint',
+          t.ptilo.record_browse_footprint_history,
+          'browsing.recordHistory',
+          _recordHistory,
+          interaction: VenireLivePreviewInteraction.toggle,
+        ),
+        item(
+          'private',
+          t.ptilo.bookmark_artworks_privately_by_default,
+          'bookmark.privateByDefault',
+          _privateByDefault,
+          interaction: VenireLivePreviewInteraction.toggle,
+        ),
+        item(
+          'follow',
+          ptiloL10n(context, '收藏后自动关注', 'Follow Artist on Bookmark'),
+          'bookmark.followArtistOnBookmark',
+          _followOnBookmark,
+          extra: [
+            sw(
+              ptiloL10n(context, '默认私密关注', 'Private Follow by Default'),
+              'bookmark.privateFollowByDefault',
+              _privateFollow,
+            ),
+          ],
+        ),
+        item(
+          'related',
+          ptiloL10n(
+            context,
+            '收藏后自动插入相关推荐',
+            'Insert Related Artworks on Bookmark',
+          ),
+          'browsing.insertRelatedOnBookmark',
+          _insertRelated,
+          interaction: VenireLivePreviewInteraction.toggle,
+        ),
+        item(
+          'unbookmark',
+          ptiloL10n(context, '允许取消收藏', 'Allow Unbookmark'),
+          'bookmark.allowUnbookmark',
+          _allowUnbookmark,
+        ),
         VenireLivePreviewItem(
           id: 'filter',
           label: ptiloL10n(context, '已收藏作品过滤', 'Bookmarked Artwork Filter'),
           visible: _filterForScene,
+          interaction: VenireLivePreviewInteraction.toggle,
           onVisibleChanged: (v) => set(
             switch (_scene) {
               'rank' => 'browsing.filterRankBookmarked',
@@ -356,7 +389,6 @@ class _PtiloBrowseSandboxStageState extends State<PtiloBrowseSandboxStage> {
             },
             v,
           ),
-          editorBuilder: (_) => const SizedBox.shrink(),
         ),
         // 其余两个场景在当前预览画面中不出现：无 VenirePreviewTarget，自动走引线卡片
         for (final (scene, key, label) in [

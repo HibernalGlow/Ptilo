@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_card.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -617,37 +618,13 @@ class _PtiloNovelCardAndFilterStageState
   }
 }
 
-/// 根据下载配置实时推导输出路径（与 Kotlin `DownloadSettings` 路径规划一致）。
+/// 根据下载配置与当前路径模板实时推导输出路径（与 Kotlin `DownloadSettings` 路径规划一致）。
 String resolvePtiloPreviewDownloadPath(PtiloSettingsStore store) {
-  final r18Split = store.boolValue('download.r18DivideSave', false);
-  final aiSplit = store.boolValue('download.AIDivideSave', false);
-  final dateMode = store.stringValue('download.dateGroupingMode', 'NONE');
-  final dateSource = store.stringValue(
-    'download.dateGroupingSource',
-    'DOWNLOADED',
+  final tpl = store.stringValue(
+    'download.pathTemplate',
+    '{id}_{title}_p{page}.{ext}',
   );
-  final subfolder = store.boolValue('download.createIllustSubfolder', false);
-  final pageFrom1 = store.boolValue('download.pageIndexFrom1', true);
-  final padZero = store.boolValue('download.padPageNumber', false);
-  final dateParts = dateSource == 'CREATED'
-      ? ('2026', '11', '28')
-      : ('2026', '12', '07');
-
-  final segments = <String>[];
-  if (r18Split) segments.add('R18');
-  if (aiSplit) segments.add('AI');
-  switch (dateMode) {
-    case 'YEAR':
-      segments.add(dateParts.$1);
-    case 'YEAR_MONTH':
-      segments.addAll([dateParts.$1, dateParts.$2]);
-    case 'YEAR_MONTH_DAY':
-      segments.addAll([dateParts.$1, dateParts.$2, dateParts.$3]);
-  }
-  if (subfolder) segments.add('123456_夏夜星轨');
-  final page = pageFrom1 ? (padZero ? '01' : '1') : (padZero ? '00' : '0');
-  segments.add('123456_夏夜星轨_p$page.png');
-  return segments.join('/');
+  return buildPtiloPathPreview(tpl, settingsStore: store).fullPath;
 }
 
 /// 下载管线、日期分组、自动快照与缓存配额工坊（替代原 `download.*` 39 个残留 Kotlin 原始字段）。

@@ -43,6 +43,12 @@ extension _PtiloVisualSettingsQuickReviewPanes
     }
 
     return [
+      VenireSettingsWideSlot(
+        child: PtiloQuickReviewLiveStage(
+          controller: controller,
+          settingsStore: settingsStore,
+        ),
+      ),
       KeyedSubtree(
         key: _jumpKeys[0],
         child: PtiloSettingsSectionHeading(
@@ -328,6 +334,12 @@ extension _PtiloVisualSettingsQuickReviewPanes
       0.38,
     );
     return [
+      VenireSettingsWideSlot(
+        child: PtiloStackReviewLiveStage(
+          controller: controller,
+          settingsStore: settingsStore,
+        ),
+      ),
       PtiloSettingsGroupCard(
         title: t.ptilo.card_stack_spatial_review_engine_stackreviewengine,
         subtitle: t

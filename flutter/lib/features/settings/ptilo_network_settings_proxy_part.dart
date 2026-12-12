@@ -36,9 +36,6 @@ extension _PtiloNetworkSettingsProxyPart on _PtiloNetworkSettingsPaneState {
                           .ptilo
                           .custom_image_reverse_proxy_prefix_customimagehost,
                       hintText: t.ptilo.e_g_i_pixiv_re,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -61,9 +58,6 @@ extension _PtiloNetworkSettingsProxyPart on _PtiloNetworkSettingsPaneState {
                   decoration: InputDecoration(
                     labelText: t.ptilo.app_api_custom_proxy_pxveapi_appapiproxy,
                     errorText: _appApiProxyError,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -86,9 +80,6 @@ extension _PtiloNetworkSettingsProxyPart on _PtiloNetworkSettingsPaneState {
                     labelText:
                         t.ptilo.github_asset_accelerator_prefix_githubproxy,
                     errorText: _githubProxyError,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -165,9 +156,6 @@ extension _PtiloNetworkSettingsProxyPart on _PtiloNetworkSettingsPaneState {
                           decoration: InputDecoration(
                             labelText: t.ptilo.proxy_host_host,
                             errorText: _desktopProxyError,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
                           ),
                         ),
                       ),
@@ -197,9 +185,6 @@ extension _PtiloNetworkSettingsProxyPart on _PtiloNetworkSettingsPaneState {
                           },
                           decoration: InputDecoration(
                             labelText: t.ptilo.port_port,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
                           ),
                         ),
                       ),
