@@ -16,6 +16,8 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -509,33 +511,34 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       Widget pageTile(int idx) {
         final url = idx < pageUrls.length ? pageUrls[idx] : art.previewUrl;
         final isFocused = idx == _activePage;
-        final rawImage = GestureDetector(
-          key: ValueKey('ptilo_detail_image_$idx'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            // 点露边相邻页先聚焦，再点聚焦页才进入全屏大图阅读器（1:1 CMP）
-            if (totalPages > 1 && !isFocused) {
-              _selectPage(idx);
-            } else {
-              widget.onOpenReader(idx);
-            }
-          },
-          child: url.isNotEmpty
-              ? PtiloAsyncImage(
-                  url: url,
-                  client: c.client,
-                  headers: art.mediaHeaders,
-                  fallbackIcon: Icons.broken_image_outlined,
-                  // Expressive 轮播：铺满轮播项并裁切，项宽变化只改变露出区域。
-                  fit: totalPages > 1 ? BoxFit.cover : BoxFit.contain,
-                  decodeLogicalWidth: decodeWidth,
-                  fallbackTopColor: scheme.surfaceContainerHigh,
-                  fallbackBottomColor: scheme.surfaceContainer,
-                )
-              : ColoredBox(
-                  color: scheme.surfaceContainerHigh.withValues(alpha: 0.65),
-                ),
-        );
+        final imageBody = url.isNotEmpty
+            ? PtiloAsyncImage(
+                url: url,
+                client: c.client,
+                headers: art.mediaHeaders,
+                fallbackIcon: Icons.broken_image_outlined,
+                // Expressive 轮播：铺满轮播项并裁切，项宽变化只改变露出区域。
+                fit: totalPages > 1 ? BoxFit.cover : BoxFit.contain,
+                decodeLogicalWidth: decodeWidth,
+                fallbackTopColor: scheme.surfaceContainerHigh,
+                fallbackBottomColor: scheme.surfaceContainer,
+              )
+            : ColoredBox(
+                color: scheme.surfaceContainerHigh.withValues(alpha: 0.65),
+              );
+        // 多图时由 VenireDetailMediaView / CenteredMediaCarousel(focusBeforeOpen: true)
+        // 统一处理「先聚焦再进阅读器」，避免双重 GestureDetector 冲突；单图直接点击进阅读器。
+        final rawImage = totalPages > 1
+            ? KeyedSubtree(
+                key: ValueKey('ptilo_detail_image_$idx'),
+                child: imageBody,
+              )
+            : GestureDetector(
+                key: ValueKey('ptilo_detail_image_$idx'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => widget.onOpenReader(idx),
+                child: imageBody,
+              );
         final cardChild =
             (idx == 0 && extExtras != null && extExtras.notes.isNotEmpty)
             ? PtiloNotesOverlayLayer(
@@ -567,15 +570,26 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         );
       }
 
+      final mediaConfig = loadPtiloSideDetailConfig(
+        widget.settingsStore,
+        tabsMinWidth: ptiloSideDetailTabsMinWidth,
+      );
+      final thumbSettings = loadPtiloThumbnailBarSettings(widget.settingsStore);
+      final store = widget.settingsStore;
       final Widget mainStage = totalPages > 1
           ? VenireDetailMediaView(
               key: const ValueKey('ptilo_detail_media_pager'),
-              config: const VenireSideDetailConfig(
-                tabsMinWidth: ptiloSideDetailTabsMinWidth,
-              ),
+              mediaKey: '${art.sourceId}:${art.id}',
+              config: mediaConfig,
+              thumbnailSettings: thumbSettings,
               pageCount: totalPages,
               initialPage: _activePage,
               pageLabel: (i) => context.t.ptilo.detail_page_n(n: i + 1),
+              indicatorSemanticsLabel: (active, total) => '$active/$total',
+              customizeTooltip: '定制多图缩略图底栏',
+              onOpenCustomization: store == null
+                  ? null
+                  : () => showPtiloThumbnailBarCustomizeDialog(context, store),
               onPageChanged: (idx) {
                 if (idx != _activePage && mounted) {
                   setState(() => _activePage = idx);

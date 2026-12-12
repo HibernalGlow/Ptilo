@@ -74,7 +74,6 @@ class _CloudCredentialsDialogState extends State<_CloudCredentialsDialog> {
               validator: baidu ? _required : null,
               decoration: InputDecoration(
                 labelText: baidu ? t.baiduAppId : t.microsoftRegion,
-                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 10),
@@ -87,7 +86,6 @@ class _CloudCredentialsDialogState extends State<_CloudCredentialsDialog> {
               onFieldSubmitted: (_) => _submit(),
               decoration: InputDecoration(
                 labelText: baidu ? t.baiduSecret : t.microsoftKey,
-                border: const OutlineInputBorder(),
               ),
             ),
           ],

@@ -110,6 +110,8 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                           url: novel.previewUrl,
                           client: controller.client,
                           fit: BoxFit.cover,
+                          isThumbnail: true,
+                          decodeLogicalWidth: 96,
                           fallbackTopColor: const Color(0xFFBFE9EE),
                           fallbackBottomColor: const Color(0xFFAAD7D3),
                         ),
@@ -128,7 +130,11 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              GlyphIcon(AppGlyphs.chevronUp, size: 12, color: Colors.white),
+                              GlyphIcon(
+                                AppGlyphs.chevronUp,
+                                size: 12,
+                                color: Colors.white,
+                              ),
                               SizedBox(width: 2),
                               Text(
                                 '封面',
@@ -211,7 +217,11 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                             ),
                           ),
                         ),
-                        GlyphIcon(AppGlyphs.chevronForward, size: 15, color: scheme.onSurfaceVariant),
+                        GlyphIcon(
+                          AppGlyphs.chevronForward,
+                          size: 15,
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ],
                     ),
                   ),
@@ -245,7 +255,11 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                         ),
                         if (isFollowed) ...[
                           const SizedBox(width: 3),
-                          GlyphIcon(AppGlyphs.check, size: 13, color: scheme.onTertiaryContainer),
+                          GlyphIcon(
+                            AppGlyphs.check,
+                            size: 13,
+                            color: scheme.onTertiaryContainer,
+                          ),
                         ],
                       ],
                     ),
@@ -273,7 +287,12 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        GlyphIcon(AppGlyphs.book, fill: 1.0, size: 14, color: scheme.onTertiaryContainer),
+                        GlyphIcon(
+                          AppGlyphs.book,
+                          fill: 1.0,
+                          size: 14,
+                          color: scheme.onTertiaryContainer,
+                        ),
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
@@ -287,7 +306,11 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 3),
-                        GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.onTertiaryContainer),
+                        GlyphIcon(
+                          AppGlyphs.chevronForward,
+                          size: 14,
+                          color: scheme.onTertiaryContainer,
+                        ),
                       ],
                     ),
                   ),
@@ -321,7 +344,11 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     minimumSize: const Size(0, 42),
                   ),
-                  icon: const GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 17),
+                  icon: const GlyphIcon(
+                    AppGlyphs.openBook,
+                    fill: 1.0,
+                    size: 17,
+                  ),
                   label: const Text(
                     '开始阅读',
                     maxLines: 1,
@@ -343,9 +370,12 @@ class PtiloNovelInspectorPane extends StatelessWidget {
                       ? scheme.onPrimaryContainer
                       : scheme.onSurfaceVariant,
                   onPressed: onToggleBookmark,
-                  icon: VenireAutoGlyphIcon.fromIconData(isBookmarked
+                  icon: VenireAutoGlyphIcon.fromIconData(
+                    isBookmarked
                         ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded, size: 18),
+                        : Icons.favorite_border_rounded,
+                    size: 18,
+                  ),
                 ),
                 const SizedBox(width: 6),
                 VenireShapedButton(
@@ -425,10 +455,14 @@ class PtiloNovelInspectorPane extends StatelessWidget {
       client: controller.client,
     );
 
+    final effectiveStyle = effectivePtiloDetailPresentationStyle(
+      context,
+      presentationStyle,
+    );
     final isPhoneDome =
-        isPhone && presentationStyle == PtiloDetailPresentationStyle.domeSheet;
+        isPhone && effectiveStyle == PtiloDetailPresentationStyle.domeSheet;
     final isCentered =
-        presentationStyle == PtiloDetailPresentationStyle.floatingCenter;
+        effectiveStyle == PtiloDetailPresentationStyle.floatingCenter;
 
     Widget buildContent(BuildContext ctx) {
       final toolbarConfig = loadPtiloDetailCustomization(settingsStore)

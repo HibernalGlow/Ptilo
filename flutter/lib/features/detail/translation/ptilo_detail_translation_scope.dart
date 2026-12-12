@@ -419,7 +419,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       final message = switch (error) {
         _TranslationNotConfigured() => strings.notConfigured,
         TranslationException(reason: TranslationFailure.needsLanguagePack) =>
-          strings.languagePack,
+          strings.languagePack(source: widget.source, target: widget.target),
         TranslationException(reason: TranslationFailure.unavailable) =>
           strings.unavailable,
         TranslationException(reason: TranslationFailure.unsupported) =>

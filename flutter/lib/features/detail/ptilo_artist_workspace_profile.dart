@@ -5,10 +5,12 @@ class _PtiloArtistWorkspaceProfile extends StatefulWidget {
     super.key,
     required this.profile,
     required this.controller,
+    this.showHeaderCard = true,
   });
 
   final PtiloUserDetail profile;
   final PtiloWorkspaceController controller;
+  final bool showHeaderCard;
 
   @override
   State<_PtiloArtistWorkspaceProfile> createState() =>
@@ -54,17 +56,28 @@ class _PtiloArtistWorkspaceProfileState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
             children: [
-              VenireCreatorHeaderCard(
-                name: p.name,
-                subtitle: p.account.trim().isEmpty
-                    ? 'UID ${p.id}'
-                    : 'UID ${p.id} · @${p.account}',
-                banner: p.backgroundImageUrl.trim().isEmpty
-                    ? null
-                    : PtiloAsyncImage(
-                        url: p.backgroundImageUrl,
-                        client: c.client,
-                      ),
+              if (widget.showHeaderCard)
+                VenireCreatorHeaderCard(
+                  name: p.name,
+                  subtitle: p.account.trim().isEmpty
+                      ? 'UID ${p.id}'
+                      : 'UID ${p.id} · @${p.account}',
+                  banner: p.backgroundImageUrl.trim().isEmpty
+                      ? null
+                      : GestureDetector(
+                          onTap: () => _showPtiloArtistImageViewer(
+                            context,
+                            imageUrl: p.backgroundImageUrl,
+                            title: '${p.name} · 背景图',
+                            client: c.client,
+                          ),
+                          child: PtiloAsyncImage(
+                            url: p.backgroundImageUrl,
+                            client: c.client,
+                            isThumbnail: true,
+                            decodeLogicalWidth: 640,
+                          ),
+                        ),
                 avatar: PtiloAvatarImage(
                   url: p.avatarUrl,
                   name: p.name,
@@ -151,7 +164,8 @@ class _PtiloArtistWorkspaceProfileState
                         runSpacing: 8,
                         children: [
                           for (final (label, value) in fields)
-                            Card.filled(
+                            VenireSurfaceCard(
+                              padding: EdgeInsets.zero,
                               margin: EdgeInsets.zero,
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(

@@ -112,6 +112,8 @@ class PtiloDetailZoneConfig {
     this.sidebarSide = PtiloDetailSidebarSide.right,
     this.sidebarPinned = true,
     this.sidebarWidth = 420.0,
+    this.autoAdaptForNarrowWidth = true,
+    this.narrowWidthFallbackStyle = PtiloDetailPresentationStyle.floatingCenter,
     this.compactButtons = false,
     this.showDragHandle = true,
     this.toolbarActions = defaultToolbarActions,
@@ -121,6 +123,8 @@ class PtiloDetailZoneConfig {
   final PtiloDetailSidebarSide sidebarSide;
   final bool sidebarPinned;
   final double sidebarWidth;
+  final bool autoAdaptForNarrowWidth;
+  final PtiloDetailPresentationStyle narrowWidthFallbackStyle;
   final bool compactButtons;
   final bool showDragHandle;
   final List<PtiloHeaderItemRule> toolbarActions;
@@ -168,6 +172,8 @@ class PtiloDetailZoneConfig {
     PtiloDetailSidebarSide? sidebarSide,
     bool? sidebarPinned,
     double? sidebarWidth,
+    bool? autoAdaptForNarrowWidth,
+    PtiloDetailPresentationStyle? narrowWidthFallbackStyle,
     bool? compactButtons,
     bool? showDragHandle,
     List<PtiloHeaderItemRule>? toolbarActions,
@@ -176,6 +182,10 @@ class PtiloDetailZoneConfig {
     sidebarSide: sidebarSide ?? this.sidebarSide,
     sidebarPinned: sidebarPinned ?? this.sidebarPinned,
     sidebarWidth: (sidebarWidth ?? this.sidebarWidth).clamp(280.0, 820.0),
+    autoAdaptForNarrowWidth:
+        autoAdaptForNarrowWidth ?? this.autoAdaptForNarrowWidth,
+    narrowWidthFallbackStyle:
+        narrowWidthFallbackStyle ?? this.narrowWidthFallbackStyle,
     compactButtons: compactButtons ?? this.compactButtons,
     showDragHandle: showDragHandle ?? this.showDragHandle,
     toolbarActions: toolbarActions ?? this.toolbarActions,
@@ -212,6 +222,8 @@ class PtiloDetailZoneConfig {
     'sidebarSide': sidebarSide.name,
     'sidebarPinned': sidebarPinned,
     'sidebarWidth': sidebarWidth.round(),
+    'autoAdaptForNarrowWidth': autoAdaptForNarrowWidth,
+    'narrowWidthFallbackStyle': narrowWidthFallbackStyle.name,
     'compactButtons': compactButtons,
     'showDragHandle': showDragHandle,
     'toolbarActions': [for (final r in toolbarActions) r.toJson()],
@@ -219,14 +231,18 @@ class PtiloDetailZoneConfig {
 
   factory PtiloDetailZoneConfig.fromJson(Map<String, Object?> json) {
     final style = switch (json['presentationStyle']) {
-      'floatingCenter' || 'floating_center' =>
-        PtiloDetailPresentationStyle.floatingCenter,
+      'floatingCenter' ||
+      'floating_center' => PtiloDetailPresentationStyle.floatingCenter,
       'domeSheet' || 'dome_expand' => PtiloDetailPresentationStyle.domeSheet,
       _ => PtiloDetailPresentationStyle.sidePanel,
     };
     final side = switch (json['sidebarSide']) {
       'left' => PtiloDetailSidebarSide.left,
       _ => PtiloDetailSidebarSide.right,
+    };
+    final fallbackStyle = switch (json['narrowWidthFallbackStyle']) {
+      'domeSheet' || 'dome_expand' => PtiloDetailPresentationStyle.domeSheet,
+      _ => PtiloDetailPresentationStyle.floatingCenter,
     };
     final rawWidth = json['sidebarWidth'];
     final width = switch (rawWidth) {
@@ -239,9 +255,7 @@ class PtiloDetailZoneConfig {
       final parsed = <PtiloHeaderItemRule>[];
       final seen = <String>{};
       for (final item in rawRules.whereType<Map>()) {
-        final rule = PtiloHeaderItemRule.fromJson(
-          item.cast<String, Object?>(),
-        );
+        final rule = PtiloHeaderItemRule.fromJson(item.cast<String, Object?>());
         if (rule.id.isNotEmpty && seen.add(rule.id)) {
           parsed.add(rule);
         }
@@ -253,6 +267,8 @@ class PtiloDetailZoneConfig {
       sidebarSide: side,
       sidebarPinned: json['sidebarPinned'] as bool? ?? true,
       sidebarWidth: width,
+      autoAdaptForNarrowWidth: json['autoAdaptForNarrowWidth'] as bool? ?? true,
+      narrowWidthFallbackStyle: fallbackStyle,
       compactButtons: json['compactButtons'] as bool? ?? false,
       showDragHandle: json['showDragHandle'] as bool? ?? true,
       toolbarActions: rules,
@@ -290,6 +306,17 @@ class PtiloDetailZoneConfig {
           store.doubleValue('detail.sidebarWidth', 420.0),
         )
         .clamp(280.0, 820.0);
+    final autoAdapt = store.boolValue(
+      'cards.detailAutoAdaptNarrowWidth',
+      store.boolValue('detail.autoAdaptForNarrowWidth', true),
+    );
+    final fallbackStyle = switch (store.stringValue(
+      'cards.detailNarrowWidthFallbackStyle',
+      store.stringValue('detail.narrowWidthFallbackStyle', 'floating_center'),
+    )) {
+      'domeSheet' || 'dome_expand' => PtiloDetailPresentationStyle.domeSheet,
+      _ => PtiloDetailPresentationStyle.floatingCenter,
+    };
     final compact = store.boolValue('cards.detailOverlayCompactButtons', false);
     final showBubble = store.boolValue('cards.detailShowBubbleButton', true);
     final showStyle = store.boolValue('cards.detailShowStyleButton', true);
@@ -321,6 +348,8 @@ class PtiloDetailZoneConfig {
       sidebarSide: side,
       sidebarPinned: pinned,
       sidebarWidth: width,
+      autoAdaptForNarrowWidth: autoAdapt,
+      narrowWidthFallbackStyle: fallbackStyle,
       compactButtons: compact,
       toolbarActions: rules,
     );
@@ -333,6 +362,8 @@ class PtiloDetailZoneConfig {
       other.sidebarSide == sidebarSide &&
       other.sidebarPinned == sidebarPinned &&
       other.sidebarWidth == sidebarWidth &&
+      other.autoAdaptForNarrowWidth == autoAdaptForNarrowWidth &&
+      other.narrowWidthFallbackStyle == narrowWidthFallbackStyle &&
       other.compactButtons == compactButtons &&
       other.showDragHandle == showDragHandle &&
       listEquals(other.toolbarActions, toolbarActions);
@@ -343,6 +374,8 @@ class PtiloDetailZoneConfig {
     sidebarSide,
     sidebarPinned,
     sidebarWidth,
+    autoAdaptForNarrowWidth,
+    narrowWidthFallbackStyle,
     compactButtons,
     showDragHandle,
     Object.hashAll(toolbarActions),
@@ -453,9 +486,7 @@ PtiloDetailCustomization loadPtiloDetailCustomization(
   try {
     final decoded = jsonDecode(raw);
     if (decoded is Map) {
-      return PtiloDetailCustomization.fromJson(
-        decoded.cast<String, Object?>(),
-      );
+      return PtiloDetailCustomization.fromJson(decoded.cast<String, Object?>());
     }
   } catch (_) {}
   return PtiloDetailCustomization(
@@ -476,6 +507,8 @@ Future<bool> savePtiloDetailCustomization(
     'cards.detailSidebarSide': def.sidebarSide.name,
     'cards.detailSidebarPinned': def.sidebarPinned,
     'cards.detailSidebarWidthDp': def.sidebarWidth.round(),
+    'cards.detailAutoAdaptNarrowWidth': def.autoAdaptForNarrowWidth,
+    'cards.detailNarrowWidthFallbackStyle': def.narrowWidthFallbackStyle.name,
     'detail.sidebarWidth': def.sidebarWidth.round(),
   }, optimistic: optimistic);
 }

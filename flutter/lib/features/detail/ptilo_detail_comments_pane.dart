@@ -48,7 +48,8 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
       },
       child: CallbackShortcuts(
         bindings: {const SingleActivator(LogicalKeyboardKey.escape): onBack},
-        child: Card(
+        child: VenireSurfaceCard(
+          padding: EdgeInsets.zero,
           key: const ValueKey('ptilo_full_comments_pane'),
           margin: EdgeInsets.zero,
           child: Padding(
@@ -71,7 +72,7 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Divider(height: 1),
+                const VenireDivider(height: 1),
                 Expanded(
                   child: (comments.isEmpty && localComments.isEmpty)
                       ? Center(child: Text(t.ptilo.no_comments_yet))
@@ -149,8 +150,16 @@ class PtiloDetailFullCommentsPane extends StatelessWidget {
                         controller: commentController,
                         decoration: InputDecoration(
                           isDense: true,
+                          filled: true,
+                          fillColor: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest
+                              .withValues(alpha: 0.6),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
                           hintText: t.ptilo.post_a_comment,
-                          border: OutlineInputBorder(),
                         ),
                       ),
                     ),

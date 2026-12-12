@@ -32,12 +32,38 @@ class PtiloBubbleWorkspaceHost extends StatefulWidget {
 
 class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
   static const int _maxRetainedDetailsPerBubble = 2;
+  static const String _kBottomBarCustomizationKey =
+      'navigation.bubbleBottomBarCustomization';
 
   final _artistTabs = <String, _ArtistWorkspaceTab>{};
   final _detailStackKeys = <String, GlobalKey>{};
   final _backgroundKeys = <String, GlobalKey>{};
   final _visited = <String>{};
   final _retainedDetailIdsByWorkspace = <String, List<String>>{};
+  final _placeholderClosedWorkspaces = <String>{};
+  final _placeholderWidths = <String, double>{};
+
+  void _syncBottomBarPersistence(PtiloSettingsStore? store) {
+    if (store == null) return;
+    WorkspaceBottomBarCustomizationController.instance.attachPersistence(
+      initialJson: store.stringValue(_kBottomBarCustomizationKey, ''),
+      onPersist: (raw) => store.setValue(_kBottomBarCustomizationKey, raw),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncBottomBarPersistence(widget.settingsStore);
+  }
+
+  @override
+  void didUpdateWidget(covariant PtiloBubbleWorkspaceHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settingsStore != widget.settingsStore) {
+      _syncBottomBarPersistence(widget.settingsStore);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +85,8 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
     _backgroundKeys.removeWhere((id, _) => !liveIds.contains(id));
     _detailStackKeys.removeWhere((id, _) => !liveIds.contains(id));
     _retainedDetailIdsByWorkspace.removeWhere((id, _) => !liveIds.contains(id));
+    _placeholderClosedWorkspaces.removeWhere((id) => !ids.contains(id));
+    _placeholderWidths.removeWhere((id, _) => !ids.contains(id));
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -252,6 +280,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         initialTab: _artistTabs[id],
         onTabChanged: (tab) => _artistTabs[id] = tab,
         illustrations: illustrations,
+        settingsStore: widget.settingsStore,
         onHandoffWorks: widget.onHandoffWorks,
       ),
       [
@@ -269,13 +298,14 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
     Iterable<PtiloArtworkItem> knownWorks,
   ) {
     final c = widget.controller;
-    final scheme = Theme.of(context).colorScheme;
     final background = KeyedSubtree(
       key: _backgroundKeys.putIfAbsent(current.workspaceId, GlobalKey.new),
       child: body,
     );
     final localDetailId = current.activeLocalDetailId;
+    final isPhone = VenireViewportScope.widthOf(context) < 600;
     if (localDetailId != null) {
+      _placeholderClosedWorkspaces.remove(current.workspaceId);
       final worksById = {
         for (final art in knownWorks) art.id: art,
         for (final id in current.localDetailStack)
@@ -283,7 +313,6 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
             id: entry.artwork,
       };
       if (!worksById.containsKey(localDetailId)) return background;
-      final isPhone = VenireViewportScope.widthOf(context) < 600;
       final localWorks = [
         for (final id in current.localDetailStack)
           if (worksById[id] case final art?) art,
@@ -376,78 +405,92 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
           ],
         ),
       );
-      if (!isPhone) {
-        if (localWorks.length <= 1) return detail;
-        return Column(
-          children: [
-            PtiloArtistArtworkTabStrip(
-              openArtworks: localWorks,
-              activeArtworkId: localDetailId,
-              onSelectArtwork: (id) {
-                if (id != localDetailId) {
-                  c.bubbles.openLocalDetail(current.workspaceId, id);
-                }
-              },
-              onBackToGrid: () =>
-                  c.bubbles.closeAllLocalDetails(current.workspaceId),
+      // 桌面与手机端统一走 VenireSideDetailShell 内嵌标签页（不再在侧栏外另拼外部栏）。
+      return VenireSideDetailShell(
+        stripKey: isPhone
+            ? const ValueKey('ptilo_artist_workspace_local_details')
+            : const ValueKey('ptilo_artist_artwork_tab_strip'),
+        showTabsWhenSingle: isPhone,
+        maxTabWidth: isPhone ? 220 : 180,
+        leading: isPhone
+            ? IconButton(
+                tooltip: t.ptilo.back_one_level,
+                icon: const GlyphIcon(AppGlyphs.arrowBack),
+                onPressed: c.bubbles.popOneLevel,
+              )
+            : VenireAnimatedPill(
+                icon: Icons.grid_view_rounded,
+                label: '作品墙',
+                selected: false,
+                onTap: () =>
+                    c.bubbles.closeAllLocalDetails(current.workspaceId),
+              ),
+        tabs: [
+          for (final art in localWorks)
+            VenireSideDetailTab(
+              id: art.id,
+              label: art.title,
+              itemKey: ValueKey(
+                isPhone
+                    ? 'ptilo_artist_workspace_work_${art.id}'
+                    : 'artist_artwork_tab_${art.id}',
+              ),
             ),
-            Expanded(child: detail),
-          ],
-        );
-      }
-
-      // On phones the detail covers the feed, so keep the workspace's local
-      // work selection and back action visible above the inspector.
-      return Column(
-        children: [
-          Material(
-            key: const ValueKey('ptilo_artist_workspace_local_details'),
-            color: scheme.surfaceContainerLow,
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: t.ptilo.back_one_level,
-                  icon: const GlyphIcon(AppGlyphs.arrowBack),
-                  onPressed: c.bubbles.popOneLevel,
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsetsDirectional.only(end: 12),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        for (final art in localWorks)
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 220),
-                            child: VenireAnimatedPill(
-                              key: ValueKey(
-                                'ptilo_artist_workspace_work_${art.id}',
-                              ),
-                              label: art.title,
-                              selected: art.id == localDetailId,
-                              onTap: () {
-                                if (art.id != localDetailId) {
-                                  c.bubbles.openLocalDetail(
-                                    current.workspaceId,
-                                    art.id,
-                                  );
-                                }
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(child: detail),
         ],
+        activeTabId: localDetailId,
+        onSelectTab: (id) {
+          if (id != localDetailId) {
+            c.bubbles.openLocalDetail(current.workspaceId, id);
+          }
+        },
+        body: detail,
       );
     }
 
-    return background;
+    final store = widget.settingsStore;
+    final placeholderEnabled =
+        store?.boolValue('cards.detailSidebarPlaceholderEnabled', true) ?? true;
+    final zoneConfig = loadPtiloDetailCustomization(
+      store,
+    ).resolveForContext(PtiloDetailContextIds.fromBubble(current));
+    final showPlaceholder =
+        !isPhone &&
+        !_placeholderClosedWorkspaces.contains(current.workspaceId) &&
+        placeholderEnabled &&
+        zoneConfig.presentationStyle == PtiloDetailPresentationStyle.sidePanel &&
+        zoneConfig.sidebarPinned;
+    if (!showPlaceholder) return background;
+    return PtiloDockedDetailRow(
+      placement: zoneConfig.sidebarSide == PtiloDetailSidebarSide.left
+          ? PtiloDetailPlacement.dockedLeft
+          : PtiloDetailPlacement.dockedRight,
+      sidebarWidth:
+          (_placeholderWidths[current.workspaceId] ?? zoneConfig.sidebarWidth)
+              .clamp(280.0, 820.0),
+      onResizeDelta: (delta) => setState(() {
+        final cur =
+            _placeholderWidths[current.workspaceId] ?? zoneConfig.sidebarWidth;
+        _placeholderWidths[current.workspaceId] = (cur + delta).clamp(
+          280.0,
+          820.0,
+        );
+      }),
+      onResizeEnd: () {
+        final width = _placeholderWidths[current.workspaceId];
+        if (width == null || store == null) return;
+        final currentCfg = loadPtiloDetailCustomization(store);
+        final next = currentCfg.updateEffectiveForContext(
+          PtiloDetailContextIds.fromBubble(current),
+          (cfg) => cfg.copyWith(sidebarWidth: width),
+        );
+        savePtiloDetailCustomization(store, next);
+      },
+      onCollapseSidebar: () =>
+          setState(() => _placeholderClosedWorkspaces.add(current.workspaceId)),
+      detail: PtiloIllustInspectorPlaceholder(
+        sidebarSide: zoneConfig.sidebarSide,
+      ),
+      background: background,
+    );
   }
 }

@@ -70,6 +70,8 @@ extension _PtiloDetailRelatedFocusLayout on _PtiloIllustInspectorPaneState {
                                                         .controller
                                                         .client,
                                                     fit: BoxFit.cover,
+                                                    isThumbnail: true,
+                                                    decodeLogicalWidth: 48,
                                                     fallbackTopColor:
                                                         scheme.primaryContainer,
                                                     fallbackBottomColor:
@@ -184,6 +186,8 @@ extension _PtiloDetailRelatedFocusLayout on _PtiloIllustInspectorPaneState {
                                               url: item.previewUrl,
                                               client: widget.controller.client,
                                               fit: BoxFit.cover,
+                                              isThumbnail: true,
+                                              decodeLogicalWidth: 200,
                                               fallbackTopColor:
                                                   scheme.surfaceContainerHigh,
                                               fallbackBottomColor:

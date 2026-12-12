@@ -14,7 +14,7 @@
     "localHint": "请先启动本机推理服务。Ollama 可用 http://127.0.0.1:11434/v1。",
     "cancel": "取消",
     "apply": "翻译",
-    "languagePack": "请先在 macOS 中下载日语和目标语言的翻译语言包。",
+    "languagePack": "Apple 系统翻译当前无法使用 $source → $target 的语言包。请检查这两个语言是否已下载，再重试。",
     "unavailable": "当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。",
     "unsupported": "Apple 系统翻译不支持当前语言组合。",
     "failed": "翻译失败，仍显示原文。可重试或切换引擎。",

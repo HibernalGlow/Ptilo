@@ -88,8 +88,8 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '翻译'
 	String get apply => '翻译';
 
-	/// zh-CN: '请先在 macOS 中下载日语和目标语言的翻译语言包。'
-	String get languagePack => '请先在 macOS 中下载日语和目标语言的翻译语言包。';
+	/// zh-CN: 'Apple 系统翻译当前无法使用 $source → $target 的语言包。请检查这两个语言是否已下载，再重试。'
+	String languagePack({required Object source, required Object target}) => 'Apple 系统翻译当前无法使用 ${source} → ${target} 的语言包。请检查这两个语言是否已下载，再重试。';
 
 	/// zh-CN: '当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。'
 	String get unavailable => '当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。';
@@ -228,7 +228,7 @@ extension on Translations {
 			'ptilo.localHint' => '请先启动本机推理服务。Ollama 可用 http://127.0.0.1:11434/v1。',
 			'ptilo.cancel' => '取消',
 			'ptilo.apply' => '翻译',
-			'ptilo.languagePack' => '请先在 macOS 中下载日语和目标语言的翻译语言包。',
+			'ptilo.languagePack' => ({required Object source, required Object target}) => 'Apple 系统翻译当前无法使用 ${source} → ${target} 的语言包。请检查这两个语言是否已下载，再重试。',
 			'ptilo.unavailable' => '当前宿主无法调用 Apple 系统翻译（需 macOS 26 或更高版本）。',
 			'ptilo.unsupported' => 'Apple 系统翻译不支持当前语言组合。',
 			'ptilo.failed' => '翻译失败，仍显示原文。可重试或切换引擎。',

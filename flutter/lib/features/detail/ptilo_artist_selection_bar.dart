@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
 
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -107,7 +108,7 @@ class PtiloArtistSelectionBar extends StatelessWidget {
   }
 }
 
-/// 桌面/平板画师气泡内多作品 Tab 条（对齐 CMP `PtiloArtistWorkspaceHost.kt` 的 `artworkTabs`）。
+/// 桌面/平板画师气泡内多作品 Tab 条（复用 `venire_side_detail` 内嵌标签条）。
 class PtiloArtistArtworkTabStrip extends StatelessWidget {
   const PtiloArtistArtworkTabStrip({
     super.key,
@@ -125,38 +126,25 @@ class PtiloArtistArtworkTabStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (openArtworks.isEmpty) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      key: const ValueKey('ptilo_artist_artwork_tab_strip'),
-      color: scheme.surfaceContainerLow,
-      child: SizedBox(
-        height: 44,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          children: [
-            VenireAnimatedPill(
-              icon: Icons.grid_view_rounded,
-              label: '作品墙',
-              selected: false,
-              onTap: onBackToGrid,
-            ),
-            const SizedBox(width: 6),
-            for (final art in openArtworks) ...[
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: VenireAnimatedPill(
-                  key: ValueKey('artist_artwork_tab_${art.id}'),
-                  selected: art.id == activeArtworkId,
-                  label: art.title,
-                  onTap: () => onSelectArtwork(art.id),
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
-          ],
-        ),
+    return VenireSideDetailTabStrip(
+      stripKey: const ValueKey('ptilo_artist_artwork_tab_strip'),
+      maxTabWidth: 180,
+      leading: VenireAnimatedPill(
+        icon: Icons.grid_view_rounded,
+        label: '作品墙',
+        selected: false,
+        onTap: onBackToGrid,
       ),
+      tabs: [
+        for (final art in openArtworks)
+          VenireSideDetailTab(
+            id: art.id,
+            label: art.title,
+            itemKey: ValueKey('artist_artwork_tab_${art.id}'),
+          ),
+      ],
+      activeTabId: activeArtworkId,
+      onSelectTab: onSelectArtwork,
     );
   }
 }

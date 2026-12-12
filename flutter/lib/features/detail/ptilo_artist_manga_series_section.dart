@@ -102,6 +102,8 @@ List<Widget> buildPtiloArtistMangaSeriesSlivers(
                                   url: coverUrl,
                                   client: controller.client,
                                   fit: BoxFit.cover,
+                                  isThumbnail: true,
+                                  decodeLogicalWidth: 80,
                                   fallbackIcon: Icons.auto_stories_rounded,
                                 ),
                               ),

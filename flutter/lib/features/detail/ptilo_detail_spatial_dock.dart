@@ -338,13 +338,17 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.t.ptilo;
+    final effectiveStyle = effectivePtiloDetailPresentationStyle(
+      context,
+      presentationStyle,
+    );
     final compact = config.compactButtons;
     final height = compact ? 28.0 : 30.0;
     final rules = config.normalizedToolbarRules();
 
     final visibleItems = <ConnectedButtonItem>[];
     final isSidePanel =
-        presentationStyle == PtiloDetailPresentationStyle.sidePanel;
+        effectiveStyle == PtiloDetailPresentationStyle.sidePanel;
 
     for (final rule in rules) {
       if (rule.placement != PtiloHeaderItemPlacement.visible) continue;
@@ -385,7 +389,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           if (onChangeStyle == null) break;
           visibleItems.add(
             PtiloDetailStyleSwitcher.buildConnectedItem(
-              presentationStyle: presentationStyle,
+              presentationStyle: effectiveStyle,
               sidebarSide: sidebarSide,
               onChangeStyle: previewOnly ? (_, _) {} : onChangeStyle!,
             ),
@@ -579,6 +583,9 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.t.ptilo;
     final scheme = Theme.of(context).colorScheme;
+    final effectivePresentationStyle = presentationStyle == null
+        ? null
+        : effectivePtiloDetailPresentationStyle(context, presentationStyle!);
     final effectiveShowHandle =
         showDragHandle && (toolbarConfig?.showDragHandle ?? true);
     final hasWindowToolbar =
@@ -603,7 +610,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
       final windowOverflow = hasWindowToolbar
           ? PtiloDetailUnifiedToolbar.buildOverflowItems(
               config: toolbarConfig!,
-              presentationStyle: presentationStyle!,
+              presentationStyle: effectivePresentationStyle!,
               sidebarSide: sidebarSide!,
               sidebarPinned: sidebarPinned,
               danmakuEnabled: danmakuEnabled,
@@ -635,9 +642,8 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
       ];
     }
 
-    final textStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
-      fontWeight: FontWeight.w700,
-    );
+    final textStyle = Theme.of(context).textTheme.labelMedium
+        ?.copyWith(fontWeight: FontWeight.w700);
     final more = moreContextMenuBuilder != null
         ? Builder(
             builder: (ctx) {
@@ -659,13 +665,6 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
             tooltip: l10n.more_actions,
             itemsBuilder: buildCombinedMoreItems,
             size: 32,
-          )
-        : moreMenuBuilder != null
-        ? PopupMenuButton<String>(
-            key: const ValueKey('ptilo_detail_more_menu'),
-            tooltip: l10n.more_actions,
-            onSelected: onSelectMoreAction,
-            itemBuilder: moreMenuBuilder!,
           )
         : onMore != null
         ? IconButton.filledTonal(
@@ -740,9 +739,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                     borderRadius: BorderRadius.circular(
                       isSideDrawerOpen ? 12 : 18,
                     ),
-                    border: Border.all(
-                      color: authorFg.withValues(alpha: 0.10),
-                    ),
+                    border: Border.all(color: authorFg.withValues(alpha: 0.10)),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
@@ -753,9 +750,18 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (isSideDrawerOpen)
-                            GlyphIcon(AppGlyphs.chevronBack, size: 15, color: authorFg)
+                            GlyphIcon(
+                              AppGlyphs.chevronBack,
+                              size: 15,
+                              color: authorFg,
+                            )
                           else
-                            GlyphIcon(AppGlyphs.account, fill: 1.0, size: 14, color: authorFg),
+                            GlyphIcon(
+                              AppGlyphs.account,
+                              fill: 1.0,
+                              size: 14,
+                              color: authorFg,
+                            ),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
@@ -769,7 +775,11 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                           ),
                           const SizedBox(width: 2),
                           if (!isSideDrawerOpen)
-                            GlyphIcon(AppGlyphs.chevronForward, size: 15, color: authorFg.withValues(alpha: 0.85)),
+                            GlyphIcon(
+                              AppGlyphs.chevronForward,
+                              size: 15,
+                              color: authorFg.withValues(alpha: 0.85),
+                            ),
                         ],
                       ),
                     ),
@@ -790,9 +800,11 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              for (var i = 0;
-                                  i < inlineWindowActions.length;
-                                  i++) ...[
+                              for (
+                                var i = 0;
+                                i < inlineWindowActions.length;
+                                i++
+                              ) ...[
                                 if (i > 0) const SizedBox(width: 4),
                                 inlineWindowActions[i],
                               ],
@@ -832,7 +844,12 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 14, color: scheme.onPrimaryContainer),
+                            GlyphIcon(
+                              AppGlyphs.openBook,
+                              fill: 1.0,
+                              size: 14,
+                              color: scheme.onPrimaryContainer,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               l10n.detail_read,
@@ -880,7 +897,11 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                                 turns: isExpanded ? 0.5 : 0.0,
                                 duration: VenireMotion.fastEffects,
                                 curve: VenireMotion.standardSpatialCurve,
-                                child: GlyphIcon(AppGlyphs.chevronUp, size: 15, color: expandFg.withValues(alpha: 0.85)),
+                                child: GlyphIcon(
+                                  AppGlyphs.chevronUp,
+                                  size: 15,
+                                  color: expandFg.withValues(alpha: 0.85),
+                                ),
                               ),
                             ],
                           ),

@@ -140,7 +140,8 @@ extension _PtiloArtistWorkspaceGridExt on _PtiloArtistWorkspaceState {
       _ArtistWorkspaceTab.links => pick(const ['url', 'service']),
       _ => pick(const ['published', 'added', 'date']),
     };
-    return Card.filled(
+    return VenireSurfaceCard(
+      padding: EdgeInsets.zero,
       margin: EdgeInsets.zero,
       child: ListTile(
         key: ValueKey('ptilo_artist_${tab.name}_$index'),
