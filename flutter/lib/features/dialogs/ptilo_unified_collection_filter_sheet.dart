@@ -117,6 +117,7 @@ Future<void> showPtiloCollectionFilterSheet(
   String? title,
   String? subtitle,
   int? totalCount,
+  List<({String name, String? translatedName, int count})> tagFacets = const [],
 }) {
   return _showUnifiedFilterModal(
     context,
@@ -126,6 +127,7 @@ Future<void> showPtiloCollectionFilterSheet(
     title: title,
     subtitle: subtitle,
     totalCount: totalCount,
+    tagFacets: tagFacets,
     onApply: onApply,
   );
 }
@@ -141,6 +143,7 @@ Future<void> _showUnifiedFilterModal(
   String? title,
   String? subtitle,
   int? totalCount,
+  List<({String name, String? translatedName, int count})> tagFacets = const [],
 }) {
   final width = MediaQuery.sizeOf(context).width;
   if (width >= 640) {
@@ -162,6 +165,7 @@ Future<void> _showUnifiedFilterModal(
             title: title,
             subtitle: subtitle,
             totalCount: totalCount,
+            tagFacets: tagFacets,
             onApply: onApply,
           ),
         ),
@@ -186,6 +190,7 @@ Future<void> _showUnifiedFilterModal(
         title: title,
         subtitle: subtitle,
         totalCount: totalCount,
+        tagFacets: tagFacets,
         onApply: onApply,
       ),
     ),
@@ -203,6 +208,7 @@ class _UnifiedFilterContent extends StatefulWidget {
     this.title,
     this.subtitle,
     this.totalCount,
+    this.tagFacets = const [],
   });
 
   final PtiloUnifiedFilterMode mode;
@@ -214,6 +220,7 @@ class _UnifiedFilterContent extends StatefulWidget {
   final String? title;
   final String? subtitle;
   final int? totalCount;
+  final List<({String name, String? translatedName, int count})> tagFacets;
 
   @override
   State<_UnifiedFilterContent> createState() => _UnifiedFilterContentState();
@@ -483,9 +490,75 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
       ('preview', ptiloL10n(context, '预览', 'Preview'), null),
     ];
 
+    final activeTagLower = _filter.tag?.trim().toLowerCase();
     final leftCol = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!_isSearchMode && widget.tagFacets.isNotEmpty)
+          bentoCard(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        ptiloL10n(context, '标签筛选', 'Tags'),
+                        style: tt.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (activeTagLower != null && activeTagLower.isNotEmpty)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: () =>
+                            _update(_filter.copyWith(clearTag: true)),
+                        child: Text(t.ptilo.artist_filter_all),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    VenireAnimatedPill(
+                      key: const ValueKey('ptilo_collection_tag_filter_all'),
+                      label: t.ptilo.artist_filter_all,
+                      selected:
+                          activeTagLower == null || activeTagLower.isEmpty,
+                      onTap: () => _update(_filter.copyWith(clearTag: true)),
+                    ),
+                    for (final facet in widget.tagFacets.take(24))
+                      VenireAnimatedPill(
+                        key: ValueKey(
+                          'ptilo_collection_tag_filter_${facet.name}',
+                        ),
+                        label:
+                            facet.translatedName != null &&
+                                facet.translatedName!.isNotEmpty
+                            ? '#${facet.translatedName} (${facet.count})'
+                            : '#${facet.name} (${facet.count})',
+                        selected: activeTagLower == facet.name.toLowerCase(),
+                        onTap: () {
+                          final isSelected =
+                              activeTagLower == facet.name.toLowerCase();
+                          _update(
+                            isSelected
+                                ? _filter.copyWith(clearTag: true)
+                                : _filter.copyWith(tag: facet.name),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         bentoCard(
           _isSearchMode
               ? Column(
@@ -558,7 +631,7 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Divider(
+                child: VenireDivider(
                   height: 1,
                   color: scheme.outlineVariant.withValues(alpha: 0.4),
                 ),
@@ -624,9 +697,6 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                         decoration: InputDecoration(
                           isDense: true,
                           labelText: ptiloL10n(context, '最低收藏', 'Min'),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                         ),
                       ),
                     ),
@@ -650,9 +720,6 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                         decoration: InputDecoration(
                           isDense: true,
                           labelText: ptiloL10n(context, '最高收藏', 'Max'),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                         ),
                       ),
                     ),
@@ -744,9 +811,6 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                             icon: const GlyphIcon(AppGlyphs.calendar, size: 16),
                             onPressed: () => _pickDate(isStart: true),
                           ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
                         ),
                       ),
                     ),
@@ -776,9 +840,6 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                           suffixIcon: IconButton(
                             icon: const GlyphIcon(AppGlyphs.calendar, size: 16),
                             onPressed: () => _pickDate(isStart: false),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                       ),
@@ -869,7 +930,7 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Divider(
+                child: VenireDivider(
                   height: 1,
                   color: scheme.outlineVariant.withValues(alpha: 0.4),
                 ),
@@ -994,7 +1055,7 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Divider(
+                child: VenireDivider(
                   height: 1,
                   color: scheme.outlineVariant.withValues(alpha: 0.4),
                 ),
@@ -1152,9 +1213,6 @@ class _UnifiedFilterContentState extends State<_UnifiedFilterContent> {
                             _update(_filter.copyWith(query: ''));
                           },
                         ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
                 ),
               ),
             ],

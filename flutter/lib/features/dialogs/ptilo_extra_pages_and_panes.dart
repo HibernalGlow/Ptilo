@@ -177,7 +177,8 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
         if (!_enabled) {
           return Center(
             key: const ValueKey('ptilo_r18_hidden_gate'),
-            child: Card(
+            child: VenireSurfaceCard(
+              padding: EdgeInsets.zero,
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -337,26 +338,20 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                                     ? IconButton.filledTonal(
                                         key: _layoutBtnKey,
                                         onPressed: () {
-                                          final values =
-                                              PtiloFeedLayoutMode.values;
-                                          final next =
-                                              values[(values.indexOf(layout) +
-                                                      1) %
-                                                  values.length];
-                                          c.setLayoutModeFor('r18', next);
+                                          c.setLayoutModeFor(
+                                            'r18',
+                                            layout.nextSelectable,
+                                          );
                                         },
                                         icon: VenireAutoGlyphIcon.fromIconData(icon, size: 18),
                                       )
                                     : FilledButton.tonalIcon(
                                         key: _layoutBtnKey,
                                         onPressed: () {
-                                          final values =
-                                              PtiloFeedLayoutMode.values;
-                                          final next =
-                                              values[(values.indexOf(layout) +
-                                                      1) %
-                                                  values.length];
-                                          c.setLayoutModeFor('r18', next);
+                                          c.setLayoutModeFor(
+                                            'r18',
+                                            layout.nextSelectable,
+                                          );
                                         },
                                         style: FilledButton.styleFrom(
                                           visualDensity: VisualDensity.compact,
@@ -839,7 +834,7 @@ class _PtiloNovelRecommendationCardStreamState
                   ),
               ],
             ),
-          if (feed.loading) const LinearProgressIndicator(),
+          if (feed.loading) const M3EProgressIndicator.linear(),
           if (!_showTags && feed.nextOffset != null)
             Center(
               child: FilledButton.tonal(
@@ -893,7 +888,8 @@ class PtiloOfficialFavoritesPane extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         for (final e in artists.entries)
-          Card(
+          VenireSurfaceCard(
+            padding: EdgeInsets.zero,
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               title: Text(e.value),
@@ -938,7 +934,9 @@ class PtiloStatsSummaryWidgets extends StatelessWidget {
     ];
     final maxVal = rows.fold<int>(1, (a, b) => a > b.$2 ? a : b.$2);
 
-    return Card(
+    return VenireSurfaceCard(
+
+      padding: EdgeInsets.zero,
       key: const ValueKey('ptilo_stats_widgets'),
       child: Padding(
         padding: const EdgeInsets.all(16),

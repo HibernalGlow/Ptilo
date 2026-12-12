@@ -84,6 +84,9 @@ class PtiloFeedDensityPanel extends StatelessWidget {
       'cards.mergeSingleImagePosts': false,
       'cards.cardTagDisplayMode': PtiloCardTagDisplayMode.off.storageValue,
       'cards.cardShowTags': false,
+      'cards.masonryHorizontalMode': false,
+      'cards.masonryHoverMagnifier': false,
+      'cards.socialHorizontalMode': false,
     });
     controller.setCardAspectMode(PtiloCardAspectMode.masonry);
     controller.setMasonryMultiImageCarousel(true);
@@ -239,6 +242,39 @@ class PtiloFeedDensityPanel extends StatelessWidget {
                     },
                   ),
                   _SwitchRow(
+                    title: ptiloL10n(context, '横向翻页模式', 'Horizontal Paging'),
+                    subtitle: ptiloL10n(
+                      context,
+                      '移动端左右滑动，桌面端滚轮上下切页',
+                      'Swipe on mobile; mouse wheel turns pages on desktop',
+                    ),
+                    value: store.boolValue(
+                      'cards.masonryHorizontalMode',
+                      false,
+                    ),
+                    onChanged: (v) =>
+                        store.setValue('cards.masonryHorizontalMode', v),
+                  ),
+                  if (isVenireDesktopPlatform)
+                    _SwitchRow(
+                      title: ptiloL10n(
+                        context,
+                        '悬停磁力放大镜',
+                        'Hover Magnetic Lens',
+                      ),
+                      subtitle: ptiloL10n(
+                        context,
+                        '悬停卡片磁力波浪放大并展示更多信息',
+                        'Magnetic wave zoom with extra artwork details on hover',
+                      ),
+                      value: store.boolValue(
+                        'cards.masonryHoverMagnifier',
+                        false,
+                      ),
+                      onChanged: (v) =>
+                          store.setValue('cards.masonryHoverMagnifier', v),
+                    ),
+                  _SwitchRow(
                     title: ptiloL10n(context, '轻滑平滑翻项', 'Swipe Step Scroll'),
                     subtitle: ptiloL10n(
                       context,
@@ -316,6 +352,20 @@ class PtiloFeedDensityPanel extends StatelessWidget {
                     ],
                   ),
                   _SwitchRow(
+                    title: ptiloL10n(context, '横向翻页模式', 'Horizontal Paging'),
+                    subtitle: ptiloL10n(
+                      context,
+                      '移动端左右滑动，桌面端滚轮上下切页',
+                      'Swipe on mobile; mouse wheel turns pages on desktop',
+                    ),
+                    value: store.boolValue(
+                      'cards.socialHorizontalMode',
+                      false,
+                    ),
+                    onChanged: (v) =>
+                        store.setValue('cards.socialHorizontalMode', v),
+                  ),
+                  _SwitchRow(
                     title: ptiloL10n(context, '轻滑平滑翻项', 'Swipe Step Scroll'),
                     subtitle: ptiloL10n(
                       context,
@@ -382,20 +432,16 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return Card.filled(
-      margin: EdgeInsets.zero,
+    final card = M3ECard(
+      variant: M3ECardVariant.filled,
+      padding: EdgeInsets.zero,
       color: active
           ? Color.alphaBlend(
               scheme.secondaryContainer.withValues(alpha: 0.42),
               scheme.surfaceContainerHigh,
             )
           : scheme.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: active
-            ? BorderSide(color: scheme.primary.withValues(alpha: 0.35))
-            : BorderSide.none,
-      ),
+      borderRadius: BorderRadius.circular(16),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Column(
@@ -424,6 +470,15 @@ class _Section extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (!active) return card;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
+      ),
+      child: card,
     );
   }
 }

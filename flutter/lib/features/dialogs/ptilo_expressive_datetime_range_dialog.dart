@@ -450,9 +450,6 @@ class _ExpressiveDateTimeRangeBodyState
                           icon: const GlyphIcon(AppGlyphs.close, size: 16),
                           onPressed: () => _updateActive(null),
                         ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
                 ),
               ),
               const SizedBox(height: 10),
