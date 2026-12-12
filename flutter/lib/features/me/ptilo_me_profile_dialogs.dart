@@ -91,7 +91,6 @@ class _PtiloPersonalProfileDialogState
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
-    final auth = c.authStatus;
     final width = VenireViewportScope.widthOf(context);
     final isPhone = width < 600;
     final dlgWidth = isPhone ? width * 0.96 : math.min(width * 0.86, 1020.0);
@@ -165,8 +164,10 @@ class _PtiloPersonalProfileDialogState
                       Row(
                         children: [
                           PtiloAvatarImage(
-                            url: auth?.activeAvatarUrl ?? '',
-                            name: auth?.activeUserName ?? t.ptilo.guest,
+                            url: c.resolvedActiveAccountProfile.avatarUrl,
+                            name: c.resolvedActiveAccountProfile.authenticated
+                                ? c.resolvedActiveAccountProfile.displayName
+                                : t.ptilo.guest,
                             client: c.client,
                             size: isPhone ? 52 : 64,
                           ),
@@ -179,8 +180,12 @@ class _PtiloPersonalProfileDialogState
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        auth?.activeUserName ??
-                                            t.ptilo.not_signed_in_guest,
+                                        c.resolvedActiveAccountProfile
+                                                .authenticated
+                                            ? c
+                                                  .resolvedActiveAccountProfile
+                                                  .displayName
+                                            : t.ptilo.not_signed_in_guest,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style:
@@ -192,7 +197,12 @@ class _PtiloPersonalProfileDialogState
                                                 ),
                                       ),
                                     ),
-                                    if (auth?.authenticated == true) ...[
+                                    if (c
+                                            .resolvedActiveAccountProfile
+                                            .authenticated &&
+                                        c
+                                            .resolvedActiveAccountProfile
+                                            .isPremium) ...[
                                       const SizedBox(width: 8),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
@@ -218,8 +228,13 @@ class _PtiloPersonalProfileDialogState
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  auth?.authenticated == true
-                                      ? '@${auth!.activeUserAccount} · UID ${auth.activeUserId}'
+                                  c.resolvedActiveAccountProfile.authenticated
+                                      ? (c
+                                                .resolvedActiveAccountProfile
+                                                .accountHandle
+                                                .isNotEmpty
+                                            ? '@${c.resolvedActiveAccountProfile.accountHandle} · UID ${c.resolvedActiveAccountProfile.userId ?? ''}'
+                                            : 'UID ${c.resolvedActiveAccountProfile.userId ?? ''}')
                                       : t.ptilo.browsing_the_public_tour_feed,
                                   style: textTheme.bodySmall?.copyWith(
                                     color: scheme.onSurfaceVariant,
