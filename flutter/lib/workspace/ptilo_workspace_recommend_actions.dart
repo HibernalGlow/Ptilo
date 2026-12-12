@@ -131,6 +131,9 @@ extension PtiloWorkspaceRecommendations on PtiloWorkspaceController {
     } finally {
       if (!_disposed && identical(feed, recommendHistory.feed(type)))
         _notifyWorkspaceListeners();
+      if (type == PtiloRecommendationType.artist) {
+        syncSpecialPanelAvatar(SpecialPanelKind.recommendedArtists);
+      }
     }
   }
 

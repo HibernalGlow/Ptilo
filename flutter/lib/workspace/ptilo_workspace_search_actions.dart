@@ -702,6 +702,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
             : nextCursor;
       }
       lastSearchError = null;
+      syncSpecialPanelAvatar(SpecialPanelKind.search);
     } catch (e) {
       if (_disposed || gen != _searchGeneration) return;
       lastSearchError = '$e';

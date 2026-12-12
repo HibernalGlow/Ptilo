@@ -445,7 +445,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       triggerExternal: false,
     );
     _controller.executeRemoteSearch(refresh: true);
-    _controller.bubbles.openSpecialPanel(
+    _controller.openSpecialPanelBubble(
       SpecialPanelKind.search,
       initialWindowMode: WorkspaceWindowMode.floating,
     );
@@ -459,7 +459,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     bool defaultInBubble = false,
   }) {
     if (_settingsStore.boolValue(settingKey, defaultInBubble)) {
-      _controller.bubbles.openSpecialPanel(
+      _controller.openSpecialPanelBubble(
         kind,
         initialWindowMode: WorkspaceWindowMode.floating,
       );
@@ -756,7 +756,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                           if (_activeTab == PtiloTab.search) {
                             _backToPreviousTab();
                           }
-                          _controller.bubbles.openSpecialPanel(
+                          _controller.openSpecialPanelBubble(
                             SpecialPanelKind.search,
                             initialWindowMode: WorkspaceWindowMode.floating,
                           );
@@ -765,7 +765,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                           if (_activeTab == PtiloTab.search) {
                             _backToPreviousTab();
                           }
-                          _controller.bubbles.openSpecialPanel(
+                          _controller.openSpecialPanelBubble(
                             SpecialPanelKind.localRanking,
                             initialWindowMode: WorkspaceWindowMode.floating,
                           );
@@ -867,7 +867,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                           if (_activeTab == PtiloTab.quickReview) {
                             _backToPreviousTab();
                           }
-                          _controller.bubbles.openSpecialPanel(
+                          _controller.openSpecialPanelBubble(
                             SpecialPanelKind.quickReview,
                             initialWindowMode: WorkspaceWindowMode.floating,
                           );
@@ -957,7 +957,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                           if (_activeTab == PtiloTab.settings) {
                             _backToPreviousTab();
                           }
-                          _controller.bubbles.openSpecialPanel(
+                          _controller.openSpecialPanelBubble(
                             SpecialPanelKind.settings,
                             initialWindowMode: WorkspaceWindowMode.floating,
                           );

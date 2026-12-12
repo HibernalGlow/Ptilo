@@ -232,6 +232,66 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
   }
 
+  /// 打开特殊面板气泡，并把当前内容的第一张图设为气泡头像，
+  /// 让搜索 / 快速回顾等不再只有类型图标，多个实例也能靠内容区分。
+  WorkspaceBubbleItem openSpecialPanelBubble(
+    SpecialPanelKind kind, {
+    bool singleInstance = true,
+    bool focus = true,
+    WorkspaceWindowMode? initialWindowMode,
+  }) {
+    final item = bubbles.openSpecialPanel(
+      kind,
+      singleInstance: singleInstance,
+      focus: focus,
+      initialWindowMode: initialWindowMode,
+    );
+    syncSpecialPanelAvatar(kind);
+    return item;
+  }
+
+  /// 把特殊面板气泡的头像同步成当前内容的第一张图；没有内容或面板未打开时不动。
+  void syncSpecialPanelAvatar(SpecialPanelKind kind) {
+    final url = _firstPanelThumbnail(kind);
+    if (url.isEmpty) return;
+    WorkspaceBubbleItem? target;
+    for (final ws in bubbles.workspaces) {
+      if (ws.specialPanelKind == kind) {
+        target = ws;
+        break;
+      }
+    }
+    if (target == null || target.avatarUrl == url) return;
+    bubbles.updateWorkspaceMeta(target.workspaceId, avatarUrl: url);
+  }
+
+  String _firstPanelThumbnail(SpecialPanelKind kind) {
+    final PtiloArtworkItem? first;
+    switch (kind) {
+      case SpecialPanelKind.search:
+        first = searchResultArtworks.firstOrNull;
+      case SpecialPanelKind.quickReview:
+        first = quickReviewWorks.firstOrNull;
+      case SpecialPanelKind.localRanking:
+        first = localRankingItems.firstOrNull ?? rankingItems.firstOrNull;
+      case SpecialPanelKind.recommendedArtists:
+        final items = recommendHistory
+            .feed(PtiloRecommendationType.artist)
+            .items;
+        first = items.isEmpty
+            ? null
+            : recommendationSnapshotArtwork(
+                items.first,
+                PtiloRecommendationType.artist,
+              );
+      case SpecialPanelKind.settings:
+        first = null;
+    }
+    if (first == null) return '';
+    final thumbnail = first.cardThumbnailUrl;
+    return thumbnail.isNotEmpty ? thumbnail : first.previewUrl;
+  }
+
   void openArtistBubble(
     String artistId,
     String artistName, {

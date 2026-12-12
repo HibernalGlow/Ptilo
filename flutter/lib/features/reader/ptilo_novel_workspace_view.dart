@@ -261,7 +261,7 @@ class _PtiloNovelWorkspaceViewState extends State<PtiloNovelWorkspaceView> {
           (tag) {
             c.setSearchQuery(tag);
             c.executeRemoteSearch(refresh: true);
-            c.bubbles.openSpecialPanel(
+            c.openSpecialPanelBubble(
               SpecialPanelKind.search,
               initialWindowMode: WorkspaceWindowMode.floating,
             );

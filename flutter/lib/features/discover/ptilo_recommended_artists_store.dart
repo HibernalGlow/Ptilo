@@ -39,7 +39,7 @@ Future<void> showPtiloArtistRecommendations(
             if (onPopOutToBubble != null) {
               onPopOutToBubble();
             } else {
-              controller.bubbles.openSpecialPanel(
+              controller.openSpecialPanelBubble(
                 SpecialPanelKind.recommendedArtists,
                 initialWindowMode: WorkspaceWindowMode.floating,
               );

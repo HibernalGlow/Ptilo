@@ -393,7 +393,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
                   onOpenTagSearch: (tag) {
                     c.setSearchQuery(tag);
                     c.executeRemoteSearch(refresh: true);
-                    c.bubbles.openSpecialPanel(
+                    c.openSpecialPanelBubble(
                       SpecialPanelKind.search,
                       initialWindowMode: WorkspaceWindowMode.floating,
                     );
@@ -401,7 +401,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
                   onSearchTagFromMenu: (tag) {
                     c.setSearchQuery(tag);
                     c.executeRemoteSearch(refresh: true);
-                    c.bubbles.openSpecialPanel(
+                    c.openSpecialPanelBubble(
                       SpecialPanelKind.search,
                       initialWindowMode: WorkspaceWindowMode.floating,
                     );

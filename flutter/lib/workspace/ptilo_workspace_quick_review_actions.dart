@@ -146,6 +146,7 @@ extension PtiloWorkspaceQuickReviewActions on PtiloWorkspaceController {
       for (final id in ids ?? const [])
         if (byId['$id'] case final work?) work,
     ];
+    syncSpecialPanelAvatar(SpecialPanelKind.quickReview);
     quickReview.restoreFromJson(state, accountId: accountId);
     quickReview.setExternalError(data['error'] as String?);
   }

@@ -93,6 +93,7 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
         resume = true;
         localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
         localRankingItems = _mapLocalRankingItems(res['items']);
+        syncSpecialPanelAvatar(SpecialPanelKind.localRanking);
         final run = res['run'];
         if (run is Map) localRankingRun = run.cast<String, Object?>();
         _notifyWorkspaceListeners();

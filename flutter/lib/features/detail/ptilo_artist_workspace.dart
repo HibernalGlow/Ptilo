@@ -264,7 +264,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       c.clearSearchArtistFilters();
       c.setSearchQuery(tag);
     }
-    c.bubbles.openSpecialPanel(
+    c.openSpecialPanelBubble(
       SpecialPanelKind.search,
       initialWindowMode: WorkspaceWindowMode.floating,
     );
