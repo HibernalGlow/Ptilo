@@ -49,6 +49,65 @@ final class PtiloRecommendHistoryController {
     }
   }
 
+  /// Hydrates cloud-synced placeholder snapshots (`ptilo-reading-cloud-ref`)
+  /// in bounded 24-item chunks so restored recommendation feeds never render
+  /// blank `?` cards.
+  Future<void> hydratePlaceholders(
+    PtiloRecommendationType type, {
+    void Function(PtiloRecommendationFeed feed)? onChunkHydrated,
+  }) async {
+    final current = feed(type);
+    final batchId = current.batchId;
+    final account = accountId;
+    if (account == 0 ||
+        batchId == null ||
+        current.hydrating ||
+        !current.hasCloudPlaceholders) {
+      return;
+    }
+    current.hydrating = true;
+    try {
+      final total = current.items.length;
+      for (var start = 0; start < total; start += 24) {
+        if (!identical(current, _feeds[type]) ||
+            accountId != account ||
+            current.batchId != batchId) {
+          return;
+        }
+        final length = (total - start).clamp(0, 24);
+        final slice = current.items.skip(start).take(length);
+        if (!slice.any(isPtiloCloudRecommendationPlaceholder)) continue;
+        final hydrated = await client.readRecommendationBatch(
+          account,
+          batchId,
+          offset: start,
+          limit: length,
+          hydrate: true,
+        );
+        if (!identical(current, _feeds[type]) ||
+            accountId != account ||
+            current.batchId != batchId) {
+          return;
+        }
+        final replacements = <Object?, PtiloRecommendationSnapshot>{
+          for (final item in hydrated.items)
+            if (!isPtiloCloudRecommendationPlaceholder(item)) item['id']: item,
+        };
+        if (replacements.isEmpty) continue;
+        current.items = [
+          for (final item in current.items)
+            if (isPtiloCloudRecommendationPlaceholder(item))
+              replacements[item['id']] ?? item
+            else
+              item,
+        ];
+        onChunkHydrated?.call(current);
+      }
+    } finally {
+      current.hydrating = false;
+    }
+  }
+
   Future<int> insertRelated(int anchor) async {
     final current = feed(PtiloRecommendationType.illust);
     final batch = current.batchId;
@@ -91,10 +150,19 @@ final class PtiloRecommendHistoryController {
   }
 }
 
+const String kPtiloCloudRecommendationPlaceholder = 'ptilo-reading-cloud-ref';
+
+bool isPtiloCloudRecommendationPlaceholder(PtiloRecommendationSnapshot item) =>
+    item['type'] == kPtiloCloudRecommendationPlaceholder;
+
 final class PtiloRecommendationFeed {
   String? batchId;
   int? nextOffset;
   bool loading = false;
+  bool hydrating = false;
   List<PtiloRecommendationSnapshot> items = const [];
   final Set<int> derivedAnchors = {};
+
+  bool get hasCloudPlaceholders =>
+      items.any(isPtiloCloudRecommendationPlaceholder);
 }

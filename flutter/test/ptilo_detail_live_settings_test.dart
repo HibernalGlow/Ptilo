@@ -8,11 +8,13 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_media_preferences.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_media_player/venire_media_player.dart';
 
 Widget _buildHostApp({
   required PtiloArtworkItem artwork,
@@ -524,6 +526,69 @@ void main() {
     expect(
       find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('详情页设置可切换 Rossi / Fushi / WebView 播放器内核并持久化', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 840);
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(() {
+      controller.dispose();
+      store.dispose();
+    });
+    expect(
+      PtiloMediaPreferences(store).backend,
+      MediaPlayerBackendKind.rossi,
+    );
+
+    await tester.pumpWidget(
+      _buildHostApp(
+        artwork: PtiloWorkspaceController.catalog.first,
+        controller: controller,
+        store: store,
+        isPhone: false,
+        detailContextId: PtiloDetailContextIds.quickReview,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ptilo_detail_more_menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('detail_more_open_live_settings')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final webViewPill = find.byKey(
+      ValueKey('detail_live_player_backend_${MediaPlayerBackendKind.webview}'),
+    );
+    await tester.ensureVisible(webViewPill);
+    await tester.tap(webViewPill);
+    await tester.pumpAndSettle();
+    expect(
+      store.stringValue(PtiloMediaPreferences.backendKey, ''),
+      MediaPlayerBackendKind.webview.name,
+    );
+    expect(
+      PtiloMediaPreferences(store).backend,
+      MediaPlayerBackendKind.webview,
+    );
+
+    final fushiPill = find.byKey(
+      ValueKey('detail_live_player_backend_${MediaPlayerBackendKind.fushi}'),
+    );
+    await tester.ensureVisible(fushiPill);
+    await tester.tap(fushiPill);
+    await tester.pumpAndSettle();
+    expect(
+      store.stringValue(PtiloMediaPreferences.backendKey, ''),
+      MediaPlayerBackendKind.fushi.name,
     );
   });
 }

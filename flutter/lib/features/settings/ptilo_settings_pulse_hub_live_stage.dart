@@ -218,10 +218,10 @@ class _PtiloPulseHubLiveStageState extends State<PtiloPulseHubLiveStage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Wrap(
                 spacing: 6,
-                runSpacing: 6,
+                runSpacing: 5,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   PtiloExpressiveToggleChip(
@@ -262,10 +262,10 @@ class _PtiloPulseHubLiveStageState extends State<PtiloPulseHubLiveStage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Wrap(
                 spacing: 6,
-                runSpacing: 6,
+                runSpacing: 5,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   PtiloConnectedPillGroup<String>(

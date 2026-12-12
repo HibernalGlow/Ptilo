@@ -12,9 +12,11 @@ import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_car
 import 'package:ptilo_flutter/features/downloads/ptilo_download_thumbnail.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_download_studio.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -62,6 +64,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   PtiloDownloadStatusGroup _statusGroup = PtiloDownloadStatusGroup.all;
   PtiloDownloadGrouping _grouping = PtiloDownloadGrouping.none;
   bool _showTemplateEditor = false;
+  bool _lockToActiveSite = true;
   ({int running, int completed, int failed, Set<String> filteredIds})?
   _rustSummary;
   int _lastQueueSig = -1;
@@ -101,8 +104,29 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
     openDetail(artwork);
   }
 
+  Future<void> _openTaskInRossi(PtiloDownloadTaskSummary task) async {
+    final handoff = PtiloRossiHandoffScope.maybeOf(context);
+    if (handoff == null) return;
+    final artwork = await widget.controller.resolveArtworkForDownloadTask(task);
+    if (!mounted) return;
+    await handoff(artwork);
+  }
+
+  VoidCallback? _rossiActionForTask(
+    BuildContext context,
+    PtiloDownloadTaskSummary task,
+  ) {
+    if (task.nativeId.startsWith('novel:')) return null;
+    if (PtiloRossiHandoffScope.maybeOf(context) == null) return null;
+    return () => _openTaskInRossi(task);
+  }
+
   Future<void> _syncQueueFromRust() async {
-    final tasks = widget.controller.downloadTasks;
+    final site = PtiloActiveSiteScope.of(context);
+    final tasks = widget.controller.downloadsForSite(
+      site,
+      lockedToSite: _lockToActiveSite,
+    );
     final stateFilter = switch (_filterIndex) {
       1 => 'running',
       2 => 'completed',
@@ -110,6 +134,8 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
       _ => 'all',
     };
     final sig = Object.hash(
+      site.workspaceId,
+      _lockToActiveSite,
       stateFilter,
       Object.hashAll([for (final t in tasks) Object.hash(t.taskId, t.status)]),
     );
@@ -162,13 +188,13 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   Widget _buildContent(BuildContext context) {
     _syncQueueFromRust();
     final c = widget.controller;
+    final site = PtiloActiveSiteScope.of(context);
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final width = VenireViewportScope.widthOf(context);
-    final isPhone = width < 600;
+    final isPhone = VenireViewportScope.isCompactOf(context);
     final padH = isPhone ? 12.0 : 24.0;
 
-    final tasks = c.downloadTasks;
+    final tasks = c.downloadsForSite(site, lockedToSite: _lockToActiveSite);
     final runningCount =
         _rustSummary?.running ??
         tasks
@@ -392,6 +418,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
       children: [
         if (widget.showBackButton && widget.onBack != null) ...[
           IconButton.filledTonal(
+            key: const ValueKey('ptilo_top_bar_back_button'),
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints.tightFor(width: 34, height: 34),
             padding: EdgeInsets.zero,
@@ -470,6 +497,21 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                 maxVisibleActions: isPhone ? 2 : 4,
               ),
               const SizedBox(height: 8),
+              if (!site.isMultiSource) ...[
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PtiloSiteScopeLockPill(
+                    site: site,
+                    lockedToSite: _lockToActiveSite,
+                    compact: isPhone,
+                    onToggle: () => setState(() {
+                      _lockToActiveSite = !_lockToActiveSite;
+                      _lastQueueSig = -1;
+                    }),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               PtiloDownloadCompactStatsBar(
                 controller: c,
                 labels: centerLabels,
@@ -578,6 +620,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                         task: task,
                         labels: centerLabels,
                         onOpenDetail: () => _openTaskDetail(task),
+                        onOpenInRossi: _rossiActionForTask(context, task),
                         anchorPosition: details.globalPosition,
                       ),
                       child: Material(
@@ -593,6 +636,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                             task: task,
                             labels: centerLabels,
                             onOpenDetail: () => _openTaskDetail(task),
+                            onOpenInRossi: _rossiActionForTask(context, task),
                           ),
                           child: Stack(
                             fit: StackFit.expand,
@@ -611,6 +655,32 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                                   ),
                                 ),
                               ),
+                              if (task.isFromRossi || task.tags.isNotEmpty)
+                                Positioned(
+                                  top: 6,
+                                  left: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: scheme.tertiaryContainer
+                                          .withValues(alpha: 0.92),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      task.tags.isNotEmpty
+                                          ? task.tags.first
+                                          : 'Rossi 下载',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: scheme.onTertiaryContainer,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               Positioned(
                                 top: 6,
                                 right: 6,
@@ -645,6 +715,10 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                                             labels: centerLabels,
                                             onOpenDetail: () =>
                                                 _openTaskDetail(task),
+                                            onOpenInRossi: _rossiActionForTask(
+                                              context,
+                                              task,
+                                            ),
                                           ),
                                     ),
                                   ],
@@ -723,6 +797,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                         task: task,
                         labels: centerLabels,
                         onOpenDetail: () => _openTaskDetail(task),
+                        onOpenInRossi: _rossiActionForTask(context, task),
                         anchorPosition: anchorPosition,
                       ),
                     );

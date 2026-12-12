@@ -106,7 +106,8 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
               ],
             );
             final selectEnabled = selectableCount > 0 || _selecting;
-            final followEnabled = profile != null && !_followBusy;
+            final followEnabled =
+                (profile != null || externalSource != null) && !_followBusy;
             final activeFilter = c.collectionFilterFor('artist:$_id');
             final actionSpecs = <PtiloHeaderActionSpec>[
               if (tab.showsArtwork) ...[
@@ -211,7 +212,7 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
                     ),
                   ),
                 ),
-              if (externalSource == null) ...[
+              if (externalSource == null)
                 PtiloHeaderActionSpec(
                   id: 'scoped_search',
                   key: const ValueKey('ptilo_artist_scoped_search_btn'),
@@ -220,40 +221,51 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
                   icon: const GlyphIcon(AppGlyphs.search, size: 17),
                   onPressed: () => _openSearch(artistName: name),
                 ),
-                PtiloHeaderActionSpec(
-                  id: 'related',
-                  key: const ValueKey('ptilo_artist_related_btn'),
-                  label: labels.artist_related_title,
-                  tooltip: labels.artist_related_title,
-                  icon: const GlyphIcon(AppGlyphs.account, fill: 1.0, size: 17),
-                  defaultPlacement: PtiloHeaderItemPlacement.overflow,
-                  onPressed: () => showPtiloRelatedArtistsSheet(
-                    context,
-                    controller: c,
-                    artistId: _artistId,
-                    artistName: name,
-                  ),
+              PtiloHeaderActionSpec(
+                id: 'open_in_browser',
+                key: const ValueKey('ptilo_artist_open_browser_btn'),
+                label: '在浏览器打开原站',
+                tooltip: '在浏览器打开原站',
+                icon: VenireAutoGlyphIcon.fromIconData(
+                  Icons.open_in_new_rounded,
+                  size: 17,
                 ),
-                PtiloHeaderActionSpec(
-                  id: 'follow',
-                  key: const ValueKey('ptilo_artist_follow_btn'),
-                  label: followed
-                      ? labels.artist_workspace_unfollow
-                      : labels.artist_workspace_follow,
-                  tooltip: followed
-                      ? labels.artist_workspace_unfollow
-                      : labels.artist_workspace_follow,
-                  selected: followed,
-                  enabled: followEnabled,
-                  icon: VenireAutoGlyphIcon.fromIconData(
-                    followed
-                        ? Icons.person_remove_rounded
-                        : Icons.person_add_rounded,
-                    size: 17,
-                  ),
-                  onPressed: followEnabled ? _toggleFollow : null,
+                defaultPlacement: PtiloHeaderItemPlacement.overflow,
+                onPressed: () => c.openArtistInBrowser(_artistId),
+              ),
+              PtiloHeaderActionSpec(
+                id: 'related',
+                key: const ValueKey('ptilo_artist_related_btn'),
+                label: labels.artist_related_title,
+                tooltip: labels.artist_related_title,
+                icon: const GlyphIcon(AppGlyphs.account, fill: 1.0, size: 17),
+                defaultPlacement: PtiloHeaderItemPlacement.overflow,
+                onPressed: () => showPtiloRelatedArtistsSheet(
+                  context,
+                  controller: c,
+                  artistId: _artistId,
+                  artistName: name,
                 ),
-              ],
+              ),
+              PtiloHeaderActionSpec(
+                id: 'follow',
+                key: const ValueKey('ptilo_artist_follow_btn'),
+                label: followed
+                    ? labels.artist_workspace_unfollow
+                    : labels.artist_workspace_follow,
+                tooltip: followed
+                    ? labels.artist_workspace_unfollow
+                    : labels.artist_workspace_follow,
+                selected: followed,
+                enabled: followEnabled,
+                icon: VenireAutoGlyphIcon.fromIconData(
+                  followed
+                      ? Icons.person_remove_rounded
+                      : Icons.person_add_rounded,
+                  size: 17,
+                ),
+                onPressed: followEnabled ? _toggleFollow : null,
+              ),
             ];
             void openCustomizer() {
               PtiloTopBarContextRegistry.openCustomizer<_ArtistWorkspaceTab>(

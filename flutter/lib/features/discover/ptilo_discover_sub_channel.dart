@@ -41,8 +41,11 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
   ) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
-    final isCompact = availableWidth < 600;
-    final isMedium = availableWidth >= 600 && availableWidth < 1024;
+    final isManualOverride = VenireViewportScope.isManualOverrideOf(context);
+    final isCompact = isManualOverride
+        ? VenireViewportScope.isCompactOf(context)
+        : availableWidth < 600;
+    final isMedium = !isCompact && availableWidth < 1024;
     final horizontalPad = isCompact ? 14.0 : (isMedium ? 16.0 : 20.0);
     final subScopeKey = 'discover_ch:${channel.name}';
     final rawItems = switch (channel) {

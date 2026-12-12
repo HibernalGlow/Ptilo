@@ -12,6 +12,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 typedef PtiloLocalVideoPicker = Future<String?> Function();
 
@@ -142,6 +143,9 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
   String _resolvedBackendLabel(BuildContext context) {
     if (_backendKind == MediaPlayerBackendKind.rossi) {
       return ptiloL10n(context, 'Rossi MPV', 'Rossi MPV');
+    }
+    if (_backendKind == MediaPlayerBackendKind.webview) {
+      return context.t.ptilo.video_player_webview;
     }
     return FushiMediaHostRegistry.instance.hasLiveHostController
         ? ptiloL10n(context, 'Fushi 宿主内核', 'Fushi Host')
@@ -823,6 +827,11 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
                 value: MediaPlayerBackendKind.rossi,
                 label: ptiloL10n(context, 'Rossi MPV 对照', 'Rossi MPV'),
                 icon: Icons.movie_filter_rounded,
+              ),
+              (
+                value: MediaPlayerBackendKind.webview,
+                label: context.t.ptilo.video_player_webview,
+                icon: Icons.public_rounded,
               ),
             ],
           ),

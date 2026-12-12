@@ -347,6 +347,18 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
             background: scheme.primary,
             foreground: scheme.onPrimary,
           ),
+        if (art.isAnimatedGif)
+          _CornerBadge(
+            key: ValueKey('ptilo_waterfall_gif_badge_${art.id}'),
+            icon: const GlyphIcon(
+              AppGlyphs.play,
+              size: 11,
+              color: Colors.white,
+            ),
+            label: 'GIF',
+            background: Colors.black.withValues(alpha: 0.72),
+            foreground: Colors.white,
+          ),
         if ((art.pageCount > 1 || mediaUrls.length > 1) &&
             cardInfo.showPageBadge)
           _CornerBadge(

@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/me/ptilo_download_active_strip.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_presentation.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1. 收藏与足迹小组件（`me_library`，2×2 默认）。
@@ -66,8 +67,11 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
     }
   }
 
-  List<PtiloArtworkItem> _previewItemsForTab(PtiloWorkspaceController c) {
-    if (_previewTab == 0) return c.activeBookmarkList;
+  List<PtiloArtworkItem> _previewItemsForTab(
+    PtiloWorkspaceController c,
+    PtiloActiveSiteContext site,
+  ) {
+    if (_previewTab == 0) return c.bookmarksForSite(site);
     if (_previewTab == 1) {
       return [
         for (final wl in c.watchLaterItems)
@@ -83,7 +87,7 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
       ];
     }
     return [
-      for (final h in c.browseHistory)
+      for (final h in c.historyForSite(site))
         _findKnownOrSynthetic(
           c,
           h.workId.toString(),
@@ -132,10 +136,11 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    final site = PtiloActiveSiteScope.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final bookmarks = c.activeBookmarkList;
+    final bookmarks = c.bookmarksForSite(site);
     final watchLater = c.watchLaterItems;
-    final history = c.browseHistory;
+    final history = c.historyForSite(site);
 
     final resolvedHeartShape =
         VenireExpressiveShapes.resolve(
@@ -320,7 +325,7 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                   child: _buildPreviewStrip(
                     context,
                     c,
-                    _previewItemsForTab(c),
+                    _previewItemsForTab(c, site),
                   ),
                 ),
               ],
@@ -570,10 +575,14 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
   }
 
   Future<void> _syncRustSummary() async {
-    final tasks = widget.controller.downloadTasks;
-    final sig = Object.hashAll([
-      for (final t in tasks) Object.hash(t.taskId, t.status, t.progress),
-    ]);
+    final site = PtiloActiveSiteScope.of(context);
+    final tasks = widget.controller.downloadsForSite(site);
+    final sig = Object.hash(
+      site.workspaceId,
+      Object.hashAll([
+        for (final t in tasks) Object.hash(t.taskId, t.status, t.progress),
+      ]),
+    );
     if (sig == _lastSignature) return;
     _lastSignature = sig;
     try {
@@ -614,8 +623,9 @@ class _MeDownloadsWidgetState extends State<MeDownloadsWidget> {
       listenable: widget.controller,
       builder: (context, _) {
         _syncRustSummary();
+        final site = PtiloActiveSiteScope.of(context);
         final scheme = Theme.of(context).colorScheme;
-        final tasks = widget.controller.downloadTasks;
+        final tasks = widget.controller.downloadsForSite(site);
         final fallbackCompleted = tasks
             .where((t) => t.status == 'completed')
             .length;
@@ -927,9 +937,12 @@ class MeStatisticsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final site = PtiloActiveSiteScope.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final bookmarksCount = controller.activeBookmarkList.length;
-    final downloadsCount = controller.downloadTasks.length;
+    final bookmarksCount = controller.bookmarksForSite(site).length;
+    final downloadsCount = controller.downloadsForSite(site).length;
+    final keptCount = controller.keptCountForSite(site);
+    final historyCount = controller.historyForSite(site).length;
 
     final resolvedStatsShape =
         VenireExpressiveShapes.resolve(
@@ -1017,8 +1030,8 @@ class MeStatisticsWidget extends StatelessWidget {
                 Text(
                   t.ptilo
                       .keep_controller_keptids_length_history_controller_browsehistory_length(
-                        ph1: controller.keptIds.length,
-                        ph2: controller.browseHistory.length,
+                        ph1: keptCount,
+                        ph2: historyCount,
                       ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1048,10 +1061,9 @@ class MeFollowingArtistsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final site = PtiloActiveSiteScope.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final uniqueArtists = <String>{
-      for (final a in controller.activeFollowingList) a.artistId,
-    };
+    final uniqueArtists = controller.followedArtistsForSite(site);
 
     final resolvedArtistsShape =
         VenireExpressiveShapes.resolve(
@@ -1133,7 +1145,9 @@ class MeFollowingArtistsWidget extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 MeTinyBadge(
-                  t.ptilo.public_private_management,
+                  site.isExternal
+                      ? '${site.displayName} 关注'
+                      : t.ptilo.public_private_management,
                   scheme.secondaryContainer,
                   scheme.onSecondaryContainer,
                 ),

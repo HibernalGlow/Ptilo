@@ -345,7 +345,6 @@ class PtiloDetailRelatedArtistsCarouselCard extends StatelessWidget {
     if (artists.isEmpty) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final visible = artists.take(12).toList(growable: false);
-    final hasAnySamples = visible.any((u) => u.sampleIllustUrls.isNotEmpty);
     return DetailBentoSurface(
       key: const ValueKey('ptilo_detail_related_artists_carousel'),
       child: Column(
@@ -357,135 +356,66 @@ class PtiloDetailRelatedArtistsCarouselCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: hasAnySamples ? 168 : 66,
+            height: 176,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: visible.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final user = visible[index];
-                final targetId = 'artist:${user.id}';
+                final targetId = user.resolvedArtistId;
                 final followed =
                     user.isFollowed || followedArtistIds.contains(targetId);
-                return SizedBox(
-                  width: hasAnySamples ? 216 : 196,
-                  child: Material(
-                    color: scheme.surfaceContainerHigh,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () => onOpenArtist(targetId, user.name),
-                            child: Row(
-                              children: [
-                                ClipOval(
-                                  child: PtiloAvatarImage(
-                                    url: user.avatarUrl,
-                                    name: user.name,
-                                    client: client,
-                                    size: 32,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        user.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      if (user.account.isNotEmpty)
-                                        Text(
-                                          '@${user.account}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: scheme.onSurfaceVariant,
-                                              ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton.filledTonal(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints.tightFor(
-                                    width: 28,
-                                    height: 28,
-                                  ),
-                                  onPressed: () => onToggleFollow(targetId),
-                                  icon: VenireAutoGlyphIcon.fromIconData(followed
-                                        ? Icons.check_rounded
-                                        : Icons.person_add_alt_1_rounded, size: 15),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (hasAnySamples) ...[
-                            const SizedBox(height: 8),
-                            Expanded(
-                              child: user.sampleIllustUrls.isEmpty
-                                  ? Center(
-                                      child: Text(
-                                        '点击查看画师主页',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelSmall
-                                            ?.copyWith(
-                                              color: scheme.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    )
-                                  : VenireExpressiveCarousel.hero(
-                                      flexWeights:
-                                          user.sampleIllustUrls.length > 1
-                                          ? const [7, 3]
-                                          : const [1],
-                                      borderRadius: BorderRadius.circular(12),
-                                      padding: const EdgeInsets.only(right: 4),
-                                      onTap: (_) =>
-                                          onOpenArtist(targetId, user.name),
-                                      children: [
-                                        for (final url in user.sampleIllustUrls)
-                                          PtiloAsyncImage(
-                                            isThumbnail: true,
-                                            decodeLogicalWidth: 156,
-                                            url: url,
-                                            client: client,
-                                            fit: BoxFit.cover,
-                                            fallbackTopColor:
-                                                scheme.surfaceContainerHighest,
-                                            fallbackBottomColor:
-                                                scheme.surfaceContainer,
-                                          ),
-                                      ],
-                                    ),
-                            ),
-                          ],
-                        ],
-                      ),
+                final subline = user.account.isNotEmpty
+                    ? '@${user.account}'
+                    : user.sharedTags.isNotEmpty
+                    ? user.sharedTags
+                          .take(3)
+                          .map((tag) => '#$tag')
+                          .join(' · ')
+                    : null;
+                return VenireRecommendedCreatorCard(
+                  name: user.name,
+                  width: 224,
+                  serviceLabel: subline,
+                  avatar: ClipOval(
+                    child: PtiloAvatarImage(
+                      url: user.avatarUrl,
+                      name: user.name,
+                      client: client,
+                      size: 32,
                     ),
                   ),
+                  trailing: IconButton.filledTonal(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 28,
+                      height: 28,
+                    ),
+                    onPressed: () => onToggleFollow(targetId),
+                    icon: VenireAutoGlyphIcon.fromIconData(
+                      followed
+                          ? Icons.check_rounded
+                          : Icons.person_add_alt_1_rounded,
+                      size: 15,
+                    ),
+                  ),
+                  onTapArtist: () => onOpenArtist(targetId, user.name),
+                  onTapPreview: (_) => onOpenArtist(targetId, user.name),
+                  emptyPreviewLabel: '点击查看画师主页',
+                  previewChildren: [
+                    for (final url in user.sampleIllustUrls.take(6))
+                      PtiloAsyncImage(
+                        isThumbnail: true,
+                        decodeLogicalWidth: 156,
+                        url: url,
+                        client: client,
+                        fit: BoxFit.cover,
+                        fallbackTopColor: scheme.surfaceContainerHighest,
+                        fallbackBottomColor: scheme.surfaceContainer,
+                      ),
+                  ],
                 );
               },
             ),

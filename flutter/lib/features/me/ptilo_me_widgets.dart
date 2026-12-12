@@ -417,6 +417,8 @@ class PtiloMirrorControlBar extends StatelessWidget {
     required this.onSearchChanged,
     required this.onRefresh,
     required this.onClearFilters,
+    this.showRestrict = true,
+    this.siteLabel,
   });
 
   final int restrictIndex;
@@ -429,6 +431,8 @@ class PtiloMirrorControlBar extends StatelessWidget {
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onRefresh;
   final VoidCallback onClearFilters;
+  final bool showRestrict;
+  final String? siteLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -447,28 +451,32 @@ class PtiloMirrorControlBar extends StatelessWidget {
           children: [
             Row(
               children: [
-                ConnectedButtonGroup.singleSelect<int>(
-                  size: ConnectedButtonSize.xs,
-                  height: kPtiloCompactConnectedTabHeight,
-                  selected: restrictIndex,
-                  options: [
-                    ConnectedButtonOption<int>(
-                      value: 0,
-                      label: Text(compact ? '公开' : t.ptilo.public_bookmark),
-                    ),
-                    ConnectedButtonOption<int>(
-                      value: 1,
-                      label: Text(compact ? '悄悄' : t.ptilo.private_follow),
-                    ),
-                  ],
-                  onChanged: onRestrictChanged,
-                ),
-                const SizedBox(width: 8),
+                if (showRestrict) ...[
+                  ConnectedButtonGroup.singleSelect<int>(
+                    size: ConnectedButtonSize.xs,
+                    height: kPtiloCompactConnectedTabHeight,
+                    selected: restrictIndex,
+                    options: [
+                      ConnectedButtonOption<int>(
+                        value: 0,
+                        label: Text(compact ? '公开' : t.ptilo.public_bookmark),
+                      ),
+                      ConnectedButtonOption<int>(
+                        value: 1,
+                        label: Text(compact ? '悄悄' : t.ptilo.private_follow),
+                      ),
+                    ],
+                    onChanged: onRestrictChanged,
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Expanded(
                   child: Text(
-                    compact
-                        ? '$matchedCount / $totalCount'
-                        : '正在全量校准 · 已同步 $totalCount 件',
+                    showRestrict
+                        ? (compact
+                              ? '$matchedCount / $totalCount'
+                              : '正在全量校准 · 已同步 $totalCount 件')
+                        : '${siteLabel ?? '当前站点'} 收藏 · $matchedCount / $totalCount 件',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelMedium?.copyWith(
@@ -476,19 +484,20 @@ class PtiloMirrorControlBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: onRefresh,
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  child: Text(
-                    compact ? '在线' : '在线列表',
-                    style: textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                if (showRestrict)
+                  TextButton(
+                    onPressed: onRefresh,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: Text(
+                      compact ? '在线' : '在线列表',
+                      style: textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
-                ),
                 IconButton.filledTonal(
                   onPressed: onRefresh,
                   icon: const GlyphIcon(AppGlyphs.refresh, size: 16),

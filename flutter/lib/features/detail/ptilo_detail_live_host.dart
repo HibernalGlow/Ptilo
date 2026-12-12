@@ -44,6 +44,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
     this.detailContextId = PtiloDetailContextIds.other,
     this.predictiveBackEnabled,
     this.predictiveBackAnimated = true,
+    this.availableWidth,
   });
 
   /// 非空时由宿主自身挂载预测性返回：非停靠形态只缩放详情层，
@@ -51,6 +52,10 @@ class PtiloLiveDetailHost extends StatefulWidget {
   /// 为 null 时保持旧行为（由外层自行包裹）。
   final bool? predictiveBackEnabled;
   final bool predictiveBackAnimated;
+
+  /// 外层已通过统一 `LayoutBuilder` 测得可用宽度时直接透传，
+  /// 避免在宿主内再嵌套 `LayoutBuilder` 导致 `background` 的 `GlobalKey` 跨布局构建边界迁移。
+  final double? availableWidth;
 
   final PtiloArtworkItem artwork;
   final PtiloWorkspaceController controller;
@@ -640,88 +645,103 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           if (!tagTranslations.containsKey(tag)) tag,
         for (final comment in comments) ...[comment.userName, comment.comment],
       ],
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final placement = _effectivePlacementForWidth(constraints.maxWidth);
-          final hostWrapsPredictiveBack = widget.predictiveBackEnabled != null;
-          // 停靠形态下列表与详情在 Row 中并排，整体缩放即可；只有非停靠形态需要把
-          // 真实列表移到缩放层之下作为目的地预览。
-          final hostOwnsPredictiveBack =
-              hostWrapsPredictiveBack && !placement.isDocked;
-          final overlayCore = PtiloDetailOverlayHost(
-            placement: placement,
-            isPhone: widget.isPhone,
-            sidebarWidth: _sidebarWidth,
-            onResizeSidebarDelta: (delta) => setState(
-              () => _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0),
-            ),
-            onResizeSidebarEnd: () {
-              final store = widget.settingsStore;
-              if (store == null) return;
-              final current = loadPtiloDetailCustomization(store);
-              final next = current.updateEffectiveForContext(
-                widget.detailContextId,
-                (c) => c.copyWith(sidebarWidth: _sidebarWidth),
-              );
-              savePtiloDetailCustomization(store, next);
-            },
-            onClose: widget.onClose,
-            // 宿主接管预测性返回时，真实列表由外层容器绘制在缩放层之下，这里不再重复挂载。
-            background: hostOwnsPredictiveBack
-                ? const SizedBox.expand()
-                : widget.background,
-            detail: KeyedSubtree(
-              key: _inspectorKey,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  PtiloRetainedSurface(
-                    visible: !_showFullComments,
-                    child: detailPane,
-                  ),
-                  if (_visitedFullComments)
+      child: Builder(
+        builder: (context) {
+          Widget buildForWidth(double width) {
+            final placement = _effectivePlacementForWidth(width);
+            final hostWrapsPredictiveBack =
+                widget.predictiveBackEnabled != null;
+            // 停靠形态下列表与详情在 Row 中并排，整体缩放即可；只有非停靠形态需要把
+            // 真实列表移到缩放层之下作为目的地预览。
+            final hostOwnsPredictiveBack =
+                hostWrapsPredictiveBack && !placement.isDocked;
+            final overlayCore = PtiloDetailOverlayHost(
+              placement: placement,
+              isPhone: widget.isPhone,
+              sidebarWidth: _sidebarWidth,
+              availableWidth: width,
+              onResizeSidebarDelta: (delta) => setState(
+                () =>
+                    _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0),
+              ),
+              onResizeSidebarEnd: () {
+                final store = widget.settingsStore;
+                if (store == null) return;
+                final current = loadPtiloDetailCustomization(store);
+                final next = current.updateEffectiveForContext(
+                  widget.detailContextId,
+                  (c) => c.copyWith(sidebarWidth: _sidebarWidth),
+                );
+                savePtiloDetailCustomization(store, next);
+              },
+              onClose: widget.onClose,
+              // 宿主接管预测性返回时，真实列表由外层容器绘制在缩放层之下，这里不再重复挂载。
+              background: hostOwnsPredictiveBack
+                  ? const SizedBox.expand()
+                  : widget.background,
+              detail: KeyedSubtree(
+                key: _inspectorKey,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
                     PtiloRetainedSurface(
-                      visible: _showFullComments,
-                      child: Material(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerLow,
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: PtiloDetailFullCommentsPane(
-                            comments: comments,
-                            localComments: localComments,
-                            commentController: _commentController,
-                            client: c.client,
-                            onOpenUser: art.sourceId == 'pixiv'
-                                ? _openCommentUser
-                                : null,
-                            onBack: () =>
-                                setState(() => _showFullComments = false),
-                            onSendComment: () {
-                              final text = _commentController.text.trim();
-                              if (text.isEmpty) return;
-                              c.addComment(art.id, text);
-                              _commentController.clear();
-                            },
+                      visible: !_showFullComments,
+                      child: detailPane,
+                    ),
+                    if (_visitedFullComments)
+                      PtiloRetainedSurface(
+                        visible: _showFullComments,
+                        child: Material(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerLow,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: PtiloDetailFullCommentsPane(
+                              comments: comments,
+                              localComments: localComments,
+                              commentController: _commentController,
+                              client: c.client,
+                              onOpenUser: art.sourceId == 'pixiv'
+                                  ? _openCommentUser
+                                  : null,
+                              onBack: () =>
+                                  setState(() => _showFullComments = false),
+                              onSendComment: () {
+                                final text = _commentController.text.trim();
+                                if (text.isEmpty) return;
+                                c.addComment(art.id, text);
+                                _commentController.clear();
+                              },
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
+            );
+            return hostWrapsPredictiveBack
+                ? VenirePredictiveBackContainer(
+                    enabled: widget.predictiveBackEnabled!,
+                    predictiveEnabled: widget.predictiveBackAnimated,
+                    showDestinationScrim: !hostOwnsPredictiveBack,
+                    onBack: widget.onClose,
+                    background:
+                        hostOwnsPredictiveBack ? widget.background : null,
+                    child: overlayCore,
+                  )
+                : overlayCore;
+          }
+
+          final providedWidth = widget.availableWidth;
+          if (providedWidth != null) {
+            return buildForWidth(providedWidth);
+          }
+          return LayoutBuilder(
+            builder: (context, constraints) =>
+                buildForWidth(constraints.maxWidth),
           );
-          return hostWrapsPredictiveBack
-              ? VenirePredictiveBackContainer(
-                  enabled: widget.predictiveBackEnabled!,
-                  predictiveEnabled: widget.predictiveBackAnimated,
-                  showDestinationScrim: !hostOwnsPredictiveBack,
-                  onBack: widget.onClose,
-                  background: hostOwnsPredictiveBack ? widget.background : null,
-                  child: overlayCore,
-                )
-              : overlayCore;
         },
       ),
     );

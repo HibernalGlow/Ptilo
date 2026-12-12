@@ -37,6 +37,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_timeline_feed.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -327,6 +328,9 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                               thumbnailUrl: index == 0
                                   ? art.cardThumbnailUrl
                                   : null,
+                              priority: active
+                                  ? PtiloImageLoadPriority.focused
+                                  : PtiloImageLoadPriority.high,
                               client: c.client,
                               fit: BoxFit.contain,
                               headers: art.mediaHeaders.isEmpty

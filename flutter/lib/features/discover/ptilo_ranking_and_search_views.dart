@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
@@ -24,6 +25,8 @@ class PtiloRankingView extends StatelessWidget {
     required this.onOpenDetail,
     required this.onOpenArtist,
     this.settingsStore,
+    this.showBackButton = false,
+    this.onBack,
     this.onSync,
     this.onOpenSettings,
     this.onOpenSearch,
@@ -36,6 +39,8 @@ class PtiloRankingView extends StatelessWidget {
   final ValueChanged<PtiloArtworkItem> onOpenDetail;
   final void Function(String artistId, String artistName) onOpenArtist;
   final PtiloSettingsStore? settingsStore;
+  final bool showBackButton;
+  final VoidCallback? onBack;
   final VoidCallback? onSync;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenSearch;
@@ -57,7 +62,7 @@ class PtiloRankingView extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final items = controller.filteredRankingArtworks;
-    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final isCompact = VenireViewportScope.isCompactOf(context);
     final horizontalPad = isCompact ? 12.0 : 20.0;
 
     Future<void> pickRankingDate() async {
@@ -121,12 +126,25 @@ class PtiloRankingView extends StatelessWidget {
       ),
     ];
 
+    final showBrandBack = isCompact && hasBrandHost;
     final rankingTitleLeading = Flexible(
       child: Padding(
         padding: const EdgeInsetsDirectional.only(end: 8),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (!showBrandBack && showBackButton && onBack != null) ...[
+              IconButton.filledTonal(
+                key: const ValueKey('ptilo_top_bar_back_button'),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                padding: EdgeInsets.zero,
+                onPressed: onBack,
+                icon: const GlyphIcon(AppGlyphs.arrowBack, size: 17),
+                tooltip: t.ptilo.back,
+              ),
+              const SizedBox(width: 8),
+            ],
             Flexible(
               child: PtiloWorkspaceTitleAnchor(
                 child: Row(
@@ -206,7 +224,9 @@ class PtiloRankingView extends StatelessWidget {
                   pageTitle: t.ptilo.ranking,
                   brandTitle: t.ptilo.ranking,
                   sectionHeaderTitle: t.ptilo.ranking,
-                  showBrandBar: isCompact && hasBrandHost,
+                  showBrandBar: showBrandBack,
+                  showBackButton: showBackButton,
+                  onBack: onBack,
                   supportsMergeRows: false,
                   topBarBubble: topBarBubble,
                   onSync: onSync,

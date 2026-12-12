@@ -761,6 +761,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       totalPages: totalPages,
       caption: caption,
       dtextMarkdown: extExtras?.dtextCaptionMarkdown,
+      onOpenOriginalUrl: () => c.openArtworkInBrowser(art),
     );
 
     final cloudLinksCard =

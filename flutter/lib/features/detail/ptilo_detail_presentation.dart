@@ -139,6 +139,45 @@ PtiloDetailPlacement resolvePtiloDetailPlacement({
   };
 }
 
+/// 解析未选中作品时停靠侧栏占位面板的最终布局。
+///
+/// 侧栏占位仅用于中等及以上宽度下与「点击作品在停靠侧栏打开」保持视觉平衡；
+/// 在低宽度（含自动回退为居中浮层/圆顶展开、或窄于并排停靠阈值）、手机端，
+/// 或非停靠侧栏模式下返回 `null`，直接不渲染占位面板。
+PtiloDetailPlacement? resolvePtiloDetailPlaceholderPlacement({
+  required PtiloDetailPresentationStyle presentationStyle,
+  required PtiloDetailSidebarSide sidebarSide,
+  required bool sidebarPinned,
+  required bool autoAdaptForNarrowWidth,
+  required PtiloDetailPresentationStyle narrowWidthFallbackStyle,
+  required double availableWidth,
+  required double sidebarWidth,
+  required bool isPhone,
+}) {
+  if (isPhone ||
+      presentationStyle != PtiloDetailPresentationStyle.sidePanel ||
+      !sidebarPinned) {
+    return null;
+  }
+  if (ptiloDetailNeedsNarrowWidthFallback(
+    availableWidth: availableWidth,
+    sidebarWidth: sidebarWidth,
+  )) {
+    return null;
+  }
+  final placement = resolvePtiloDetailPlacement(
+    presentationStyle: presentationStyle,
+    sidebarSide: sidebarSide,
+    sidebarPinned: sidebarPinned,
+    autoAdaptForNarrowWidth: autoAdaptForNarrowWidth,
+    narrowWidthFallbackStyle: narrowWidthFallbackStyle,
+    availableWidth: availableWidth,
+    sidebarWidth: sidebarWidth,
+    isPhone: isPhone,
+  );
+  return placement.isDocked ? placement : null;
+}
+
 /// 1:1 复刻 `DetailStyleSwitcher`（34dp 圆形 tonal 图标按钮 + 四形态下拉菜单）。
 class PtiloDetailStyleSwitcher extends StatelessWidget {
   const PtiloDetailStyleSwitcher({
@@ -366,6 +405,7 @@ class PtiloDockedDetailRow extends StatelessWidget {
     required this.sidebarWidth,
     required this.detail,
     required this.background,
+    this.availableWidth,
     this.onResizeDelta,
     this.onResizeEnd,
     this.onCollapseSidebar,
@@ -375,46 +415,56 @@ class PtiloDockedDetailRow extends StatelessWidget {
   final double sidebarWidth;
   final Widget detail;
   final Widget background;
+
+  /// 由外层统一 `LayoutBuilder` 传入可用宽度时直接构建，避免内层再套 `LayoutBuilder`
+  /// 导致共享 `GlobalKey`（如 `_mainTabsKey` / `_backgroundKeys`）跨 `LayoutBuilder` 边界迁移。
+  final double? availableWidth;
   final ValueChanged<double>? onResizeDelta;
   final VoidCallback? onResizeEnd;
   final VoidCallback? onCollapseSidebar;
 
+  Widget _buildRow(double maxWidth) {
+    final maxSidebar = (maxWidth - 160).clamp(280.0, 820.0);
+    final w = sidebarWidth.clamp(280.0, maxSidebar);
+    final sideBox = SizedBox(
+      width: w,
+      child: onResizeDelta != null && onCollapseSidebar != null
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                detail,
+                Align(
+                  alignment: placement == PtiloDetailPlacement.dockedRight
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
+                  child: PtiloSidebarResizeHandle(
+                    side: placement.sidebarSide,
+                    onResizeDelta: onResizeDelta!,
+                    onResizeEnd: onResizeEnd,
+                    onCollapse: onCollapseSidebar!,
+                  ),
+                ),
+              ],
+            )
+          : detail,
+    );
+    return Row(
+      children: [
+        if (placement == PtiloDetailPlacement.dockedLeft) sideBox,
+        Expanded(child: background),
+        if (placement == PtiloDetailPlacement.dockedRight) sideBox,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final width = availableWidth;
+    if (width != null) {
+      return _buildRow(width);
+    }
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxSidebar = (constraints.maxWidth - 160).clamp(280.0, 820.0);
-        final w = sidebarWidth.clamp(280.0, maxSidebar);
-        final sideBox = SizedBox(
-          width: w,
-          child: onResizeDelta != null && onCollapseSidebar != null
-              ? Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    detail,
-                    Align(
-                      alignment: placement == PtiloDetailPlacement.dockedRight
-                          ? Alignment.centerLeft
-                          : Alignment.centerRight,
-                      child: PtiloSidebarResizeHandle(
-                        side: placement.sidebarSide,
-                        onResizeDelta: onResizeDelta!,
-                        onResizeEnd: onResizeEnd,
-                        onCollapse: onCollapseSidebar!,
-                      ),
-                    ),
-                  ],
-                )
-              : detail,
-        );
-        return Row(
-          children: [
-            if (placement == PtiloDetailPlacement.dockedLeft) sideBox,
-            Expanded(child: background),
-            if (placement == PtiloDetailPlacement.dockedRight) sideBox,
-          ],
-        );
-      },
+      builder: (context, constraints) => _buildRow(constraints.maxWidth),
     );
   }
 }
@@ -429,6 +479,7 @@ class PtiloDetailOverlayHost extends StatelessWidget {
     required this.onClose,
     required this.background,
     required this.detail,
+    this.availableWidth,
     this.onResizeSidebarDelta,
     this.onResizeSidebarEnd,
   });
@@ -439,6 +490,7 @@ class PtiloDetailOverlayHost extends StatelessWidget {
   final VoidCallback onClose;
   final Widget background;
   final Widget detail;
+  final double? availableWidth;
   final ValueChanged<double>? onResizeSidebarDelta;
   final VoidCallback? onResizeSidebarEnd;
 
@@ -455,6 +507,7 @@ class PtiloDetailOverlayHost extends StatelessWidget {
         sidebarWidth: sidebarWidth,
         detail: scopedDetail,
         background: background,
+        availableWidth: availableWidth,
         onResizeDelta: onResizeSidebarDelta,
         onResizeEnd: onResizeSidebarEnd,
         onCollapseSidebar: onResizeSidebarDelta != null ? onClose : null,

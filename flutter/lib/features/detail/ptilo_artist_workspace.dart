@@ -293,6 +293,14 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
             _controller.externalWorkToArtworkItem(work),
           );
         },
+        onDownloadWorks: (works) async {
+          for (final work in works) {
+            if (work is! MediaWork) continue;
+            await _controller.enqueueDownload(
+              _controller.externalWorkToArtworkItem(work),
+            );
+          }
+        },
         // 顶栏返回只退气泡一层，避免 maybePop 穿透外层导航连退两级。
         onBack: _controller.bubbles.popOneLevel,
       ),
@@ -443,7 +451,10 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                             : (rawWorks.isNotEmpty
                                   ? rawWorks.first.cardThumbnailUrl
                                   : null),
-                        onToggleFollow: _profile == null ? null : _toggleFollow,
+                        onToggleFollow:
+                            (_profile == null && external == null)
+                            ? null
+                            : _toggleFollow,
                         onOpenInfoTab:
                             external == null && tab != _ArtistWorkspaceTab.info
                             ? () => _selectTab(_ArtistWorkspaceTab.info)
@@ -748,7 +759,13 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
   Future<void> _toggleFollow() async {
     setState(() => _followBusy = true);
     try {
-      await _controller.toggleFollowArtist(_artistId);
+      await _controller.toggleFollowArtist(
+        _artistId,
+        artistName: _profile?.name.isNotEmpty == true
+            ? _profile!.name
+            : widget.workspace.displayTitle,
+        avatarUrl: _profile?.avatarUrl ?? widget.workspace.avatarUrl,
+      );
     } finally {
       if (mounted) {
         setState(() => _followBusy = false);

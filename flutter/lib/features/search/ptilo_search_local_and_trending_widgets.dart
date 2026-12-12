@@ -136,9 +136,7 @@ class _TrendingTagCoverTile extends StatelessWidget {
     return Material(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: Colors.white.withValues(alpha: 0.10),
-        ),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -280,7 +278,11 @@ class _PtiloSearchLocalTabContentState
                       borderRadius: BorderRadius.circular(11),
                     ),
                     alignment: Alignment.center,
-                    child: GlyphIcon(AppGlyphs.storage, size: 16, color: scheme.onPrimaryContainer),
+                    child: GlyphIcon(
+                      AppGlyphs.storage,
+                      size: 16,
+                      color: scheme.onPrimaryContainer,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -323,7 +325,11 @@ class _PtiloSearchLocalTabContentState
                   TextButton.icon(
                     onPressed: () =>
                         showSharedLocalCollectionPoolSheet(context, controller),
-                    icon: const GlyphIcon(AppGlyphs.layers, fill: 1.0, size: 15),
+                    icon: const GlyphIcon(
+                      AppGlyphs.layers,
+                      fill: 1.0,
+                      size: 15,
+                    ),
                     label: const Text('管理全部'),
                   ),
                 ],
@@ -382,7 +388,8 @@ class _PtiloSearchLocalTabContentState
                               ph2: pool.status,
                               ph3: pool.artworkCount,
                             ),
-                        onDeleted: () => controller.deleteLocalPool(pool.poolId),
+                        onDeleted: () =>
+                            controller.deleteLocalPool(pool.poolId),
                       ),
                   ],
                 ),

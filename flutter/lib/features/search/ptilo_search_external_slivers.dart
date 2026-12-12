@@ -8,8 +8,9 @@ import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
-import 'package:ptilo_flutter/features/search/ptilo_search_local_and_trending_widgets.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_external_controls_bar.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_web_challenge_dialog.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 跨图源 / Booru（Danbooru / Gelbooru / Wallhaven / Prisma）搜索结果 Sliver 组。
@@ -29,30 +30,12 @@ List<Widget> buildPtiloSearchExternalSlivers({
   final c = controller;
   final layout = c.layoutModeFor('search');
   final activeSrc = c.sourceRegistry.byId(c.activeSearchSourceId);
-  final isBooru =
-      c.activeSearchSourceId.startsWith('booru') ||
-      activeSrc?.descriptor.category == ContentSourceCategory.booru;
-  final caps = c.externalSiteCapabilitiesCache[c.activeSearchSourceId];
-  final popularRanges = caps?['popularRanges'];
-  final availableModes = switch (popularRanges) {
-    List ranges => [
-      0,
-      if (ranges.contains('day')) 1,
-      if (ranges.contains('week')) 2,
-      if (ranges.contains('month')) 3,
-    ],
-    _ when caps?['supportsPopular'] == false => const [0],
-    _ => const [0, 1, 2, 3],
-  };
-  final feedMode = caps == null ? booruFeedMode : c.activeExternalFeedMode;
   final extScopeKey = 'ext_search:${c.activeSearchSourceId}';
   final rawExternalItems = [
     for (final work in c.activeExternalWorks)
       (work: work, art: c.externalWorkToArtworkItem(work)),
   ];
-  final rawExternalArtworks = [
-    for (final e in rawExternalItems) e.art,
-  ];
+  final rawExternalArtworks = [for (final e in rawExternalItems) e.art];
   final filteredExternalArtworks = c.filterCollectionWithUnified(
     scope: 'external_search',
     scopeKey: extScopeKey,
@@ -63,7 +46,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
   };
   final externalItems = [
     for (final art in filteredExternalArtworks)
-      if (extEntryById[(art.sourceId, art.id)] case final entry?) entry,
+      ?extEntryById[(art.sourceId, art.id)],
   ];
   return [
     SliverPadding(
@@ -72,19 +55,15 @@ List<Widget> buildPtiloSearchExternalSlivers({
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isBooru) ...[
-              PtiloBooruFeedModeStrip(
-                selectedMode: availableModes.contains(feedMode) ? feedMode : 0,
-                availableModes: availableModes,
-                onSelectMode: onSelectBooruFeedMode,
-                onCycleLayout: () {
-                  c.setLayoutModeFor('search', layout.nextSelectable);
-                },
-                onOpenLayoutPopover: onOpenLayoutPopover,
-                onRefresh: () => c.executeRemoteSearch(refresh: true),
-              ),
-              const SizedBox(height: 8),
-            ],
+            PtiloExternalCapabilityControlBar(
+              controller: c,
+              onCycleLayout: () {
+                c.setLayoutModeFor('search', layout.nextSelectable);
+              },
+              onOpenLayoutPopover: onOpenLayoutPopover,
+              onRefresh: () => c.executeRemoteSearch(refresh: true),
+            ),
+            const SizedBox(height: 8),
             if (c.activeSearchSourceId != 'all_prisma')
               Builder(
                 builder: (context) {
@@ -154,6 +133,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
               ),
               const SizedBox(height: 8),
             ],
+            _PtiloCrossSiteReSearchStrip(controller: c),
             if (c.activeExternalError != null) ...[
               VenireStatusBanner(
                 tone: VenireTone.error,
@@ -329,8 +309,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
             final art = entry.art;
             final badgeParts = <String>[
               work.sourceDisplayName,
-              if (work.attachments.isNotEmpty)
-                '${work.attachments.length} 附件',
+              if (work.attachments.isNotEmpty) '${work.attachments.length} 附件',
               if (work.chapters.isNotEmpty)
                 t.ptilo.work_chapters_length_chapters(
                   ph1: work.chapters.length,
@@ -446,4 +425,63 @@ List<Widget> buildPtiloSearchExternalSlivers({
         ),
       ),
   ];
+}
+
+/// 轻量「换站重搜」条：保持单站纯净导航的同时，一键带着当前关键词切到其他站点重新搜索。
+class _PtiloCrossSiteReSearchStrip extends StatelessWidget {
+  const _PtiloCrossSiteReSearchStrip({required this.controller});
+
+  final PtiloWorkspaceController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
+    final query = controller.searchQuery.trim();
+    if (scope == null || query.isEmpty) return const SizedBox.shrink();
+
+    final ordered = scope.registry.orderedWorkspaces.isNotEmpty
+        ? scope.registry.orderedWorkspaces
+        : scope.registry.workspaces;
+    final others = ordered
+        .where((w) => w.id != scope.registry.activeWorkspaceId)
+        .take(6)
+        .toList(growable: false);
+    if (others.isEmpty) return const SizedBox.shrink();
+
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '换站重搜「$query」',
+            style: tt.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          for (final ws in others)
+            VenireSelectablePill(
+              key: ValueKey('ptilo_cross_site_research_${ws.id}'),
+              selected: false,
+              icon: Icons.travel_explore_rounded,
+              label: ws.name,
+              onTap: () async {
+                if (scope.onCrossSiteReSearch != null) {
+                  await scope.onCrossSiteReSearch!(ws.id, query);
+                  return;
+                }
+                await scope.onSwitchWorkspace(ws.id);
+                controller.setSearchDraft(query);
+                await controller.executeRemoteSearch(refresh: true);
+              },
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -323,8 +323,11 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
   @override
   Widget build(BuildContext context) {
     final width = VenireViewportScope.widthOf(context);
-    final isCompact = width < 640;
-    final isTablet = width >= 640 && width < 1080;
+    final isManualOverride = VenireViewportScope.isManualOverrideOf(context);
+    final isCompact = isManualOverride
+        ? VenireViewportScope.isCompactOf(context)
+        : width < 640;
+    final isTablet = !isCompact && width < 1080;
     final scheme = Theme.of(context).colorScheme;
 
     return VenireExpressiveThemeBridge(

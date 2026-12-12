@@ -77,6 +77,8 @@ class PtiloQuickReviewPage extends StatefulWidget {
     this.enableDragFollow,
     this.ready = true,
     this.active = true,
+    this.showBackButton = false,
+    this.onBack,
     this.onSync,
     this.onOpenSettings,
     this.onOpenSearch,
@@ -134,6 +136,8 @@ class PtiloQuickReviewPage extends StatefulWidget {
   final bool? enableDragFollow;
   final bool ready;
   final bool active;
+  final bool showBackButton;
+  final VoidCallback? onBack;
   final VoidCallback? onSync;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenSearch;
@@ -352,7 +356,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
         final ctrl = widget.controller;
         final scheme = Theme.of(context).colorScheme;
         final width = VenireViewportScope.widthOf(context);
-        final isPhone = width < 600;
+        final isPhone = VenireViewportScope.isCompactOf(context);
         final horizontalPad = isPhone ? 12.0 : (width < 1024 ? 18.0 : 24.0);
         final batch = widget.ready ? ctrl.currentBatch : null;
         final activeBatch = (batch != null && batch.totalItemCount > 0)
@@ -638,6 +642,8 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                                   sectionHeaderTitle: t.ptilo.quick_review,
                                   showBrandBar: true,
                                   showControlRow: false,
+                                  showBackButton: widget.showBackButton,
+                                  onBack: widget.onBack,
                                   supportsMergeRows: false,
                                   topBarBubble: widget.topBarBubble,
                                   onSync: widget.onSync,
@@ -654,6 +660,13 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                                 isPhone: isPhone,
                                 enabled: enabled,
                                 isBubble: widget.isBubble,
+                                showBackButton:
+                                    widget.showBackButton &&
+                                    !(isPhone &&
+                                        !widget.isBubble &&
+                                        hasBrandHost &&
+                                        topBarStore != null),
+                                onBack: widget.onBack,
                                 sourceLabel: widget.sourceLabel,
                                 feedLayoutMode: feedLayoutMode,
                                 layoutButtonKey: _layoutButtonKey,

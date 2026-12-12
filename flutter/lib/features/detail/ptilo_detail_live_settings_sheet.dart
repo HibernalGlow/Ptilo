@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_media_player/venire_media_player.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_module_order_editor.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_spatial_dock.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_image_load_frame_settings_card.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_media_preferences.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
@@ -400,6 +404,43 @@ class _PtiloDetailLiveSettingsBodyState
                 ),
                 const SizedBox(height: 14),
 
+                // 3. 播放器内核：网络视频在 Rossi MPV / Fushi / WebView 应急回退之间切换
+                PtiloSettingsGroupCard(
+                  title: context.t.ptilo.video_player_backend,
+                  subtitle: context.t.ptilo.video_player_backend_description,
+                  child: PtiloConnectedPillGroup<MediaPlayerBackendKind>(
+                    keyPrefix: 'detail_live_player_backend',
+                    selectedValue: PtiloMediaPreferences(
+                      widget.settingsStore,
+                    ).backend,
+                    onSelected: (kind) {
+                      widget.settingsStore.setValue(
+                        PtiloMediaPreferences.backendKey,
+                        kind.name,
+                      );
+                      setState(() {});
+                    },
+                    options: [
+                      (
+                        value: MediaPlayerBackendKind.rossi,
+                        label: 'Rossi MPV',
+                        icon: Icons.movie_filter_rounded,
+                      ),
+                      (
+                        value: MediaPlayerBackendKind.fushi,
+                        label: context.t.ptilo.video_player_fushi,
+                        icon: Icons.smart_display_rounded,
+                      ),
+                      (
+                        value: MediaPlayerBackendKind.webview,
+                        label: context.t.ptilo.video_player_webview,
+                        icon: Icons.public_rounded,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
                 // 3. 展开方式、固定与侧栏宽度（持久化）
                 PtiloSettingsGroupCard(
                   title: ptiloL10n(
@@ -641,6 +682,28 @@ class _PtiloDetailLiveSettingsBodyState
                         ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // 4. 详情页模块顺序自定义（支持拖拽与上下微调，按当前作用域持久化）
+                PtiloSettingsGroupCard(
+                  title: ptiloL10n(
+                    context,
+                    '详情页模块顺序',
+                    'Detail Module Order',
+                  ),
+                  subtitle: ptiloL10n(
+                    context,
+                    '拖拽或点击上下箭头调整「标题作者 / 标签 / 评论 / 画师作品 / 相关推荐 / 统计与原网址」的排列顺序',
+                    'Drag or use arrows to reorder artwork detail sections',
+                  ),
+                  child: PtiloDetailModuleOrderEditor(
+                    order: cfg.normalizedModuleOrder(),
+                    onChanged: (nextOrder) => _mutateConfig(
+                      customization,
+                      (c) => c.copyWith(moduleOrder: nextOrder),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -13,6 +15,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart
 import 'package:ptilo_flutter/features/discover/ptilo_artwork_magnifier_lens.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -56,6 +59,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
     this.onToggleMuteTag,
     this.onSearchTagFromMenu,
     this.onOpenInBubble,
+    this.onOpenInRossi,
   });
 
   final PtiloArtworkItem artwork;
@@ -88,6 +92,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
   final ValueChanged<String>? onToggleMuteTag;
   final ValueChanged<String>? onSearchTagFromMenu;
   final VoidCallback? onOpenInBubble;
+  final VoidCallback? onOpenInRossi;
 
   /// Isolates a fragment of this same card for the settings layer canvas.
 
@@ -97,6 +102,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
 }
 
 class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
+  final PageStorageBucket _carouselStorage = PageStorageBucket();
   late final CarouselController _carouselController;
   int _activePage = 0;
 
@@ -105,6 +111,18 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
     super.initState();
     _carouselController = CarouselController();
     _carouselController.addListener(_syncActivePage);
+  }
+
+  @override
+  void didUpdateWidget(covariant PtiloOverlayArtworkCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artwork.id != widget.artwork.id ||
+        oldWidget.artwork.sourceId != widget.artwork.sourceId) {
+      _activePage = 0;
+      if (_carouselController.hasClients) {
+        _carouselController.jumpTo(0);
+      }
+    }
   }
 
   @override
@@ -174,6 +192,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
           final hasTopBadges =
               cardInfo.showBadges &&
               (widget.rankBadge != null ||
+                  art.isAnimatedGif ||
                   art.pageCount > 1 ||
                   mediaUrls.length > 1 ||
                   art.seriesId != null ||
@@ -198,8 +217,10 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             fit: StackFit.expand,
             children: [
               if (useCarousel)
-                CarouselView.weighted(
-                  controller: _carouselController,
+                PageStorage(
+                  bucket: _carouselStorage,
+                  child: CarouselView.weighted(
+                    controller: _carouselController,
                   flexWeights: constraints.maxWidth >= 112
                       ? const [8, 2]
                       : const [1],
@@ -256,6 +277,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                         ),
                       ),
                   ],
+                  ),
                 )
               else
                 PtiloAsyncImage(
@@ -466,6 +488,12 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             : mediaBox,
       ),
     );
+    final rossiHandoff = PtiloRossiHandoffScope.maybeOf(context);
+    final effectiveOpenInRossi =
+        widget.onOpenInRossi ??
+        (art.mediaType != PtiloMediaLens.novel && rossiHandoff != null
+            ? () => unawaited(rossiHandoff(art, page: _activePage))
+            : null);
     final wrappedCard = RepaintBoundary(
       child: PtiloSceneContextMenuRegion(
         title: art.title,
@@ -473,6 +501,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         bookmarked: widget.bookmarked,
         isKept: widget.isKept,
         onOpenDetail: widget.onOpenDetail,
+        onOpenInRossi: effectiveOpenInRossi,
         onToggleBookmark: widget.onToggleBookmark,
         onToggleKeep: widget.onToggleKeep,
         onOpenArtist: widget.onOpenArtist,
@@ -589,14 +618,17 @@ class _PreviewHiddenAnchorSlot extends StatelessWidget {
 
 class _CornerBadge extends StatelessWidget {
   const _CornerBadge({
+    super.key,
     required this.label,
     required this.background,
     required this.foreground,
+    this.icon,
   });
 
   final String label;
   final Color background;
   final Color foreground;
+  final Widget? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -606,13 +638,19 @@ class _CornerBadge extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: foreground,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[icon!, const SizedBox(width: 3)],
+          Text(
+            label,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

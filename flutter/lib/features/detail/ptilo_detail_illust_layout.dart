@@ -153,12 +153,14 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
           );
           _sideFirst = geometry.isSideFirstLayout;
 
+          final moduleOrder = toolbarConfig.normalizedModuleOrder();
           final Widget stageContent;
           if (_sideFirst) {
             stageContent = _buildSideFirstLayout(
               context,
               box: box,
               geometry: geometry,
+              moduleOrder: moduleOrder,
               controls: controls,
               cards: cards,
               thumbDock: thumbDock,
@@ -178,6 +180,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
               context,
               box: box,
               geometry: geometry,
+              moduleOrder: moduleOrder,
               totalPages: totalPages,
               cards: cards,
               thumbDock: thumbDock,
@@ -359,10 +362,25 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
     return detailBody;
   }
 
+  List<Widget> _orderModules(
+    List<String> order,
+    Map<String, List<Widget>> buckets, {
+    Set<String>? allowIds,
+  }) {
+    final out = <Widget>[];
+    for (final id in order) {
+      if (allowIds != null && !allowIds.contains(id)) continue;
+      final list = buckets[id];
+      if (list != null) out.addAll(list);
+    }
+    return out;
+  }
+
   Widget _buildSideFirstLayout(
     BuildContext context, {
     required BoxConstraints box,
     required SpatialCanvasGeometry geometry,
+    required List<String> moduleOrder,
     required Widget Function() controls,
     required Widget Function(List<Widget>, {bool boost, bool bottom}) cards,
     required Widget? thumbDock,
@@ -394,19 +412,50 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
     final leftFlex = ((0.48 - 0.14 * boost) * 100).round();
     final rightFlex = ((0.52 + 0.14 * boost) * 100).round();
 
-    final leftCards = [
-      buildIdentityCard(),
-      tagsCard,
-      if (extension != null) extension,
-      if (cloudLinksCard != null) cloudLinksCard,
-      if (commentaryCard != null) commentaryCard,
-      statsCard,
-      buildArtistMoreCard(gridMode: spacious),
-    ];
-    final rightCards = [
-      buildCommentsCard(compactTeaser: false, maxListHeight: flank ? 260 : 220),
-      buildRelatedCard(initialExpanded: true, preferLargerTiles: spacious),
-    ];
+    final extras = <Widget>[?cloudLinksCard, ?commentaryCard];
+    final spaciousBuckets = <String, List<Widget>>{
+      PtiloDetailModuleIds.identity: [buildIdentityCard()],
+      PtiloDetailModuleIds.tags: [tagsCard],
+      PtiloDetailModuleIds.comments: [
+        buildCommentsCard(
+          compactTeaser: false,
+          maxListHeight: flank ? 260 : 220,
+        ),
+      ],
+      PtiloDetailModuleIds.artistMore: [
+        buildArtistMoreCard(gridMode: spacious),
+      ],
+      PtiloDetailModuleIds.related: [
+        buildRelatedCard(initialExpanded: true, preferLargerTiles: spacious),
+      ],
+      PtiloDetailModuleIds.stats: [?extension, ...extras, statsCard],
+    };
+    final leftCards = _orderModules(
+      moduleOrder,
+      spaciousBuckets,
+      allowIds: const {
+        PtiloDetailModuleIds.identity,
+        PtiloDetailModuleIds.tags,
+        PtiloDetailModuleIds.stats,
+        PtiloDetailModuleIds.artistMore,
+      },
+    );
+    final rightCards = _orderModules(
+      moduleOrder,
+      spaciousBuckets,
+      allowIds: const {
+        PtiloDetailModuleIds.comments,
+        PtiloDetailModuleIds.related,
+      },
+    );
+    final singleColumnCards = _orderModules(moduleOrder, {
+      PtiloDetailModuleIds.identity: [buildIdentityCard()],
+      PtiloDetailModuleIds.tags: [tagsCard],
+      PtiloDetailModuleIds.comments: [buildCommentsCard(compactTeaser: false)],
+      PtiloDetailModuleIds.artistMore: [buildArtistMoreCard(gridMode: false)],
+      PtiloDetailModuleIds.related: [buildRelatedCard(initialExpanded: true)],
+      PtiloDetailModuleIds.stats: [...extras, statsCard, ?extension],
+    });
 
     return Stack(
       children: [
@@ -451,17 +500,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                                   ),
                                 ],
                               )
-                            : cards([
-                                buildIdentityCard(),
-                                tagsCard,
-                                buildCommentsCard(compactTeaser: false),
-                                buildArtistMoreCard(gridMode: false),
-                                buildRelatedCard(initialExpanded: true),
-                                if (cloudLinksCard != null) cloudLinksCard,
-                                if (commentaryCard != null) commentaryCard,
-                                statsCard,
-                                if (extension != null) extension,
-                              ], boost: true),
+                            : cards(singleColumnCards, boost: true),
                       ),
                     ],
                   ),
@@ -518,6 +557,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
     BuildContext context, {
     required BoxConstraints box,
     required SpatialCanvasGeometry geometry,
+    required List<String> moduleOrder,
     required int totalPages,
     required Widget Function(List<Widget>, {bool boost, bool bottom}) cards,
     required Widget? thumbDock,
@@ -664,59 +704,84 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                           child: Center(child: thumbDock),
                         ),
                       Expanded(
-                        child: twoColumns
-                            ? Row(
-                                children: [
-                                  Expanded(
-                                    child: cards([
-                                      buildIdentityCard(
-                                        showCompactHeader: showCompactHeader,
-                                      ),
-                                      if (extension != null) extension,
-                                      if (cloudLinksCard != null)
-                                        cloudLinksCard,
-                                      if (commentaryCard != null)
-                                        commentaryCard,
-                                      if (_expandX < 0.25) ...[
-                                        statsCard,
-                                        buildArtistMoreCard(gridMode: false),
-                                      ],
-                                    ], bottom: true),
-                                  ),
-                                  Expanded(
-                                    child: cards([
-                                      tagsCard,
-                                      commentsWidget,
-                                      if (_expandX < 0.25)
-                                        buildRelatedCard(
-                                          initialExpanded: ample,
-                                        ),
-                                    ], bottom: true),
-                                  ),
-                                ],
-                              )
-                            : cards([
+                        child: Builder(
+                          builder: (_) {
+                            final stackedBuckets = <String, List<Widget>>{
+                              PtiloDetailModuleIds.identity: [
                                 buildIdentityCard(
                                   showCompactHeader: showCompactHeader,
                                 ),
-                                if (extension != null) extension,
-                                if (cloudLinksCard != null) cloudLinksCard,
-                                if (commentaryCard != null) commentaryCard,
-                                // 3D 下拉翻折直达评论（1:1 CMP）
-                                if (foldCommentsFirst) ...[
-                                  commentsWidget,
-                                  tagsCard,
-                                ] else ...[
-                                  tagsCard,
-                                  commentsWidget,
-                                ],
-                                if (_expandX < 0.25) ...[
-                                  if (ample)
-                                    buildArtistMoreCard(gridMode: false),
+                                ?extension,
+                                ?cloudLinksCard,
+                                ?commentaryCard,
+                              ],
+                              PtiloDetailModuleIds.tags: [tagsCard],
+                              PtiloDetailModuleIds.comments: [commentsWidget],
+                              PtiloDetailModuleIds.artistMore: [
+                                if (_expandX < 0.25 &&
+                                    (twoColumns || ample))
+                                  buildArtistMoreCard(gridMode: false),
+                              ],
+                              PtiloDetailModuleIds.related: [
+                                if (_expandX < 0.25)
                                   buildRelatedCard(initialExpanded: ample),
-                                  statsCard,
+                              ],
+                              PtiloDetailModuleIds.stats: [
+                                if (_expandX < 0.25) statsCard,
+                              ],
+                            };
+                            if (twoColumns) {
+                              return Row(
+                                children: [
+                                  Expanded(
+                                    child: cards(
+                                      _orderModules(
+                                        moduleOrder,
+                                        stackedBuckets,
+                                        allowIds: const {
+                                          PtiloDetailModuleIds.identity,
+                                          PtiloDetailModuleIds.stats,
+                                          PtiloDetailModuleIds.artistMore,
+                                        },
+                                      ),
+                                      bottom: true,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: cards(
+                                      _orderModules(
+                                        moduleOrder,
+                                        stackedBuckets,
+                                        allowIds: const {
+                                          PtiloDetailModuleIds.tags,
+                                          PtiloDetailModuleIds.comments,
+                                          PtiloDetailModuleIds.related,
+                                        },
+                                      ),
+                                      bottom: true,
+                                    ),
+                                  ),
                                 ],
-                              ], bottom: true),
+                              );
+                            }
+                            // 3D 下拉翻折直达评论（1:1 CMP）
+                            final effectiveOrder = foldCommentsFirst
+                                ? <String>[
+                                    PtiloDetailModuleIds.identity,
+                                    PtiloDetailModuleIds.comments,
+                                    ...moduleOrder.where(
+                                      (id) =>
+                                          id != PtiloDetailModuleIds.identity &&
+                                          id != PtiloDetailModuleIds.comments,
+                                    ),
+                                  ]
+                                : moduleOrder;
+                            return cards(
+                              _orderModules(effectiveOrder, stackedBuckets),
+                              bottom: true,
+                            );
+                          },
+                        ),
                       ),
                     ],
                   ),

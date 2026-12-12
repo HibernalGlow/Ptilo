@@ -8,7 +8,9 @@ import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
 import 'package:ptilo_flutter/shell/ptilo_virtual_top_bar_settings_page.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_entry_placement.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
@@ -67,6 +69,9 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
     final tt = Theme.of(context).textTheme;
     final strings = ptiloSettingTranslations(context).ptilo;
 
+    final uiLayoutMode = PtiloUiLayoutMode.fromStorage(
+      _store.stringValue(kPtiloUiLayoutModeKey, 'AUTO'),
+    );
     final dockStyle = PtiloDockStyle.fromStorage(
       _store.stringValue('navigation.dock.style', 'FLOATING_BOTTOM'),
     );
@@ -355,6 +360,52 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       ),
       items: [
         VenireLivePreviewItem(
+          id: 'ui_layout_mode',
+          label: ptiloL10n(
+            context,
+            '界面布局模式（${PtiloUiLayoutMode.shortcutHint}）',
+            'UI Layout (${PtiloUiLayoutMode.shortcutHint})',
+          ),
+          importance: 3,
+          bentoWeight: 1.65,
+          visible: true,
+          placement: VenireLivePreviewPlacement.callout,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: ConnectedButtonGroup.singleSelect<PtiloUiLayoutMode>(
+              key: const ValueKey('stage_ui_layout_mode_group'),
+              size: ConnectedButtonSize.xs,
+              selected: uiLayoutMode,
+              options: [
+                ConnectedButtonOption(
+                  value: PtiloUiLayoutMode.auto,
+                  icon: const GlyphIcon(AppGlyphs.devices, size: 15),
+                  label: Text(ptiloL10n(context, '自动', 'Auto')),
+                ),
+                ConnectedButtonOption(
+                  value: PtiloUiLayoutMode.mobile,
+                  icon: const VenireAutoGlyphIcon.fromIconData(
+                    Icons.smartphone_rounded,
+                    size: 15,
+                  ),
+                  label: Text(ptiloL10n(context, '移动端', 'Mobile')),
+                ),
+                ConnectedButtonOption(
+                  value: PtiloUiLayoutMode.desktop,
+                  icon: const VenireAutoGlyphIcon.fromIconData(
+                    Icons.desktop_windows_rounded,
+                    size: 15,
+                  ),
+                  label: Text(ptiloL10n(context, '桌面端', 'Desktop')),
+                ),
+              ],
+              onChanged: (mode) => unawaited(
+                _store.setValue(kPtiloUiLayoutModeKey, mode.storageValue),
+              ),
+            ),
+          ),
+        ),
+        VenireLivePreviewItem(
           id: 'dock_style',
           label: ptiloL10n(context, 'Dock 与侧栏形态', 'Dock & Rail Morphology'),
           importance: 3,
@@ -425,6 +476,29 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                         ),
                       );
                     },
+                  ),
+                  PtiloExpressiveToggleChip(
+                    key: const ValueKey('stage_sidebar_auto_compact_nav'),
+                    label: ptiloL10n(
+                      context,
+                      '空间不足导航横排',
+                      'Auto-Compact Nav Grid',
+                    ),
+                    icon: Icons.grid_view_rounded,
+                    selected: _store.boolValue(
+                      'navigation.sidebarAutoCompactNav',
+                      false,
+                    ),
+                    accentColor: scheme.secondary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.sidebarAutoCompactNav',
+                        !_store.boolValue(
+                          'navigation.sidebarAutoCompactNav',
+                          false,
+                        ),
+                      ),
+                    ),
                   ),
                   Builder(
                     builder: (btnCtx) => FilledButton.tonalIcon(
@@ -503,7 +577,7 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
           id: 'bubbles',
           label: ptiloL10n(context, '工作区气泡与摆位', 'Workspace Bubbles'),
           importance: 2,
-          bentoWeight: 2.1,
+          bentoWeight: 2.3,
           visible: true,
           editorBuilder: (_) => Column(
             mainAxisSize: MainAxisSize.min,
@@ -593,6 +667,7 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                   for (final s in [
                     ('floating', ptiloL10n(context, '悬浮卡片', 'Floating')),
                     ('fused', ptiloL10n(context, '无缝融合', 'Fused')),
+                    ('sidebar', ptiloL10n(context, '嵌入侧栏', 'In Sidebar')),
                   ])
                     PtiloVisualOptionTile(
                       height: 34,
@@ -600,7 +675,7 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                       selected: floatingStageStyle == s.$1,
                       accentColor: scheme.tertiary,
                       glyph: _MiniStageStyleGlyph(
-                        fused: s.$1 == 'fused',
+                        mode: s.$1,
                         selected: floatingStageStyle == s.$1,
                       ),
                       onTap: () => unawaited(
@@ -610,6 +685,32 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                 ],
               ),
             ],
+          ),
+        ),
+        VenireLivePreviewItem(
+          id: 'workspace_entry_mobile',
+          label: ptiloL10n(context, '移动端工作空间入口', 'Mobile Workspace Entry'),
+          importance: 2,
+          bentoWeight: 2.0,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: _buildWorkspaceEntryOptions(context, mobile: true),
+          ),
+        ),
+        VenireLivePreviewItem(
+          id: 'workspace_entry_desktop',
+          label: ptiloL10n(
+            context,
+            '桌面端工作空间入口',
+            'Desktop Workspace Entry',
+          ),
+          importance: 2,
+          bentoWeight: 2.0,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: _buildWorkspaceEntryOptions(context, mobile: false),
           ),
         ),
         VenireLivePreviewItem(
@@ -671,6 +772,118 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       ),
     );
   }
+
+  /// 工作空间入口摆位：移动端 / 桌面端分开配置。
+  Widget _buildWorkspaceEntryOptions(
+    BuildContext context, {
+    required bool mobile,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = resolvePtiloWorkspaceEntryPlacement(
+      _store,
+      mobile: mobile,
+    );
+    final key = mobile
+        ? kPtiloWorkspaceEntryPlacementMobileKey
+        : kPtiloWorkspaceEntryPlacementDesktopKey;
+    final options = [
+      (
+        PtiloWorkspaceEntryPlacement.header,
+        mobile
+            ? ptiloL10n(context, '左上标签', 'Title Tag')
+            : ptiloL10n(context, '侧栏头部', 'Sidebar'),
+      ),
+      (
+        PtiloWorkspaceEntryPlacement.dock,
+        mobile
+            ? ptiloL10n(context, '底栏右侧', 'Dock Right')
+            : ptiloL10n(context, '右下角', 'Corner'),
+      ),
+      (
+        PtiloWorkspaceEntryPlacement.both,
+        ptiloL10n(context, '两者', 'Both'),
+      ),
+      (
+        PtiloWorkspaceEntryPlacement.hidden,
+        ptiloL10n(context, '关闭', 'Off'),
+      ),
+    ];
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final option in options)
+          PtiloVisualOptionTile(
+            height: 34,
+            label: option.$2,
+            selected: selected == option.$1,
+            accentColor: scheme.primary,
+            glyph: _MiniWorkspaceEntryGlyph(
+              placement: option.$1,
+              selected: selected == option.$1,
+            ),
+            onTap: () => unawaited(
+              _store.setValue(key, option.$1.storageValue),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MiniWorkspaceEntryGlyph extends StatelessWidget {
+  const _MiniWorkspaceEntryGlyph({
+    required this.placement,
+    required this.selected,
+  });
+
+  final PtiloWorkspaceEntryPlacement placement;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final showHeader = placement.showsHeader;
+    final showDock = placement.showsDock;
+    return Container(
+      width: 20,
+      height: 16,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: selected ? accent : scheme.outlineVariant,
+          width: selected ? 1.2 : 0.9,
+        ),
+      ),
+      child: Stack(
+        children: [
+          if (showHeader)
+            Align(
+              alignment: Alignment.topLeft,
+              child: _dot(accent),
+            ),
+          if (showDock)
+            Align(
+              alignment: Alignment.bottomRight,
+              child: _dot(accent),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dot(Color accent) => Container(
+    width: 5.5,
+    height: 5.5,
+    decoration: BoxDecoration(
+      color: accent.withValues(alpha: selected ? 0.95 : 0.6),
+      shape: BoxShape.circle,
+    ),
+  );
 }
 
 class _MiniDockMorphGlyph extends StatelessWidget {
@@ -781,19 +994,21 @@ class _MiniBubblePlacementGlyph extends StatelessWidget {
 }
 
 class _MiniStageStyleGlyph extends StatelessWidget {
-  const _MiniStageStyleGlyph({required this.fused, required this.selected});
+  const _MiniStageStyleGlyph({required this.mode, required this.selected});
 
-  final bool fused;
+  final String mode;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final accent = selected ? scheme.tertiary : scheme.onSurfaceVariant;
+    final fused = mode == 'fused';
+    final sidebar = mode == 'sidebar';
     return Container(
       width: 20,
       height: 16,
-      padding: EdgeInsets.all(fused ? 1 : 2.5),
+      padding: EdgeInsets.all(fused ? 1 : (sidebar ? 1.5 : 2.5)),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(4),
@@ -802,16 +1017,42 @@ class _MiniStageStyleGlyph extends StatelessWidget {
           width: selected ? 1.2 : 0.9,
         ),
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: selected ? 0.45 : 0.25),
-          borderRadius: BorderRadius.circular(fused ? 1.5 : 3.5),
-          border: Border.all(
-            color: accent.withValues(alpha: selected ? 0.9 : 0.5),
-            width: 0.9,
-          ),
-        ),
-      ),
+      child: sidebar
+          ? Row(
+              children: [
+                Container(
+                  width: 4.5,
+                  height: double.infinity,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: selected ? 0.92 : 0.6),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: selected ? 0.28 : 0.14),
+                      borderRadius: BorderRadius.circular(2.5),
+                      border: Border.all(
+                        color: accent.withValues(alpha: selected ? 0.75 : 0.4),
+                        width: 0.8,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Container(
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: selected ? 0.45 : 0.25),
+                borderRadius: BorderRadius.circular(fused ? 1.5 : 3.5),
+                border: Border.all(
+                  color: accent.withValues(alpha: selected ? 0.9 : 0.5),
+                  width: 0.9,
+                ),
+              ),
+            ),
     );
   }
 }

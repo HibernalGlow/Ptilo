@@ -575,6 +575,19 @@ class _PtiloDetailIdentityActionCardState
                                 overflowLabel: l10n.detail_read,
                                 onPressed: widget.onOpenReader,
                               ),
+                              ConnectedButtonItem(
+                                key: const ValueKey(
+                                  'ptilo_detail_open_browser_btn',
+                                ),
+                                icon: PtiloGlyphIcon.fromIconData(
+                                  Icons.open_in_new_rounded,
+                                  size: iconSize,
+                                ),
+                                tooltip: '在浏览器打开原站',
+                                overflowLabel: '在浏览器打开原站',
+                                onPressed: () =>
+                                    controller.openArtworkInBrowser(artwork),
+                              ),
                             ],
                           ),
                           PtiloDetailTranslateAction(height: height),

@@ -104,4 +104,59 @@ void main() {
       PtiloDetailPlacement.dome,
     );
   });
+
+  test('侧栏占位仅在中等及以上宽度停靠模式下启用，低宽度直接隐藏', () {
+    expect(
+      resolvePtiloDetailPlaceholderPlacement(
+        presentationStyle: PtiloDetailPresentationStyle.sidePanel,
+        sidebarSide: PtiloDetailSidebarSide.right,
+        sidebarPinned: true,
+        autoAdaptForNarrowWidth: true,
+        narrowWidthFallbackStyle: PtiloDetailPresentationStyle.floatingCenter,
+        availableWidth: 1000,
+        sidebarWidth: 420,
+        isPhone: false,
+      ),
+      PtiloDetailPlacement.dockedRight,
+    );
+    expect(
+      resolvePtiloDetailPlaceholderPlacement(
+        presentationStyle: PtiloDetailPresentationStyle.sidePanel,
+        sidebarSide: PtiloDetailSidebarSide.right,
+        sidebarPinned: true,
+        autoAdaptForNarrowWidth: true,
+        narrowWidthFallbackStyle: PtiloDetailPresentationStyle.floatingCenter,
+        availableWidth: 979,
+        sidebarWidth: 420,
+        isPhone: false,
+      ),
+      isNull,
+    );
+    expect(
+      resolvePtiloDetailPlaceholderPlacement(
+        presentationStyle: PtiloDetailPresentationStyle.sidePanel,
+        sidebarSide: PtiloDetailSidebarSide.left,
+        sidebarPinned: true,
+        autoAdaptForNarrowWidth: false,
+        narrowWidthFallbackStyle: PtiloDetailPresentationStyle.floatingCenter,
+        availableWidth: 760,
+        sidebarWidth: 420,
+        isPhone: false,
+      ),
+      isNull,
+    );
+    expect(
+      resolvePtiloDetailPlaceholderPlacement(
+        presentationStyle: PtiloDetailPresentationStyle.sidePanel,
+        sidebarSide: PtiloDetailSidebarSide.right,
+        sidebarPinned: false,
+        autoAdaptForNarrowWidth: true,
+        narrowWidthFallbackStyle: PtiloDetailPresentationStyle.floatingCenter,
+        availableWidth: 1200,
+        sidebarWidth: 420,
+        isPhone: false,
+      ),
+      isNull,
+    );
+  });
 }

@@ -995,6 +995,28 @@ class PtiloDownloadTaskCard extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (task.isFromRossi || task.tags.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.tertiaryContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                task.tags.isNotEmpty
+                                    ? task.tags.first
+                                    : 'Rossi 下载',
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: scheme.onTertiaryContainer,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(

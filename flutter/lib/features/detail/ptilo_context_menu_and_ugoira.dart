@@ -26,6 +26,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
     this.artworkId,
     this.isWatchLater = false,
     this.onOpenDetail,
+    this.onOpenInRossi,
     this.onToggleWatchLater,
     this.onCopyLink,
     this.onMuteWork,
@@ -44,6 +45,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
   final String? artworkId;
   final bool isWatchLater;
   final VoidCallback? onOpenDetail;
+  final VoidCallback? onOpenInRossi;
   final VoidCallback? onToggleWatchLater;
   final VoidCallback? onCopyLink;
   final VoidCallback? onMuteWork;
@@ -89,6 +91,13 @@ class _PtiloSceneContextMenuRegionState
               icon: Icons.open_in_new_rounded,
               label: '查看详情',
               onPressed: widget.onOpenDetail,
+            ),
+          if (widget.onOpenInRossi != null)
+            VenireMoreMenuItem(
+              key: const ValueKey('ptilo_ctx_open_in_rossi'),
+              leading: const GlyphIcon(AppGlyphs.openBook, size: 18),
+              label: '移交 Rossi 阅读器',
+              onPressed: widget.onOpenInRossi,
             ),
           if (widget.onOpenInBubble != null)
             VenireMoreMenuItem(

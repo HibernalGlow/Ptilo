@@ -625,8 +625,8 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
   }
 }
 
-/// CMP 基线「统计数据 + 简介」Bento 卡。
-class PtiloDetailStatsCaptionCard extends StatelessWidget {
+/// CMP 基线「统计数据 + 简介」Bento 卡（所有元信息胶囊均支持点击复制 + 一键跳转原网址）。
+class PtiloDetailStatsCaptionCard extends StatefulWidget {
   const PtiloDetailStatsCaptionCard({
     super.key,
     required this.artwork,
@@ -634,6 +634,7 @@ class PtiloDetailStatsCaptionCard extends StatelessWidget {
     required this.caption,
     this.dtextMarkdown,
     this.onTapLink,
+    this.onOpenOriginalUrl,
   });
 
   final PtiloArtworkItem artwork;
@@ -641,19 +642,76 @@ class PtiloDetailStatsCaptionCard extends StatelessWidget {
   final String caption;
   final String? dtextMarkdown;
   final ValueChanged<String>? onTapLink;
+  final VoidCallback? onOpenOriginalUrl;
+
+  @override
+  State<PtiloDetailStatsCaptionCard> createState() =>
+      _PtiloDetailStatsCaptionCardState();
+}
+
+class _PtiloDetailStatsCaptionCardState
+    extends State<PtiloDetailStatsCaptionCard> {
+  String? _copiedKey;
+  Timer? _copyTimer;
+
+  @override
+  void dispose() {
+    _copyTimer?.cancel();
+    super.dispose();
+  }
+
+  void _copyValue(String key, String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    unawaited(Clipboard.setData(ClipboardData(text: trimmed)));
+    setState(() => _copiedKey = key);
+    _copyTimer?.cancel();
+    _copyTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted && _copiedKey == key) {
+        setState(() => _copiedKey = null);
+      }
+    });
+  }
+
+  Widget _buildCopyablePill({
+    required String copyKey,
+    required String label,
+    required String copyText,
+    bool highlighted = false,
+    bool showCopyIcon = false,
+  }) {
+    final isCopied = _copiedKey == copyKey;
+    return Tooltip(
+      message: isCopied ? '已复制' : '点击复制 $copyText',
+      child: DetailMiniPill(
+        key: ValueKey('ptilo_detail_stat_copy_$copyKey'),
+        label: label,
+        highlighted: highlighted || isCopied,
+        trailingIcon: isCopied
+            ? Icons.check_rounded
+            : (showCopyIcon ? Icons.content_copy_rounded : null),
+        onTap: () => _copyValue(copyKey, copyText),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final artwork = widget.artwork;
     final translatedCaption = PtiloDetailTranslationScope.display(
       context,
-      caption.trim(),
+      widget.caption.trim(),
     );
     final hasDtext =
-        translatedCaption == caption.trim() &&
-        dtextMarkdown != null &&
-        dtextMarkdown!.trim().isNotEmpty;
+        translatedCaption == widget.caption.trim() &&
+        widget.dtextMarkdown != null &&
+        widget.dtextMarkdown!.trim().isNotEmpty;
+    final resolutionText = '${artwork.width}×${artwork.height}';
+    final pagesText = '${widget.totalPages}P';
+
     return DetailBentoSurface(
+      key: const ValueKey('ptilo_detail_stats_caption_card'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -661,39 +719,70 @@ class PtiloDetailStatsCaptionCard extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              DetailMiniPill(
+              _buildCopyablePill(
+                copyKey: 'bookmarks',
                 label: context.t.ptilo.detail_bookmark_count(
                   count: artwork.bookmarkCount,
                 ),
+                copyText: '${artwork.bookmarkCount}',
                 highlighted: true,
               ),
               if (artwork.totalViews > 0)
-                DetailMiniPill(
+                _buildCopyablePill(
+                  copyKey: 'views',
                   label: context.t.ptilo.detail_view_count(
                     count: artwork.totalViews,
                   ),
+                  copyText: '${artwork.totalViews}',
                 ),
-              DetailMiniPill(label: '${totalPages}P', highlighted: true),
-              DetailMiniPill(label: '${artwork.width}×${artwork.height}'),
-              DetailMiniPill(label: '#${artwork.id}'),
+              _buildCopyablePill(
+                copyKey: 'pages',
+                label: pagesText,
+                copyText: pagesText,
+                highlighted: true,
+              ),
+              _buildCopyablePill(
+                copyKey: 'resolution',
+                label: resolutionText,
+                copyText: resolutionText,
+              ),
+              _buildCopyablePill(
+                copyKey: 'id',
+                label: '#${artwork.id}',
+                copyText: artwork.id,
+                showCopyIcon: true,
+              ),
+              if (widget.onOpenOriginalUrl != null)
+                Tooltip(
+                  message: '在浏览器中打开原网址',
+                  child: DetailMiniPill(
+                    key: const ValueKey('ptilo_detail_stats_open_original_url'),
+                    label: '原网址',
+                    leadingIcon: Icons.open_in_new_rounded,
+                    highlighted: true,
+                    onTap: widget.onOpenOriginalUrl,
+                  ),
+                ),
             ],
           ),
           if (hasDtext) ...[
             const SizedBox(height: 8),
             PtiloDtextRichView(
               key: const ValueKey('ptilo_detail_caption_dtext'),
-              markdown: dtextMarkdown!.trim(),
-              onTapLink: onTapLink,
+              markdown: widget.dtextMarkdown!.trim(),
+              onTapLink: widget.onTapLink,
               maxLines: 6,
             ),
-          ] else if (caption.trim().isNotEmpty) ...[
+          ] else if (widget.caption.trim().isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(
-              translatedCaption,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: scheme.onSurface),
+            SelectionArea(
+              child: Text(
+                translatedCaption,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurface),
+              ),
             ),
           ],
         ],

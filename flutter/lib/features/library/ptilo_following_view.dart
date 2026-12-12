@@ -5,6 +5,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
@@ -15,6 +16,7 @@ import 'package:ptilo_flutter/features/library/ptilo_following_user_rail.dart';
 import 'package:ptilo_flutter/features/library/ptilo_recommended_artists_widget.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_timeline_feed.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_resume_progress_banner.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
@@ -41,6 +43,8 @@ class PtiloFollowingView extends StatefulWidget {
     this.onOpenSearch,
     this.onSubmitSearch,
     this.onOpenSettings,
+    this.showBackButton = false,
+    this.onBack,
     this.onSync,
     this.topBarBubble,
     this.onOpenRecommendedArtists,
@@ -55,6 +59,8 @@ class PtiloFollowingView extends StatefulWidget {
   final VoidCallback? onOpenSearch;
   final ValueChanged<String>? onSubmitSearch;
   final VoidCallback? onOpenSettings;
+  final bool showBackButton;
+  final VoidCallback? onBack;
   final VoidCallback? onSync;
   final Widget? topBarBubble;
   final VoidCallback? onOpenRecommendedArtists;
@@ -202,7 +208,9 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 600;
+        final isCompact = VenireViewportScope.isManualOverrideOf(context)
+            ? VenireViewportScope.isCompactOf(context)
+            : constraints.maxWidth < 600;
         final hPad = isCompact ? 12.0 : 24.0;
         final spacing = isCompact ? 8.0 : 12.0;
 
@@ -335,6 +343,8 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                         settingsStore: widget.settingsStore,
                         brandTitle: t.ptilo.following_feed,
                         showBrandBar: isCompact,
+                        showBackButton: widget.showBackButton,
+                        onBack: widget.onBack,
                         brandLeading: followingTitleRow,
                         desktopLeading: isCompact
                             ? null
@@ -650,6 +660,54 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                     spacing: spacing,
                   ),
                 )
+              else if (c.timelineConfigFor('following').enabled)
+                PtiloTimelineFeedSliver(
+                  controller: c,
+                  destination: 'following',
+                  items: items,
+                  config: c.timelineConfigFor('following'),
+                  horizontalPadding: hPad,
+                  sectionGridBuilder: (ctx, slice, _, _) =>
+                      c.layoutModeFor('following') == PtiloFeedLayoutMode.stream
+                      ? _buildSocialSliverFeed(
+                          ctx,
+                          items: slice,
+                          width: contentWidth,
+                          spacing: spacing,
+                        )
+                      : _buildMasonrySliver(
+                          ctx,
+                          items: slice,
+                          width: contentWidth,
+                          allowHorizontalMode: false,
+                        ),
+                  swimlaneItemBuilder: (ctx, art, _) =>
+                      _buildFollowingArtworkCard(ctx, art),
+                  onTapSubGroupHeader: (group) {
+                    if (c.timelineConfigFor('following').subGroup ==
+                            VenireTimelineSubGroup.artist &&
+                        group.subKey != '_unknown') {
+                      widget.onOpenArtist(group.subKey, group.title);
+                    }
+                  },
+                  fallbackFlatBuilder: (ctx, flatItems) => SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: hPad),
+                    sliver:
+                        c.layoutModeFor('following') ==
+                            PtiloFeedLayoutMode.stream
+                        ? _buildSocialSliverFeed(
+                            ctx,
+                            items: flatItems,
+                            width: contentWidth,
+                            spacing: spacing,
+                          )
+                        : _buildMasonrySliver(
+                            ctx,
+                            items: flatItems,
+                            width: contentWidth,
+                          ),
+                  ),
+                )
               else if (c.layoutModeFor('following') ==
                   PtiloFeedLayoutMode.stream)
                 SliverPadding(
@@ -741,10 +799,46 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
     );
   }
 
+  Widget _buildFollowingArtworkCard(
+    BuildContext context,
+    PtiloArtworkItem art,
+  ) {
+    final c = widget.controller;
+    return PtiloOverlayArtworkCard(
+      artwork: art,
+      onOpenInBubble: () => c.pinArtworkToBubble(art),
+      client: c.client,
+      sourcePrefix: 'following',
+      bookmarkCue: c.bookmarkCue,
+      bookmarked: c.bookmarkedIds.contains(art.id),
+      isKept: c.isArtworkKept(art),
+      infoStyle: c.cardInfoStyle,
+      enableMultiCarousel: c.masonryMultiImageCarousel,
+      enableDragFollow: c.cardDragFollow,
+      aspectRatio: computePtiloAspectRatio(
+        width: art.width,
+        height: art.height,
+        mode: c.cardAspectMode,
+      ),
+      favoriteTags: c.favoriteTags,
+      blockedTags: c.mutedTags.toSet(),
+      onOpenDetail: () => widget.onOpenDetail(art),
+      onToggleBookmark: () => c.toggleBookmark(art),
+      onToggleKeep: () => c.toggleKeep(art),
+      onOpenArtist: () => widget.onOpenArtist(art.artistId, art.artistName),
+      onQuickDownload: () => c.enqueueDownload(art),
+      onToggleFavoriteTag: c.toggleFavoriteTag,
+      onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
+          ? c.removeMuteTag(tag)
+          : c.addMuteTag(tag),
+    );
+  }
+
   Widget _buildMasonrySliver(
     BuildContext context, {
     required List<PtiloArtworkItem> items,
     required double width,
+    bool allowHorizontalMode = true,
   }) {
     final c = widget.controller;
     final cols = computeAdaptiveColumnCount(
@@ -755,34 +849,8 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
     return PtiloSliverMasonryGrid<PtiloArtworkItem>(
       items: items,
       columnCount: cols,
-      itemBuilder: (context, art, _) => PtiloOverlayArtworkCard(
-        artwork: art,
-        onOpenInBubble: () => c.pinArtworkToBubble(art),
-        client: c.client,
-        sourcePrefix: 'following',
-        bookmarkCue: c.bookmarkCue,
-        bookmarked: c.bookmarkedIds.contains(art.id),
-        isKept: c.isArtworkKept(art),
-        infoStyle: c.cardInfoStyle,
-        enableMultiCarousel: c.masonryMultiImageCarousel,
-        enableDragFollow: c.cardDragFollow,
-        aspectRatio: computePtiloAspectRatio(
-          width: art.width,
-          height: art.height,
-          mode: c.cardAspectMode,
-        ),
-        favoriteTags: c.favoriteTags,
-        blockedTags: c.mutedTags.toSet(),
-        onOpenDetail: () => widget.onOpenDetail(art),
-        onToggleBookmark: () => c.toggleBookmark(art),
-        onToggleKeep: () => c.toggleKeep(art),
-        onOpenArtist: () => widget.onOpenArtist(art.artistId, art.artistName),
-        onQuickDownload: () => c.enqueueDownload(art),
-        onToggleFavoriteTag: c.toggleFavoriteTag,
-        onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-            ? c.removeMuteTag(tag)
-            : c.addMuteTag(tag),
-      ),
+      allowHorizontalMode: allowHorizontalMode,
+      itemBuilder: (context, art, _) => _buildFollowingArtworkCard(context, art),
     );
   }
 

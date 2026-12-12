@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -14,6 +15,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_timeline_feed.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
@@ -47,6 +49,8 @@ class PtiloLibraryView extends StatefulWidget {
     this.initialMirrorOnly = false,
     this.hideSectionHeader = false,
     this.allowSystemBack = true,
+    this.showBackButton = false,
+    this.onBack,
     this.onSync,
     this.onOpenSettings,
     this.onOpenSearch,
@@ -63,6 +67,8 @@ class PtiloLibraryView extends StatefulWidget {
   final bool initialMirrorOnly;
   final bool hideSectionHeader;
   final bool allowSystemBack;
+  final bool showBackButton;
+  final VoidCallback? onBack;
   final VoidCallback? onSync;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenSearch;
@@ -101,6 +107,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
 
   int _mirrorRestrict = 0;
   bool _novelMarkersOnly = false;
+  bool _lockToActiveSite = true;
   String _searchQuery = '';
   String? _selectedTag;
   String _keepSort = 'recent';
@@ -151,9 +158,10 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       PtiloFeedLayoutMode.stream => Icons.view_agenda_rounded,
     };
     return Tooltip(
-      message: '切换布局（长按调列数）',
+      message: '切换布局（长按/右键调密度与时间线）',
       child: GestureDetector(
         onLongPress: () => _openDensityPopover(destination),
+        onSecondaryTap: () => _openDensityPopover(destination),
         child: IconButton.filledTonal(
           key: _layoutBtnKey,
           onPressed: () {
@@ -186,16 +194,30 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
 
   Widget _buildContent(BuildContext context) {
     final c = widget.controller;
+    final site = PtiloActiveSiteScope.of(context);
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final width = VenireViewportScope.widthOf(context);
-    final isPhone = width < 600;
+    final isPhone = VenireViewportScope.isCompactOf(context);
     final padH = isPhone ? 12.0 : 22.0;
+    if (site.isExternal && const {5, 6, 7, 8, 9}.contains(_sectionIndex)) {
+      _sectionIndex = 0;
+    }
 
-    final bookmarked = c.activeBookmarkList;
-    final keptWorks = c.knownArtworksPool
-        .where((a) => c.keptIds.contains(a.numericId))
-        .toList(growable: false);
+    final bookmarked = _lockToActiveSite
+        ? c.bookmarksForSite(site)
+        : () {
+            final seen = <String>{};
+            return [
+              for (final art in [
+                ...c.activeBookmarkList,
+                ...c.externalBookmarkItems,
+              ])
+                if (seen.add('${art.sourceId}:${art.id}')) art,
+            ];
+          }();
+    final keptWorks = c.keptWorksForSite(site, lockedToSite: _lockToActiveSite);
+    final keptCount = c.keptCountForSite(site, lockedToSite: _lockToActiveSite);
+    final siteHistory = c.historyForSite(site, lockedToSite: _lockToActiveSite);
     final watchLaterWorks = _watchLaterAsArtworks(c);
 
     final activeSource = switch (_sectionIndex) {
@@ -251,6 +273,10 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
               .resolveForPage(PtiloTopBarPageIds.library)
         : null;
     Future<void> refreshLibrary() async {
+      if (site.isExternal) {
+        await c.hydrateExternalFollowsAndBookmarks(sourceId: site.sourceId);
+        return;
+      }
       if (_sectionIndex == 0 || _sectionIndex == 9 || _sectionIndex == 3) {
         await c.loadBookmarksAndHistory();
       } else {
@@ -267,18 +293,19 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
     };
     final libraryActionSpecs = <PtiloHeaderActionSpec>[
       if (_sectionIndex == 0 || _sectionIndex == 9) ...[
-        PtiloHeaderActionSpec(
-          id: 'cloudMarkers',
-          label: '云端书签',
-          buttonLabel: isPhone ? null : const Text('云端书签'),
-          icon: const GlyphIcon(AppGlyphs.cloud, size: 17),
-          selected: _novelMarkersOnly,
-          defaultPlacement: isPhone
-              ? PtiloHeaderItemPlacement.overflow
-              : PtiloHeaderItemPlacement.visible,
-          onPressed: () =>
-              setState(() => _novelMarkersOnly = !_novelMarkersOnly),
-        ),
+        if (!site.isExternal)
+          PtiloHeaderActionSpec(
+            id: 'cloudMarkers',
+            label: '云端书签',
+            buttonLabel: isPhone ? null : const Text('云端书签'),
+            icon: const GlyphIcon(AppGlyphs.cloud, size: 17),
+            selected: _novelMarkersOnly,
+            defaultPlacement: isPhone
+                ? PtiloHeaderItemPlacement.overflow
+                : PtiloHeaderItemPlacement.visible,
+            onPressed: () =>
+                setState(() => _novelMarkersOnly = !_novelMarkersOnly),
+          ),
         PtiloHeaderActionSpec(
           id: 'mirrorSheet',
           key: const ValueKey('ptilo_library_open_mirror_sheet_btn'),
@@ -290,23 +317,25 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
             onOpenDetail: widget.onOpenDetail,
           ),
         ),
-        PtiloHeaderActionSpec(
-          id: 'followingArtists',
-          label: t.ptilo.followed_artists,
-          icon: const GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 18),
-          onPressed: () => showPtiloFollowingUsersDialog(context, c),
-        ),
-        PtiloHeaderActionSpec(
-          id: 'profile',
-          label: t.ptilo.homepage,
-          icon: const GlyphIcon(AppGlyphs.account, size: 18),
-          onPressed: () => showPtiloPersonalProfileDialog(
-            context,
-            c,
-            onOpenLibrary: () => setState(() => _sectionIndex = 0),
-            onOpenFollowing: () => showPtiloFollowingUsersDialog(context, c),
+        if (!site.isExternal) ...[
+          PtiloHeaderActionSpec(
+            id: 'followingArtists',
+            label: t.ptilo.followed_artists,
+            icon: const GlyphIcon(AppGlyphs.heart, fill: 1.0, size: 18),
+            onPressed: () => showPtiloFollowingUsersDialog(context, c),
           ),
-        ),
+          PtiloHeaderActionSpec(
+            id: 'profile',
+            label: t.ptilo.homepage,
+            icon: const GlyphIcon(AppGlyphs.account, size: 18),
+            onPressed: () => showPtiloPersonalProfileDialog(
+              context,
+              c,
+              onOpenLibrary: () => setState(() => _sectionIndex = 0),
+              onOpenFollowing: () => showPtiloFollowingUsersDialog(context, c),
+            ),
+          ),
+        ],
       ],
       if (_sectionIndex == 0 ||
           _sectionIndex == 1 ||
@@ -337,21 +366,24 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
     final sectionTabOptions = <PtiloHeaderTabOption<int>>[
       PtiloHeaderTabOption<int>(
         value: 0,
-        label: t.ptilo.cloud_bookmarks_bookmarked_length(
-          ph1: bookmarked.length,
-        ),
+        label: site.isExternal
+            ? '${site.displayName} 收藏 (${bookmarked.length})'
+            : t.ptilo.cloud_bookmarks_bookmarked_length(
+                ph1: bookmarked.length,
+              ),
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.bookmark, fill: 1.0),
       ),
-      PtiloHeaderTabOption<int>(
-        value: 9,
-        key: const ValueKey('ptilo_library_mirror_chip'),
-        label: t.ptilo.image_host_mirror,
-        iconBuilder: (_) => const GlyphIcon(AppGlyphs.cloudDone, fill: 1.0),
-      ),
+      if (!site.isExternal)
+        PtiloHeaderTabOption<int>(
+          value: 9,
+          key: const ValueKey('ptilo_library_mirror_chip'),
+          label: t.ptilo.image_host_mirror,
+          iconBuilder: (_) => const GlyphIcon(AppGlyphs.cloudDone, fill: 1.0),
+        ),
       PtiloHeaderTabOption<int>(
         value: 1,
         key: const ValueKey('ptilo_library_keep_chip'),
-        label: t.ptilo.local_keep_c_keptids_length(ph1: c.keptIds.length),
+        label: t.ptilo.local_keep_c_keptids_length(ph1: keptCount),
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.box),
       ),
       PtiloHeaderTabOption<int>(
@@ -365,7 +397,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       PtiloHeaderTabOption<int>(
         value: 3,
         label: t.ptilo.browse_history_c_browsehistory_length(
-          ph1: c.browseHistory.length,
+          ph1: siteHistory.length,
         ),
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.history),
       ),
@@ -377,62 +409,84 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         ),
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.block),
       ),
-      PtiloHeaderTabOption<int>(
-        value: 5,
-        key: const ValueKey('ptilo_library_official_fav_chip'),
-        label: t.ptilo.official_favorite_tags_followed_artists,
-        iconBuilder: (_) => const GlyphIcon(AppGlyphs.star, fill: 1.0),
-      ),
-      PtiloHeaderTabOption<int>(
-        value: 6,
-        key: const ValueKey('ptilo_library_novel_rec_chip'),
-        label: t.ptilo.novels,
-        iconBuilder: (_) => const GlyphIcon(AppGlyphs.openBook, fill: 1.0),
-      ),
-      PtiloHeaderTabOption<int>(
-        value: 7,
-        key: const ValueKey('ptilo_library_rec_history_chip'),
-        label: t.ptilo.recommendation_pool,
-        iconBuilder: (_) => const GlyphIcon(AppGlyphs.sparkle, fill: 1.0),
-      ),
-      PtiloHeaderTabOption<int>(
-        value: 8,
-        key: const ValueKey('ptilo_library_r18_chip'),
-        label: t.ptilo.r18_channel,
-        iconBuilder: (_) => const GlyphIcon(AppGlyphs.fire, fill: 1.0),
-      ),
+      if (!site.isExternal) ...[
+        PtiloHeaderTabOption<int>(
+          value: 5,
+          key: const ValueKey('ptilo_library_official_fav_chip'),
+          label: t.ptilo.official_favorite_tags_followed_artists,
+          iconBuilder: (_) => const GlyphIcon(AppGlyphs.star, fill: 1.0),
+        ),
+        PtiloHeaderTabOption<int>(
+          value: 6,
+          key: const ValueKey('ptilo_library_novel_rec_chip'),
+          label: t.ptilo.novels,
+          iconBuilder: (_) => const GlyphIcon(AppGlyphs.openBook, fill: 1.0),
+        ),
+        PtiloHeaderTabOption<int>(
+          value: 7,
+          key: const ValueKey('ptilo_library_rec_history_chip'),
+          label: t.ptilo.recommendation_pool,
+          iconBuilder: (_) => const GlyphIcon(AppGlyphs.sparkle, fill: 1.0),
+        ),
+        PtiloHeaderTabOption<int>(
+          value: 8,
+          key: const ValueKey('ptilo_library_r18_chip'),
+          label: t.ptilo.r18_channel,
+          iconBuilder: (_) => const GlyphIcon(AppGlyphs.fire, fill: 1.0),
+        ),
+      ],
     ];
+    final showBrandBack = isPhone && hasBrandHost;
     final libraryTitleLeading = Flexible(
       child: Padding(
         padding: const EdgeInsetsDirectional.only(end: 8),
-        child: PtiloWorkspaceTitleAnchor(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              M3EShapeContainer(
-                kind: M3EShapeKind.clover4Leaf,
-                width: 28,
-                height: 28,
-                color: scheme.primaryContainer,
-                child: GlyphIcon(
-                  AppGlyphs.book,
-                  fill: 1.0,
-                  size: 16,
-                  color: scheme.onPrimaryContainer,
-                ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!showBrandBack && widget.showBackButton && widget.onBack != null) ...[
+              IconButton.filledTonal(
+                key: const ValueKey('ptilo_top_bar_back_button'),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                padding: EdgeInsets.zero,
+                onPressed: widget.onBack,
+                icon: const GlyphIcon(AppGlyphs.arrowBack, size: 17),
+                tooltip: t.ptilo.back,
               ),
               const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  t.ptilo.bookmarks_local_keep_watch_later_muted,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: (isPhone ? textTheme.titleMedium : textTheme.titleLarge)
-                      ?.copyWith(fontWeight: FontWeight.w700),
+            ],
+            Flexible(
+              child: PtiloWorkspaceTitleAnchor(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    M3EShapeContainer(
+                      kind: M3EShapeKind.clover4Leaf,
+                      width: 28,
+                      height: 28,
+                      color: scheme.primaryContainer,
+                      child: GlyphIcon(
+                        AppGlyphs.book,
+                        fill: 1.0,
+                        size: 16,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        t.ptilo.bookmarks_local_keep_watch_later_muted,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: (isPhone ? textTheme.titleMedium : textTheme.titleLarge)
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -451,7 +505,9 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                   PtiloTopBarPageHost<int>(
                     pageId: PtiloTopBarPageIds.library,
                     settingsStore: store,
-                    showBrandBar: isPhone && hasBrandHost,
+                    showBrandBar: showBrandBack,
+                    showBackButton: widget.showBackButton,
+                    onBack: widget.onBack,
                     brandTitle: PtiloTopBarPageIds.labelOf(
                       PtiloTopBarPageIds.library,
                     ),
@@ -557,6 +613,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                     restrictIndex: _mirrorRestrict,
                     onRestrictChanged: (v) =>
                         setState(() => _mirrorRestrict = v),
+                    showRestrict: !site.isExternal,
+                    siteLabel: site.displayName,
                     totalCount: bookmarked.length,
                     matchedCount: filteredBookmarks.length,
                     sortValue: _mirrorSort,
@@ -569,7 +627,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                       _searchQuery = v;
                       _rustMatchedIds = null;
                     }),
-                    onRefresh: c.loadBookmarksAndHistory,
+                    onRefresh: () => refreshLibrary(),
                     onClearFilters: () {
                       c.clearCollectionFilter('library:bookmarks');
                       setState(() {
@@ -586,6 +644,15 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      PtiloSiteScopeLockPill(
+                        site: site,
+                        lockedToSite: _lockToActiveSite,
+                        compact: isPhone,
+                        onToggle: () => setState(() {
+                          _lockToActiveSite = !_lockToActiveSite;
+                          _rustMatchedIds = null;
+                        }),
+                      ),
                       PtiloCollectionFilterButton(
                         controller: c,
                         scopeKey: 'library:bookmarks',
@@ -610,10 +677,12 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
               context,
               filteredBookmarks,
               _sectionIndex == 9 ? 'mirror' : 'bookmark',
-              t
-                  .ptilo
-                  .no_bookmarked_artworks_yet_cloud_bookmarks_sync_after_signing_in_to_pixiv,
-              t.ptilo.refresh_mirror,
+              site.isExternal
+                  ? '暂无 ${site.displayName} 收藏作品，在作品卡片或详情页点击心形即可本地保存并同步'
+                  : t
+                        .ptilo
+                        .no_bookmarked_artworks_yet_cloud_bookmarks_sync_after_signing_in_to_pixiv,
+              site.isExternal ? '刷新外站收藏' : t.ptilo.refresh_mirror,
               destination: 'library',
             ),
           ),

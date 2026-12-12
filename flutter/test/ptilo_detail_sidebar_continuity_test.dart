@@ -74,6 +74,67 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'narrow width suppresses sidebar placeholder on both main tab and artist bubble',
+    (tester) async {
+      final controller = await _start(tester, width: 860.0);
+
+      // 1. Main tab at narrow width (above phone breakpoint, below side-by-side threshold)
+      //    must not render the sidebar placeholder or pop it as an overlay.
+      expect(find.byType(PtiloIllustInspectorPlaceholder), findsNothing);
+      expect(find.byType(PtiloDetailOverlayHost), findsNothing);
+
+      // 2. Artist bubble at narrow width must also suppress the sidebar placeholder.
+      controller.openArtistBubble('artist:999999', 'Other Artist');
+      await tester.pumpAndSettle();
+      expect(controller.bubbles.isWorkspaceFocused, isTrue);
+      expect(find.byType(PtiloIllustInspectorPlaceholder), findsNothing);
+      expect(find.byType(PtiloDockedDetailRow), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'switching between desktop and mobile viewports with placeholder and detail never triggers GlobalKey or InheritedElement assertions',
+    (tester) async {
+      await _start(tester, width: 1250.0);
+      expect(find.byType(PtiloIllustInspectorPlaceholder), findsOneWidget);
+
+      // Desktop -> Mobile (placeholder disappears, shell switches to bottom dock).
+      tester.view.physicalSize = const Size(420, 900);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PtiloIllustInspectorPlaceholder), findsNothing);
+
+      // Mobile -> Desktop (placeholder returns, shell switches back to sidebar).
+      tester.view.physicalSize = const Size(1250, 900);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PtiloIllustInspectorPlaceholder), findsOneWidget);
+
+      // Open detail on active tab, switch to another tab, then toggle Desktop <-> Mobile.
+      final art = PtiloWorkspaceController.catalog.first;
+      tester
+          .widget<PtiloDiscoverView>(find.byType(PtiloDiscoverView))
+          .onOpenDetail(art);
+      await tester.pumpAndSettle();
+      expect(find.byType(PtiloLiveDetailHost), findsOneWidget);
+
+      final dynamic state = tester.state(
+        find.byType(PtiloInteractiveWorkspace),
+      );
+      state.selectTabForTest(PtiloTab.recommend);
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = const Size(420, 900);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(1250, 900);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<PtiloWorkspaceController> _start(

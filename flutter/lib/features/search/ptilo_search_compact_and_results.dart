@@ -204,32 +204,34 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                   shrinkWrap: true,
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   children: [
-                    Text(
-                      '搜索模式',
-                      style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
-                        color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
+                    if (curSource == 'pixiv') ...[
+                      Text(
+                        '搜索模式',
+                        style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    ConnectedButtonGroup.singleSelect<int>(
-                      equalWidth: true,
-                      size: ConnectedButtonSize.s,
-                      selected: searchMode,
-                      options: [
-                        for (final (idx, label, icon) in modes)
-                          ConnectedButtonOption<int>(
-                            value: idx,
-                            icon: VenireAutoGlyphIcon.fromIconData(icon, size: 16),
-                            label: Text(label),
-                          ),
-                      ],
-                      onChanged: (next) {
-                        onSelectSearchMode(next);
-                        Navigator.of(sheetContext).pop();
-                      },
-                    ),
-                    const SizedBox(height: 14),
+                      const SizedBox(height: 8),
+                      ConnectedButtonGroup.singleSelect<int>(
+                        equalWidth: true,
+                        size: ConnectedButtonSize.s,
+                        selected: searchMode,
+                        options: [
+                          for (final (idx, label, icon) in modes)
+                            ConnectedButtonOption<int>(
+                              value: idx,
+                              icon: VenireAutoGlyphIcon.fromIconData(icon, size: 16),
+                              label: Text(label),
+                            ),
+                        ],
+                        onChanged: (next) {
+                          onSelectSearchMode(next);
+                          Navigator.of(sheetContext).pop();
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     Text(
                       '搜索图源',
                       style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
@@ -377,9 +379,10 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
               },
             ),
           ),
-          const _ToolbarZoneDivider(),
-          // 区域 1：模式与透镜托槽（柔和底层托盘）
-          _ToolbarZoneTray(
+          if (!isExternal) ...[
+            const _ToolbarZoneDivider(),
+            // 区域 1：模式与透镜托槽（柔和底层托盘）
+            _ToolbarZoneTray(
             color: energy != null
                 ? energy.surfaceLow
                 : scheme.surfaceContainerLow,
@@ -496,6 +499,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
               ],
             ),
           ),
+          ],
           // 区域 2：筛选与视图托槽（中层对照托盘）
           if (searchMode == 0) ...[
             const _ToolbarZoneDivider(),
@@ -927,15 +931,14 @@ class PtiloSearchUserResultsSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
 
     if (users.isNotEmpty) {
       return SliverGrid(
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 360,
+          maxCrossAxisExtent: 380,
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          mainAxisExtent: 92,
+          mainAxisExtent: 214,
         ),
         delegate: SliverChildBuilderDelegate((context, idx) {
           final user = users[idx];
@@ -943,68 +946,78 @@ class PtiloSearchUserResultsSliver extends StatelessWidget {
           final isFiltered = controller.searchArtistFilters.any(
             (f) => f.id == artistKey,
           );
-          return M3ECard(
-            variant: M3ECardVariant.filled,
-            borderRadius: BorderRadius.circular(20),
-            elevation: 0,
-            color: scheme.surfaceContainerLow,
-            onPressed: () => onOpenArtist(artistKey, user.name),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  PtiloAvatarImage(
-                    url: user.avatarUrl,
-                    name: user.name,
-                    client: controller.client,
-                    size: 46,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          user.name.isEmpty ? 'UID ${user.id}' : user.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (user.account.isNotEmpty)
-                          Text(
-                            '@${user.account}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tt.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  FilledButton.tonal(
-                    onPressed: () => onFilterByArtist(artistKey, user.name),
-                    style: FilledButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      visualDensity: VisualDensity.compact,
-                      backgroundColor: isFiltered
-                          ? scheme.primaryContainer
-                          : null,
-                    ),
-                    child: Text(isFiltered ? '已限定' : '限定作品'),
-                  ),
-                ],
-              ),
+          final displayName = user.name.isEmpty ? 'UID ${user.id}' : user.name;
+          final previews = <({String url, Color top, Color bottom})>[
+            for (final url in user.sampleIllustUrls.take(6))
+              if (url.isNotEmpty)
+                (
+                  url: url,
+                  top: scheme.surfaceContainerHighest,
+                  bottom: scheme.surfaceContainer,
+                ),
+          ];
+          if (previews.isEmpty) {
+            for (final art in [
+              ...fallbackArtworks,
+              ...controller.knownArtworksPool,
+            ]) {
+              if (art.artistId == artistKey) {
+                previews.add((
+                  url: art.previewUrl,
+                  top: art.topColor,
+                  bottom: art.bottomColor,
+                ));
+                if (previews.length >= 6) break;
+              }
+            }
+          }
+          return VenireRecommendedCreatorCard(
+            name: displayName,
+            width: double.infinity,
+            serviceLabel: user.account.isNotEmpty
+                ? '@${user.account}'
+                : 'UID ${user.id}',
+            avatar: PtiloAvatarImage(
+              url: user.avatarUrl,
+              name: displayName,
+              client: controller.client,
+              size: 34,
             ),
+            trailing: FilledButton.tonal(
+              onPressed: () => onFilterByArtist(artistKey, displayName),
+              style: FilledButton.styleFrom(
+                shape: const StadiumBorder(),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                minimumSize: const Size(0, 30),
+                backgroundColor: isFiltered ? scheme.primaryContainer : null,
+              ),
+              child: Text(isFiltered ? '已限定' : '限定作品'),
+            ),
+            onTapArtist: () => onOpenArtist(artistKey, displayName),
+            onTapPreview: (_) => onOpenArtist(artistKey, displayName),
+            emptyPreviewLabel: '点击进入画师主页浏览作品',
+            previewChildren: [
+              for (final item in previews)
+                PtiloAsyncImage(
+                  url: item.url,
+                  client: controller.client,
+                  fit: BoxFit.cover,
+                  isThumbnail: true,
+                  decodeLogicalWidth: 220,
+                  fallbackTopColor: item.top,
+                  fallbackBottomColor: item.bottom,
+                ),
+            ],
           );
         }, childCount: users.length),
       );
     }
 
-    // 离线预览模式回退：按本地作品聚合画师
+    // 离线预览模式回退：按本地作品聚合画师并展示代表作预览图
     final grouped = <String, List<PtiloArtworkItem>>{};
     for (final art in fallbackArtworks) {
       grouped.putIfAbsent(art.artistId, () => []).add(art);
@@ -1021,64 +1034,52 @@ class PtiloSearchUserResultsSliver extends StatelessWidget {
 
     return SliverGrid(
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 360,
+        maxCrossAxisExtent: 380,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        mainAxisExtent: 92,
+        mainAxisExtent: 214,
       ),
       delegate: SliverChildBuilderDelegate((context, idx) {
-        final lead = entries[idx].value.first;
-        return M3ECard(
-          variant: M3ECardVariant.filled,
-          borderRadius: BorderRadius.circular(20),
-          elevation: 0,
-          color: scheme.surfaceContainerLow,
-          onPressed: () => onOpenArtist(lead.artistId, lead.artistName),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                PtiloAvatarImage(
-                  url: lead.authorAvatarUrl,
-                  name: lead.artistName,
-                  client: controller.client,
-                  size: 46,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        lead.artistName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        '${entries[idx].value.length} 份相关作品',
-                        style: tt.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                FilledButton.tonal(
-                  onPressed: () =>
-                      onFilterByArtist(lead.artistId, lead.artistName),
-                  style: FilledButton.styleFrom(
-                    shape: const StadiumBorder(),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  child: const Text('限定作品'),
-                ),
-              ],
-            ),
+        final works = entries[idx].value;
+        final lead = works.first;
+        final isFiltered = controller.searchArtistFilters.any(
+          (f) => f.id == lead.artistId,
+        );
+        return VenireRecommendedCreatorCard(
+          name: lead.artistName,
+          width: double.infinity,
+          serviceLabel: '${works.length} 份相关作品',
+          avatar: PtiloAvatarImage(
+            url: lead.authorAvatarUrl,
+            name: lead.artistName,
+            client: controller.client,
+            size: 34,
           ),
+          trailing: FilledButton.tonal(
+            onPressed: () => onFilterByArtist(lead.artistId, lead.artistName),
+            style: FilledButton.styleFrom(
+              shape: const StadiumBorder(),
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: const Size(0, 30),
+              backgroundColor: isFiltered ? scheme.primaryContainer : null,
+            ),
+            child: Text(isFiltered ? '已限定' : '限定作品'),
+          ),
+          onTapArtist: () => onOpenArtist(lead.artistId, lead.artistName),
+          onTapPreview: (_) => onOpenArtist(lead.artistId, lead.artistName),
+          previewChildren: [
+            for (final work in works.take(6))
+              PtiloAsyncImage(
+                url: work.previewUrl,
+                client: controller.client,
+                fit: BoxFit.cover,
+                isThumbnail: true,
+                decodeLogicalWidth: 220,
+                fallbackTopColor: work.topColor,
+                fallbackBottomColor: work.bottomColor,
+              ),
+          ],
         );
       }, childCount: entries.length),
     );

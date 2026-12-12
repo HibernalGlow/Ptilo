@@ -52,68 +52,120 @@ extension _PtiloArtistWorkspaceGridExt on _PtiloArtistWorkspaceState {
       return _selectableTile(art, card);
     }
 
+    final timelineConfig = c.timelineConfigFor(
+      _PtiloArtistWorkspaceState._destination,
+    );
+
+    Widget buildFlatSliver(
+      BuildContext context,
+      List<PtiloArtworkItem> slice, {
+      required double width,
+      required double spacing,
+      required bool allowHorizontalMode,
+    }) {
+      if (layout == PtiloFeedLayoutMode.stream && !_selecting) {
+        return buildPtiloStandardSocialFeedSliver(
+          context,
+          items: slice,
+          width: width,
+          spacing: spacing,
+          client: c.client,
+          sourcePrefix: 'artist_ws',
+          bookmarkCue: c.bookmarkCue,
+          isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
+          isKept: c.isArtworkKept,
+          postKeyOf: (art) => ValueKey('ptilo_artist_work_${art.id}'),
+          metaBadgeOf: (art) =>
+              ptiloArtistMixAlsoOnBadge(context, c, _artistId, art),
+          favoriteTags: c.favoriteTags,
+          blockedTags: blockedTags,
+          onOpenDetail: (art) => c.openBubbleDetail(_id, art),
+          onOpenPage: (art, page) => c.openBubbleDetail(_id, art, page: page),
+          onToggleBookmark: c.toggleBookmark,
+          onToggleKeep: c.toggleKeep,
+          onQuickDownload: c.enqueueDownload,
+          onToggleFavoriteTag: c.toggleFavoriteTag,
+          onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
+              ? c.removeMuteTag(tag)
+              : c.addMuteTag(tag),
+          onSearchTagFromMenu: (tag) => _openSearch(tag: tag),
+          onOpenArtist: (artistId, artistName) {
+            if (artistId != _id) c.openArtistBubble(artistId, artistName);
+          },
+          onOpenInBubble: c.pinArtworkToBubble,
+        );
+      }
+      final cols = resolvePtiloWaterfallColumns(
+        context,
+        width: width,
+        layoutMode: layout == PtiloFeedLayoutMode.stream
+            ? PtiloFeedLayoutMode.masonry
+            : layout,
+        densityOffset: c.densityOffset,
+      );
+      if (layout == PtiloFeedLayoutMode.grid) {
+        return SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            mainAxisSpacing: spacing,
+            crossAxisSpacing: spacing,
+            childAspectRatio: 1,
+          ),
+          itemCount: slice.length,
+          itemBuilder: (context, index) => buildCard(context, slice[index]),
+        );
+      }
+      return PtiloSliverMasonryGrid<PtiloArtworkItem>(
+        items: slice,
+        columnCount: cols,
+        mainAxisSpacing: spacing,
+        crossAxisSpacing: spacing,
+        allowHorizontalMode: allowHorizontalMode,
+        itemBuilder: (context, artwork, _) => buildCard(context, artwork),
+      );
+    }
+
     return SliverLayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.crossAxisExtent;
         final spacing = resolvePtiloGridSpacing(context);
-        if (layout == PtiloFeedLayoutMode.stream && !_selecting) {
-          return buildPtiloStandardSocialFeedSliver(
-            context,
+        if (timelineConfig.enabled) {
+          return PtiloTimelineFeedSliver(
+            controller: c,
+            destination: _PtiloArtistWorkspaceState._destination,
             items: works,
-            width: width,
-            spacing: spacing,
-            client: c.client,
-            sourcePrefix: 'artist_ws',
-            bookmarkCue: c.bookmarkCue,
-            isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
-            isKept: c.isArtworkKept,
-            postKeyOf: (art) => ValueKey('ptilo_artist_work_${art.id}'),
-            metaBadgeOf: (art) =>
-                ptiloArtistMixAlsoOnBadge(context, c, _artistId, art),
-            favoriteTags: c.favoriteTags,
-            blockedTags: blockedTags,
-            onOpenDetail: (art) => c.openBubbleDetail(_id, art),
-            onOpenPage: (art, page) => c.openBubbleDetail(_id, art, page: page),
-            onToggleBookmark: c.toggleBookmark,
-            onToggleKeep: c.toggleKeep,
-            onQuickDownload: c.enqueueDownload,
-            onToggleFavoriteTag: c.toggleFavoriteTag,
-            onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-                ? c.removeMuteTag(tag)
-                : c.addMuteTag(tag),
-            onSearchTagFromMenu: (tag) => _openSearch(tag: tag),
-            onOpenArtist: (artistId, artistName) {
-              if (artistId != _id) c.openArtistBubble(artistId, artistName);
-            },
-            onOpenInBubble: c.pinArtworkToBubble,
-          );
-        }
-        final cols = resolvePtiloWaterfallColumns(
-          context,
-          width: width,
-          layoutMode: layout == PtiloFeedLayoutMode.stream
-              ? PtiloFeedLayoutMode.masonry
-              : layout,
-          densityOffset: c.densityOffset,
-        );
-        if (layout == PtiloFeedLayoutMode.grid) {
-          return SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: cols,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-              childAspectRatio: 1,
+            config: timelineConfig,
+            sectionGridBuilder: (ctx, slice, _, _) => buildFlatSliver(
+              ctx,
+              slice,
+              width: width,
+              spacing: spacing,
+              allowHorizontalMode: false,
             ),
-            itemCount: works.length,
-            itemBuilder: (context, index) => buildCard(context, works[index]),
+            swimlaneItemBuilder: (ctx, art, _) => buildCard(ctx, art),
+            onSelectSection: (section) {
+              if (!_selecting) _toggleSelectionMode();
+              for (final item in section.items) {
+                if (!_selected.contains(item.id)) {
+                  _toggleWorkSelection(item.id);
+                }
+              }
+            },
+            fallbackFlatBuilder: (ctx, flatWorks) => buildFlatSliver(
+              ctx,
+              flatWorks,
+              width: width,
+              spacing: spacing,
+              allowHorizontalMode: true,
+            ),
           );
         }
-        return PtiloSliverMasonryGrid<PtiloArtworkItem>(
-          items: works,
-          columnCount: cols,
-          mainAxisSpacing: spacing,
-          crossAxisSpacing: spacing,
-          itemBuilder: (context, artwork, _) => buildCard(context, artwork),
+        return buildFlatSliver(
+          context,
+          works,
+          width: width,
+          spacing: spacing,
+          allowHorizontalMode: true,
         );
       },
     );

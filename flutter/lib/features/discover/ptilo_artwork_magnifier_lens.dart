@@ -176,7 +176,18 @@ class PtiloArtworkMagnifierLensCard extends StatelessWidget {
                             background: Colors.black.withValues(alpha: 0.66),
                             foreground: Colors.white,
                           ),
-                        if (art.mediaType != PtiloMediaLens.illust)
+                        if (art.isAnimatedGif)
+                          _LensBadge(
+                            icon: const GlyphIcon(
+                              AppGlyphs.play,
+                              size: 11,
+                              color: Colors.white,
+                            ),
+                            label: 'GIF',
+                            background: Colors.black.withValues(alpha: 0.72),
+                            foreground: Colors.white,
+                          )
+                        else if (art.mediaType != PtiloMediaLens.illust)
                           _LensBadge(
                             label: art.mediaType.label,
                             background: scheme.secondaryContainer.withValues(
@@ -474,11 +485,13 @@ class _LensBadge extends StatelessWidget {
     required this.label,
     required this.background,
     required this.foreground,
+    this.icon,
   });
 
   final String label;
   final Color background;
   final Color foreground;
+  final Widget? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -488,13 +501,19 @@ class _LensBadge extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: foreground,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[icon!, const SizedBox(width: 3)],
+          Text(
+            label,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

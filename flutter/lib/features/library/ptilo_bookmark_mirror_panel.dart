@@ -6,7 +6,7 @@ import 'package:ptilo_flutter/features/library/ptilo_bookmark_row.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 1:1 复刻 CMP `PtiloBookmarkMirrorView.kt` + 跨源本地书签书架：
+/// 本地书签镜像 & 跨源书签书架（全面接入 VenireDesignSystem）：
 /// - 直连 Rust `mirror.state` / `mirror.facets` / `mirror.query` 检索本地书签镜像与标签分面；
 /// - 直连 Rust `source_bookmark.list` / `source_bookmark.remove` 管理 Danbooru/Gelbooru/Yandere 等跨源本地收藏。
 Future<void> showPtiloBookmarkMirrorSheet(
@@ -17,9 +17,12 @@ Future<void> showPtiloBookmarkMirrorSheet(
   return VenireAdaptiveSheet.show<void>(
     context: context,
     detents: const [0.72, 0.94],
-    builder: (_, _) => PtiloBookmarkMirrorSheet(
-      controller: controller,
-      onOpenDetail: onOpenDetail,
+    builder: (_, _) => VenireEnergyScope(
+      family: VenireEnergyAccentFamily.blue,
+      child: PtiloBookmarkMirrorSheet(
+        controller: controller,
+        onOpenDetail: onOpenDetail,
+      ),
     ),
   );
 }
@@ -131,6 +134,9 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final isEnergy = Theme.of(context).extension<VenireEnergyTheme>() != null;
+
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -167,25 +173,47 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
               children: [
                 Row(
                   children: [
-                    GlyphIcon(
-                      AppGlyphs.bookmark,
-                      fill: 1.0,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(width: 10),
+                    if (isEnergy)
+                      const VenireEnergyOverlapBadge(
+                        icon: Icons.bookmarks_outlined,
+                        family: VenireEnergyAccentFamily.blue,
+                        size: 36,
+                      )
+                    else
+                      M3EShapeContainer(
+                        kind: M3EShapeKind.clover4Leaf,
+                        width: 36,
+                        height: 36,
+                        color: scheme.primaryContainer,
+                        child: Center(
+                          child: GlyphIcon(
+                            AppGlyphs.bookmark,
+                            fill: 1.0,
+                            size: 18,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             '本地书签镜像 & 跨源书签书架',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w800),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                           Text(
                             '镜像索引 $_mirrorCount 件 · 跨源本地书签 ${_sourceBookmarks.length} 件',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
@@ -198,14 +226,25 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                       totalCount: mappedRows.length,
                       compact: true,
                     ),
-                    const SizedBox(width: 4),
-                    IconButton(
+                    const SizedBox(width: 6),
+                    IconButton.filledTonal(
+                      constraints: const BoxConstraints.tightFor(
+                        width: 36,
+                        height: 36,
+                      ),
+                      padding: EdgeInsets.zero,
                       onPressed: _loading ? null : _loadAll,
-                      icon: const GlyphIcon(AppGlyphs.refresh),
+                      icon: _loading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: LoadingIndicatorM3E(),
+                            )
+                          : const GlyphIcon(AppGlyphs.refresh, size: 18),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 ConnectedButtonGroup.singleSelect<int>(
                   size: ConnectedButtonSize.s,
                   equalWidth: true,
@@ -214,26 +253,23 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                   options: [
                     ConnectedButtonOption<int>(
                       value: 0,
+                      icon: const GlyphIcon(AppGlyphs.bookmark, size: 15),
                       label: Text('Pixiv 书签镜像 ($_mirrorCount)'),
                     ),
                     ConnectedButtonOption<int>(
                       value: 1,
+                      icon: const GlyphIcon(AppGlyphs.globe, size: 15),
                       label: Text('跨源本地书签 (${_sourceBookmarks.length})'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                TextField(
+                VenireSearchField(
                   controller: _queryCtrl,
-                  decoration: InputDecoration(
-                    prefixIcon: const GlyphIcon(AppGlyphs.search),
-                    hintText: '在本地书签镜像中按标题 / 标签秒搜...',
-                    suffixIcon: IconButton(
-                      onPressed: _loadAll,
-                      icon: const GlyphIcon(AppGlyphs.arrowForward),
-                    ),
-                  ),
-                  onSubmitted: (_) => _loadAll(),
+                  compact: true,
+                  hintText: '在本地书签镜像中按标题 / 标签秒搜...',
+                  onSubmit: _loadAll,
+                  onClear: _loadAll,
                 ),
                 if (_tab == 0 && _facets.isNotEmpty) ...[
                   const SizedBox(height: 10),
@@ -273,7 +309,7 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                 ],
                 const SizedBox(height: 10),
                 Expanded(
-                  child: _loading
+                  child: _loading && filteredRows.isEmpty
                       ? const Center(
                           child: SizedBox(
                             width: 28,
@@ -282,40 +318,81 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                           ),
                         )
                       : filteredRows.isEmpty
-                      ? Center(
-                          child: Text(
-                            _tab == 0
-                                ? '当前本地书签镜像为空或无匹配项'
-                                : '暂无跨源（Booru / Prisma）本地收藏',
-                            style: TextStyle(color: scheme.onSurfaceVariant),
-                          ),
+                      ? VenireEmptyState(
+                          icon: Icons.bookmarks_outlined,
+                          energyFamily: VenireEnergyAccentFamily.blue,
+                          title: _tab == 0
+                              ? '当前本地书签镜像为空或无匹配项'
+                              : '暂无跨源（Booru / Prisma）本地收藏',
                         )
                       : ListView.separated(
                           itemCount: filteredRows.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (context, idx) {
                             final entry = filteredRows[idx];
                             final row = entry.row;
                             final art = entry.art;
-                            return ListTile(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              tileColor: scheme.surfaceContainerHigh,
-                              title: Text(
-                                art.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                '${art.artistName} · ${art.sourceId.toUpperCase()}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: _tab == 1
-                                  ? IconButton(
+                            return VenireListTileSurface(
+                              onTap: () {
+                                Navigator.of(context).pop();
+                                widget.onOpenDetail(art);
+                              },
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          art.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.titleSmall?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                art.artistName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: textTheme.bodySmall
+                                                    ?.copyWith(
+                                                      color: scheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            VenireBadge(
+                                              label: art.sourceId.toUpperCase(),
+                                              tone: VenireTone.neutral,
+                                              compact: true,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (_tab == 1)
+                                    IconButton.filledTonal(
                                       tooltip: '移除本地书签',
-                                      icon: const GlyphIcon(AppGlyphs.delete),
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                            width: 34,
+                                            height: 34,
+                                          ),
+                                      padding: EdgeInsets.zero,
+                                      icon: const GlyphIcon(
+                                        AppGlyphs.delete,
+                                        size: 16,
+                                      ),
                                       onPressed: () async {
                                         await widget.controller.client
                                             .removeLocalSourceBookmark(
@@ -327,11 +404,14 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                                         _loadAll();
                                       },
                                     )
-                                  : const GlyphIcon(AppGlyphs.chevronForward),
-                              onTap: () {
-                                Navigator.of(context).pop();
-                                widget.onOpenDetail(art);
-                              },
+                                  else
+                                    GlyphIcon(
+                                      AppGlyphs.chevronForward,
+                                      size: 16,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                ],
+                              ),
                             );
                           },
                         ),

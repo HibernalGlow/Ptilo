@@ -348,7 +348,7 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
             'Source, Media & Read Filter',
           ),
           importance: 3,
-          bentoWeight: 2.15,
+          bentoWeight: 2.3,
           visible: true,
           editorBuilder: (editorCtx) => Padding(
             padding: const EdgeInsets.only(top: 6),

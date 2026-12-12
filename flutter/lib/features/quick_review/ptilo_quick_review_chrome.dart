@@ -17,6 +17,8 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
     required this.onTogglePresentation,
     required this.topBarTrailingSlot,
     required this.onHandoff,
+    this.showBackButton = false,
+    this.onBack,
     this.headerConfig,
     this.actionSpecs = const [],
     this.onOpenCustomize,
@@ -37,6 +39,8 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
   final VoidCallback? onTogglePresentation;
   final Widget? topBarTrailingSlot;
   final VoidCallback? onHandoff;
+  final bool showBackButton;
+  final VoidCallback? onBack;
   final PtiloTopBarZoneConfig? headerConfig;
   final List<PtiloHeaderActionSpec> actionSpecs;
   final VoidCallback? onOpenCustomize;
@@ -85,16 +89,30 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: isPhone ? 36 : 38,
-                height: isPhone ? 36 : 38,
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
+              if (showBackButton && onBack != null)
+                IconButton.filledTonal(
+                  key: const ValueKey('ptilo_top_bar_back_button'),
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 36,
+                    height: 36,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: onBack,
+                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
+                  tooltip: t.ptilo.back,
+                )
+              else
+                Container(
+                  width: isPhone ? 36 : 38,
+                  height: isPhone ? 36 : 38,
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: GlyphIcon(AppGlyphs.play, fill: 1.0, size: 18, color: scheme.onPrimaryContainer),
                 ),
-                alignment: Alignment.center,
-                child: GlyphIcon(AppGlyphs.play, fill: 1.0, size: 18, color: scheme.onPrimaryContainer),
-              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(

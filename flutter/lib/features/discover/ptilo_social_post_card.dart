@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
@@ -131,6 +133,7 @@ class PtiloSocialIllustPost extends StatelessWidget {
     this.onToggleMuteTag,
     this.onSearchTagFromMenu,
     this.onOpenInBubble,
+    this.onOpenInRossi,
   });
 
   final PtiloArtworkItem artwork;
@@ -158,6 +161,7 @@ class PtiloSocialIllustPost extends StatelessWidget {
   final ValueChanged<String>? onToggleMuteTag;
   final ValueChanged<String>? onSearchTagFromMenu;
   final VoidCallback? onOpenInBubble;
+  final VoidCallback? onOpenInRossi;
 
   @override
   Widget build(BuildContext context) {
@@ -267,12 +271,19 @@ class PtiloSocialIllustPost extends StatelessWidget {
       ),
     );
 
+    final rossiHandoff = PtiloRossiHandoffScope.maybeOf(context);
+    final effectiveOpenInRossi =
+        onOpenInRossi ??
+        (artwork.mediaType != PtiloMediaLens.novel && rossiHandoff != null
+            ? () => unawaited(rossiHandoff(artwork))
+            : null);
     return PtiloSceneContextMenuRegion(
       title: artwork.title,
       artworkId: artwork.id,
       bookmarked: bookmarked,
       isKept: isKept,
       onOpenDetail: onOpenDetail,
+      onOpenInRossi: effectiveOpenInRossi,
       onToggleBookmark: onToggleBookmark,
       onToggleKeep: onToggleKeep,
       onOpenArtist: onOpenArtist,
@@ -396,6 +407,7 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
     this.onToggleMuteTag,
     this.onSearchTagFromMenu,
     this.onOpenInBubble,
+    this.onOpenInRossi,
   });
 
   final PtiloArtworkItem artwork;
@@ -422,6 +434,7 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
   final ValueChanged<String>? onToggleMuteTag;
   final ValueChanged<String>? onSearchTagFromMenu;
   final VoidCallback? onOpenInBubble;
+  final VoidCallback? onOpenInRossi;
 
   @override
   Widget build(BuildContext context) {
@@ -473,31 +486,56 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
                 child: SizedBox(
                   height: mediaHeight,
                   width: double.infinity,
-                  child: url.isEmpty
-                      ? ColoredBox(
-                          color: scheme.surfaceContainer,
-                          child: Center(
-                            child: Text(
-                              '暂无预览',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      url.isEmpty
+                          ? ColoredBox(
+                              color: scheme.surfaceContainer,
+                              child: Center(
+                                child: Text(
+                                  '暂无预览',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: scheme.onSurfaceVariant),
+                                ),
+                              ),
+                            )
+                          : ColoredBox(
+                              color: scheme.surfaceContainer,
+                              child: PtiloAsyncImage(
+                                isThumbnail: true,
+                                url: url,
+                                client: client,
+                                fit: BoxFit.contain,
+                                headers: artwork.mediaHeaders.isEmpty
+                                    ? null
+                                    : artwork.mediaHeaders,
+                                fallbackTopColor: artwork.topColor,
+                                fallbackBottomColor: artwork.bottomColor,
+                              ),
+                            ),
+                      if (info.showBadges && artwork.isAnimatedGif)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: IgnorePointer(
+                            child: _SocialMiniBadge(
+                              key: ValueKey(
+                                'ptilo_social_compact_gif_badge_${artwork.id}',
+                              ),
+                              icon: const GlyphIcon(
+                                AppGlyphs.play,
+                                size: 11,
+                                color: Colors.white,
+                              ),
+                              label: 'GIF',
+                              background: Colors.black.withValues(alpha: 0.72),
+                              foreground: Colors.white,
                             ),
                           ),
-                        )
-                      : ColoredBox(
-                          color: scheme.surfaceContainer,
-                          child: PtiloAsyncImage(
-                            isThumbnail: true,
-                            url: url,
-                            client: client,
-                            fit: BoxFit.contain,
-                            headers: artwork.mediaHeaders.isEmpty
-                                ? null
-                                : artwork.mediaHeaders,
-                            fallbackTopColor: artwork.topColor,
-                            fallbackBottomColor: artwork.bottomColor,
-                          ),
                         ),
+                    ],
+                  ),
                 ),
               ),
               if (style == PtiloCardInfoStyle.below) ...[
@@ -532,12 +570,19 @@ class PtiloCompactSocialPostTile extends StatelessWidget {
       ),
     );
 
+    final rossiHandoff = PtiloRossiHandoffScope.maybeOf(context);
+    final effectiveOpenInRossi =
+        onOpenInRossi ??
+        (artwork.mediaType != PtiloMediaLens.novel && rossiHandoff != null
+            ? () => unawaited(rossiHandoff(artwork))
+            : null);
     return PtiloSceneContextMenuRegion(
       title: artwork.title,
       artworkId: artwork.id,
       bookmarked: bookmarked,
       isKept: isKept,
       onOpenDetail: onOpenDetail,
+      onOpenInRossi: effectiveOpenInRossi,
       onToggleBookmark: onToggleBookmark,
       onToggleKeep: onToggleKeep,
       onOpenArtist: onOpenArtist,
@@ -916,6 +961,30 @@ class _SocialPostMediaState extends State<_SocialPostMedia> {
     }
 
     if (widget.style == PtiloCardInfoStyle.below) {
+      if (widget.info.showBadges && art.isAnimatedGif) {
+        return Stack(
+          children: [
+            mediaBody,
+            Positioned(
+              top: 8,
+              left: 8,
+              child: IgnorePointer(
+                child: _SocialMiniBadge(
+                  key: ValueKey('ptilo_social_media_gif_badge_${art.id}'),
+                  icon: const GlyphIcon(
+                    AppGlyphs.play,
+                    size: 11,
+                    color: Colors.white,
+                  ),
+                  label: 'GIF',
+                  background: Colors.black.withValues(alpha: 0.72),
+                  foreground: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        );
+      }
       return mediaBody;
     }
 
@@ -1315,9 +1384,15 @@ class _SocialPostBadges extends StatelessWidget {
           background: scheme.tertiaryContainer,
           foreground: scheme.onTertiaryContainer,
         ),
-      if (artwork.mediaType == PtiloMediaLens.ugoira)
+      if (artwork.isAnimatedGif)
         _SocialMiniBadge(
-          label: '动图',
+          key: ValueKey('ptilo_social_gif_badge_${artwork.id}'),
+          icon: GlyphIcon(
+            AppGlyphs.play,
+            size: 11,
+            color: scheme.onSecondaryContainer,
+          ),
+          label: 'GIF',
           background: scheme.secondaryContainer,
           foreground: scheme.onSecondaryContainer,
         ),
@@ -1332,14 +1407,17 @@ class _SocialPostBadges extends StatelessWidget {
 
 class _SocialMiniBadge extends StatelessWidget {
   const _SocialMiniBadge({
+    super.key,
     required this.label,
     required this.background,
     required this.foreground,
+    this.icon,
   });
 
   final String label;
   final Color background;
   final Color foreground;
+  final Widget? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1349,12 +1427,18 @@ class _SocialMiniBadge extends StatelessWidget {
         color: background,
         shape: const StadiumBorder(),
       ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: foreground,
-          fontWeight: FontWeight.w700,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[icon!, const SizedBox(width: 3)],
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

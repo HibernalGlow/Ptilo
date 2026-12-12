@@ -104,6 +104,45 @@ abstract final class PtiloDetailToolbarActionIds {
   };
 }
 
+/// 图片详情页可自定义排序的 Bento 模块 ID。
+abstract final class PtiloDetailModuleIds {
+  static const String identity = 'identity';
+  static const String tags = 'tags';
+  static const String comments = 'comments';
+  static const String artistMore = 'artistMore';
+  static const String related = 'related';
+  static const String stats = 'stats';
+
+  static const List<String> defaultOrder = [
+    identity,
+    tags,
+    comments,
+    artistMore,
+    related,
+    stats,
+  ];
+
+  static String labelOf(String id) => switch (id) {
+    identity => '标题与作者操作',
+    tags => '作品标签',
+    comments => '作品评论',
+    artistMore => '画师更多作品',
+    related => '相关推荐',
+    stats => '统计、简介与原网址',
+    _ => id,
+  };
+
+  static String subtitleOf(String id) => switch (id) {
+    identity => '标题、画师关注、收藏、下载与翻译按钮',
+    tags => '标签搜索、收藏/屏蔽与多选批处理',
+    comments => '作品评论预览与全部评论入口',
+    artistMore => '同画师其他作品与相关画师推荐',
+    related => '相似作品推荐与专注瀑布流',
+    stats => '收藏/浏览/页数/分辨率/作品 ID 复制与原网址跳转',
+    _ => '',
+  };
+}
+
 /// 单个作用域（全局默认或某上下文独立覆盖）的作品详情页完整配置。
 @immutable
 class PtiloDetailZoneConfig {
@@ -117,6 +156,7 @@ class PtiloDetailZoneConfig {
     this.compactButtons = false,
     this.showDragHandle = true,
     this.toolbarActions = defaultToolbarActions,
+    this.moduleOrder = PtiloDetailModuleIds.defaultOrder,
   });
 
   final PtiloDetailPresentationStyle presentationStyle;
@@ -128,6 +168,7 @@ class PtiloDetailZoneConfig {
   final bool compactButtons;
   final bool showDragHandle;
   final List<PtiloHeaderItemRule> toolbarActions;
+  final List<String> moduleOrder;
 
   static const List<PtiloHeaderItemRule> defaultToolbarActions = [
     PtiloHeaderItemRule(
@@ -177,6 +218,7 @@ class PtiloDetailZoneConfig {
     bool? compactButtons,
     bool? showDragHandle,
     List<PtiloHeaderItemRule>? toolbarActions,
+    List<String>? moduleOrder,
   }) => PtiloDetailZoneConfig(
     presentationStyle: presentationStyle ?? this.presentationStyle,
     sidebarSide: sidebarSide ?? this.sidebarSide,
@@ -189,7 +231,26 @@ class PtiloDetailZoneConfig {
     compactButtons: compactButtons ?? this.compactButtons,
     showDragHandle: showDragHandle ?? this.showDragHandle,
     toolbarActions: toolbarActions ?? this.toolbarActions,
+    moduleOrder: moduleOrder ?? this.moduleOrder,
   );
+
+  /// 规范化模块顺序：过滤无效/重复项并补全所有默认模块。
+  List<String> normalizedModuleOrder({
+    List<String> availableIds = PtiloDetailModuleIds.defaultOrder,
+  }) {
+    final valid = availableIds.toSet();
+    final out = <String>[];
+    final seen = <String>{};
+    for (final id in moduleOrder) {
+      if (valid.contains(id) && seen.add(id)) {
+        out.add(id);
+      }
+    }
+    for (final id in availableIds) {
+      if (seen.add(id)) { out.add(id); }
+    }
+    return out;
+  }
 
   List<PtiloHeaderItemRule> normalizedToolbarRules({
     List<String> availableIds = PtiloDetailToolbarActionIds.all,
@@ -227,6 +288,7 @@ class PtiloDetailZoneConfig {
     'compactButtons': compactButtons,
     'showDragHandle': showDragHandle,
     'toolbarActions': [for (final r in toolbarActions) r.toJson()],
+    'moduleOrder': normalizedModuleOrder(),
   };
 
   factory PtiloDetailZoneConfig.fromJson(Map<String, Object?> json) {
@@ -262,6 +324,22 @@ class PtiloDetailZoneConfig {
       }
       if (parsed.isNotEmpty) rules = parsed;
     }
+    List<String> moduleOrder = PtiloDetailModuleIds.defaultOrder;
+    final rawOrder = json['moduleOrder'];
+    if (rawOrder is List) {
+      final valid = PtiloDetailModuleIds.defaultOrder.toSet();
+      final parsedOrder = <String>[];
+      final seenOrder = <String>{};
+      for (final item in rawOrder.whereType<String>()) {
+        if (valid.contains(item) && seenOrder.add(item)) {
+          parsedOrder.add(item);
+        }
+      }
+      for (final id in PtiloDetailModuleIds.defaultOrder) {
+        if (seenOrder.add(id)) parsedOrder.add(id);
+      }
+      if (parsedOrder.isNotEmpty) moduleOrder = parsedOrder;
+    }
     return PtiloDetailZoneConfig(
       presentationStyle: style,
       sidebarSide: side,
@@ -272,6 +350,7 @@ class PtiloDetailZoneConfig {
       compactButtons: json['compactButtons'] as bool? ?? false,
       showDragHandle: json['showDragHandle'] as bool? ?? true,
       toolbarActions: rules,
+      moduleOrder: moduleOrder,
     );
   }
 
@@ -366,7 +445,8 @@ class PtiloDetailZoneConfig {
       other.narrowWidthFallbackStyle == narrowWidthFallbackStyle &&
       other.compactButtons == compactButtons &&
       other.showDragHandle == showDragHandle &&
-      listEquals(other.toolbarActions, toolbarActions);
+      listEquals(other.toolbarActions, toolbarActions) &&
+      listEquals(other.moduleOrder, moduleOrder);
 
   @override
   int get hashCode => Object.hash(
@@ -379,6 +459,7 @@ class PtiloDetailZoneConfig {
     compactButtons,
     showDragHandle,
     Object.hashAll(toolbarActions),
+    Object.hashAll(moduleOrder),
   );
 }
 

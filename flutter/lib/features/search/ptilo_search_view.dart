@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/search/ptilo_search_super_board.dart';
@@ -54,6 +55,8 @@ class PtiloSearchView extends StatefulWidget {
     this.onCloseBubble,
     this.onToggleFloating,
     this.isFloatingWindow = false,
+    this.showBackButton = false,
+    this.onBack,
     this.onSync,
     this.onOpenSettings,
     this.onOpenQuickReview,
@@ -73,6 +76,8 @@ class PtiloSearchView extends StatefulWidget {
   final VoidCallback? onCloseBubble;
   final VoidCallback? onToggleFloating;
   final bool isFloatingWindow;
+  final bool showBackButton;
+  final VoidCallback? onBack;
   final VoidCallback? onSync;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenQuickReview;
@@ -421,8 +426,8 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
   Widget _buildContent(BuildContext context) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
-    final width = MediaQuery.sizeOf(context).width;
-    final isCompact = width < 600;
+    final width = VenireViewportScope.widthOf(context);
+    final isCompact = VenireViewportScope.isCompactOf(context);
     final horizontalPad = isCompact ? 12.0 : (width < 1000 ? 18.0 : 24.0);
     final isExternalSource = c.activeSearchSourceId != 'pixiv';
     final showResultsMode =
@@ -721,6 +726,8 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         brandTitle: t.ptilo.search,
                         showBrandBar: true,
                         showControlRow: false,
+                        showBackButton: widget.showBackButton,
+                        onBack: widget.onBack,
                         topBarBubble: widget.topBarBubble,
                         onSync: widget.onSync,
                         onOpenSettings: widget.onOpenSettings,
@@ -875,11 +882,13 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            PtiloSearchModeTabs(
-                              selectedMode: _searchMode,
-                              onSelectMode: _selectSearchMode,
-                            ),
-                            const SizedBox(width: 10),
+                            if (!isExternalSource) ...[
+                              PtiloSearchModeTabs(
+                                selectedMode: _searchMode,
+                                onSelectMode: _selectSearchMode,
+                              ),
+                              const SizedBox(width: 10),
+                            ],
                             Expanded(
                               child: buildSearchBarWidget(showChipTray: false),
                             ),
@@ -965,6 +974,17 @@ class _PtiloSearchViewState extends State<PtiloSearchView> {
                               PtiloCollectionActiveFilterChips(
                                 controller: c,
                                 scopeKey: 'search_refine',
+                              ),
+                            if (!isExternalSource &&
+                                c.searchQuery.trim().isNotEmpty)
+                              VenireSelectablePill(
+                                key: const ValueKey(
+                                  'ptilo_pixiv_search_open_browser_btn',
+                                ),
+                                selected: false,
+                                icon: Icons.open_in_new_rounded,
+                                label: '在浏览器打开',
+                                onTap: () => c.openTagInBrowser(c.searchQuery),
                               ),
                           ],
                           quickReviewLabel: t.ptilo.quick_review,

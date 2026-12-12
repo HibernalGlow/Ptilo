@@ -16,10 +16,12 @@ import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_site_login_dialog.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻原版 `PtiloMePage.kt`（Material 3 Expressive「我的」小组件控制台）：
@@ -36,6 +38,8 @@ class PtiloMePage extends StatefulWidget {
     required this.onNavigateTab,
     this.onOpenLibrarySection,
     required this.onOpenDetail,
+    this.showBackButton = false,
+    this.onBack,
     this.topBarBubble,
   });
 
@@ -46,6 +50,8 @@ class PtiloMePage extends StatefulWidget {
   final ValueChanged<PtiloTab> onNavigateTab;
   final ValueChanged<int>? onOpenLibrarySection;
   final ValueChanged<PtiloArtworkItem> onOpenDetail;
+  final bool showBackButton;
+  final VoidCallback? onBack;
   final Widget? topBarBubble;
 
   @override
@@ -72,8 +78,7 @@ class _PtiloMePageState extends State<PtiloMePage> {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.controller, widget.settingsStore]),
       builder: (context, _) {
-        final width = VenireViewportScope.widthOf(context);
-        final isPhone = width < 600;
+        final isPhone = VenireViewportScope.isCompactOf(context);
         final columns = isPhone ? 2 : 4;
         final cellHeight = isPhone ? 156.0 : 148.0;
         final spacing = isPhone ? 10.0 : 12.0;
@@ -81,31 +86,72 @@ class _PtiloMePageState extends State<PtiloMePage> {
 
 
 
+        final activeSite = PtiloActiveSiteScope.of(context);
         final accountHeader = _MeCompactAccountHeader(
           controller: widget.controller,
+          site: activeSite,
           isPhone: isPhone,
-          onOpenAuth: () =>
-              showPtiloAuthManageDialog(context, widget.controller),
-          onOpenProfile: () => showPtiloPersonalProfileDialog(
-            context,
-            widget.controller,
-            onOpenLibrary: () => widget.onNavigateTab(PtiloTab.library),
-            onOpenFollowing: () => widget.onNavigateTab(PtiloTab.following),
-          ),
+          onOpenAuth: () {
+            if (activeSite.isExternal) {
+              showPtiloSiteLoginDialog(
+                context,
+                siteId: activeSite.sourceId,
+                siteName: activeSite.displayName,
+                controller: widget.controller,
+                settingsStore: widget.settingsStore,
+              );
+              return;
+            }
+            showPtiloAuthManageDialog(context, widget.controller);
+          },
+          onOpenProfile: () {
+            if (activeSite.isExternal) {
+              if (activeSite.baseUrl.isNotEmpty) {
+                widget.controller.openExternalUrl(activeSite.baseUrl);
+              }
+              return;
+            }
+            showPtiloPersonalProfileDialog(
+              context,
+              widget.controller,
+              onOpenLibrary: () => widget.onNavigateTab(PtiloTab.library),
+              onOpenFollowing: () => widget.onNavigateTab(PtiloTab.following),
+            );
+          },
           onOpenSettings: () => widget.onNavigateTab(PtiloTab.settings),
         );
-        final recommendHistoryTile = _MeQuickActionBentoTile(
-          tileKey: const ValueKey('me_recommend_history_bento_tile'),
-          isPhone: isPhone,
-          icon: Icons.history_rounded,
-          label: t.ptilo.recommend_history,
-          onTap: () => openPtiloRecommendationHistory(
-            context,
-            widget.controller,
-            widget.onOpenDetail,
-            settingsStore: widget.settingsStore,
-          ),
-        );
+        final recommendHistoryTile = activeSite.isExternal
+            ? _MeQuickActionBentoTile(
+                tileKey: const ValueKey('me_recommend_history_bento_tile'),
+                isPhone: isPhone,
+                icon: Icons.open_in_new_rounded,
+                label: '打开 ${activeSite.displayName}',
+                onTap: () {
+                  if (activeSite.baseUrl.isNotEmpty) {
+                    widget.controller.openExternalUrl(activeSite.baseUrl);
+                  } else {
+                    showPtiloSiteLoginDialog(
+                      context,
+                      siteId: activeSite.sourceId,
+                      siteName: activeSite.displayName,
+                      controller: widget.controller,
+                      settingsStore: widget.settingsStore,
+                    );
+                  }
+                },
+              )
+            : _MeQuickActionBentoTile(
+                tileKey: const ValueKey('me_recommend_history_bento_tile'),
+                isPhone: isPhone,
+                icon: Icons.history_rounded,
+                label: t.ptilo.recommend_history,
+                onTap: () => openPtiloRecommendationHistory(
+                  context,
+                  widget.controller,
+                  widget.onOpenDetail,
+                  settingsStore: widget.settingsStore,
+                ),
+              );
         final settingsTile = _MeQuickActionBentoTile(
           tileKey: const ValueKey('me_settings_entry_bento_tile'),
           isPhone: isPhone,
@@ -137,6 +183,8 @@ class _PtiloMePageState extends State<PtiloMePage> {
                     settingsStore: widget.settingsStore,
                     brandTitle: PtiloTab.me.label,
                     showBrandBar: true,
+                    showBackButton: widget.showBackButton,
+                    onBack: widget.onBack,
                     topBarBubble: widget.topBarBubble,
                     onSync: widget.controller.triggerCloudSync,
                     onOpenSettings: () =>
@@ -399,8 +447,16 @@ class _PtiloMePageState extends State<PtiloMePage> {
       PtiloMeWidgetIds.followingArtists => MeFollowingArtistsWidget(
         scope: scope,
         controller: widget.controller,
-        onOpenFollowingUsers: () =>
-            showPtiloFollowingUsersDialog(context, widget.controller),
+        onOpenFollowingUsers: () {
+          final site = PtiloActiveSiteScope.of(context);
+          if (site.isCreatorArchive) {
+            widget.onNavigateTab(PtiloTab.following);
+          } else if (site.isExternal) {
+            widget.onNavigateTab(PtiloTab.search);
+          } else {
+            showPtiloFollowingUsersDialog(context, widget.controller);
+          }
+        },
         editControls: editControls,
       ),
       _ =>
@@ -421,6 +477,7 @@ class _PtiloMePageState extends State<PtiloMePage> {
 class _MeCompactAccountHeader extends StatelessWidget {
   const _MeCompactAccountHeader({
     required this.controller,
+    required this.site,
     required this.isPhone,
     required this.onOpenAuth,
     required this.onOpenProfile,
@@ -428,6 +485,7 @@ class _MeCompactAccountHeader extends StatelessWidget {
   });
 
   final PtiloWorkspaceController controller;
+  final PtiloActiveSiteContext site;
   final bool isPhone;
   final VoidCallback onOpenAuth;
   final VoidCallback onOpenProfile;
@@ -436,18 +494,28 @@ class _MeCompactAccountHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final isExternal = site.isExternal;
+    final accent = site.accentColor ?? scheme.primary;
     final profile = controller.resolvedActiveAccountProfile;
-    final isAuthenticated = profile.authenticated;
-    final subtitleText = isAuthenticated
-        ? (profile.accountHandle.isNotEmpty
-              ? '@${profile.accountHandle} · UID ${profile.userId ?? ''}'
-              : (profile.userId != null
-                    ? 'UID ${profile.userId}'
-                    : t.ptilo.pixiv_user))
-        : t.ptilo
-              .shares_multi_account_sign_in_with_desktop_cli_controller_client_transport_transportname(
-                ph1: controller.client.transport.transportName,
-              );
+    final isAuthenticated = isExternal
+        ? site.hasCredentials
+        : profile.authenticated;
+    final displayName = isExternal ? site.displayName : profile.displayName;
+    final statusLabel = isExternal
+        ? (site.hasCredentials ? '已配置凭据' : '匿名浏览')
+        : (isAuthenticated ? t.ptilo.signed_in : t.ptilo.not_signed_in);
+    final subtitleText = isExternal
+        ? '${site.subtitle} · ${site.credentialSummary}'
+        : (isAuthenticated
+              ? (profile.accountHandle.isNotEmpty
+                    ? '@${profile.accountHandle} · UID ${profile.userId ?? ''}'
+                    : (profile.userId != null
+                          ? 'UID ${profile.userId}'
+                          : t.ptilo.pixiv_user))
+              : t.ptilo
+                    .shares_multi_account_sign_in_with_desktop_cli_controller_client_transport_transportname(
+                      ph1: controller.client.transport.transportName,
+                    ));
 
     return Material(
       key: const ValueKey('me_compact_account_header'),
@@ -487,15 +555,33 @@ class _MeCompactAccountHeader extends StatelessWidget {
                         kind: M3EShapeKind.cookie9Sided,
                         width: isPhone ? 54 : 60,
                         height: isPhone ? 54 : 60,
-                        color: scheme.primaryContainer,
-                        child: PtiloAvatarImage(
-                          url: profile.avatarUrl,
-                          name: isAuthenticated
-                              ? profile.displayName
-                              : t.ptilo.guest,
-                          client: controller.client,
-                          size: isPhone ? 54 : 60,
-                        ),
+                        color: isExternal
+                            ? accent.withValues(alpha: 0.18)
+                            : scheme.primaryContainer,
+                        child: isExternal
+                            ? Center(
+                                child: Text(
+                                  displayName
+                                      .substring(
+                                        0,
+                                        displayName.length.clamp(0, 2),
+                                      )
+                                      .toUpperCase(),
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(
+                                        color: accent,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                ),
+                              )
+                            : PtiloAvatarImage(
+                                url: profile.avatarUrl,
+                                name: isAuthenticated
+                                    ? profile.displayName
+                                    : t.ptilo.guest,
+                                client: controller.client,
+                                size: isPhone ? 54 : 60,
+                              ),
                       ),
                     ),
                     SizedBox(width: isPhone ? 12 : 16),
@@ -507,7 +593,7 @@ class _MeCompactAccountHeader extends StatelessWidget {
                             children: [
                               Flexible(
                                 child: Text(
-                                  profile.displayName,
+                                  displayName,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style:
@@ -536,9 +622,7 @@ class _MeCompactAccountHeader extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  isAuthenticated
-                                      ? t.ptilo.signed_in
-                                      : t.ptilo.not_signed_in,
+                                  statusLabel,
                                   style: Theme.of(context).textTheme.labelSmall
                                       ?.copyWith(
                                         color: isAuthenticated
@@ -577,18 +661,24 @@ class _MeCompactAccountHeader extends StatelessWidget {
                         label: Text(t.ptilo.settings),
                       ),
                       const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        onPressed: onOpenProfile,
-                        style: FilledButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
+                      if (!isExternal || site.baseUrl.isNotEmpty)
+                        FilledButton.tonalIcon(
+                          onPressed: onOpenProfile,
+                          style: FilledButton.styleFrom(
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
                           ),
+                          icon: GlyphIcon(
+                            isExternal
+                                ? AppGlyphs.openExternal
+                                : AppGlyphs.account,
+                            size: 16,
+                          ),
+                          label: Text(isExternal ? '原站主页' : t.ptilo.homepage),
                         ),
-                        icon: const GlyphIcon(AppGlyphs.account, size: 16),
-                        label: Text(t.ptilo.homepage),
-                      ),
                       const SizedBox(width: 8),
                       FilledButton(
                         key: const ValueKey('me_header_auth_button'),
@@ -601,9 +691,11 @@ class _MeCompactAccountHeader extends StatelessWidget {
                           ),
                         ),
                         child: Text(
-                          isAuthenticated
-                              ? t.ptilo.switch_account
-                              : t.ptilo.sign_in_now,
+                          isExternal
+                              ? (isAuthenticated ? '站点凭据' : '配置凭据')
+                              : (isAuthenticated
+                                    ? t.ptilo.switch_account
+                                    : t.ptilo.sign_in_now),
                         ),
                       ),
                     ],
@@ -620,8 +712,13 @@ class _MeCompactAccountHeader extends StatelessWidget {
                             shape: const StadiumBorder(),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                           ),
-                          icon: const GlyphIcon(AppGlyphs.account, size: 16),
-                          label: const Text('个人主页'),
+                          icon: GlyphIcon(
+                            isExternal
+                                ? AppGlyphs.openExternal
+                                : AppGlyphs.account,
+                            size: 16,
+                          ),
+                          label: Text(isExternal ? '原站主页' : '个人主页'),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -634,9 +731,11 @@ class _MeCompactAccountHeader extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(vertical: 11),
                           ),
                           child: Text(
-                            isAuthenticated
-                                ? t.ptilo.switch_account
-                                : t.ptilo.sign_in_now,
+                            isExternal
+                                ? (isAuthenticated ? '站点凭据' : '配置凭据')
+                                : (isAuthenticated
+                                      ? t.ptilo.switch_account
+                                      : t.ptilo.sign_in_now),
                           ),
                         ),
                       ),

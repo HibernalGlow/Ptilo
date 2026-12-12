@@ -540,6 +540,7 @@ Future<void> showPtiloDownloadTaskMenu(
   required PtiloDownloadTaskSummary task,
   required PtiloDownloadCenterLabels labels,
   VoidCallback? onOpenDetail,
+  VoidCallback? onOpenInRossi,
   Offset? anchorPosition,
 }) async {
   final error = task.errorMessage?.trim() ?? '';
@@ -597,6 +598,13 @@ Future<void> showPtiloDownloadTaskMenu(
             label: '查看作品详情',
             icon: Icons.image_outlined,
             onPressed: onOpenDetail,
+          ),
+        if (onOpenInRossi != null)
+          VenireMoreMenuItem(
+            key: const ValueKey('ptilo_download_ctx_open_in_rossi'),
+            label: '移交 Rossi 阅读器',
+            leading: const GlyphIcon(AppGlyphs.openBook, size: 18),
+            onPressed: onOpenInRossi,
           ),
         VenireMoreMenuItem(
           label: labels.open,
@@ -674,6 +682,15 @@ Future<void> showPtiloDownloadTaskMenu(
                   onTap: () {
                     Navigator.of(sheet).pop();
                     onOpenDetail();
+                  },
+                ),
+              if (onOpenInRossi != null)
+                ListTile(
+                  leading: const GlyphIcon(AppGlyphs.openBook),
+                  title: const Text('移交 Rossi 阅读器'),
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    onOpenInRossi();
                   },
                 ),
               ListTile(

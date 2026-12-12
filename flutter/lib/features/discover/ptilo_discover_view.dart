@@ -3,6 +3,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
@@ -46,6 +47,8 @@ class PtiloDiscoverView extends StatefulWidget {
     required this.onOpenQuickReview,
     required this.onOpenSettings,
     required this.onOpenLayoutPopover,
+    this.showBackButton = false,
+    this.onBack,
     this.onSync,
     this.topBarBubble,
     this.desktopMoreMenu,
@@ -65,6 +68,8 @@ class PtiloDiscoverView extends StatefulWidget {
   final VoidCallback onOpenQuickReview;
   final VoidCallback onOpenSettings;
   final void Function(Rect? Function() anchorOf) onOpenLayoutPopover;
+  final bool showBackButton;
+  final VoidCallback? onBack;
   final VoidCallback? onSync;
   final Widget? topBarBubble;
   final Widget? desktopMoreMenu;
@@ -214,9 +219,12 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
   ) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
-    final isCompact = availableWidth < 600;
-    final isMedium = availableWidth >= 600 && availableWidth < 1024;
-    final isExpanded = availableWidth >= 1024;
+    final isManualOverride = VenireViewportScope.isManualOverrideOf(context);
+    final isCompact = isManualOverride
+        ? VenireViewportScope.isCompactOf(context)
+        : availableWidth < 600;
+    final isMedium = !isCompact && availableWidth < 1024;
+    final isExpanded = !isCompact && availableWidth >= 1024;
     // 发现页小组件默认跨度为 2x2 / 2x1，中等宽度（如桌面分栏打开右侧详情面板时）
     // 保持 2/4 偶数列响应式切换，避免 3 列导致右侧 1/3 留白。
     final columns = availableWidth < 720 ? 2 : 4;
@@ -681,6 +689,8 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                 pageId: PtiloTopBarPageIds.discover,
                 settingsStore: widget.settingsStore,
                 showBrandBar: isCompact,
+                showBackButton: widget.showBackButton,
+                onBack: widget.onBack,
                 brandTitle: 'Ptilo',
                 sectionHeaderTitle: PtiloTab.discover.label,
                 supportsMergeRows: false,

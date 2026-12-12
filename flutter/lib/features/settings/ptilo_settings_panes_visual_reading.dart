@@ -19,6 +19,7 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
           builder: (context, constraints) {
             const rossiHost = VenireImageReaderSettingsHost(
               consumerModuleId: 'ptilo',
+              autoInitialize: false,
             );
             final nightHost = VenireNovelReaderSettingsHost(
               fallback: (_) => const SizedBox.shrink(),

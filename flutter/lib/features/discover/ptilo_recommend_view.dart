@@ -360,7 +360,11 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                     ),
                   ),
                 ),
-              if (c.loadingRecommend && works.isEmpty)
+              if ((c.loadingRecommend ||
+                      c.recommendHistory
+                          .feed(PtiloRecommendationType.illust)
+                          .hydrating) &&
+                  works.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: Center(child: M3LoadingIndicator(size: 40)),
