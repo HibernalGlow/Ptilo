@@ -278,7 +278,7 @@ class _PtiloVirtualTopBarSettingsPageState
                             (c) => c.copyWith(showSearchBox: v),
                           ),
                         ),
-                        Divider(
+                        VenireDivider(
                           height: 1,
                           indent: 16,
                           endIndent: 16,
@@ -292,7 +292,7 @@ class _PtiloVirtualTopBarSettingsPageState
                             (c) => c.copyWith(mergeHeaderRows: v),
                           ),
                         ),
-                        Divider(
+                        VenireDivider(
                           height: 1,
                           indent: 16,
                           endIndent: 16,
@@ -326,7 +326,7 @@ class _PtiloVirtualTopBarSettingsPageState
                             ),
                           ),
                         ),
-                        Divider(
+                        VenireDivider(
                           height: 1,
                           indent: 16,
                           endIndent: 16,
@@ -434,7 +434,7 @@ class _PtiloVirtualTopBarSettingsPageState
                       children: [
                         for (var i = 0; i < managedPages.length; i++) ...[
                           if (i > 0)
-                            Divider(
+                            VenireDivider(
                               height: 1,
                               indent: 16,
                               endIndent: 16,
@@ -643,7 +643,7 @@ class _VirtualRuleListCard extends StatelessWidget {
               return Column(
                 children: [
                   if (i > 0)
-                    Divider(
+                    VenireDivider(
                       height: 1,
                       indent: 16,
                       endIndent: 16,

@@ -49,7 +49,7 @@ class PtiloEmbeddedFrame extends StatelessWidget {
             ),
           ),
         ),
-        Divider(height: 1, thickness: 1, color: scheme.outlineVariant),
+        VenireDivider(height: 1, thickness: 1, color: scheme.outlineVariant),
         Expanded(child: body),
       ],
     );
