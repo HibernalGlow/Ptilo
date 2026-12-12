@@ -111,9 +111,9 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
       store: _store,
       infoStyle: widget.controller.cardInfoStyle,
       aspectMode: widget.controller.cardAspectMode,
-      maxWidth: isHorizontal ? 216 : 264,
-      minWidth: 152,
-      height: 204,
+      maxWidth: isHorizontal ? 204 : 244,
+      minWidth: 148,
+      height: 184,
       centered: false,
       enableMultiCarousel: carousel,
       enableDragFollow: dragFollow,
@@ -124,10 +124,10 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
     final Widget feedArea = VenirePreviewTarget(
       id: 'paging_direction',
       child: Padding(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(2),
         child: isHorizontal
             ? SizedBox(
-                height: 214,
+                height: 192,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
@@ -145,9 +145,9 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
                             artwork: ptiloSamplePreviewArtworkClean,
                             infoStyle: PtiloCardInfoStyle.minimal,
                             aspectMode: widget.controller.cardAspectMode,
-                            maxWidth: 124,
-                            minWidth: 104,
-                            height: 196,
+                            maxWidth: 112,
+                            minWidth: 96,
+                            height: 176,
                             centered: false,
                             bookmarked: false,
                           ),
@@ -179,7 +179,7 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
-                    vertical: 5,
+                    vertical: 4,
                   ),
                   decoration: ShapeDecoration(
                     color: spotlightDefault
@@ -223,7 +223,7 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
               const SizedBox(width: 8),
               AnimatedContainer(
                 duration: VenireMotion.defaultEffects,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(10),
@@ -248,7 +248,7 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
     final Widget recommendedArtistStrip = VenirePreviewTarget(
       id: 'recommended_artists',
       child: SizedBox(
-        height: 142,
+        height: 112,
         child: VenireRecommendedCreatorCard(
           name: ptiloSamplePreviewArtwork.artistName,
           serviceLabel: ptiloL10n(
@@ -259,12 +259,12 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
           width: double.infinity,
           avatar: VenireCreatorAvatar(
             name: ptiloSamplePreviewArtwork.artistName,
-            size: 26,
+            size: 24,
           ),
           onTapArtist: () {},
           previewChildren: [
             for (var i = 0; i < artistPreviewCount.clamp(1, 12); i++)
-              VenireStageArtworkTile(seed: i + 1, radius: 12),
+              VenireStageArtworkTile(seed: i + 1, radius: 10),
           ],
         ),
       ),
@@ -275,9 +275,9 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         feedArea,
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         spotlightBar,
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         recommendedArtistStrip,
       ],
     );
