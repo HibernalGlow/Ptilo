@@ -5,6 +5,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_diagnostics/venire_diagnostics.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
@@ -129,7 +130,7 @@ class _PtiloVisualSettingsDetailPaneState
     final declaredSections = ptiloSettingSubsectionsFor(context, widget.section);
 
     final children = switch (widget.section) {
-      PtiloSettingSection.cards => _buildCardsPane(context),
+      PtiloSettingSection.cards => _buildCardsPane(),
       PtiloSettingSection.theme => _buildThemePane(context),
       PtiloSettingSection.appearance => [
         ..._buildAppearancePane(context),
@@ -180,18 +181,26 @@ class _PtiloVisualSettingsDetailPaneState
     );
   }
 
-  List<Widget> _buildCardsPane(BuildContext context) {
+  List<Widget> _buildCardsPane() {
     // 所有画框与卡片设置已按重要度（核心→高频→浏览→质感扩展）由内向外统一纳入 Expressive Bento 实时舞台，
     // 不再重复渲染旧的表单分区与冗余 Tab。
     return [
       VenireSettingsWideSlot(
-        child: PtiloCardsLiveStage(
-          controller: controller,
-          settingsStore: settingsStore,
-          onPinEntry: (entry) => showPtiloPinSettingDialog(
-            context,
-            store: settingsStore,
-            entry: entry,
+        child: VenireFeatureFaultBoundary(
+          featureId: 'ptilo.settings.cards.live-stage',
+          child: Builder(
+            builder: (context) => PtiloCardsLiveStage(
+              controller: controller,
+              settingsStore: settingsStore,
+              onPinEntry: (entry) => VenireFeatureFaultBoundary.guardAsync(
+                context,
+                () => showPtiloPinSettingDialog(
+                  context,
+                  store: settingsStore,
+                  entry: entry,
+                ),
+              )(),
+            ),
           ),
         ),
       ),
