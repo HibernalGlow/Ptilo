@@ -42,6 +42,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	// Translations
 	late final Translations$ptilo$zh_CN ptilo = Translations$ptilo$zh_CN.internal(_root);
+	late final Translations$novelDownloadStudio$zh_CN novelDownloadStudio = Translations$novelDownloadStudio$zh_CN.internal(_root);
 }
 
 // Path: ptilo
@@ -3322,6 +3323,12 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '展开'
 	String get expand => '展开';
 
+	/// zh-CN: '设置侧栏顺序'
+	String get settings_sidebar_order_title => '设置侧栏顺序';
+
+	/// zh-CN: '拖动调整顺序，默认与设置首页一致。'
+	String get settings_sidebar_order_hint => '拖动调整顺序，默认与设置首页一致。';
+
 	/// zh-CN: 'Dock 与导航定制'
 	String get nav_customize_title => 'Dock 与导航定制';
 
@@ -3645,6 +3652,96 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '切换布局（长按调整密度）'
 	String get preset_gallery_layout_switch_tooltip => '切换布局（长按调整密度）';
+}
+
+// Path: novelDownloadStudio
+class Translations$novelDownloadStudio$zh_CN {
+	Translations$novelDownloadStudio$zh_CN.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh-CN: '合并为一本'
+	String get merge => '合并为一本';
+
+	/// zh-CN: '逐篇下载'
+	String get individual => '逐篇下载';
+
+	/// zh-CN: '合并下载'
+	String get mergeDownload => '合并下载';
+
+	/// zh-CN: '批量下载'
+	String get batchDownload => '批量下载';
+
+	/// zh-CN: '下载系列'
+	String get downloadSeries => '下载系列';
+
+	/// zh-CN: '书名（留空自动命名）'
+	String get bookTitle => '书名（留空自动命名）';
+
+	/// zh-CN: '智能排序'
+	String get smartOrder => '智能排序';
+
+	/// zh-CN: '按系列分组'
+	String get seriesOrder => '按系列分组';
+
+	/// zh-CN: '按作者分组'
+	String get authorOrder => '按作者分组';
+
+	/// zh-CN: '标题升序'
+	String get titleAscending => '标题升序';
+
+	/// zh-CN: '标题降序'
+	String get titleDescending => '标题降序';
+
+	/// zh-CN: '最早发布'
+	String get oldestFirst => '最早发布';
+
+	/// zh-CN: '最新发布'
+	String get newestFirst => '最新发布';
+
+	/// zh-CN: '收藏数降序'
+	String get mostBookmarked => '收藏数降序';
+
+	/// zh-CN: '字数升序'
+	String get shortestFirst => '字数升序';
+
+	/// zh-CN: '字数降序'
+	String get longestFirst => '字数降序';
+
+	/// zh-CN: '手动顺序'
+	String get manualOrder => '手动顺序';
+
+	/// zh-CN: '上移'
+	String get moveUp => '上移';
+
+	/// zh-CN: '下移'
+	String get moveDown => '下移';
+
+	/// zh-CN: '筛选小说'
+	String get search => '筛选小说';
+
+	/// zh-CN: '全选'
+	String get selectAll => '全选';
+
+	/// zh-CN: '全不选'
+	String get selectNone => '全不选';
+
+	/// zh-CN: '已选 $count / $total 篇'
+	String selected({required Object count, required Object total}) => '已选 ${count} / ${total} 篇';
+
+	/// zh-CN: '已完成 $done / $total 篇'
+	String completed({required Object done, required Object total}) => '已完成 ${done} / ${total} 篇';
+
+	/// zh-CN: '操作失败：$error'
+	String failed({required Object error}) => '操作失败：${error}';
+
+	/// zh-CN: '没有可下载的小说'
+	String get empty => '没有可下载的小说';
+
+	/// zh-CN: '重试'
+	String get retry => '重试';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -4749,6 +4846,8 @@ extension on Translations {
 			'ptilo.stage_notif_pos_below' => '顶栏下方',
 			'ptilo.stage_notif_pos_top_end' => '右上角',
 			'ptilo.expand' => '展开',
+			'ptilo.settings_sidebar_order_title' => '设置侧栏顺序',
+			'ptilo.settings_sidebar_order_hint' => '拖动调整顺序，默认与设置首页一致。',
 			'ptilo.nav_customize_title' => 'Dock 与导航定制',
 			'ptilo.nav_customize_hint' => '拖动调整顺序，点击隐藏或移动快捷动作。',
 			'ptilo.nav_customize_desktop_tab' => '桌面侧栏',
@@ -4857,6 +4956,33 @@ extension on Translations {
 			'ptilo.preset_gallery_collected' => ({required Object ph1}) => '已采集 ${ph1} 篇',
 			'ptilo.preset_gallery_layout_switch' => '切换布局',
 			'ptilo.preset_gallery_layout_switch_tooltip' => '切换布局（长按调整密度）',
+			'novelDownloadStudio.merge' => '合并为一本',
+			'novelDownloadStudio.individual' => '逐篇下载',
+			'novelDownloadStudio.mergeDownload' => '合并下载',
+			'novelDownloadStudio.batchDownload' => '批量下载',
+			'novelDownloadStudio.downloadSeries' => '下载系列',
+			'novelDownloadStudio.bookTitle' => '书名（留空自动命名）',
+			'novelDownloadStudio.smartOrder' => '智能排序',
+			'novelDownloadStudio.seriesOrder' => '按系列分组',
+			'novelDownloadStudio.authorOrder' => '按作者分组',
+			'novelDownloadStudio.titleAscending' => '标题升序',
+			'novelDownloadStudio.titleDescending' => '标题降序',
+			'novelDownloadStudio.oldestFirst' => '最早发布',
+			'novelDownloadStudio.newestFirst' => '最新发布',
+			'novelDownloadStudio.mostBookmarked' => '收藏数降序',
+			'novelDownloadStudio.shortestFirst' => '字数升序',
+			'novelDownloadStudio.longestFirst' => '字数降序',
+			'novelDownloadStudio.manualOrder' => '手动顺序',
+			'novelDownloadStudio.moveUp' => '上移',
+			'novelDownloadStudio.moveDown' => '下移',
+			'novelDownloadStudio.search' => '筛选小说',
+			'novelDownloadStudio.selectAll' => '全选',
+			'novelDownloadStudio.selectNone' => '全不选',
+			'novelDownloadStudio.selected' => ({required Object count, required Object total}) => '已选 ${count} / ${total} 篇',
+			'novelDownloadStudio.completed' => ({required Object done, required Object total}) => '已完成 ${done} / ${total} 篇',
+			'novelDownloadStudio.failed' => ({required Object error}) => '操作失败：${error}',
+			'novelDownloadStudio.empty' => '没有可下载的小说',
+			'novelDownloadStudio.retry' => '重试',
 			_ => null,
 		};
 	}
