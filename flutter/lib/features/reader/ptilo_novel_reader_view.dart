@@ -1,29 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
-/// 小说合并工作室候选章节条目（支持跨系列合并与自定义/智能排序）。
-class PtiloNovelMergeItem {
-  const PtiloNovelMergeItem({
-    required this.id,
-    required this.title,
-    required this.authorName,
-    required this.content,
-    this.seriesTitle,
-  });
-
-  final String id;
-  final String title;
-  final String authorName;
-  final String content;
-  final String? seriesTitle;
-}
+export 'ptilo_novel_download_studio.dart';
 
 /// 1:1 复刻原版 `NovelReaderV3`：
 /// - 详情头部将「标签与评论」置于简介/正文上方；
@@ -277,7 +261,8 @@ class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
                   const SizedBox(height: 10),
                 ],
                 if (widget.comments.isNotEmpty) ...[
-                  Card(
+                  VenireSurfaceCard(
+                    padding: EdgeInsets.zero,
                     key: const ValueKey('novel_reader_comments_above_intro'),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -346,233 +331,4 @@ class _PtiloNovelReaderViewState extends State<PtiloNovelReaderView> {
       ),
     );
   }
-}
-
-/// 1:1 复刻原版 `PtiloNovelMergeStudioSheet.kt`：跨系列批量合并多篇小说、智能排序与一键导出文本。
-Future<String?> showPtiloNovelMergeStudioSheet(
-  BuildContext context, {
-  required List<PtiloNovelMergeItem> items,
-  PtiloCoreClient? client,
-}) {
-  return VenireAdaptiveSheet.show<String>(
-    context: context,
-    detents: const [0.65, 0.9],
-    builder: (_, _) =>
-        _PtiloNovelMergeStudioSheet(initialItems: items, client: client),
-  );
-}
-
-class _PtiloNovelMergeStudioSheet extends StatefulWidget {
-  const _PtiloNovelMergeStudioSheet({required this.initialItems, this.client});
-
-  final List<PtiloNovelMergeItem> initialItems;
-  final PtiloCoreClient? client;
-
-  @override
-  State<_PtiloNovelMergeStudioSheet> createState() =>
-      _PtiloNovelMergeStudioSheetState();
-}
-
-class _PtiloNovelMergeStudioSheetState
-    extends State<_PtiloNovelMergeStudioSheet> {
-  late List<PtiloNovelMergeItem> _ordered;
-  bool _smartSortRequested = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _ordered = List.of(widget.initialItems);
-  }
-
-  Future<String> _mergeViaRustOrFallback() async {
-    final client = widget.client;
-    if (client != null && client.isLiveKotlinDaemon) {
-      try {
-        final res = await client.mergeNovels(
-          items: [
-            for (final item in _ordered)
-              {
-                'id': item.id,
-                'title': item.title,
-                'authorName': item.authorName,
-                'content': item.content,
-                if (item.seriesTitle != null) 'seriesTitle': item.seriesTitle,
-              },
-          ],
-          smartSort: _smartSortRequested,
-        );
-        if (res.text.isNotEmpty) return res.text;
-      } catch (_) {}
-    }
-    return _buildMergedText();
-  }
-
-  String _buildMergedText() {
-    final buf = StringBuffer();
-    for (var i = 0; i < _ordered.length; i++) {
-      final item = _ordered[i];
-      buf.writeln(
-        t.ptilo.chapter_i_1_item_title_item_authorname(
-          ph1: i + 1,
-          ph2: item.title,
-          ph3: item.authorName,
-        ),
-      );
-      if (item.seriesTitle != null && item.seriesTitle!.isNotEmpty) {
-        buf.writeln(t.ptilo.series_item_seriestitle(ph1: item.seriesTitle ?? '',));
-      }
-      buf.writeln();
-      buf.writeln(item.content);
-      buf.writeln('\n');
-    }
-    return buf.toString().trim();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        key: const ValueKey('ptilo_novel_merge_studio_sheet'),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const GlyphIcon(AppGlyphs.split),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    t.ptilo.batch_novel_merge_studio_ordered_length_works(
-                      ph1: _ordered.length,
-                    ),
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                OutlinedButton(
-                  key: const ValueKey('novel_merge_smart_sort_btn'),
-                  onPressed: () async {
-                    _smartSortRequested = true;
-                    final client = widget.client;
-                    if (client != null) {
-                      try {
-                        final res = await client.sortNovelsForMerge(
-                          sortMode: 'smart_auto',
-                          items: [
-                            for (final item in _ordered)
-                              {
-                                'id': item.id,
-                                'title': item.title,
-                                'authorName': item.authorName,
-                                'content': item.content,
-                                if (item.seriesTitle != null)
-                                  'seriesTitle': item.seriesTitle,
-                              },
-                          ],
-                        );
-                        final rawItems = (res['items'] as List<Object?>? ??
-                                const [])
-                            .whereType<Map<String, Object?>>();
-                        if (rawItems.isNotEmpty) {
-                          final byId = {
-                            for (final item in _ordered) item.id: item,
-                          };
-                          final sorted = <PtiloNovelMergeItem>[
-                            for (final row in rawItems)
-                              if (byId[row['id']?.toString()] case final found?)
-                                found,
-                          ];
-                          if (sorted.length == _ordered.length && mounted) {
-                            setState(() => _ordered = sorted);
-                            return;
-                          }
-                        }
-                      } catch (_) {}
-                    }
-                    if (!mounted) return;
-                    setState(() {
-                      _ordered.sort(
-                        (a, b) => _naturalCompareTitle(a.title, b.title),
-                      );
-                    });
-                  },
-                  child: Text(t.ptilo.smart_sort),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 220,
-              child: ReorderableListView.builder(
-                itemCount: _ordered.length,
-                onReorder: (oldIdx, newIdx) {
-                  setState(() {
-                    if (newIdx > oldIdx) newIdx -= 1;
-                    final moved = _ordered.removeAt(oldIdx);
-                    _ordered.insert(newIdx, moved);
-                  });
-                },
-                itemBuilder: (context, idx) {
-                  final item = _ordered[idx];
-                  return ListTile(
-                    key: ValueKey('merge_novel_${item.id}'),
-                    dense: true,
-                    leading: CircleAvatar(
-                      radius: 13,
-                      child: Text('${idx + 1}'),
-                    ),
-                    title: Text(item.title),
-                    subtitle: Text(
-                      '${item.authorName}${item.seriesTitle != null ? ' · ${item.seriesTitle}' : ''}',
-                    ),
-                    trailing: const GlyphIcon(AppGlyphs.dragHandle),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(t.ptilo.cancel),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  key: const ValueKey('novel_merge_confirm_btn'),
-                  onPressed: () async {
-                    final merged = await _mergeViaRustOrFallback();
-                    await Clipboard.setData(ClipboardData(text: merged));
-                    if (!context.mounted) return;
-                    Navigator.of(context).pop(merged);
-                  },
-                  icon: const GlyphIcon(AppGlyphs.checkDouble, size: 16),
-                  label: Text(t.ptilo.merge_and_copy),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-int _naturalCompareTitle(String a, String b) {
-  final re = RegExp(r'\d+|\D+');
-  final ta = [for (final m in re.allMatches(a)) m.group(0)!];
-  final tb = [for (final m in re.allMatches(b)) m.group(0)!];
-  final len = ta.length < tb.length ? ta.length : tb.length;
-  for (var i = 0; i < len; i++) {
-    final na = int.tryParse(ta[i]);
-    final nb = int.tryParse(tb[i]);
-    final cmp = (na != null && nb != null)
-        ? na.compareTo(nb)
-        : ta[i].compareTo(tb[i]);
-    if (cmp != 0) return cmp;
-  }
-  return ta.length.compareTo(tb.length);
 }
