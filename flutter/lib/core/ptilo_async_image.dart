@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 import 'dart:math' as math;
@@ -23,9 +24,37 @@ final class PtiloImageCacheCoordinator {
 
   static const Duration _failureCooldown = Duration(seconds: 60);
   static const _maxMetadataEntries = 4096;
+  static const _maxConcurrentLoads = 8;
   final _pathByUrl = LinkedHashMap<String, String>();
   final Map<String, Future<String?>> _inFlight = {};
   final _failedAtByUrl = LinkedHashMap<String, DateTime>();
+  int _activeLoads = 0;
+  final List<Completer<void>> _loadWaiters = [];
+  HttpClient? _sharedHttpClient;
+
+  HttpClient _httpClient() => _sharedHttpClient ??= (HttpClient()
+    ..connectionTimeout = const Duration(seconds: 15)
+    ..idleTimeout = const Duration(seconds: 15)
+    ..maxConnectionsPerHost = _maxConcurrentLoads);
+
+  /// LIFO 并发闸门：滚动瀑布流或连开多个气泡时限制并发解码/网络风暴，
+  /// 优先服务最新进入视口的图片请求。
+  Future<T> _withLoadSlot<T>(Future<T> Function() run) async {
+    if (_activeLoads >= _maxConcurrentLoads) {
+      final waiter = Completer<void>();
+      _loadWaiters.add(waiter);
+      await waiter.future;
+    }
+    _activeLoads++;
+    try {
+      return await run();
+    } finally {
+      _activeLoads--;
+      if (_loadWaiters.isNotEmpty) {
+        _loadWaiters.removeLast().complete();
+      }
+    }
+  }
 
   void _remember<T>(LinkedHashMap<String, T> cache, String url, T value) {
     cache.remove(url);
@@ -68,14 +97,16 @@ final class PtiloImageCacheCoordinator {
     late final Future<String?> future;
     future = () async {
       try {
-        final cached = await client.fetchImageToCache(trimmed);
-        if (cached.path.isNotEmpty && await File(cached.path).exists()) {
-          _failedAtByUrl.remove(trimmed);
-          _remember(_pathByUrl, trimmed, cached.path);
-          return cached.path;
-        }
-        _remember(_failedAtByUrl, trimmed, DateTime.now());
-        return null;
+        return await _withLoadSlot(() async {
+          final cached = await client.fetchImageToCache(trimmed);
+          if (cached.path.isNotEmpty && await File(cached.path).exists()) {
+            _failedAtByUrl.remove(trimmed);
+            _remember(_pathByUrl, trimmed, cached.path);
+            return cached.path;
+          }
+          _remember(_failedAtByUrl, trimmed, DateTime.now());
+          return null;
+        });
       } catch (_) {
         _remember(_failedAtByUrl, trimmed, DateTime.now());
         return null;
@@ -102,46 +133,46 @@ final class PtiloImageCacheCoordinator {
 
     late final Future<String?> future;
     future = () async {
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 15);
       try {
-        final dir = Directory(
-          '${Directory.systemTemp.path}${Platform.pathSeparator}ptilo-image-cache',
-        );
-        if (!await dir.exists()) await dir.create(recursive: true);
-        final file = File(
-          '${dir.path}${Platform.pathSeparator}${_fnv1a64(trimmed)}${_extensionOf(trimmed)}',
-        );
-        if (await file.exists() && await file.length() > 0) {
+        return await _withLoadSlot(() async {
+          final dir = Directory(
+            '${Directory.systemTemp.path}${Platform.pathSeparator}ptilo-image-cache',
+          );
+          if (!await dir.exists()) await dir.create(recursive: true);
+          final file = File(
+            '${dir.path}${Platform.pathSeparator}${_fnv1a64(trimmed)}${_extensionOf(trimmed)}',
+          );
+          if (await file.exists() && await file.length() > 0) {
+            _failedAtByUrl.remove(trimmed);
+            _remember(_pathByUrl, trimmed, file.path);
+            return file.path;
+          }
+          final client = _httpClient();
+          final request = await client.getUrl(Uri.parse(trimmed));
+          headers.forEach(request.headers.set);
+          final response = await request.close();
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            await response.drain<void>();
+            _remember(_failedAtByUrl, trimmed, DateTime.now());
+            return null;
+          }
+          final tmp = File('${file.path}.part');
+          final sink = tmp.openWrite();
+          await response.pipe(sink);
+          if (await tmp.length() == 0) {
+            await tmp.delete();
+            _remember(_failedAtByUrl, trimmed, DateTime.now());
+            return null;
+          }
+          await tmp.rename(file.path);
           _failedAtByUrl.remove(trimmed);
           _remember(_pathByUrl, trimmed, file.path);
           return file.path;
-        }
-        final request = await client.getUrl(Uri.parse(trimmed));
-        headers.forEach(request.headers.set);
-        final response = await request.close();
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          await response.drain<void>();
-          _remember(_failedAtByUrl, trimmed, DateTime.now());
-          return null;
-        }
-        final tmp = File('${file.path}.part');
-        final sink = tmp.openWrite();
-        await response.pipe(sink);
-        if (await tmp.length() == 0) {
-          await tmp.delete();
-          _remember(_failedAtByUrl, trimmed, DateTime.now());
-          return null;
-        }
-        await tmp.rename(file.path);
-        _failedAtByUrl.remove(trimmed);
-        _remember(_pathByUrl, trimmed, file.path);
-        return file.path;
+        });
       } catch (_) {
         _remember(_failedAtByUrl, trimmed, DateTime.now());
         return null;
       } finally {
-        client.close(force: true);
         if (identical(_inFlight[trimmed], future)) _inFlight.remove(trimmed);
       }
     }();
@@ -181,6 +212,13 @@ final class PtiloImageCacheCoordinator {
     _pathByUrl.clear();
     _inFlight.clear();
     _failedAtByUrl.clear();
+    _activeLoads = 0;
+    while (_loadWaiters.isNotEmpty) {
+      final waiter = _loadWaiters.removeLast();
+      if (!waiter.isCompleted) waiter.complete();
+    }
+    _sharedHttpClient?.close(force: true);
+    _sharedHttpClient = null;
   }
 }
 
@@ -576,13 +614,14 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
 
   @override
   Widget build(BuildContext context) {
+    final frameConfig = VenireImageLoadFrameScope.of(context);
     final localPath = _localPath;
     if (!_hasRemoteUrl ||
         (localPath == null &&
             (_shouldUseKotlinCache || _shouldUseDiskCache) &&
             !_kotlinCacheFailed)) {
-      // 详情原图：Kotlin 缓存下载期间用公共边框动效替代角标（无字节进度 → 循环）。
-      final showFrame = !widget.isThumbnail && _loading;
+      // 详情原图：Kotlin 缓存下载期间若启用了边框动效则用公共边框动效替代角标（无字节进度 → 循环）。
+      final showFrame = !widget.isThumbnail && _loading && frameConfig.enabled;
       final thumb = _buildThumbnailUnderlay(
         context,
         showBadge: _loading && !showFrame,
@@ -633,8 +672,9 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
             child: child,
           );
         },
-        // 仅详情原图走网络时订阅字节进度；瀑布流缩略图保持只看首帧。
-        loadingBuilder: (!widget.isThumbnail && localPath == null)
+        // 仅详情原图走网络且启用了边框动效时订阅字节进度；瀑布流缩略图保持只看首帧。
+        loadingBuilder:
+            (!widget.isThumbnail && localPath == null && frameConfig.enabled)
             ? (context, child, event) {
                 if (event == null) return child;
                 final total = event.expectedTotalBytes;

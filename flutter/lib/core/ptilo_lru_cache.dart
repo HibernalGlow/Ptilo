@@ -9,9 +9,10 @@ final class PtiloLruMap<K, V> extends MapBase<K, V> {
 
   @override
   V? operator [](Object? key) {
-    final value = _entries.remove(key);
-    if (value != null && key is K) {
-      _entries[key] = value;
+    final value = _entries[key];
+    if (key is K && (value != null || _entries.containsKey(key))) {
+      _entries.remove(key);
+      _entries[key] = value as V;
     }
     return value;
   }
@@ -28,6 +29,30 @@ final class PtiloLruMap<K, V> extends MapBase<K, V> {
 
   @override
   Iterable<K> get keys => _entries.keys;
+
+  // MapBase implements bulk operations by iterating keys and calling operator
+  // []. Here each lookup changes the key order, invalidating that iterator.
+  @override
+  Iterable<MapEntry<K, V>> get entries => _entries.entries;
+
+  @override
+  Iterable<V> get values => _entries.values;
+
+  @override
+  void forEach(void Function(K, V) action) => _entries.forEach(action);
+
+  @override
+  bool containsValue(Object? value) => _entries.containsValue(value);
+
+  @override
+  Map<K2, V2> map<K2, V2>(MapEntry<K2, V2> Function(K, V) transform) =>
+      _entries.map(transform);
+
+  @override
+  void updateAll(V Function(K, V) update) => _entries.updateAll(update);
+
+  @override
+  void removeWhere(bool Function(K, V) test) => _entries.removeWhere(test);
 
   @override
   V? remove(Object? key) => _entries.remove(key);
