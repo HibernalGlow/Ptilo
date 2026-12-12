@@ -6,7 +6,9 @@ import 'package:module_prisma/module_prisma.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
+import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_strings.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
@@ -14,6 +16,9 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 class _Backend implements PtiloCoreTransport {
   final values = <String, Object?>{};
+  final works = <Map<String, Object?>>[
+    {'sourceId': 'pixiv', 'nativeId': '999', 'title': 'Pixiv work'},
+  ];
 
   @override
   String get transportName => 'settings-fixture';
@@ -28,6 +33,35 @@ class _Backend implements PtiloCoreTransport {
     String method, [
     Map<String, Object?> params = const {},
   ]) async {
+    if (method == 'source_bookmark.list') {
+      expect(params, {'sourceId': 'pawchive'});
+      return PtiloBridgeResponse(
+        id: '1',
+        ok: true,
+        result: {
+          'ok': true,
+          'data': {'items': works.toList()},
+        },
+      );
+    }
+    if (method == 'pawchive.import_post_favorites') {
+      expect(params, {'session': 'fixture'});
+      works.add({
+        'sourceId': 'pawchive',
+        'nativeId': 'patreon:11:42',
+        'title': 'Saved Pawchive work',
+        'authorName': 'River',
+        'pageUrls': ['https://file.pawchive.pw/work.jpg'],
+      });
+      return const PtiloBridgeResponse(
+        id: '1',
+        ok: true,
+        result: {
+          'ok': true,
+          'data': {'added': 1, 'existing': 0, 'skipped': 0},
+        },
+      );
+    }
     expect(method, 'settings.set');
     values[params['key'] as String] = params['value'];
     return const PtiloBridgeResponse(id: '1', ok: true);
@@ -93,6 +127,7 @@ void main() {
       );
       expect(catalogAccount.loggedIn, isFalse);
 
+      PtiloArtworkItem? openedWork;
       await tester.pumpWidget(
         TranslationProvider(
           child: MaterialApp(
@@ -107,6 +142,7 @@ void main() {
                       settingsStore: store,
                       accountController: catalogAccount,
                       onOpenCreator: (_, _) {},
+                      onOpenWork: (_, work) => openedWork = work,
                     ),
                     child: const Text('Open catalog'),
                   );
@@ -149,6 +185,33 @@ void main() {
       expect(find.text('Pond'), findsNothing);
       expect(settingsAccount.creatorHandles, ['booru:pawchive:patreon:11']);
       expect(backend.values[ptiloPawchiveCreatorsKey], isNot(contains('Pond')));
+
+      final strings = tester
+          .element(find.byKey(const ValueKey('creator_list_tab_favorites')))
+          .pawchiveStrings;
+      await tester.tap(find.text(strings.favoriteWorks));
+      await tester.pumpAndSettle();
+      expect(find.text(strings.noSavedWorks), findsOneWidget);
+      expect(find.text('Pixiv work'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('creator_list_accounts_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_pawchive_import_works')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(t.ptilo.close));
+      await tester.pumpAndSettle();
+      expect(find.text(strings.noSavedWorks), findsNothing);
+      final work = find.byKey(const ValueKey('pawchive:patreon:11:42'));
+      expect(work, findsOneWidget);
+      await tester.tap(work);
+      expect(openedWork?.id, 'patreon:11:42');
+      expect(openedWork?.artistId, 'booru:pawchive:patreon:11');
+      expect(openedWork?.pageUrls, ['https://file.pawchive.pw/work.jpg']);
+      await tester.tap(find.text(strings.favoriteCreators));
+      await tester.pumpAndSettle();
+      expect(find.text('River'), findsOneWidget);
     },
   );
 }

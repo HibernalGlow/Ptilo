@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/library/ptilo_bookmark_row.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
-import 'package:ptilo_flutter/workspace/ptilo_external_video_metadata.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻 CMP `PtiloBookmarkMirrorView.kt` + 跨源本地书签书架：
@@ -129,63 +128,6 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
     }
   }
 
-  PtiloArtworkItem _mapRowToArtwork(
-    Map<String, Object?> row,
-    ColorScheme scheme,
-  ) {
-    final id = (row['workId'] ?? row['nativeId'] ?? row['id'] ?? '0')
-        .toString();
-    final title = (row['title'] ?? 'Artwork #$id').toString();
-    final artistId =
-        (row['authorId'] ?? row['artistId'] ?? row['authorTag'] ?? '0')
-            .toString();
-    final artistName = (row['authorName'] ?? row['artistName'] ?? '')
-        .toString();
-    final sourceId = (row['sourceId'] ?? (_tab == 0 ? 'pixiv' : '')).toString();
-    final preview = (row['previewUrl'] ?? row['coverUrl'] ?? '').toString();
-    final rawTags = row['tags'];
-    final tags = rawTags is List
-        ? rawTags.map((e) => e.toString()).toList(growable: false)
-        : const <String>[];
-    final urls =
-        (row['pageUrls'] as List?)?.whereType<String>().toList() ??
-        const <String>[];
-    final headers = row['mediaHeaders'];
-    return PtiloArtworkItem(
-      id: id,
-      title: title,
-      translatedTitle: title,
-      artistId: artistId.startsWith('artist:') ? artistId : 'artist:$artistId',
-      artistName: artistName,
-      translatedArtistName: artistName,
-      artistStatus: const ArtistStatusSnapshot(
-        state: ArtistRelationshipState.neutral,
-      ),
-      sourceId: sourceId,
-      previewUrl: preview,
-      pageUrls: urls,
-      mediaHeaders: {
-        if (headers is Map)
-          for (final entry in headers.entries)
-            if (entry.key is String && entry.value is String)
-              entry.key as String: entry.value as String,
-      },
-      videoUrls: {
-        for (final url in urls)
-          if (ptiloIsExternalVideoUrl(url)) url,
-      },
-      tags: tags,
-      width: (row['width'] as num?)?.toInt() ?? 900,
-      height: (row['height'] as num?)?.toInt() ?? 1200,
-      pageCount: (row['pageCount'] as num?)?.toInt() ?? 1,
-      bookmarkCount:
-          ((row['totalBookmarks'] ?? row['favoriteCount']) as num?)?.toInt() ??
-          0,
-      topColor: scheme.primaryContainer,
-      bottomColor: scheme.secondaryContainer,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -196,7 +138,14 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
         final mirrorScopeKey = 'mirror:${_tab == 0 ? 'pixiv' : 'cross_source'}';
         final mappedRows = [
           for (final row in activeList)
-            (row: row, art: _mapRowToArtwork(row, scheme)),
+            (
+              row: row,
+              art: ptiloBookmarkRowToArtwork(
+                row,
+                scheme,
+                fallbackSourceId: _tab == 0 ? 'pixiv' : '',
+              ),
+            ),
         ];
         final filteredArtworks = widget.controller.filterCollectionWithUnified(
           scope: 'mirror',

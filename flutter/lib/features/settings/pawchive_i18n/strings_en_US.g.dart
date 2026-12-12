@@ -46,6 +46,10 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override String get workFavoritesEmpty => 'No favorite works on Pawchive';
 	@override String worksImported({required Object added, required Object existing}) => 'Added ${added} works to cross-source bookmarks. ${existing} already saved.';
 	@override String worksSkipped({required Object count}) => 'Skipped ${count} works with missing identifiers.';
+	@override String get favoriteCreators => 'Creators';
+	@override String get favoriteWorks => 'Works';
+	@override String get noSavedWorks => 'No saved works yet';
+	@override String get favoriteWorksLoadFailed => 'Could not load favorite works';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -64,6 +68,10 @@ extension on TranslationsEnUs {
 			'workFavoritesEmpty' => 'No favorite works on Pawchive',
 			'worksImported' => ({required Object added, required Object existing}) => 'Added ${added} works to cross-source bookmarks. ${existing} already saved.',
 			'worksSkipped' => ({required Object count}) => 'Skipped ${count} works with missing identifiers.',
+			'favoriteCreators' => 'Creators',
+			'favoriteWorks' => 'Works',
+			'noSavedWorks' => 'No saved works yet',
+			'favoriteWorksLoadFailed' => 'Could not load favorite works',
 			_ => null,
 		};
 	}

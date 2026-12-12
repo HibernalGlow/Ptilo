@@ -3,11 +3,14 @@ import 'package:module_prisma/module_prisma.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
+import '../../core/ptilo_workspace_models.dart';
 import '../../i18n/strings.g.dart';
 import '../library/ptilo_pawchive_creators_view.dart';
 import '../settings/ptilo_pawchive_account_controller.dart';
 import '../settings/ptilo_pawchive_account_dialog.dart';
+import '../settings/ptilo_pawchive_strings.dart';
 import '../settings/ptilo_settings_store.dart';
+import 'ptilo_pawchive_favorite_works_sliver.dart';
 
 Future<void> openPtiloSearchPawchiveCatalog(
   BuildContext context, {
@@ -15,6 +18,8 @@ Future<void> openPtiloSearchPawchiveCatalog(
   required ContentSourceRegistry registry,
   required PtiloSettingsStore? settingsStore,
   required CreatorProfileOpener onOpenCreator,
+  required void Function(BuildContext context, PtiloArtworkItem work)
+  onOpenWork,
   PtiloPawchiveAccountController? accountController,
 }) async {
   final store = settingsStore ?? PtiloSettingsStore(client: client);
@@ -38,6 +43,15 @@ Future<void> openPtiloSearchPawchiveCatalog(
       context,
       settingsStore: store,
       controller: account,
+    ),
+    hostWorkFavorites: CreatorListWorkFavorites(
+      creatorsLabel: context.pawchiveStrings.favoriteCreators,
+      worksLabel: context.pawchiveStrings.favoriteWorks,
+      buildWorksSliver: (_) => PtiloPawchiveFavoriteWorksSliver(
+        client: client,
+        account: account,
+        onOpenWork: onOpenWork,
+      ),
     ),
     hostFavorites: _PtiloCreatorFavorites(account, context),
     onClosed: dispose,

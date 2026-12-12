@@ -38,6 +38,11 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
           client: controller.client,
           registry: controller.sourceRegistry,
           settingsStore: settingsStore,
+          onOpenWork: (ctx, work) {
+            Navigator.of(ctx).pop();
+            controller.openArtistBubble(work.artistId, work.artistName);
+            controller.openBubbleDetail(work.artistId, work);
+          },
           // 点创作者直接进 Ptilo 画师气泡（与画师页同一入口），作品点击随之走 Ptilo 详情页，
           // 不再落到 Prisma 自带的 CreatorWorkDetailPage。
           onOpenCreator: (ctx, creator) {

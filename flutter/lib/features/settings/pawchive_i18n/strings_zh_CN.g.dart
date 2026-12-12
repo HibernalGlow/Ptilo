@@ -59,6 +59,18 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// zh-CN: '${count} 件作品缺少标识，已跳过。'
 	String worksSkipped({required Object count}) => '${count} 件作品缺少标识，已跳过。';
+
+	/// zh-CN: '画师'
+	String get favoriteCreators => '画师';
+
+	/// zh-CN: '作品'
+	String get favoriteWorks => '作品';
+
+	/// zh-CN: '还没有收藏作品'
+	String get noSavedWorks => '还没有收藏作品';
+
+	/// zh-CN: '加载收藏作品失败'
+	String get favoriteWorksLoadFailed => '加载收藏作品失败';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -77,6 +89,10 @@ extension on Translations {
 			'workFavoritesEmpty' => 'Pawchive 没有收藏作品',
 			'worksImported' => ({required Object added, required Object existing}) => '已添加 ${added} 件作品到跨源本地书签，${existing} 件已在书签中。',
 			'worksSkipped' => ({required Object count}) => '${count} 件作品缺少标识，已跳过。',
+			'favoriteCreators' => '画师',
+			'favoriteWorks' => '作品',
+			'noSavedWorks' => '还没有收藏作品',
+			'favoriteWorksLoadFailed' => '加载收藏作品失败',
 			_ => null,
 		};
 	}
