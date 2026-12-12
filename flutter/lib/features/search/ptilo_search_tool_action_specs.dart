@@ -31,10 +31,8 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
         label: context.pawchiveStrings.creators,
         tooltip: context.pawchiveStrings.creatorDirectory,
         icon: const GlyphIcon(AppGlyphs.account, size: 18),
-        onPressed: () => openPtiloPawchiveCatalogBubble(
-          controller.bubbles,
-          title: context.pawchiveStrings.creators,
-        ),
+        onPressed: () =>
+            openPtiloPawchiveCatalogBubble(context, controller.bubbles),
       ),
     if (onOpenLocalPools != null)
       PtiloHeaderActionSpec(
