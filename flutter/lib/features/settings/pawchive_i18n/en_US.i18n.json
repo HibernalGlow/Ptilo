@@ -1,0 +1,10 @@
+{
+  "creatorDirectory": "Creator directory",
+  "creators": "Creators",
+  "importCreators": "Import favorite creators",
+  "pushCreators": "Upload favorite creators",
+  "importWorks": "Import favorite works",
+  "workFavoritesEmpty": "No favorite works on Pawchive",
+  "worksImported": "Added ${added} works to cross-source bookmarks. ${existing} already saved.",
+  "worksSkipped": "Skipped ${count} works with missing identifiers."
+}

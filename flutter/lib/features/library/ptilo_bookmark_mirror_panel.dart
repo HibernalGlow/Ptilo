@@ -4,6 +4,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_video_metadata.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻 CMP `PtiloBookmarkMirrorView.kt` + 跨源本地书签书架：
@@ -135,7 +136,9 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
     final id = (row['workId'] ?? row['nativeId'] ?? row['id'] ?? '0')
         .toString();
     final title = (row['title'] ?? 'Artwork #$id').toString();
-    final artistId = (row['authorId'] ?? row['artistId'] ?? '0').toString();
+    final artistId =
+        (row['authorId'] ?? row['artistId'] ?? row['authorTag'] ?? '0')
+            .toString();
     final artistName = (row['authorName'] ?? row['artistName'] ?? '')
         .toString();
     final sourceId = (row['sourceId'] ?? (_tab == 0 ? 'pixiv' : '')).toString();
@@ -144,6 +147,10 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
     final tags = rawTags is List
         ? rawTags.map((e) => e.toString()).toList(growable: false)
         : const <String>[];
+    final urls =
+        (row['pageUrls'] as List?)?.whereType<String>().toList() ??
+        const <String>[];
+    final headers = row['mediaHeaders'];
     return PtiloArtworkItem(
       id: id,
       title: title,
@@ -156,11 +163,24 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
       ),
       sourceId: sourceId,
       previewUrl: preview,
+      pageUrls: urls,
+      mediaHeaders: {
+        if (headers is Map)
+          for (final entry in headers.entries)
+            if (entry.key is String && entry.value is String)
+              entry.key as String: entry.value as String,
+      },
+      videoUrls: {
+        for (final url in urls)
+          if (ptiloIsExternalVideoUrl(url)) url,
+      },
       tags: tags,
       width: (row['width'] as num?)?.toInt() ?? 900,
       height: (row['height'] as num?)?.toInt() ?? 1200,
       pageCount: (row['pageCount'] as num?)?.toInt() ?? 1,
-      bookmarkCount: (row['totalBookmarks'] as num?)?.toInt() ?? 0,
+      bookmarkCount:
+          ((row['totalBookmarks'] ?? row['favoriteCount']) as num?)?.toInt() ??
+          0,
       topColor: scheme.primaryContainer,
       bottomColor: scheme.secondaryContainer,
     );
@@ -198,7 +218,11 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
               children: [
                 Row(
                   children: [
-                    GlyphIcon(AppGlyphs.bookmark, fill: 1.0, color: scheme.primary),
+                    GlyphIcon(
+                      AppGlyphs.bookmark,
+                      fill: 1.0,
+                      color: scheme.primary,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(

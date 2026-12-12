@@ -1,0 +1,10 @@
+# Generate from this directory. Account copy is kept in its own small catalog.
+base_locale: zh_CN
+fallback_strategy: base_locale
+input_directory: .
+output_directory: .
+output_file_name: strings.g.dart
+flutter_integration: false
+locale_handling: false
+
+lazy: false

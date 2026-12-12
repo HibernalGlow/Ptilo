@@ -1,0 +1,10 @@
+{
+  "creatorDirectory": "创作者目录",
+  "creators": "创作者",
+  "importCreators": "导入收藏画师",
+  "pushCreators": "上传收藏画师",
+  "importWorks": "导入收藏作品",
+  "workFavoritesEmpty": "Pawchive 没有收藏作品",
+  "worksImported": "已添加 ${added} 件作品到跨源本地书签，${existing} 件已在书签中。",
+  "worksSkipped": "${count} 件作品缺少标识，已跳过。"
+}

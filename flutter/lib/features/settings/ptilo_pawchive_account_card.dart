@@ -5,6 +5,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_strings.dart';
 
 /// Pawchive account entry: cookie or password login, import and push favorites.
 class PtiloPawchiveAccountCard extends StatefulWidget {
@@ -197,6 +198,21 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
     ),
   ];
 
+  String _workImportMessage() {
+    final result = _c.lastWorkImport!;
+    final strings = context.pawchiveStrings;
+    if (result.added == 0 && result.existing == 0 && result.skipped == 0) {
+      return strings.workFavoritesEmpty;
+    }
+    final imported = strings.worksImported(
+      added: result.added,
+      existing: result.existing,
+    );
+    return result.skipped == 0
+        ? imported
+        : '$imported ${strings.worksSkipped(count: result.skipped)}';
+  }
+
   List<Widget> _actions(Translations$ptilo$zh_CN t) => [
     Wrap(
       spacing: 8,
@@ -205,7 +221,7 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
         FilledButton.tonalIcon(
           key: const ValueKey('ptilo_pawchive_import'),
           icon: const GlyphIcon(AppGlyphs.download),
-          label: Text(t.pawchive_import),
+          label: Text(context.pawchiveStrings.importCreators),
           onPressed: _c.busy
               ? null
               : () => _act(
@@ -214,9 +230,17 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
                 ),
         ),
         FilledButton.tonalIcon(
+          key: const ValueKey('ptilo_pawchive_import_works'),
+          icon: const GlyphIcon(AppGlyphs.bookmark),
+          label: Text(context.pawchiveStrings.importWorks),
+          onPressed: _c.busy
+              ? null
+              : () => _act(_c.importWorkFavorites, _workImportMessage),
+        ),
+        FilledButton.tonalIcon(
           key: const ValueKey('ptilo_pawchive_push'),
           icon: const GlyphIcon(AppGlyphs.upload),
-          label: Text(t.pawchive_push),
+          label: Text(context.pawchiveStrings.pushCreators),
           onPressed: _c.busy
               ? null
               : () => _act(
