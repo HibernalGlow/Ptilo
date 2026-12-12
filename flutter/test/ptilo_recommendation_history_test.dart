@@ -76,7 +76,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(transport.calls.map((call) => call.$1), [
-      'recommendation_history.list',
+      'recommendation_history.open',
       'recommendation_history.sync_webdav',
       'recommendation_history.list',
     ]);
@@ -186,7 +186,7 @@ final class _HistoryTransport implements PtiloCoreTransport {
           {'id': 8, 'recommendedFromIllustId': 1},
         ],
       },
-      'recommendation_history.list' => {
+      'recommendation_history.open' || 'recommendation_history.list' => {
         'entries': [
           {'batch': batch, 'preview': <Object?>[]},
           if (_synced)
