@@ -2091,6 +2091,7 @@ dependencies = [
  "venire-sync-core",
  "venire-translation-core",
  "venire_state_core",
+ "venire_timeline_core",
  "webpki-root-certs",
  "zip",
 ]
@@ -3453,6 +3454,14 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "venire_timeline_core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

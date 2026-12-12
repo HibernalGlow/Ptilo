@@ -53,6 +53,7 @@ pub mod settings_compat;
 pub mod settings_detail_media;
 pub mod source_and_search;
 pub mod sync_backup_domains;
+pub mod timeline_rpc;
 pub mod ugoira;
 pub mod workspace_and_query;
 pub mod workspace_bubbles_state;
