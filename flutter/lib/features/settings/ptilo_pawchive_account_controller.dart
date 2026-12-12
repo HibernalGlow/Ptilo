@@ -155,6 +155,8 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
   });
 
   PtiloPawchiveWorkImport? lastWorkImport;
+  int _workImportRevision = 0;
+  int get workImportRevision => _workImportRevision;
 
   Future<bool> importWorkFavorites() => _run(() async {
     lastWorkImport = null;
@@ -179,6 +181,7 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
       'skipped': final int skipped,
     }) {
       lastWorkImport = (added: added, existing: existing, skipped: skipped);
+      _workImportRevision++;
     } else {
       throw const PawchiveAccountException(PawchiveAccountError.server);
     }

@@ -6,5 +6,9 @@
   "importWorks": "Import favorite works",
   "workFavoritesEmpty": "No favorite works on Pawchive",
   "worksImported": "Added ${added} works to cross-source bookmarks. ${existing} already saved.",
-  "worksSkipped": "Skipped ${count} works with missing identifiers."
+  "worksSkipped": "Skipped ${count} works with missing identifiers.",
+  "favoriteCreators": "Creators",
+  "favoriteWorks": "Works",
+  "noSavedWorks": "No saved works yet",
+  "favoriteWorksLoadFailed": "Could not load favorite works"
 }

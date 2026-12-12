@@ -6,5 +6,9 @@
   "importWorks": "导入收藏作品",
   "workFavoritesEmpty": "Pawchive 没有收藏作品",
   "worksImported": "已添加 ${added} 件作品到跨源本地书签，${existing} 件已在书签中。",
-  "worksSkipped": "${count} 件作品缺少标识，已跳过。"
+  "worksSkipped": "${count} 件作品缺少标识，已跳过。",
+  "favoriteCreators": "画师",
+  "favoriteWorks": "作品",
+  "noSavedWorks": "还没有收藏作品",
+  "favoriteWorksLoadFailed": "加载收藏作品失败"
 }
