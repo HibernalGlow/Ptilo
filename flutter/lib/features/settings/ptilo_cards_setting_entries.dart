@@ -652,7 +652,6 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
               onTap: () => setBool('cards.cardShowPageBadge', !showPageBadge),
             ),
             PtiloExpressiveToggleChip(
-              label: 'AI',
               selected: showAiBadge,
               activeColor: scheme.tertiary,
               leading: PtiloMiniBadgePill(
@@ -674,7 +673,6 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
               onTap: () => setBool('cards.cardShowRankBadge', !showRankBadge),
             ),
             PtiloExpressiveToggleChip(
-              label: 'R-18',
               selected: showR18Badge,
               activeColor: scheme.error,
               leading: PtiloMiniBadgePill(
@@ -820,6 +818,7 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       sectionLabel: sectionLabel,
       icon: Icons.view_week_rounded,
       importance: 1,
+      bentoWeight: 1.65,
       visible: masonryHorizontal || socialHorizontal,
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => Padding(
@@ -866,6 +865,7 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       sectionLabel: sectionLabel,
       icon: Icons.people_outline_rounded,
       importance: 0,
+      bentoWeight: 1.75,
       visible: true,
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => Padding(

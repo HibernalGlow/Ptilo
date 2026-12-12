@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_cards_live_stage.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
-import 'package:venire_widget_grid/venire_widget_grid.dart';
+import 'package:venire_widget_board/venire_widget_board.dart';
 
 import 'ptilo_settings_live_stage_golden_helper.dart';
 
@@ -82,7 +82,7 @@ Future<Size> _pumpAndVerifyDesktop(
     findsNothing,
     reason: '所有设置卡片必须使用 Expressive 可视化微组件，禁止堆叠 VenireSwitchListTile',
   );
-  expect(find.byType(Grid), findsOneWidget);
+  expect(find.byType(VenireWidgetBoard), findsOneWidget);
 
   final stageSize = tester.getSize(find.byType(PtiloCardsLiveStage));
   debugPrint(
@@ -157,6 +157,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(VenireSwitchListTile), findsNothing);
-    expect(find.byType(Grid), findsOneWidget);
+    expect(find.byType(VenireWidgetBoard), findsOneWidget);
   });
 }
