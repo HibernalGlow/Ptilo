@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use ptilo_contracts::PtiloError;
@@ -17,12 +17,9 @@ use crate::direct_config::{
     TransportStrategy, is_official_image_host, is_official_pixiv_host, rewrite_image_url,
 };
 use crate::direct_dns::{
-    DirectDnsService, EchFrontResolver, OriginImageResolver,
-    PixivDirectResolver,
+    DirectDnsService, EchFrontResolver, OriginImageResolver, PixivDirectResolver,
 };
-use crate::direct_tuner::{
-    AutoTuner, RouteTier, TransportFailureKind, classify_reqwest_error,
-};
+use crate::direct_tuner::{AutoTuner, RouteTier, TransportFailureKind, classify_reqwest_error};
 use crate::image_router::ImageHostRouter;
 
 /// Overall per-image deadline (pixiv-shaft uses 30s for Cronet); caps Auto host × tier × IP walks.
@@ -31,7 +28,14 @@ const IMAGE_FETCH_DEADLINE_SECS: u64 = 25;
 pub use crate::direct_tls_config::*;
 
 type ClientCacheKey = (PixivNetworkTarget, String, bool, u64, u64);
-type TierClientCacheKey = (PixivNetworkTarget, RouteTier, String, Option<IpAddr>, u64, u64);
+type TierClientCacheKey = (
+    PixivNetworkTarget,
+    RouteTier,
+    String,
+    Option<IpAddr>,
+    u64,
+    u64,
+);
 
 pub struct PixivDirectTransport {
     dns: Arc<DirectDnsService>,
@@ -125,7 +129,9 @@ impl PixivDirectTransport {
             plan.strategy,
             TransportStrategy::ExplicitProxy(_) | TransportStrategy::AppApiReverseProxy
         ) {
-            return self.client_for_legacy_plan(target, cfg, &plan.strategy, false).await;
+            return self
+                .client_for_legacy_plan(target, cfg, &plan.strategy, false)
+                .await;
         }
 
         let mut ech_gen = 0u64;
@@ -196,7 +202,10 @@ impl PixivDirectTransport {
             return Ok((c, l, g, RouteTier::DirectSystem));
         }
 
-        if force_insecure_no_sni && target == PixivNetworkTarget::Image && cfg.allow_insecure_no_sni_image_tls {
+        if force_insecure_no_sni
+            && target == PixivNetworkTarget::Image
+            && cfg.allow_insecure_no_sni_image_tls
+        {
             let (c, l, g) = self
                 .client_for_tier(target, RouteTier::NoSniOriginInsecureHttp1, cfg, None)
                 .await?;
@@ -293,7 +302,8 @@ impl PixivDirectTransport {
                         front_ips.to_vec(),
                     )));
                 if cfg.bypass_system_proxy {
-                    builder = apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
+                    builder =
+                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
                 }
             }
             RouteTier::EchCdnAlias => {
@@ -310,7 +320,8 @@ impl PixivDirectTransport {
                         cfg.clone(),
                     )));
                 if cfg.bypass_system_proxy {
-                    builder = apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
+                    builder =
+                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
                 }
             }
             RouteTier::NoSniOriginHttp1 | RouteTier::NoSniOriginInsecureHttp1 => {
@@ -331,7 +342,8 @@ impl PixivDirectTransport {
                         origin_ips,
                     )));
                 if cfg.bypass_system_proxy {
-                    builder = apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
+                    builder =
+                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
                 }
             }
             RouteTier::DohRealSni => {
@@ -345,7 +357,8 @@ impl PixivDirectTransport {
                         cfg.clone(),
                     )));
                 if cfg.bypass_system_proxy {
-                    builder = apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
+                    builder =
+                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
                 }
             }
             RouteTier::DirectSystem => {
@@ -358,7 +371,8 @@ impl PixivDirectTransport {
                     cfg.desktop_proxy_type,
                     crate::direct_config::DesktopProxyType::Direct
                 ) {
-                    builder = apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
+                    builder =
+                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
                 }
             }
         }
@@ -393,24 +407,36 @@ impl PixivDirectTransport {
 
         let (label, tls_config, use_direct_dns, bypass_proxy) = match strategy {
             TransportStrategy::ExplicitProxy(proxy_url) => {
-                let proxy = reqwest::Proxy::all(proxy_url).map_err(|e| PtiloError::InvalidArgument {
-                    message: format!("invalid proxy url {proxy_url}: {e}"),
-                })?;
+                let proxy =
+                    reqwest::Proxy::all(proxy_url).map_err(|e| PtiloError::InvalidArgument {
+                        message: format!("invalid proxy url {proxy_url}: {e}"),
+                    })?;
                 builder = builder.proxy(proxy);
-                (format!("Proxy ({proxy_url})"), build_standard_tls_config(), false, false)
+                (
+                    format!("Proxy ({proxy_url})"),
+                    build_standard_tls_config(),
+                    false,
+                    false,
+                )
             }
             TransportStrategy::AppApiReverseProxy => (
                 "AppAPI Reverse Proxy".to_string(),
                 build_standard_tls_config(),
                 false,
-                matches!(cfg.desktop_proxy_type, crate::direct_config::DesktopProxyType::Direct),
+                matches!(
+                    cfg.desktop_proxy_type,
+                    crate::direct_config::DesktopProxyType::Direct
+                ),
             ),
             TransportStrategy::Standard => (
                 "Standard HTTPS".to_string(),
                 build_standard_tls_config(),
                 cfg.use_secure_dns,
                 (cfg.direct_connect && cfg.bypass_system_proxy)
-                    || matches!(cfg.desktop_proxy_type, crate::direct_config::DesktopProxyType::Direct),
+                    || matches!(
+                        cfg.desktop_proxy_type,
+                        crate::direct_config::DesktopProxyType::Direct
+                    ),
             ),
             TransportStrategy::EchDirect { .. } => {
                 let bytes = ech_bytes.ok_or_else(|| PtiloError::Internal {
@@ -420,7 +446,9 @@ impl PixivDirectTransport {
                 let bypass = cfg.bypass_system_proxy;
                 ("Rust TLS 1.3 · ECH".to_string(), tls, bypass, bypass)
             }
-            TransportStrategy::NoSniVerified { allow_insecure_fallback } => {
+            TransportStrategy::NoSniVerified {
+                allow_insecure_fallback,
+            } => {
                 let insecure = force_insecure_no_sni && *allow_insecure_fallback;
                 let tls = build_no_sni_tls_config(!insecure);
                 let lbl = if insecure {
@@ -475,7 +503,9 @@ impl PixivDirectTransport {
         {
             Ok(res) => res,
             Err(_) => {
-                eprintln!("[ptilo-image] deadline {IMAGE_FETCH_DEADLINE_SECS}s exceeded: {raw_url}");
+                eprintln!(
+                    "[ptilo-image] deadline {IMAGE_FETCH_DEADLINE_SECS}s exceeded: {raw_url}"
+                );
                 Err(PtiloError::Internal {
                     message: format!("image fetch timed out after {IMAGE_FETCH_DEADLINE_SECS}s"),
                 })
@@ -495,7 +525,10 @@ impl PixivDirectTransport {
                 let mut attempt_cfg = cfg.clone();
                 attempt_cfg.image_host_mode = mode;
                 let start = std::time::Instant::now();
-                match self.fetch_image_bytes_single_host(raw_url, &attempt_cfg).await {
+                match self
+                    .fetch_image_bytes_single_host(raw_url, &attempt_cfg)
+                    .await
+                {
                     Ok((bytes, label)) => {
                         let ms = (start.elapsed().as_millis() as u64).max(1);
                         self.image_router.record_success(mode, ms, bytes.len());
@@ -517,11 +550,13 @@ impl PixivDirectTransport {
         match &res {
             Ok((bytes, _)) => {
                 let ms = (start.elapsed().as_millis() as u64).max(1);
-                self.image_router.record_success(cfg.image_host_mode, ms, bytes.len());
+                self.image_router
+                    .record_success(cfg.image_host_mode, ms, bytes.len());
             }
             Err(err) => {
                 let is_stall = err.to_string().to_ascii_lowercase().contains("timed out");
-                self.image_router.record_failure(cfg.image_host_mode, is_stall);
+                self.image_router
+                    .record_failure(cfg.image_host_mode, is_stall);
             }
         }
         res
@@ -570,14 +605,17 @@ impl PixivDirectTransport {
         // Official Pixiv image hosts walk the AutoTuner ladder (ECH Front <-> Origin No-SNI H1
         // with OriginBook IP rotation <-> ECH CDN <-> DoH Real-SNI <-> DirectSystem).
         if is_official_img && cfg_for_url.explicit_proxy_url().is_none() {
-            let tiers = self.tuner.ordered_tiers(PixivNetworkTarget::Image, &cfg_for_url);
+            let tiers = self
+                .tuner
+                .ordered_tiers(PixivNetworkTarget::Image, &cfg_for_url);
             // ref/pixez-flutter: DoH on the real image host, else single origin fallback.
             let default_origins: Vec<IpAddr> = self
                 .dns
                 .resolve_image_origin_ips(IMAGE_HOST, &cfg_for_url)
                 .await;
             let default_origins =
-                crate::direct_origin_verify::keep_verified_origins(default_origins, &cfg_for_url).await;
+                crate::direct_origin_verify::keep_verified_origins(default_origins, &cfg_for_url)
+                    .await;
             let mut last_err_msg = String::new();
 
             for tier in tiers {
@@ -592,33 +630,41 @@ impl PixivDirectTransport {
                     let cfg_ref = &cfg_for_url;
                     let url_ref = &rewritten;
                     let send_ref = &send_once;
-                    let outcome = race_origins(candidate_ips, ORIGIN_RACE_STAGGER, |ip| async move {
-                        let (client, label, _) = match self
-                            .client_for_tier(PixivNetworkTarget::Image, tier, cfg_ref, Some(ip))
-                            .await
-                        {
-                            Ok(v) => v,
-                            Err(e) => return OriginAttempt::Failed(e.to_string()),
-                        };
-                        match send_ref(client, url_ref.clone()).await {
-                            Ok(bytes) => OriginAttempt::Done((bytes, label)),
-                            // 421 Misdirected: this origin IP doesn't serve the host; rotate.
-                            Err(ImageFetchErr::Http(421)) => OriginAttempt::Failed("HTTP 421".into()),
-                            Err(ImageFetchErr::Http(code)) if (400..500).contains(&code) => {
-                                OriginAttempt::Abort(format!("HTTP {code}"))
+                    let outcome =
+                        race_origins(candidate_ips, ORIGIN_RACE_STAGGER, |ip| async move {
+                            let (client, label, _) = match self
+                                .client_for_tier(PixivNetworkTarget::Image, tier, cfg_ref, Some(ip))
+                                .await
+                            {
+                                Ok(v) => v,
+                                Err(e) => return OriginAttempt::Failed(e.to_string()),
+                            };
+                            match send_ref(client, url_ref.clone()).await {
+                                Ok(bytes) => OriginAttempt::Done((bytes, label)),
+                                // 421 Misdirected: this origin IP doesn't serve the host; rotate.
+                                Err(ImageFetchErr::Http(421)) => {
+                                    OriginAttempt::Failed("HTTP 421".into())
+                                }
+                                Err(ImageFetchErr::Http(code)) if (400..500).contains(&code) => {
+                                    OriginAttempt::Abort(format!("HTTP {code}"))
+                                }
+                                Err(err) => OriginAttempt::Failed(err.to_string()),
                             }
-                            Err(err) => OriginAttempt::Failed(err.to_string()),
-                        }
-                    })
-                    .await;
+                        })
+                        .await;
                     let failures = match outcome {
-                        RaceOutcome::Won { ip, value: (bytes, label), failures } => {
+                        RaceOutcome::Won {
+                            ip,
+                            value: (bytes, label),
+                            failures,
+                        } => {
                             for (bad, _) in &failures {
                                 self.tuner.origin_book().record_failure(*bad);
                             }
                             let ms = (start.elapsed().as_millis() as u64).max(1);
                             self.tuner.origin_book().record_success(ip);
-                            self.tuner.record_success(PixivNetworkTarget::Image, tier, ms);
+                            self.tuner
+                                .record_success(PixivNetworkTarget::Image, tier, ms);
                             return Ok((bytes, format!("{label} ({ip})")));
                         }
                         RaceOutcome::Aborted { ip, reason, .. } => {
@@ -664,7 +710,8 @@ impl PixivDirectTransport {
                 match send_once(client, rewritten.clone()).await {
                     Ok(bytes) => {
                         let ms = (start.elapsed().as_millis() as u64).max(1);
-                        self.tuner.record_success(PixivNetworkTarget::Image, tier, ms);
+                        self.tuner
+                            .record_success(PixivNetworkTarget::Image, tier, ms);
                         return Ok((bytes, label));
                     }
                     Err(ImageFetchErr::Http(code)) if (400..500).contains(&code) => {
@@ -677,12 +724,18 @@ impl PixivDirectTransport {
                             TransportFailureKind::EchRejected(retry_configs) => {
                                 self.handle_ech_rejection(retry_configs).await;
                                 if let Ok((c2, l2, _)) = self
-                                    .client_for_tier(PixivNetworkTarget::Image, tier, &cfg_for_url, None)
+                                    .client_for_tier(
+                                        PixivNetworkTarget::Image,
+                                        tier,
+                                        &cfg_for_url,
+                                        None,
+                                    )
                                     .await
                                     && let Ok(bytes) = send_once(c2, rewritten.clone()).await
                                 {
                                     let ms = (start.elapsed().as_millis() as u64).max(1);
-                                    self.tuner.record_success(PixivNetworkTarget::Image, tier, ms);
+                                    self.tuner
+                                        .record_success(PixivNetworkTarget::Image, tier, ms);
                                     return Ok((bytes, l2));
                                 }
                                 self.tuner.record_failure(
@@ -781,7 +834,9 @@ impl PixivDirectTransport {
                 let url_clone = probe_url.clone();
                 join_set.spawn(async move {
                     let t0 = Instant::now();
-                    let built = transport.client_for_tier(target, tier, &cfg_clone, None).await;
+                    let built = transport
+                        .client_for_tier(target, tier, &cfg_clone, None)
+                        .await;
                     let (client, label, _) = match built {
                         Ok(v) => v,
                         Err(e) => {
@@ -822,9 +877,12 @@ impl PixivDirectTransport {
                                 })
                             } else {
                                 let msg = format!("HTTP {status}");
-                                transport
-                                    .tuner
-                                    .record_failure(target, tier, false, Some(msg.clone()));
+                                transport.tuner.record_failure(
+                                    target,
+                                    tier,
+                                    false,
+                                    Some(msg.clone()),
+                                );
                                 json!({
                                     "target": format!("{target:?}"),
                                     "tier": tier.as_code(),
@@ -839,9 +897,12 @@ impl PixivDirectTransport {
                         Ok(Err(err)) => {
                             let msg = err.to_string();
                             let is_stall = err.is_timeout();
-                            transport
-                                .tuner
-                                .record_failure(target, tier, is_stall, Some(msg.clone()));
+                            transport.tuner.record_failure(
+                                target,
+                                tier,
+                                is_stall,
+                                Some(msg.clone()),
+                            );
                             json!({
                                 "target": format!("{target:?}"),
                                 "tier": tier.as_code(),
@@ -902,11 +963,12 @@ impl PixivDirectTransport {
             .and_then(|s| s.to_str())
             .unwrap_or("image.bin");
         let part_path = target_path.with_file_name(format!("{file_name}.part"));
-        let mut file = tokio::fs::File::create(&part_path)
-            .await
-            .map_err(|e| PtiloError::Storage {
-                message: format!("failed to create temp file: {e}"),
-            })?;
+        let mut file =
+            tokio::fs::File::create(&part_path)
+                .await
+                .map_err(|e| PtiloError::Storage {
+                    message: format!("failed to create temp file: {e}"),
+                })?;
         if let Err(e) = file.write_all(&bytes).await {
             let _ = tokio::fs::remove_file(&part_path).await;
             return Err(PtiloError::Storage {

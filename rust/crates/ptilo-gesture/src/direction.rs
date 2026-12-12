@@ -144,7 +144,11 @@ impl DirectionChainExtractor {
     }
 }
 
-fn perpendicular_distance(p: GesturePoint, line_start: GesturePoint, line_end: GesturePoint) -> f32 {
+fn perpendicular_distance(
+    p: GesturePoint,
+    line_start: GesturePoint,
+    line_end: GesturePoint,
+) -> f32 {
     let dx = line_end.x - line_start.x;
     let dy = line_end.y - line_start.y;
     let len_sq = dx * dx + dy * dy;

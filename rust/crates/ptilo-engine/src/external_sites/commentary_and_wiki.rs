@@ -137,7 +137,11 @@ pub fn parse_wiki_page(
             .and_then(|a| a.first())
             .or_else(|| raw.is_object().then_some(raw))?,
     };
-    let title = entry.get("title").and_then(Value::as_str)?.trim().to_string();
+    let title = entry
+        .get("title")
+        .and_then(Value::as_str)?
+        .trim()
+        .to_string();
     if title.is_empty() {
         return None;
     }
@@ -193,8 +197,10 @@ pub async fn fetch_wiki_page(
     };
     let client = build_http_client(&creds.proxy_url, 15)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
-    if matches!(engine, ExternalSiteEngine::Danbooru | ExternalSiteEngine::E621)
-        && !creds.username.is_empty()
+    if matches!(
+        engine,
+        ExternalSiteEngine::Danbooru | ExternalSiteEngine::E621
+    ) && !creds.username.is_empty()
         && !creds.api_key.is_empty()
     {
         rb = rb.basic_auth(&creds.username, Some(&creds.api_key));

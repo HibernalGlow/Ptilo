@@ -31,7 +31,12 @@ pub fn clamp_detail_media_value(key: &str, raw: &str) -> Option<String> {
         "indicatorPosition" => pick(&up, &["RIGHT", "LEFT"], "RIGHT"),
         "containerStyle" => pick(
             &up,
-            &["CAPSULE", "ROUNDED_CARD", "TRANSLUCENT_GLASS", "SEAMLESS_FLAT"],
+            &[
+                "CAPSULE",
+                "ROUNDED_CARD",
+                "TRANSLUCENT_GLASS",
+                "SEAMLESS_FLAT",
+            ],
             "CAPSULE",
         ),
         "itemShape" => pick(
@@ -66,10 +71,22 @@ mod tests {
 
     #[test]
     fn tabs_placement_normalizes_and_falls_back() {
-        assert_eq!(clamp_detail_media_value(TABS_PLACEMENT_KEY, "outside").unwrap(), "OUTSIDE");
-        assert_eq!(clamp_detail_media_value(TABS_PLACEMENT_KEY, " OVERLAY ").unwrap(), "OVERLAY");
-        assert_eq!(clamp_detail_media_value(TABS_PLACEMENT_KEY, "bogus").unwrap(), "OVERLAY");
-        assert_eq!(default_detail_media_value(TABS_PLACEMENT_KEY), Some("OVERLAY"));
+        assert_eq!(
+            clamp_detail_media_value(TABS_PLACEMENT_KEY, "outside").unwrap(),
+            "OUTSIDE"
+        );
+        assert_eq!(
+            clamp_detail_media_value(TABS_PLACEMENT_KEY, " OVERLAY ").unwrap(),
+            "OVERLAY"
+        );
+        assert_eq!(
+            clamp_detail_media_value(TABS_PLACEMENT_KEY, "bogus").unwrap(),
+            "OVERLAY"
+        );
+        assert_eq!(
+            default_detail_media_value(TABS_PLACEMENT_KEY),
+            Some("OVERLAY")
+        );
     }
 
     #[test]
@@ -83,10 +100,22 @@ mod tests {
 
     #[test]
     fn bar_size_and_enums() {
-        assert_eq!(clamp_detail_media_value("cards.thumbnailBar.thumbnailSizeDp", "500").unwrap(), "96");
-        assert_eq!(clamp_detail_media_value("cards.thumbnailBar.indicatorPosition", "left").unwrap(), "LEFT");
-        assert_eq!(clamp_detail_media_value("cards.thumbnailBar.containerStyle", "x").unwrap(), "CAPSULE");
-        assert_eq!(clamp_detail_media_value("cards.thumbnailBar.itemShape", "circle").unwrap(), "CIRCLE");
+        assert_eq!(
+            clamp_detail_media_value("cards.thumbnailBar.thumbnailSizeDp", "500").unwrap(),
+            "96"
+        );
+        assert_eq!(
+            clamp_detail_media_value("cards.thumbnailBar.indicatorPosition", "left").unwrap(),
+            "LEFT"
+        );
+        assert_eq!(
+            clamp_detail_media_value("cards.thumbnailBar.containerStyle", "x").unwrap(),
+            "CAPSULE"
+        );
+        assert_eq!(
+            clamp_detail_media_value("cards.thumbnailBar.itemShape", "circle").unwrap(),
+            "CIRCLE"
+        );
     }
 
     #[test]

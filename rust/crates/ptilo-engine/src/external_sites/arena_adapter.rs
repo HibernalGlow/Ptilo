@@ -53,8 +53,12 @@ pub fn map_arena_block(
     let thumb = s(img, &["thumb", "url"]);
     let preview = display.or(thumb).or(original)?.to_string();
     let file = original.or(display).or(thumb)?.to_string();
-    let width = n(img, &["original", "width"]).or_else(|| n(img, &["display", "width"])).unwrap_or(0);
-    let height = n(img, &["original", "height"]).or_else(|| n(img, &["display", "height"])).unwrap_or(0);
+    let width = n(img, &["original", "width"])
+        .or_else(|| n(img, &["display", "width"]))
+        .unwrap_or(0);
+    let height = n(img, &["original", "height"])
+        .or_else(|| n(img, &["display", "height"]))
+        .unwrap_or(0);
 
     let mut tags = vec!["are.na".to_string()];
     if let Some(t) = channel_title.filter(|t| !t.is_empty()) {
@@ -82,7 +86,9 @@ pub fn map_arena_block(
         native_id: id.clone(),
         title,
         author_id: username.clone(),
-        author_name: s(block, &["user", "full_name"]).map(str::to_string).unwrap_or(username),
+        author_name: s(block, &["user", "full_name"])
+            .map(str::to_string)
+            .unwrap_or(username),
         author_avatar_url: s(block, &["user", "avatar"]).unwrap_or("").to_string(),
         rating: "s".into(),
         width,
@@ -117,7 +123,12 @@ pub fn parse_arena_channel_contents(
         .and_then(Value::as_array)
         .map(|arr| {
             arr.iter()
-                .filter(|b| matches!(b.get("class").and_then(Value::as_str), Some("Image" | "Link")))
+                .filter(|b| {
+                    matches!(
+                        b.get("class").and_then(Value::as_str),
+                        Some("Image" | "Link")
+                    )
+                })
                 .filter_map(|b| map_arena_block(source_id, b, channel_title, channel_slug))
                 .collect()
         })
@@ -130,29 +141,46 @@ async fn get_json(url: &str, creds: &ExternalSiteCredentials) -> Result<Option<V
     if !creds.api_key.trim().is_empty() {
         req = req.bearer_auth(creds.api_key.trim());
     }
-    let resp = req.send().await.map_err(|e| PtiloError::Internal { message: format!("arena request failed: {e}") })?;
+    let resp = req.send().await.map_err(|e| PtiloError::Internal {
+        message: format!("arena request failed: {e}"),
+    })?;
     if resp.status().as_u16() == 404 {
         return Ok(None);
     }
     if !resp.status().is_success() {
-        return Err(PtiloError::Internal { message: format!("arena HTTP {}", resp.status().as_u16()) });
+        return Err(PtiloError::Internal {
+            message: format!("arena HTTP {}", resp.status().as_u16()),
+        });
     }
-    resp.json::<Value>().await.map(Some).map_err(|e| PtiloError::Internal {
-        message: format!("arena json decode failed: {e}"),
-    })
+    resp.json::<Value>()
+        .await
+        .map(Some)
+        .map_err(|e| PtiloError::Internal {
+            message: format!("arena json decode failed: {e}"),
+        })
 }
 
-pub async fn search_arena(req: &ExternalSearchRequest) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req.credentials.effective_base(ExternalSiteEngine::Arena, &req.source_id, &req.base_url);
+pub async fn search_arena(
+    req: &ExternalSearchRequest,
+) -> Result<ExternalSearchResponse, PtiloError> {
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::Arena, &req.source_id, &req.base_url);
     let base = base.trim_end_matches('/').to_string();
     let page = req.page.max(1);
     let mut words: Vec<String> = req.tags.clone();
     words.extend(req.query.split_whitespace().map(ToOwned::to_owned));
-    let q = if words.is_empty() { "moodboard".to_string() } else { words.join(" ") };
+    let q = if words.is_empty() {
+        "moodboard".to_string()
+    } else {
+        words.join(" ")
+    };
     let enc: String = url::form_urlencoded::byte_serialize(q.as_bytes()).collect();
     let per = req.limit.clamp(1, 20);
     let url = format!("{base}/search?q={enc}&page={page}&per={per}");
-    let data = get_json(&url, &req.credentials).await?.unwrap_or(Value::Null);
+    let data = get_json(&url, &req.credentials)
+        .await?
+        .unwrap_or(Value::Null);
     let channels: Vec<Value> = data
         .get("channels")
         .and_then(Value::as_array)
@@ -162,7 +190,10 @@ pub async fn search_arena(req: &ExternalSearchRequest) -> Result<ExternalSearchR
         let base = base.clone();
         async move {
             let id = ch.get("id")?.to_string();
-            let url = format!("{base}/channels/{}/contents?per=15&page={page}", id.trim_matches('"'));
+            let url = format!(
+                "{base}/channels/{}/contents?per=15&page={page}",
+                id.trim_matches('"')
+            );
             let contents = get_json(&url, &req.credentials).await.ok().flatten()?;
             Some(parse_arena_channel_contents(
                 &req.source_id,
@@ -200,7 +231,9 @@ pub async fn fetch_arena_post(
     get_json(&url, creds)
         .await?
         .and_then(|b| map_arena_block(source_id, &b, None, None))
-        .ok_or_else(|| PtiloError::NotFound { message: format!("arena block {id} not found") })
+        .ok_or_else(|| PtiloError::NotFound {
+            message: format!("arena block {id} not found"),
+        })
 }
 
 #[cfg(test)]
@@ -217,7 +250,12 @@ mod tests {
             { "id": 12, "class": "Text", "content": "no image" },
             { "id": 13, "class": "Link" }
         ]});
-        let items = parse_arena_channel_contents("prisma.arena", &contents, Some("Swiss Design"), Some("swiss-design"));
+        let items = parse_arena_channel_contents(
+            "prisma.arena",
+            &contents,
+            Some("Swiss Design"),
+            Some("swiss-design"),
+        );
         assert_eq!(items.len(), 1);
         let it = &items[0];
         assert_eq!(it.native_id, "11");

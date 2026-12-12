@@ -167,8 +167,16 @@ pub fn composite_review_key(source_id: &str, work_type: &str, work_id: &str) -> 
     if work_id.contains(':') {
         return work_id.to_string();
     }
-    let src = if source_id.trim().is_empty() { "pixiv" } else { source_id.trim() };
-    let wt = if work_type.trim().is_empty() { "illust" } else { work_type.trim() };
+    let src = if source_id.trim().is_empty() {
+        "pixiv"
+    } else {
+        source_id.trim()
+    };
+    let wt = if work_type.trim().is_empty() {
+        "illust"
+    } else {
+        work_type.trim()
+    };
     format!("{src}:{wt}:{work_id}")
 }
 
@@ -190,10 +198,23 @@ pub fn try_dispatch_p1_domains(
         // ── GAP-REV-005 & GAP-WS-004: Rust Recall Pager with batch cap ──
         "quick_review.next_batch" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let batch_size = params.get("batchSize").and_then(Value::as_u64).unwrap_or(100) as usize;
-            let filter_read = params.get("filterRead").and_then(Value::as_bool).unwrap_or(true);
-            let include_partial = params.get("includePartialImages").and_then(Value::as_bool).unwrap_or(true);
-            let candidates = params.get("candidates").and_then(Value::as_array).cloned().unwrap_or_default();
+            let batch_size = params
+                .get("batchSize")
+                .and_then(Value::as_u64)
+                .unwrap_or(100) as usize;
+            let filter_read = params
+                .get("filterRead")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let include_partial = params
+                .get("includePartialImages")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let candidates = params
+                .get("candidates")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let statuses = params
                 .get("statuses")
                 .and_then(Value::as_object)
@@ -209,10 +230,20 @@ pub fn try_dispatch_p1_domains(
                     let wid = obj
                         .get("workId")
                         .or_else(|| obj.get("id"))
-                        .map(|v| v.as_str().map(ToOwned::to_owned).unwrap_or_else(|| v.to_string()))
+                        .map(|v| {
+                            v.as_str()
+                                .map(ToOwned::to_owned)
+                                .unwrap_or_else(|| v.to_string())
+                        })
                         .unwrap_or_default();
-                    let src = obj.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
-                    let wt = obj.get("workType").and_then(Value::as_str).unwrap_or("illust");
+                    let src = obj
+                        .get("sourceId")
+                        .and_then(Value::as_str)
+                        .unwrap_or("pixiv");
+                    let wt = obj
+                        .get("workType")
+                        .and_then(Value::as_str)
+                        .unwrap_or("illust");
                     (composite_review_key(src, wt, &wid), wid)
                 } else {
                     continue;
@@ -246,11 +277,21 @@ pub fn try_dispatch_p1_domains(
         // ── GAP-REV-006: Composite read key + page-level seen tracking ──
         "quick_review.mark_seen" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let src = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
-            let wt = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
+            let src = params
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("pixiv");
+            let wt = params
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
             let wid = params
                 .get("workId")
-                .map(|v| v.as_str().map(ToOwned::to_owned).unwrap_or_else(|| v.to_string()))
+                .map(|v| {
+                    v.as_str()
+                        .map(ToOwned::to_owned)
+                        .unwrap_or_else(|| v.to_string())
+                })
                 .unwrap_or_default();
             if wid.trim().is_empty() {
                 return Err(PtiloError::InvalidArgument {
@@ -258,7 +299,11 @@ pub fn try_dispatch_p1_domains(
                 });
             }
             let page_index = params.get("pageIndex").and_then(Value::as_u64).unwrap_or(0);
-            let page_count = params.get("pageCount").and_then(Value::as_u64).unwrap_or(1).max(1);
+            let page_count = params
+                .get("pageCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(1)
+                .max(1);
             let comp_key = composite_review_key(src, wt, &wid);
             let blob_key = format!("{aid}:{comp_key}");
             let mut seen_pages: Vec<u64> = get_kv_blob(conn, "qr_seen_pages", &blob_key)?
@@ -325,7 +370,10 @@ pub fn try_dispatch_p1_domains(
         // ── GAP-WS-006: Notification Hub Claim Table & 3-Gate Emission Check ──
         "notification_hub.claim" => {
             let host_id = req_str(params, "hostId")?;
-            let owner = params.get("owner").and_then(Value::as_str).unwrap_or("default");
+            let owner = params
+                .get("owner")
+                .and_then(Value::as_str)
+                .unwrap_or("default");
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_notification_claims (hostId, owner, claimedAt) VALUES (?1, ?2, ?3);",
                 params![host_id, owner, now_ms],
@@ -336,7 +384,10 @@ pub fn try_dispatch_p1_domains(
         "notification_hub.release" => {
             let host_id = req_str(params, "hostId")?;
             let n = conn
-                .execute("DELETE FROM ptilo_notification_claims WHERE hostId = ?1;", params![host_id])
+                .execute(
+                    "DELETE FROM ptilo_notification_claims WHERE hostId = ?1;",
+                    params![host_id],
+                )
                 .map_err(sql_err)?;
             envelope(json!({ "hostId": host_id, "released": n > 0 }))
         }
@@ -353,9 +404,18 @@ pub fn try_dispatch_p1_domains(
         }
         "notification_hub.should_emit" => {
             let host_id = params.get("hostId").and_then(Value::as_str).unwrap_or("");
-            let global_enabled = params.get("globalEnabled").and_then(Value::as_bool).unwrap_or(true);
-            let channel_enabled = params.get("channelEnabled").and_then(Value::as_bool).unwrap_or(true);
-            let session_dnd = params.get("sessionDnd").and_then(Value::as_bool).unwrap_or(false);
+            let global_enabled = params
+                .get("globalEnabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let channel_enabled = params
+                .get("channelEnabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let session_dnd = params
+                .get("sessionDnd")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let progress_active = params
                 .get("progressControllerActive")
                 .and_then(Value::as_bool)
@@ -392,14 +452,20 @@ pub fn try_dispatch_p1_domains(
         "keep.clear_account" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let n = conn
-                .execute("DELETE FROM ptilo_account_keeps WHERE accountId = ?1;", params![aid])
+                .execute(
+                    "DELETE FROM ptilo_account_keeps WHERE accountId = ?1;",
+                    params![aid],
+                )
                 .map_err(sql_err)?;
             envelope(json!({ "accountId": aid, "cleared": n }))
         }
         "watch_later.clear_account" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let n = conn
-                .execute("DELETE FROM ptilo_account_watch_later WHERE accountId = ?1;", params![aid])
+                .execute(
+                    "DELETE FROM ptilo_account_watch_later WHERE accountId = ?1;",
+                    params![aid],
+                )
                 .map_err(sql_err)?;
             envelope(json!({ "accountId": aid, "cleared": n }))
         }
@@ -411,18 +477,34 @@ pub fn try_dispatch_p1_domains(
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| format!("evt_{now_ms}"));
-            let sid = params.get("sessionId").and_then(Value::as_str).unwrap_or("default");
+            let sid = params
+                .get("sessionId")
+                .and_then(Value::as_str)
+                .unwrap_or("default");
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let etype = req_str(params, "eventType")?;
             let wid = params.get("workId").and_then(Value::as_i64).unwrap_or(0);
-            let wtype = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
-            let src = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
-            let dur = params.get("durationMs").and_then(Value::as_i64).unwrap_or(0).max(0);
+            let wtype = params
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
+            let src = params
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("pixiv");
+            let dur = params
+                .get("durationMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
             let meta = params
                 .get("metadata")
                 .map(Value::to_string)
                 .unwrap_or_else(|| "{}".into());
-            let ts = params.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            let ts = params
+                .get("createdAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_stats_events \
                  (eventId, sessionId, accountId, eventType, workId, workType, sourceId, durationMs, metadataJson, createdAt) \
@@ -434,8 +516,15 @@ pub fn try_dispatch_p1_domains(
         }
         "stats.query_events" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let limit = params.get("limit").and_then(Value::as_i64).unwrap_or(200).clamp(1, 1000);
-            let etype_filter = params.get("eventType").and_then(Value::as_str).filter(|s| !s.is_empty());
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(200)
+                .clamp(1, 1000);
+            let etype_filter = params
+                .get("eventType")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty());
             let mut stmt = conn
                 .prepare(
                     "SELECT eventId, sessionId, eventType, workId, workType, sourceId, durationMs, metadataJson, createdAt \
@@ -493,11 +582,21 @@ pub fn try_dispatch_p1_domains(
 
         // ── GAP-TAG-010: Tag Browser & Official Categories (grouping, overlap priority, representative work) ──
         "tags.browse_catalog" => {
-            let items = params.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+            let items = params
+                .get("items")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let mut by_tag: BTreeMap<String, (usize, Option<Value>)> = BTreeMap::new();
             for item in &items {
-                let Some(tags) = item.get("tags").and_then(Value::as_array) else { continue };
-                let bm = item.get("bookmarks").or_else(|| item.get("totalBookmarks")).and_then(Value::as_i64).unwrap_or(0);
+                let Some(tags) = item.get("tags").and_then(Value::as_array) else {
+                    continue;
+                };
+                let bm = item
+                    .get("bookmarks")
+                    .or_else(|| item.get("totalBookmarks"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
                 for t in tags {
                     let name = t
                         .as_str()
@@ -512,7 +611,11 @@ pub fn try_dispatch_p1_domains(
                     let replace = match &entry.1 {
                         None => true,
                         Some(prev) => {
-                            let prev_bm = prev.get("bookmarks").or_else(|| prev.get("totalBookmarks")).and_then(Value::as_i64).unwrap_or(0);
+                            let prev_bm = prev
+                                .get("bookmarks")
+                                .or_else(|| prev.get("totalBookmarks"))
+                                .and_then(Value::as_i64)
+                                .unwrap_or(0);
                             bm > prev_bm
                         }
                     };
@@ -530,11 +633,19 @@ pub fn try_dispatch_p1_domains(
             ]);
             for (tag, (count, rep)) in &by_tag {
                 let lower = tag.to_ascii_lowercase();
-                let cat = if lower.contains("白面鸮") || lower.contains("ptilopsis") || lower.contains("arknights") || lower.contains("少女") {
+                let cat = if lower.contains("白面鸮")
+                    || lower.contains("ptilopsis")
+                    || lower.contains("arknights")
+                    || lower.contains("少女")
+                {
                     "character"
                 } else if lower.contains("原创") || lower.contains("original") {
                     "original"
-                } else if lower.contains("风景") || lower.contains("星空") || lower.contains("背景") || lower.contains("landscape") {
+                } else if lower.contains("风景")
+                    || lower.contains("星空")
+                    || lower.contains("背景")
+                    || lower.contains("landscape")
+                {
                     "scenery"
                 } else {
                     "style"
@@ -556,9 +667,20 @@ pub fn try_dispatch_p1_domains(
             let sid = req_str(params, "sessionId")?;
             let query = params.get("query").and_then(Value::as_str).unwrap_or("");
             let cursor = params.get("cursor").and_then(Value::as_str).unwrap_or("");
-            let filters = params.get("filters").map(Value::to_string).unwrap_or_else(|| "{}".into());
-            let results = params.get("results").map(Value::to_string).unwrap_or_else(|| "[]".into());
-            let hibernated = i64::from(params.get("hibernated").and_then(Value::as_bool).unwrap_or(false));
+            let filters = params
+                .get("filters")
+                .map(Value::to_string)
+                .unwrap_or_else(|| "{}".into());
+            let results = params
+                .get("results")
+                .map(Value::to_string)
+                .unwrap_or_else(|| "[]".into());
+            let hibernated = i64::from(
+                params
+                    .get("hibernated")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            );
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_search_sessions \
                  (sessionId, query, cursor, filtersJson, resultsJson, hibernated, updatedAt) \
@@ -625,16 +747,37 @@ pub fn try_dispatch_p1_domains(
 
         // ── GAP-SRCH-006: Search V3 client-side fallback filter in Rust ──
         "search.filter_v3_local" => {
-            let items = params.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
-            let min_bm = params.get("minBookmarks").or_else(|| params.get("usersIn")).and_then(Value::as_i64).unwrap_or(0);
-            let ratio = params.get("ratioPattern").and_then(Value::as_str).unwrap_or("all");
-            let ai_mode = params.get("aiMode").and_then(Value::as_str).unwrap_or("all");
-            let start_date = params.get("startDate").and_then(Value::as_str).unwrap_or("");
+            let items = params
+                .get("items")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let min_bm = params
+                .get("minBookmarks")
+                .or_else(|| params.get("usersIn"))
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let ratio = params
+                .get("ratioPattern")
+                .and_then(Value::as_str)
+                .unwrap_or("all");
+            let ai_mode = params
+                .get("aiMode")
+                .and_then(Value::as_str)
+                .unwrap_or("all");
+            let start_date = params
+                .get("startDate")
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let end_date = params.get("endDate").and_then(Value::as_str).unwrap_or("");
             let filtered: Vec<Value> = items
                 .into_iter()
                 .filter(|it| {
-                    let bm = it.get("bookmarks").or_else(|| it.get("totalBookmarks")).and_then(Value::as_i64).unwrap_or(0);
+                    let bm = it
+                        .get("bookmarks")
+                        .or_else(|| it.get("totalBookmarks"))
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
                     if bm < min_bm {
                         return false;
                     }
@@ -675,7 +818,15 @@ pub fn try_dispatch_p1_domains(
             let ids: Vec<String> = params
                 .get("workIds")
                 .and_then(Value::as_array)
-                .map(|a| a.iter().map(|v| v.as_str().map(ToOwned::to_owned).unwrap_or_else(|| v.to_string())).collect())
+                .map(|a| {
+                    a.iter()
+                        .map(|v| {
+                            v.as_str()
+                                .map(ToOwned::to_owned)
+                                .unwrap_or_else(|| v.to_string())
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
             let prev_read: HashSet<String> = conn
                 .query_row(
@@ -698,14 +849,24 @@ pub fn try_dispatch_p1_domains(
             )
             .map_err(sql_err)?;
             upsert_kv_blob(conn, "preset_inspector", "last_preset_id", pid, now_ms)?;
-            envelope(json!({ "presetId": pid, "totalCount": ids.len(), "unreadCount": unread_count }))
+            envelope(
+                json!({ "presetId": pid, "totalCount": ids.len(), "unreadCount": unread_count }),
+            )
         }
         "preset_inspector.mark_read" => {
             let pid = req_str(params, "presetId")?;
             let mark_ids: Vec<String> = params
                 .get("workIds")
                 .and_then(Value::as_array)
-                .map(|a| a.iter().map(|v| v.as_str().map(ToOwned::to_owned).unwrap_or_else(|| v.to_string())).collect())
+                .map(|a| {
+                    a.iter()
+                        .map(|v| {
+                            v.as_str()
+                                .map(ToOwned::to_owned)
+                                .unwrap_or_else(|| v.to_string())
+                        })
+                        .collect()
+                })
                 .unwrap_or_default();
             let row: Option<(String, String)> = conn
                 .query_row(
@@ -750,7 +911,9 @@ pub fn try_dispatch_p1_domains(
         "feed.layout.get" => {
             let dest = req_str(params, "destination")?;
             let val = get_kv_blob(conn, "feed_layout", dest)?;
-            envelope(json!({ "destination": dest, "layoutMode": val.unwrap_or_else(|| "masonry".into()) }))
+            envelope(
+                json!({ "destination": dest, "layoutMode": val.unwrap_or_else(|| "masonry".into()) }),
+            )
         }
         "feed.layout.set" => {
             let dest = req_str(params, "destination")?;
@@ -761,12 +924,21 @@ pub fn try_dispatch_p1_domains(
 
         // ── GAP-DET-016: Ugoira frame timetable ──
         "illustration.ugoira_frames" => {
-            let frames = params.get("frames").and_then(Value::as_array).cloned().unwrap_or_default();
+            let frames = params
+                .get("frames")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let mut timetable = Vec::new();
             let mut total_ms = 0i64;
             for (idx, f) in frames.iter().enumerate() {
                 let file = f.get("file").and_then(Value::as_str).unwrap_or("");
-                let delay = f.get("delay").or_else(|| f.get("delayMs")).and_then(Value::as_i64).unwrap_or(60).clamp(10, 5000);
+                let delay = f
+                    .get("delay")
+                    .or_else(|| f.get("delayMs"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(60)
+                    .clamp(10, 5000);
                 timetable.push(json!({
                     "index": idx,
                     "file": file,
@@ -786,11 +958,30 @@ pub fn try_dispatch_p1_domains(
         "reader_progress.save" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let work_key = req_str(params, "workKey")?;
-            let wt = params.get("workType").and_then(Value::as_str).unwrap_or("novel");
-            let pos = params.get("position").and_then(Value::as_i64).unwrap_or(0).max(0);
-            let total = params.get("total").and_then(Value::as_i64).unwrap_or(0).max(0);
-            let chapter = params.get("chapterIndex").and_then(Value::as_i64).unwrap_or(0).max(0);
-            let ratio = params.get("scrollRatio").and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0);
+            let wt = params
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("novel");
+            let pos = params
+                .get("position")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
+            let total = params
+                .get("total")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
+            let chapter = params
+                .get("chapterIndex")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
+            let ratio = params
+                .get("scrollRatio")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0);
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_reader_progress \
                  (accountId, workKey, workType, position, total, chapterIndex, scrollRatio, updatedAt) \
@@ -835,8 +1026,11 @@ pub fn try_dispatch_p1_domains(
                 )
                 .map_err(sql_err)?
             } else {
-                conn.execute("DELETE FROM ptilo_reader_progress WHERE accountId = ?1;", params![aid])
-                    .map_err(sql_err)?
+                conn.execute(
+                    "DELETE FROM ptilo_reader_progress WHERE accountId = ?1;",
+                    params![aid],
+                )
+                .map_err(sql_err)?
             };
             envelope(json!({ "accountId": aid, "cleared": n }))
         }
@@ -876,7 +1070,11 @@ pub fn try_dispatch_p1_domains(
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| format!("bm_{now_ms}"));
             let label = params.get("label").and_then(Value::as_str).unwrap_or("");
-            let pos = params.get("position").and_then(Value::as_i64).unwrap_or(0).max(0);
+            let pos = params
+                .get("position")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
             let excerpt = params.get("excerpt").and_then(Value::as_str).unwrap_or("");
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_reader_bookmarks \
@@ -934,10 +1132,27 @@ pub fn try_dispatch_p1_domains(
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| format!("hl_{now_ms}"));
-            let s = |k: &str, d: &'static str| params.get(k).and_then(Value::as_str).unwrap_or(d).to_owned();
-            let ch = params.get("chapterIndex").and_then(Value::as_i64).unwrap_or(0).max(0);
-            let off = params.get("charOffset").and_then(Value::as_i64).unwrap_or(0).max(0);
-            let created = params.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            let s = |k: &str, d: &'static str| {
+                params
+                    .get(k)
+                    .and_then(Value::as_str)
+                    .unwrap_or(d)
+                    .to_owned()
+            };
+            let ch = params
+                .get("chapterIndex")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
+            let off = params
+                .get("charOffset")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
+            let created = params
+                .get("createdAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_reader_highlights \
                  (accountId, workKey, highlightId, chapterIndex, charOffset, anchor, quote, color, style, note, createdAt, updatedAt) \
@@ -994,7 +1209,10 @@ pub fn try_dispatch_p1_domains(
         // ── GAP-READ-009: Novel Recommendation History Batches ──
         "novel_rec_batches.save" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let rec_type = params.get("recType").and_then(Value::as_str).unwrap_or("recommended");
+            let rec_type = params
+                .get("recType")
+                .and_then(Value::as_str)
+                .unwrap_or("recommended");
             let bid = params
                 .get("batchId")
                 .and_then(Value::as_str)
@@ -1008,14 +1226,24 @@ pub fn try_dispatch_p1_domains(
                 params![aid, rec_type, bid, encoded, now_ms],
             );
             match write_res {
-                Ok(_) => envelope(json!({ "batchId": bid, "saved": true, "writeWarning": Value::Null })),
-                Err(e) => envelope(json!({ "batchId": bid, "saved": false, "writeWarning": e.to_string() })),
+                Ok(_) => {
+                    envelope(json!({ "batchId": bid, "saved": true, "writeWarning": Value::Null }))
+                }
+                Err(e) => envelope(
+                    json!({ "batchId": bid, "saved": false, "writeWarning": e.to_string() }),
+                ),
             }
         }
         "novel_rec_batches.load" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let rec_type = params.get("recType").and_then(Value::as_str).unwrap_or("recommended");
-            let refresh_failed = params.get("refreshFailed").and_then(Value::as_bool).unwrap_or(false);
+            let rec_type = params
+                .get("recType")
+                .and_then(Value::as_str)
+                .unwrap_or("recommended");
+            let refresh_failed = params
+                .get("refreshFailed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             if refresh_failed {
                 // Never silently replay stale batch on explicit refresh failure
                 return Ok(Some(envelope(json!({
@@ -1026,7 +1254,11 @@ pub fn try_dispatch_p1_domains(
                     "batches": [],
                 }))));
             }
-            let limit = params.get("limit").and_then(Value::as_i64).unwrap_or(20).clamp(1, 50);
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(20)
+                .clamp(1, 50);
             let mut stmt = conn
                 .prepare(
                     "SELECT batchId, itemsJson, createdAt FROM ptilo_novel_rec_batches \
@@ -1064,8 +1296,11 @@ pub fn try_dispatch_p1_domains(
                 )
                 .map_err(sql_err)?
             } else {
-                conn.execute("DELETE FROM ptilo_novel_rec_batches WHERE accountId = ?1;", params![aid])
-                    .map_err(sql_err)?
+                conn.execute(
+                    "DELETE FROM ptilo_novel_rec_batches WHERE accountId = ?1;",
+                    params![aid],
+                )
+                .map_err(sql_err)?
             };
             envelope(json!({ "accountId": aid, "cleared": n }))
         }
@@ -1079,8 +1314,14 @@ pub fn try_dispatch_p1_domains(
 pub fn merge_quick_review_states(local: &Value, remote: &Value, now_ms: i64) -> Value {
     let local_ts = local.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
     let remote_ts = remote.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
-    let local_wm = local.get("resetWatermarkMs").and_then(Value::as_i64).unwrap_or(0);
-    let remote_wm = remote.get("resetWatermarkMs").and_then(Value::as_i64).unwrap_or(0);
+    let local_wm = local
+        .get("resetWatermarkMs")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let remote_wm = remote
+        .get("resetWatermarkMs")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let merged_wm = local_wm.max(remote_wm);
 
     let mut tombstones = Map::new();
@@ -1107,8 +1348,16 @@ pub fn merge_quick_review_states(local: &Value, remote: &Value, now_ms: i64) -> 
     let mut statuses = Map::new();
     for k in keys {
         let tb_ts = tombstones.get(&k).and_then(Value::as_i64).unwrap_or(0);
-        let lv = local.get("statuses").and_then(Value::as_object).and_then(|m| m.get(&k)).and_then(Value::as_str);
-        let rv = remote.get("statuses").and_then(Value::as_object).and_then(|m| m.get(&k)).and_then(Value::as_str);
+        let lv = local
+            .get("statuses")
+            .and_then(Value::as_object)
+            .and_then(|m| m.get(&k))
+            .and_then(Value::as_str);
+        let rv = remote
+            .get("statuses")
+            .and_then(Value::as_object)
+            .and_then(|m| m.get(&k))
+            .and_then(Value::as_str);
 
         let chosen = if tb_ts > 0 && tb_ts >= local_ts && tb_ts >= remote_ts {
             if lv == Some("skipped") || rv == Some("skipped") {
@@ -1132,7 +1381,13 @@ pub fn merge_quick_review_states(local: &Value, remote: &Value, now_ms: i64) -> 
     })
 }
 
-fn upsert_kv_blob(conn: &Connection, ns: &str, key: &str, val: &str, now_ms: i64) -> Result<(), PtiloError> {
+fn upsert_kv_blob(
+    conn: &Connection,
+    ns: &str,
+    key: &str,
+    val: &str,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_kv_blob (namespace, key, value, updatedAt) VALUES (?1,?2,?3,?4);",
         params![ns, key, val, now_ms],
@@ -1165,7 +1420,9 @@ fn envelope(data: Value) -> Value {
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -1238,7 +1495,10 @@ mod tests {
         .unwrap();
         assert_eq!(restored["data"]["matched"], json!(true));
         assert_eq!(
-            restored["data"]["checkpoint"]["state"]["batchHistory"].as_array().unwrap().len(),
+            restored["data"]["checkpoint"]["state"]["batchHistory"]
+                .as_array()
+                .unwrap()
+                .len(),
             MAX_BATCH_HISTORY
         );
     }
@@ -1248,8 +1508,21 @@ mod tests {
         let conn = mem_conn();
 
         // GAP-WS-006
-        try_dispatch_p1_domains(&conn, "notification_hub.claim", &json!({ "hostId": "win_1", "owner": "ptilo" }), 1000).unwrap();
-        let claimed = try_dispatch_p1_domains(&conn, "notification_hub.is_claimed", &json!({ "hostId": "win_1" }), 1001).unwrap().unwrap();
+        try_dispatch_p1_domains(
+            &conn,
+            "notification_hub.claim",
+            &json!({ "hostId": "win_1", "owner": "ptilo" }),
+            1000,
+        )
+        .unwrap();
+        let claimed = try_dispatch_p1_domains(
+            &conn,
+            "notification_hub.is_claimed",
+            &json!({ "hostId": "win_1" }),
+            1001,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(claimed["data"]["claimed"], json!(true));
         let blocked = try_dispatch_p1_domains(
             &conn,
@@ -1269,7 +1542,14 @@ mod tests {
             1100,
         )
         .unwrap();
-        let q = try_dispatch_p1_domains(&conn, "stats.query_events", &json!({ "accountId": 7 }), 1101).unwrap().unwrap();
+        let q = try_dispatch_p1_domains(
+            &conn,
+            "stats.query_events",
+            &json!({ "accountId": 7 }),
+            1101,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(q["data"]["count"], json!(1));
         assert_eq!(q["data"]["totalDurationMs"], json!(5000));
 
@@ -1288,9 +1568,29 @@ mod tests {
             1201,
         )
         .unwrap();
-        try_dispatch_p1_domains(&conn, "search_session.hibernate", &json!({ "sessionId": "bubble_a" }), 1202).unwrap();
-        let sa = try_dispatch_p1_domains(&conn, "search_session.get", &json!({ "sessionId": "bubble_a" }), 1203).unwrap().unwrap();
-        let sb = try_dispatch_p1_domains(&conn, "search_session.get", &json!({ "sessionId": "bubble_b" }), 1204).unwrap().unwrap();
+        try_dispatch_p1_domains(
+            &conn,
+            "search_session.hibernate",
+            &json!({ "sessionId": "bubble_a" }),
+            1202,
+        )
+        .unwrap();
+        let sa = try_dispatch_p1_domains(
+            &conn,
+            "search_session.get",
+            &json!({ "sessionId": "bubble_a" }),
+            1203,
+        )
+        .unwrap()
+        .unwrap();
+        let sb = try_dispatch_p1_domains(
+            &conn,
+            "search_session.get",
+            &json!({ "sessionId": "bubble_b" }),
+            1204,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(sa["data"]["hibernated"], json!(true));
         assert_eq!(sa["data"]["results"].as_array().unwrap().len(), 0);
         assert_eq!(sb["data"]["results"].as_array().unwrap().len(), 2);

@@ -63,23 +63,25 @@ pub async fn run_layered_connectivity_probe(
     let tcp_ms = t3.elapsed().as_millis() as u64;
 
     let t4 = Instant::now();
-    let (tls_ok, tls_label, tls_detail) =
-        match transport.client_for(PixivNetworkTarget::AppApi, cfg, false).await {
-            Ok((client, label, _)) => match client
-                .get(format!("https://{APP_API_HOST}/v1/walkthrough/illusts"))
-                .timeout(Duration::from_secs(8))
-                .send()
-                .await
-            {
-                Ok(resp) => (
-                    resp.status().is_success(),
-                    label,
-                    format!("HTTP {}", resp.status().as_u16()),
-                ),
-                Err(e) => (false, label, e.to_string()),
-            },
-            Err(e) => (false, "unavailable".to_string(), e.to_string()),
-        };
+    let (tls_ok, tls_label, tls_detail) = match transport
+        .client_for(PixivNetworkTarget::AppApi, cfg, false)
+        .await
+    {
+        Ok((client, label, _)) => match client
+            .get(format!("https://{APP_API_HOST}/v1/walkthrough/illusts"))
+            .timeout(Duration::from_secs(8))
+            .send()
+            .await
+        {
+            Ok(resp) => (
+                resp.status().is_success(),
+                label,
+                format!("HTTP {}", resp.status().as_u16()),
+            ),
+            Err(e) => (false, label, e.to_string()),
+        },
+        Err(e) => (false, "unavailable".to_string(), e.to_string()),
+    };
     let tls_ms = t4.elapsed().as_millis() as u64;
 
     let image_race = if include_image_race {

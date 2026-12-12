@@ -30,7 +30,10 @@ mod tests {
             .iter()
             .find(|c| c["id"] == "ptilo.preset.export")
             .expect("ptilo.preset.export must be mounted");
-        assert_eq!(preset_cmd["cli_path"], serde_json::json!(["preset", "export"]));
+        assert_eq!(
+            preset_cmd["cli_path"],
+            serde_json::json!(["preset", "export"])
+        );
 
         let tmp = std::env::temp_dir().join(format!("ptilo_standalone_cli_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);

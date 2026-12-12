@@ -310,7 +310,11 @@ mod tests {
         let hits = pool_repo
             .query_pool_native_ids(
                 "pool_ptilopsis",
-                &["ptilopsis_(arknights)".into(), "solo".into(), "white_hair".into()],
+                &[
+                    "ptilopsis_(arknights)".into(),
+                    "solo".into(),
+                    "white_hair".into(),
+                ],
                 &["nsfw".into()],
             )
             .expect("query multi-tag intersection");

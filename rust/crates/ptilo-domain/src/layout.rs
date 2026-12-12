@@ -235,10 +235,12 @@ mod extra_field_tests {
             {"id": "a", "cols": 2, "rows": 1, "visible": true,
              "customHeightDp": 312.0, "groupId": "stack_search",
              "shape": "pill", "style": "tonal", "chrome": "none"}
-        ])).unwrap();
+        ]))
+        .unwrap();
         let defaults: Vec<WidgetPlacementInput> = serde_json::from_value(json!([
             {"id": "a"}, {"id": "b"}
-        ])).unwrap();
+        ]))
+        .unwrap();
 
         let resolved = resolve_widget_board(&saved, &defaults);
         let out = serde_json::to_value(&resolved).unwrap();

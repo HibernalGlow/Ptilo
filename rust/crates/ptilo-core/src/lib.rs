@@ -45,24 +45,33 @@ impl PtiloCoreFacade {
     }
 
     pub fn get_gesture_config(&self) -> Result<GestureEngineConfig, PtiloError> {
-        let engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
-            message: "gesture engine lock poisoned".into(),
-        })?;
+        let engine = self
+            .gesture_engine
+            .lock()
+            .map_err(|_| PtiloError::Internal {
+                message: "gesture engine lock poisoned".into(),
+            })?;
         Ok(engine.current_config().clone())
     }
 
     pub fn update_gesture_config(&self, config: GestureEngineConfig) -> Result<(), PtiloError> {
-        let mut engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
-            message: "gesture engine lock poisoned".into(),
-        })?;
+        let mut engine = self
+            .gesture_engine
+            .lock()
+            .map_err(|_| PtiloError::Internal {
+                message: "gesture engine lock poisoned".into(),
+            })?;
         engine.update_config(config);
         Ok(())
     }
 
     pub fn list_gesture_templates(&self) -> Result<Vec<GestureTemplate>, PtiloError> {
-        let engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
-            message: "gesture engine lock poisoned".into(),
-        })?;
+        let engine = self
+            .gesture_engine
+            .lock()
+            .map_err(|_| PtiloError::Internal {
+                message: "gesture engine lock poisoned".into(),
+            })?;
         Ok(engine.all_templates())
     }
 
@@ -71,9 +80,12 @@ impl PtiloCoreFacade {
         stroke: &GestureStroke,
         active_scopes: &[String],
     ) -> Result<(GestureRecognitionResult, Option<GestureCommandBinding>), PtiloError> {
-        let engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
-            message: "gesture engine lock poisoned".into(),
-        })?;
+        let engine = self
+            .gesture_engine
+            .lock()
+            .map_err(|_| PtiloError::Internal {
+                message: "gesture engine lock poisoned".into(),
+            })?;
         Ok(engine.preview(stroke, active_scopes))
     }
 
@@ -82,9 +94,12 @@ impl PtiloCoreFacade {
         stroke: &GestureStroke,
         active_scopes: &[String],
     ) -> Result<GestureDispatchResult, PtiloError> {
-        let engine = self.gesture_engine.lock().map_err(|_| PtiloError::Internal {
-            message: "gesture engine lock poisoned".into(),
-        })?;
+        let engine = self
+            .gesture_engine
+            .lock()
+            .map_err(|_| PtiloError::Internal {
+                message: "gesture engine lock poisoned".into(),
+            })?;
         Ok(engine.recognize_and_resolve(stroke, active_scopes))
     }
 
@@ -109,7 +124,10 @@ impl PtiloCoreFacade {
         plan_booru_query(engine, raw_tags)
     }
 
-    pub fn inspect_sqlite_database(&self, db_path: &Path) -> Result<SqliteSchemaSnapshot, PtiloError> {
+    pub fn inspect_sqlite_database(
+        &self,
+        db_path: &Path,
+    ) -> Result<SqliteSchemaSnapshot, PtiloError> {
         ptilo_storage::inspect_existing_database(db_path)
     }
 
@@ -159,7 +177,10 @@ impl PtiloCoreFacade {
                 })
             }
             "gesture.config.set" => {
-                let raw_cfg = params.get("config").cloned().unwrap_or_else(|| params.clone());
+                let raw_cfg = params
+                    .get("config")
+                    .cloned()
+                    .unwrap_or_else(|| params.clone());
                 let cfg: GestureEngineConfig =
                     serde_json::from_value(raw_cfg).map_err(|e| PtiloError::InvalidArgument {
                         message: e.to_string(),
@@ -295,7 +316,11 @@ mod tests {
         let plan = facade
             .plan_booru_search(
                 BooruEngineKind::Danbooru,
-                &["ptilopsis_(arknights)".into(), "solo".into(), "highres".into()],
+                &[
+                    "ptilopsis_(arknights)".into(),
+                    "solo".into(),
+                    "highres".into(),
+                ],
             )
             .expect("booru query plan");
         assert!(plan.requires_local_pool_emulation);

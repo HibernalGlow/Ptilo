@@ -115,9 +115,7 @@ pub struct SyncClock {
 
 impl SyncClock {
     pub fn new(initial_watermark_ms: i64) -> Self {
-        let hlc = HLCBuilder::new()
-            .with_max_delta(MAX_REMOTE_DRIFT)
-            .build();
+        let hlc = HLCBuilder::new().with_max_delta(MAX_REMOTE_DRIFT).build();
         let clock = Self { hlc };
         if initial_watermark_ms > 0 {
             let _ = clock.observe_remote_ms(initial_watermark_ms);
@@ -179,7 +177,10 @@ mod tests {
         let observed = clock.observe_remote_ms(ahead);
         assert!(observed.is_some());
         let after = clock.now_ms();
-        assert!(after >= ahead, "HLC should advance past 30s ahead remote clock");
+        assert!(
+            after >= ahead,
+            "HLC should advance past 30s ahead remote clock"
+        );
 
         // Extreme drift (10 days in the future) must be rejected so local clock is not poisoned
         let poisoned = base + 10 * 86_400_000;

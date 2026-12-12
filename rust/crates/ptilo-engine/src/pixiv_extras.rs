@@ -18,11 +18,14 @@ pub async fn search_autocomplete(
         return Ok(Value::Array(Vec::new()));
     }
     let base = api_base.trim().trim_end_matches('/');
-    let host = if base.is_empty() { PIXIV_API_HOST } else { base };
+    let host = if base.is_empty() {
+        PIXIV_API_HOST
+    } else {
+        base
+    };
     let encoded = url::form_urlencoded::byte_serialize(trimmed.as_bytes()).collect::<String>();
-    let url = format!(
-        "{host}/v2/search/autocomplete?word={encoded}&merge_plain_keyword_results=true"
-    );
+    let url =
+        format!("{host}/v2/search/autocomplete?word={encoded}&merge_plain_keyword_results=true");
     let mut req = client
         .get(&url)
         .header("Referer", PIXIV_REFERER)
@@ -69,7 +72,11 @@ pub async fn spotlight_articles(
     offset: Option<u32>,
 ) -> Result<Value, PtiloError> {
     let base = api_base.trim().trim_end_matches('/');
-    let host = if base.is_empty() { PIXIV_API_HOST } else { base };
+    let host = if base.is_empty() {
+        PIXIV_API_HOST
+    } else {
+        base
+    };
     let mut url = format!("{host}/v1/spotlight/articles?category={category}&filter=for_ios");
     if let Some(o) = offset
         && o > 0
@@ -141,7 +148,11 @@ pub async fn post_illust_comment(
         message: "AUTH_REQUIRED: not authenticated".into(),
     })?;
     let base = api_base.trim().trim_end_matches('/');
-    let host = if base.is_empty() { PIXIV_API_HOST } else { base };
+    let host = if base.is_empty() {
+        PIXIV_API_HOST
+    } else {
+        base
+    };
     let resp = client
         .post(format!("{host}/v1/illust/comment/add"))
         .bearer_auth(tok)

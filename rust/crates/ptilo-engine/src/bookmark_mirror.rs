@@ -97,8 +97,16 @@ pub fn try_dispatch_bookmark_mirror(
         }
         "mirror.query" => {
             let filter = MirrorFilter::from_json(params);
-            let limit = params.get("limit").and_then(Value::as_i64).unwrap_or(60).clamp(1, 500);
-            let offset = params.get("offset").and_then(Value::as_i64).unwrap_or(0).max(0);
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(60)
+                .clamp(1, 500);
+            let offset = params
+                .get("offset")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
             let (items, total) = query_mirror_rows(conn, &filter, limit, offset)?;
             json!({
                 "ok": true,
@@ -112,7 +120,11 @@ pub fn try_dispatch_bookmark_mirror(
         }
         "mirror.facets" => {
             let filter = MirrorFilter::from_json(params);
-            let limit = params.get("limit").and_then(Value::as_i64).unwrap_or(30).clamp(1, 200);
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(30)
+                .clamp(1, 200);
             let tags = query_tag_facets(conn, &filter, limit)?;
             let authors = query_author_facets(conn, &filter, limit)?;
             json!({
@@ -150,15 +162,26 @@ pub fn try_dispatch_bookmark_mirror(
         }
         "mirror.clear" => {
             let shelf = shelf_key(params);
-            conn.execute("DELETE FROM bookmark_mirror_tag_table WHERE shelfKey = ?1;", params![shelf])
-                .map_err(sql_err)?;
-            conn.execute("DELETE FROM bookmark_mirror_table WHERE shelfKey = ?1;", params![shelf])
-                .map_err(sql_err)?;
-            conn.execute("DELETE FROM bookmark_mirror_state_table WHERE shelfKey = ?1;", params![shelf])
-                .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM bookmark_mirror_tag_table WHERE shelfKey = ?1;",
+                params![shelf],
+            )
+            .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM bookmark_mirror_table WHERE shelfKey = ?1;",
+                params![shelf],
+            )
+            .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM bookmark_mirror_state_table WHERE shelfKey = ?1;",
+                params![shelf],
+            )
+            .map_err(sql_err)?;
             json!({ "ok": true, "data": { "shelfKey": shelf, "cleared": true } })
         }
-        _ if method.starts_with("mirror.sync_") => return sync::try_dispatch(conn, method, params, now_ms),
+        _ if method.starts_with("mirror.sync_") => {
+            return sync::try_dispatch(conn, method, params, now_ms);
+        }
         _ => return maintenance::try_dispatch(conn, method, params),
     };
     Ok(Some(out))
@@ -193,25 +216,55 @@ impl MirrorFilter {
         let f = p.get("filter").unwrap_or(p);
         Self {
             shelf_key: shelf_key(f),
-            keyword: f.get("keyword").and_then(Value::as_str).unwrap_or("").to_string(),
+            keyword: f
+                .get("keyword")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             tag_names: str_list(f.get("tagNames")),
-            tag_match_all: f.get("tagMatchAll").and_then(Value::as_bool).unwrap_or(true),
+            tag_match_all: f
+                .get("tagMatchAll")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
             excluded_tag_names: str_list(f.get("excludedTagNames")),
             author_ids: i64_list(f.get("authorIds")),
             work_types: str_list(f.get("workTypes")),
             orientations: i64_list(f.get("orientations")),
-            ai: f.get("ai").and_then(Value::as_str).unwrap_or("ANY").to_ascii_uppercase(),
-            age: f.get("age").and_then(Value::as_str).unwrap_or("ANY").to_ascii_uppercase(),
-            pages: f.get("pages").and_then(Value::as_str).unwrap_or("ANY").to_ascii_uppercase(),
-            validity: f.get("validity").and_then(Value::as_str).unwrap_or("ANY").to_ascii_uppercase(),
+            ai: f
+                .get("ai")
+                .and_then(Value::as_str)
+                .unwrap_or("ANY")
+                .to_ascii_uppercase(),
+            age: f
+                .get("age")
+                .and_then(Value::as_str)
+                .unwrap_or("ANY")
+                .to_ascii_uppercase(),
+            pages: f
+                .get("pages")
+                .and_then(Value::as_str)
+                .unwrap_or("ANY")
+                .to_ascii_uppercase(),
+            validity: f
+                .get("validity")
+                .and_then(Value::as_str)
+                .unwrap_or("ANY")
+                .to_ascii_uppercase(),
             min_bookmarks: f.get("minBookmarks").and_then(Value::as_i64),
             max_bookmarks: f.get("maxBookmarks").and_then(Value::as_i64),
             min_text_length: f.get("minTextLength").and_then(Value::as_i64),
             max_text_length: f.get("maxTextLength").and_then(Value::as_i64),
             created_from_ms: f.get("createdFromMs").and_then(Value::as_i64),
             created_to_ms: f.get("createdToMs").and_then(Value::as_i64),
-            series_only: f.get("seriesOnly").and_then(Value::as_bool).unwrap_or(false),
-            sort: f.get("sort").and_then(Value::as_str).unwrap_or("BOOKMARK_NEWEST").to_ascii_uppercase(),
+            series_only: f
+                .get("seriesOnly")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            sort: f
+                .get("sort")
+                .and_then(Value::as_str)
+                .unwrap_or("BOOKMARK_NEWEST")
+                .to_ascii_uppercase(),
             random_seed: f.get("randomSeed").and_then(Value::as_i64).unwrap_or(1),
         }
     }
@@ -253,7 +306,8 @@ impl MirrorFilter {
             if let Ok(as_id) = term.parse::<i64>()
                 && as_id > 0
             {
-                clauses.push("(searchText LIKE ? ESCAPE '\\' OR targetId = ? OR authorId = ?)".into());
+                clauses
+                    .push("(searchText LIKE ? ESCAPE '\\' OR targetId = ? OR authorId = ?)".into());
                 args.push(SqlValue::Text(like));
                 args.push(SqlValue::Integer(as_id));
                 args.push(SqlValue::Integer(as_id));
@@ -355,12 +409,30 @@ impl MirrorFilter {
             _ => {}
         }
 
-        append_i64_range(&mut clauses, args, "totalBookmarks", self.min_bookmarks, self.max_bookmarks);
-        append_i64_range(&mut clauses, args, "textLength", self.min_text_length, self.max_text_length);
+        append_i64_range(
+            &mut clauses,
+            args,
+            "totalBookmarks",
+            self.min_bookmarks,
+            self.max_bookmarks,
+        );
+        append_i64_range(
+            &mut clauses,
+            args,
+            "textLength",
+            self.min_text_length,
+            self.max_text_length,
+        );
         if self.created_from_ms.is_some() || self.created_to_ms.is_some() {
             clauses.push("createDateMs > 0".into());
         }
-        append_i64_range(&mut clauses, args, "createDateMs", self.created_from_ms, self.created_to_ms);
+        append_i64_range(
+            &mut clauses,
+            args,
+            "createDateMs",
+            self.created_from_ms,
+            self.created_to_ms,
+        );
 
         if self.series_only {
             clauses.push("seriesId > 0".into());
@@ -415,7 +487,10 @@ fn upsert_mirror_batch(
             .get("bookmarkSeq")
             .and_then(Value::as_i64)
             .unwrap_or(now_ms - idx as i64);
-        let work_type = item.get("workType").and_then(Value::as_str).unwrap_or("illust");
+        let work_type = item
+            .get("workType")
+            .and_then(Value::as_str)
+            .unwrap_or("illust");
         let title = item.get("title").and_then(Value::as_str).unwrap_or("");
         let author_id = item.get("authorId").and_then(Value::as_i64).unwrap_or(0);
         let author_name = item.get("authorName").and_then(Value::as_str).unwrap_or("");
@@ -425,29 +500,47 @@ fn upsert_mirror_batch(
         let ratio = if width > 0 && height > 0 {
             width as f64 / height as f64
         } else {
-            item.get("aspectRatio").and_then(Value::as_f64).unwrap_or(0.0)
+            item.get("aspectRatio")
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0)
         };
-        let orientation = item.get("orientation").and_then(Value::as_i64).unwrap_or_else(|| {
-            if width <= 0 || height <= 0 {
-                0
-            } else if ratio > 1.08 {
-                1
-            } else if ratio < 0.92 {
-                2
-            } else {
-                3
-            }
-        });
+        let orientation = item
+            .get("orientation")
+            .and_then(Value::as_i64)
+            .unwrap_or_else(|| {
+                if width <= 0 || height <= 0 {
+                    0
+                } else if ratio > 1.08 {
+                    1
+                } else if ratio < 0.92 {
+                    2
+                } else {
+                    3
+                }
+            });
         let page_count = item.get("pageCount").and_then(Value::as_i64).unwrap_or(1);
         let ai_type = item.get("aiType").and_then(Value::as_i64).unwrap_or(1);
         let x_restrict = item.get("xRestrict").and_then(Value::as_i64).unwrap_or(0);
-        let is_visible = i64::from(item.get("isVisible").and_then(Value::as_bool).unwrap_or(true));
-        let total_bookmarks = item.get("totalBookmarks").and_then(Value::as_i64).unwrap_or(0);
+        let is_visible = i64::from(
+            item.get("isVisible")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+        );
+        let total_bookmarks = item
+            .get("totalBookmarks")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
         let total_view = item.get("totalView").and_then(Value::as_i64).unwrap_or(0);
         let text_length = item.get("textLength").and_then(Value::as_i64).unwrap_or(0);
         let series_id = item.get("seriesId").and_then(Value::as_i64).unwrap_or(0);
-        let series_title = item.get("seriesTitle").and_then(Value::as_str).unwrap_or("");
-        let create_date_ms = item.get("createDateMs").and_then(Value::as_i64).unwrap_or(0);
+        let series_title = item
+            .get("seriesTitle")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let create_date_ms = item
+            .get("createDateMs")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
 
         let tags_val = item.get("tags").cloned().unwrap_or_else(|| json!([]));
         let tags_json = serde_json::to_string(&tags_val).unwrap_or_else(|_| "[]".into());
@@ -467,7 +560,11 @@ fn upsert_mirror_batch(
                     }
                 } else if let Some(obj) = t.as_object() {
                     let name = obj.get("name").and_then(Value::as_str).unwrap_or("").trim();
-                    let tr = obj.get("translatedName").and_then(Value::as_str).unwrap_or("").trim();
+                    let tr = obj
+                        .get("translatedName")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
                     let norm = name.to_lowercase();
                     if !norm.is_empty() {
                         search_parts.push(norm.clone());
@@ -545,7 +642,8 @@ fn query_mirror_rows(
     let mut stmt = conn.prepare(&sql).map_err(sql_err)?;
     let rows = stmt
         .query_map(params_from_iter(row_args.iter()), |r| {
-            let tags: Value = serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_else(|_| json!([]));
+            let tags: Value =
+                serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_else(|_| json!([]));
             Ok(json!({
                 "targetId": r.get::<_, i64>(0)?,
                 "bookmarkSeq": r.get::<_, i64>(1)?,
@@ -579,7 +677,11 @@ fn query_mirror_rows(
     Ok((items, total))
 }
 
-fn query_tag_facets(conn: &Connection, filter: &MirrorFilter, limit: i64) -> Result<Vec<Value>, PtiloError> {
+fn query_tag_facets(
+    conn: &Connection,
+    filter: &MirrorFilter,
+    limit: i64,
+) -> Result<Vec<Value>, PtiloError> {
     let mut args = vec![SqlValue::Text(filter.shelf_key.clone())];
     let where_sql = filter.build_where(&mut args);
     args.push(SqlValue::Integer(limit));
@@ -607,7 +709,11 @@ fn query_tag_facets(conn: &Connection, filter: &MirrorFilter, limit: i64) -> Res
     Ok(out)
 }
 
-fn query_author_facets(conn: &Connection, filter: &MirrorFilter, limit: i64) -> Result<Vec<Value>, PtiloError> {
+fn query_author_facets(
+    conn: &Connection,
+    filter: &MirrorFilter,
+    limit: i64,
+) -> Result<Vec<Value>, PtiloError> {
     let mut args = Vec::new();
     let where_sql = filter.build_where(&mut args);
     args.push(SqlValue::Integer(limit));
@@ -644,7 +750,12 @@ fn shelf_key(p: &Value) -> String {
 
 fn str_list(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array)
-        .map(|arr| arr.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(ToOwned::to_owned)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -683,5 +794,7 @@ fn escape_like(raw: &str) -> String {
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }

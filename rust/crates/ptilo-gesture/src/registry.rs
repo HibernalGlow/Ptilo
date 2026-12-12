@@ -170,9 +170,9 @@ impl GestureCommandEngine {
     ) -> GestureDispatchResult {
         let result = self.recognizer.recognize(stroke);
         match &result {
-            GestureRecognitionResult::NoMatch { .. } => {
-                GestureDispatchResult::NotRecognized { recognition: result }
-            }
+            GestureRecognitionResult::NoMatch { .. } => GestureDispatchResult::NotRecognized {
+                recognition: result,
+            },
             GestureRecognitionResult::Matched { template_id, .. } => {
                 match self.resolve_binding(template_id, active_scopes) {
                     Some(binding) => GestureDispatchResult::Executed {

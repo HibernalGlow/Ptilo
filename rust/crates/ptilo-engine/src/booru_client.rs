@@ -164,7 +164,11 @@ fn normalize_single_post(source_id: &str, raw: &Value) -> Option<BooruPostItem> 
     Some(BooruPostItem {
         source_id: source_id.to_string(),
         native_id: id.clone(),
-        title: if title.is_empty() { format!("#{id}") } else { title },
+        title: if title.is_empty() {
+            format!("#{id}")
+        } else {
+            title
+        },
         author_name: artist,
         rating: raw
             .get("rating")

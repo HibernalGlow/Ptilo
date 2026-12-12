@@ -99,11 +99,8 @@ pub fn encode_frames_to_gif(frames: &[&[u8]], delays_ms: &[u32]) -> Result<Vec<u
         });
     }
 
-    let first_img =
-        image::load_from_memory(frames[0]).map_err(|source| UgoiraError::ImageDecode {
-            index: 0,
-            source,
-        })?;
+    let first_img = image::load_from_memory(frames[0])
+        .map_err(|source| UgoiraError::ImageDecode { index: 0, source })?;
     let (width, height) = first_img.dimensions();
     if width == 0 || height == 0 || width > u16::MAX as u32 || height > u16::MAX as u32 {
         return Err(UgoiraError::InvalidImageSize { width, height });
@@ -118,10 +115,8 @@ pub fn encode_frames_to_gif(frames: &[&[u8]], delays_ms: &[u32]) -> Result<Vec<u
             let img = if index == 0 {
                 first_img.clone()
             } else {
-                image::load_from_memory(raw_bytes).map_err(|source| UgoiraError::ImageDecode {
-                    index,
-                    source,
-                })?
+                image::load_from_memory(raw_bytes)
+                    .map_err(|source| UgoiraError::ImageDecode { index, source })?
             };
             let img = if img.dimensions() != (width, height) {
                 img.resize_exact(width, height, FilterType::Lanczos3)

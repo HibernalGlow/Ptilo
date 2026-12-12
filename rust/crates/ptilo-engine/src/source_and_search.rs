@@ -52,8 +52,22 @@ CREATE INDEX IF NOT EXISTS idx_ptilo_local_src_bm_source
 
 const VIDEO_EXTS: &[&str] = &["mp4", "webm", "mov", "mkv", "m4v", "ogv"];
 const GIF_EXTS: &[&str] = &["gif", "apng"];
-const VIDEO_TAGS: &[&str] = &["video", "webm", "mp4", "sound", "has_sound", "video_with_sound"];
-const GIF_TAGS: &[&str] = &["animated_gif", "gif", "ugoira", "animated_png", "apng", "animated_webp"];
+const VIDEO_TAGS: &[&str] = &[
+    "video",
+    "webm",
+    "mp4",
+    "sound",
+    "has_sound",
+    "video_with_sound",
+];
+const GIF_TAGS: &[&str] = &[
+    "animated_gif",
+    "gif",
+    "ugoira",
+    "animated_png",
+    "apng",
+    "animated_webp",
+];
 
 /// Classifies an artwork JSON object into `"image"`, `"animated_gif"`, or `"video"`
 /// (1:1 Rust port of Ptilo `4d3f3d1fa` `ArtworkMediaFilterSupport.classify`).
@@ -115,13 +129,21 @@ pub fn classify_media_kind(artwork: &Value) -> &'static str {
             if mime == "image/gif" || mime == "image/apng" {
                 return "animated_gif";
             }
-            if let Some(ext) = asset.get("url").and_then(Value::as_str).and_then(extract_url_ext) {
+            if let Some(ext) = asset
+                .get("url")
+                .and_then(Value::as_str)
+                .and_then(extract_url_ext)
+            {
                 url_exts.push(ext);
             }
         }
     }
     for key in ["previewUrl", "originalUrl", "imageUrl"] {
-        if let Some(ext) = artwork.get(key).and_then(Value::as_str).and_then(extract_url_ext) {
+        if let Some(ext) = artwork
+            .get(key)
+            .and_then(Value::as_str)
+            .and_then(extract_url_ext)
+        {
             url_exts.push(ext);
         }
     }
@@ -163,21 +185,39 @@ pub fn translate_media_filter(engine: Option<&str>, site_name: &str, filter: &st
     let eng = engine.map(|e| e.trim().to_ascii_lowercase());
     match eng.as_deref() {
         Some("danbooru_v2" | "danbooru") => match f.as_str() {
-            "video" => json!({ "remoteTokens": ["filetype:mp4,webm"], "supportedBySite": true, "warning": Value::Null }),
-            "animated_gif" | "gif" => json!({ "remoteTokens": ["filetype:gif"], "supportedBySite": true, "warning": Value::Null }),
-            "image" => json!({ "remoteTokens": ["-video", "-animated_gif"], "supportedBySite": true, "warning": Value::Null }),
+            "video" => {
+                json!({ "remoteTokens": ["filetype:mp4,webm"], "supportedBySite": true, "warning": Value::Null })
+            }
+            "animated_gif" | "gif" => {
+                json!({ "remoteTokens": ["filetype:gif"], "supportedBySite": true, "warning": Value::Null })
+            }
+            "image" => {
+                json!({ "remoteTokens": ["-video", "-animated_gif"], "supportedBySite": true, "warning": Value::Null })
+            }
             _ => json!({ "remoteTokens": [], "supportedBySite": true, "warning": Value::Null }),
         },
         Some("e621") => match f.as_str() {
-            "video" => json!({ "remoteTokens": ["type:webm,mp4"], "supportedBySite": true, "warning": Value::Null }),
-            "animated_gif" | "gif" => json!({ "remoteTokens": ["type:gif"], "supportedBySite": true, "warning": Value::Null }),
-            "image" => json!({ "remoteTokens": ["-animated"], "supportedBySite": true, "warning": Value::Null }),
+            "video" => {
+                json!({ "remoteTokens": ["type:webm,mp4"], "supportedBySite": true, "warning": Value::Null })
+            }
+            "animated_gif" | "gif" => {
+                json!({ "remoteTokens": ["type:gif"], "supportedBySite": true, "warning": Value::Null })
+            }
+            "image" => {
+                json!({ "remoteTokens": ["-animated"], "supportedBySite": true, "warning": Value::Null })
+            }
             _ => json!({ "remoteTokens": [], "supportedBySite": true, "warning": Value::Null }),
         },
         Some("gelbooru_dapi" | "gelbooru") => match f.as_str() {
-            "video" => json!({ "remoteTokens": ["video"], "supportedBySite": true, "warning": Value::Null }),
-            "animated_gif" | "gif" => json!({ "remoteTokens": ["animated_gif"], "supportedBySite": true, "warning": Value::Null }),
-            "image" => json!({ "remoteTokens": ["-video", "-animated_gif"], "supportedBySite": true, "warning": Value::Null }),
+            "video" => {
+                json!({ "remoteTokens": ["video"], "supportedBySite": true, "warning": Value::Null })
+            }
+            "animated_gif" | "gif" => {
+                json!({ "remoteTokens": ["animated_gif"], "supportedBySite": true, "warning": Value::Null })
+            }
+            "image" => {
+                json!({ "remoteTokens": ["-video", "-animated_gif"], "supportedBySite": true, "warning": Value::Null })
+            }
             _ => json!({ "remoteTokens": [], "supportedBySite": true, "warning": Value::Null }),
         },
         Some("moebooru") => match f.as_str() {
@@ -266,8 +306,15 @@ pub fn try_dispatch_source_and_search(
         }
         "search.history.record" => {
             let provider = provider_id(params);
-            let term = params.get("term").and_then(Value::as_str).unwrap_or("").trim();
-            let max_items = params.get("maxPerProvider").and_then(Value::as_u64).unwrap_or(20) as usize;
+            let term = params
+                .get("term")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let max_items = params
+                .get("maxPerProvider")
+                .and_then(Value::as_u64)
+                .unwrap_or(20) as usize;
             if !term.is_empty() {
                 conn.execute(
                     "INSERT OR REPLACE INTO ptilo_search_history_by_provider \
@@ -292,22 +339,36 @@ pub fn try_dispatch_source_and_search(
             json!({ "ok": true, "data": { "providerId": provider, "history": history } })
         }
         "search.history.clear" => {
-            if let Some(pid) = params.get("providerId").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+            if let Some(pid) = params
+                .get("providerId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+            {
                 conn.execute(
                     "DELETE FROM ptilo_search_history_by_provider WHERE providerId = ?1 AND isPinned = 0;",
                     params![pid],
                 )
                 .map_err(sql_err)?;
             } else {
-                conn.execute("DELETE FROM ptilo_search_history_by_provider WHERE isPinned = 0;", [])
-                    .map_err(sql_err)?;
+                conn.execute(
+                    "DELETE FROM ptilo_search_history_by_provider WHERE isPinned = 0;",
+                    [],
+                )
+                .map_err(sql_err)?;
             }
             json!({ "ok": true, "data": { "cleared": true } })
         }
         "search.history.pin_toggle" => {
             let provider = provider_id(params);
-            let term = params.get("term").and_then(Value::as_str).unwrap_or("").trim();
-            let max_pinned = params.get("maxPerProvider").and_then(Value::as_u64).unwrap_or(16) as usize;
+            let term = params
+                .get("term")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let max_pinned = params
+                .get("maxPerProvider")
+                .and_then(Value::as_u64)
+                .unwrap_or(16) as usize;
             let mut is_pinned = false;
             if !term.is_empty() {
                 let exists: i64 = conn
@@ -343,12 +404,20 @@ pub fn try_dispatch_source_and_search(
         // ── Provider Search Entry & History Visibility (d8bc2dcf5) ──
         "search.visibility.get" => {
             let mut stmt = conn
-                .prepare("SELECT providerId, entryMode, historyMode FROM ptilo_provider_visibility;")
+                .prepare(
+                    "SELECT providerId, entryMode, historyMode FROM ptilo_provider_visibility;",
+                )
                 .map_err(sql_err)?;
             let mut entry = serde_json::Map::new();
             let mut history = serde_json::Map::new();
             for row in stmt
-                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })
                 .map_err(sql_err)?
             {
                 let (pid, em, hm) = row.map_err(sql_err)?;
@@ -371,7 +440,8 @@ pub fn try_dispatch_source_and_search(
                 )
                 .optional()
                 .map_err(sql_err)?;
-            let (mut em, mut hm) = existing.unwrap_or_else(|| ("follow_workspace".into(), "follow_workspace".into()));
+            let (mut em, mut hm) =
+                existing.unwrap_or_else(|| ("follow_workspace".into(), "follow_workspace".into()));
             if let Some(m) = params.get("entryMode").and_then(Value::as_str) {
                 em = normalize_visibility_mode(m).into();
             }
@@ -388,7 +458,10 @@ pub fn try_dispatch_source_and_search(
         }
         "search.visibility.resolve" => {
             let pid = provider_id(params);
-            let in_ws = params.get("inWorkspace").and_then(Value::as_bool).unwrap_or(true);
+            let in_ws = params
+                .get("inWorkspace")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
             let row: Option<(String, String)> = conn
                 .query_row(
                     "SELECT entryMode, historyMode FROM ptilo_provider_visibility WHERE providerId = ?1;",
@@ -397,7 +470,8 @@ pub fn try_dispatch_source_and_search(
                 )
                 .optional()
                 .map_err(sql_err)?;
-            let (em, hm) = row.unwrap_or_else(|| ("follow_workspace".into(), "follow_workspace".into()));
+            let (em, hm) =
+                row.unwrap_or_else(|| ("follow_workspace".into(), "follow_workspace".into()));
             json!({
                 "ok": true,
                 "data": {
@@ -413,26 +487,50 @@ pub fn try_dispatch_source_and_search(
             let artwork = params.get("artwork").unwrap_or(params);
             let kind = classify_media_kind(artwork);
             let mime = infer_mime_from_url_or_ext(
-                artwork.get("url").or_else(|| artwork.get("previewUrl")).and_then(Value::as_str),
+                artwork
+                    .get("url")
+                    .or_else(|| artwork.get("previewUrl"))
+                    .and_then(Value::as_str),
                 artwork.get("ext").and_then(Value::as_str),
             );
             json!({ "ok": true, "data": { "kind": kind, "inferredMime": mime } })
         }
         "source.media.filter" => {
-            let filter = params.get("filter").and_then(Value::as_str).unwrap_or("all").to_ascii_lowercase();
-            let items = params.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+            let filter = params
+                .get("filter")
+                .and_then(Value::as_str)
+                .unwrap_or("all")
+                .to_ascii_lowercase();
+            let items = params
+                .get("items")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let filtered: Vec<Value> = if filter == "all" || filter.is_empty() {
                 items
             } else {
-                let target = if filter == "gif" { "animated_gif" } else { filter.as_str() };
-                items.into_iter().filter(|a| classify_media_kind(a) == target).collect()
+                let target = if filter == "gif" {
+                    "animated_gif"
+                } else {
+                    filter.as_str()
+                };
+                items
+                    .into_iter()
+                    .filter(|a| classify_media_kind(a) == target)
+                    .collect()
             };
             json!({ "ok": true, "data": { "filter": filter, "count": filtered.len(), "items": filtered } })
         }
         "source.media.translate_query" => {
             let engine = params.get("engine").and_then(Value::as_str);
-            let site_name = params.get("siteDisplayName").and_then(Value::as_str).unwrap_or("Source");
-            let filter = params.get("filter").and_then(Value::as_str).unwrap_or("all");
+            let site_name = params
+                .get("siteDisplayName")
+                .and_then(Value::as_str)
+                .unwrap_or("Source");
+            let filter = params
+                .get("filter")
+                .and_then(Value::as_str)
+                .unwrap_or("all");
             let data = translate_media_filter(engine, site_name, filter);
             json!({ "ok": true, "data": data })
         }
@@ -448,8 +546,11 @@ pub fn try_dispatch_source_and_search(
         }
         "source_bookmark.remove" => {
             let key = resolve_canonical_key(params)?;
-            conn.execute("DELETE FROM ptilo_local_source_bookmarks WHERE canonicalKey = ?1;", params![key])
-                .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM ptilo_local_source_bookmarks WHERE canonicalKey = ?1;",
+                params![key],
+            )
+            .map_err(sql_err)?;
             json!({ "ok": true, "data": { "canonicalKey": key, "bookmarked": false } })
         }
         "source_bookmark.toggle" => {
@@ -462,8 +563,11 @@ pub fn try_dispatch_source_and_search(
                 )
                 .map_err(sql_err)?;
             let bookmarked = if exists > 0 {
-                conn.execute("DELETE FROM ptilo_local_source_bookmarks WHERE canonicalKey = ?1;", params![key])
-                    .map_err(sql_err)?;
+                conn.execute(
+                    "DELETE FROM ptilo_local_source_bookmarks WHERE canonicalKey = ?1;",
+                    params![key],
+                )
+                .map_err(sql_err)?;
                 false
             } else {
                 upsert_local_source_bookmark(conn, params, now_ms)?;
@@ -485,15 +589,18 @@ pub fn try_dispatch_source_and_search(
         "source_bookmark.export" => {
             let items = list_local_source_bookmarks(conn, &json!({}))?;
             let doc = json!({ "version": 1, "items": items });
-            let serialized = serde_json::to_string_pretty(&doc)
-                .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+            let serialized =
+                serde_json::to_string_pretty(&doc).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?;
             json!({ "ok": true, "data": { "count": items.len(), "json": serialized } })
         }
         "source_bookmark.import" => {
             let raw = params.get("json").and_then(Value::as_str).unwrap_or("");
-            let parsed: Value = serde_json::from_str(raw).map_err(|e| PtiloError::InvalidArgument {
-                message: format!("invalid bookmark json: {e}"),
-            })?;
+            let parsed: Value =
+                serde_json::from_str(raw).map_err(|e| PtiloError::InvalidArgument {
+                    message: format!("invalid bookmark json: {e}"),
+                })?;
             let list = parsed
                 .get("items")
                 .and_then(Value::as_array)
@@ -531,7 +638,9 @@ fn load_terms(conn: &Connection, provider: &str, pinned: bool) -> Result<Vec<Str
         )
         .map_err(sql_err)?;
     let rows = stmt
-        .query_map(params![provider, i32::from(pinned)], |r| r.get::<_, String>(0))
+        .query_map(params![provider, i32::from(pinned)], |r| {
+            r.get::<_, String>(0)
+        })
         .map_err(sql_err)?;
     let mut out = Vec::new();
     for r in rows {
@@ -575,11 +684,23 @@ fn resolve_vis(mode: &str, in_workspace: bool) -> bool {
 }
 
 fn resolve_canonical_key(params: &Value) -> Result<String, PtiloError> {
-    if let Some(k) = params.get("canonicalKey").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+    if let Some(k) = params
+        .get("canonicalKey")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
         return Ok(k.trim().to_string());
     }
-    let src = params.get("sourceId").and_then(Value::as_str).unwrap_or("").trim();
-    let nid = params.get("nativeId").and_then(Value::as_str).unwrap_or("").trim();
+    let src = params
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let nid = params
+        .get("nativeId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     if !src.is_empty() && !nid.is_empty() {
         return Ok(format!("{src}:{nid}"));
     }
@@ -588,28 +709,65 @@ fn resolve_canonical_key(params: &Value) -> Result<String, PtiloError> {
     })
 }
 
-fn upsert_local_source_bookmark(conn: &Connection, params: &Value, now_ms: i64) -> Result<String, PtiloError> {
+fn upsert_local_source_bookmark(
+    conn: &Connection,
+    params: &Value,
+    now_ms: i64,
+) -> Result<String, PtiloError> {
     let key = resolve_canonical_key(params)?;
     let (src_default, nid_default) = key.split_once(':').unwrap_or(("external", key.as_str()));
-    let source_id = params.get("sourceId").and_then(Value::as_str).unwrap_or(src_default);
-    let native_id = params.get("nativeId").and_then(Value::as_str).unwrap_or(nid_default);
-    let display = params.get("sourceDisplayName").and_then(Value::as_str).unwrap_or(source_id);
+    let source_id = params
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .unwrap_or(src_default);
+    let native_id = params
+        .get("nativeId")
+        .and_then(Value::as_str)
+        .unwrap_or(nid_default);
+    let display = params
+        .get("sourceDisplayName")
+        .and_then(Value::as_str)
+        .unwrap_or(source_id);
     let title = params.get("title").and_then(Value::as_str).unwrap_or("");
-    let author = params.get("authorName").and_then(Value::as_str).unwrap_or("");
-    let author_tag = params.get("authorTag").and_then(Value::as_str).unwrap_or("");
+    let author = params
+        .get("authorName")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let author_tag = params
+        .get("authorTag")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let width = params.get("width").and_then(Value::as_i64).unwrap_or(1000);
     let height = params.get("height").and_then(Value::as_i64).unwrap_or(1000);
     let page_count = params.get("pageCount").and_then(Value::as_i64).unwrap_or(1);
-    let preview_url = params.get("previewUrl").and_then(Value::as_str).unwrap_or("");
-    let page_urls = serde_json::to_string(params.get("pageUrls").unwrap_or(&json!([]))).unwrap_or_else(|_| "[]".into());
-    let tags = serde_json::to_string(params.get("tags").unwrap_or(&json!([]))).unwrap_or_else(|_| "[]".into());
-    let rating = params.get("rating").and_then(Value::as_str).unwrap_or("UNKNOWN");
+    let preview_url = params
+        .get("previewUrl")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let page_urls = serde_json::to_string(params.get("pageUrls").unwrap_or(&json!([])))
+        .unwrap_or_else(|_| "[]".into());
+    let tags = serde_json::to_string(params.get("tags").unwrap_or(&json!([])))
+        .unwrap_or_else(|_| "[]".into());
+    let rating = params
+        .get("rating")
+        .and_then(Value::as_str)
+        .unwrap_or("UNKNOWN");
     let score = params.get("score").and_then(Value::as_i64).unwrap_or(0);
-    let fav = params.get("favoriteCount").and_then(Value::as_i64).unwrap_or(0);
+    let fav = params
+        .get("favoriteCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let source_url = params.get("sourceUrl").and_then(Value::as_str);
-    let media_type = params.get("mediaType").and_then(Value::as_str).unwrap_or("illust");
-    let headers = serde_json::to_string(params.get("mediaHeaders").unwrap_or(&json!({}))).unwrap_or_else(|_| "{}".into());
-    let saved_at = params.get("savedAtEpochMs").and_then(Value::as_i64).unwrap_or(now_ms);
+    let media_type = params
+        .get("mediaType")
+        .and_then(Value::as_str)
+        .unwrap_or("illust");
+    let headers = serde_json::to_string(params.get("mediaHeaders").unwrap_or(&json!({})))
+        .unwrap_or_else(|_| "{}".into());
+    let saved_at = params
+        .get("savedAtEpochMs")
+        .and_then(Value::as_i64)
+        .unwrap_or(now_ms);
 
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_local_source_bookmarks \
@@ -618,20 +776,53 @@ fn upsert_local_source_bookmark(conn: &Connection, params: &Value, now_ms: i64) 
           favoriteCount, sourceUrl, mediaType, mediaHeadersJson, savedAt) \
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20);",
         params![
-            key, source_id, native_id, display, title, author, author_tag, width, height,
-            page_count, preview_url, page_urls, tags, rating, score, fav, source_url,
-            media_type, headers, saved_at
+            key,
+            source_id,
+            native_id,
+            display,
+            title,
+            author,
+            author_tag,
+            width,
+            height,
+            page_count,
+            preview_url,
+            page_urls,
+            tags,
+            rating,
+            score,
+            fav,
+            source_url,
+            media_type,
+            headers,
+            saved_at
         ],
     )
     .map_err(sql_err)?;
     Ok(key)
 }
 
-fn list_local_source_bookmarks(conn: &Connection, params: &Value) -> Result<Vec<Value>, PtiloError> {
-    let src_filter = params.get("sourceId").and_then(Value::as_str).filter(|s| !s.trim().is_empty());
-    let query_filter = params.get("query").and_then(Value::as_str).map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
-    let media_filter = params.get("mediaType").and_then(Value::as_str).filter(|s| !s.trim().is_empty() && *s != "all");
-    let rating_filter = params.get("rating").and_then(Value::as_str).filter(|s| !s.trim().is_empty() && *s != "all");
+fn list_local_source_bookmarks(
+    conn: &Connection,
+    params: &Value,
+) -> Result<Vec<Value>, PtiloError> {
+    let src_filter = params
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty());
+    let query_filter = params
+        .get("query")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+    let media_filter = params
+        .get("mediaType")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty() && *s != "all");
+    let rating_filter = params
+        .get("rating")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty() && *s != "all");
 
     let mut stmt = conn
         .prepare(
@@ -643,9 +834,12 @@ fn list_local_source_bookmarks(conn: &Connection, params: &Value) -> Result<Vec<
         .map_err(sql_err)?;
     let rows = stmt
         .query_map([], |r| {
-            let page_urls: Value = serde_json::from_str(&r.get::<_, String>(11)?).unwrap_or_else(|_| json!([]));
-            let tags: Value = serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_else(|_| json!([]));
-            let headers: Value = serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_else(|_| json!({}));
+            let page_urls: Value =
+                serde_json::from_str(&r.get::<_, String>(11)?).unwrap_or_else(|_| json!([]));
+            let tags: Value =
+                serde_json::from_str(&r.get::<_, String>(12)?).unwrap_or_else(|_| json!([]));
+            let headers: Value =
+                serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_else(|_| json!({}));
             Ok(json!({
                 "canonicalKey": r.get::<_, String>(0)?,
                 "sourceId": r.get::<_, String>(1)?,
@@ -685,7 +879,11 @@ fn list_local_source_bookmarks(conn: &Connection, params: &Value) -> Result<Vec<
             continue;
         }
         if let Some(rf) = rating_filter
-            && !item.get("rating").and_then(Value::as_str).unwrap_or("").eq_ignore_ascii_case(rf)
+            && !item
+                .get("rating")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .eq_ignore_ascii_case(rf)
         {
             continue;
         }
@@ -718,9 +916,15 @@ fn extract_url_ext(url: &str) -> Option<String> {
         return None;
     }
     let ext = last_seg[dot + 1..].to_ascii_lowercase();
-    if (2..=5).contains(&ext.len()) { Some(ext) } else { None }
+    if (2..=5).contains(&ext.len()) {
+        Some(ext)
+    } else {
+        None
+    }
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }

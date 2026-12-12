@@ -50,7 +50,10 @@ pub struct BooruQueryPlan {
 
 /// Splits a multi-tag query respecting upstream Booru tag limits (Danbooru <=2, Moebooru <=6).
 /// Overflow tags are moved to `local_post_filter_tags` for local pool / client-side filtering.
-pub fn plan_booru_query(engine: BooruEngineKind, raw_tags: &[String]) -> Result<BooruQueryPlan, PtiloError> {
+pub fn plan_booru_query(
+    engine: BooruEngineKind,
+    raw_tags: &[String],
+) -> Result<BooruQueryPlan, PtiloError> {
     let cleaned: Vec<String> = raw_tags
         .iter()
         .map(|t| t.trim().to_string())
@@ -104,10 +107,7 @@ pub fn normalize_danbooru_post(
         .get("tag_string")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
-    let tags = tag_string
-        .split_whitespace()
-        .map(str::to_string)
-        .collect();
+    let tags = tag_string.split_whitespace().map(str::to_string).collect();
 
     Ok(NormalizedBooruPost {
         key: MediaKey::new(source_id, id.to_string()),

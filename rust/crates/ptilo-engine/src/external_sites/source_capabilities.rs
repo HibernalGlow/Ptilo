@@ -307,7 +307,11 @@ mod tests {
     use super::*;
     use ExternalSiteEngine as E;
 
-    fn find<'a>(reg: &'a [SourceCapabilities], id: &str, svc: Option<&str>) -> &'a SourceCapabilities {
+    fn find<'a>(
+        reg: &'a [SourceCapabilities],
+        id: &str,
+        svc: Option<&str>,
+    ) -> &'a SourceCapabilities {
         reg.iter()
             .find(|c| c.source_id == id && c.service.as_deref() == svc)
             .unwrap_or_else(|| panic!("missing {id} {svc:?}"))
@@ -318,14 +322,34 @@ mod tests {
         let reg = source_capability_registry();
         assert_eq!(reg[0].source_id, "pixiv");
         let all = [
-            E::Danbooru, E::Moebooru, E::Gelbooru, E::E621, E::Wallhaven, E::AnimePictures,
-            E::Pawchive, E::CreatorArchive, E::Zerochan, E::Sankaku, E::Philomena,
-            E::Szurubooru, E::Hydrus, E::Shimmie2, E::Eshuushuu, E::Nozomi, E::Hybooru,
-            E::Rule34Us, E::Paheal, E::Arena, E::Fapello,
+            E::Danbooru,
+            E::Moebooru,
+            E::Gelbooru,
+            E::E621,
+            E::Wallhaven,
+            E::AnimePictures,
+            E::Pawchive,
+            E::CreatorArchive,
+            E::Zerochan,
+            E::Sankaku,
+            E::Philomena,
+            E::Szurubooru,
+            E::Hydrus,
+            E::Shimmie2,
+            E::Eshuushuu,
+            E::Nozomi,
+            E::Hybooru,
+            E::Rule34Us,
+            E::Paheal,
+            E::Arena,
+            E::Fapello,
         ];
         for engine in all {
             let label = engine_label(engine);
-            assert!(reg.iter().any(|c| c.engine == label), "engine {label} not covered");
+            assert!(
+                reg.iter().any(|c| c.engine == label),
+                "engine {label} not covered"
+            );
         }
     }
 
@@ -334,7 +358,11 @@ mod tests {
         let reg = source_capability_registry();
         let mut keys = HashSet::new();
         for c in &reg {
-            assert!(keys.insert((c.source_id.clone(), c.service.clone())), "dup {}", c.source_id);
+            assert!(
+                keys.insert((c.source_id.clone(), c.service.clone())),
+                "dup {}",
+                c.source_id
+            );
         }
     }
 
@@ -344,13 +372,21 @@ mod tests {
         for svc in ["fanbox", "patreon"] {
             let c = find(&reg, "pawchive", Some(svc));
             assert_eq!(c.engine, "pawchive");
-            assert!(c.artist_page.works && c.artist_page.tags && c.artist_page.links && c.artist_page.announcements);
+            assert!(
+                c.artist_page.works
+                    && c.artist_page.tags
+                    && c.artist_page.links
+                    && c.artist_page.announcements
+            );
             assert!(c.download.needs_cookie);
             assert!(!c.autocomplete);
             assert!(c.comments);
         }
         assert!(find(&reg, "coomer", Some("onlyfans")).service.is_some());
-        assert!(reg.iter().any(|c| c.source_id == "kemono" && c.service.is_none()));
+        assert!(
+            reg.iter()
+                .any(|c| c.source_id == "kemono" && c.service.is_none())
+        );
     }
 
     #[test]
@@ -380,13 +416,17 @@ mod tests {
     #[test]
     fn rpc_filters_by_source_id_prefix_and_service() {
         let all = rpc_source_capabilities(&json!({})).unwrap();
-        assert_eq!(all["count"].as_u64().unwrap() as usize, source_capability_registry().len());
+        assert_eq!(
+            all["count"].as_u64().unwrap() as usize,
+            source_capability_registry().len()
+        );
         for raw in ["booru.gelbooru", "gelbooru", " Gelbooru "] {
             let one = rpc_source_capabilities(&json!({ "sourceId": raw })).unwrap();
             assert_eq!(one["count"], 1);
             assert_eq!(one["items"][0]["sourceId"], "booru.gelbooru");
         }
-        let svc = rpc_source_capabilities(&json!({ "sourceId": "pawchive", "service": "FANBOX" })).unwrap();
+        let svc = rpc_source_capabilities(&json!({ "sourceId": "pawchive", "service": "FANBOX" }))
+            .unwrap();
         assert_eq!(svc["count"], 1);
         assert_eq!(svc["items"][0]["service"], "fanbox");
         assert!(rpc_source_capabilities(&json!({ "sourceId": "nope" })).is_err());

@@ -11,7 +11,9 @@ use crate::direct_config::{
     is_official_image_host, rewrite_app_api_base, rewrite_image_url,
 };
 use crate::direct_dns::DirectDnsService;
-use crate::direct_tls::{DEFAULT_PIXIV_UA, PIXIV_REFERER, PixivDirectTransport, extract_ech_rejection};
+use crate::direct_tls::{
+    DEFAULT_PIXIV_UA, PIXIV_REFERER, PixivDirectTransport, extract_ech_rejection,
+};
 
 pub const DEFAULT_DOH_ENDPOINT: &str = "https://223.5.5.5/resolve";
 
@@ -92,16 +94,11 @@ pub async fn run_pixiv_diagnostics(
             &effective_image_host_url,
         )
         .await;
-        let throughput_target = sample_url
-            .as_deref()
-            .unwrap_or("https://i.pximg.net/img-master/img/2023/01/01/00/00/00/104122245_p0_master1200.jpg");
-        let throughput_item = probe_throughput(
-            transport,
-            &cfg,
-            "Sample Throughput",
-            throughput_target,
-        )
-        .await;
+        let throughput_target = sample_url.as_deref().unwrap_or(
+            "https://i.pximg.net/img-master/img/2023/01/01/00/00/00/104122245_p0_master1200.jpg",
+        );
+        let throughput_item =
+            probe_throughput(transport, &cfg, "Sample Throughput", throughput_target).await;
         items.push(image_item);
         items.push(throughput_item);
     }
@@ -123,7 +120,10 @@ pub async fn run_pixiv_diagnostics(
     }))
 }
 
-async fn probe_doh_and_ech(transport: &PixivDirectTransport, cfg: &EffectiveNetworkConfig) -> Value {
+async fn probe_doh_and_ech(
+    transport: &PixivDirectTransport,
+    cfg: &EffectiveNetworkConfig,
+) -> Value {
     let start = Instant::now();
     let doh = transport
         .dns()
@@ -229,7 +229,11 @@ async fn probe_app_api(
             let sample = extract_sample_medium_url(&body);
             let parsed_ok = serde_json::from_str::<Value>(&body)
                 .ok()
-                .and_then(|v| v.get("illusts").and_then(Value::as_array).map(|a| !a.is_empty()))
+                .and_then(|v| {
+                    v.get("illusts")
+                        .and_then(Value::as_array)
+                        .map(|a| !a.is_empty())
+                })
                 .unwrap_or(false);
             let ok = (200..=299).contains(&status) && parsed_ok;
             let item = json!({
@@ -310,7 +314,10 @@ async fn probe_web_api(transport: &PixivDirectTransport, cfg: &EffectiveNetworkC
     let start = Instant::now();
     match send_with_ech_retry(transport, PixivNetworkTarget::Web, cfg, |c| async move {
         c.get(url)
-            .header("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+            )
             .header("Referer", "https://www.pixiv.net/")
             .send()
             .await

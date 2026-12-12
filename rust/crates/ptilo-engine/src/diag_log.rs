@@ -192,7 +192,12 @@ mod tests {
         assert!(sanitized.contains("access_token=<redacted>&foo=bar"));
         assert!(!sanitized.contains("secret123"));
 
-        record("ERROR", "rpc", "bookmark.add failed: 400 Bad Request", Some(120));
+        record(
+            "ERROR",
+            "rpc",
+            "bookmark.add failed: 400 Bad Request",
+            Some(120),
+        );
         let res = query_logs_json(&json!({ "limit": 50, "level": "ERROR" }));
         assert_eq!(res["ok"], true);
         let entries = res["data"]["entries"].as_array().expect("entries");

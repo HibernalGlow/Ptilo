@@ -15,7 +15,9 @@ const KINDS: &[&str] = &["artist", "novel", "novelSeries", "manga", "specialPane
 const RUNTIME_FIELDS: &[&str] = &["dormant", "backgroundLoading"];
 
 fn sql_err(e: rusqlite::Error) -> PtiloError {
-    PtiloError::Internal { message: e.to_string() }
+    PtiloError::Internal {
+        message: e.to_string(),
+    }
 }
 
 fn get_blob(conn: &Connection, ns: &str, key: &str) -> Result<Option<String>, PtiloError> {
@@ -28,7 +30,13 @@ fn get_blob(conn: &Connection, ns: &str, key: &str) -> Result<Option<String>, Pt
     .map_err(sql_err)
 }
 
-fn upsert_blob(conn: &Connection, ns: &str, key: &str, val: &str, now_ms: i64) -> Result<(), PtiloError> {
+fn upsert_blob(
+    conn: &Connection,
+    ns: &str,
+    key: &str,
+    val: &str,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_kv_blob (namespace, key, value, updatedAt) VALUES (?1,?2,?3,?4);",
         params![ns, key, val, now_ms],
@@ -74,8 +82,17 @@ pub fn sanitize(raw: &Value) -> Value {
             .map(|(i, w)| (i, w.get("lastUsedAt").and_then(Value::as_i64).unwrap_or(0)))
             .collect();
         ranked.sort_by(|a, b| b.1.cmp(&a.1));
-        let keep: HashSet<usize> = ranked.into_iter().take(MAX_PERSISTED_BUBBLES).map(|x| x.0).collect();
-        items = items.into_iter().enumerate().filter(|(i, _)| keep.contains(i)).map(|x| x.1).collect();
+        let keep: HashSet<usize> = ranked
+            .into_iter()
+            .take(MAX_PERSISTED_BUBBLES)
+            .map(|x| x.0)
+            .collect();
+        items = items
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| keep.contains(i))
+            .map(|x| x.1)
+            .collect();
     }
     let ids: HashSet<String> = items
         .iter()
@@ -89,12 +106,20 @@ pub fn sanitize(raw: &Value) -> Value {
     let focus: Vec<Value> = raw
         .get("focusStack")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter(|v| v.as_str().is_some_and(|s| ids.contains(s))).cloned().collect())
+        .map(|a| {
+            a.iter()
+                .filter(|v| v.as_str().is_some_and(|s| ids.contains(s)))
+                .cloned()
+                .collect()
+        })
         .unwrap_or_default();
     let mut out = Map::new();
     if let Some(extra) = raw.as_object() {
         for (k, v) in extra {
-            if !matches!(k.as_str(), "workspaces" | "selectedWorkspaceId" | "focusStack") {
+            if !matches!(
+                k.as_str(),
+                "workspaces" | "selectedWorkspaceId" | "focusStack"
+            ) {
                 out.insert(k.clone(), v.clone());
             }
         }
@@ -130,11 +155,15 @@ pub fn try_dispatch_bubble_state(
             json!({ "accountId": aid, "state": state, "recoveredFromBackup": recovered })
         }
         "bubbles.save" => {
-            let raw = params.get("state").ok_or_else(|| PtiloError::InvalidArgument {
-                message: "missing state".into(),
-            })?;
+            let raw = params
+                .get("state")
+                .ok_or_else(|| PtiloError::InvalidArgument {
+                    message: "missing state".into(),
+                })?;
             if !raw.is_object() {
-                return Err(PtiloError::InvalidArgument { message: "state must be an object".into() });
+                return Err(PtiloError::InvalidArgument {
+                    message: "state must be an object".into(),
+                });
             }
             let clean = sanitize(raw);
             if let Some(prev) = get_blob(conn, NS_PRIMARY, &key)?
@@ -180,7 +209,10 @@ mod tests {
     #[test]
     fn save_strips_runtime_fields_and_invalid_entries() {
         let c = mem_conn();
-        let d = call(&c, "bubbles.save", json!({"accountId":1,"state":{
+        let d = call(
+            &c,
+            "bubbles.save",
+            json!({"accountId":1,"state":{
             "selectedWorkspaceId":"artist:1",
             "focusStack":["artist:1","gone"],
             "workspaces":[
@@ -188,7 +220,8 @@ mod tests {
                 {"workspaceId":"artist:1","kind":"artist"},
                 {"workspaceId":"","kind":"artist"},
                 {"workspaceId":"x","kind":"bogus"}
-            ]}}));
+            ]}}),
+        );
         assert_eq!(d["count"], json!(1));
         let w = &d["state"]["workspaces"][0];
         assert!(w.get("dormant").is_none() && w.get("backgroundLoading").is_none());
@@ -199,10 +232,15 @@ mod tests {
     #[test]
     fn dangling_selection_is_cleared_and_cap_keeps_recent() {
         let ws: Vec<Value> = (0..40)
-            .map(|i| json!({"workspaceId": format!("artist:{i}"), "kind":"artist", "lastUsedAt": i}))
+            .map(
+                |i| json!({"workspaceId": format!("artist:{i}"), "kind":"artist", "lastUsedAt": i}),
+            )
             .collect();
         let s = sanitize(&json!({"workspaces": ws, "selectedWorkspaceId": "artist:0"}));
-        assert_eq!(s["workspaces"].as_array().unwrap().len(), MAX_PERSISTED_BUBBLES);
+        assert_eq!(
+            s["workspaces"].as_array().unwrap().len(),
+            MAX_PERSISTED_BUBBLES
+        );
         assert!(s["selectedWorkspaceId"].is_null());
         assert_eq!(s["workspaces"][0]["workspaceId"], json!("artist:8"));
     }
@@ -210,8 +248,16 @@ mod tests {
     #[test]
     fn load_recovers_from_backup_and_isolates_accounts() {
         let c = mem_conn();
-        call(&c, "bubbles.save", json!({"accountId":2,"state":{"workspaces":[{"workspaceId":"novel:9","kind":"novel"}]}}));
-        call(&c, "bubbles.save", json!({"accountId":2,"state":{"workspaces":[]}}));
+        call(
+            &c,
+            "bubbles.save",
+            json!({"accountId":2,"state":{"workspaces":[{"workspaceId":"novel:9","kind":"novel"}]}}),
+        );
+        call(
+            &c,
+            "bubbles.save",
+            json!({"accountId":2,"state":{"workspaces":[]}}),
+        );
         upsert_blob(&c, NS_PRIMARY, "2", "{corrupt", 1).unwrap();
         let d = call(&c, "bubbles.load", json!({"accountId":2}));
         assert_eq!(d["recoveredFromBackup"], json!(true));
@@ -224,9 +270,20 @@ mod tests {
     #[test]
     fn clear_removes_both_copies() {
         let c = mem_conn();
-        call(&c, "bubbles.save", json!({"accountId":4,"state":{"workspaces":[]}}));
-        call(&c, "bubbles.save", json!({"accountId":4,"state":{"workspaces":[]}}));
-        assert_eq!(call(&c, "bubbles.clear", json!({"accountId":4}))["cleared"], json!(true));
+        call(
+            &c,
+            "bubbles.save",
+            json!({"accountId":4,"state":{"workspaces":[]}}),
+        );
+        call(
+            &c,
+            "bubbles.save",
+            json!({"accountId":4,"state":{"workspaces":[]}}),
+        );
+        assert_eq!(
+            call(&c, "bubbles.clear", json!({"accountId":4}))["cleared"],
+            json!(true)
+        );
         assert!(call(&c, "bubbles.load", json!({"accountId":4}))["state"].is_null());
     }
 }

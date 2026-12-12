@@ -88,16 +88,19 @@ pub fn parse_hybooru_post_json(
         primary_file_type: file_type,
         creator_service: None,
         attachments: Vec::new(),
-        published_at: v.get("posted").and_then(Value::as_str).map(ToOwned::to_owned),
+        published_at: v
+            .get("posted")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
     })
 }
 
 pub async fn search_hybooru(
     req: &ExternalSearchRequest,
 ) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req
-        .credentials
-        .effective_base(ExternalSiteEngine::Hybooru, &req.source_id, &req.base_url);
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::Hybooru, &req.source_id, &req.base_url);
     let page = req.page.max(1);
     let limit = req.limit.clamp(1, 100);
     let mut parts = req.tags.clone();

@@ -80,7 +80,10 @@ impl RouteTier {
     }
 
     pub fn uses_no_sni(self) -> bool {
-        matches!(self, Self::NoSniOriginHttp1 | Self::NoSniOriginInsecureHttp1)
+        matches!(
+            self,
+            Self::NoSniOriginHttp1 | Self::NoSniOriginInsecureHttp1
+        )
     }
 }
 
@@ -248,7 +251,10 @@ impl OriginBook {
 
     pub fn record_success(&self, ip: IpAddr) {
         *self.preferred.write().expect("origin preferred lock") = Some(ip);
-        self.cooldowns.write().expect("origin cooldown lock").remove(&ip);
+        self.cooldowns
+            .write()
+            .expect("origin cooldown lock")
+            .remove(&ip);
     }
 
     pub fn record_failure(&self, ip: IpAddr) {
@@ -268,7 +274,10 @@ impl OriginBook {
 
     pub fn reset(&self) {
         *self.preferred.write().expect("origin preferred lock") = None;
-        self.cooldowns.write().expect("origin cooldown lock").clear();
+        self.cooldowns
+            .write()
+            .expect("origin cooldown lock")
+            .clear();
     }
 
     pub fn stats_json(&self) -> Value {
@@ -333,11 +342,7 @@ impl AutoTuner {
         allowed_tiers_for(target, cfg)
     }
 
-    pub fn best_tier(
-        &self,
-        target: PixivNetworkTarget,
-        cfg: &EffectiveNetworkConfig,
-    ) -> RouteTier {
+    pub fn best_tier(&self, target: PixivNetworkTarget, cfg: &EffectiveNetworkConfig) -> RouteTier {
         self.ordered_tiers(target, cfg)
             .into_iter()
             .next()
@@ -354,7 +359,8 @@ impl AutoTuner {
         if entry.success_count == 0 {
             entry.ewma_latency_ms = sample;
         } else {
-            entry.ewma_latency_ms = EWMA_ALPHA * sample + (1.0 - EWMA_ALPHA) * entry.ewma_latency_ms;
+            entry.ewma_latency_ms =
+                EWMA_ALPHA * sample + (1.0 - EWMA_ALPHA) * entry.ewma_latency_ms;
         }
         entry.success_count += 1;
         entry.consecutive_failures = 0;
@@ -383,7 +389,11 @@ impl AutoTuner {
         if is_stall {
             entry.stall_count += 1;
         }
-        let mult = i64::from(entry.consecutive_failures.min(MAX_COOLDOWN_MULTIPLIER as u32));
+        let mult = i64::from(
+            entry
+                .consecutive_failures
+                .min(MAX_COOLDOWN_MULTIPLIER as u32),
+        );
         entry.cooldown_until_ms = now + BASE_COOLDOWN_MS * mult;
         entry.last_updated_ms = now;
         entry.last_error = reason;
@@ -611,7 +621,11 @@ mod tests {
             RouteTier::NoSniOriginInsecureHttp1
         );
 
-        tuner.record_success(PixivNetworkTarget::Image, RouteTier::NoSniOriginInsecureHttp1, 95);
+        tuner.record_success(
+            PixivNetworkTarget::Image,
+            RouteTier::NoSniOriginInsecureHttp1,
+            95,
+        );
         assert_eq!(
             tuner.best_tier(PixivNetworkTarget::Image, &cfg),
             RouteTier::NoSniOriginInsecureHttp1

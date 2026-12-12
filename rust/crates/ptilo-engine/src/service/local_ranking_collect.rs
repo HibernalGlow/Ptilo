@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::search_presets_and_ranking::collection_windows::{
-    Checkpoint, DateWindow, Mode, SeenWork, collection_windows, parse_published_ms, pixiv_publication_day,
+    Checkpoint, DateWindow, Mode, SeenWork, collection_windows, parse_published_ms,
+    pixiv_publication_day,
 };
 
 /// 采集错误分类（`PtiloError` 只有文本，按 `map_pixiv_error` 前缀与状态码识别）。
@@ -27,11 +28,16 @@ pub(crate) enum CollectFailure {
 }
 
 pub(crate) fn classify_collect_error(err: &PtiloError) -> CollectFailure {
-    let PtiloError::Internal { message } = err else { return CollectFailure::Fatal };
+    let PtiloError::Internal { message } = err else {
+        return CollectFailure::Fatal;
+    };
     let m = message.to_ascii_lowercase();
     if m.starts_with("auth_required") || m.contains(" 401") || m.contains(" 403") {
         CollectFailure::CheckAccount
-    } else if [" 400", " 404", " 410", " 422"].iter().any(|c| m.contains(c)) {
+    } else if [" 400", " 404", " 410", " 422"]
+        .iter()
+        .any(|c| m.contains(c))
+    {
         CollectFailure::Rejected
     } else if m.contains("429") || m.contains("rate") {
         CollectFailure::RateLimit
@@ -62,7 +68,11 @@ fn now_ms() -> i64 {
 }
 
 impl VendorPixivService {
-    pub(super) async fn local_ranking_collect(&self, method: &str, params: &Value) -> Result<Value, PtiloError> {
+    pub(super) async fn local_ranking_collect(
+        &self,
+        method: &str,
+        params: &Value,
+    ) -> Result<Value, PtiloError> {
         let preset_id = required_str(params, "presetId")?;
         let preset = self.local.load_search_preset_by_id(preset_id)?;
         let query = params
@@ -71,12 +81,22 @@ impl VendorPixivService {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned)
-            .or_else(|| preset.as_ref().and_then(|p| p.get("query").and_then(Value::as_str)).map(ToOwned::to_owned))
-            .ok_or_else(|| PtiloError::InvalidArgument { message: format!("preset not found or empty query: {preset_id}") })?;
+            .or_else(|| {
+                preset
+                    .as_ref()
+                    .and_then(|p| p.get("query").and_then(Value::as_str))
+                    .map(ToOwned::to_owned)
+            })
+            .ok_or_else(|| PtiloError::InvalidArgument {
+                message: format!("preset not found or empty query: {preset_id}"),
+            })?;
 
         let config = self
             .local
-            .try_dispatch("local_ranking.config.get", &json!({ "presetId": preset_id }))?
+            .try_dispatch(
+                "local_ranking.config.get",
+                &json!({ "presetId": preset_id }),
+            )?
             .map(|v| v["data"]["config"].clone())
             .unwrap_or(Value::Null);
         let max_pages = params
@@ -113,10 +133,17 @@ impl VendorPixivService {
                     from: run["fromDate"].as_str().map(ToOwned::to_owned),
                     to: run["toDate"].as_str().map(ToOwned::to_owned),
                 };
-                let p_start = preset.as_ref().and_then(|p| p.get("startDate").and_then(Value::as_str));
-                let p_end = preset.as_ref().and_then(|p| p.get("endDate").and_then(Value::as_str));
+                let p_start = preset
+                    .as_ref()
+                    .and_then(|p| p.get("startDate").and_then(Value::as_str));
+                let p_end = preset
+                    .as_ref()
+                    .and_then(|p| p.get("endDate").and_then(Value::as_str));
                 let req = (mode == Mode::Backfill).then_some(&requested);
-                Checkpoint::new(today, collection_windows(p_start, p_end, mode, today, req, None, unrestricted))
+                Checkpoint::new(
+                    today,
+                    collection_windows(p_start, p_end, mode, today, req, None, unrestricted),
+                )
             }
         };
 
@@ -126,7 +153,12 @@ impl VendorPixivService {
             for k in ["startDate", "endDate", "offset", "fromDate", "toDate"] {
                 obj.remove(k);
             }
-            if !obj.contains_key("aiMode") && preset.as_ref().and_then(|p| p.get("hideAi").and_then(Value::as_bool)).unwrap_or(false) {
+            if !obj.contains_key("aiMode")
+                && preset
+                    .as_ref()
+                    .and_then(|p| p.get("hideAi").and_then(Value::as_bool))
+                    .unwrap_or(false)
+            {
                 obj.insert("aiMode".into(), json!("hide_ai"));
             }
         }
@@ -142,17 +174,30 @@ impl VendorPixivService {
         let mut outcome: (&str, Option<&str>) = ("COMPLETED", None);
         let mut pages_done = 0i64;
         while pages_done < max_pages {
-            let Some(window) = checkpoint.windows.first().cloned() else { break };
+            let Some(window) = checkpoint.windows.first().cloned() else {
+                break;
+            };
             let mut page_params = base.clone();
             if let Some(obj) = page_params.as_object_mut() {
-                if let Some(f) = &window.from { obj.insert("startDate".into(), json!(f)); }
-                if let Some(t) = &window.to { obj.insert("endDate".into(), json!(t)); }
-                if let Some(off) = checkpoint.cursor.as_deref().and_then(|c| c.parse::<u64>().ok()) {
+                if let Some(f) = &window.from {
+                    obj.insert("startDate".into(), json!(f));
+                }
+                if let Some(t) = &window.to {
+                    obj.insert("endDate".into(), json!(t));
+                }
+                if let Some(off) = checkpoint
+                    .cursor
+                    .as_deref()
+                    .and_then(|c| c.parse::<u64>().ok())
+                {
                     obj.insert("offset".into(), json!(off));
                 }
             }
             let options = mapper::build_search_options(&page_params);
-            let resp = match self.call_with_refresh(async |api| api.search_illust(&query, options.clone()).await).await {
+            let resp = match self
+                .call_with_refresh(async |api| api.search_illust(&query, options.clone()).await)
+                .await
+            {
                 Ok(r) => r,
                 Err(e) => {
                     let (reason, retry) = match classify_collect_error(&e) {
@@ -177,28 +222,48 @@ impl VendorPixivService {
                 }
             };
             let data = unwrap_api_data(resp, method)?;
-            let mapped: Vec<Value> = data.illusts.iter().map(mapper::map_illust_summary).collect();
+            let mapped: Vec<Value> = data
+                .illusts
+                .iter()
+                .map(mapper::map_illust_summary)
+                .collect();
             let seen: Vec<SeenWork> = mapped
                 .iter()
                 .filter_map(|w| {
                     let id = w.get("id").and_then(Value::as_i64)?;
-                    let at = w.get("createDate").and_then(Value::as_str).and_then(parse_published_ms);
+                    let at = w
+                        .get("createDate")
+                        .and_then(Value::as_str)
+                        .and_then(parse_published_ms);
                     let in_range = crate::search_presets_and_ranking::collection_windows::in_window(
                         &window,
                         at.map(pixiv_publication_day),
                     );
-                    (id > 0 && in_range).then_some(SeenWork { id, published_at: at })
+                    (id > 0 && in_range).then_some(SeenWork {
+                        id,
+                        published_at: at,
+                    })
                 })
                 .collect();
             let keep: HashSet<i64> = seen.iter().map(|s| s.id).collect();
             let kept: Vec<Value> = mapped
                 .into_iter()
-                .filter(|w| w.get("id").and_then(Value::as_i64).is_some_and(|id| keep.contains(&id)))
+                .filter(|w| {
+                    w.get("id")
+                        .and_then(Value::as_i64)
+                        .is_some_and(|id| keep.contains(&id))
+                })
                 .collect();
-            let saved = if kept.is_empty() { 0 } else { self.local.upsert_collected_works_for_preset(preset_id, &kept)? };
+            let saved = if kept.is_empty() {
+                0
+            } else {
+                self.local
+                    .upsert_collected_works_for_preset(preset_id, &kept)?
+            };
             saved_total += saved;
             let next = cursor_from_next_url(data.next_url.as_deref());
-            checkpoint = checkpoint.advance_discovery(mode, &seen, &HashSet::new(), None, next.as_deref());
+            checkpoint =
+                checkpoint.advance_discovery(mode, &seen, &HashSet::new(), None, next.as_deref());
             pages_done += 1;
             let status = self
                 .local
@@ -209,7 +274,14 @@ impl VendorPixivService {
                 .and_then(|v| v["data"]["status"].as_str().map(ToOwned::to_owned))
                 .unwrap_or_default();
             if status == "PAUSED" || status == "CANCELLED" {
-                outcome = (if status == "PAUSED" { "PAUSED" } else { "CANCELLED" }, None);
+                outcome = (
+                    if status == "PAUSED" {
+                        "PAUSED"
+                    } else {
+                        "CANCELLED"
+                    },
+                    None,
+                );
                 break;
             }
             if !checkpoint.windows.is_empty() && pages_done < max_pages {
@@ -227,15 +299,23 @@ impl VendorPixivService {
         }
         let run_after = if outcome.0 == "PAUSED" && outcome.1.is_some() {
             self.local
-                .try_dispatch("local_ranking.run.status", &json!({ "presetId": preset_id }))?
+                .try_dispatch(
+                    "local_ranking.run.status",
+                    &json!({ "presetId": preset_id }),
+                )?
                 .map(|v| v["data"]["run"].clone())
                 .unwrap_or(Value::Null)
         } else {
-            finish(outcome.0, outcome.1)?.map(|v| v["data"]["run"].clone()).unwrap_or(Value::Null)
+            finish(outcome.0, outcome.1)?
+                .map(|v| v["data"]["run"].clone())
+                .unwrap_or(Value::Null)
         };
         let listed = self
             .local
-            .try_dispatch("local_ranking.list", &json!({ "presetId": preset_id, "limit": 60 }))?
+            .try_dispatch(
+                "local_ranking.list",
+                &json!({ "presetId": preset_id, "limit": 60 }),
+            )?
             .unwrap_or_else(|| json!({ "data": { "totalCount": saved_total, "items": [] } }));
         Ok(envelope(json!({
             "presetId": preset_id,
@@ -264,10 +344,24 @@ mod tests {
     #[test]
     fn errors_classified_like_cmp() {
         let e = |m: &str| PtiloError::Internal { message: m.into() };
-        assert_eq!(classify_collect_error(&e("AUTH_REQUIRED: API returned status 401")), CollectFailure::CheckAccount);
-        assert_eq!(classify_collect_error(&e("PIXIV_NETWORK_ERROR: API returned status 429 Too Many Requests")), CollectFailure::RateLimit);
-        assert_eq!(classify_collect_error(&e("PIXIV_NETWORK_ERROR: API returned status 404 Not Found")), CollectFailure::Rejected);
-        assert_eq!(classify_collect_error(&e("PIXIV_NETWORK_ERROR: HTTP request failed: timed out")), CollectFailure::Network);
+        assert_eq!(
+            classify_collect_error(&e("AUTH_REQUIRED: API returned status 401")),
+            CollectFailure::CheckAccount
+        );
+        assert_eq!(
+            classify_collect_error(&e(
+                "PIXIV_NETWORK_ERROR: API returned status 429 Too Many Requests"
+            )),
+            CollectFailure::RateLimit
+        );
+        assert_eq!(
+            classify_collect_error(&e("PIXIV_NETWORK_ERROR: API returned status 404 Not Found")),
+            CollectFailure::Rejected
+        );
+        assert_eq!(
+            classify_collect_error(&e("PIXIV_NETWORK_ERROR: HTTP request failed: timed out")),
+            CollectFailure::Network
+        );
     }
 
     #[test]

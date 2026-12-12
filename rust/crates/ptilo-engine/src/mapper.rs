@@ -2,9 +2,13 @@ use std::str::FromStr;
 
 use chrono::NaiveDate;
 use pixiv_client::models::common::ImageUrls;
-use pixiv_client::models::illust::{Comment, Illust, IllustDetail, IllustType, TrendingTag, UgoiraMetadata};
+use pixiv_client::models::illust::{
+    Comment, Illust, IllustDetail, IllustType, TrendingTag, UgoiraMetadata,
+};
 use pixiv_client::models::novel::{Novel, NovelDetail, NovelTextResult};
-use pixiv_client::models::search::{SearchContentType, SearchImageRatio, SearchOptions, SearchSort, SearchTarget};
+use pixiv_client::models::search::{
+    SearchContentType, SearchImageRatio, SearchOptions, SearchSort, SearchTarget,
+};
 use pixiv_client::models::user::UserDetail;
 use serde_json::{Value, json};
 
@@ -55,7 +59,10 @@ pub fn extract_page_urls(illust: &Illust) -> Vec<String> {
             .meta_single_page
             .as_ref()
             .and_then(|s| s.original_image_url.as_deref()),
-        illust.image_urls.as_ref().and_then(|u| u.original.as_deref()),
+        illust
+            .image_urls
+            .as_ref()
+            .and_then(|u| u.original.as_deref()),
         illust.image_urls.as_ref().and_then(|u| u.large.as_deref()),
         illust.image_urls.as_ref().and_then(|u| u.medium.as_deref()),
     ]);
@@ -287,7 +294,11 @@ pub fn map_novel_summary(novel: &Novel) -> Value {
     })
 }
 
-pub fn map_novel_read(detail: Option<&NovelDetail>, text: &NovelTextResult, novel_id: u64) -> Value {
+pub fn map_novel_read(
+    detail: Option<&NovelDetail>,
+    text: &NovelTextResult,
+    novel_id: u64,
+) -> Value {
     let novel = detail.map(|d| &d.novel);
     let author_name = novel
         .and_then(|n| n.user.as_ref())
@@ -347,13 +358,14 @@ pub fn build_search_options(params: &Value) -> SearchOptions {
             _ => None,
         });
 
-    let hide_ai_works = params.get("aiMode").and_then(Value::as_str).and_then(|s| {
-        match s {
+    let hide_ai_works = params
+        .get("aiMode")
+        .and_then(Value::as_str)
+        .and_then(|s| match s {
             "hide_ai" => Some(true),
             "all" | "show_ai" => Some(false),
             _ => None,
-        }
-    });
+        });
 
     let start_date = params
         .get("startDate")
@@ -377,7 +389,10 @@ pub fn build_search_options(params: &Value) -> SearchOptions {
     SearchOptions {
         sort,
         target,
-        offset: params.get("offset").and_then(Value::as_u64).map(|v| v as u32),
+        offset: params
+            .get("offset")
+            .and_then(Value::as_u64)
+            .map(|v| v as u32),
         include_potential_violation_works: None,
         hide_ai_works,
         start_date,
@@ -388,6 +403,9 @@ pub fn build_search_options(params: &Value) -> SearchOptions {
         height_min: params.get("heightMin").and_then(Value::as_u64),
         height_max: params.get("heightMax").and_then(Value::as_u64),
         ratio_pattern,
-        tool: params.get("tool").and_then(Value::as_str).map(ToOwned::to_owned),
+        tool: params
+            .get("tool")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
     }
 }

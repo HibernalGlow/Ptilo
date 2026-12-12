@@ -99,7 +99,10 @@ pub fn sort_candidates(
                 let mut indexed: Vec<(usize, NovelMergeCandidate)> =
                     out.into_iter().enumerate().collect();
                 indexed.sort_by_key(|(idx, item)| {
-                    (order.get(item.id.as_str()).copied().unwrap_or(usize::MAX), *idx)
+                    (
+                        order.get(item.id.as_str()).copied().unwrap_or(usize::MAX),
+                        *idx,
+                    )
                 });
                 out = indexed.into_iter().map(|(_, item)| item).collect();
             }
@@ -148,9 +151,11 @@ pub fn suggest_book_title(items: &[NovelMergeCandidate]) -> String {
             .filter_map(|i| i.series_title.as_deref().map(str::trim)),
     );
     if series_titles.len() == 1
-        && items
-            .iter()
-            .all(|i| i.series_title.as_deref().is_some_and(|s| !s.trim().is_empty()))
+        && items.iter().all(|i| {
+            i.series_title
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
+        })
     {
         return format!("{}（合集）", series_titles[0]);
     }
@@ -158,7 +163,11 @@ pub fn suggest_book_title(items: &[NovelMergeCandidate]) -> String {
     if authors.len() == 1 {
         format!("{} 小说合集（{}篇）", authors[0], items.len())
     } else if series_titles.len() > 1 {
-        format!("跨系列小说合集（{}系列 · {}篇）", series_titles.len(), items.len())
+        format!(
+            "跨系列小说合集（{}系列 · {}篇）",
+            series_titles.len(),
+            items.len()
+        )
     } else {
         format!("自定义小说合集（{}篇）", items.len())
     }
@@ -178,18 +187,42 @@ pub fn extract_chapter_rank(raw_title: &str) -> ChapterOrderKey {
     let title = normalize_fullwidth_digits(raw_title).trim().to_string();
     let lower = title.to_lowercase();
 
-    let tier = if contains_any(&lower, &[
-        "序章", "序幕", "序言", "前言", "楔子", "引子", "プロローグ", "prologue", "intro",
-    ]) {
+    let tier = if contains_any(
+        &lower,
+        &[
+            "序章",
+            "序幕",
+            "序言",
+            "前言",
+            "楔子",
+            "引子",
+            "プロローグ",
+            "prologue",
+            "intro",
+        ],
+    ) {
         -1
-    } else if contains_any(&lower, &[
-        "番外", "外传", "外傳", "后记", "後記", "特典", "闲话", "閑話", "幕间", "幕間",
-        "if线", "if線", "extra", "omake", "bonus",
-    ]) {
+    } else if contains_any(
+        &lower,
+        &[
+            "番外", "外传", "外傳", "后记", "後記", "特典", "闲话", "閑話", "幕间", "幕間", "if线",
+            "if線", "extra", "omake", "bonus",
+        ],
+    ) {
         2
-    } else if contains_any(&lower, &[
-        "终章", "終章", "尾声", "尾聲", "完结篇", "完結編", "エピローグ", "epilogue",
-    ]) {
+    } else if contains_any(
+        &lower,
+        &[
+            "终章",
+            "終章",
+            "尾声",
+            "尾聲",
+            "完结篇",
+            "完結編",
+            "エピローグ",
+            "epilogue",
+        ],
+    ) {
         1
     } else {
         0
@@ -218,18 +251,26 @@ pub fn natural_compare(a: &str, b: &str) -> Ordering {
 }
 
 /// Renders merged novels to TXT, Markdown, or standalone HTML5.
-pub fn render_merged_text(
-    items: &[NovelMergeCandidate],
-    book_title: &str,
-    format: &str,
-) -> String {
+pub fn render_merged_text(items: &[NovelMergeCandidate], book_title: &str, format: &str) -> String {
     let authors = summarize_authors(items);
     match format.to_ascii_lowercase().as_str() {
         "md" | "markdown" => {
-            let mut out = format!("# {book_title}\n\n> 作者：{authors} · 共 {} 篇\n\n", items.len());
+            let mut out = format!(
+                "# {book_title}\n\n> 作者：{authors} · 共 {} 篇\n\n",
+                items.len()
+            );
             for (idx, item) in items.iter().enumerate() {
-                out.push_str(&format!("## 第 {} 章 · {}（{}）\n\n", idx + 1, item.title, item.author_name));
-                if let Some(series) = item.series_title.as_deref().filter(|s| !s.trim().is_empty()) {
+                out.push_str(&format!(
+                    "## 第 {} 章 · {}（{}）\n\n",
+                    idx + 1,
+                    item.title,
+                    item.author_name
+                ));
+                if let Some(series) = item
+                    .series_title
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                {
                     out.push_str(&format!("> 系列：{series}\n\n"));
                 }
                 out.push_str(item.content.trim());
@@ -278,8 +319,17 @@ pub fn render_merged_text(
         _ => {
             let mut out = format!("{book_title}\n作者：{authors} · 共 {} 篇\n\n", items.len());
             for (idx, item) in items.iter().enumerate() {
-                out.push_str(&format!("第 {} 章 {} - {}\n", idx + 1, item.title, item.author_name));
-                if let Some(series) = item.series_title.as_deref().filter(|s| !s.trim().is_empty()) {
+                out.push_str(&format!(
+                    "第 {} 章 {} - {}\n",
+                    idx + 1,
+                    item.title,
+                    item.author_name
+                ));
+                if let Some(series) = item
+                    .series_title
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                {
                     out.push_str(&format!("系列：{series}\n"));
                 }
                 out.push('\n');
@@ -306,7 +356,8 @@ pub fn build_merged_epub_bytes(
         zip.start_file("mimetype", stored).map_err(zip_err)?;
         zip.write_all(b"application/epub+zip").map_err(io_err)?;
 
-        zip.start_file("META-INF/container.xml", deflated).map_err(zip_err)?;
+        zip.start_file("META-INF/container.xml", deflated)
+            .map_err(zip_err)?;
         zip.write_all(
             br#"<?xml version="1.0" encoding="UTF-8"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -349,7 +400,8 @@ pub fn build_merged_epub_bytes(
                 escape_xml(&item.title),
                 body
             );
-            zip.start_file(format!("OEBPS/{filename}"), deflated).map_err(zip_err)?;
+            zip.start_file(format!("OEBPS/{filename}"), deflated)
+                .map_err(zip_err)?;
             zip.write_all(xhtml.as_bytes()).map_err(io_err)?;
         }
 
@@ -361,7 +413,8 @@ pub fn build_merged_epub_bytes(
             escape_xml(book_title),
             nav_items
         );
-        zip.start_file("OEBPS/nav.xhtml", deflated).map_err(zip_err)?;
+        zip.start_file("OEBPS/nav.xhtml", deflated)
+            .map_err(zip_err)?;
         zip.write_all(nav_xhtml.as_bytes()).map_err(io_err)?;
 
         let opf = format!(
@@ -376,7 +429,8 @@ pub fn build_merged_epub_bytes(
             manifest,
             spine
         );
-        zip.start_file("OEBPS/content.opf", deflated).map_err(zip_err)?;
+        zip.start_file("OEBPS/content.opf", deflated)
+            .map_err(zip_err)?;
         zip.write_all(opf.as_bytes()).map_err(io_err)?;
         zip.finish().map_err(zip_err)?;
     }
@@ -387,7 +441,10 @@ pub fn try_dispatch_novel_merge(method: &str, params: &Value) -> Result<Option<V
     match method {
         "novel.merge.sort" => {
             let items: Vec<NovelMergeCandidate> = parse_candidates(params)?;
-            let mode = params.get("sortMode").and_then(Value::as_str).unwrap_or("smart_auto");
+            let mode = params
+                .get("sortMode")
+                .and_then(Value::as_str)
+                .unwrap_or("smart_auto");
             let custom_ids = parse_string_vec(params.get("customOrderIds"));
             let sorted = sort_candidates(&items, mode, &custom_ids);
             let suggested_title = suggest_book_title(&sorted);
@@ -404,13 +461,20 @@ pub fn try_dispatch_novel_merge(method: &str, params: &Value) -> Result<Option<V
         }
         "novel.merge" => {
             let items: Vec<NovelMergeCandidate> = parse_candidates(params)?;
-            let sort_mode = params.get("sortMode").and_then(Value::as_str).unwrap_or_else(|| {
-                if params.get("smartSort").and_then(Value::as_bool).unwrap_or(true) {
-                    "smart_auto"
-                } else {
-                    "custom"
-                }
-            });
+            let sort_mode = params
+                .get("sortMode")
+                .and_then(Value::as_str)
+                .unwrap_or_else(|| {
+                    if params
+                        .get("smartSort")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(true)
+                    {
+                        "smart_auto"
+                    } else {
+                        "custom"
+                    }
+                });
             let custom_ids = parse_string_vec(params.get("customOrderIds"));
             let sorted = sort_candidates(&items, sort_mode, &custom_ids);
             let book_title = params
@@ -420,7 +484,10 @@ pub fn try_dispatch_novel_merge(method: &str, params: &Value) -> Result<Option<V
                 .filter(|s| !s.is_empty())
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| suggest_book_title(&sorted));
-            let format = params.get("format").and_then(Value::as_str).unwrap_or("txt");
+            let format = params
+                .get("format")
+                .and_then(Value::as_str)
+                .unwrap_or("txt");
             let output_path = params
                 .get("outputPath")
                 .and_then(Value::as_str)
@@ -466,9 +533,12 @@ pub fn try_dispatch_novel_merge(method: &str, params: &Value) -> Result<Option<V
 }
 
 fn parse_candidates(params: &Value) -> Result<Vec<NovelMergeCandidate>, PtiloError> {
-    let raw = params.get("items").cloned().ok_or_else(|| PtiloError::InvalidArgument {
-        message: "missing items array".into(),
-    })?;
+    let raw = params
+        .get("items")
+        .cloned()
+        .ok_or_else(|| PtiloError::InvalidArgument {
+            message: "missing items array".into(),
+        })?;
     serde_json::from_value(raw).map_err(|e| PtiloError::InvalidArgument {
         message: format!("invalid novel merge items: {e}"),
     })
@@ -478,7 +548,11 @@ fn parse_string_vec(val: Option<&Value>) -> Vec<String> {
     val.and_then(Value::as_array)
         .map(|arr| {
             arr.iter()
-                .filter_map(|v| v.as_str().map(ToOwned::to_owned).or_else(|| v.as_i64().map(|n| n.to_string())))
+                .filter_map(|v| {
+                    v.as_str()
+                        .map(ToOwned::to_owned)
+                        .or_else(|| v.as_i64().map(|n| n.to_string()))
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -488,7 +562,12 @@ fn series_group_key(item: &NovelMergeCandidate) -> Option<String> {
     if let Some(sid) = item.series_id.filter(|&id| id > 0) {
         return Some(format!("sid:{sid}"));
     }
-    if let Some(t) = item.series_title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(t) = item
+        .series_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         return Some(format!("stitle:{}", t.to_lowercase()));
     }
     None
@@ -497,20 +576,51 @@ fn series_group_key(item: &NovelMergeCandidate) -> Option<String> {
 fn sort_smart_auto(items: Vec<NovelMergeCandidate>) -> Vec<NovelMergeCandidate> {
     let mut groups: BTreeMap<Option<String>, Vec<NovelMergeCandidate>> = BTreeMap::new();
     for item in items {
-        groups.entry(series_group_key(&item)).or_default().push(item);
+        groups
+            .entry(series_group_key(&item))
+            .or_default()
+            .push(item);
     }
     let mut entries: Vec<(Option<String>, Vec<NovelMergeCandidate>)> = groups.into_iter().collect();
     entries.sort_by(|a, b| {
         a.0.is_none()
             .cmp(&b.0.is_none())
             .then_with(|| {
-                let min_a = a.1.iter().map(|x| if x.create_date.is_empty() { "9999-99-99" } else { &x.create_date }).min().unwrap_or("9999-99-99");
-                let min_b = b.1.iter().map(|x| if x.create_date.is_empty() { "9999-99-99" } else { &x.create_date }).min().unwrap_or("9999-99-99");
+                let min_a =
+                    a.1.iter()
+                        .map(|x| {
+                            if x.create_date.is_empty() {
+                                "9999-99-99"
+                            } else {
+                                &x.create_date
+                            }
+                        })
+                        .min()
+                        .unwrap_or("9999-99-99");
+                let min_b =
+                    b.1.iter()
+                        .map(|x| {
+                            if x.create_date.is_empty() {
+                                "9999-99-99"
+                            } else {
+                                &x.create_date
+                            }
+                        })
+                        .min()
+                        .unwrap_or("9999-99-99");
                 min_a.cmp(min_b)
             })
             .then_with(|| {
-                let id_a = a.1.iter().map(NovelMergeCandidate::numeric_id).min().unwrap_or(0);
-                let id_b = b.1.iter().map(NovelMergeCandidate::numeric_id).min().unwrap_or(0);
+                let id_a =
+                    a.1.iter()
+                        .map(NovelMergeCandidate::numeric_id)
+                        .min()
+                        .unwrap_or(0);
+                let id_b =
+                    b.1.iter()
+                        .map(NovelMergeCandidate::numeric_id)
+                        .min()
+                        .unwrap_or(0);
                 id_a.cmp(&id_b)
             })
     });
@@ -525,13 +635,22 @@ fn sort_smart_auto(items: Vec<NovelMergeCandidate>) -> Vec<NovelMergeCandidate> 
 fn sort_by_series_group(items: Vec<NovelMergeCandidate>) -> Vec<NovelMergeCandidate> {
     let mut groups: BTreeMap<Option<String>, Vec<NovelMergeCandidate>> = BTreeMap::new();
     for item in items {
-        groups.entry(series_group_key(&item)).or_default().push(item);
+        groups
+            .entry(series_group_key(&item))
+            .or_default()
+            .push(item);
     }
     let mut entries: Vec<(Option<String>, Vec<NovelMergeCandidate>)> = groups.into_iter().collect();
     entries.sort_by(|a, b| {
         a.0.is_none().cmp(&b.0.is_none()).then_with(|| {
-            let ta = a.1.first().and_then(|x| x.series_title.as_deref()).unwrap_or("");
-            let tb = b.1.first().and_then(|x| x.series_title.as_deref()).unwrap_or("");
+            let ta =
+                a.1.first()
+                    .and_then(|x| x.series_title.as_deref())
+                    .unwrap_or("");
+            let tb =
+                b.1.first()
+                    .and_then(|x| x.series_title.as_deref())
+                    .unwrap_or("");
             natural_compare(ta, tb)
         })
     });
@@ -620,7 +739,9 @@ fn extract_chinese_chapter_num(title: &str) -> Option<f64> {
             j += 1;
         }
         let start = j;
-        while j < chars.len() && (is_cn_num_char(chars[j]) || chars[j].is_ascii_digit() || chars[j] == '.') {
+        while j < chars.len()
+            && (is_cn_num_char(chars[j]) || chars[j].is_ascii_digit() || chars[j] == '.')
+        {
             j += 1;
         }
         if j > start {
@@ -641,7 +762,9 @@ fn extract_chinese_chapter_num(title: &str) -> Option<f64> {
 
 fn extract_english_chapter_num(title: &str) -> Option<f64> {
     let lower = title.to_ascii_lowercase();
-    for kw in ["chapter", "episode", "volume", "part", "stage", "scene", "ch", "ep", "vol", "act"] {
+    for kw in [
+        "chapter", "episode", "volume", "part", "stage", "scene", "ch", "ep", "vol", "act",
+    ] {
         if let Some(pos) = lower.find(kw) {
             let after = &lower[pos + kw.len()..];
             let trimmed = after.trim_start_matches([' ', '.', '#', ':', '-']);
@@ -690,7 +813,11 @@ fn extract_roman_numeral(title: &str) -> Option<i32> {
                 'X' => 10,
                 _ => return None,
             };
-            if v < prev { sum -= v; } else { sum += v; }
+            if v < prev {
+                sum -= v;
+            } else {
+                sum += v;
+            }
             prev = v;
         }
         if (1..=29).contains(&sum) {
@@ -702,10 +829,26 @@ fn extract_roman_numeral(title: &str) -> Option<i32> {
 
 fn extract_part_sub_order(title: &str) -> i8 {
     for (kw, order) in [
-        ("上篇", 1), ("上卷", 1), ("上册", 1), ("上集", 1), ("前篇", 1), ("前編", 1), ("前编", 1),
-        ("中篇", 2), ("中卷", 2), ("中册", 2), ("中集", 2),
-        ("下篇", 3), ("下卷", 3), ("下册", 3), ("下集", 3), ("后篇", 3), ("後編", 3), ("后编", 3),
-        ("完结", 4), ("完結", 4),
+        ("上篇", 1),
+        ("上卷", 1),
+        ("上册", 1),
+        ("上集", 1),
+        ("前篇", 1),
+        ("前編", 1),
+        ("前编", 1),
+        ("中篇", 2),
+        ("中卷", 2),
+        ("中册", 2),
+        ("中集", 2),
+        ("下篇", 3),
+        ("下卷", 3),
+        ("下册", 3),
+        ("下集", 3),
+        ("后篇", 3),
+        ("後編", 3),
+        ("后编", 3),
+        ("完结", 4),
+        ("完結", 4),
     ] {
         if title.contains(kw) {
             return order;
@@ -816,9 +959,13 @@ fn escape_xml(s: &str) -> String {
 }
 
 fn io_err(err: std::io::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }
 
 fn zip_err(err: zip::result::ZipError) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }

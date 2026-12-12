@@ -197,8 +197,10 @@ impl DownloadScheduler {
                 }
 
                 let now = Instant::now();
-                let interval_ok = now.duration_since(last_emitted_at) >= scheduler.throttle.min_interval;
-                let step_ok = (progress - last_emitted_progress) >= scheduler.throttle.min_progress_delta;
+                let interval_ok =
+                    now.duration_since(last_emitted_at) >= scheduler.throttle.min_interval;
+                let step_ok =
+                    (progress - last_emitted_progress) >= scheduler.throttle.min_progress_delta;
                 if interval_ok || step_ok {
                     last_emitted_at = now;
                     last_emitted_progress = progress;

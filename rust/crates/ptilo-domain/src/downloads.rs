@@ -82,7 +82,8 @@ pub fn summarize_download_queue(
         } else {
             has_illusts = true;
         }
-        total_bytes = total_bytes.saturating_add(task.total_bytes.max(task.downloaded_bytes).max(0));
+        total_bytes =
+            total_bytes.saturating_add(task.total_bytes.max(task.downloaded_bytes).max(0));
         downloaded_bytes = downloaded_bytes.saturating_add(task.downloaded_bytes.max(0));
 
         match task.normalized_state() {

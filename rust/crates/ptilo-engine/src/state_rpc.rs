@@ -57,7 +57,10 @@ impl SqliteHostEffectHandler {
 }
 
 impl HostEffectHandler for SqliteHostEffectHandler {
-    fn handle(&self, operation: HostOperation) -> Pin<Box<dyn Future<Output = HostAck> + Send + '_>> {
+    fn handle(
+        &self,
+        operation: HostOperation,
+    ) -> Pin<Box<dyn Future<Output = HostAck> + Send + '_>> {
         let now_ms = unix_now_ms();
         let res = self.with_conn(|conn| persist_host_operation(conn, &operation, now_ms));
         Box::pin(async move {
@@ -90,10 +93,7 @@ pub fn state_runtime() -> &'static VenireStateRuntime {
 }
 
 /// Hydrates a `VenireStateRuntime` from `VendorPixivService`'s SQLite tables.
-pub fn hydrate_runtime_from_service(
-    service: &VendorPixivService,
-    runtime: &VenireStateRuntime,
-) {
+pub fn hydrate_runtime_from_service(service: &VendorPixivService, runtime: &VenireStateRuntime) {
     let _ = service.local.with_conn(|conn| {
         // 1. Accounts
         let mut account_rows: Vec<(i64, String, String, bool, String)> = Vec::new();
@@ -448,7 +448,8 @@ fn persist_host_operation(
             muted_external_keys,
             ..
         } => {
-            conn.execute("DELETE FROM ptilo_muted_tags;", []).map_err(sql_err)?;
+            conn.execute("DELETE FROM ptilo_muted_tags;", [])
+                .map_err(sql_err)?;
             for tag in muted_tags {
                 conn.execute(
                     "INSERT OR REPLACE INTO ptilo_muted_tags (tagName, createdAt) VALUES (?1, ?2);",
@@ -456,7 +457,8 @@ fn persist_host_operation(
                 )
                 .map_err(sql_err)?;
             }
-            conn.execute("DELETE FROM ptilo_muted_users;", []).map_err(sql_err)?;
+            conn.execute("DELETE FROM ptilo_muted_users;", [])
+                .map_err(sql_err)?;
             for uid_str in muted_pixiv_user_ids {
                 if let Ok(uid) = uid_str.trim().parse::<i64>() {
                     conn.execute(
@@ -466,7 +468,8 @@ fn persist_host_operation(
                     .map_err(sql_err)?;
                 }
             }
-            conn.execute("DELETE FROM ptilo_muted_works;", []).map_err(sql_err)?;
+            conn.execute("DELETE FROM ptilo_muted_works;", [])
+                .map_err(sql_err)?;
             for wid_str in muted_pixiv_work_ids {
                 if let Ok(wid) = wid_str.trim().parse::<i64>() {
                     conn.execute(
@@ -695,9 +698,7 @@ pub fn state_dispatch_json_string(event_json: &str) -> Result<String, String> {
     let event: VenireEvent =
         serde_json::from_str(event_json).map_err(|e| format!("invalid VenireEvent JSON: {e}"))?;
     let _guard = super::runtime().enter();
-    state_runtime()
-        .dispatch(event)
-        .map_err(|e| e.to_string())?;
+    state_runtime().dispatch(event).map_err(|e| e.to_string())?;
     serde_json::to_string(&state_runtime().view()).map_err(|e| e.to_string())
 }
 

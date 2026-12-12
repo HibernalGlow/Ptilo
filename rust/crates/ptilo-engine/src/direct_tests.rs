@@ -97,7 +97,9 @@ fn parse_client_hello_extensions(tls_record: &[u8]) -> (Vec<u16>, Option<Vec<Str
                 let name_len = u16::from_be_bytes([payload[soff + 1], payload[soff + 2]]) as usize;
                 soff += 3;
                 if name_type == 0 && soff + name_len <= payload.len() {
-                    names.push(String::from_utf8_lossy(&payload[soff..soff + name_len]).into_owned());
+                    names.push(
+                        String::from_utf8_lossy(&payload[soff..soff + name_len]).into_owned(),
+                    );
                 }
                 soff += name_len;
             }
@@ -116,12 +118,20 @@ fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
 
 fn find_first_pximg_url(val: &Value) -> Option<String> {
     match val {
-        Value::String(s) if s.starts_with("https://i.pximg.net/") || s.starts_with("https://s.pximg.net/") => {
+        Value::String(s)
+            if s.starts_with("https://i.pximg.net/") || s.starts_with("https://s.pximg.net/") =>
+        {
             Some(s.clone())
         }
         Value::Array(arr) => arr.iter().find_map(find_first_pximg_url),
         Value::Object(map) => {
-            for preferred in ["medium", "square_medium", "squareMedium", "large", "original"] {
+            for preferred in [
+                "medium",
+                "square_medium",
+                "squareMedium",
+                "large",
+                "original",
+            ] {
                 if let Some(found) = map.get(preferred).and_then(find_first_pximg_url) {
                     return Some(found);
                 }
@@ -156,7 +166,8 @@ fn ech_client_hello_hides_inner_sni_and_pins_cloudflare_ech() {
     let server_name = ServerName::try_from("app-api.pixiv.net").expect("server name");
     let mut conn = ClientConnection::new(Arc::new(tls_cfg), server_name).expect("ClientConnection");
     let mut wire = Vec::new();
-    conn.write_tls(&mut wire).expect("write initial ClientHello");
+    conn.write_tls(&mut wire)
+        .expect("write initial ClientHello");
 
     let (ext_types, sni_names) = parse_client_hello_extensions(&wire);
     assert!(
@@ -182,7 +193,8 @@ fn no_sni_image_client_hello_omits_sni_extension() {
         let mut conn =
             ClientConnection::new(Arc::new(tls_cfg), server_name).expect("ClientConnection");
         let mut wire = Vec::new();
-        conn.write_tls(&mut wire).expect("write initial ClientHello");
+        conn.write_tls(&mut wire)
+            .expect("write initial ClientHello");
 
         let (ext_types, sni_names) = parse_client_hello_extensions(&wire);
         assert!(
@@ -293,18 +305,24 @@ async fn doh_alias_fake_ip_filter_and_bypass_sni_hosts() {
     kv.insert("network.appApiMode".into(), "AUTO".into());
     let auto_proxied = EffectiveNetworkConfig::from_kv_map(&kv);
     assert_eq!(
-        auto_proxied.resolve_plan(PixivNetworkTarget::AppApi).strategy,
+        auto_proxied
+            .resolve_plan(PixivNetworkTarget::AppApi)
+            .strategy,
         TransportStrategy::ExplicitProxy("http://127.0.0.1:7890".to_string())
     );
     kv.insert("network.directConnect".into(), "true".into());
     let direct_ignores_proxy = EffectiveNetworkConfig::from_kv_map(&kv);
     assert!(direct_ignores_proxy.explicit_proxy_url().is_some());
     assert!(!matches!(
-        direct_ignores_proxy.resolve_plan(PixivNetworkTarget::AppApi).strategy,
+        direct_ignores_proxy
+            .resolve_plan(PixivNetworkTarget::AppApi)
+            .strategy,
         TransportStrategy::ExplicitProxy(_)
     ));
     assert!(!matches!(
-        direct_ignores_proxy.resolve_plan(PixivNetworkTarget::Image).strategy,
+        direct_ignores_proxy
+            .resolve_plan(PixivNetworkTarget::Image)
+            .strategy,
         TransportStrategy::ExplicitProxy(_)
     ));
 }
@@ -341,7 +359,11 @@ fn image_host_and_app_api_proxy_rewriters_match_shaft_parity() {
         static_url
     );
     assert_eq!(
-        rewrite_image_url(static_url, ImageHostMode::Custom, "https://img.mirror.example/"),
+        rewrite_image_url(
+            static_url,
+            ImageHostMode::Custom,
+            "https://img.mirror.example/"
+        ),
         "https://img.mirror.example/common/images/favicon.ico"
     );
     assert_eq!(
@@ -356,8 +378,11 @@ fn image_host_and_app_api_proxy_rewriters_match_shaft_parity() {
         Some("https://proxy.example.com/pixiv-app-api")
     );
     assert_eq!(
-        rewrite_app_api_base("oauth.secure.pixiv.net", "https://proxy.example.com/pixiv-oauth")
-            .as_deref(),
+        rewrite_app_api_base(
+            "oauth.secure.pixiv.net",
+            "https://proxy.example.com/pixiv-oauth"
+        )
+        .as_deref(),
         Some("https://proxy.example.com/pixiv-oauth")
     );
     assert_eq!(
@@ -416,16 +441,17 @@ async fn live_direct_connect_en0_e2e() {
         return;
     }
 
-    let db_path = std::env::temp_dir().join(format!(
-        "ptilo_direct_live_test_{}.db",
-        std::process::id()
-    ));
+    let db_path =
+        std::env::temp_dir().join(format!("ptilo_direct_live_test_{}.db", std::process::id()));
     let _ = std::fs::remove_file(&db_path);
     let svc = VendorPixivService::with_db_path(&db_path).expect("isolated live test db");
 
     // 1. AliDNS DoH resolution without TUN fake IPs (198.18.0.0/15)
     let doh_resp = svc
-        .dispatch_json("network.doh_resolve", &json!({ "host": "app-api.pixiv.net" }))
+        .dispatch_json(
+            "network.doh_resolve",
+            &json!({ "host": "app-api.pixiv.net" }),
+        )
         .await
         .expect("network.doh_resolve");
     eprintln!("network.doh_resolve => {doh_resp}");
@@ -474,10 +500,8 @@ async fn live_direct_connect_en0_e2e() {
     );
 
     // 4. Download real i.pximg.net artwork via Verified No-SNI TLS
-    let cache_dir = std::env::temp_dir().join(format!(
-        "ptilo_direct_live_test_{}",
-        std::process::id()
-    ));
+    let cache_dir =
+        std::env::temp_dir().join(format!("ptilo_direct_live_test_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&cache_dir);
     let img_resp = svc
         .dispatch_json(
@@ -524,7 +548,10 @@ fn bypass_system_proxy_defaults_on_and_reads_both_keys() {
     assert_ne!(base.fingerprint(), off.fingerprint());
     assert!(off.bypass_proxy_for_diagnostics().bypass_system_proxy);
     let mut legacy = HashMap::new();
-    legacy.insert("network.bypass_system_proxy".to_string(), "false".to_string());
+    legacy.insert(
+        "network.bypass_system_proxy".to_string(),
+        "false".to_string(),
+    );
     assert!(!EffectiveNetworkConfig::from_kv_map(&legacy).bypass_system_proxy);
 }
 
@@ -580,7 +607,10 @@ async fn network_tuner_stats_and_on_network_change_rpcs_work() {
         .expect("network.tuner_stats");
     assert_eq!(stats["ok"], true);
     assert_eq!(stats["data"]["targets"]["appApi"]["bestTier"], "ech_front");
-    assert_eq!(stats["data"]["targets"]["image"]["bestTier"], "no_sni_origin_insecure_h1");
+    assert_eq!(
+        stats["data"]["targets"]["image"]["bestTier"],
+        "no_sni_origin_insecure_h1"
+    );
 
     let reset = svc
         .dispatch_json("network.on_network_change", &json!({}))
@@ -682,8 +712,14 @@ async fn live_fallback_image_ips_each_pinned() {
         let client = builder.build().expect("client");
         let outcome = match client
             .get(&image_url)
-            .header(reqwest::header::REFERER, crate::direct_tls_config::PIXIV_REFERER)
-            .header(reqwest::header::USER_AGENT, crate::direct_tls_config::DEFAULT_PIXIV_UA)
+            .header(
+                reqwest::header::REFERER,
+                crate::direct_tls_config::PIXIV_REFERER,
+            )
+            .header(
+                reqwest::header::USER_AGENT,
+                crate::direct_tls_config::DEFAULT_PIXIV_UA,
+            )
             .send()
             .await
         {
@@ -719,7 +755,10 @@ fn image_fallback_chain_is_multi_source_ordered_and_excludes_421_range() {
     let ips = crate::direct_dns::static_fallback_ips("i.pximg.net");
     let s: Vec<String> = ips.iter().map(|ip| ip.to_string()).collect();
     // pixez first, then pixiv-shaft, then pipixiv.
-    assert_eq!(&s[..3], &["210.140.139.133", "210.140.139.134", "210.140.139.131"]);
+    assert_eq!(
+        &s[..3],
+        &["210.140.139.133", "210.140.139.134", "210.140.139.131"]
+    );
     assert!(s.len() >= 10, "multi-fallback chain expected, got {s:?}");
     let mut dedup = s.clone();
     dedup.sort();
@@ -727,7 +766,10 @@ fn image_fallback_chain_is_multi_source_ordered_and_excludes_421_range() {
     assert_eq!(dedup.len(), s.len(), "duplicate IPs in chain");
     for ip in &s {
         let last: u8 = ip.rsplit('.').next().unwrap().parse().unwrap();
-        assert!(!(151..=160).contains(&last), "{ip} is in the No-SNI 421 range");
+        assert!(
+            !(151..=160).contains(&last),
+            "{ip} is in the No-SNI 421 range"
+        );
     }
     assert_eq!(crate::direct_dns::static_fallback_ips("s.pximg.net"), ips);
 }
@@ -735,10 +777,15 @@ fn image_fallback_chain_is_multi_source_ordered_and_excludes_421_range() {
 #[test]
 fn image_origin_filter_drops_poisoned_doh_answers() {
     use std::net::IpAddr;
-    let input: Vec<IpAddr> = ["66.220.149.32", "210.140.139.133", "104.18.10.118", "210.140.139.150"]
-        .iter()
-        .map(|s| s.parse().unwrap())
-        .collect();
+    let input: Vec<IpAddr> = [
+        "66.220.149.32",
+        "210.140.139.133",
+        "104.18.10.118",
+        "210.140.139.150",
+    ]
+    .iter()
+    .map(|s| s.parse().unwrap())
+    .collect();
     let out = crate::direct_dns::filter_pixiv_image_origin_ips(input);
     let s: Vec<String> = out.iter().map(|ip| ip.to_string()).collect();
     assert_eq!(s, vec!["210.140.139.133", "210.140.139.150"]);

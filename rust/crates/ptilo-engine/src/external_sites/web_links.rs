@@ -18,9 +18,8 @@ pub fn build_canonical_web_links(
     } else {
         base_url.trim().trim_end_matches('/').to_string()
     };
-    let enc = |s: &str| -> String {
-        url::form_urlencoded::byte_serialize(s.trim().as_bytes()).collect()
-    };
+    let enc =
+        |s: &str| -> String { url::form_urlencoded::byte_serialize(s.trim().as_bytes()).collect() };
     let nozomi_base = https_host(&["nozomi", "la"]);
     let sankaku_web = https_host(&["chan", "sankakucomplex", "com"]);
 
@@ -145,7 +144,10 @@ mod tests {
             None,
         );
         assert_eq!(links["postUrl"], "https://board.example/posts/888");
-        assert_eq!(links["tagUrl"], "https://board.example/posts?tags=ptilopsis");
+        assert_eq!(
+            links["tagUrl"],
+            "https://board.example/posts?tags=ptilopsis"
+        );
 
         let shimmie = build_canonical_web_links(
             ExternalSiteEngine::Shimmie2,

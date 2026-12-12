@@ -61,10 +61,7 @@ fn sanitize_filename_segment(raw: &str, max_len: usize) -> String {
             }
         })
         .collect();
-    let collapsed = cleaned
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join("_");
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join("_");
     let trimmed = collapsed.trim_matches(['.', '_', '-']);
     if trimmed.is_empty() {
         return "unknown".into();
@@ -100,15 +97,54 @@ pub fn render_filename_template(template: &str, ctx: &BulkTemplateContext) -> Pa
     };
     let source = sanitize_filename_segment(&ctx.source, 40);
     let artist = sanitize_filename_segment(
-        if ctx.artist.trim().is_empty() { "unknown_artist" } else { &ctx.artist },
+        if ctx.artist.trim().is_empty() {
+            "unknown_artist"
+        } else {
+            &ctx.artist
+        },
         48,
     );
     let id = sanitize_filename_segment(&ctx.id, 48);
-    let md5 = sanitize_filename_segment(if ctx.md5.trim().is_empty() { &ctx.id } else { &ctx.md5 }, 32);
-    let rating = sanitize_filename_segment(if ctx.rating.trim().is_empty() { "s" } else { &ctx.rating }, 12);
-    let title = sanitize_filename_segment(if ctx.title.trim().is_empty() { &ctx.id } else { &ctx.title }, 64);
-    let page = sanitize_filename_segment(if ctx.page.trim().is_empty() { "0" } else { &ctx.page }, 8);
-    let ext = sanitize_filename_segment(if ctx.ext.trim().is_empty() { "jpg" } else { &ctx.ext }, 8);
+    let md5 = sanitize_filename_segment(
+        if ctx.md5.trim().is_empty() {
+            &ctx.id
+        } else {
+            &ctx.md5
+        },
+        32,
+    );
+    let rating = sanitize_filename_segment(
+        if ctx.rating.trim().is_empty() {
+            "s"
+        } else {
+            &ctx.rating
+        },
+        12,
+    );
+    let title = sanitize_filename_segment(
+        if ctx.title.trim().is_empty() {
+            &ctx.id
+        } else {
+            &ctx.title
+        },
+        64,
+    );
+    let page = sanitize_filename_segment(
+        if ctx.page.trim().is_empty() {
+            "0"
+        } else {
+            &ctx.page
+        },
+        8,
+    );
+    let ext = sanitize_filename_segment(
+        if ctx.ext.trim().is_empty() {
+            "jpg"
+        } else {
+            &ctx.ext
+        },
+        8,
+    );
 
     let mut out = PathBuf::new();
     for raw_seg in tpl.split(['/', '\\']) {
@@ -190,7 +226,10 @@ pub fn plan_bulk_downloads(params: &Value) -> Result<Value, PtiloError> {
     let mut overwritten = 0usize;
 
     for (idx, item) in items.iter().enumerate() {
-        let source_id = item.get("sourceId").and_then(Value::as_str).unwrap_or("booru");
+        let source_id = item
+            .get("sourceId")
+            .and_then(Value::as_str)
+            .unwrap_or("booru");
         let native_id = item
             .get("nativeId")
             .or_else(|| item.get("id"))
@@ -218,9 +257,21 @@ pub fn plan_bulk_downloads(params: &Value) -> Result<Value, PtiloError> {
                 .unwrap_or("")
                 .to_string(),
             id: native_id.clone(),
-            md5: item.get("md5").and_then(Value::as_str).unwrap_or("").to_string(),
-            rating: item.get("rating").and_then(Value::as_str).unwrap_or("s").to_string(),
-            title: item.get("title").and_then(Value::as_str).unwrap_or("").to_string(),
+            md5: item
+                .get("md5")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            rating: item
+                .get("rating")
+                .and_then(Value::as_str)
+                .unwrap_or("s")
+                .to_string(),
+            title: item
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
             page: item
                 .get("page")
                 .and_then(Value::as_u64)
@@ -291,7 +342,10 @@ pub async fn execute_bulk_download_batch(
         .and_then(Value::as_u64)
         .unwrap_or(20)
         .clamp(1, 100) as usize;
-    let proxy_url = params.get("proxyUrl").and_then(Value::as_str).map(ToOwned::to_owned);
+    let proxy_url = params
+        .get("proxyUrl")
+        .and_then(Value::as_str)
+        .map(ToOwned::to_owned);
     let source_filter = params
         .get("sourceId")
         .and_then(Value::as_str)
@@ -374,7 +428,16 @@ pub async fn execute_bulk_download_batch(
             .map_err(sql_err)?;
             Ok(())
         });
-        jobs.push((key, source_id, media_url, dest, referer, cookie, ua, proxy_url.clone()));
+        jobs.push((
+            key,
+            source_id,
+            media_url,
+            dest,
+            referer,
+            cookie,
+            ua,
+            proxy_url.clone(),
+        ));
     }
 
     let results: Vec<Value> = stream::iter(jobs.into_iter().map(
@@ -468,7 +531,11 @@ pub async fn execute_bulk_download_batch(
             {
                 let ext = freya_download_core::extract_extension(dest_path);
                 let kind = freya_download_core::SharedMediaKind::from_extension(&ext);
-                let slot = if kind == freya_download_core::SharedMediaKind::Video { "video" } else { "p0" };
+                let slot = if kind == freya_download_core::SharedMediaKind::Video {
+                    "video"
+                } else {
+                    "p0"
+                };
                 let _ = freya_download_core::register_asset(
                     &layout,
                     freya_download_core::RegisterAssetRequest {
@@ -754,18 +821,12 @@ pub fn try_dispatch_wave4_local(
             json!({ "ok": true, "data": session })
         }
         "booru.session.get" => {
-            let source_id = params
-                .get("sourceId")
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let source_id = params.get("sourceId").and_then(Value::as_str).unwrap_or("");
             let session = load_site_session(conn, source_id)?;
             json!({ "ok": true, "data": { "sourceId": source_id, "session": session } })
         }
         "booru.session.clear" => {
-            let source_id = params
-                .get("sourceId")
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let source_id = params.get("sourceId").and_then(Value::as_str).unwrap_or("");
             let cleared = clear_site_session(conn, source_id)?;
             json!({ "ok": true, "data": { "sourceId": source_id, "cleared": cleared } })
         }
@@ -818,7 +879,10 @@ mod tests {
             ext: "png".into(),
         };
         let rel = render_filename_template("{source}/{artist}/{id}_{title}.{ext}", &ctx);
-        assert_eq!(rel.to_string_lossy(), "booru.danbooru/a_b_c_artist/12345_Hello__World.png");
+        assert_eq!(
+            rel.to_string_lossy(),
+            "booru.danbooru/a_b_c_artist/12345_Hello__World.png"
+        );
 
         let plan = plan_bulk_downloads(&json!({
             "rootDir": "/tmp/venire_bulk_test_nonexistent",
@@ -870,6 +934,10 @@ mod tests {
         assert_eq!(plan["sessionExpired"], false);
 
         assert!(clear_site_session(&conn, "booru.danbooru").expect("clear"));
-        assert!(load_site_session(&conn, "booru.danbooru").expect("get").is_none());
+        assert!(
+            load_site_session(&conn, "booru.danbooru")
+                .expect("get")
+                .is_none()
+        );
     }
 }

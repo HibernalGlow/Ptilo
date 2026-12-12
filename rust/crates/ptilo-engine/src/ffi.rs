@@ -31,10 +31,13 @@ fn runtime() -> &'static Runtime {
 }
 
 pub(crate) fn service() -> Result<&'static VendorPixivService, &'static str> {
-    SERVICE.get_or_init(|| match freya_desktop_storage::active_rust_path()? {
-        Some(db) => VendorPixivService::with_db_path(&db).map_err(|err| err.to_string()),
-        None => Ok(VendorPixivService::new()),
-    }).as_ref().map_err(String::as_str)
+    SERVICE
+        .get_or_init(|| match freya_desktop_storage::active_rust_path()? {
+            Some(db) => VendorPixivService::with_db_path(&db).map_err(|err| err.to_string()),
+            None => Ok(VendorPixivService::new()),
+        })
+        .as_ref()
+        .map_err(String::as_str)
 }
 
 /// Installs the host's writable SQLite path or `freya-init:{...}` spec before the first dispatch.
@@ -158,7 +161,12 @@ async fn dispatch_payload_async(method: &str, params_raw: &str) -> Value {
         Err(e) => {
             let msg = e.to_string();
             if !skip_log {
-                crate::diag_log::record("ERROR", "rpc", format!("{method} invalid json: {msg}"), None);
+                crate::diag_log::record(
+                    "ERROR",
+                    "rpc",
+                    format!("{method} invalid json: {msg}"),
+                    None,
+                );
             }
             return json!({
                 "ok": false,
@@ -176,7 +184,12 @@ async fn dispatch_payload_async(method: &str, params_raw: &str) -> Value {
         Ok(service) => service,
         Err(message) => {
             if !skip_log {
-                crate::diag_log::record("ERROR", "rpc", format!("{method} storage unavailable: {message}"), None);
+                crate::diag_log::record(
+                    "ERROR",
+                    "rpc",
+                    format!("{method} storage unavailable: {message}"),
+                    None,
+                );
             }
             return json!({
                 "ok": false,
@@ -291,7 +304,9 @@ pub unsafe extern "system" fn Java_org_nsh07_pomodoro_di_PtiloRustEngineBridge_n
     let Some(params) = (unsafe { read_java_string(env, params_json, "{}") }) else {
         return std::ptr::null_mut();
     };
-    let units: Vec<u16> = dispatch_cmp_json_string(&method, &params).encode_utf16().collect();
+    let units: Vec<u16> = dispatch_cmp_json_string(&method, &params)
+        .encode_utf16()
+        .collect();
     let Ok(len) = i32::try_from(units.len()) else {
         return std::ptr::null_mut();
     };

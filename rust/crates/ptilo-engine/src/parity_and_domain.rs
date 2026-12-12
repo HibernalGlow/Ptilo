@@ -76,13 +76,29 @@ pub fn try_dispatch_parity(
 }
 
 fn compile_secondary_filter(params: &Value) -> Value {
-    let keyword = params.get("keyword").and_then(Value::as_str).unwrap_or("").trim();
-    let content_type = params.get("contentType").and_then(Value::as_str).unwrap_or("all");
-    let ai_mode = params.get("aiMode").and_then(Value::as_str).unwrap_or("all");
-    let r18_mode = params.get("r18Mode").and_then(Value::as_str).unwrap_or("all");
+    let keyword = params
+        .get("keyword")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let content_type = params
+        .get("contentType")
+        .and_then(Value::as_str)
+        .unwrap_or("all");
+    let ai_mode = params
+        .get("aiMode")
+        .and_then(Value::as_str)
+        .unwrap_or("all");
+    let r18_mode = params
+        .get("r18Mode")
+        .and_then(Value::as_str)
+        .unwrap_or("all");
     let min_bookmarks = params.get("minBookmarks").and_then(Value::as_i64);
     let max_bookmarks = params.get("maxBookmarks").and_then(Value::as_i64);
-    let hide_bookmarked = params.get("hideBookmarked").and_then(Value::as_bool).unwrap_or(false);
+    let hide_bookmarked = params
+        .get("hideBookmarked")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
 
     let mut active_count = 0usize;
     if !keyword.is_empty() {
@@ -228,7 +244,9 @@ pub fn rank_discovery_candidates(params: &Value) -> Value {
     scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
     let items: Vec<Value> = scored
         .into_iter()
-        .map(|(score, item)| json!({ "rankScore": (score * 1000.0).round() / 1000.0, "work": item }))
+        .map(
+            |(score, item)| json!({ "rankScore": (score * 1000.0).round() / 1000.0, "work": item }),
+        )
         .collect();
     json!({ "items": items })
 }
@@ -312,35 +330,155 @@ pub fn analyze_tag_workspace(params: &Value) -> Value {
 }
 
 const BUILTIN_MCP_TOOLS: &[(&str, &str, &str)] = &[
-    ("auth_status", "ptilo auth status", "查看当前 Pixiv 登录状态与已保存账号数"),
-    ("search_illustrations", "ptilo search illustrations <keyword>", "按关键词、作品类别、匹配方式、排序、画幅/清晰度/收藏数/日期及 AI/R18 筛选搜索插画"),
-    ("preset_rank", "ptilo preset rank --preset <id>", "查询本地热度榜并在已有采集结果上进行临时二次筛选"),
-    ("list_local_pools", "ptilo pool list", "列出所有跨图源按需本地采集池及其状态、水位与已采集数量"),
-    ("create_local_pool", "ptilo pool create", "创建跨图源按需本地标签采集池"),
-    ("collect_local_pool", "ptilo pool collect --pool <pool_id>", "对指定本地采集池执行增量追新、历史游标回溯或热度快照刷新"),
-    ("query_local_pool", "ptilo pool query <expression>", "在本地倒排标签库中执行任意多 Tag AND/OR/-NOT 组合检索"),
-    ("search_novels", "ptilo search novels", "按关键词与排序搜索 Pixiv 小说"),
-    ("get_illustration", "ptilo illustration info", "获取指定插画的详细元数据"),
+    (
+        "auth_status",
+        "ptilo auth status",
+        "查看当前 Pixiv 登录状态与已保存账号数",
+    ),
+    (
+        "search_illustrations",
+        "ptilo search illustrations <keyword>",
+        "按关键词、作品类别、匹配方式、排序、画幅/清晰度/收藏数/日期及 AI/R18 筛选搜索插画",
+    ),
+    (
+        "preset_rank",
+        "ptilo preset rank --preset <id>",
+        "查询本地热度榜并在已有采集结果上进行临时二次筛选",
+    ),
+    (
+        "list_local_pools",
+        "ptilo pool list",
+        "列出所有跨图源按需本地采集池及其状态、水位与已采集数量",
+    ),
+    (
+        "create_local_pool",
+        "ptilo pool create",
+        "创建跨图源按需本地标签采集池",
+    ),
+    (
+        "collect_local_pool",
+        "ptilo pool collect --pool <pool_id>",
+        "对指定本地采集池执行增量追新、历史游标回溯或热度快照刷新",
+    ),
+    (
+        "query_local_pool",
+        "ptilo pool query <expression>",
+        "在本地倒排标签库中执行任意多 Tag AND/OR/-NOT 组合检索",
+    ),
+    (
+        "search_novels",
+        "ptilo search novels",
+        "按关键词与排序搜索 Pixiv 小说",
+    ),
+    (
+        "get_illustration",
+        "ptilo illustration info",
+        "获取指定插画的详细元数据",
+    ),
     ("add_bookmark", "ptilo bookmarks add", "收藏指定插画"),
-    ("remove_bookmark", "ptilo bookmarks remove", "取消收藏指定插画"),
-    ("list_bookmark_tags", "ptilo bookmarks tags", "列出收藏标签及其作品数量"),
-    ("list_bookmarks_by_tag", "ptilo bookmarks list --tag <tag>", "按收藏标签筛选收藏作品"),
-    ("rename_bookmark_tag", "ptilo bookmarks tag rename <old> <new>", "批量重命名收藏标签"),
-    ("delete_bookmark_tag", "ptilo bookmarks tag delete <tag>", "批量删除收藏标签"),
-    ("download_illustration", "ptilo download illustration", "下载指定插画全部原图并返回本地文件路径与大小"),
-    ("get_download_task", "ptilo tasks status", "查询下载任务状态与已写入文件"),
-    ("read_novel", "ptilo novel read", "读取指定 Pixiv 小说正文与上下章信息"),
-    ("export_novel", "ptilo novel export", "导出小说为本地 TXT/Markdown 文件"),
-    ("export_ugoira", "ptilo ugoira export <illust_id>", "导出指定动图为 GIF 动画或原始帧 ZIP 包"),
-    ("list_mutes", "ptilo mute list", "列出所有已屏蔽的标签、画师和作品"),
-    ("add_mute", "ptilo mute add", "添加标签、画师或特定作品至屏蔽规则"),
-    ("remove_mute", "ptilo mute remove", "从屏蔽规则中移除指定标签、画师或作品"),
-    ("get_following_users", "ptilo feed following-users", "获取当前登录账号关注的画师/创作者列表"),
-    ("list_watch_later", "ptilo watchlater list", "列出本地稍后再看队列中的全部作品"),
-    ("add_watch_later", "ptilo watchlater add <work_id>", "将指定作品添加至本地稍后再看列表"),
-    ("remove_watch_later", "ptilo watchlater remove <work_id>", "从本地稍后再看列表中移除指定作品"),
-    ("list_keeps", "ptilo keep list", "分页获取本地留存 (Keep) 作品 ID 与加入时间"),
-    ("add_keep", "ptilo keep add <artwork_id>", "将指定作品加入本地留存（幂等）"),
-    ("remove_keep", "ptilo keep remove <artwork_id>", "将指定作品从本地留存移除"),
-    ("check_keep", "ptilo keep status <artwork_id>", "查询指定作品的本地留存状态"),
+    (
+        "remove_bookmark",
+        "ptilo bookmarks remove",
+        "取消收藏指定插画",
+    ),
+    (
+        "list_bookmark_tags",
+        "ptilo bookmarks tags",
+        "列出收藏标签及其作品数量",
+    ),
+    (
+        "list_bookmarks_by_tag",
+        "ptilo bookmarks list --tag <tag>",
+        "按收藏标签筛选收藏作品",
+    ),
+    (
+        "rename_bookmark_tag",
+        "ptilo bookmarks tag rename <old> <new>",
+        "批量重命名收藏标签",
+    ),
+    (
+        "delete_bookmark_tag",
+        "ptilo bookmarks tag delete <tag>",
+        "批量删除收藏标签",
+    ),
+    (
+        "download_illustration",
+        "ptilo download illustration",
+        "下载指定插画全部原图并返回本地文件路径与大小",
+    ),
+    (
+        "get_download_task",
+        "ptilo tasks status",
+        "查询下载任务状态与已写入文件",
+    ),
+    (
+        "read_novel",
+        "ptilo novel read",
+        "读取指定 Pixiv 小说正文与上下章信息",
+    ),
+    (
+        "export_novel",
+        "ptilo novel export",
+        "导出小说为本地 TXT/Markdown 文件",
+    ),
+    (
+        "export_ugoira",
+        "ptilo ugoira export <illust_id>",
+        "导出指定动图为 GIF 动画或原始帧 ZIP 包",
+    ),
+    (
+        "list_mutes",
+        "ptilo mute list",
+        "列出所有已屏蔽的标签、画师和作品",
+    ),
+    (
+        "add_mute",
+        "ptilo mute add",
+        "添加标签、画师或特定作品至屏蔽规则",
+    ),
+    (
+        "remove_mute",
+        "ptilo mute remove",
+        "从屏蔽规则中移除指定标签、画师或作品",
+    ),
+    (
+        "get_following_users",
+        "ptilo feed following-users",
+        "获取当前登录账号关注的画师/创作者列表",
+    ),
+    (
+        "list_watch_later",
+        "ptilo watchlater list",
+        "列出本地稍后再看队列中的全部作品",
+    ),
+    (
+        "add_watch_later",
+        "ptilo watchlater add <work_id>",
+        "将指定作品添加至本地稍后再看列表",
+    ),
+    (
+        "remove_watch_later",
+        "ptilo watchlater remove <work_id>",
+        "从本地稍后再看列表中移除指定作品",
+    ),
+    (
+        "list_keeps",
+        "ptilo keep list",
+        "分页获取本地留存 (Keep) 作品 ID 与加入时间",
+    ),
+    (
+        "add_keep",
+        "ptilo keep add <artwork_id>",
+        "将指定作品加入本地留存（幂等）",
+    ),
+    (
+        "remove_keep",
+        "ptilo keep remove <artwork_id>",
+        "将指定作品从本地留存移除",
+    ),
+    (
+        "check_keep",
+        "ptilo keep status <artwork_id>",
+        "查询指定作品的本地留存状态",
+    ),
 ];

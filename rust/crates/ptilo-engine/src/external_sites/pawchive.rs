@@ -212,9 +212,9 @@ pub fn extract_cloud_links(content: &str, embed: Option<&Value>) -> Vec<(String,
         ("mediafire", "com"),
         ("1drv", "ms"),
     ];
-    for token in content.split(|c: char| {
-        c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '(' | ')')
-    }) {
+    for token in content
+        .split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '(' | ')'))
+    {
         let trimmed = token.trim_end_matches(|c: char| matches!(c, '.' | ',' | ';' | ')'));
         if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
             continue;
@@ -459,9 +459,11 @@ pub fn map_post_json(
         .or_else(|| raw.get("score"))
         .and_then(Value::as_i64)
         .unwrap_or(0) as i32;
-    let published_at = ["published", "added", "edited"]
-        .iter()
-        .find_map(|k| raw.get(*k).and_then(value_to_string).filter(|s| !s.is_empty()));
+    let published_at = ["published", "added", "edited"].iter().find_map(|k| {
+        raw.get(*k)
+            .and_then(value_to_string)
+            .filter(|s| !s.is_empty())
+    });
 
     Some(ExternalPostItem {
         source_id: source_id.to_string(),
@@ -1055,7 +1057,11 @@ mod tests {
         assert_eq!(mapped.native_id, "fanbox:artist42:99001");
         assert_eq!(mapped.attachments.len(), 3);
         assert_eq!(mapped.page_urls.len(), 1);
-        assert!(mapped.preview_url.ends_with("/thumbnail/data/aa/bb/aabb1122.png"));
+        assert!(
+            mapped
+                .preview_url
+                .ends_with("/thumbnail/data/aa/bb/aabb1122.png")
+        );
         assert_eq!(
             mapped.media_headers.get("Referer").map(String::as_str),
             Some(format!("{base}/").as_str())

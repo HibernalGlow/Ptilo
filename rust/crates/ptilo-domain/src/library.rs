@@ -158,15 +158,16 @@ pub fn filter_library_items(
             }
         }
         if !item.author_id.is_empty() {
-            let entry = artist_map
-                .entry(item.author_id.clone())
-                .or_insert_with(|| ArtistSummaryEntry {
-                    artist_id: item.author_id.clone(),
-                    artist_name: item.author_name.clone(),
-                    works_count: 0,
-                    total_bookmarks: 0,
-                    sample_work_id: item.id.clone(),
-                });
+            let entry =
+                artist_map
+                    .entry(item.author_id.clone())
+                    .or_insert_with(|| ArtistSummaryEntry {
+                        artist_id: item.author_id.clone(),
+                        artist_name: item.author_name.clone(),
+                        works_count: 0,
+                        total_bookmarks: 0,
+                        sample_work_id: item.id.clone(),
+                    });
             entry.works_count += 1;
             entry.total_bookmarks = entry.total_bookmarks.saturating_add(item.bookmarks.max(0));
         }
@@ -201,7 +202,9 @@ pub fn filter_library_items(
     match sort.as_str() {
         "oldest" => matched.sort_by(|a, b| a.1.added_at.cmp(&b.1.added_at).then(a.0.cmp(&b.0))),
         "recent" => matched.sort_by(|a, b| b.1.added_at.cmp(&a.1.added_at).then(a.0.cmp(&b.0))),
-        "bookmarks" => matched.sort_by(|a, b| b.1.bookmarks.cmp(&a.1.bookmarks).then(a.0.cmp(&b.0))),
+        "bookmarks" => {
+            matched.sort_by(|a, b| b.1.bookmarks.cmp(&a.1.bookmarks).then(a.0.cmp(&b.0)))
+        }
         "title" => matched.sort_by(|a, b| {
             a.1.title
                 .to_ascii_lowercase()

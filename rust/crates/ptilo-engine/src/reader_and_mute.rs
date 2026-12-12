@@ -102,8 +102,8 @@ pub fn step_wheel_inertia(
 
     // While absorbing inertia in the same direction, require a clear new impulse spike.
     if next.absorbing_inertia {
-        let is_new_impulse =
-            abs_delta > next.last_abs_delta * cfg.impulse_ratio && abs_delta >= cfg.min_impulse_delta;
+        let is_new_impulse = abs_delta > next.last_abs_delta * cfg.impulse_ratio
+            && abs_delta >= cfg.min_impulse_delta;
         next.last_event_ms = now_ms;
         next.last_abs_delta = abs_delta;
         if !is_new_impulse {
@@ -187,10 +187,14 @@ pub fn try_dispatch_reader_and_mute(
                 })?
                 .unwrap_or_default();
             let delta = params.get("delta").and_then(Value::as_f64).unwrap_or(0.0);
-            let ts = params.get("nowMs").and_then(Value::as_i64).unwrap_or(now_ms);
+            let ts = params
+                .get("nowMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             let output = step_wheel_inertia(&state, delta, ts, &cfg);
-            let data = serde_json::to_value(output)
-                .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+            let data = serde_json::to_value(output).map_err(|e| PtiloError::Internal {
+                message: e.to_string(),
+            })?;
             json!({ "ok": true, "data": data })
         }
         "mute.context.get" => {
@@ -199,7 +203,12 @@ pub fn try_dispatch_reader_and_mute(
         }
         "mute.context.set" => {
             if let Some(enabled) = params.get("enabled").and_then(Value::as_bool) {
-                upsert_kv(conn, "mute.browsing.enabled", if enabled { "true" } else { "false" }, now_ms)?;
+                upsert_kv(
+                    conn,
+                    "mute.browsing.enabled",
+                    if enabled { "true" } else { "false" },
+                    now_ms,
+                )?;
             }
             if let Some(ctx) = params.get("context").and_then(Value::as_str)
                 && let Some(enabled) = params.get("contextEnabled").and_then(Value::as_bool)
@@ -219,7 +228,10 @@ pub fn try_dispatch_reader_and_mute(
             json!({ "ok": true, "data": settings })
         }
         "mute.filter_works" => {
-            let context = params.get("context").and_then(Value::as_str).unwrap_or("discover");
+            let context = params
+                .get("context")
+                .and_then(Value::as_str)
+                .unwrap_or("discover");
             let items = params
                 .get("items")
                 .and_then(Value::as_array)
@@ -296,7 +308,10 @@ fn load_mute_sets(
     let mut stmt = conn
         .prepare("SELECT tagName FROM ptilo_muted_tags;")
         .map_err(sql_err)?;
-    for row in stmt.query_map([], |r| r.get::<_, String>(0)).map_err(sql_err)? {
+    for row in stmt
+        .query_map([], |r| r.get::<_, String>(0))
+        .map_err(sql_err)?
+    {
         if let Ok(t) = row {
             tags.insert(t.trim().to_lowercase());
         }
@@ -306,7 +321,10 @@ fn load_mute_sets(
     let mut u_stmt = conn
         .prepare("SELECT userId FROM ptilo_muted_users;")
         .map_err(sql_err)?;
-    for row in u_stmt.query_map([], |r| r.get::<_, i64>(0)).map_err(sql_err)? {
+    for row in u_stmt
+        .query_map([], |r| r.get::<_, i64>(0))
+        .map_err(sql_err)?
+    {
         if let Ok(id) = row {
             users.insert(id);
         }
@@ -316,7 +334,10 @@ fn load_mute_sets(
     let mut w_stmt = conn
         .prepare("SELECT workId FROM ptilo_muted_works;")
         .map_err(sql_err)?;
-    for row in w_stmt.query_map([], |r| r.get::<_, i64>(0)).map_err(sql_err)? {
+    for row in w_stmt
+        .query_map([], |r| r.get::<_, i64>(0))
+        .map_err(sql_err)?
+    {
         if let Ok(id) = row {
             works.insert(id);
         }
@@ -331,9 +352,10 @@ fn is_work_muted(
     muted_users: &HashSet<i64>,
     muted_works: &HashSet<i64>,
 ) -> bool {
-    let work_id = item
-        .get("id")
-        .and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+    let work_id = item.get("id").and_then(|v| {
+        v.as_i64()
+            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    });
     if let Some(wid) = work_id
         && muted_works.contains(&wid)
     {
@@ -343,7 +365,10 @@ fn is_work_muted(
     let author_id = item
         .get("authorId")
         .or_else(|| item.get("userId"))
-        .and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())));
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        });
     if let Some(uid) = author_id
         && muted_users.contains(&uid)
     {

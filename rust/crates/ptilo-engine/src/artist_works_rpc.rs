@@ -10,8 +10,8 @@ use crate::artist_works::{
     filter_works, merge_works, works_to_json,
 };
 use crate::external_sites::{
-    ExternalPostItem, ExternalSearchRequest, ExternalSiteCredentials, ExternalSiteEngine,
-    pawchive, search_external_site,
+    ExternalPostItem, ExternalSearchRequest, ExternalSiteCredentials, ExternalSiteEngine, pawchive,
+    search_external_site,
 };
 
 fn s(v: &Value, k: &str) -> String {
@@ -31,7 +31,11 @@ pub fn summary_to_item(v: &Value) -> ExternalPostItem {
     let strings = |k: &str| -> Vec<String> {
         v.get(k)
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
             .unwrap_or_default()
     };
     ExternalPostItem {
@@ -58,19 +62,28 @@ pub fn summary_to_item(v: &Value) -> ExternalPostItem {
         description: s(v, "caption"),
         source_url: s(v, "sourceUrl"),
         primary_file_type: s(v, "primaryFileType"),
-        creator_service: v.get("creatorService").and_then(Value::as_str).map(str::to_string),
+        creator_service: v
+            .get("creatorService")
+            .and_then(Value::as_str)
+            .map(str::to_string),
         attachments: v
             .get("attachments")
             .and_then(|m| serde_json::from_value(m.clone()).ok())
             .unwrap_or_default(),
-        published_at: v.get("publishedAt").and_then(Value::as_str).map(str::to_string),
+        published_at: v
+            .get("publishedAt")
+            .and_then(Value::as_str)
+            .map(str::to_string),
     }
 }
 
 /// `handles: [workspaceId]` or a single `workspaceId`.
 pub fn parse_handles(params: &Value) -> Result<Vec<SourceHandle>, PtiloError> {
     let ids: Vec<String> = match params.get("handles").and_then(Value::as_array) {
-        Some(a) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+        Some(a) => a
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect(),
         None => params
             .get("workspaceId")
             .and_then(Value::as_str)
@@ -96,8 +109,16 @@ async fn fetch_handle(
     let base = creds.effective_base(engine, &h.engine, "");
     if let (HandleKind::Creator, Some(service)) = (&h.kind, &h.service) {
         let rows = pawchive::fetch_creator_posts(
-            engine, &h.engine, &base, service, &h.native_id,
-            cur.page.saturating_sub(1), limit, None, None, creds,
+            engine,
+            &h.engine,
+            &base,
+            service,
+            &h.native_id,
+            cur.page.saturating_sub(1),
+            limit,
+            None,
+            None,
+            creds,
         )
         .await?;
         return Ok(rows.iter().map(summary_to_item).collect());
@@ -110,7 +131,10 @@ async fn fetch_handle(
         query: h.native_id.clone(),
         page: cur.page.max(1),
         limit,
-        sort: serde_json::to_value(sort).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default(),
+        sort: serde_json::to_value(sort)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default(),
         cursor: None,
         creator_service: None,
         ratings: Vec::new(),
@@ -121,8 +145,17 @@ async fn fetch_handle(
 
 pub async fn rpc_works(params: &Value) -> Result<Value, PtiloError> {
     let handles = parse_handles(params)?;
-    let sort = WorksSort::parse(params.get("sort").and_then(Value::as_str).unwrap_or("date_desc"));
-    let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(30).clamp(1, 100) as u32;
+    let sort = WorksSort::parse(
+        params
+            .get("sort")
+            .and_then(Value::as_str)
+            .unwrap_or("date_desc"),
+    );
+    let limit = params
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(30)
+        .clamp(1, 100) as u32;
     let mut cursor = CompositeCursor::decode(params.get("cursor").and_then(Value::as_str))?;
     let creds = ExternalSiteCredentials::from_params(params);
     let keys: Vec<String> = handles.iter().map(SourceHandle::key).collect();
@@ -155,12 +188,21 @@ pub async fn rpc_works(params: &Value) -> Result<Value, PtiloError> {
             }),
             Some(Ok(items)) => {
                 let n = items.len();
-                cursor.0.insert(key.clone(), HandleCursor {
-                    page: cur.page + 1,
-                    offset: 0,
-                    exhausted: (n as u32) < limit,
+                cursor.0.insert(
+                    key.clone(),
+                    HandleCursor {
+                        page: cur.page + 1,
+                        offset: 0,
+                        exhausted: (n as u32) < limit,
+                    },
+                );
+                statuses.push(SourceStatus {
+                    handle: key,
+                    state: SourceState::Ok,
+                    count: n,
+                    sort_local,
+                    message: None,
                 });
-                statuses.push(SourceStatus { handle: key, state: SourceState::Ok, count: n, sort_local, message: None });
                 batches.push(items);
             }
             Some(Err(e)) => {
@@ -181,7 +223,10 @@ pub async fn rpc_works(params: &Value) -> Result<Value, PtiloError> {
         params.get("query").and_then(Value::as_str),
         params.get("tag").and_then(Value::as_str),
     );
-    let external: Vec<String> = keys.into_iter().filter(|k| !k.starts_with("pixiv:")).collect();
+    let external: Vec<String> = keys
+        .into_iter()
+        .filter(|k| !k.starts_with("pixiv:"))
+        .collect();
     let done = cursor.all_exhausted(&external);
     Ok(works_to_json(&works, &statuses, &cursor, deduped, done))
 }
@@ -210,7 +255,10 @@ mod tests {
     fn parses_handle_lists() {
         let h = parse_handles(&json!({"handles": ["123", "booru:kemono:fanbox:4"]})).unwrap();
         assert_eq!(h.len(), 2);
-        assert_eq!(parse_handles(&json!({"workspaceId": "booru:e621:owl"})).unwrap()[0].key(), "e621:tag:owl");
+        assert_eq!(
+            parse_handles(&json!({"workspaceId": "booru:e621:owl"})).unwrap()[0].key(),
+            "e621:tag:owl"
+        );
         assert!(parse_handles(&json!({})).is_err());
     }
 

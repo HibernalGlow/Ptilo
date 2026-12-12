@@ -254,10 +254,15 @@ impl EffectiveNetworkConfig {
             cfg.app_api_proxy = s;
         }
         let default_timeout = if cfg.direct_connect { 20 } else { 15 };
-        cfg.image_read_timeout_secs =
-            read_i64_kv(kv, &["network.imageReadTimeoutSeconds", "network.imageReadTimeout"])
-                .unwrap_or(default_timeout)
-                .clamp(5, 120) as u64;
+        cfg.image_read_timeout_secs = read_i64_kv(
+            kv,
+            &[
+                "network.imageReadTimeoutSeconds",
+                "network.imageReadTimeout",
+            ],
+        )
+        .unwrap_or(default_timeout)
+        .clamp(5, 120) as u64;
         if let Some(b) = read_bool_kv(kv, &["network.imageLoadRetryOnStall"]) {
             cfg.image_load_retry_on_stall = b;
         }
@@ -275,9 +280,10 @@ impl EffectiveNetworkConfig {
         if let Some(p) = read_i64_kv(kv, &["network.desktopProxyPort"]) {
             cfg.desktop_proxy_port = p.clamp(1, 65535) as u16;
         }
-        if let Some(b) =
-            read_bool_kv(kv, &["network.bypassSystemProxy", "network.bypass_system_proxy"])
-        {
+        if let Some(b) = read_bool_kv(
+            kv,
+            &["network.bypassSystemProxy", "network.bypass_system_proxy"],
+        ) {
             cfg.bypass_system_proxy = b;
         }
 
@@ -382,7 +388,10 @@ impl EffectiveNetworkConfig {
             self.explicit_proxy_url()
         };
         let reverse_proxy = !self.app_api_proxy.trim().is_empty()
-            && matches!(target, PixivNetworkTarget::AppApi | PixivNetworkTarget::OAuth);
+            && matches!(
+                target,
+                PixivNetworkTarget::AppApi | PixivNetworkTarget::OAuth
+            );
 
         if explicit_proxy.is_some() || reverse_proxy {
             let strategy = if requested_mode == PixivNetworkMode::Enhanced {
@@ -466,7 +475,10 @@ impl EffectiveNetworkConfig {
 }
 
 pub fn is_official_image_host(host: &str) -> bool {
-    matches!(host.trim().to_ascii_lowercase().as_str(), IMAGE_HOST | STATIC_IMAGE_HOST)
+    matches!(
+        host.trim().to_ascii_lowercase().as_str(),
+        IMAGE_HOST | STATIC_IMAGE_HOST
+    )
 }
 
 pub fn is_official_pixiv_host(host: &str) -> bool {

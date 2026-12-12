@@ -252,7 +252,11 @@ pub fn compute_stats_overview(input: &StatsComputeInput) -> StatsOverviewResult 
         .iter()
         .map(|(tag, &views)| {
             let bm = tag_bookmarks.get(tag).copied().unwrap_or(0);
-            let rate = if views > 0 { (bm * 100 / views).min(100) } else { 0 };
+            let rate = if views > 0 {
+                (bm * 100 / views).min(100)
+            } else {
+                0
+            };
             RankedFacetEntry {
                 name: tag.clone(),
                 views,
@@ -268,7 +272,11 @@ pub fn compute_stats_overview(input: &StatsComputeInput) -> StatsOverviewResult 
         .iter()
         .map(|(tag, &bm)| {
             let views = tag_views.get(tag).copied().unwrap_or(bm);
-            let rate = if views > 0 { (bm * 100 / views).min(100) } else { 0 };
+            let rate = if views > 0 {
+                (bm * 100 / views).min(100)
+            } else {
+                0
+            };
             RankedFacetEntry {
                 name: tag.clone(),
                 views,
@@ -284,7 +292,11 @@ pub fn compute_stats_overview(input: &StatsComputeInput) -> StatsOverviewResult 
         .iter()
         .map(|(name, &views)| {
             let bm = artist_bookmarks.get(name).copied().unwrap_or(0);
-            let rate = if views > 0 { (bm * 100 / views).min(100) } else { 0 };
+            let rate = if views > 0 {
+                (bm * 100 / views).min(100)
+            } else {
+                0
+            };
             RankedFacetEntry {
                 name: name.clone(),
                 views,
@@ -332,7 +344,11 @@ pub fn compute_stats_overview(input: &StatsComputeInput) -> StatsOverviewResult 
     ];
 
     StatsOverviewResult {
-        range: if range.is_empty() { "30d".into() } else { range },
+        range: if range.is_empty() {
+            "30d".into()
+        } else {
+            range
+        },
         overview: StatsOverviewMetrics {
             total_views,
             unique_works_viewed: work_ids.len(),
@@ -351,7 +367,11 @@ pub fn compute_stats_overview(input: &StatsComputeInput) -> StatsOverviewResult 
             watch_later_count: input.watch_later_count,
             following_artist_count: input.following_artist_count,
             active_streak_days: usize::from(total_views > 0 || total_bookmarks > 0),
-            last_active_date_iso: if total_views > 0 { "今天".into() } else { "暂无".into() },
+            last_active_date_iso: if total_views > 0 {
+                "今天".into()
+            } else {
+                "暂无".into()
+            },
         },
         trend_series,
         heatmap_cells,

@@ -11,7 +11,9 @@ use rustls::crypto::CryptoProvider;
 use rustls::crypto::aws_lc_rs::{default_provider, hpke::ALL_SUPPORTED_SUITES};
 use rustls::internal::msgs::codec::Codec;
 use rustls::pki_types::{CertificateDer, EchConfigListBytes, ServerName, UnixTime};
-use rustls::{ClientConfig, DigitallySignedStruct, Error as TlsError, RootCertStore, SignatureScheme};
+use rustls::{
+    ClientConfig, DigitallySignedStruct, Error as TlsError, RootCertStore, SignatureScheme,
+};
 
 pub const DEFAULT_PIXIV_UA: &str = "PixivAndroidApp/5.0.234 (Android 11; Pixel 5)";
 pub const PIXIV_REFERER: &str = "https://app-api.pixiv.net/";

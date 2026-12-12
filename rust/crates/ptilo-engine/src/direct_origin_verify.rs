@@ -23,7 +23,10 @@ fn verdicts() -> &'static Mutex<HashMap<IpAddr, (bool, Instant)>> {
 }
 
 fn builtin_origins() -> Vec<IpAddr> {
-    FALLBACK_IMAGE_IPS.iter().filter_map(|s| s.parse().ok()).collect()
+    FALLBACK_IMAGE_IPS
+        .iter()
+        .filter_map(|s| s.parse().ok())
+        .collect()
 }
 
 fn cached_verdict(ip: IpAddr) -> Option<bool> {
@@ -70,10 +73,7 @@ async fn probe_origin(ip: IpAddr, cfg: &EffectiveNetworkConfig) -> bool {
 
 /// Keeps built-in and probe-proven origins (order preserved). Falls back to the built-in
 /// chain when nothing survives. Custom `bypass_sni_hosts` entries are passed through as-is.
-pub async fn keep_verified_origins(
-    ips: Vec<IpAddr>,
-    cfg: &EffectiveNetworkConfig,
-) -> Vec<IpAddr> {
+pub async fn keep_verified_origins(ips: Vec<IpAddr>, cfg: &EffectiveNetworkConfig) -> Vec<IpAddr> {
     if cfg
         .bypass_sni_hosts
         .get(IMAGE_HOST)

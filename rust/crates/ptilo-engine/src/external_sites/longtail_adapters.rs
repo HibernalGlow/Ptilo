@@ -2,7 +2,9 @@ use std::collections::{BTreeMap, HashSet};
 
 use futures_util::stream::{self, StreamExt};
 use ptilo_contracts::PtiloError;
-use reqwest::header::{ACCEPT_ENCODING, COOKIE, HeaderMap, HeaderValue, ORIGIN, RANGE, REFERER, USER_AGENT};
+use reqwest::header::{
+    ACCEPT_ENCODING, COOKIE, HeaderMap, HeaderValue, ORIGIN, RANGE, REFERER, USER_AGENT,
+};
 use serde_json::{Value, json};
 
 use super::{
@@ -24,7 +26,11 @@ fn nozomi_content_url() -> String {
     https_host(&["j", "gold-usergeneratedcontent", "net"])
 }
 
-pub(super) fn build_headers(creds: &ExternalSiteCredentials, referer: Option<&str>, origin: Option<&str>) -> HeaderMap {
+pub(super) fn build_headers(
+    creds: &ExternalSiteCredentials,
+    referer: Option<&str>,
+    origin: Option<&str>,
+) -> HeaderMap {
     let mut headers = HeaderMap::new();
     let ua = if creds.user_agent.trim().is_empty() {
         LONGTAIL_UA
@@ -72,7 +78,11 @@ fn resolve_relative_url(base_url: &str, raw: &str) -> String {
 }
 
 pub(super) fn infer_file_type_from_url(url: &str) -> String {
-    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
     if path.ends_with(".mp4") || path.ends_with(".webm") || path.ends_with(".mov") {
         "video".into()
     } else if path.ends_with(".gif") {
@@ -109,7 +119,11 @@ fn extract_xml_attr(tag_body: &str, attr_name: &str) -> Option<String> {
     None
 }
 
-pub fn parse_shimmie2_xml_posts(source_id: &str, base_url: &str, xml: &str) -> Vec<ExternalPostItem> {
+pub fn parse_shimmie2_xml_posts(
+    source_id: &str,
+    base_url: &str,
+    xml: &str,
+) -> Vec<ExternalPostItem> {
     let mut items = Vec::new();
     let mut cursor = xml;
     while let Some(open_idx) = cursor.find('<') {
@@ -172,7 +186,11 @@ pub fn parse_shimmie2_xml_posts(source_id: &str, base_url: &str, xml: &str) -> V
             md5,
             preview_url,
             file_url: file_url.clone(),
-            page_urls: if file_url.is_empty() { vec![] } else { vec![file_url] },
+            page_urls: if file_url.is_empty() {
+                vec![]
+            } else {
+                vec![file_url]
+            },
             tags,
             media_headers: BTreeMap::new(),
             description: String::new(),
@@ -190,10 +208,12 @@ pub fn parse_shimmie2_xml_posts(source_id: &str, base_url: &str, xml: &str) -> V
     items
 }
 
-pub async fn search_shimmie2(req: &ExternalSearchRequest) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req
-        .credentials
-        .effective_base(ExternalSiteEngine::Shimmie2, &req.source_id, &req.base_url);
+pub async fn search_shimmie2(
+    req: &ExternalSearchRequest,
+) -> Result<ExternalSearchResponse, PtiloError> {
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::Shimmie2, &req.source_id, &req.base_url);
     let page = req.page.max(1);
     let limit = req.limit.clamp(1, 100);
     let mut joined_tags: Vec<String> = req.tags.clone();
@@ -202,18 +222,26 @@ pub async fn search_shimmie2(req: &ExternalSearchRequest) -> Result<ExternalSear
     }
     let mut url = format!("{base}/api/danbooru/find_posts?page={page}&limit={limit}");
     if !joined_tags.is_empty() {
-        let enc: String = url::form_urlencoded::byte_serialize(joined_tags.join(" ").as_bytes()).collect();
+        let enc: String =
+            url::form_urlencoded::byte_serialize(joined_tags.join(" ").as_bytes()).collect();
         url.push_str(&format!("&tags={enc}"));
     }
     if !req.credentials.api_key.trim().is_empty() {
-        let enc: String = url::form_urlencoded::byte_serialize(req.credentials.api_key.trim().as_bytes()).collect();
+        let enc: String =
+            url::form_urlencoded::byte_serialize(req.credentials.api_key.trim().as_bytes())
+                .collect();
         url.push_str(&format!("&api_key={enc}"));
     }
     let client = build_http_client(&req.credentials.proxy_url, 20)?;
     let headers = build_headers(&req.credentials, Some(&format!("{base}/")), None);
-    let resp = client.get(&url).headers(headers).send().await.map_err(|e| PtiloError::Internal {
-        message: format!("shimmie2 request failed: {e}"),
-    })?;
+    let resp = client
+        .get(&url)
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("shimmie2 request failed: {e}"),
+        })?;
     if !resp.status().is_success() {
         return Err(PtiloError::Internal {
             message: format!("shimmie2 HTTP {}", resp.status().as_u16()),
@@ -253,16 +281,23 @@ pub async fn fetch_shimmie2_post(
         credentials: creds.clone(),
     };
     let res = search_shimmie2(&req).await?;
-    res.items.into_iter().next().ok_or_else(|| PtiloError::NotFound {
-        message: format!("shimmie2 post {post_id} not found"),
-    })
+    res.items
+        .into_iter()
+        .next()
+        .ok_or_else(|| PtiloError::NotFound {
+            message: format!("shimmie2 post {post_id} not found"),
+        })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 2. Eshuushuu Adapter (JSON /api/v1/images)
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub fn parse_eshuushuu_post_json(source_id: &str, base_url: &str, v: &Value) -> Option<ExternalPostItem> {
+pub fn parse_eshuushuu_post_json(
+    source_id: &str,
+    base_url: &str,
+    v: &Value,
+) -> Option<ExternalPostItem> {
     let id = v.get("image_id").and_then(Value::as_u64)?.to_string();
     let file_url = v
         .get("url")
@@ -298,11 +333,19 @@ pub fn parse_eshuushuu_post_json(source_id: &str, base_url: &str, v: &Value) -> 
         .and_then(Value::as_array)
         .map(|arr| {
             arr.iter()
-                .filter_map(|t| t.get("title").and_then(Value::as_str).map(ToOwned::to_owned))
+                .filter_map(|t| {
+                    t.get("title")
+                        .and_then(Value::as_str)
+                        .map(ToOwned::to_owned)
+                })
                 .collect()
         })
         .unwrap_or_default();
-    let caption = v.get("caption").and_then(Value::as_str).unwrap_or_default().to_string();
+    let caption = v
+        .get("caption")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
     let title = if !caption.trim().is_empty() {
         caption.clone()
     } else {
@@ -326,10 +369,18 @@ pub fn parse_eshuushuu_post_json(source_id: &str, base_url: &str, v: &Value) -> 
         height: v.get("height").and_then(Value::as_i64).unwrap_or(0) as i32,
         score: favorites,
         favorite_count: favorites,
-        md5: v.get("md5_hash").and_then(Value::as_str).unwrap_or_default().to_string(),
+        md5: v
+            .get("md5_hash")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
         preview_url,
         file_url: file_url.clone(),
-        page_urls: if file_url.is_empty() { vec![] } else { vec![file_url] },
+        page_urls: if file_url.is_empty() {
+            vec![]
+        } else {
+            vec![file_url]
+        },
         tags,
         media_headers: BTreeMap::new(),
         description: caption,
@@ -337,14 +388,21 @@ pub fn parse_eshuushuu_post_json(source_id: &str, base_url: &str, v: &Value) -> 
         primary_file_type: file_type,
         creator_service: None,
         attachments: Vec::new(),
-        published_at: v.get("date_added").and_then(Value::as_str).map(ToOwned::to_owned),
+        published_at: v
+            .get("date_added")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
     })
 }
 
-pub async fn search_eshuushuu(req: &ExternalSearchRequest) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req
-        .credentials
-        .effective_base(ExternalSiteEngine::Eshuushuu, &req.source_id, &req.base_url);
+pub async fn search_eshuushuu(
+    req: &ExternalSearchRequest,
+) -> Result<ExternalSearchResponse, PtiloError> {
+    let base = req.credentials.effective_base(
+        ExternalSiteEngine::Eshuushuu,
+        &req.source_id,
+        &req.base_url,
+    );
     let page = req.page.max(1);
     let limit = req.limit.clamp(1, 50);
     let client = build_http_client(&req.credentials.proxy_url, 20)?;
@@ -391,9 +449,14 @@ pub async fn search_eshuushuu(req: &ExternalSearchRequest) -> Result<ExternalSea
         url.push_str(&format!("&tags={}", tag_ids.join("+")));
     }
 
-    let resp = client.get(&url).headers(headers).send().await.map_err(|e| PtiloError::Internal {
-        message: format!("eshuushuu request failed: {e}"),
-    })?;
+    let resp = client
+        .get(&url)
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("eshuushuu request failed: {e}"),
+        })?;
     if !resp.status().is_success() {
         return Err(PtiloError::Internal {
             message: format!("eshuushuu HTTP {}", resp.status().as_u16()),
@@ -430,9 +493,14 @@ pub async fn fetch_eshuushuu_post(
     let url = format!("{base}/api/v1/images/{post_id}");
     let client = build_http_client(&creds.proxy_url, 20)?;
     let headers = build_headers(creds, Some(&format!("{base}/")), None);
-    let resp = client.get(&url).headers(headers).send().await.map_err(|e| PtiloError::Internal {
-        message: format!("eshuushuu detail failed: {e}"),
-    })?;
+    let resp = client
+        .get(&url)
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("eshuushuu detail failed: {e}"),
+        })?;
     if !resp.status().is_success() {
         return Err(PtiloError::NotFound {
             message: format!("eshuushuu post {post_id} HTTP {}", resp.status().as_u16()),
@@ -514,11 +582,7 @@ pub fn parse_nozomi_post_json(source_id: &str, raw: &Value) -> Option<ExternalPo
     let is_video = matches!(
         primary.get("is_video").or_else(|| raw.get("is_video")),
         Some(Value::Bool(true))
-    ) || primary
-        .get("is_video")
-        .and_then(Value::as_i64)
-        .unwrap_or(0)
-        != 0;
+    ) || primary.get("is_video").and_then(Value::as_i64).unwrap_or(0) != 0;
     let file_url = if data_id.is_empty() {
         String::new()
     } else {
@@ -532,7 +596,11 @@ pub fn parse_nozomi_post_json(source_id: &str, raw: &Value) -> Option<ExternalPo
     let mut page_urls = Vec::new();
     if let Some(arr) = media_entries {
         for m in arr {
-            if let Some(did) = m.get("dataid").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            if let Some(did) = m
+                .get("dataid")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
                 let mt = m.get("type").and_then(Value::as_str).unwrap_or("jpg");
                 let vid = m.get("is_video").and_then(Value::as_bool).unwrap_or(false);
                 page_urls.push(nozomi_media_url(did, mt, vid));
@@ -548,7 +616,11 @@ pub fn parse_nozomi_post_json(source_id: &str, raw: &Value) -> Option<ExternalPo
     for field in ["artist", "copyright", "character", "general"] {
         if let Some(arr) = raw.get(field).and_then(Value::as_array) {
             for entry in arr {
-                if let Some(t) = entry.get("tag").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                if let Some(t) = entry
+                    .get("tag")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
                     if field == "artist" && artist_name.is_empty() {
                         artist_name = t.to_string();
                     }
@@ -603,7 +675,10 @@ pub fn parse_nozomi_post_json(source_id: &str, raw: &Value) -> Option<ExternalPo
         primary_file_type: primary_file_type.into(),
         creator_service: None,
         attachments: Vec::new(),
-        published_at: raw.get("date").and_then(Value::as_str).map(ToOwned::to_owned),
+        published_at: raw
+            .get("date")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
     })
 }
 
@@ -628,9 +703,14 @@ async fn fetch_nozomi_index_ids(
     {
         headers.insert(RANGE, v);
     }
-    let resp = client.get(url).headers(headers).send().await.map_err(|e| PtiloError::Internal {
-        message: format!("nozomi index request failed: {e}"),
-    })?;
+    let resp = client
+        .get(url)
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("nozomi index request failed: {e}"),
+        })?;
     let status = resp.status().as_u16();
     if status == 404 || status == 416 {
         return Ok(Vec::new());
@@ -646,10 +726,13 @@ async fn fetch_nozomi_index_ids(
     Ok(decode_nozomi_u32_ids(&bytes))
 }
 
-pub async fn search_nozomi(req: &ExternalSearchRequest) -> Result<ExternalSearchResponse, PtiloError> {
+pub async fn search_nozomi(
+    req: &ExternalSearchRequest,
+) -> Result<ExternalSearchResponse, PtiloError> {
     let page = req.page.max(1) as usize;
     let limit = req.limit.clamp(1, 64) as usize;
-    let popular = req.sort.eq_ignore_ascii_case("popular_desc") || req.sort.eq_ignore_ascii_case("popular");
+    let popular =
+        req.sort.eq_ignore_ascii_case("popular_desc") || req.sort.eq_ignore_ascii_case("popular");
     let client = build_http_client(&req.credentials.proxy_url, 20)?;
     let content_base = nozomi_content_url();
     let nozomi_base = nozomi_base_url();
@@ -693,34 +776,54 @@ pub async fn search_nozomi(req: &ExternalSearchRequest) -> Result<ExternalSearch
     };
 
     let ids: Vec<u32> = if positive.is_empty() && negative.is_empty() {
-        fetch_nozomi_index_ids(&client, &base_index, Some((offset_bytes, end_bytes)), &req.credentials)
-            .await?
-            .into_iter()
-            .take(limit)
-            .collect()
+        fetch_nozomi_index_ids(
+            &client,
+            &base_index,
+            Some((offset_bytes, end_bytes)),
+            &req.credentials,
+        )
+        .await?
+        .into_iter()
+        .take(limit)
+        .collect()
     } else if positive.len() == 1 && negative.is_empty() {
-        fetch_nozomi_index_ids(&client, &tag_url(&positive[0]), Some((offset_bytes, end_bytes)), &req.credentials)
-            .await?
-            .into_iter()
-            .take(limit)
-            .collect()
+        fetch_nozomi_index_ids(
+            &client,
+            &tag_url(&positive[0]),
+            Some((offset_bytes, end_bytes)),
+            &req.credentials,
+        )
+        .await?
+        .into_iter()
+        .take(limit)
+        .collect()
     } else {
         let mut neg_set: HashSet<u32> = HashSet::new();
         for ntag in &negative {
-            if let Ok(nids) = fetch_nozomi_index_ids(&client, &tag_url(ntag), None, &req.credentials).await {
+            if let Ok(nids) =
+                fetch_nozomi_index_ids(&client, &tag_url(ntag), None, &req.credentials).await
+            {
                 neg_set.extend(nids);
             }
         }
         let mut base_ids = if positive.is_empty() {
-            fetch_nozomi_index_ids(&client, &base_index, Some((0, (page * limit * 8).saturating_sub(1))), &req.credentials)
-                .await?
+            fetch_nozomi_index_ids(
+                &client,
+                &base_index,
+                Some((0, (page * limit * 8).saturating_sub(1))),
+                &req.credentials,
+            )
+            .await?
         } else {
-            let mut acc = fetch_nozomi_index_ids(&client, &tag_url(&positive[0]), None, &req.credentials).await?;
+            let mut acc =
+                fetch_nozomi_index_ids(&client, &tag_url(&positive[0]), None, &req.credentials)
+                    .await?;
             for ptag in positive.iter().skip(1) {
-                let next_set: HashSet<u32> = fetch_nozomi_index_ids(&client, &tag_url(ptag), None, &req.credentials)
-                    .await?
-                    .into_iter()
-                    .collect();
+                let next_set: HashSet<u32> =
+                    fetch_nozomi_index_ids(&client, &tag_url(ptag), None, &req.credentials)
+                        .await?
+                        .into_iter()
+                        .collect();
                 acc.retain(|id| next_set.contains(id));
             }
             acc
@@ -728,7 +831,11 @@ pub async fn search_nozomi(req: &ExternalSearchRequest) -> Result<ExternalSearch
         if !neg_set.is_empty() {
             base_ids.retain(|id| !neg_set.contains(id));
         }
-        base_ids.into_iter().skip((page - 1) * limit).take(limit).collect()
+        base_ids
+            .into_iter()
+            .skip((page - 1) * limit)
+            .take(limit)
+            .collect()
     };
 
     let source_id = req.source_id.clone();
@@ -769,13 +876,22 @@ pub async fn fetch_nozomi_post(
     post_id: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<ExternalPostItem, PtiloError> {
-    let url = format!("{}/post/{}.json", nozomi_content_url(), nozomi_data_path(post_id));
+    let url = format!(
+        "{}/post/{}.json",
+        nozomi_content_url(),
+        nozomi_data_path(post_id)
+    );
     let client = build_http_client(&creds.proxy_url, 20)?;
     let base = nozomi_base_url();
     let headers = build_headers(creds, Some(&format!("{base}/")), Some(&base));
-    let resp = client.get(&url).headers(headers).send().await.map_err(|e| PtiloError::Internal {
-        message: format!("nozomi detail failed: {e}"),
-    })?;
+    let resp = client
+        .get(&url)
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("nozomi detail failed: {e}"),
+        })?;
     if !resp.status().is_success() {
         return Err(PtiloError::NotFound {
             message: format!("nozomi post {post_id} HTTP {}", resp.status().as_u16()),
@@ -788,10 +904,6 @@ pub async fn fetch_nozomi_post(
         message: format!("nozomi post {post_id} invalid payload"),
     })
 }
-
-
-
-
 
 #[cfg(test)]
 mod tests {
@@ -807,7 +919,10 @@ mod tests {
         let items = parse_shimmie2_xml_posts("booru.shimmie2", "https://shimmie.example", xml);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].native_id, "4201");
-        assert_eq!(items[0].file_url, "https://shimmie.example/_images/abc123/4201.png");
+        assert_eq!(
+            items[0].file_url,
+            "https://shimmie.example/_images/abc123/4201.png"
+        );
         assert_eq!(items[0].tags, vec!["arknights", "ptilopsis", "&owl"]);
         assert_eq!(items[0].score, 17);
     }
@@ -834,8 +949,6 @@ mod tests {
         assert_eq!(es.file_url, format!("{es_base}/images/2026-12-07-9981.png"));
         assert_eq!(es.author_name, "alice");
         assert_eq!(es.tags, vec!["blue eyes"]);
-
-
     }
 
     #[test]
@@ -865,5 +978,4 @@ mod tests {
             Some(format!("{}/", nozomi_base_url()).as_str())
         );
     }
-
 }

@@ -77,14 +77,38 @@ pub fn try_dispatch_desktop_storage_ext(
         "auth.save_session" => {
             let uid = req_i64(params, "userId")?;
             let uname = params.get("userName").and_then(Value::as_str).unwrap_or("");
-            let uacct = params.get("userAccount").and_then(Value::as_str).unwrap_or("");
-            let avatar = params.get("avatarUrl").and_then(Value::as_str).unwrap_or("");
-            let access = params.get("accessToken").and_then(Value::as_str).unwrap_or("");
-            let refresh = params.get("refreshToken").and_then(Value::as_str).unwrap_or("");
-            let is_premium = i64::from(params.get("isPremium").and_then(Value::as_bool).unwrap_or(false));
-            let updated_at = params.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
-            let expires_at = params.get("expiresAt").and_then(Value::as_i64).unwrap_or(updated_at + 3_600_000);
-            conn.execute("UPDATE ptilo_accounts SET isActive = 0;", []).map_err(sql_err)?;
+            let uacct = params
+                .get("userAccount")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let avatar = params
+                .get("avatarUrl")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let access = params
+                .get("accessToken")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let refresh = params
+                .get("refreshToken")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let is_premium = i64::from(
+                params
+                    .get("isPremium")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            );
+            let updated_at = params
+                .get("updatedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
+            let expires_at = params
+                .get("expiresAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(updated_at + 3_600_000);
+            conn.execute("UPDATE ptilo_accounts SET isActive = 0;", [])
+                .map_err(sql_err)?;
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_accounts \
                  (userId, userName, userAccount, avatarUrl, accessToken, refreshToken, isActive, isPremium, source, updatedAt) \
@@ -92,14 +116,29 @@ pub fn try_dispatch_desktop_storage_ext(
                 params![uid, uname, uacct, avatar, access, refresh, is_premium, updated_at],
             )
             .map_err(sql_err)?;
-            upsert_blob(conn, "account_expires", &uid.to_string(), &expires_at.to_string(), now_ms)?;
+            upsert_blob(
+                conn,
+                "account_expires",
+                &uid.to_string(),
+                &expires_at.to_string(),
+                now_ms,
+            )?;
             json!({ "ok": true, "data": { "userId": uid, "saved": true } })
         }
         "auth.update_tokens" => {
             let uid = req_i64(params, "userId")?;
-            let access = params.get("accessToken").and_then(Value::as_str).unwrap_or("");
-            let refresh = params.get("refreshToken").and_then(Value::as_str).unwrap_or("");
-            let expires_at = params.get("expiresAt").and_then(Value::as_i64).unwrap_or(now_ms + 3_600_000);
+            let access = params
+                .get("accessToken")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let refresh = params
+                .get("refreshToken")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let expires_at = params
+                .get("expiresAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms + 3_600_000);
             let affected = conn
                 .execute(
                     "UPDATE ptilo_accounts SET accessToken = ?1, refreshToken = ?2, updatedAt = ?3 WHERE userId = ?4;",
@@ -107,7 +146,13 @@ pub fn try_dispatch_desktop_storage_ext(
                 )
                 .map_err(sql_err)?;
             if affected > 0 {
-                upsert_blob(conn, "account_expires", &uid.to_string(), &expires_at.to_string(), now_ms)?;
+                upsert_blob(
+                    conn,
+                    "account_expires",
+                    &uid.to_string(),
+                    &expires_at.to_string(),
+                    now_ms,
+                )?;
             }
             json!({ "ok": true, "data": { "userId": uid, "updated": affected > 0 } })
         }
@@ -135,7 +180,8 @@ pub fn try_dispatch_desktop_storage_ext(
                 .map_err(sql_err)?;
             let mut list = Vec::new();
             for row in rows {
-                let (uid, uname, uacct, avatar, access, refresh, active, prem, updated) = row.map_err(sql_err)?;
+                let (uid, uname, uacct, avatar, access, refresh, active, prem, updated) =
+                    row.map_err(sql_err)?;
                 let exp = get_blob(conn, "account_expires", &uid.to_string())?
                     .and_then(|s| s.parse::<i64>().ok())
                     .unwrap_or(updated + 3_600_000);
@@ -160,23 +206,53 @@ pub fn try_dispatch_desktop_storage_ext(
             let tid = req_str(params, "taskId")?;
             let wid = params.get("workId").and_then(Value::as_i64).unwrap_or(0);
             let title = params.get("title").and_then(Value::as_str).unwrap_or("");
-            let author = params.get("authorName").and_then(Value::as_str).unwrap_or("");
-            let wtype = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
-            let src = params.get("sourceUrl").and_then(Value::as_str).unwrap_or("");
-            let dest = params.get("destFilePath").and_then(Value::as_str).unwrap_or("");
-            let fmt = params.get("format").and_then(Value::as_str).unwrap_or("jpg");
-            let dl = params.get("downloadedBytes").and_then(Value::as_i64).unwrap_or(0);
-            let tot = params.get("totalBytes").and_then(Value::as_i64).unwrap_or(0);
-            let state = params.get("state").and_then(Value::as_str).unwrap_or("QUEUED");
+            let author = params
+                .get("authorName")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let wtype = params
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
+            let src = params
+                .get("sourceUrl")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let dest = params
+                .get("destFilePath")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let fmt = params
+                .get("format")
+                .and_then(Value::as_str)
+                .unwrap_or("jpg");
+            let dl = params
+                .get("downloadedBytes")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let tot = params
+                .get("totalBytes")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let state = params
+                .get("state")
+                .and_then(Value::as_str)
+                .unwrap_or("QUEUED");
             let err = params.get("errorMessage").and_then(Value::as_str);
-            let created = params.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            let created = params
+                .get("createdAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             let completed = params.get("completedAt").and_then(Value::as_i64);
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_download_tasks \
                  (taskId, workId, title, authorName, workType, sourceUrl, destFilePath, format, \
                   downloadedBytes, totalBytes, state, errorMessage, createdAt, completedAt) \
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14);",
-                params![tid, wid, title, author, wtype, src, dest, fmt, dl, tot, state, err, created, completed],
+                params![
+                    tid, wid, title, author, wtype, src, dest, fmt, dl, tot, state, err, created,
+                    completed
+                ],
             )
             .map_err(sql_err)?;
             json!({ "ok": true, "data": { "taskId": tid, "saved": true } })
@@ -196,8 +272,16 @@ pub fn try_dispatch_desktop_storage_ext(
             json!({ "ok": true, "data": item })
         }
         "task.list" => {
-            let limit = params.get("limit").and_then(Value::as_i64).unwrap_or(100).clamp(1, 500);
-            let offset = params.get("offset").and_then(Value::as_i64).unwrap_or(0).max(0);
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(100)
+                .clamp(1, 500);
+            let offset = params
+                .get("offset")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
             let mut stmt = conn
                 .prepare(
                     "SELECT taskId, workId, title, authorName, workType, sourceUrl, destFilePath, format, \
@@ -205,7 +289,9 @@ pub fn try_dispatch_desktop_storage_ext(
                      FROM ptilo_download_tasks ORDER BY createdAt DESC LIMIT ?1 OFFSET ?2;",
                 )
                 .map_err(sql_err)?;
-            let rows = stmt.query_map(params![limit, offset], task_row_to_json).map_err(sql_err)?;
+            let rows = stmt
+                .query_map(params![limit, offset], task_row_to_json)
+                .map_err(sql_err)?;
             let mut out = Vec::new();
             for r in rows {
                 out.push(r.map_err(sql_err)?);
@@ -215,7 +301,10 @@ pub fn try_dispatch_desktop_storage_ext(
         "task.delete" => {
             let tid = req_str(params, "taskId")?;
             let affected = conn
-                .execute("DELETE FROM ptilo_download_tasks WHERE taskId = ?1;", params![tid])
+                .execute(
+                    "DELETE FROM ptilo_download_tasks WHERE taskId = ?1;",
+                    params![tid],
+                )
                 .map_err(sql_err)?;
             json!({ "ok": true, "data": { "taskId": tid, "deleted": affected > 0 } })
         }
@@ -237,11 +326,15 @@ pub fn try_dispatch_desktop_storage_ext(
         "bookmark_state.list" => {
             let aid = req_i64(params, "accountId")?;
             let mut stmt = conn
-                .prepare("SELECT illustId, bookmarked FROM ptilo_bookmark_states WHERE accountId = ?1;")
+                .prepare(
+                    "SELECT illustId, bookmarked FROM ptilo_bookmark_states WHERE accountId = ?1;",
+                )
                 .map_err(sql_err)?;
             let mut map = serde_json::Map::new();
             for row in stmt
-                .query_map(params![aid], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? != 0)))
+                .query_map(params![aid], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? != 0))
+                })
                 .map_err(sql_err)?
             {
                 let (iid, bm) = row.map_err(sql_err)?;
@@ -252,7 +345,10 @@ pub fn try_dispatch_desktop_storage_ext(
         "bookmark_state.set" => {
             let aid = req_i64(params, "accountId")?;
             let iid = req_i64(params, "illustId")?;
-            let bm = params.get("bookmarked").and_then(Value::as_bool).unwrap_or(false);
+            let bm = params
+                .get("bookmarked")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_bookmark_states (accountId, illustId, bookmarked, updatedAt) \
                  VALUES (?1,?2,?3,?4);",
@@ -274,8 +370,11 @@ pub fn try_dispatch_desktop_storage_ext(
         }
         "bookmark_state.clear_account" => {
             let aid = req_i64(params, "accountId")?;
-            conn.execute("DELETE FROM ptilo_bookmark_states WHERE accountId = ?1;", params![aid])
-                .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM ptilo_bookmark_states WHERE accountId = ?1;",
+                params![aid],
+            )
+            .map_err(sql_err)?;
             json!({ "ok": true, "data": { "cleared": true } })
         }
 
@@ -296,7 +395,10 @@ pub fn try_dispatch_desktop_storage_ext(
         "feed_progress.get" => {
             let aid = req_i64(params, "accountId")?;
             let key = req_str(params, "streamKey")?;
-            let now = params.get("nowMs").and_then(Value::as_i64).unwrap_or(now_ms);
+            let now = params
+                .get("nowMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             let cutoff = now - FEED_PROGRESS_TTL_MS;
             let row: Option<(String, i64)> = conn
                 .query_row(
@@ -325,8 +427,14 @@ pub fn try_dispatch_desktop_storage_ext(
             let aid = req_i64(params, "accountId")?;
             let key = req_str(params, "streamKey")?;
             let payload = req_str(params, "payloadJson")?;
-            let now = params.get("nowMs").and_then(Value::as_i64).unwrap_or(now_ms);
-            let updated_at = params.get("updatedAt").and_then(Value::as_i64).unwrap_or(now);
+            let now = params
+                .get("nowMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
+            let updated_at = params
+                .get("updatedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now);
             let cutoff = now - FEED_PROGRESS_TTL_MS;
             if updated_at < cutoff {
                 json!({ "ok": true, "data": { "saved": false, "reason": "expired" } })
@@ -358,7 +466,10 @@ pub fn try_dispatch_desktop_storage_ext(
         "feed_progress.delete" => {
             let aid = req_i64(params, "accountId")?;
             let key = req_str(params, "streamKey")?;
-            let del_at = params.get("deletedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            let del_at = params
+                .get("deletedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             conn.execute(
                 "INSERT INTO ptilo_feed_progress (accountId, streamKey, payloadJson, deletedAt, updatedAt) \
                  VALUES (?1, ?2, '', ?3, ?3) \
@@ -374,7 +485,10 @@ pub fn try_dispatch_desktop_storage_ext(
         }
         "feed_progress.clear" => {
             let aid = req_i64(params, "accountId")?;
-            let del_at = params.get("deletedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            let del_at = params
+                .get("deletedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             conn.execute(
                 "UPDATE ptilo_feed_progress SET payloadJson = '', deletedAt = ?1, updatedAt = ?1 \
                  WHERE accountId = ?2 AND deletedAt IS NULL;",
@@ -386,7 +500,10 @@ pub fn try_dispatch_desktop_storage_ext(
         }
         "feed_progress.list" => {
             let aid = req_i64(params, "accountId")?;
-            let now = params.get("nowMs").and_then(Value::as_i64).unwrap_or(now_ms);
+            let now = params
+                .get("nowMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             let cutoff = now - FEED_PROGRESS_TTL_MS;
             conn.execute(
                 "DELETE FROM ptilo_feed_progress WHERE accountId = ?1 AND deletedAt IS NULL AND updatedAt < ?2;",
@@ -410,7 +527,10 @@ pub fn try_dispatch_desktop_storage_ext(
         }
         "feed_progress.archive" => {
             let aid = req_i64(params, "accountId")?;
-            let now = params.get("nowMs").and_then(Value::as_i64).unwrap_or(now_ms);
+            let now = params
+                .get("nowMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             prune_feed_progress(conn, aid, now - FEED_PROGRESS_TTL_MS)?;
             let mut cp_stmt = conn
                 .prepare(
@@ -433,7 +553,9 @@ pub fn try_dispatch_desktop_storage_ext(
                 .map_err(sql_err)?;
             let mut tombstones = serde_json::Map::new();
             for row in tb_stmt
-                .query_map(params![aid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+                .query_map(params![aid], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+                })
                 .map_err(sql_err)?
             {
                 let (k, del_at) = row.map_err(sql_err)?;
@@ -450,9 +572,15 @@ pub fn try_dispatch_desktop_storage_ext(
         }
         "feed_progress.replace_archive" => {
             let aid = req_i64(params, "accountId")?;
-            let now = params.get("nowMs").and_then(Value::as_i64).unwrap_or(now_ms);
-            conn.execute("DELETE FROM ptilo_feed_progress WHERE accountId = ?1;", params![aid])
-                .map_err(sql_err)?;
+            let now = params
+                .get("nowMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
+            conn.execute(
+                "DELETE FROM ptilo_feed_progress WHERE accountId = ?1;",
+                params![aid],
+            )
+            .map_err(sql_err)?;
             if let Some(tombstones) = params.get("tombstones").and_then(Value::as_object) {
                 for (stream_key, val) in tombstones {
                     if let Some(del_at) = val.as_i64() {
@@ -488,9 +616,15 @@ pub fn try_dispatch_desktop_storage_ext(
             let key = aid.to_string();
             let primary = get_blob(conn, "quick_review_primary", &key)?;
             let backup = get_blob(conn, "quick_review_backup", &key)?;
-            let (mut state_val, recovered) = match primary.as_deref().and_then(|s| serde_json::from_str::<Value>(s).ok()) {
+            let (mut state_val, recovered) = match primary
+                .as_deref()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok())
+            {
                 Some(v) => (Some(v), false),
-                None => match backup.as_deref().and_then(|s| serde_json::from_str::<Value>(s).ok()) {
+                None => match backup
+                    .as_deref()
+                    .and_then(|s| serde_json::from_str::<Value>(s).ok())
+                {
                     Some(v) => (Some(v), primary.is_some()),
                     None => (None, false),
                 },
@@ -522,23 +656,34 @@ pub fn try_dispatch_desktop_storage_ext(
                     message: format!("invalid quick_review stateJson: {e}"),
                 })?
             } else {
-                params.get("state").cloned().ok_or_else(|| PtiloError::InvalidArgument {
-                    message: "missing state or stateJson".into(),
-                })?
+                params
+                    .get("state")
+                    .cloned()
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: "missing state or stateJson".into(),
+                    })?
             };
             if let Some(prev) = get_blob(conn, "quick_review_primary", &key)?
                 && let Ok(saved) = serde_json::from_str::<Value>(&prev)
             {
                 if let Some(obj) = state.as_object_mut() {
                     // Flutter snapshots do not own engine-only progress (including imported pages).
-                    for field in ["seenPages", "ignoreBookmarkRead", "novelStatuses",
-                        "novelSeenPages", "novelIgnoreBookmarkRead"] {
+                    for field in [
+                        "seenPages",
+                        "ignoreBookmarkRead",
+                        "novelStatuses",
+                        "novelSeenPages",
+                        "novelIgnoreBookmarkRead",
+                    ] {
                         if let Some(value) = saved.get(field) {
                             obj.entry(field).or_insert_with(|| value.clone());
                         }
                     }
                     obj.remove("sourceOfferedIds");
-                    if obj.get("batchHistoryIndex").and_then(Value::as_i64).is_some_and(|idx| idx >= 0)
+                    if obj
+                        .get("batchHistoryIndex")
+                        .and_then(Value::as_i64)
+                        .is_some_and(|idx| idx >= 0)
                         && let Some(ids) = saved.get("sourceOfferedIds")
                     {
                         obj.insert("sourceOfferedIds".into(), ids.clone());
@@ -549,7 +694,9 @@ pub fn try_dispatch_desktop_storage_ext(
             if let Some(obj) = state.as_object_mut() {
                 obj.insert("updatedAt".into(), json!(now_ms));
             }
-            let raw = serde_json::to_string(&state).map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+            let raw = serde_json::to_string(&state).map_err(|e| PtiloError::Internal {
+                message: e.to_string(),
+            })?;
             upsert_blob(conn, "quick_review_primary", &key, &raw, now_ms)?;
             json!({ "ok": true, "data": { "accountId": aid, "saved": true } })
         }
@@ -626,7 +773,8 @@ pub fn try_dispatch_desktop_storage_ext(
                 if scope == "account" {
                     obj.insert("batchHistory".into(), json!([]));
                     obj.insert("batchHistoryIndex".into(), json!(-1));
-                } else if let Some(history) = obj.get_mut("batchHistory").and_then(Value::as_array_mut)
+                } else if let Some(history) =
+                    obj.get_mut("batchHistory").and_then(Value::as_array_mut)
                     && current_idx >= 0
                     && (current_idx as usize) < history.len()
                 {
@@ -717,7 +865,13 @@ fn task_row_to_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     }))
 }
 
-pub(crate) fn upsert_blob(conn: &Connection, ns: &str, key: &str, val: &str, now_ms: i64) -> Result<(), PtiloError> {
+pub(crate) fn upsert_blob(
+    conn: &Connection,
+    ns: &str,
+    key: &str,
+    val: &str,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_kv_blob (namespace, key, value, updatedAt) VALUES (?1,?2,?3,?4);",
         params![ns, key, val, now_ms],
@@ -746,13 +900,17 @@ fn req_str<'a>(p: &'a Value, k: &str) -> Result<&'a str, PtiloError> {
 }
 
 fn req_i64(p: &Value, k: &str) -> Result<i64, PtiloError> {
-    p.get(k).and_then(Value::as_i64).ok_or_else(|| PtiloError::InvalidArgument {
-        message: format!("missing integer param: {k}"),
-    })
+    p.get(k)
+        .and_then(Value::as_i64)
+        .ok_or_else(|| PtiloError::InvalidArgument {
+            message: format!("missing integer param: {k}"),
+        })
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -761,7 +919,8 @@ mod tests {
 
     fn mem_conn() -> Connection {
         let conn = Connection::open_in_memory().expect("in-memory sqlite");
-        conn.execute_batch(DESKTOP_STORAGE_EXT_SQL).expect("init schema");
+        conn.execute_batch(DESKTOP_STORAGE_EXT_SQL)
+            .expect("init schema");
         conn
     }
 

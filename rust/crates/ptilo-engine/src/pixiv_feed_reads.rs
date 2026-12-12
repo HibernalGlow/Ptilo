@@ -82,7 +82,12 @@ impl VendorPixivService {
             .session
             .call_authenticated(&self.local, async |api| {
                 self.web
-                    .read_json(&self.local, api.access_token().await.as_deref(), path, query)
+                    .read_json(
+                        &self.local,
+                        api.access_token().await.as_deref(),
+                        path,
+                        query,
+                    )
                     .await
             })
             .await?;
@@ -297,11 +302,11 @@ impl VendorPixivService {
                 Ok(p) => p,
                 Err(err) if wants_premium_sort => match fetch_popular_preview().await {
                     Ok(p) => p,
-                    Err(_) => fetch_standard(Some(
-                        pixiv_client::models::search::SearchSort::DateDesc,
-                    ))
-                    .await
-                    .map_err(|_| err)?,
+                    Err(_) => {
+                        fetch_standard(Some(pixiv_client::models::search::SearchSort::DateDesc))
+                            .await
+                            .map_err(|_| err)?
+                    }
                 },
                 Err(err) => return Err(err),
             }
