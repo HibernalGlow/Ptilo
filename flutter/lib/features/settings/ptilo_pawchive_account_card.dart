@@ -12,12 +12,14 @@ class PtiloPawchiveAccountCard extends StatefulWidget {
     super.key,
     required this.settingsStore,
     this.controller,
+    this.showTitle = true,
   });
 
   final PtiloSettingsStore settingsStore;
 
-  /// Injected in tests; production creates one with the platform secure store.
+  /// A host can share its controller with this card.
   final PtiloPawchiveAccountController? controller;
+  final bool showTitle;
 
   @override
   State<PtiloPawchiveAccountCard> createState() =>
@@ -97,11 +99,13 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                t.pawchive_account_title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 4),
+              if (widget.showTitle) ...[
+                Text(
+                  t.pawchive_account_title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+              ],
               Semantics(
                 liveRegion: true,
                 child: Text(

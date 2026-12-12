@@ -165,6 +165,19 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
     lastPushed = await service.pushMissing(cookie: cookie, local: local);
   });
 
+  Future<bool> toggleLocalCreator({
+    required String service,
+    required String id,
+    required String name,
+  }) => _run(() async {
+    final handle = ptiloPawchiveHandle(service, id);
+    final next = creators;
+    final previousCount = next.length;
+    next.removeWhere((c) => c.handle.toLowerCase() == handle.toLowerCase());
+    if (next.length == previousCount) next.add((handle: handle, name: name));
+    await _saveCreators(next);
+  });
+
   Future<String> _cookie() async {
     final c = await secureStore.read(ptiloPawchiveCookieKey) ?? '';
     if (c.isEmpty) {
@@ -193,13 +206,20 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
         list[i] = (handle: list[i].handle, name: r.name); // backfill legacy
       }
     }
-    final encoded = ptiloEncodePawchiveCreators(list);
+    await _saveCreators(list, username: username);
+    lastImported = added;
+  }
+
+  Future<void> _saveCreators(
+    List<({String handle, String name})> creators, {
+    String? username,
+  }) async {
+    final encoded = ptiloEncodePawchiveCreators(creators);
     final saved = await settingsStore.setValues({
       ptiloPawchiveCreatorsKey: encoded,
       ptiloPawchiveUserKey: ?username,
     }, optimistic: false);
     if (!saved) throw const _PawchivePersistenceFailure();
-    lastImported = added;
     ptiloParsePawchiveCreators(encoded);
   }
 }
