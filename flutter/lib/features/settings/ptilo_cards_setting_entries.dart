@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_layout_density_sheet.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
@@ -226,6 +228,7 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
   final showTags = tagMode != PtiloCardTagDisplayMode.off;
   final cornerRadius = store.intValue('cards.cardCornerRadiusDp', 18);
   final minWidthDp = store.intValue('cards.cardMinWidthDp', 210);
+  final gridSpacingDp = store.intValue('cards.cardGridSpacingDp', 12);
   final maxTags = store.intValue('cards.cardMaxVisibleTags', 3);
   final borderDp = store.intValue('cards.cardBorderWidthDp', 0);
   final elevationDp = store.intValue('cards.cardElevationDp', 1);
@@ -234,7 +237,7 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
     6,
   );
   final carousel = store.boolValue(
-    'cards.multiImageCarousel',
+    'cards.masonryMultiImageCarousel',
     controller.masonryMultiImageCarousel,
   );
   final dragFollow = store.boolValue(
@@ -259,6 +262,12 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
     false,
   );
   final socialHorizontal = store.boolValue('cards.socialHorizontalMode', false);
+  final aspectLabel = switch (controller.cardAspectMode) {
+    PtiloCardAspectMode.masonry => ptiloL10n(context, '原比例', 'Masonry'),
+    PtiloCardAspectMode.square => '1:1',
+    PtiloCardAspectMode.portrait => '3:4',
+    PtiloCardAspectMode.landscape => '4:3',
+  };
 
   void setBool(String key, bool v) => unawaited(store.setValue(key, v));
 
@@ -267,18 +276,12 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
     VenireSettingEntry(
       id: 'cards.surface',
       keys: const [
-        'cards.cardAspectMode',
         'cards.cardInfoStyle',
         'cards.cardCornerRadiusDp',
-        'cards.cardMinWidthDp',
         'cards.cardBorderWidthDp',
         'cards.cardElevationDp',
       ],
-      label: ptiloL10n(
-        context,
-        '画框比例、质感与密度',
-        'Frame Aspect, Surface & Density',
-      ),
+      label: ptiloL10n(context, '画框信息栏与质感', 'Frame Info & Surface'),
       sectionLabel: sectionLabel,
       icon: Icons.rounded_corner_rounded,
       importance: 3,
@@ -289,23 +292,28 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       ],
       onOpenInSettings: onOpenCardsSettings,
       choiceSpec: VenireSettingChoiceSpec(
-        value: controller.cardAspectMode.name,
+        value: controller.cardInfoStyle.name,
         options: [
           VenireSettingChoiceOption(
-            value: PtiloCardAspectMode.masonry.name,
-            label: ptiloL10n(context, '原比例', 'Masonry'),
+            value: PtiloCardInfoStyle.below.name,
+            label: ptiloL10n(context, '图下栏', 'Below'),
           ),
-          const VenireSettingChoiceOption(value: 'square', label: '1:1'),
-          const VenireSettingChoiceOption(value: 'portrait', label: '3:4'),
-          const VenireSettingChoiceOption(value: 'landscape', label: '4:3'),
+          VenireSettingChoiceOption(
+            value: PtiloCardInfoStyle.overlay.name,
+            label: ptiloL10n(context, '叠层', 'Overlay'),
+          ),
+          VenireSettingChoiceOption(
+            value: PtiloCardInfoStyle.minimal.name,
+            label: ptiloL10n(context, '纯图', 'Pure'),
+          ),
         ],
         onChanged: (raw) {
-          final mode = PtiloCardAspectMode.values.firstWhere(
+          final style = PtiloCardInfoStyle.values.firstWhere(
             (e) => e.name == raw,
-            orElse: () => PtiloCardAspectMode.masonry,
+            orElse: () => PtiloCardInfoStyle.below,
           );
-          controller.setCardAspectMode(mode);
-          unawaited(store.setValue('cards.cardAspectMode', mode.name));
+          controller.setCardInfoStyle(style);
+          unawaited(store.setValue('cards.cardInfoStyle', style.name));
         },
       ),
       editorBuilder: (_) => Column(
@@ -313,102 +321,42 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              PtiloConnectedPillGroup<PtiloCardAspectMode>(
-                expand: false,
-                selectedValue: controller.cardAspectMode,
-                onSelected: (aspect) {
-                  controller.setCardAspectMode(aspect);
-                  unawaited(
-                    store.setValue('cards.cardAspectMode', aspect.name),
-                  );
-                },
-                options: [
-                  (
-                    value: PtiloCardAspectMode.masonry,
-                    label: ptiloL10n(context, '原比例', 'Masonry'),
-                    icon: null,
-                  ),
-                  (value: PtiloCardAspectMode.square, label: '1:1', icon: null),
-                  (
-                    value: PtiloCardAspectMode.portrait,
-                    label: '3:4',
-                    icon: null,
-                  ),
-                  (
-                    value: PtiloCardAspectMode.landscape,
-                    label: '4:3',
-                    icon: null,
-                  ),
-                ],
+          PtiloConnectedPillGroup<PtiloCardInfoStyle>(
+            expand: false,
+            selectedValue: controller.cardInfoStyle,
+            onSelected: (style) {
+              controller.setCardInfoStyle(style);
+              unawaited(store.setValue('cards.cardInfoStyle', style.name));
+            },
+            options: [
+              (
+                value: PtiloCardInfoStyle.below,
+                label: ptiloL10n(context, '图下栏', 'Below'),
+                icon: null,
               ),
-              PtiloConnectedPillGroup<PtiloCardInfoStyle>(
-                expand: false,
-                selectedValue: controller.cardInfoStyle,
-                onSelected: (style) {
-                  controller.setCardInfoStyle(style);
-                  unawaited(store.setValue('cards.cardInfoStyle', style.name));
-                },
-                options: [
-                  (
-                    value: PtiloCardInfoStyle.below,
-                    label: ptiloL10n(context, '图下栏', 'Below'),
-                    icon: null,
-                  ),
-                  (
-                    value: PtiloCardInfoStyle.overlay,
-                    label: ptiloL10n(context, '叠层', 'Overlay'),
-                    icon: null,
-                  ),
-                  (
-                    value: PtiloCardInfoStyle.minimal,
-                    label: ptiloL10n(context, '纯图', 'Pure'),
-                    icon: null,
-                  ),
-                ],
+              (
+                value: PtiloCardInfoStyle.overlay,
+                label: ptiloL10n(context, '叠层', 'Overlay'),
+                icon: null,
+              ),
+              (
+                value: PtiloCardInfoStyle.minimal,
+                label: ptiloL10n(context, '纯图', 'Pure'),
+                icon: null,
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: PtiloCompactSlider(
-                  label: ptiloL10n(context, '圆角', 'Radius'),
-                  valueText: '${cornerRadius}dp',
-                  value: cornerRadius.toDouble(),
-                  min: 4,
-                  max: 32,
-                  divisions: 14,
-                  onChanged: (v) => unawaited(
-                    store.setValue('cards.cardCornerRadiusDp', v.round()),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: PtiloCompactSlider(
-                  label: ptiloL10n(context, '列宽', 'Width'),
-                  valueText: '${minWidthDp}dp',
-                  value: minWidthDp.toDouble(),
-                  min: 140,
-                  max: 320,
-                  divisions: 18,
-                  onChanged: (v) {
-                    final next = v.round();
-                    unawaited(store.setValue('cards.cardMinWidthDp', next));
-                    final offset = next <= 170
-                        ? 2
-                        : (next <= 200 ? 1 : (next <= 240 ? 0 : -1));
-                    controller.setDensityOffset(offset);
-                    unawaited(store.setValue('cards.densityOffset', offset));
-                  },
-                ),
-              ),
-            ],
+          PtiloCompactSlider(
+            label: ptiloL10n(context, '圆角', 'Radius'),
+            valueText: '${cornerRadius}dp',
+            value: cornerRadius.toDouble(),
+            min: 4,
+            max: 32,
+            divisions: 14,
+            onChanged: (v) => unawaited(
+              store.setValue('cards.cardCornerRadiusDp', v.round()),
+            ),
           ),
           const SizedBox(height: 4),
           Row(
@@ -698,53 +646,133 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
       onOpenInSettings: onOpenCardsSettings,
       editorBuilder: (_) => const SizedBox.shrink(),
     ),
-    // ---- Ring 1 (importance: 2)：高频交互动效 Glyph 触控按钮 ----
+    // ---- Ring 1 (importance: 2)：跳转至组件级自带自定义设置（避免重复渲染放大镜、轮播、横向翻页、列宽与拖动跟随） ----
     VenireSettingEntry(
-      id: 'cards.carousel',
-      keys: const ['cards.multiImageCarousel'],
-      label: t.ptilo.waterfall_multi_image_carousel_espresso_carousel,
-      sectionLabel: sectionLabel,
-      icon: Icons.view_carousel_rounded,
-      importance: 2,
-      visible: carousel,
-      previewPlacement: VenireLivePreviewPlacement.callout,
-      onVisibleChanged: (v) {
-        controller.setMasonryMultiImageCarousel(v);
-        setBool('cards.multiImageCarousel', v);
-      },
-      onOpenInSettings: onOpenCardsSettings,
-      editorBuilder: (_) => const SizedBox.shrink(),
-    ),
-    VenireSettingEntry(
-      id: 'cards.drag_follow',
-      keys: const ['cards.cardDragFollow'],
-      label: ptiloL10n(context, '卡片拖动跟随动效', 'Card Drag Follow Motion'),
-      sectionLabel: sectionLabel,
-      icon: Icons.touch_app_rounded,
-      importance: 2,
-      visible: dragFollow,
-      previewPlacement: VenireLivePreviewPlacement.callout,
-      onVisibleChanged: (v) {
-        controller.setCardDragFollow(v);
-        setBool('cards.cardDragFollow', v);
-      },
-      onOpenInSettings: onOpenCardsSettings,
-      editorBuilder: (_) => const SizedBox.shrink(),
-    ),
-    if (isVenireDesktopPlatform)
-      VenireSettingEntry(
-        id: 'cards.hover_magnifier',
-        keys: const ['cards.masonryHoverMagnifier'],
-        label: ptiloL10n(context, '瀑布流悬停磁力放大镜', 'Masonry Hover Magnetic Lens'),
-        sectionLabel: sectionLabel,
-        icon: Icons.zoom_in_rounded,
-        importance: 2,
-        visible: hoverMagnifier,
-        previewPlacement: VenireLivePreviewPlacement.callout,
-        onVisibleChanged: (v) => setBool('cards.masonryHoverMagnifier', v),
-        onOpenInSettings: onOpenCardsSettings,
-        editorBuilder: (_) => const SizedBox.shrink(),
+      id: 'cards.feed_density_component',
+      keys: const [
+        'cards.cardAspectMode',
+        'cards.cardMinWidthDp',
+        'cards.cardGridSpacingDp',
+        'cards.masonryHoverMagnifier',
+        'cards.masonryMultiImageCarousel',
+        'cards.masonryHorizontalMode',
+        'cards.socialHorizontalMode',
+        'cards.cardDragFollow',
+      ],
+      label: ptiloL10n(context, '流式布局与交互 · 组件设置', 'Feed Layout & Motion'),
+      description: ptiloL10n(
+        context,
+        '列宽、间距、画幅比例、悬停磁力放大镜、多图轮播、横向翻页与拖动跟随已集成在信息流组件自带设置中，点击直接打开组件面板调整。',
+        'Column width, spacing, aspect ratio, hover magnifier, carousel, horizontal paging, and drag follow live inside the feed component customizer.',
       ),
+      sectionLabel: sectionLabel,
+      icon: Icons.tune_rounded,
+      importance: 2,
+      bentoWeight: 1.9,
+      visible: true,
+      supportedSpans: const [
+        WidgetSpan(cols: 2, rows: 1),
+        WidgetSpan(cols: 2, rows: 2),
+      ],
+      onOpenInSettings: onOpenCardsSettings,
+      editorBuilder: (editorCtx) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                PtiloMiniBadgePill(
+                  text: '$aspectLabel · ${minWidthDp}dp · ${gridSpacingDp}dp',
+                  bg: scheme.surfaceContainerHighest,
+                  fg: scheme.onSurfaceVariant,
+                ),
+                if (isVenireDesktopPlatform && hoverMagnifier)
+                  PtiloMiniBadgePill(
+                    text: ptiloL10n(context, '放大镜开', 'Lens On'),
+                    bg: scheme.primaryContainer,
+                    fg: scheme.onPrimaryContainer,
+                  ),
+                if (carousel)
+                  PtiloMiniBadgePill(
+                    text: ptiloL10n(context, '多图轮播', 'Carousel'),
+                    bg: scheme.secondaryContainer,
+                    fg: scheme.onSecondaryContainer,
+                  ),
+                if (masonryHorizontal || socialHorizontal)
+                  PtiloMiniBadgePill(
+                    text: ptiloL10n(context, '横向翻页', 'Horizontal'),
+                    bg: scheme.tertiaryContainer,
+                    fg: scheme.onTertiaryContainer,
+                  ),
+                if (dragFollow)
+                  PtiloMiniBadgePill(
+                    text: ptiloL10n(context, '拖动跟随', 'Drag Follow'),
+                    bg: scheme.secondaryContainer,
+                    fg: scheme.onSecondaryContainer,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                Builder(
+                  builder: (btnCtx) => FilledButton.tonalIcon(
+                    key: const ValueKey('settings_jump_feed_density_popover'),
+                    style: FilledButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                    onPressed: () => showPtiloFeedDensityPopover(
+                      context: btnCtx,
+                      anchorOf: () {
+                        final box = btnCtx.findRenderObject();
+                        if (box is! RenderBox ||
+                            !box.hasSize ||
+                            !box.attached) {
+                          return null;
+                        }
+                        return box.localToGlobal(Offset.zero) & box.size;
+                      },
+                      controller: controller,
+                      store: store,
+                    ),
+                    icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
+                    label: Text(
+                      ptiloL10n(context, '瀑布流与放大镜设置', 'Feed & Lens Settings'),
+                    ),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('settings_jump_layout_density_sheet'),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  onPressed: () =>
+                      showPtiloLayoutDensitySheet(editorCtx, controller),
+                  icon: const GlyphIcon(AppGlyphs.dashboard, size: 14),
+                  label: Text(
+                    ptiloL10n(context, '密度与拖动跟随', 'Density & Motion'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
     // ---- Ring 2 (importance: 1)：Expressive 紧凑控件卡，直连主舞台原生组件 ----
     VenireSettingEntry(
       id: 'cards.spotlight',
@@ -805,52 +833,6 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
                 'cards.detailMediaSpotlightOverflowSidebar',
                 !spotlightOverflow,
               ),
-            ),
-          ],
-        ),
-      ),
-    ),
-    VenireSettingEntry(
-      id: 'cards.paging_direction',
-      keys: const ['cards.masonryHorizontalMode', 'cards.socialHorizontalMode'],
-      label: ptiloL10n(context, '横向翻页模式', 'Horizontal Paging'),
-      sectionLabel: sectionLabel,
-      icon: Icons.view_week_rounded,
-      importance: 1,
-      bentoWeight: 1.65,
-      visible: masonryHorizontal || socialHorizontal,
-      onOpenInSettings: onOpenCardsSettings,
-      editorBuilder: (_) => Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            PtiloExpressiveToggleChip(
-              label: ptiloL10n(context, '瀑布流横向', 'Masonry'),
-              selected: masonryHorizontal,
-              leading: Icon(
-                Icons.view_week_rounded,
-                size: 12,
-                color: masonryHorizontal
-                    ? scheme.primary
-                    : scheme.onSurfaceVariant,
-              ),
-              onTap: () =>
-                  setBool('cards.masonryHorizontalMode', !masonryHorizontal),
-            ),
-            PtiloExpressiveToggleChip(
-              label: ptiloL10n(context, '信息流横向', 'Feed'),
-              selected: socialHorizontal,
-              leading: Icon(
-                Icons.view_carousel_outlined,
-                size: 12,
-                color: socialHorizontal
-                    ? scheme.primary
-                    : scheme.onSurfaceVariant,
-              ),
-              onTap: () =>
-                  setBool('cards.socialHorizontalMode', !socialHorizontal),
             ),
           ],
         ),

@@ -165,8 +165,16 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                       Expanded(
                         child: Text(
                           compactTopBar
-                              ? ptiloL10n(context, 'Ptilo · 紧凑顶栏', 'Ptilo · Compact')
-                              : ptiloL10n(context, 'Ptilo · 标准顶栏', 'Ptilo · Standard'),
+                              ? ptiloL10n(
+                                  context,
+                                  'Ptilo · 紧凑顶栏',
+                                  'Ptilo · Compact',
+                                )
+                              : ptiloL10n(
+                                  context,
+                                  'Ptilo · 标准顶栏',
+                                  'Ptilo · Standard',
+                                ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: tt.labelMedium?.copyWith(
@@ -304,7 +312,10 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
             child: VenirePreviewTarget(
               id: 'bubbles',
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: quickReviewInBubble
                       ? scheme.tertiaryContainer
@@ -355,7 +366,10 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                 selectedValue: dockStyle,
                 onSelected: (style) {
                   unawaited(
-                    _store.setValue('navigation.dock.style', style.storageValue),
+                    _store.setValue(
+                      'navigation.dock.style',
+                      style.storageValue,
+                    ),
                   );
                   unawaited(
                     _store.setValue(
@@ -413,23 +427,17 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                       vertical: 6,
                     ),
                   ),
-                  onPressed: () => showPtiloDockCustomizeDialog(
+                  onPressed: () => showPtiloDockCustomizationDialog(
                     btnCtx,
-                    expanded: widget.sidebarExpanded,
                     settingsStore: _store,
-                    onToggleExpanded: () {
-                      widget.onToggleSidebarExpanded();
-                      unawaited(
-                        _store.setValue(
-                          'navigation.sidebarExpanded',
-                          !widget.sidebarExpanded,
-                        ),
-                      );
-                    },
                   ),
                   icon: const GlyphIcon(AppGlyphs.layoutTabs, size: 15),
                   label: Text(
-                    ptiloL10n(context, '自定义侧栏与 Tab 顺序', 'Customize Dock & Tabs'),
+                    ptiloL10n(
+                      context,
+                      '自定义侧栏与 Tab 顺序',
+                      'Customize Dock & Tabs',
+                    ),
                   ),
                 ),
               ),
@@ -459,9 +467,7 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                 settingsStore: _store,
               ),
               icon: const GlyphIcon(AppGlyphs.sliders, size: 14),
-              label: Text(
-                ptiloL10n(context, '自定义顶部功能区', 'Customize Top Bar'),
-              ),
+              label: Text(ptiloL10n(context, '自定义顶部功能区', 'Customize Top Bar')),
             ),
           ),
         ),
@@ -507,8 +513,9 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
               PtiloConnectedPillGroup<String>(
                 expand: false,
                 selectedValue: floatingStageStyle,
-                onSelected: (v) =>
-                    unawaited(_store.setValue('navigation.floatingStageStyle', v)),
+                onSelected: (v) => unawaited(
+                  _store.setValue('navigation.floatingStageStyle', v),
+                ),
                 options: [
                   (
                     value: 'floating',
@@ -527,11 +534,7 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
         ),
         VenireLivePreviewItem(
           id: 'restore_bubbles',
-          label: ptiloL10n(
-            context,
-            '启动时恢复工作区气泡',
-            'Restore Bubbles on Startup',
-          ),
+          label: ptiloL10n(context, '启动时恢复工作区气泡', 'Restore Bubbles on Startup'),
           visible: restoreBubbles,
           placement: VenireLivePreviewPlacement.callout,
           onVisibleChanged: (v) => unawaited(
@@ -560,7 +563,11 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       ],
       stageBuilder: (_) => VenirePreviewStage(
         key: const ValueKey('navigation_live_stage'),
-        title: ptiloL10n(context, '导航与 Dock 实时舞台', 'Navigation & Dock Live Stage'),
+        title: ptiloL10n(
+          context,
+          '导航与 Dock 实时舞台',
+          'Navigation & Dock Live Stage',
+        ),
         subtitle: ptiloL10n(
           context,
           '点击顶栏、Dock/侧栏或悬浮气泡原地调整形态；启动恢复与手势在侧边引线中',

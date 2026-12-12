@@ -10,6 +10,9 @@ import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
+/// 顶部功能区规则编辑器交互视图持久化键名。
+const String kPtiloTopBarEditorModeKey = 'navigation.topBarEditorMode';
+
 /// 打开「顶部功能区」统一自定义弹窗（支持全局默认 + 按页面独立覆盖 + 实时交互预览）。
 Future<void> showPtiloTopBarCustomizer(
   BuildContext context, {
@@ -79,6 +82,7 @@ class _PtiloTopBarCustomizerSheetState
   late PtiloTopBarCustomization _draft;
   late MobileBubblePlacement _draftBubblePlacement;
   late _CustomizerScope _scope;
+  late VenireActionRuleEditorMode _editorMode;
   int _previewSelectedTab = 0;
   bool _saving = false;
   bool _saveFailed = false;
@@ -93,7 +97,21 @@ class _PtiloTopBarCustomizerSheetState
         MobileBubblePlacement.floatingAboveDock.settingValue,
       ),
     );
+    _editorMode = VenireActionRuleEditorMode.fromWire(
+      widget.settingsStore.stringValue(
+        kPtiloTopBarEditorModeKey,
+        VenireTopWorkspaceRuleKernel.preferredMode.value.name,
+      ),
+      fallback: VenireTopWorkspaceRuleKernel.preferredMode.value,
+    );
     _scope = _CustomizerScope.currentPage;
+  }
+
+  void _setEditorMode(VenireActionRuleEditorMode next) {
+    if (_editorMode == next) return;
+    setState(() => _editorMode = next);
+    VenireTopWorkspaceRuleKernel.preferredMode.value = next;
+    widget.settingsStore.setValue(kPtiloTopBarEditorModeKey, next.name);
   }
 
   bool get _isPageOverridden => _draft.hasOverride(widget.pageId);
@@ -166,42 +184,15 @@ class _PtiloTopBarCustomizerSheetState
         ],
       );
 
-  void _setRulePlacement({
+  void _setRules({
     required bool isTopBar,
-    required String id,
-    required PtiloHeaderItemPlacement placement,
+    required List<PtiloHeaderItemRule> next,
   }) {
-    _updateActiveConfig((cfg) {
-      final list = isTopBar
-          ? _normalizedTopRules(cfg)
-          : _normalizedPageRules(cfg);
-      final next = [
-        for (final r in list)
-          if (r.id == id) r.copyWith(placement: placement) else r,
-      ];
-      return isTopBar
+    _updateActiveConfig(
+      (cfg) => isTopBar
           ? cfg.copyWith(topBarActions: next)
-          : cfg.copyWith(pageActions: next);
-    });
-  }
-
-  void _moveRule({
-    required bool isTopBar,
-    required int index,
-    required int delta,
-  }) {
-    _updateActiveConfig((cfg) {
-      final list = List<PtiloHeaderItemRule>.of(
-        isTopBar ? _normalizedTopRules(cfg) : _normalizedPageRules(cfg),
-      );
-      final target = index + delta;
-      if (target < 0 || target >= list.length) return cfg;
-      final item = list.removeAt(index);
-      list.insert(target, item);
-      return isTopBar
-          ? cfg.copyWith(topBarActions: list)
-          : cfg.copyWith(pageActions: list);
-    });
+          : cfg.copyWith(pageActions: next),
+    );
   }
 
   Future<void> _saveAndClose() async {
@@ -242,8 +233,7 @@ class _PtiloTopBarCustomizerSheetState
     final cfg = _activeConfig;
     final topRules = _normalizedTopRules(cfg);
     final pageRules = _normalizedPageRules(cfg);
-    final hasTabs =
-        widget.sampleTabs != null && widget.sampleTabs!.isNotEmpty;
+    final hasTabs = widget.sampleTabs != null && widget.sampleTabs!.isNotEmpty;
     final hasPageActions = widget.pageActionSpecs.isNotEmpty;
 
     return ConstrainedBox(
@@ -307,11 +297,15 @@ class _PtiloTopBarCustomizerSheetState
                 ),
                 child: Row(
                   children: [
-                    VenireAutoGlyphIcon.fromIconData(_isPageOverridden
+                    VenireAutoGlyphIcon.fromIconData(
+                      _isPageOverridden
                           ? Icons.layers_rounded
-                          : Icons.link_rounded, size: 16, color: _isPageOverridden
+                          : Icons.link_rounded,
+                      size: 16,
+                      color: _isPageOverridden
                           ? scheme.primary
-                          : scheme.onSurfaceVariant),
+                          : scheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -332,7 +326,8 @@ class _PtiloTopBarCustomizerSheetState
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                         ),
                         onPressed: () => setState(
-                          () => _draft = _draft.clearPageOverride(widget.pageId),
+                          () =>
+                              _draft = _draft.clearPageOverride(widget.pageId),
                         ),
                         child: const Text('恢复默认'),
                       ),
@@ -398,37 +393,41 @@ class _PtiloTopBarCustomizerSheetState
                                 ),
                               ],
                             ),
-                            control: ConnectedButtonGroup.singleSelect<
-                              MobileBubblePlacement
-                            >(
-                              size: ConnectedButtonSize.xs,
-                              height: 30,
-                              selected: _draftBubblePlacement,
-                              options: const [
-                                ConnectedButtonOption(
-                                  value: MobileBubblePlacement.inTopBar,
-                                  label: Text('嵌入顶栏'),
+                            control:
+                                ConnectedButtonGroup.singleSelect<
+                                  MobileBubblePlacement
+                                >(
+                                  size: ConnectedButtonSize.xs,
+                                  height: 30,
+                                  selected: _draftBubblePlacement,
+                                  options: const [
+                                    ConnectedButtonOption(
+                                      value: MobileBubblePlacement.inTopBar,
+                                      label: Text('嵌入顶栏'),
+                                    ),
+                                    ConnectedButtonOption(
+                                      value: MobileBubblePlacement.inBottomDock,
+                                      label: Text('嵌入底栏'),
+                                    ),
+                                    ConnectedButtonOption(
+                                      value: MobileBubblePlacement
+                                          .floatingAboveDock,
+                                      label: Text('悬浮上方'),
+                                    ),
+                                  ],
+                                  onChanged: (next) {
+                                    if (!_saving) {
+                                      setState(
+                                        () => _draftBubblePlacement = next,
+                                      );
+                                    }
+                                  },
                                 ),
-                                ConnectedButtonOption(
-                                  value: MobileBubblePlacement.inBottomDock,
-                                  label: Text('嵌入底栏'),
-                                ),
-                                ConnectedButtonOption(
-                                  value:
-                                      MobileBubblePlacement.floatingAboveDock,
-                                  label: Text('悬浮上方'),
-                                ),
-                              ],
-                              onChanged: (next) {
-                                if (!_saving) {
-                                  setState(() => _draftBubblePlacement = next);
-                                }
-                              },
-                            ),
                           ),
                         ),
                       ],
-                      if (widget.supportsMergeRows && (hasTabs || hasPageActions))
+                      if (widget.supportsMergeRows &&
+                          (hasTabs || hasPageActions))
                         VenireSwitchListTile(
                           dense: true,
                           title: const Text('合并功能区为单行'),
@@ -448,64 +447,54 @@ class _PtiloTopBarCustomizerSheetState
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            control: ConnectedButtonGroup.singleSelect<
-                              PtiloTopBarTabMode
-                            >(
-                              size: ConnectedButtonSize.xs,
-                              height: 32,
-                              selected: cfg.tabDisplayMode,
-                              options: [
-                                for (final m in PtiloTopBarTabMode.values)
-                                  ConnectedButtonOption(
-                                    value: m,
-                                    label: Text(m.label),
+                            control:
+                                ConnectedButtonGroup.singleSelect<
+                                  PtiloTopBarTabMode
+                                >(
+                                  size: ConnectedButtonSize.xs,
+                                  height: 32,
+                                  selected: cfg.tabDisplayMode,
+                                  options: [
+                                    for (final m in PtiloTopBarTabMode.values)
+                                      ConnectedButtonOption(
+                                        value: m,
+                                        label: Text(m.label),
+                                      ),
+                                  ],
+                                  onChanged: (mode) => _updateActiveConfig(
+                                    (c) => c.copyWith(tabDisplayMode: mode),
                                   ),
-                              ],
-                              onChanged: (mode) => _updateActiveConfig(
-                                (c) => c.copyWith(tabDisplayMode: mode),
-                              ),
-                            ),
+                                ),
                           ),
                         ),
                     ],
                   ),
                 ),
-                if (widget.showBrandBarPreview && _effectiveTopBarSpecs.isNotEmpty) ...[
+                if (widget.showBrandBarPreview &&
+                    _effectiveTopBarSpecs.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   _SectionTitle(title: '右上角顶栏按钮组'),
                   const SizedBox(height: 6),
-                  _ActionRuleListCard(
+                  PtiloActionRuleEditor(
                     specs: _effectiveTopBarSpecs,
                     rules: topRules,
-                    onChangePlacement: (id, p) => _setRulePlacement(
-                      isTopBar: true,
-                      id: id,
-                      placement: p,
-                    ),
-                    onMove: (idx, delta) => _moveRule(
-                      isTopBar: true,
-                      index: idx,
-                      delta: delta,
-                    ),
+                    mode: _editorMode,
+                    onModeChanged: _setEditorMode,
+                    onRulesChanged: (next) =>
+                        _setRules(isTopBar: true, next: next),
                   ),
                 ],
                 if (hasPageActions) ...[
                   const SizedBox(height: 16),
                   _SectionTitle(title: '「${widget.pageTitle}」页面按钮组'),
                   const SizedBox(height: 6),
-                  _ActionRuleListCard(
+                  PtiloActionRuleEditor(
                     specs: _effectivePageActionSpecs,
                     rules: pageRules,
-                    onChangePlacement: (id, p) => _setRulePlacement(
-                      isTopBar: false,
-                      id: id,
-                      placement: p,
-                    ),
-                    onMove: (idx, delta) => _moveRule(
-                      isTopBar: false,
-                      index: idx,
-                      delta: delta,
-                    ),
+                    mode: _editorMode,
+                    onModeChanged: _setEditorMode,
+                    onRulesChanged: (next) =>
+                        _setRules(isTopBar: false, next: next),
                   ),
                 ],
               ],
@@ -645,9 +634,8 @@ class _LivePreviewCard extends StatelessWidget {
                       brandTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                   ),
                 ],
@@ -661,9 +649,8 @@ class _LivePreviewCard extends StatelessWidget {
               children: [
                 Text(
                   sectionHeaderTitle!,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -704,136 +691,77 @@ class _LivePreviewCard extends StatelessWidget {
   }
 }
 
-class _ActionRuleListCard extends StatelessWidget {
-  const _ActionRuleListCard({
+/// 将 Ptilo 顶栏按钮规格与规则桥接到 [VenireTopWorkspaceActionRuleEditor] 共享多视图内核。
+class PtiloActionRuleEditor extends StatelessWidget {
+  const PtiloActionRuleEditor({
+    super.key,
     required this.specs,
     required this.rules,
-    required this.onChangePlacement,
-    required this.onMove,
+    required this.onRulesChanged,
+    this.mode,
+    this.onModeChanged,
   });
 
   final List<PtiloHeaderActionSpec> specs;
   final List<PtiloHeaderItemRule> rules;
-  final void Function(String id, PtiloHeaderItemPlacement placement)
-  onChangePlacement;
-  final void Function(int index, int delta) onMove;
+  final ValueChanged<List<PtiloHeaderItemRule>> onRulesChanged;
+  final VenireActionRuleEditorMode? mode;
+  final ValueChanged<VenireActionRuleEditorMode>? onModeChanged;
+
+  static VenireTopWorkspaceItemPlacement _toVenirePlacement(
+    PtiloHeaderItemPlacement p,
+  ) => switch (p) {
+    PtiloHeaderItemPlacement.visible => VenireTopWorkspaceItemPlacement.visible,
+    PtiloHeaderItemPlacement.overflow =>
+      VenireTopWorkspaceItemPlacement.overflow,
+    PtiloHeaderItemPlacement.hidden => VenireTopWorkspaceItemPlacement.hidden,
+  };
+
+  static PtiloHeaderItemPlacement _fromVenirePlacement(
+    VenireTopWorkspaceItemPlacement p,
+  ) => switch (p) {
+    VenireTopWorkspaceItemPlacement.visible => PtiloHeaderItemPlacement.visible,
+    VenireTopWorkspaceItemPlacement.overflow =>
+      PtiloHeaderItemPlacement.overflow,
+    VenireTopWorkspaceItemPlacement.hidden => PtiloHeaderItemPlacement.hidden,
+  };
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final specById = {for (final s in specs) s.id: s};
-
-    return Material(
-      color: scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var i = 0; i < rules.length; i++)
-            () {
-              final rule = rules[i];
-              final spec = specById[rule.id];
-              if (spec == null) return const SizedBox.shrink();
-              return Column(
-                children: [
-                  if (i > 0)
-                    VenireDivider(
-                      height: 1,
-                      indent: 16,
-                      endIndent: 16,
-                      color: scheme.outlineVariant.withValues(alpha: 0.25),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 28,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              InkWell(
-                                borderRadius: BorderRadius.circular(6),
-                                onTap: i > 0 ? () => onMove(i, -1) : null,
-                                child: GlyphIcon(AppGlyphs.chevronUp, size: 16, color: i > 0
-                                      ? scheme.onSurfaceVariant
-                                      : scheme.onSurface.withValues(alpha: 0.2)),
-                              ),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(6),
-                                onTap: i < rules.length - 1
-                                    ? () => onMove(i, 1)
-                                    : null,
-                                child: GlyphIcon(AppGlyphs.chevronDown, size: 16, color: i < rules.length - 1
-                                      ? scheme.onSurfaceVariant
-                                      : scheme.onSurface.withValues(alpha: 0.2)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        IconTheme.merge(
-                          data: IconThemeData(
-                            size: 18,
-                            color: rule.placement == PtiloHeaderItemPlacement.hidden
-                                ? scheme.onSurface.withValues(alpha: 0.35)
-                                : scheme.onSurfaceVariant,
-                          ),
-                          child: spec.icon,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            spec.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color:
-                                      rule.placement ==
-                                          PtiloHeaderItemPlacement.hidden
-                                      ? scheme.onSurface.withValues(alpha: 0.45)
-                                      : null,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ConnectedButtonGroup.singleSelect<
-                          PtiloHeaderItemPlacement
-                        >(
-                          size: ConnectedButtonSize.xs,
-                          height: 30,
-                          selected:
-                              spec.isSlotPlaceholder &&
-                                  rule.placement ==
-                                      PtiloHeaderItemPlacement.overflow
-                              ? PtiloHeaderItemPlacement.visible
-                              : rule.placement,
-                          options: [
-                            for (final p in (
-                              spec.isSlotPlaceholder
-                                  ? const [
-                                      PtiloHeaderItemPlacement.visible,
-                                      PtiloHeaderItemPlacement.hidden,
-                                    ]
-                                  : PtiloHeaderItemPlacement.values
-                            ))
-                              ConnectedButtonOption(
-                                value: p,
-                                label: Text(p.label),
-                              ),
-                          ],
-                          onChanged: (next) => onChangePlacement(rule.id, next),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            }(),
-        ],
-      ),
+    return VenireTopWorkspaceActionRuleEditor(
+      specs: [
+        for (final s in specs)
+          VenireTopWorkspaceActionSpec(
+            id: s.id,
+            label: s.label,
+            icon: s.icon,
+            tooltip: s.tooltip,
+            buttonLabel: s.buttonLabel,
+            selected: s.selected,
+            enabled: s.enabled,
+            onPressed: s.onPressed,
+            defaultPlacement: _toVenirePlacement(s.defaultPlacement),
+            isSlotPlaceholder: s.isSlotPlaceholder,
+            key: s.key,
+          ),
+      ],
+      rules: [
+        for (final r in rules)
+          VenireTopWorkspaceItemRule(
+            id: r.id,
+            placement: _toVenirePlacement(r.placement),
+          ),
+      ],
+      mode: mode,
+      onModeChanged: onModeChanged,
+      customizeActionId: PtiloTopBarActionIds.customize,
+      onRulesChanged: (next) => onRulesChanged([
+        for (final r in next)
+          PtiloHeaderItemRule(
+            id: r.id,
+            placement: _fromVenirePlacement(r.placement),
+          ),
+      ]),
     );
   }
 }
@@ -886,7 +814,11 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
                           ),
                         ),
                       ),
-                      child: GlyphIcon(AppGlyphs.paintbrush, size: 13, color: scheme.onPrimaryContainer),
+                      child: GlyphIcon(
+                        AppGlyphs.paintbrush,
+                        size: 13,
+                        color: scheme.onPrimaryContainer,
+                      ),
                     ),
                   ),
                   Positioned(
@@ -898,13 +830,15 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
                         color: scheme.tertiaryContainer,
                         shape: RoundedSuperellipseBorder(
                           borderRadius: BorderRadius.circular(9),
-                          side: BorderSide(
-                            color: scheme.primary,
-                            width: 1.8,
-                          ),
+                          side: BorderSide(color: scheme.primary, width: 1.8),
                         ),
                       ),
-                      child: GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 13, color: scheme.onTertiaryContainer),
+                      child: GlyphIcon(
+                        AppGlyphs.openBook,
+                        fill: 1.0,
+                        size: 13,
+                        color: scheme.onTertiaryContainer,
+                      ),
                     ),
                   ),
                 ],
@@ -928,7 +862,12 @@ class _BubbleSlotPreviewPill extends StatelessWidget {
             ),
           ] else ...[
             const SizedBox(width: 3),
-            GlyphIcon(AppGlyphs.apps, fill: 1.0, size: 14, color: scheme.onSurfaceVariant),
+            GlyphIcon(
+              AppGlyphs.apps,
+              fill: 1.0,
+              size: 14,
+              color: scheme.onSurfaceVariant,
+            ),
             const SizedBox(width: 4),
             Text(
               '气泡虚位',
