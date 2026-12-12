@@ -506,10 +506,7 @@ class PtiloMirrorControlBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
               child: SizedBox(
                 height: 2,
-                child: LinearProgressIndicator(
-                  value: totalCount > 0 ? 0.52 : 0.0,
-                  backgroundColor: scheme.surfaceContainerHighest,
-                ),
+                child: M3EProgressIndicator.linear(value: totalCount > 0 ? 0.52 : 0.0, trackColor: scheme.surfaceContainerHighest),
               ),
             ),
             const SizedBox(height: 8),
@@ -527,10 +524,6 @@ class PtiloMirrorControlBar extends StatelessWidget {
                       hintText: compact
                           ? '搜索镜像 / 标签 / ID...'
                           : '搜索标题、画师、标签或作品/画师 ID...',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: BorderSide.none,
-                      ),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 8,

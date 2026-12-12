@@ -846,9 +846,11 @@ class PtiloDownloadTaskCard extends StatelessWidget {
     required this.onTogglePause,
     required this.onCancel,
     required this.onRetry,
+    this.onOpenDetail,
     this.onOpenPath,
     this.onOpenFile,
     this.onDelete,
+    this.onMoreMenu,
     this.client,
   });
 
@@ -857,9 +859,11 @@ class PtiloDownloadTaskCard extends StatelessWidget {
   final VoidCallback onTogglePause;
   final VoidCallback onCancel;
   final VoidCallback onRetry;
+  final VoidCallback? onOpenDetail;
   final VoidCallback? onOpenPath;
   final VoidCallback? onOpenFile;
   final VoidCallback? onDelete;
+  final void Function(Offset? anchorPosition)? onMoreMenu;
 
   static String _detectExt(String path) {
     final dot = path.lastIndexOf('.');
@@ -906,197 +910,244 @@ class PtiloDownloadTaskCard extends StatelessWidget {
         : (task.sourceId.isNotEmpty ? task.sourceId : 'Pixiv');
     final idText = task.nativeId.isNotEmpty ? task.nativeId : '${task.workId}';
 
-    return Material(
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: isCompleted ? (onOpenFile ?? onOpenPath) : null,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  width: 82,
-                  height: 112,
-                  color: scheme.surfaceContainerHigh,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      PtiloDownloadThumbnail(
-                        task: task,
-                        client: client,
-                        cacheWidth: 200,
-                        placeholder: Center(
-                          child: VenireAutoGlyphIcon.fromIconData(isFailed
-                                ? Icons.error_outline_rounded
-                                : (isCompleted
-                                      ? Icons.check_circle_outline_rounded
-                                      : Icons.download_rounded), size: 26, color: isFailed ? scheme.error : scheme.primary),
-                        ),
-                      ),
-                      Positioned(
-                        right: 5,
-                        bottom: 5,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            extLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapUp: onMoreMenu != null
+          ? (details) => onMoreMenu!(details.globalPosition)
+          : null,
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onOpenDetail ?? (isCompleted ? (onOpenFile ?? onOpenPath) : null),
+          onLongPress: onMoreMenu != null ? () => onMoreMenu!(null) : null,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    width: 82,
+                    height: 112,
+                    color: scheme.surfaceContainerHigh,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        PtiloDownloadThumbnail(
+                          task: task,
+                          client: client,
+                          cacheWidth: 200,
+                          placeholder: Center(
+                            child: VenireAutoGlyphIcon.fromIconData(
+                              isFailed
+                                  ? Icons.error_outline_rounded
+                                  : (isCompleted
+                                        ? Icons.check_circle_outline_rounded
+                                        : Icons.download_rounded),
+                              size: 26,
+                              color: isFailed ? scheme.error : scheme.primary,
                             ),
                           ),
                         ),
+                        Positioned(
+                          right: 5,
+                          bottom: 5,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              extLabel,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              task.title.isNotEmpty ? task.title : '#$idText',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: statusBg,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              statusText,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: statusFg,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        '$sourceBadge · #$idText · ${_formatSize(task.totalBytes)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        isFailed && (task.errorMessage?.isNotEmpty ?? false)
+                            ? task.errorMessage!
+                            : (task.outputPath.isEmpty
+                                  ? 'ID $idText'
+                                  : task.outputPath),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: isFailed && (task.errorMessage?.isNotEmpty ?? false)
+                              ? scheme.error
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (!isCompleted && !isFailed)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: M3EProgressIndicator.linear(value: task.progress),
+                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (!isCompleted && !isFailed) ...[
+                            OutlinedButton(
+                              onPressed: onTogglePause,
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                shape: const StadiumBorder(),
+                                minimumSize: const Size(0, 28),
+                              ),
+                              child: Text(task.status == 'paused' ? '继续' : '暂停'),
+                            ),
+                            const SizedBox(width: 6),
+                            FilledButton.tonal(
+                              onPressed: onCancel,
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                backgroundColor: scheme.errorContainer,
+                                foregroundColor: scheme.onErrorContainer,
+                                shape: const StadiumBorder(),
+                                minimumSize: const Size(0, 28),
+                              ),
+                              child: Text(t.ptilo.cancel),
+                            ),
+                          ] else if (isFailed) ...[
+                            if (onDelete != null)
+                              IconButton(
+                                onPressed: onDelete,
+                                tooltip: '移除记录',
+                                visualDensity: VisualDensity.compact,
+                                iconSize: 16,
+                                icon: const GlyphIcon(AppGlyphs.delete),
+                              ),
+                            FilledButton.tonalIcon(
+                              onPressed: onRetry,
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                shape: const StadiumBorder(),
+                                minimumSize: const Size(0, 28),
+                              ),
+                              icon: const GlyphIcon(AppGlyphs.reset, size: 14),
+                              label: Text(t.ptilo.retry),
+                            ),
+                          ] else ...[
+                            if (onOpenFile != null)
+                              FilledButton.tonalIcon(
+                                key: ValueKey('download_open_file_${task.taskId}'),
+                                onPressed: onOpenFile,
+                                style: FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  shape: const StadiumBorder(),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  minimumSize: const Size(0, 28),
+                                ),
+                                icon: const GlyphIcon(
+                                  AppGlyphs.openExternal,
+                                  size: 14,
+                                ),
+                                label: const Text('系统打开'),
+                              ),
+                            if (onOpenPath != null) ...[
+                              const SizedBox(width: 4),
+                              IconButton.filledTonal(
+                                key: ValueKey('download_open_dir_${task.taskId}'),
+                                onPressed: onOpenPath,
+                                tooltip: '打开所在目录',
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 28,
+                                  height: 28,
+                                ),
+                                padding: EdgeInsets.zero,
+                                iconSize: 15,
+                                icon: const GlyphIcon(AppGlyphs.folder, size: 15),
+                              ),
+                            ],
+                          ],
+                          if (onMoreMenu != null) ...[
+                            const SizedBox(width: 2),
+                            IconButton(
+                              key: ValueKey('download_more_${task.taskId}'),
+                              onPressed: () => onMoreMenu!(null),
+                              tooltip: '更多操作',
+                              visualDensity: VisualDensity.compact,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 28,
+                                height: 28,
+                              ),
+                              padding: EdgeInsets.zero,
+                              iconSize: 16,
+                              icon: const VenireAutoGlyphIcon.fromIconData(
+                                Icons.more_vert_rounded,
+                                size: 17,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            task.title.isNotEmpty ? task.title : '#$idText',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusBg,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            statusText,
-                            style: textTheme.labelSmall?.copyWith(
-                              color: statusFg,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      '$sourceBadge · #$idText · ${_formatSize(task.totalBytes)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      isFailed && (task.errorMessage?.isNotEmpty ?? false)
-                          ? task.errorMessage!
-                          : (task.outputPath.isEmpty
-                                ? 'ID $idText'
-                                : task.outputPath),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.labelSmall?.copyWith(
-                        color: isFailed && (task.errorMessage?.isNotEmpty ?? false)
-                            ? scheme.error
-                            : scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (!isCompleted && !isFailed)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: M3EProgressIndicator.linear(value: task.progress),
-                      ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        if (!isCompleted && !isFailed) ...[
-                          OutlinedButton(
-                            onPressed: onTogglePause,
-                            style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              shape: const StadiumBorder(),
-                              minimumSize: const Size(0, 28),
-                            ),
-                            child: Text(task.status == 'paused' ? '继续' : '暂停'),
-                          ),
-                          const SizedBox(width: 6),
-                          FilledButton.tonal(
-                            onPressed: onCancel,
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              backgroundColor: scheme.errorContainer,
-                              foregroundColor: scheme.onErrorContainer,
-                              shape: const StadiumBorder(),
-                              minimumSize: const Size(0, 28),
-                            ),
-                            child: Text(t.ptilo.cancel),
-                          ),
-                        ] else if (isFailed) ...[
-                          if (onDelete != null)
-                            IconButton(
-                              onPressed: onDelete,
-                              tooltip: '移除记录',
-                              visualDensity: VisualDensity.compact,
-                              iconSize: 16,
-                              icon: const GlyphIcon(AppGlyphs.delete),
-                            ),
-                          FilledButton.tonalIcon(
-                            onPressed: onRetry,
-                            style: FilledButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              shape: const StadiumBorder(),
-                              minimumSize: const Size(0, 28),
-                            ),
-                            icon: const GlyphIcon(AppGlyphs.reset, size: 14),
-                            label: Text(t.ptilo.retry),
-                          ),
-                        ] else ...[
-                          if (onDelete != null)
-                            IconButton(
-                              onPressed: onDelete,
-                              tooltip: '移除记录',
-                              visualDensity: VisualDensity.compact,
-                              iconSize: 16,
-                              icon: const GlyphIcon(AppGlyphs.delete),
-                            ),
-                          TextButton.icon(
-                            onPressed: onOpenPath,
-                            style: TextButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              minimumSize: const Size(0, 28),
-                            ),
-                            icon: const GlyphIcon(AppGlyphs.folder, size: 15),
-                            label: const Text('定位文件'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

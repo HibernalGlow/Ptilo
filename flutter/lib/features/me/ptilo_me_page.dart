@@ -4,6 +4,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
@@ -13,11 +14,11 @@ import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -33,6 +34,7 @@ class PtiloMePage extends StatefulWidget {
     required this.sidebarExpanded,
     required this.onToggleSidebarExpanded,
     required this.onNavigateTab,
+    this.onOpenLibrarySection,
     required this.onOpenDetail,
     this.topBarBubble,
   });
@@ -42,6 +44,7 @@ class PtiloMePage extends StatefulWidget {
   final bool sidebarExpanded;
   final VoidCallback onToggleSidebarExpanded;
   final ValueChanged<PtiloTab> onNavigateTab;
+  final ValueChanged<int>? onOpenLibrarySection;
   final ValueChanged<PtiloArtworkItem> onOpenDetail;
   final Widget? topBarBubble;
 
@@ -76,25 +79,7 @@ class _PtiloMePageState extends State<PtiloMePage> {
         final spacing = isPhone ? 10.0 : 12.0;
         final horizontalPad = isPhone ? 14.0 : 24.0;
 
-        final headerConfig = loadPtiloTopBarCustomization(
-          widget.settingsStore,
-        ).resolveForPage(PtiloTopBarPageIds.me);
-        final topBarSpecs = buildPtiloDefaultTopBarSpecs(
-          onSync: widget.controller.triggerCloudSync,
-          onOpenSettings: () => widget.onNavigateTab(PtiloTab.settings),
-          onOpenSearch: () => widget.onNavigateTab(PtiloTab.search),
-          onOpenQuickReview: () => widget.onNavigateTab(PtiloTab.quickReview),
-        );
-        void openMeTopBarCustomizer() => showPtiloTopBarCustomizer(
-          context,
-          settingsStore: widget.settingsStore,
-          pageId: PtiloTopBarPageIds.me,
-          pageTitle: PtiloTopBarPageIds.labelOf(PtiloTopBarPageIds.me),
-          topBarSpecs: topBarSpecs,
-          showBrandBarPreview: true,
-          supportsMergeRows: false,
-          brandTitle: PtiloTab.me.label,
-        );
+
 
         final accountHeader = _MeCompactAccountHeader(
           controller: widget.controller,
@@ -130,7 +115,9 @@ class _PtiloMePageState extends State<PtiloMePage> {
           onTap: () => widget.onNavigateTab(PtiloTab.settings),
         );
 
-        return Align(
+        return VenireTopEdgeRefresh(
+          onRefresh: widget.controller.refreshMeOverview,
+          child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1160),
@@ -145,25 +132,18 @@ class _PtiloMePageState extends State<PtiloMePage> {
               ),
               children: [
                 if (isPhone) ...[
-                  PtiloMobileBrandTopBar(
-                    config: headerConfig,
-                    actionSpecs: topBarSpecs,
-                    workspaceBubble: widget.topBarBubble,
+                  PtiloTopBarPageHost<void>(
+                    pageId: PtiloTopBarPageIds.me,
+                    settingsStore: widget.settingsStore,
+                    brandTitle: PtiloTab.me.label,
+                    showBrandBar: true,
+                    topBarBubble: widget.topBarBubble,
+                    onSync: widget.controller.triggerCloudSync,
+                    onOpenSettings: () =>
+                        widget.onNavigateTab(PtiloTab.settings),
                     onOpenSearch: () => widget.onNavigateTab(PtiloTab.search),
-                    onOpenCustomize: openMeTopBarCustomizer,
-                    showCustomizeInOverflow: true,
-                    leading: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const PtiloBrandLogo(size: 30),
-                        const SizedBox(width: 8),
-                        Text(
-                          PtiloTab.me.label,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                      ],
-                    ),
+                    onOpenQuickReview: () =>
+                        widget.onNavigateTab(PtiloTab.quickReview),
                   ),
                   const SizedBox(height: 10),
                   accountHeader,
@@ -247,67 +227,108 @@ class _PtiloMePageState extends State<PtiloMePage> {
                                 ),
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonalIcon(
+                          key: const ValueKey('me_board_add_setting_widget'),
+                          onPressed: () => showPtiloAddSettingWidgetDialog(
+                            context,
+                            store: widget.settingsStore,
+                            controller: widget.controller,
+                            boardId: 'me',
+                          ),
+                          icon: const GlyphIcon(AppGlyphs.add, size: 16),
+                          label: const Text('添加设置小组件'),
+                        ),
                       ],
                     ),
                   ),
                 ],
                 SizedBox(height: isPhone ? 10 : 12),
-                VenireWidgetBoard(
-                  gridKey: const ValueKey('ptilo_me_super_grid'),
-                  slotKeyPrefix: 'me_slot_',
-                  placements: widget.settingsStore.mePlacements,
-                  isEditing: _isEditing,
-                  columns: columns,
-                  cellHeight: cellHeight,
-                  spacing: spacing,
-                  shapeShuffleSeed: _shapeShuffleSeed,
-                  moveUpTooltip: t.ptilo.move_forward,
-                  moveDownTooltip: t.ptilo.move_back,
-                  titleResolver: (id) => switch (id) {
-                    PtiloMeWidgetIds.library => t.ptilo.bookmarks_footprints,
-                    PtiloMeWidgetIds.downloads => t.ptilo.download_queue,
-                    PtiloMeWidgetIds.cardStyle => t.ptilo.illustration_card,
-                    PtiloMeWidgetIds.appearance => t.ptilo.appearance_theme,
-                    PtiloMeWidgetIds.dockNav => t.ptilo.dock_navigation,
-                    PtiloMeWidgetIds.systemQuick => t.ptilo.image_host_system,
-                    PtiloMeWidgetIds.quickReview => t.ptilo.quick_review,
-                    PtiloMeWidgetIds.statistics => t.ptilo.data_center,
-                    PtiloMeWidgetIds.followingArtists => t.ptilo.followed_artists,
-                    _ => id,
-                  },
-                  asyncPacker: (items, cols) async {
-                    final res = await widget.controller.client
-                        .packWidgetSlotsRust(
-                          items: [for (final p in items) p.toJson()],
-                          columns: cols,
+                Builder(
+                  builder: (context) {
+                    final settingEntries = ptiloComposableSettingEntries(
+                      context,
+                      store: widget.settingsStore,
+                      controller: widget.controller,
+                      onOpenSettings: () =>
+                          widget.onNavigateTab(PtiloTab.settings),
+                    );
+                    return VenireWidgetBoard(
+                      gridKey: const ValueKey('ptilo_me_super_grid'),
+                      slotKeyPrefix: 'me_slot_',
+                      placements: widget.settingsStore.mePlacements,
+                      isEditing: _isEditing,
+                      columns: columns,
+                      cellHeight: cellHeight,
+                      spacing: spacing,
+                      shapeShuffleSeed: _shapeShuffleSeed,
+                      moveUpTooltip: t.ptilo.move_forward,
+                      moveDownTooltip: t.ptilo.move_back,
+                      titleResolver: (id) => switch (id) {
+                        PtiloMeWidgetIds.library => t.ptilo.bookmarks_footprints,
+                        PtiloMeWidgetIds.downloads => t.ptilo.download_queue,
+                        PtiloMeWidgetIds.cardStyle => t.ptilo.illustration_card,
+                        PtiloMeWidgetIds.appearance => t.ptilo.appearance_theme,
+                        PtiloMeWidgetIds.dockNav => t.ptilo.dock_navigation,
+                        PtiloMeWidgetIds.systemQuick =>
+                          t.ptilo.image_host_system,
+                        PtiloMeWidgetIds.quickReview => t.ptilo.quick_review,
+                        PtiloMeWidgetIds.statistics => t.ptilo.data_center,
+                        PtiloMeWidgetIds.followingArtists =>
+                          t.ptilo.followed_artists,
+                        _ =>
+                          resolvePtiloSettingWidgetTitle(
+                            context,
+                            id,
+                            settingEntries,
+                          ) ??
+                          id,
+                      },
+                      asyncPacker: (items, cols) async {
+                        final res = await widget.controller.client
+                            .packWidgetSlotsRust(
+                              items: [for (final p in items) p.toJson()],
+                              columns: cols,
+                            );
+                        final rawRects =
+                            res['rects'] as List<Object?>? ?? const [];
+                        final rects = <WidgetSlotRect>[
+                          for (final item
+                              in rawRects.whereType<Map<String, Object?>>())
+                            WidgetSlotRect(
+                              id: (item['id'] as String?) ?? '',
+                              index: (item['index'] as num?)?.toInt() ?? 0,
+                              col: (item['col'] as num?)?.toInt() ?? 0,
+                              row: (item['row'] as num?)?.toInt() ?? 0,
+                              colSpan: (item['colSpan'] as num?)?.toInt() ?? 1,
+                              rowSpan: (item['rowSpan'] as num?)?.toInt() ?? 1,
+                            ),
+                        ];
+                        if (rects.isEmpty) return null;
+                        return WidgetPackResult(
+                          rects: rects,
+                          totalRows: (res['totalRows'] as num?)?.toInt() ?? 0,
+                          columns: (res['columns'] as num?)?.toInt() ?? cols,
                         );
-                    final rawRects = res['rects'] as List<Object?>? ?? const [];
-                    final rects = <WidgetSlotRect>[
-                      for (final item in rawRects.whereType<Map<String, Object?>>())
-                        WidgetSlotRect(
-                          id: (item['id'] as String?) ?? '',
-                          index: (item['index'] as num?)?.toInt() ?? 0,
-                          col: (item['col'] as num?)?.toInt() ?? 0,
-                          row: (item['row'] as num?)?.toInt() ?? 0,
-                          colSpan: (item['colSpan'] as num?)?.toInt() ?? 1,
-                          rowSpan: (item['rowSpan'] as num?)?.toInt() ?? 1,
-                        ),
-                    ];
-                    if (rects.isEmpty) return null;
-                    return WidgetPackResult(
-                      rects: rects,
-                      totalRows: (res['totalRows'] as num?)?.toInt() ?? 0,
-                      columns: (res['columns'] as num?)?.toInt() ?? cols,
+                      },
+                      onUpdatePlacements:
+                          widget.settingsStore.updateMePlacements,
+                      onToggleEditing: () =>
+                          setState(() => _isEditing = !_isEditing),
+                      itemBuilder: (ctx, scope, editControls) =>
+                          _buildWidgetForSlot(
+                            ctx,
+                            scope,
+                            editControls,
+                            settingEntries,
+                          ),
                     );
                   },
-                  onUpdatePlacements: widget.settingsStore.updateMePlacements,
-                  onToggleEditing: () =>
-                      setState(() => _isEditing = !_isEditing),
-                  itemBuilder: _buildWidgetForSlot,
                 ),
               ],
             ),
           ),
+        ),
         );
       },
     );
@@ -317,12 +338,14 @@ class _PtiloMePageState extends State<PtiloMePage> {
     BuildContext context,
     VenireWidgetScope scope,
     Widget editControls,
+    List<VenireSettingEntry> settingEntries,
   ) {
     return switch (scope.id) {
       PtiloMeWidgetIds.library => MeLibraryWidget(
         scope: scope,
         controller: widget.controller,
         onOpenLibrary: () => widget.onNavigateTab(PtiloTab.library),
+        onOpenLibrarySection: widget.onOpenLibrarySection,
         onOpenDetail: widget.onOpenDetail,
         editControls: editControls,
       ),
@@ -380,7 +403,17 @@ class _PtiloMePageState extends State<PtiloMePage> {
             showPtiloFollowingUsersDialog(context, widget.controller),
         editControls: editControls,
       ),
-      _ => const SizedBox.shrink(),
+      _ =>
+        buildPtiloSettingBoardSlot(
+          context,
+          scope: scope,
+          editControls: editControls,
+          store: widget.settingsStore,
+          controller: widget.controller,
+          entries: settingEntries,
+          onOpenSettings: () => widget.onNavigateTab(PtiloTab.settings),
+        ) ??
+        const SizedBox.shrink(),
     };
   }
 }
@@ -403,8 +436,18 @@ class _MeCompactAccountHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final auth = controller.authStatus;
-    final isAuthenticated = auth?.authenticated == true;
+    final profile = controller.resolvedActiveAccountProfile;
+    final isAuthenticated = profile.authenticated;
+    final subtitleText = isAuthenticated
+        ? (profile.accountHandle.isNotEmpty
+              ? '@${profile.accountHandle} · UID ${profile.userId ?? ''}'
+              : (profile.userId != null
+                    ? 'UID ${profile.userId}'
+                    : t.ptilo.pixiv_user))
+        : t.ptilo
+              .shares_multi_account_sign_in_with_desktop_cli_controller_client_transport_transportname(
+                ph1: controller.client.transport.transportName,
+              );
 
     return Material(
       key: const ValueKey('me_compact_account_header'),
@@ -446,8 +489,10 @@ class _MeCompactAccountHeader extends StatelessWidget {
                         height: isPhone ? 54 : 60,
                         color: scheme.primaryContainer,
                         child: PtiloAvatarImage(
-                          url: auth?.activeAvatarUrl ?? '',
-                          name: auth?.activeUserName ?? t.ptilo.guest,
+                          url: profile.avatarUrl,
+                          name: isAuthenticated
+                              ? profile.displayName
+                              : t.ptilo.guest,
                           client: controller.client,
                           size: isPhone ? 54 : 60,
                         ),
@@ -462,10 +507,7 @@ class _MeCompactAccountHeader extends StatelessWidget {
                             children: [
                               Flexible(
                                 child: Text(
-                                  isAuthenticated
-                                      ? (auth!.activeUserName ??
-                                            t.ptilo.pixiv_user)
-                                      : t.ptilo.not_signed_in_to_pixiv,
+                                  profile.displayName,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style:
@@ -510,15 +552,7 @@ class _MeCompactAccountHeader extends StatelessWidget {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            isAuthenticated
-                                ? '@${auth!.activeUserAccount} · UID ${auth.activeUserId}'
-                                : t.ptilo
-                                      .shares_multi_account_sign_in_with_desktop_cli_controller_client_transport_transportname(
-                                        ph1: controller
-                                            .client
-                                            .transport
-                                            .transportName,
-                                      ),
+                            subtitleText,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodySmall

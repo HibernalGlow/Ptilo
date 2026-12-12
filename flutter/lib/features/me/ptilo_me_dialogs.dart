@@ -303,7 +303,7 @@ class _PtiloAuthManageDialogState extends State<_PtiloAuthManageDialog> {
                       const SizedBox(height: 8),
                     ],
                   ],
-                  const Divider(height: 20),
+                  const VenireDivider(height: 20),
                   ConnectedButtonGroup.singleSelect<int>(
                     size: ConnectedButtonSize.s,
                     equalWidth: true,
@@ -362,7 +362,6 @@ class _PtiloAuthManageDialogState extends State<_PtiloAuthManageDialog> {
                                 hintText: t
                                     .ptilo
                                     .paste_the_browser_callback_url_or_authorization_code,
-                                border: const OutlineInputBorder(),
                               ),
                             ),
                           ),
@@ -389,7 +388,6 @@ class _PtiloAuthManageDialogState extends State<_PtiloAuthManageDialog> {
                               hintText: t
                                   .ptilo
                                   .paste_a_pixiv_refresh_token_for_quick_sign_in,
-                              border: const OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -410,7 +408,7 @@ class _PtiloAuthManageDialogState extends State<_PtiloAuthManageDialog> {
                       ),
                     ),
                   ],
-                  const Divider(height: 22),
+                  const VenireDivider(height: 22),
                   Row(
                     children: [
                       Expanded(
@@ -701,10 +699,7 @@ class _PtiloFollowingUsersDialogState
                         borderRadius: BorderRadius.circular(999),
                         child: SizedBox(
                           height: 2,
-                          child: LinearProgressIndicator(
-                            value: filtered.isEmpty ? 0.42 : 1.0,
-                            backgroundColor: scheme.surfaceContainerHighest,
-                          ),
+                          child: M3EProgressIndicator.linear(value: filtered.isEmpty ? 0.42 : 1.0, trackColor: scheme.surfaceContainerHighest),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -721,10 +716,6 @@ class _PtiloFollowingUsersDialogState
                                 hintText: isPhone
                                     ? '搜索画师昵称、UID 或标签...'
                                     : '搜索画师昵称、@账号、UID 或近期作品标签...',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(999),
-                                  borderSide: BorderSide.none,
-                                ),
                                 contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 12,
                                   vertical: 8,

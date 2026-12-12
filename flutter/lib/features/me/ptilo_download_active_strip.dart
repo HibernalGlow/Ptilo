@@ -114,9 +114,7 @@ class PtiloDownloadActiveStrip extends StatelessWidget {
             ),
             if (!failed && !done) ...[
               const SizedBox(height: 4),
-              LinearProgressIndicator(
-                value: task.status == 'queued' ? null : task.progress,
-              ),
+              M3EProgressIndicator.linear(value: task.status == 'queued' ? null : task.progress),
             ],
           ],
         ),

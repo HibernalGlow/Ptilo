@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide WidgetSpan;
+import 'package:flutter/services.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -21,6 +22,7 @@ class MeLibraryWidget extends StatefulWidget {
     required this.scope,
     required this.controller,
     required this.onOpenLibrary,
+    this.onOpenLibrarySection,
     required this.onOpenDetail,
     this.editControls,
   });
@@ -28,6 +30,7 @@ class MeLibraryWidget extends StatefulWidget {
   final VenireWidgetScope scope;
   final PtiloWorkspaceController controller;
   final VoidCallback onOpenLibrary;
+  final ValueChanged<int>? onOpenLibrarySection;
   final ValueChanged<PtiloArtworkItem> onOpenDetail;
   final Widget? editControls;
 
@@ -36,7 +39,32 @@ class MeLibraryWidget extends StatefulWidget {
 }
 
 class _MeLibraryWidgetState extends State<MeLibraryWidget> {
+  static const double _swipeOpenThreshold = 44.0;
   int _previewTab = 0; // 0: 收藏, 1: 稍后再看, 2: 历史
+  double _trailingOverscroll = 0.0;
+  bool _swipeArmed = false;
+
+  int _librarySectionForTab(int tab) => switch (tab) {
+    0 => 0,
+    1 => 2,
+    _ => 3,
+  };
+
+  String _labelForTab(int tab) => switch (tab) {
+    0 => t.ptilo.bookmark,
+    1 => t.ptilo.watch_later,
+    _ => t.ptilo.history,
+  };
+
+  void _openTabSection([int? tab]) {
+    final section = _librarySectionForTab(tab ?? _previewTab);
+    final handler = widget.onOpenLibrarySection;
+    if (handler != null) {
+      handler(section);
+    } else {
+      widget.onOpenLibrary();
+    }
+  }
 
   List<PtiloArtworkItem> _previewItemsForTab(PtiloWorkspaceController c) {
     if (_previewTab == 0) return c.activeBookmarkList;
@@ -186,7 +214,7 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                       count: bookmarks.length,
                       bg: scheme.primaryContainer,
                       fg: scheme.onPrimaryContainer,
-                      onTap: widget.onOpenLibrary,
+                      onTap: () => _openTabSection(0),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -197,7 +225,7 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                       count: watchLater.length,
                       bg: scheme.secondaryContainer,
                       fg: scheme.onSecondaryContainer,
-                      onTap: widget.onOpenLibrary,
+                      onTap: () => _openTabSection(1),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -208,7 +236,7 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                       count: history.length,
                       bg: scheme.tertiaryContainer,
                       fg: scheme.onTertiaryContainer,
-                      onTap: widget.onOpenLibrary,
+                      onTap: () => _openTabSection(2),
                     ),
                   ),
                 ],
@@ -224,7 +252,13 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                           ph1: bookmarks.length,
                         ),
                         selected: _previewTab == 0,
-                        onTap: () => setState(() => _previewTab = 0),
+                        onTap: () {
+                          if (_previewTab == 0) {
+                            _openTabSection(0);
+                          } else {
+                            setState(() => _previewTab = 0);
+                          }
+                        },
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -234,7 +268,13 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                           ph1: watchLater.length,
                         ),
                         selected: _previewTab == 1,
-                        onTap: () => setState(() => _previewTab = 1),
+                        onTap: () {
+                          if (_previewTab == 1) {
+                            _openTabSection(1);
+                          } else {
+                            setState(() => _previewTab = 1);
+                          }
+                        },
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -244,7 +284,33 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                           ph1: history.length,
                         ),
                         selected: _previewTab == 2,
-                        onTap: () => setState(() => _previewTab = 2),
+                        onTap: () {
+                          if (_previewTab == 2) {
+                            _openTabSection(2);
+                          } else {
+                            setState(() => _previewTab = 2);
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: '${t.ptilo.expand_full_page}（${_labelForTab(_previewTab)}）',
+                      child: IconButton.filledTonal(
+                        key: const ValueKey('me_library_open_section_btn'),
+                        onPressed: () => _openTabSection(),
+                        style: IconButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: const Size(32, 32),
+                          padding: EdgeInsets.zero,
+                          backgroundColor: scheme.surfaceContainerHigh,
+                          foregroundColor: scheme.onSurface,
+                        ),
+                        icon: const GlyphIcon(
+                          AppGlyphs.chevronForward,
+                          size: 16,
+                        ),
                       ),
                     ),
                   ],
@@ -268,68 +334,163 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
     List<PtiloArtworkItem> items,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    final tabLabel = _labelForTab(_previewTab);
     if (items.isNotEmpty) {
-      return ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length.clamp(0, 8),
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, idx) {
-          final art = items[idx];
-          return GestureDetector(
-            onTap: widget.scope.isEditing
-                ? null
-                : () => widget.onOpenDetail(art),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: AspectRatio(
-                aspectRatio: 0.84,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    PtiloAsyncImage(
-                      url: art.cardThumbnailUrl,
-                      client: c.client,
-                      fit: BoxFit.cover,
-                      headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
-                      fallbackTopColor: art.topColor,
-                      fallbackBottomColor: art.bottomColor,
+      final visibleCount = items.length.clamp(0, 8);
+      return NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (widget.scope.isEditing) return false;
+          if (notification.metrics.axis != Axis.horizontal) return false;
+          if (notification is ScrollUpdateNotification) {
+            final over =
+                notification.metrics.pixels -
+                notification.metrics.maxScrollExtent;
+            final clamped = over > 0 ? over : 0.0;
+            final armed = clamped >= _swipeOpenThreshold;
+            if (armed && !_swipeArmed) {
+              HapticFeedback.selectionClick();
+            }
+            if ((clamped - _trailingOverscroll).abs() > 1.5 ||
+                armed != _swipeArmed) {
+              setState(() {
+                _trailingOverscroll = clamped;
+                _swipeArmed = armed;
+              });
+            }
+          } else if (notification is ScrollEndNotification) {
+            final shouldOpen = _swipeArmed;
+            if (_trailingOverscroll != 0 || _swipeArmed) {
+              setState(() {
+                _trailingOverscroll = 0.0;
+                _swipeArmed = false;
+              });
+            }
+            if (shouldOpen) {
+              _openTabSection();
+            }
+          }
+          return false;
+        },
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          itemCount: visibleCount + 1,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, idx) {
+            if (idx == visibleCount) {
+              final active = _swipeArmed;
+              return InkWell(
+                key: const ValueKey('me_library_view_all_card'),
+                onTap: widget.scope.isEditing ? null : () => _openTabSection(),
+                borderRadius: BorderRadius.circular(14),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: active ? 76 : 64,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? scheme.primaryContainer
+                        : scheme.surfaceContainerHigh.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: active
+                          ? scheme.primary
+                          : scheme.outlineVariant.withValues(alpha: 0.35),
                     ),
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.chevronForward,
+                        size: 20,
+                        color: active
+                            ? scheme.onPrimaryContainer
+                            : scheme.primary,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        active ? '松手进入' : '全部\n$tabLabel',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: active
+                              ? scheme.onPrimaryContainer
+                              : scheme.onSurfaceVariant,
                         ),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: 0.72),
-                            ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            final art = items[idx];
+            return GestureDetector(
+              onTap: widget.scope.isEditing
+                  ? null
+                  : () => widget.onOpenDetail(art),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: AspectRatio(
+                  aspectRatio: 0.84,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PtiloAsyncImage(
+                        url: art.cardThumbnailUrl,
+                        client: c.client,
+                        fit: BoxFit.cover,
+                        isThumbnail: true,
+                        decodeLogicalWidth: 140,
+                        headers:
+                            art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+                        fallbackTopColor: art.topColor,
+                        fallbackBottomColor: art.bottomColor,
+                      ),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
                           ),
-                        ),
-                        child: Text(
-                          art.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.72),
+                              ],
+                            ),
+                          ),
+                          child: Text(
+                            art.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       );
     }
 
@@ -359,12 +520,12 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                 ?.copyWith(fontWeight: FontWeight.w600),
           ),
           FilledButton.tonal(
-            onPressed: widget.onOpenLibrary,
+            onPressed: () => _openTabSection(),
             style: FilledButton.styleFrom(
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 12),
             ),
-            child: Text(t.ptilo.open_bookmark_library),
+            child: Text('${t.ptilo.open_bookmark_library}（$tabLabel）'),
           ),
         ],
       ),
