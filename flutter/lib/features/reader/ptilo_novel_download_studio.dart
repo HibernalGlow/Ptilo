@@ -82,8 +82,7 @@ Future<void> showPtiloNovelMergeStudioSheet(
     ),
   );
   if (result != null && context.mounted) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text(result)));
+    CalmToast.show(context, title: result, tone: CalmTone.success);
   }
 }
 
@@ -240,6 +239,19 @@ class _NovelDownloadStudioState extends State<_NovelDownloadStudio> {
   Widget build(BuildContext context) {
     final labels = context.t.novelDownloadStudio;
     final t = context.t.ptilo;
+    final sortLabels = <String, String>{
+      'smart_auto': labels.smartOrder,
+      'series_group_then_chapter': labels.seriesOrder,
+      'author_group_then_series': labels.authorOrder,
+      'title_natural_asc': labels.titleAscending,
+      'title_natural_desc': labels.titleDescending,
+      'publish_time_asc': labels.oldestFirst,
+      'publish_time_desc': labels.newestFirst,
+      'bookmarks_desc': labels.mostBookmarked,
+      'word_count_asc': labels.shortestFirst,
+      'word_count_desc': labels.longestFirst,
+      'custom': labels.manualOrder,
+    };
     final canEdit = !_loading && !_working && !_loadFailed;
     final canDownloadIndividually =
         _items.isNotEmpty &&
@@ -309,47 +321,33 @@ class _NovelDownloadStudioState extends State<_NovelDownloadStudio> {
                   Wrap(
                     spacing: 8,
                     children: [
-                      DropdownButton<String>(
+                      VenireMoreMenuButton(
                         key: const ValueKey('novel_download_format'),
-                        value: _format,
-                        onChanged: canEdit
-                            ? (value) => setState(() => _format = value!)
-                            : null,
-                        items: [
+                        enabled: canEdit,
+                        child: Text(_format.toUpperCase()),
+                        itemsBuilder: (_) => [
                           for (final format in const [
                             'epub',
                             'txt',
                             'md',
                             'html',
                           ])
-                            DropdownMenuItem(
-                              value: format,
-                              child: Text(format.toUpperCase()),
+                            VenireMoreMenuItem(
+                              label: format.toUpperCase(),
+                              checked: _format == format,
+                              onPressed: () => setState(() => _format = format),
                             ),
                         ],
                       ),
-                      DropdownButton<String>(
-                        value: _sort,
-                        onChanged: canEdit
-                            ? (value) => _sortItems(value!)
-                            : null,
-                        items: [
-                          for (final entry in {
-                            'smart_auto': labels.smartOrder,
-                            'series_group_then_chapter': labels.seriesOrder,
-                            'author_group_then_series': labels.authorOrder,
-                            'title_natural_asc': labels.titleAscending,
-                            'title_natural_desc': labels.titleDescending,
-                            'publish_time_asc': labels.oldestFirst,
-                            'publish_time_desc': labels.newestFirst,
-                            'bookmarks_desc': labels.mostBookmarked,
-                            'word_count_asc': labels.shortestFirst,
-                            'word_count_desc': labels.longestFirst,
-                            'custom': labels.manualOrder,
-                          }.entries)
-                            DropdownMenuItem(
-                              value: entry.key,
-                              child: Text(entry.value),
+                      VenireMoreMenuButton(
+                        enabled: canEdit,
+                        child: Text(sortLabels[_sort] ?? _sort),
+                        itemsBuilder: (_) => [
+                          for (final entry in sortLabels.entries)
+                            VenireMoreMenuItem(
+                              label: entry.value,
+                              checked: _sort == entry.key,
+                              onPressed: () => _sortItems(entry.key),
                             ),
                         ],
                       ),
@@ -391,8 +389,29 @@ class _NovelDownloadStudioState extends State<_NovelDownloadStudio> {
                     Row(
                       children: [
                         Expanded(
-                          child: CheckboxListTile(
+                          child: ListTile(
                             key: ValueKey('merge_novel_${item.key}'),
+                            onTap: canEdit
+                                ? () => setState(() {
+                                    if (_selected.contains(item.key)) {
+                                      _selected.remove(item.key);
+                                    } else {
+                                      _selected.add(item.key);
+                                    }
+                                  })
+                                : null,
+                            leading: VenireCheckbox(
+                              value: _selected.contains(item.key),
+                              onChanged: canEdit
+                                  ? (value) => setState(() {
+                                      if (value == true) {
+                                        _selected.add(item.key);
+                                      } else {
+                                        _selected.remove(item.key);
+                                      }
+                                    })
+                                  : null,
+                            ),
                             title: Text(
                               item.title,
                               maxLines: 2,
@@ -406,16 +425,6 @@ class _NovelDownloadStudioState extends State<_NovelDownloadStudio> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            value: _selected.contains(item.key),
-                            onChanged: canEdit
-                                ? (value) => setState(() {
-                                    if (value == true) {
-                                      _selected.add(item.key);
-                                    } else {
-                                      _selected.remove(item.key);
-                                    }
-                                  })
-                                : null,
                           ),
                         ),
                         IconButton(
@@ -423,14 +432,18 @@ class _NovelDownloadStudioState extends State<_NovelDownloadStudio> {
                           onPressed: canEdit && index > 0
                               ? () => _move(index, index - 1)
                               : null,
-                          icon: const Icon(Icons.arrow_upward_rounded),
+                          icon: const VenireAutoGlyphIcon.fromIconData(
+                            Icons.arrow_upward_rounded,
+                          ),
                         ),
                         IconButton(
                           tooltip: labels.moveDown,
                           onPressed: canEdit && index < _items.length - 1
                               ? () => _move(index, index + 1)
                               : null,
-                          icon: const Icon(Icons.arrow_downward_rounded),
+                          icon: const VenireAutoGlyphIcon.fromIconData(
+                            Icons.arrow_downward_rounded,
+                          ),
                         ),
                       ],
                     ),

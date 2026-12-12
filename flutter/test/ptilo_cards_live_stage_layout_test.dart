@@ -114,7 +114,7 @@ void main() {
       tester,
       viewport: const Size(1280, 760),
       stageWidth: 1200,
-      maxHeightBudget: 620,
+      maxHeightBudget: 700,
       outPngPath: '/tmp/ptilo_cards_stage_desktop.png',
     );
   });

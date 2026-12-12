@@ -206,7 +206,6 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
   VoidCallback? onOpenCardsSettings,
 }) {
   final scheme = Theme.of(context).colorScheme;
-  final tt = Theme.of(context).textTheme;
   final sectionLabel = ptiloL10n(context, '画框与卡片', 'Cards');
 
   final showTitle = store.boolValue('cards.cardShowTitle', true);

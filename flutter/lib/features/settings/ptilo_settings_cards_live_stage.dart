@@ -111,9 +111,9 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
       store: _store,
       infoStyle: widget.controller.cardInfoStyle,
       aspectMode: widget.controller.cardAspectMode,
-      maxWidth: isHorizontal ? 204 : 244,
-      minWidth: 148,
-      height: 184,
+      maxWidth: isHorizontal ? 196 : 232,
+      minWidth: 142,
+      height: 166,
       centered: false,
       enableMultiCarousel: carousel,
       enableDragFollow: dragFollow,
@@ -122,12 +122,12 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
 
     // 1) 主信息流卡片带：横向翻页开启时真实切换为横向双卡滑动带，关闭时保持标准单列主卡
     final Widget feedArea = VenirePreviewTarget(
-      id: 'paging_direction',
+      id: 'feed_density_component',
       child: Padding(
         padding: const EdgeInsets.all(2),
         child: isHorizontal
             ? SizedBox(
-                height: 192,
+                height: 174,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
@@ -145,9 +145,9 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
                             artwork: ptiloSamplePreviewArtworkClean,
                             infoStyle: PtiloCardInfoStyle.minimal,
                             aspectMode: widget.controller.cardAspectMode,
-                            maxWidth: 112,
-                            minWidth: 96,
-                            height: 176,
+                            maxWidth: 108,
+                            minWidth: 92,
+                            height: 158,
                             centered: false,
                             bookmarked: false,
                           ),
@@ -248,7 +248,7 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
     final Widget recommendedArtistStrip = VenirePreviewTarget(
       id: 'recommended_artists',
       child: SizedBox(
-        height: 112,
+        height: 100,
         child: VenireRecommendedCreatorCard(
           name: ptiloSamplePreviewArtwork.artistName,
           serviceLabel: ptiloL10n(
@@ -327,8 +327,8 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
         title: ptiloL10n(context, '插画卡片实时预览台', 'Illustration Card Live Stage'),
         subtitle: ptiloL10n(
           context,
-          '主舞台直接呈现真实卡片、横纵翻页带、聚光灯与推荐画师组件；所有设置项通过彩色引线直连',
-          'Main stage renders real cards, paging strip, spotlight bar and recommended artists directly wired to settings',
+          '主舞台实时呈现真实卡片与信息流；放大镜、轮播、翻页与密度直接跳转至组件自带设置',
+          'Real card & feed stage; magnifier, carousel, paging & density jump directly to component settings',
         ),
         icon: Icons.grid_view_rounded,
         stage: _buildMainFeedStage(stageContext),
