@@ -5,7 +5,8 @@ use super::*;
 pub(super) fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
     ptilo_storage::recommendation_history_repo::migrate(conn)?;
     conn.execute_batch(ROOM_V14_BASELINE_SQL).map_err(sql_err)?;
-    conn.execute_batch(EXTRA_LOCAL_TABLES_SQL).map_err(sql_err)?;
+    conn.execute_batch(EXTRA_LOCAL_TABLES_SQL)
+        .map_err(sql_err)?;
     conn.execute_batch(EXTENDED_TABLES_SQL).map_err(sql_err)?;
     conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
         .map_err(sql_err)?;

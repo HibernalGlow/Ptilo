@@ -42,12 +42,22 @@ pub fn parse_sort_rules(params: &Value, legacy_sort: &str) -> Vec<SortRule> {
         "date_asc" | "oldest" => ("published", false),
         _ => ("bookmarks", true),
     };
-    vec![SortRule { field: field.to_string(), descending }]
+    vec![SortRule {
+        field: field.to_string(),
+        descending,
+    }]
 }
 
 /// 解析时间窗口为闭区间 `[start, end]`（`YYYY-MM-DD`）；`all` / 空返回 `None`。
-pub fn parse_time_window(params: &Value, today: NaiveDate) -> Option<(Option<NaiveDate>, Option<NaiveDate>)> {
-    let range = params.get("timeRange").and_then(Value::as_str).unwrap_or("all").trim();
+pub fn parse_time_window(
+    params: &Value,
+    today: NaiveDate,
+) -> Option<(Option<NaiveDate>, Option<NaiveDate>)> {
+    let range = params
+        .get("timeRange")
+        .and_then(Value::as_str)
+        .unwrap_or("all")
+        .trim();
     let days = match range {
         "24h" => 1,
         "7d" => 7,
@@ -62,7 +72,11 @@ pub fn parse_time_window(params: &Value, today: NaiveDate) -> Option<(Option<Nai
                     .and_then(|s| NaiveDate::parse_from_str(s.trim().get(..10)?, "%Y-%m-%d").ok())
             };
             let (s, e) = (date("startDate"), date("endDate"));
-            return if s.is_none() && e.is_none() { None } else { Some((s, e)) };
+            return if s.is_none() && e.is_none() {
+                None
+            } else {
+                Some((s, e))
+            };
         }
         _ => return None,
     };
@@ -80,7 +94,9 @@ fn published_day(item: &Value) -> Option<NaiveDate> {
 
 /// 窗口内保留；无发布日期的作品在启用窗口时剔除。
 pub fn in_window(item: &Value, window: &(Option<NaiveDate>, Option<NaiveDate>)) -> bool {
-    let Some(day) = published_day(item) else { return false };
+    let Some(day) = published_day(item) else {
+        return false;
+    };
     window.0.is_none_or(|s| day >= s) && window.1.is_none_or(|e| day <= e)
 }
 
@@ -92,16 +108,27 @@ fn compare_field(a: &Value, b: &Value, field: &str) -> Ordering {
     match field {
         "views" | "views_desc" => int(a, "totalViews").cmp(&int(b, "totalViews")),
         "rate" | "bookmark_rate_desc" => {
-            let rate = |v: &Value| int(v, "totalBookmarks") as f64 / int(v, "totalViews").max(1) as f64;
+            let rate =
+                |v: &Value| int(v, "totalBookmarks") as f64 / int(v, "totalViews").max(1) as f64;
             rate(a).total_cmp(&rate(b))
         }
         "published" | "date_desc" | "date_asc" => {
-            let s = |v: &Value| v.get("createDate").and_then(Value::as_str).unwrap_or("").to_string();
+            let s = |v: &Value| {
+                v.get("createDate")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            };
             s(a).cmp(&s(b))
         }
         "pages" | "pages_desc" => int(a, "pageCount").cmp(&int(b, "pageCount")),
         "title" | "title_asc" => {
-            let s = |v: &Value| v.get("title").and_then(Value::as_str).unwrap_or("").to_lowercase();
+            let s = |v: &Value| {
+                v.get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_lowercase()
+            };
             s(a).cmp(&s(b))
         }
         _ => int(a, "totalBookmarks").cmp(&int(b, "totalBookmarks")),
@@ -134,8 +161,14 @@ mod list_query_tests {
     #[test]
     fn one_month_window_keeps_recent_only() {
         let w = parse_time_window(&json!({ "timeRange": "1m" }), day("2026-12-09")).unwrap();
-        assert!(in_window(&json!({ "createDate": "2026-12-05T01:00:00Z" }), &w));
-        assert!(!in_window(&json!({ "createDate": "2026-10-01T01:00:00Z" }), &w));
+        assert!(in_window(
+            &json!({ "createDate": "2026-12-05T01:00:00Z" }),
+            &w
+        ));
+        assert!(!in_window(
+            &json!({ "createDate": "2026-10-01T01:00:00Z" }),
+            &w
+        ));
         assert!(!in_window(&json!({}), &w));
         assert!(parse_time_window(&json!({ "timeRange": "all" }), day("2026-12-09")).is_none());
     }

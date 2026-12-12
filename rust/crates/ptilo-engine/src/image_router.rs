@@ -85,10 +85,22 @@ impl ImageHostRouter {
     pub fn new() -> Self {
         let mut map = HashMap::new();
         // Official host gets a slight initial preference before racing.
-        map.insert(ImageHostMode::Pixiv, RouteMetrics::new(ImageHostMode::Pixiv, 180.0));
-        map.insert(ImageHostMode::PixivRe, RouteMetrics::new(ImageHostMode::PixivRe, 220.0));
-        map.insert(ImageHostMode::PixivNl, RouteMetrics::new(ImageHostMode::PixivNl, 250.0));
-        map.insert(ImageHostMode::PixivCat, RouteMetrics::new(ImageHostMode::PixivCat, 280.0));
+        map.insert(
+            ImageHostMode::Pixiv,
+            RouteMetrics::new(ImageHostMode::Pixiv, 180.0),
+        );
+        map.insert(
+            ImageHostMode::PixivRe,
+            RouteMetrics::new(ImageHostMode::PixivRe, 220.0),
+        );
+        map.insert(
+            ImageHostMode::PixivNl,
+            RouteMetrics::new(ImageHostMode::PixivNl, 250.0),
+        );
+        map.insert(
+            ImageHostMode::PixivCat,
+            RouteMetrics::new(ImageHostMode::PixivCat, 280.0),
+        );
         Self {
             routes: RwLock::new(map),
         }
@@ -141,7 +153,8 @@ impl ImageHostRouter {
         if entry.success_count == 0 {
             entry.ewma_latency_ms = sample;
         } else {
-            entry.ewma_latency_ms = EWMA_ALPHA * sample + (1.0 - EWMA_ALPHA) * entry.ewma_latency_ms;
+            entry.ewma_latency_ms =
+                EWMA_ALPHA * sample + (1.0 - EWMA_ALPHA) * entry.ewma_latency_ms;
         }
         entry.success_count += 1;
         entry.consecutive_failures = 0;

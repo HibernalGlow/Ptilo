@@ -76,7 +76,10 @@ pub fn try_dispatch_p2_domains(
         // GAP-WS-005 / GAP-DISC-008: Recommended artists batches & account-isolated cache
         "recommended_artists.save_batch" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let generation = params.get("generation").and_then(Value::as_i64).unwrap_or(0);
+            let generation = params
+                .get("generation")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
             let active_gen = params
                 .get("activeGeneration")
                 .and_then(Value::as_i64)
@@ -108,8 +111,7 @@ pub fn try_dispatch_p2_domains(
                 .into_iter()
                 .map(|mut item| {
                     if let Some(obj) = item.as_object_mut()
-                        && let Some(previews) =
-                            obj.get_mut("illusts").and_then(Value::as_array_mut)
+                        && let Some(previews) = obj.get_mut("illusts").and_then(Value::as_array_mut)
                     {
                         previews.truncate(preview_limit);
                     }
@@ -136,7 +138,11 @@ pub fn try_dispatch_p2_domains(
         }
         "recommended_artists.load" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let limit = params.get("limit").and_then(Value::as_i64).unwrap_or(20).clamp(1, 100);
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(20)
+                .clamp(1, 100);
             let mut stmt = conn
                 .prepare(
                     "SELECT batchId, generation, itemsJson, createdAt \
@@ -181,9 +187,19 @@ pub fn try_dispatch_p2_domains(
         }
         "recommended_artists.cache_put" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let key = params.get("cacheKey").and_then(Value::as_str).unwrap_or("default");
-            let generation = params.get("generation").and_then(Value::as_i64).unwrap_or(0);
-            let preview_count = params.get("previewCount").and_then(Value::as_i64).unwrap_or(3).clamp(1, 10);
+            let key = params
+                .get("cacheKey")
+                .and_then(Value::as_str)
+                .unwrap_or("default");
+            let generation = params
+                .get("generation")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            let preview_count = params
+                .get("previewCount")
+                .and_then(Value::as_i64)
+                .unwrap_or(3)
+                .clamp(1, 10);
             let current_gen: Option<i64> = conn
                 .query_row(
                     "SELECT generation FROM ptilo_recommended_artist_cache WHERE accountId = ?1 AND cacheKey = ?2;",
@@ -210,12 +226,20 @@ pub fn try_dispatch_p2_domains(
                 params![aid, key, generation, preview_count, payload, now_ms],
             )
             .map_err(sql_err)?;
-            envelope(json!({ "written": true, "dropped": false, "accountId": aid, "cacheKey": key }))
+            envelope(
+                json!({ "written": true, "dropped": false, "accountId": aid, "cacheKey": key }),
+            )
         }
         "recommended_artists.cache_get" => {
             let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let key = params.get("cacheKey").and_then(Value::as_str).unwrap_or("default");
-            let ttl_ms = params.get("ttlMs").and_then(Value::as_i64).unwrap_or(600_000);
+            let key = params
+                .get("cacheKey")
+                .and_then(Value::as_str)
+                .unwrap_or("default");
+            let ttl_ms = params
+                .get("ttlMs")
+                .and_then(Value::as_i64)
+                .unwrap_or(600_000);
             let row: Option<(i64, i64, String, i64)> = conn
                 .query_row(
                     "SELECT generation, previewCount, payloadJson, updatedAt \
@@ -283,7 +307,8 @@ pub fn try_dispatch_p2_domains(
                 }
             }
             let mut added = Vec::new();
-            for token in raw.split(|c: char| c.is_whitespace() || c == ',' || c == '，' || c == ';') {
+            for token in raw.split(|c: char| c.is_whitespace() || c == ',' || c == '，' || c == ';')
+            {
                 let t = token.trim().trim_start_matches('#');
                 if !t.is_empty() && seen.insert(t.to_ascii_lowercase()) {
                     out.push(t.to_string());
@@ -299,10 +324,12 @@ pub fn try_dispatch_p2_domains(
 
         // GAP-TAG-012: Prime tags JSON parser + settings truth source
         "tags.parse_prime_json" => {
-            let raw_input = params.get("json").and_then(Value::as_str).map(ToOwned::to_owned);
-            let raw = raw_input.unwrap_or_else(|| {
-                read_string_setting(conn, "search.primeTagsJson", "[]")
-            });
+            let raw_input = params
+                .get("json")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned);
+            let raw = raw_input
+                .unwrap_or_else(|| read_string_setting(conn, "search.primeTagsJson", "[]"));
             let parsed = parse_prime_tags_json(&raw);
             envelope(json!({
                 "tags": parsed,
@@ -337,7 +364,11 @@ pub fn try_dispatch_p2_domains(
             let mut scheduled = Vec::new();
             let mut dropped_empty = 0usize;
             for (idx, item) in items.iter().enumerate() {
-                let text = item.get("text").and_then(Value::as_str).unwrap_or("").trim();
+                let text = item
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
                 if text.is_empty() && !allow_empty_text {
                     dropped_empty += 1;
                     continue;
@@ -361,7 +392,10 @@ pub fn try_dispatch_p2_domains(
         }
         "danmaku.detect_language" => {
             let text = params.get("text").and_then(Value::as_str).unwrap_or("");
-            let target = params.get("targetLang").and_then(Value::as_str).unwrap_or("zh");
+            let target = params
+                .get("targetLang")
+                .and_then(Value::as_str)
+                .unwrap_or("zh");
             let detected = detect_language_code(text);
             let needs_translation = detected != "unknown" && detected != target;
             envelope(json!({
@@ -376,7 +410,12 @@ pub fn try_dispatch_p2_domains(
             let delays: Vec<u64> = params
                 .get("delaysMs")
                 .and_then(Value::as_array)
-                .map(|arr| arr.iter().filter_map(Value::as_u64).map(|d| d.max(10)).collect())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_u64)
+                        .map(|d| d.max(10))
+                        .collect()
+                })
                 .unwrap_or_default();
             let elapsed_ms = params.get("elapsedMs").and_then(Value::as_u64).unwrap_or(0);
             let total_ms: u64 = delays.iter().sum();
@@ -429,7 +468,10 @@ pub fn try_dispatch_p2_domains(
             let file_path = params.get("filePath").and_then(Value::as_str).unwrap_or("");
             let byte_size = params.get("byteSize").and_then(Value::as_i64).unwrap_or(0);
             let checksum = params.get("checksum").and_then(Value::as_str).unwrap_or("");
-            let corrupt = params.get("corrupt").and_then(Value::as_bool).unwrap_or(false);
+            let corrupt = params
+                .get("corrupt")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_ugoira_cache_index \
                  (illustId, filePath, byteSize, checksum, corrupt, updatedAt) VALUES (?1,?2,?3,?4,?5,?6);",
@@ -485,7 +527,10 @@ pub fn try_dispatch_p2_domains(
 
         // GAP-DET-019 / GAP-READ-014: Export format, naming & directory routing
         "download.resolve_export_route" => {
-            let kind = params.get("kind").and_then(Value::as_str).unwrap_or("illust");
+            let kind = params
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
             let base_dir = params
                 .get("baseDir")
                 .and_then(Value::as_str)
@@ -493,10 +538,16 @@ pub fn try_dispatch_p2_domains(
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| read_string_setting(conn, "download.dir", "downloads"));
             let artist = sanitize_segment(
-                params.get("artist").and_then(Value::as_str).unwrap_or("unknown"),
+                params
+                    .get("artist")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown"),
             );
             let title = sanitize_segment(
-                params.get("title").and_then(Value::as_str).unwrap_or("work"),
+                params
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("work"),
             );
             let work_id = params.get("workId").and_then(Value::as_str).unwrap_or("0");
             let ugoira_fmt = normalize_ugoira_format(
@@ -549,7 +600,10 @@ pub fn try_dispatch_p2_domains(
         "novel.search_text" => {
             let text = params.get("text").and_then(Value::as_str).unwrap_or("");
             let query = params.get("query").and_then(Value::as_str).unwrap_or("");
-            let use_regex = params.get("regex").and_then(Value::as_bool).unwrap_or(false);
+            let use_regex = params
+                .get("regex")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let case_sensitive = params
                 .get("caseSensitive")
                 .and_then(Value::as_bool)
@@ -565,7 +619,11 @@ pub fn try_dispatch_p2_domains(
 
         // GAP-REV-008: Multi-source recall engine for Quick Review
         "quick_review.recall_candidates" => {
-            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(30).clamp(1, 200) as usize;
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(30)
+                .clamp(1, 200) as usize;
             let sources = params
                 .get("sources")
                 .and_then(Value::as_array)
@@ -577,7 +635,10 @@ pub fn try_dispatch_p2_domains(
             let mut merged = Vec::new();
             let mut emitted = HashSet::new();
             for src in sources {
-                let origin = src.get("origin").and_then(Value::as_str).unwrap_or("unknown");
+                let origin = src
+                    .get("origin")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown");
                 let weight = src.get("weight").and_then(Value::as_f64).unwrap_or(1.0);
                 let items = src
                     .get("items")
@@ -651,8 +712,16 @@ pub fn try_dispatch_p2_domains(
                 *source_counts.entry(source_id).or_insert(0) += added;
             }
             items.sort_by(|a, b| {
-                let sa = a.get("score").or_else(|| a.get("totalBookmarks")).and_then(Value::as_i64).unwrap_or(0);
-                let sb = b.get("score").or_else(|| b.get("totalBookmarks")).and_then(Value::as_i64).unwrap_or(0);
+                let sa = a
+                    .get("score")
+                    .or_else(|| a.get("totalBookmarks"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                let sb = b
+                    .get("score")
+                    .or_else(|| b.get("totalBookmarks"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
                 sb.cmp(&sa)
             });
             envelope(json!({
@@ -678,9 +747,19 @@ pub fn try_dispatch_p2_domains(
                 if key.is_empty() {
                     continue;
                 }
-                let bookmarks = item.get("totalBookmarks").and_then(Value::as_f64).unwrap_or(0.0);
-                let prev = item.get("previousBookmarks").and_then(Value::as_f64).unwrap_or(0.0);
-                let hours = item.get("ageHours").and_then(Value::as_f64).unwrap_or(24.0).max(1.0);
+                let bookmarks = item
+                    .get("totalBookmarks")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                let prev = item
+                    .get("previousBookmarks")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                let hours = item
+                    .get("ageHours")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(24.0)
+                    .max(1.0);
                 let growth_rate = (bookmarks - prev).max(0.0) / hours;
                 let mut enriched = item.clone();
                 if let Some(obj) = enriched.as_object_mut() {
@@ -708,10 +787,23 @@ pub fn try_dispatch_p2_domains(
 
         // GAP-SRCH-013: Collected ranking incremental/refresh/backfill + cooldown + heat snapshot
         "ranking.collected_snapshot" => {
-            let preset_id = params.get("presetId").and_then(Value::as_str).unwrap_or("default");
-            let mode = params.get("mode").and_then(Value::as_str).unwrap_or("incremental");
-            let cooldown_sec = params.get("cooldownSec").and_then(Value::as_i64).unwrap_or(300).max(0);
-            let force = params.get("force").and_then(Value::as_bool).unwrap_or(false);
+            let preset_id = params
+                .get("presetId")
+                .and_then(Value::as_str)
+                .unwrap_or("default");
+            let mode = params
+                .get("mode")
+                .and_then(Value::as_str)
+                .unwrap_or("incremental");
+            let cooldown_sec = params
+                .get("cooldownSec")
+                .and_then(Value::as_i64)
+                .unwrap_or(300)
+                .max(0);
+            let force = params
+                .get("force")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let prev: Option<(i64, String)> = conn
                 .query_row(
                     "SELECT lastCollectedAt, snapshotJson FROM ptilo_collected_ranking_snapshots WHERE presetId = ?1;",
@@ -725,7 +817,7 @@ pub fn try_dispatch_p2_domains(
             if !force && last_ts > 0 && elapsed_sec < cooldown_sec && mode != "backfill" {
                 let cached: Value = prev
                     .and_then(|(_, s)| serde_json::from_str(&s).ok())
-                    .unwrap_or_else(| | json!([]));
+                    .unwrap_or_else(|| json!([]));
                 return Ok(Some(envelope(json!({
                     "presetId": preset_id,
                     "mode": mode,
@@ -756,8 +848,15 @@ pub fn try_dispatch_p2_domains(
                 if k.is_empty() {
                     continue;
                 }
-                let bm = item.get("totalBookmarks").and_then(Value::as_f64).unwrap_or(0.0);
-                let views = item.get("totalView").and_then(Value::as_f64).unwrap_or(1.0).max(1.0);
+                let bm = item
+                    .get("totalBookmarks")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                let views = item
+                    .get("totalView")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(1.0)
+                    .max(1.0);
                 let heat = bm * (1.0 + (bm / views).min(1.0));
                 if let Some(obj) = item.as_object_mut() {
                     obj.insert("heatScore".into(), json!(heat));
@@ -812,8 +911,16 @@ fn canonical_work_key(item: &Value) -> String {
         .get("nativeId")
         .and_then(Value::as_str)
         .map(ToOwned::to_owned)
-        .or_else(|| item.get("id").and_then(Value::as_str).map(ToOwned::to_owned))
-        .or_else(|| item.get("id").and_then(Value::as_i64).map(|v| v.to_string()))
+        .or_else(|| {
+            item.get("id")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+        })
+        .or_else(|| {
+            item.get("id")
+                .and_then(Value::as_i64)
+                .map(|v| v.to_string())
+        })
         .unwrap_or_default();
     if id.is_empty() {
         String::new()
@@ -887,7 +994,9 @@ fn parse_novel_embedded_images(text: &str) -> Vec<Value> {
         let Some(open) = rest.find('[') else { break };
         let abs_open = cursor + open;
         let after_open = &text[abs_open + 1..];
-        let Some(close) = after_open.find(']') else { break };
+        let Some(close) = after_open.find(']') else {
+            break;
+        };
         let token = &after_open[..close];
         if let Some(id) = token.strip_prefix("uploadedimage:") {
             let trimmed = id.trim();
@@ -1116,7 +1225,9 @@ mod tests {
     use crate::desktop_storage_ext::DESKTOP_STORAGE_EXT_SQL;
     use crate::local_extended::EXTENDED_TABLES_SQL;
     use crate::network_diag;
-    use crate::settings_compat::{export_settings_shaft_json, import_settings_shaft_json, read_effective_settings};
+    use crate::settings_compat::{
+        export_settings_shaft_json, import_settings_shaft_json, read_effective_settings,
+    };
     use crate::sync_backup_domains;
 
     fn mem_conn() -> Connection {
@@ -1153,7 +1264,13 @@ mod tests {
         )
         .unwrap()
         .unwrap();
-        assert_eq!(saved["data"]["items"][0]["illusts"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            saved["data"]["items"][0]["illusts"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
 
         let other = try_dispatch_p2_domains(
             &conn,
@@ -1304,7 +1421,8 @@ mod tests {
         assert_eq!(exported["appearance"]["appTheme"], "ptilopsis");
 
         // GAP-SYNC-005: domain toggles respected in sync snapshot
-        let toggles = sync_backup_domains::SyncIncludeFlags::from_config_and_params(&json!({}), &json!({}));
+        let toggles =
+            sync_backup_domains::SyncIncludeFlags::from_config_and_params(&json!({}), &json!({}));
         assert!(toggles.settings);
         assert!(!toggles.account);
 

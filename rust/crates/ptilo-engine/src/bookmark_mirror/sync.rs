@@ -92,13 +92,20 @@ impl FinishInput {
     fn from_json(p: &Value) -> Self {
         Self {
             complete: p.get("complete").and_then(Value::as_bool).unwrap_or(false),
-            empty_response: p.get("emptyResponse").and_then(Value::as_bool).unwrap_or(false),
+            empty_response: p
+                .get("emptyResponse")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
             head_ids: p
                 .get("headIds")
                 .and_then(Value::as_array)
                 .map(|a| a.iter().filter_map(Value::as_i64).collect())
                 .unwrap_or_default(),
-            error: p.get("error").and_then(Value::as_str).unwrap_or("").to_string(),
+            error: p
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
         }
     }
 }
@@ -147,7 +154,10 @@ pub(crate) fn apply_page(
     let existing = existing_seqs(conn, shelf, &ids)?;
     let page_floor = existing.values().copied().min();
     let top = max_seq(conn, shelf)?.unwrap_or(0);
-    let fresh = ids.iter().filter(|id| **id > 0 && !existing.contains_key(id)).count() as i64;
+    let fresh = ids
+        .iter()
+        .filter(|id| **id > 0 && !existing.contains_key(id))
+        .count() as i64;
     // 新行：若整页都没见过（full 翻到更早的页），接在本页之前已写入行之下；
     // 否则视作表头新增，排到当前最高序号之上。
     let mut next_new = match page_floor {
@@ -205,7 +215,14 @@ pub(crate) fn finish(
         match head_window(conn, shelf, &input.head_ids)? {
             Some((lo, hi)) => (
                 "head_reconciled",
-                maintenance::reconcile_window(conn, shelf, Some(hi), Some(lo), scan_started, &input.head_ids)?,
+                maintenance::reconcile_window(
+                    conn,
+                    shelf,
+                    Some(hi),
+                    Some(lo),
+                    scan_started,
+                    &input.head_ids,
+                )?,
                 0,
             ),
             None => ("order_mismatch_skipped", 0, 0),
@@ -251,15 +268,24 @@ fn head_window(
         )
         .map_err(sql_err)?;
     let local: Vec<(i64, i64)> = stmt
-        .query_map(params![shelf, remote.len() as i64], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_map(params![shelf, remote.len() as i64], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
         .map_err(sql_err)?
         .collect::<Result<_, _>>()
         .map_err(sql_err)?;
     let remote_set: HashSet<i64> = remote.iter().copied().collect();
     let local_set: HashSet<i64> = local.iter().map(|(id, _)| *id).collect();
-    let remote_common: Vec<i64> = remote.iter().copied().filter(|id| local_set.contains(id)).collect();
-    let local_common: Vec<(i64, i64)> =
-        local.iter().copied().filter(|(id, _)| remote_set.contains(id)).collect();
+    let remote_common: Vec<i64> = remote
+        .iter()
+        .copied()
+        .filter(|id| local_set.contains(id))
+        .collect();
+    let local_common: Vec<(i64, i64)> = local
+        .iter()
+        .copied()
+        .filter(|(id, _)| remote_set.contains(id))
+        .collect();
     if remote_common.is_empty()
         || remote_common != local_common.iter().map(|(id, _)| *id).collect::<Vec<_>>()
     {
@@ -286,10 +312,16 @@ fn sweep_unseen(conn: &Connection, shelf: &str, scan_started: i64) -> Result<usi
 }
 
 fn clear_rows(conn: &Connection, shelf: &str) -> Result<usize, PtiloError> {
-    conn.execute("DELETE FROM bookmark_mirror_tag_table WHERE shelfKey = ?1;", params![shelf])
-        .map_err(sql_err)?;
-    conn.execute("DELETE FROM bookmark_mirror_table WHERE shelfKey = ?1;", params![shelf])
-        .map_err(sql_err)
+    conn.execute(
+        "DELETE FROM bookmark_mirror_tag_table WHERE shelfKey = ?1;",
+        params![shelf],
+    )
+    .map_err(sql_err)?;
+    conn.execute(
+        "DELETE FROM bookmark_mirror_table WHERE shelfKey = ?1;",
+        params![shelf],
+    )
+    .map_err(sql_err)
 }
 
 fn drop_orphan_tags(conn: &Connection, shelf: &str) -> Result<(), PtiloError> {
@@ -305,13 +337,22 @@ fn drop_orphan_tags(conn: &Connection, shelf: &str) -> Result<(), PtiloError> {
 fn item_id(item: &Value) -> i64 {
     item.get("targetId")
         .or_else(|| item.get("id"))
-        .and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        })
         .unwrap_or(0)
 }
 
-fn existing_seqs(conn: &Connection, shelf: &str, ids: &[i64]) -> Result<HashMap<i64, i64>, PtiloError> {
+fn existing_seqs(
+    conn: &Connection,
+    shelf: &str,
+    ids: &[i64],
+) -> Result<HashMap<i64, i64>, PtiloError> {
     let mut stmt = conn
-        .prepare("SELECT bookmarkSeq FROM bookmark_mirror_table WHERE shelfKey = ?1 AND targetId = ?2;")
+        .prepare(
+            "SELECT bookmarkSeq FROM bookmark_mirror_table WHERE shelfKey = ?1 AND targetId = ?2;",
+        )
         .map_err(sql_err)?;
     let mut out = HashMap::new();
     for id in ids.iter().filter(|id| **id > 0) {
@@ -374,7 +415,11 @@ fn load_sync_state(conn: &Connection, shelf: &str) -> Result<(SyncMode, i64, i64
         .optional()
         .map_err(sql_err)?;
     let (mode, started, streak) = row.unwrap_or_default();
-    let mode = if mode == "full" { SyncMode::Full } else { SyncMode::Incremental };
+    let mode = if mode == "full" {
+        SyncMode::Full
+    } else {
+        SyncMode::Incremental
+    };
     Ok((mode, started, streak))
 }
 

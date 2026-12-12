@@ -95,8 +95,14 @@ pub fn parse_wallhaven_post(source_id: &str, value: &Value) -> Option<ExternalPo
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return None;
     }
-    let width = value.get("dimension_x").and_then(Value::as_i64).unwrap_or(1920) as i32;
-    let height = value.get("dimension_y").and_then(Value::as_i64).unwrap_or(1080) as i32;
+    let width = value
+        .get("dimension_x")
+        .and_then(Value::as_i64)
+        .unwrap_or(1920) as i32;
+    let height = value
+        .get("dimension_y")
+        .and_then(Value::as_i64)
+        .unwrap_or(1080) as i32;
     let preview_url = value
         .pointer("/thumbs/original")
         .or_else(|| value.pointer("/thumbs/large"))
@@ -126,10 +132,7 @@ pub fn parse_wallhaven_post(source_id: &str, value: &Value) -> Option<ExternalPo
         .filter(|s| !s.is_empty())
         .unwrap_or("wallhaven")
         .to_string();
-    let purity = value
-        .get("purity")
-        .and_then(Value::as_str)
-        .unwrap_or("sfw");
+    let purity = value.get("purity").and_then(Value::as_str).unwrap_or("sfw");
     let rating = match purity {
         "nsfw" => "e",
         "sketchy" => "q",
@@ -183,9 +186,11 @@ pub fn parse_wallhaven_post(source_id: &str, value: &Value) -> Option<ExternalPo
 pub async fn search_wallhaven(
     req: &ExternalSearchRequest,
 ) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req
-        .credentials
-        .effective_base(ExternalSiteEngine::Wallhaven, &req.source_id, &req.base_url);
+    let base = req.credentials.effective_base(
+        ExternalSiteEngine::Wallhaven,
+        &req.source_id,
+        &req.base_url,
+    );
     let api_base = if base.ends_with("/api/v1") {
         base
     } else {
@@ -616,13 +621,19 @@ pub fn parse_e621_post(source_id: &str, value: &Value) -> Option<ExternalPostIte
     if artist.is_empty() {
         artist = source_id.to_string();
     }
-    let ext = value.pointer("/file/ext").and_then(Value::as_str).unwrap_or("");
+    let ext = value
+        .pointer("/file/ext")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let primary_type = match ext {
         "webm" | "mp4" => "video",
         "gif" => "gif",
         _ => "photo",
     };
-    let score = value.pointer("/score/total").and_then(Value::as_i64).unwrap_or(0) as i32;
+    let score = value
+        .pointer("/score/total")
+        .and_then(Value::as_i64)
+        .unwrap_or(0) as i32;
     let fav = value.get("fav_count").and_then(Value::as_i64).unwrap_or(0) as i32;
     let title = if tags.is_empty() {
         format!("#{id}")
@@ -642,8 +653,14 @@ pub fn parse_e621_post(source_id: &str, value: &Value) -> Option<ExternalPostIte
             .and_then(Value::as_str)
             .unwrap_or("s")
             .to_string(),
-        width: value.pointer("/file/width").and_then(Value::as_i64).unwrap_or(900) as i32,
-        height: value.pointer("/file/height").and_then(Value::as_i64).unwrap_or(1200) as i32,
+        width: value
+            .pointer("/file/width")
+            .and_then(Value::as_i64)
+            .unwrap_or(900) as i32,
+        height: value
+            .pointer("/file/height")
+            .and_then(Value::as_i64)
+            .unwrap_or(1200) as i32,
         score,
         favorite_count: fav,
         md5: value
@@ -679,13 +696,16 @@ pub fn parse_e621_post(source_id: &str, value: &Value) -> Option<ExternalPostIte
 pub async fn search_e621(
     req: &ExternalSearchRequest,
 ) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req
-        .credentials
-        .effective_base(ExternalSiteEngine::E621, &req.source_id, &req.base_url);
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::E621, &req.source_id, &req.base_url);
     let mut tags: Vec<String> = if !req.tags.is_empty() {
         req.tags.clone()
     } else {
-        req.query.split_whitespace().map(ToOwned::to_owned).collect()
+        req.query
+            .split_whitespace()
+            .map(ToOwned::to_owned)
+            .collect()
     };
     if !req.credentials.allow_nsfw && !tags.iter().any(|t| t.starts_with("rating:")) {
         tags.push("rating:s".into());
@@ -783,7 +803,10 @@ pub async fn search_classic_booru(
     let raw_tags: Vec<String> = if !req.tags.is_empty() {
         req.tags.clone()
     } else {
-        req.query.split_whitespace().map(ToOwned::to_owned).collect()
+        req.query
+            .split_whitespace()
+            .map(ToOwned::to_owned)
+            .collect()
     };
     let plan = plan_booru_query(classic, &raw_tags)?;
     let remote_query = plan.remote_tags.join(" ");
@@ -1030,12 +1053,14 @@ mod tests {
         let post = parse_anime_pictures_post("booru.anime_pictures", &fixture).unwrap();
         assert_eq!(post.rating, "s");
         assert_eq!(post.author_name, "Alice");
-        assert!(post
-            .preview_url
-            .ends_with("/abc/abcdef0123456789abcdef0123456789_cp.avif"));
-        assert!(post
-            .file_url
-            .ends_with("/pictures/download_image/834153-image.png"));
+        assert!(
+            post.preview_url
+                .ends_with("/abc/abcdef0123456789abcdef0123456789_cp.avif")
+        );
+        assert!(
+            post.file_url
+                .ends_with("/pictures/download_image/834153-image.png")
+        );
     }
 
     #[test]

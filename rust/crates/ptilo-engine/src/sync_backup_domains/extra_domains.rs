@@ -21,11 +21,19 @@ pub fn load_workspaces_value(conn: &Connection) -> Result<Value, PtiloError> {
     }
 }
 
-pub fn restore_workspaces(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_workspaces(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(obj) = val.as_object() else {
         return Ok(0);
     };
-    if obj.get("workspaces").and_then(Value::as_array).is_none_or(Vec::is_empty) {
+    if obj
+        .get("workspaces")
+        .and_then(Value::as_array)
+        .is_none_or(Vec::is_empty)
+    {
         return Ok(0);
     }
     let encoded = serde_json::to_string(val).map_err(serde_err)?;
@@ -78,17 +86,29 @@ pub fn load_feed_progress_value(conn: &Connection) -> Result<Value, PtiloError> 
     Ok(json!({ "checkpoints": checkpoints, "tombstones": tombstones }))
 }
 
-pub fn restore_feed_progress(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_feed_progress(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(obj) = val.as_object() else {
         return Ok(0);
     };
     let mut count = 0usize;
-    let mut tombstone_map: std::collections::HashMap<(i64, String), i64> = std::collections::HashMap::new();
+    let mut tombstone_map: std::collections::HashMap<(i64, String), i64> =
+        std::collections::HashMap::new();
     if let Some(tbs) = obj.get("tombstones").and_then(Value::as_array) {
         for tb in tbs {
             let aid = tb.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let key = tb.get("streamKey").and_then(Value::as_str).unwrap_or("").trim();
-            let del_at = tb.get("deletedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            let key = tb
+                .get("streamKey")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let del_at = tb
+                .get("deletedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             if key.is_empty() {
                 continue;
             }
@@ -107,9 +127,16 @@ pub fn restore_feed_progress(conn: &Connection, val: &Value, now_ms: i64) -> Res
     if let Some(cps) = obj.get("checkpoints").and_then(Value::as_array) {
         for cp in cps {
             let aid = cp.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-            let key = cp.get("streamKey").and_then(Value::as_str).unwrap_or("").trim();
+            let key = cp
+                .get("streamKey")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             let payload = cp.get("payloadJson").and_then(Value::as_str).unwrap_or("");
-            let updated = cp.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            let updated = cp
+                .get("updatedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             if key.is_empty() || payload.is_empty() {
                 continue;
             }
@@ -134,20 +161,45 @@ pub(crate) fn prune_synced_feed_progress(conn: &Connection, val: &Value) -> Resu
         return Ok(());
     };
     let mut keep = std::collections::HashSet::new();
-    for cp in obj.get("checkpoints").and_then(Value::as_array).into_iter().flatten() {
+    for cp in obj
+        .get("checkpoints")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let aid = cp.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-        if let Some(k) = cp.get("streamKey").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(k) = cp
+            .get("streamKey")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             keep.insert((aid, k.to_string()));
         }
     }
-    for tb in obj.get("tombstones").and_then(Value::as_array).into_iter().flatten() {
+    for tb in obj
+        .get("tombstones")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let aid = tb.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-        if let Some(k) = tb.get("streamKey").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(k) = tb
+            .get("streamKey")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             keep.insert((aid, k.to_string()));
         }
     }
     let existing = load_feed_progress_value(conn)?;
-    for item in existing.get("checkpoints").and_then(Value::as_array).into_iter().flatten() {
+    for item in existing
+        .get("checkpoints")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
         if let Some(k) = item.get("streamKey").and_then(Value::as_str)
             && !keep.contains(&(aid, k.to_string()))
@@ -206,11 +258,26 @@ pub fn restore_keeps(conn: &Connection, val: &Value, now_ms: i64) -> Result<usiz
         return Ok(0);
     };
     let mut count = 0usize;
-    for item in obj.get("accountKeeps").and_then(Value::as_array).into_iter().flatten() {
+    for item in obj
+        .get("accountKeeps")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-        let sid = item.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
-        let nid = item.get("nativeId").and_then(Value::as_str).unwrap_or("").trim();
-        let ts = item.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let sid = item
+            .get("sourceId")
+            .and_then(Value::as_str)
+            .unwrap_or("pixiv");
+        let nid = item
+            .get("nativeId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let ts = item
+            .get("createdAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         if nid.is_empty() {
             continue;
         }
@@ -220,11 +287,26 @@ pub fn restore_keeps(conn: &Connection, val: &Value, now_ms: i64) -> Result<usiz
         );
         count += 1;
     }
-    for item in obj.get("multiSourceKeeps").and_then(Value::as_array).into_iter().flatten() {
-        let key = item.get("canonicalKey").and_then(Value::as_str).unwrap_or("").trim();
-        let sid = item.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+    for item in obj
+        .get("multiSourceKeeps")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let key = item
+            .get("canonicalKey")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let sid = item
+            .get("sourceId")
+            .and_then(Value::as_str)
+            .unwrap_or("pixiv");
         let nid = item.get("nativeId").and_then(Value::as_str).unwrap_or(key);
-        let ts = item.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let ts = item
+            .get("createdAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         if key.is_empty() {
             continue;
         }
@@ -252,7 +334,12 @@ pub(crate) fn prune_synced_keeps(conn: &Connection, val: &Value) -> Result<(), P
                 Some((aid, sid, nid))
             })
             .collect();
-        for item in existing.get("accountKeeps").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("accountKeeps")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let sid = item.get("sourceId").and_then(Value::as_str).unwrap_or("");
             let nid = item.get("nativeId").and_then(Value::as_str).unwrap_or("");
@@ -267,9 +354,18 @@ pub(crate) fn prune_synced_keeps(conn: &Connection, val: &Value) -> Result<(), P
     if let Some(arr) = obj.get("multiSourceKeeps").and_then(Value::as_array) {
         let keep: std::collections::HashSet<String> = arr
             .iter()
-            .filter_map(|x| x.get("canonicalKey").and_then(Value::as_str).map(ToOwned::to_owned))
+            .filter_map(|x| {
+                x.get("canonicalKey")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+            })
             .collect();
-        for item in existing.get("multiSourceKeeps").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("multiSourceKeeps")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             if let Some(k) = item.get("canonicalKey").and_then(Value::as_str)
                 && !keep.contains(k)
             {
@@ -322,17 +418,29 @@ pub fn load_subscriptions_value(conn: &Connection) -> Result<Value, PtiloError> 
     Ok(Value::Array(items))
 }
 
-pub fn restore_subscriptions(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_subscriptions(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(arr) = val.as_array() else {
         return Ok(0);
     };
     let mut count = 0usize;
     for item in arr {
-        let Some(id) = item.get("id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(id) = item
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
         let name = item.get("name").and_then(Value::as_str).unwrap_or("");
-        let kind = item.get("kind").and_then(Value::as_str).unwrap_or("TAG_QUERY");
+        let kind = item
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("TAG_QUERY");
         let query = item.get("query").and_then(Value::as_str).unwrap_or("");
         let source_ids_json = item
             .get("sourceIdsJson")
@@ -343,18 +451,48 @@ pub fn restore_subscriptions(conn: &Connection, val: &Value, now_ms: i64) -> Res
                     .map(Value::to_string)
                     .unwrap_or_else(|| "[]".into())
             });
-        let cadence = item.get("cadenceMode").and_then(Value::as_str).unwrap_or("ADAPTIVE");
-        let interval = item.get("effectiveIntervalMinutes").and_then(Value::as_i64).unwrap_or(360);
+        let cadence = item
+            .get("cadenceMode")
+            .and_then(Value::as_str)
+            .unwrap_or("ADAPTIVE");
+        let interval = item
+            .get("effectiveIntervalMinutes")
+            .and_then(Value::as_i64)
+            .unwrap_or(360);
         let paused = i64::from(item.get("paused").and_then(Value::as_bool).unwrap_or(false));
-        let last_checked = item.get("lastCheckedAt").and_then(Value::as_i64).unwrap_or(0);
-        let last_new = item.get("lastNewCount").and_then(Value::as_i64).unwrap_or(0);
-        let unread = item.get("unreadNewCount").and_then(Value::as_i64).unwrap_or(0);
-        let total_disc = item.get("totalDiscoveredCount").and_then(Value::as_i64).unwrap_or(0);
-        let total_kept = item.get("totalKeptCount").and_then(Value::as_i64).unwrap_or(0);
-        let seen_keys = item.get("seenKeysJson").and_then(Value::as_str).unwrap_or("[]");
-        let failures = item.get("consecutiveFailures").and_then(Value::as_i64).unwrap_or(0);
+        let last_checked = item
+            .get("lastCheckedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let last_new = item
+            .get("lastNewCount")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let unread = item
+            .get("unreadNewCount")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let total_disc = item
+            .get("totalDiscoveredCount")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let total_kept = item
+            .get("totalKeptCount")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let seen_keys = item
+            .get("seenKeysJson")
+            .and_then(Value::as_str)
+            .unwrap_or("[]");
+        let failures = item
+            .get("consecutiveFailures")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
         let last_err = item.get("lastError").and_then(Value::as_str);
-        let created = item.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let created = item
+            .get("createdAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         let _ = conn.execute(
             "INSERT OR REPLACE INTO ptilo_subscriptions \
              (id, name, kind, query, sourceIdsJson, cadenceMode, effectiveIntervalMinutes, paused, \
@@ -362,9 +500,23 @@ pub fn restore_subscriptions(conn: &Connection, val: &Value, now_ms: i64) -> Res
               seenKeysJson, consecutiveFailures, lastError, createdAt) \
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17);",
             params![
-                id, name, kind, query, source_ids_json, cadence, interval, paused,
-                last_checked, last_new, unread, total_disc, total_kept, seen_keys,
-                failures, last_err, created
+                id,
+                name,
+                kind,
+                query,
+                source_ids_json,
+                cadence,
+                interval,
+                paused,
+                last_checked,
+                last_new,
+                unread,
+                total_disc,
+                total_kept,
+                seen_keys,
+                failures,
+                last_err,
+                created
             ],
         );
         count += 1;
@@ -378,7 +530,12 @@ pub(crate) fn prune_synced_subscriptions(conn: &Connection, val: &Value) -> Resu
     };
     let keep: std::collections::HashSet<String> = arr
         .iter()
-        .filter_map(|x| x.get("id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
+        .filter_map(|x| {
+            x.get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(ToOwned::to_owned)
         .collect();
     let existing = load_subscriptions_value(conn)?;
@@ -386,7 +543,10 @@ pub(crate) fn prune_synced_subscriptions(conn: &Connection, val: &Value) -> Resu
         if let Some(id) = item.get("id").and_then(Value::as_str)
             && !keep.contains(id)
         {
-            let _ = conn.execute("DELETE FROM ptilo_subscriptions WHERE id = ?1;", params![id]);
+            let _ = conn.execute(
+                "DELETE FROM ptilo_subscriptions WHERE id = ?1;",
+                params![id],
+            );
         }
     }
     Ok(())
@@ -468,23 +628,58 @@ pub fn load_reader_archive_value(conn: &Connection) -> Result<Value, PtiloError>
     Ok(json!({ "progress": progress, "bookmarks": bookmarks, "highlights": highlights }))
 }
 
-pub fn restore_reader_archive(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_reader_archive(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(obj) = val.as_object() else {
         return Ok(0);
     };
     let mut count = 0usize;
-    for item in obj.get("progress").and_then(Value::as_array).into_iter().flatten() {
+    for item in obj
+        .get("progress")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-        let wk = item.get("workKey").and_then(Value::as_str).unwrap_or("").trim();
+        let wk = item
+            .get("workKey")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         if wk.is_empty() {
             continue;
         }
-        let wt = item.get("workType").and_then(Value::as_str).unwrap_or("novel");
-        let pos = item.get("position").and_then(Value::as_i64).unwrap_or(0).max(0);
-        let tot = item.get("total").and_then(Value::as_i64).unwrap_or(0).max(0);
-        let ch = item.get("chapterIndex").and_then(Value::as_i64).unwrap_or(0).max(0);
-        let ratio = item.get("scrollRatio").and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, 1.0);
-        let updated = item.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let wt = item
+            .get("workType")
+            .and_then(Value::as_str)
+            .unwrap_or("novel");
+        let pos = item
+            .get("position")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0);
+        let tot = item
+            .get("total")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0);
+        let ch = item
+            .get("chapterIndex")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0);
+        let ratio = item
+            .get("scrollRatio")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0);
+        let updated = item
+            .get("updatedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         let _ = conn.execute(
             "INSERT OR REPLACE INTO ptilo_reader_progress \
              (accountId, workKey, workType, position, total, chapterIndex, scrollRatio, updatedAt) \
@@ -493,17 +688,37 @@ pub fn restore_reader_archive(conn: &Connection, val: &Value, now_ms: i64) -> Re
         );
         count += 1;
     }
-    for item in obj.get("bookmarks").and_then(Value::as_array).into_iter().flatten() {
+    for item in obj
+        .get("bookmarks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-        let wk = item.get("workKey").and_then(Value::as_str).unwrap_or("").trim();
-        let bid = item.get("bookmarkId").and_then(Value::as_str).unwrap_or("").trim();
+        let wk = item
+            .get("workKey")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let bid = item
+            .get("bookmarkId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         if wk.is_empty() || bid.is_empty() {
             continue;
         }
         let label = item.get("label").and_then(Value::as_str).unwrap_or("");
-        let pos = item.get("position").and_then(Value::as_i64).unwrap_or(0).max(0);
+        let pos = item
+            .get("position")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0);
         let excerpt = item.get("excerpt").and_then(Value::as_str).unwrap_or("");
-        let created = item.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let created = item
+            .get("createdAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         let _ = conn.execute(
             "INSERT OR REPLACE INTO ptilo_reader_bookmarks \
              (accountId, workKey, bookmarkId, label, position, excerpt, createdAt) \
@@ -512,18 +727,46 @@ pub fn restore_reader_archive(conn: &Connection, val: &Value, now_ms: i64) -> Re
         );
         count += 1;
     }
-    for item in obj.get("highlights").and_then(Value::as_array).into_iter().flatten() {
+    for item in obj
+        .get("highlights")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-        let wk = item.get("workKey").and_then(Value::as_str).unwrap_or("").trim();
-        let hid = item.get("highlightId").and_then(Value::as_str).unwrap_or("").trim();
+        let wk = item
+            .get("workKey")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let hid = item
+            .get("highlightId")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         if wk.is_empty() || hid.is_empty() {
             continue;
         }
-        let st = |k: &str, d: &'static str| item.get(k).and_then(Value::as_str).unwrap_or(d).to_owned();
-        let ch = item.get("chapterIndex").and_then(Value::as_i64).unwrap_or(0).max(0);
-        let off = item.get("charOffset").and_then(Value::as_i64).unwrap_or(0).max(0);
-        let created = item.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
-        let updated = item.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let st =
+            |k: &str, d: &'static str| item.get(k).and_then(Value::as_str).unwrap_or(d).to_owned();
+        let ch = item
+            .get("chapterIndex")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0);
+        let off = item
+            .get("charOffset")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0);
+        let created = item
+            .get("createdAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
+        let updated = item
+            .get("updatedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         let _ = conn.execute(
             "INSERT OR REPLACE INTO ptilo_reader_highlights \
              (accountId, workKey, highlightId, chapterIndex, charOffset, anchor, quote, color, style, note, createdAt, updatedAt) \
@@ -535,7 +778,10 @@ pub fn restore_reader_archive(conn: &Connection, val: &Value, now_ms: i64) -> Re
     Ok(count)
 }
 
-pub(crate) fn prune_synced_reader_archive(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+pub(crate) fn prune_synced_reader_archive(
+    conn: &Connection,
+    val: &Value,
+) -> Result<(), PtiloError> {
     let Some(obj) = val.as_object() else {
         return Ok(());
     };
@@ -549,7 +795,12 @@ pub(crate) fn prune_synced_reader_archive(conn: &Connection, val: &Value) -> Res
                 Some((aid, wk))
             })
             .collect();
-        for item in existing.get("progress").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("progress")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let wk = item.get("workKey").and_then(Value::as_str).unwrap_or("");
             if !keep.contains(&(aid, wk.to_string())) {
@@ -570,7 +821,12 @@ pub(crate) fn prune_synced_reader_archive(conn: &Connection, val: &Value) -> Res
                 Some((aid, wk, bid))
             })
             .collect();
-        for item in existing.get("bookmarks").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("bookmarks")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let wk = item.get("workKey").and_then(Value::as_str).unwrap_or("");
             let bid = item.get("bookmarkId").and_then(Value::as_str).unwrap_or("");
@@ -592,10 +848,18 @@ pub(crate) fn prune_synced_reader_archive(conn: &Connection, val: &Value) -> Res
                 Some((aid, wk, hid))
             })
             .collect();
-        for item in existing.get("highlights").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("highlights")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let aid = item.get("accountId").and_then(Value::as_i64).unwrap_or(0);
             let wk = item.get("workKey").and_then(Value::as_str).unwrap_or("");
-            let hid = item.get("highlightId").and_then(Value::as_str).unwrap_or("");
+            let hid = item
+                .get("highlightId")
+                .and_then(Value::as_str)
+                .unwrap_or("");
             if !keep.contains(&(aid, wk.to_string(), hid.to_string())) {
                 let _ = conn.execute(
                     "DELETE FROM ptilo_reader_highlights WHERE accountId = ?1 AND workKey = ?2 AND highlightId = ?3;",
@@ -615,7 +879,13 @@ pub fn load_workspace_bubbles_value(conn: &Connection) -> Result<Value, PtiloErr
         Err(_) => return Ok(json!({})),
     };
     let rows = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })
         .map_err(sql_err)?;
     let mut out = Map::new();
     for row in rows {
@@ -638,7 +908,11 @@ pub fn load_workspace_bubbles_value(conn: &Connection) -> Result<Value, PtiloErr
     Ok(Value::Object(out))
 }
 
-pub fn restore_workspace_bubbles(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_workspace_bubbles(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(map) = val.as_object() else {
         return Ok(0);
     };
@@ -664,7 +938,10 @@ pub fn restore_workspace_bubbles(conn: &Connection, val: &Value, now_ms: i64) ->
     Ok(count)
 }
 
-pub(crate) fn prune_synced_workspace_bubbles(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+pub(crate) fn prune_synced_workspace_bubbles(
+    conn: &Connection,
+    val: &Value,
+) -> Result<(), PtiloError> {
     let Some(map) = val.as_object() else {
         return Ok(());
     };
@@ -698,7 +975,11 @@ pub fn load_discovery_profile_value(conn: &Connection) -> Result<Value, PtiloErr
     }
 }
 
-pub fn restore_discovery_profile(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_discovery_profile(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     if !val.is_object() {
         return Ok(0);
     }
@@ -740,18 +1021,36 @@ pub fn load_provider_visibility_value(conn: &Connection) -> Result<Value, PtiloE
     Ok(Value::Array(items))
 }
 
-pub fn restore_provider_visibility(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_provider_visibility(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(arr) = val.as_array() else {
         return Ok(0);
     };
     let mut count = 0usize;
     for item in arr {
-        let Some(pid) = item.get("providerId").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(pid) = item
+            .get("providerId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
-        let em = item.get("entryMode").and_then(Value::as_str).unwrap_or("follow_workspace");
-        let hm = item.get("historyMode").and_then(Value::as_str).unwrap_or("follow_workspace");
-        let updated = item.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let em = item
+            .get("entryMode")
+            .and_then(Value::as_str)
+            .unwrap_or("follow_workspace");
+        let hm = item
+            .get("historyMode")
+            .and_then(Value::as_str)
+            .unwrap_or("follow_workspace");
+        let updated = item
+            .get("updatedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         let _ = conn.execute(
             "INSERT OR REPLACE INTO ptilo_provider_visibility (providerId, entryMode, historyMode, updatedAt) VALUES (?1, ?2, ?3, ?4);",
             params![pid, em, hm, updated],
@@ -761,13 +1060,21 @@ pub fn restore_provider_visibility(conn: &Connection, val: &Value, now_ms: i64) 
     Ok(count)
 }
 
-pub(crate) fn prune_synced_provider_visibility(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+pub(crate) fn prune_synced_provider_visibility(
+    conn: &Connection,
+    val: &Value,
+) -> Result<(), PtiloError> {
     let Some(arr) = val.as_array() else {
         return Ok(());
     };
     let keep: std::collections::HashSet<String> = arr
         .iter()
-        .filter_map(|x| x.get("providerId").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
+        .filter_map(|x| {
+            x.get("providerId")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(ToOwned::to_owned)
         .collect();
     let existing = load_provider_visibility_value(conn)?;
@@ -812,19 +1119,33 @@ pub fn load_feed_layouts_value(conn: &Connection) -> Result<Value, PtiloError> {
     Ok(json!({ "layouts": layouts, "mediaFilters": media_filters }))
 }
 
-pub fn restore_feed_layouts(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_feed_layouts(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(obj) = val.as_object() else {
         return Ok(0);
     };
     let mut count = 0usize;
-    for (ns, field) in [("feed_layout", "layouts"), ("feed_media_filter", "mediaFilters")] {
+    for (ns, field) in [
+        ("feed_layout", "layouts"),
+        ("feed_media_filter", "mediaFilters"),
+    ] {
         if let Some(map) = obj.get(field).and_then(Value::as_object) {
             for (key, item) in map {
                 let (val_str, ts) = if let Some(s) = item.as_str() {
                     (s.to_string(), now_ms)
                 } else {
-                    let s = item.get("value").and_then(Value::as_str).unwrap_or("").to_string();
-                    let t = item.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+                    let s = item
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    let t = item
+                        .get("updatedAt")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(now_ms);
                     (s, t)
                 };
                 if key.trim().is_empty() || val_str.is_empty() {
@@ -847,9 +1168,17 @@ pub(crate) fn prune_synced_feed_layouts(conn: &Connection, val: &Value) -> Resul
         return Ok(());
     };
     let existing = load_feed_layouts_value(conn)?;
-    for (ns, field) in [("feed_layout", "layouts"), ("feed_media_filter", "mediaFilters")] {
+    for (ns, field) in [
+        ("feed_layout", "layouts"),
+        ("feed_media_filter", "mediaFilters"),
+    ] {
         if let Some(keep_map) = obj.get(field).and_then(Value::as_object) {
-            for key in existing.get(field).and_then(Value::as_object).into_iter().flat_map(|m| m.keys()) {
+            for key in existing
+                .get(field)
+                .and_then(Value::as_object)
+                .into_iter()
+                .flat_map(|m| m.keys())
+            {
                 if !keep_map.contains_key(key) {
                     let _ = conn.execute(
                         "DELETE FROM ptilo_kv_blob WHERE namespace = ?1 AND key = ?2;",
@@ -871,8 +1200,10 @@ pub fn load_preset_inspector_value(conn: &Connection) -> Result<Value, PtiloErro
     };
     let rows = stmt
         .query_map([], |r| {
-            let snap: Value = serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or_else(|_| json!([]));
-            let read: Value = serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_else(|_| json!([]));
+            let snap: Value =
+                serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or_else(|_| json!([]));
+            let read: Value =
+                serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_else(|_| json!([]));
             Ok(json!({
                 "presetId": r.get::<_, String>(0)?,
                 "snapshotIds": snap,
@@ -889,19 +1220,40 @@ pub fn load_preset_inspector_value(conn: &Connection) -> Result<Value, PtiloErro
     Ok(Value::Array(items))
 }
 
-pub fn restore_preset_inspector(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_preset_inspector(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(arr) = val.as_array() else {
         return Ok(0);
     };
     let mut count = 0usize;
     for item in arr {
-        let Some(pid) = item.get("presetId").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(pid) = item
+            .get("presetId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
-        let snap = item.get("snapshotIds").map(Value::to_string).unwrap_or_else(|| "[]".into());
-        let read = item.get("readIds").map(Value::to_string).unwrap_or_else(|| "[]".into());
-        let wm = item.get("resetWatermarkMs").and_then(Value::as_i64).unwrap_or(0);
-        let updated = item.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let snap = item
+            .get("snapshotIds")
+            .map(Value::to_string)
+            .unwrap_or_else(|| "[]".into());
+        let read = item
+            .get("readIds")
+            .map(Value::to_string)
+            .unwrap_or_else(|| "[]".into());
+        let wm = item
+            .get("resetWatermarkMs")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        let updated = item
+            .get("updatedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         let _ = conn.execute(
             "INSERT OR REPLACE INTO ptilo_preset_inspector (presetId, snapshotIdsJson, readIdsJson, resetWatermarkMs, updatedAt) VALUES (?1,?2,?3,?4,?5);",
             params![pid, snap, read, wm, updated],
@@ -911,13 +1263,21 @@ pub fn restore_preset_inspector(conn: &Connection, val: &Value, now_ms: i64) -> 
     Ok(count)
 }
 
-pub(crate) fn prune_synced_preset_inspector(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+pub(crate) fn prune_synced_preset_inspector(
+    conn: &Connection,
+    val: &Value,
+) -> Result<(), PtiloError> {
     let Some(arr) = val.as_array() else {
         return Ok(());
     };
     let keep: std::collections::HashSet<String> = arr
         .iter()
-        .filter_map(|x| x.get("presetId").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
+        .filter_map(|x| {
+            x.get("presetId")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
         .map(ToOwned::to_owned)
         .collect();
     let existing = load_preset_inspector_value(conn)?;
@@ -933,4 +1293,3 @@ pub(crate) fn prune_synced_preset_inspector(conn: &Connection, val: &Value) -> R
     }
     Ok(())
 }
-

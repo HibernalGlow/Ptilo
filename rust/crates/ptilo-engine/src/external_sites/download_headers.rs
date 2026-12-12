@@ -17,7 +17,9 @@ pub struct DownloadHeaderPolicy {
 }
 
 fn non_blank(v: Option<&str>) -> Option<String> {
-    v.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+    v.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 fn host_of(url: &str) -> Option<String> {
@@ -203,19 +205,33 @@ mod tests {
 
     #[test]
     fn unknown_source_falls_back_to_media_origin_and_empty_source_derives_nothing() {
-        let unk = DownloadHeaderPolicy::for_source("custom_site", "https://img.example.org/p/1.png?x=1");
+        let unk =
+            DownloadHeaderPolicy::for_source("custom_site", "https://img.example.org/p/1.png?x=1");
         assert_eq!(unk.referer.as_deref(), Some("https://img.example.org/"));
-        assert_eq!(DownloadHeaderPolicy::for_source("  ", "https://img.example.org/1.png"), DownloadHeaderPolicy::default());
+        assert_eq!(
+            DownloadHeaderPolicy::for_source("  ", "https://img.example.org/1.png"),
+            DownloadHeaderPolicy::default()
+        );
     }
 
     #[test]
     fn session_cookie_is_attached_only_on_same_site() {
         let s = session("cf_clearance=abc", "https://kemono.cr/", None);
-        let ok = DownloadHeaderPolicy::for_source_with_session("kemono", "https://n2.kemono.cr/data/a.jpg", Some(&s), 1);
+        let ok = DownloadHeaderPolicy::for_source_with_session(
+            "kemono",
+            "https://n2.kemono.cr/data/a.jpg",
+            Some(&s),
+            1,
+        );
         assert_eq!(ok.cookie.as_deref(), Some("cf_clearance=abc"));
         assert_eq!(ok.user_agent.as_deref(), Some("UA/1"));
         assert_eq!(ok.referer.as_deref(), Some("https://kemono.cr/"));
-        let foreign = DownloadHeaderPolicy::for_source_with_session("kemono", "https://evil.example.com/a.jpg", Some(&s), 1);
+        let foreign = DownloadHeaderPolicy::for_source_with_session(
+            "kemono",
+            "https://evil.example.com/a.jpg",
+            Some(&s),
+            1,
+        );
         assert!(foreign.cookie.is_none());
         assert_eq!(foreign.referer.as_deref(), Some("https://kemono.cr/"));
     }
@@ -223,7 +239,12 @@ mod tests {
     #[test]
     fn expired_session_is_ignored() {
         let s = session("cf_clearance=abc", "https://other.example/", Some(100));
-        let p = DownloadHeaderPolicy::for_source_with_session("kemono", "https://kemono.cr/a.jpg", Some(&s), 100);
+        let p = DownloadHeaderPolicy::for_source_with_session(
+            "kemono",
+            "https://kemono.cr/a.jpg",
+            Some(&s),
+            100,
+        );
         assert!(p.cookie.is_none() && p.user_agent.is_none());
         assert_eq!(p.referer.as_deref(), Some("https://kemono.cr/"));
     }
@@ -232,14 +253,25 @@ mod tests {
     fn explicit_parameters_win_over_derived_values() {
         let s = session("cf_clearance=abc", "https://kemono.cr/", None);
         let p = DownloadHeaderPolicy::resolve(
-            "kemono", "https://kemono.cr/a.jpg", Some(&s), 1,
-            Some("https://explicit.example/"), Some("k=v"), Some("UA/explicit"),
+            "kemono",
+            "https://kemono.cr/a.jpg",
+            Some(&s),
+            1,
+            Some("https://explicit.example/"),
+            Some("k=v"),
+            Some("UA/explicit"),
         );
         assert_eq!(p.referer.as_deref(), Some("https://explicit.example/"));
         assert_eq!(p.cookie.as_deref(), Some("k=v"));
         assert_eq!(p.user_agent.as_deref(), Some("UA/explicit"));
         let blank = DownloadHeaderPolicy::resolve(
-            "kemono", "https://kemono.cr/a.jpg", Some(&s), 1, Some("  "), Some(""), None,
+            "kemono",
+            "https://kemono.cr/a.jpg",
+            Some(&s),
+            1,
+            Some("  "),
+            Some(""),
+            None,
         );
         assert_eq!(blank.cookie.as_deref(), Some("cf_clearance=abc"));
         assert_eq!(blank.referer.as_deref(), Some("https://kemono.cr/"));
@@ -259,11 +291,21 @@ mod tests {
             10,
         )
         .unwrap();
-        let p = DownloadHeaderPolicy::for_source_in(&conn, "Pawchive", "https://data.pawchive.pw/x.png", 20);
+        let p = DownloadHeaderPolicy::for_source_in(
+            &conn,
+            "Pawchive",
+            "https://data.pawchive.pw/x.png",
+            20,
+        );
         assert_eq!(p.cookie.as_deref(), Some("session=s1"));
         assert_eq!(p.user_agent.as_deref(), Some("UA/p"));
         assert_eq!(p.referer.as_deref(), Some("https://pawchive.pw/"));
-        let none = DownloadHeaderPolicy::for_source_in(&conn, "danbooru", "https://cdn.donmai.us/a.jpg", 20);
+        let none = DownloadHeaderPolicy::for_source_in(
+            &conn,
+            "danbooru",
+            "https://cdn.donmai.us/a.jpg",
+            20,
+        );
         assert!(none.cookie.is_none());
     }
 }

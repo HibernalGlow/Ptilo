@@ -265,9 +265,7 @@ impl PixivApi {
                 .and_then(serde_json::Value::as_str)
                 .is_some_and(|msg| msg.contains("OAuth process") && msg.contains("Access Token"))
         {
-            return Err(crate::PixivError::Status(
-                reqwest::StatusCode::UNAUTHORIZED,
-            ));
+            return Err(crate::PixivError::Status(reqwest::StatusCode::UNAUTHORIZED));
         }
         Err(crate::PixivError::Status(status))
     }

@@ -33,7 +33,14 @@ pub fn site_capabilities_json(engine: ExternalSiteEngine, source_id: &str) -> Va
             true,
             true,
             true,
-            vec!["date_desc", "score", "favorites", "hot", "random", "date_asc"],
+            vec![
+                "date_desc",
+                "score",
+                "favorites",
+                "hot",
+                "random",
+                "date_asc",
+            ],
         ),
         ExternalSiteEngine::Moebooru => (
             true,
@@ -73,7 +80,15 @@ pub fn site_capabilities_json(engine: ExternalSiteEngine, source_id: &str) -> Va
             false,
             false,
             false,
-            vec!["date_desc", "relevance", "hot", "views", "favorites", "random", "date_asc"],
+            vec![
+                "date_desc",
+                "relevance",
+                "hot",
+                "views",
+                "favorites",
+                "random",
+                "date_asc",
+            ],
         ),
         ExternalSiteEngine::AnimePictures => (
             true,
@@ -83,7 +98,14 @@ pub fn site_capabilities_json(engine: ExternalSiteEngine, source_id: &str) -> Va
             false,
             false,
             true,
-            vec!["date_desc", "score", "views", "date_asc", "file_size", "tag_count"],
+            vec![
+                "date_desc",
+                "score",
+                "views",
+                "date_asc",
+                "file_size",
+                "tag_count",
+            ],
         ),
         ExternalSiteEngine::Pawchive | ExternalSiteEngine::CreatorArchive => (
             false,
@@ -155,16 +177,9 @@ pub fn site_capabilities_json(engine: ExternalSiteEngine, source_id: &str) -> Va
             true,
             vec!["date_desc", "score"],
         ),
-        ExternalSiteEngine::Eshuushuu => (
-            true,
-            2,
-            false,
-            vec![],
-            false,
-            true,
-            true,
-            vec!["date_desc"],
-        ),
+        ExternalSiteEngine::Eshuushuu => {
+            (true, 2, false, vec![], false, true, true, vec!["date_desc"])
+        }
         ExternalSiteEngine::Nozomi => (
             false,
             2,
@@ -175,20 +190,49 @@ pub fn site_capabilities_json(engine: ExternalSiteEngine, source_id: &str) -> Va
             true,
             vec!["date_desc", "popular_desc"],
         ),
-        ExternalSiteEngine::Hybooru => (
+        ExternalSiteEngine::Hybooru => {
+            (true, 2, false, vec![], true, false, true, vec!["date_desc"])
+        }
+        ExternalSiteEngine::Rule34Us => (
             true,
+            2,
+            true,
+            vec!["all"],
+            false,
+            false,
+            false,
+            vec!["date_desc", "score"],
+        ),
+        ExternalSiteEngine::Paheal => (
+            false,
             2,
             false,
             vec![],
-            true,
             false,
-            true,
+            false,
+            false,
             vec!["date_desc"],
         ),
-        ExternalSiteEngine::Rule34Us => (true, 2, true, vec!["all"], false, false, false, vec!["date_desc", "score"]),
-        ExternalSiteEngine::Paheal => (false, 2, false, vec![], false, false, false, vec!["date_desc"]),
-        ExternalSiteEngine::Arena => (true, 1, false, vec![], false, false, false, vec!["date_desc"]),
-        ExternalSiteEngine::Fapello => (false, 2, false, vec![], false, true, false, vec!["date_desc", "score"]),
+        ExternalSiteEngine::Arena => (
+            true,
+            1,
+            false,
+            vec![],
+            false,
+            false,
+            false,
+            vec!["date_desc"],
+        ),
+        ExternalSiteEngine::Fapello => (
+            false,
+            2,
+            false,
+            vec![],
+            false,
+            true,
+            false,
+            vec!["date_desc", "score"],
+        ),
     };
 
     json!({
@@ -498,9 +542,7 @@ pub async fn autocomplete_tags(
 
     let client = build_http_client(&creds.proxy_url, 12)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
-    if engine == ExternalSiteEngine::E621
-        && !creds.username.is_empty()
-        && !creds.api_key.is_empty()
+    if engine == ExternalSiteEngine::E621 && !creds.username.is_empty() && !creds.api_key.is_empty()
     {
         rb = rb.basic_auth(&creds.username, Some(&creds.api_key));
     }
@@ -712,8 +754,10 @@ pub async fn fetch_post_notes(
     };
     let client = build_http_client(&creds.proxy_url, 15)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
-    if matches!(engine, ExternalSiteEngine::Danbooru | ExternalSiteEngine::E621)
-        && !creds.username.is_empty()
+    if matches!(
+        engine,
+        ExternalSiteEngine::Danbooru | ExternalSiteEngine::E621
+    ) && !creds.username.is_empty()
         && !creds.api_key.is_empty()
     {
         rb = rb.basic_auth(&creds.username, Some(&creds.api_key));
@@ -798,7 +842,8 @@ pub async fn fetch_unified_post_comments(
             fetch_comments_json(engine, &url, creds).await
         }
         ExternalSiteEngine::Philomena => {
-            let url = format!("{base}/api/v1/json/search/comments?q=image_id:{post_id}&per_page=50");
+            let url =
+                format!("{base}/api/v1/json/search/comments?q=image_id:{post_id}&per_page=50");
             fetch_comments_json(engine, &url, creds).await
         }
         _ => Ok(Vec::new()),
@@ -812,8 +857,10 @@ async fn fetch_comments_json(
 ) -> Result<Vec<Value>, PtiloError> {
     let client = build_http_client(&creds.proxy_url, 15)?;
     let mut rb = client.get(url).header("User-Agent", ENGINE_UA);
-    if matches!(engine, ExternalSiteEngine::Danbooru | ExternalSiteEngine::E621)
-        && !creds.username.is_empty()
+    if matches!(
+        engine,
+        ExternalSiteEngine::Danbooru | ExternalSiteEngine::E621
+    ) && !creds.username.is_empty()
         && !creds.api_key.is_empty()
     {
         rb = rb.basic_auth(&creds.username, Some(&creds.api_key));

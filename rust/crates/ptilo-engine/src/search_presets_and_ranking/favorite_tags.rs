@@ -8,7 +8,8 @@ use super::sql_err;
 
 /// 旧库迁移：补齐 `updatedAt` / `deleted` 墓碑列（幂等）。
 pub fn ensure_favorite_tags_schema(conn: &Connection) -> Result<(), PtiloError> {
-    let mut stmt = match conn.prepare("SELECT name FROM pragma_table_info('ptilo_favorite_tags');") {
+    let mut stmt = match conn.prepare("SELECT name FROM pragma_table_info('ptilo_favorite_tags');")
+    {
         Ok(s) => s,
         Err(_) => return Ok(()),
     };
@@ -57,15 +58,19 @@ pub fn set_favorite_tag_state(
 /// 同步记录（含墓碑）：`[{key, name, updatedAt, deleted}]`。
 pub fn load_favorite_tag_records(conn: &Connection) -> Result<Vec<Value>, PtiloError> {
     ensure_favorite_tags_schema(conn)?;
-    let mut stmt = match conn.prepare(
-        "SELECT tag, updatedAt, deleted FROM ptilo_favorite_tags ORDER BY createdAt DESC;",
-    ) {
+    let mut stmt = match conn
+        .prepare("SELECT tag, updatedAt, deleted FROM ptilo_favorite_tags ORDER BY createdAt DESC;")
+    {
         Ok(s) => s,
         Err(_) => return Ok(Vec::new()),
     };
     let rows = stmt
         .query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
         })
         .map_err(sql_err)?;
     let mut out = Vec::new();
@@ -80,9 +85,9 @@ pub fn load_favorite_tag_records(conn: &Connection) -> Result<Vec<Value>, PtiloE
 
 pub fn load_favorite_tags(conn: &Connection) -> Result<Vec<String>, PtiloError> {
     let _ = ensure_favorite_tags_schema(conn);
-    let mut stmt = match conn.prepare(
-        "SELECT tag FROM ptilo_favorite_tags WHERE deleted = 0 ORDER BY createdAt DESC;",
-    ) {
+    let mut stmt = match conn
+        .prepare("SELECT tag FROM ptilo_favorite_tags WHERE deleted = 0 ORDER BY createdAt DESC;")
+    {
         Ok(s) => s,
         Err(_) => return Ok(Vec::new()),
     };
@@ -96,7 +101,11 @@ pub fn load_favorite_tags(conn: &Connection) -> Result<Vec<String>, PtiloError> 
     Ok(tags)
 }
 
-pub fn restore_favorite_tags(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_favorite_tags(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let list = val
         .as_array()
         .or_else(|| val.get("tags").and_then(Value::as_array));

@@ -105,12 +105,37 @@ const ZH_TO_BOORU: &[(&str, &str)] = &[
 const BUILT_IN_RELATIONS: &[(&str, &str, &str, &str)] = &[
     ("fgo", "fate/grand_order", "ALIAS", "Danbooru 标准版权标签"),
     ("miku", "hatsune_miku", "ALIAS", "标准角色全称"),
-    ("ptilopsis", "ptilopsis_(arknights)", "ALIAS", "Danbooru 角色消歧后缀"),
-    ("high_res", "highres", "DEPRECATED_TO", "Booru 规范元标签为 highres"),
-    ("1girl_solo", "1girl solo", "DEPRECATED_TO", "拆分为 1girl 与 solo 两个独立标签"),
-    ("school_uniform", "serafuku", "SIBLING", "水手服常与校服共现"),
+    (
+        "ptilopsis",
+        "ptilopsis_(arknights)",
+        "ALIAS",
+        "Danbooru 角色消歧后缀",
+    ),
+    (
+        "high_res",
+        "highres",
+        "DEPRECATED_TO",
+        "Booru 规范元标签为 highres",
+    ),
+    (
+        "1girl_solo",
+        "1girl solo",
+        "DEPRECATED_TO",
+        "拆分为 1girl 与 solo 两个独立标签",
+    ),
+    (
+        "school_uniform",
+        "serafuku",
+        "SIBLING",
+        "水手服常与校服共现",
+    ),
     ("blue_eyes", "long_hair", "SIBLING", "高频视觉共现标签"),
-    ("ptilopsis_(arknights)", "arknights", "PARENT", "所属作品版权标签"),
+    (
+        "ptilopsis_(arknights)",
+        "arknights",
+        "PARENT",
+        "所属作品版权标签",
+    ),
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -158,8 +183,8 @@ pub fn record_discovery_feedback(
     }
     if artist_delta != 0.0 {
         for artist in extract_artist_keys(artwork) {
-            let next =
-                (*profile.artist_weights.get(&artist).unwrap_or(&0.0) + artist_delta).clamp(-20.0, 40.0);
+            let next = (*profile.artist_weights.get(&artist).unwrap_or(&0.0) + artist_delta)
+                .clamp(-20.0, 40.0);
             if next == 0.0 {
                 profile.artist_weights.remove(&artist);
             } else {
@@ -183,7 +208,11 @@ pub fn rank_discovery_for_you(
     favorite_tags: &[String],
     diversity_penalty: f32,
 ) -> Vec<Value> {
-    let dismissed: HashSet<&str> = profile.dismissed_artwork_keys.iter().map(String::as_str).collect();
+    let dismissed: HashSet<&str> = profile
+        .dismissed_artwork_keys
+        .iter()
+        .map(String::as_str)
+        .collect();
     let fav_set: HashSet<String> = favorite_tags
         .iter()
         .map(|t| t.trim().to_lowercase())
@@ -302,7 +331,10 @@ pub fn rank_discovery_for_you(
 
 /// Maps a raw tag query across Pixiv / Booru sources with safe degradation.
 pub fn map_query_for_source(raw_query: &str, source_id: &str, engine_type: Option<&str>) -> Value {
-    let tokens: Vec<&str> = raw_query.split_whitespace().filter(|t| !t.is_empty()).collect();
+    let tokens: Vec<&str> = raw_query
+        .split_whitespace()
+        .filter(|t| !t.is_empty())
+        .collect();
     if tokens.is_empty() {
         return json!({
             "sourceId": source_id,
@@ -332,12 +364,14 @@ pub fn map_query_for_source(raw_query: &str, source_id: &str, engine_type: Optio
 
         if is_meta && (is_pixiv || is_wallhaven || is_anime_pic) {
             degraded.push(format!("已降级忽略不支持条件「{raw}」"));
-            mappings.push(json!({ "originalTag": raw, "mappedTag": "", "status": "PARTIAL_DEGRADED" }));
+            mappings
+                .push(json!({ "originalTag": raw, "mappedTag": "", "status": "PARTIAL_DEGRADED" }));
             continue;
         }
         if negated && (is_pixiv || is_anime_pic) {
             degraded.push(format!("「{raw}」将转由本地结果过滤器排除"));
-            mappings.push(json!({ "originalTag": raw, "mappedTag": "", "status": "PARTIAL_DEGRADED" }));
+            mappings
+                .push(json!({ "originalTag": raw, "mappedTag": "", "status": "PARTIAL_DEGRADED" }));
             continue;
         }
 
@@ -349,7 +383,9 @@ pub fn map_query_for_source(raw_query: &str, source_id: &str, engine_type: Optio
             } else {
                 let spaced = bare.replace('_', " ");
                 let changed = spaced != bare;
-                if changed { translated_count += 1; }
+                if changed {
+                    translated_count += 1;
+                }
                 mapped_tokens.push(spaced.clone());
                 mappings.push(json!({
                     "originalTag": raw,
@@ -369,14 +405,24 @@ pub fn map_query_for_source(raw_query: &str, source_id: &str, engine_type: Optio
                         .map(|&(b, _)| b)
                 });
             if let Some(booru) = mapped {
-                let final_tok = if negated { format!("-{booru}") } else { booru.to_string() };
+                let final_tok = if negated {
+                    format!("-{booru}")
+                } else {
+                    booru.to_string()
+                };
                 mapped_tokens.push(final_tok.clone());
                 translated_count += 1;
                 mappings.push(json!({ "originalTag": raw, "mappedTag": final_tok, "status": "TRANSLATED_MAPPING", "note": "中文/日文 → Booru 规范标签" }));
             } else {
-                let final_tok = if negated { format!("-{bare}") } else { bare.to_string() };
+                let final_tok = if negated {
+                    format!("-{bare}")
+                } else {
+                    bare.to_string()
+                };
                 mapped_tokens.push(final_tok.clone());
-                mappings.push(json!({ "originalTag": raw, "mappedTag": final_tok, "status": "EXACT_MATCH" }));
+                mappings.push(
+                    json!({ "originalTag": raw, "mappedTag": final_tok, "status": "EXACT_MATCH" }),
+                );
             }
         }
     }
@@ -401,7 +447,10 @@ pub fn map_query_for_source(raw_query: &str, source_id: &str, engine_type: Optio
 }
 
 pub fn analyze_tag_hints(raw_query: &str, known_tags: &[String]) -> Vec<Value> {
-    let mut vocab: HashSet<String> = BOORU_TO_PIXIV_JA.iter().map(|&(b, _)| b.to_string()).collect();
+    let mut vocab: HashSet<String> = BOORU_TO_PIXIV_JA
+        .iter()
+        .map(|&(b, _)| b.to_string())
+        .collect();
     for t in known_tags {
         let low = t.trim().to_lowercase();
         if low.len() >= 3 {
@@ -449,7 +498,12 @@ pub fn analyze_tag_hints(raw_query: &str, known_tags: &[String]) -> Vec<Value> {
     hints
 }
 
-pub fn compute_next_subscription_interval(mode: &str, new_count: i64, prev_min: i64, failed: bool) -> i64 {
+pub fn compute_next_subscription_interval(
+    mode: &str,
+    new_count: i64,
+    prev_min: i64,
+    failed: bool,
+) -> i64 {
     let fixed = match mode.to_ascii_uppercase().as_str() {
         "HOURLY" => Some(60),
         "EVERY_6_HOURS" => Some(360),
@@ -481,22 +535,35 @@ pub fn try_dispatch_discovery_and_tags(
         "discovery.feedback" => {
             let mut profile = load_profile(conn)?;
             let artwork = params.get("artwork").unwrap_or(params);
-            let action = params.get("action").and_then(Value::as_str).unwrap_or("VIEW");
+            let action = params
+                .get("action")
+                .and_then(Value::as_str)
+                .unwrap_or("VIEW");
             record_discovery_feedback(&mut profile, artwork, action, now_ms);
             save_profile(conn, &profile, now_ms)?;
             json!({ "ok": true, "data": profile })
         }
         "discovery.rank" => {
             let profile = load_profile(conn)?;
-            let candidates = params.get("candidates").and_then(Value::as_array).cloned().unwrap_or_default();
+            let candidates = params
+                .get("candidates")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let favs = str_vec(params.get("favoriteTags"));
-            let penalty = params.get("diversityPenalty").and_then(Value::as_f64).unwrap_or(2.5) as f32;
+            let penalty = params
+                .get("diversityPenalty")
+                .and_then(Value::as_f64)
+                .unwrap_or(2.5) as f32;
             let ranked = rank_discovery_for_you(&candidates, &profile, &favs, penalty);
             json!({ "ok": true, "data": { "count": ranked.len(), "items": ranked } })
         }
         "tags.map_query" => {
             let q = params.get("query").and_then(Value::as_str).unwrap_or("");
-            let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+            let sid = params
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("pixiv");
             let eng = params.get("engineType").and_then(Value::as_str);
             json!({ "ok": true, "data": map_query_for_source(q, sid, eng) })
         }
@@ -506,9 +573,22 @@ pub fn try_dispatch_discovery_and_tags(
             json!({ "ok": true, "data": analyze_tag_hints(q, &known) })
         }
         "tags.cooccurrence" => {
-            let anchor = params.get("anchorTag").and_then(Value::as_str).unwrap_or("").trim().to_lowercase();
-            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(20).max(1) as usize;
-            let works = params.get("artworks").and_then(Value::as_array).cloned().unwrap_or_default();
+            let anchor = params
+                .get("anchorTag")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(20)
+                .max(1) as usize;
+            let works = params
+                .get("artworks")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let mut counts: HashMap<String, usize> = HashMap::new();
             let mut anchor_works = 0usize;
             for w in &works {
@@ -543,13 +623,31 @@ pub fn try_dispatch_discovery_and_tags(
                 .filter(|s| !s.trim().is_empty())
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| format!("sub_{now_ms}"));
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("未命名订阅");
-            let kind = params.get("kind").and_then(Value::as_str).unwrap_or("TAG_QUERY");
+            let name = params
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("未命名订阅");
+            let kind = params
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("TAG_QUERY");
             let query = params.get("query").and_then(Value::as_str).unwrap_or("");
-            let sources = serde_json::to_string(params.get("sourceIds").unwrap_or(&json!([]))).unwrap_or_else(|_| "[]".into());
-            let mode = params.get("cadenceMode").and_then(Value::as_str).unwrap_or("ADAPTIVE");
-            let interval = params.get("effectiveIntervalMinutes").and_then(Value::as_i64).unwrap_or(360);
-            let paused = i64::from(params.get("paused").and_then(Value::as_bool).unwrap_or(false));
+            let sources = serde_json::to_string(params.get("sourceIds").unwrap_or(&json!([])))
+                .unwrap_or_else(|_| "[]".into());
+            let mode = params
+                .get("cadenceMode")
+                .and_then(Value::as_str)
+                .unwrap_or("ADAPTIVE");
+            let interval = params
+                .get("effectiveIntervalMinutes")
+                .and_then(Value::as_i64)
+                .unwrap_or(360);
+            let paused = i64::from(
+                params
+                    .get("paused")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            );
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_subscriptions \
                  (id, name, kind, query, sourceIdsJson, cadenceMode, effectiveIntervalMinutes, paused, createdAt) \
@@ -562,7 +660,10 @@ pub fn try_dispatch_discovery_and_tags(
         "subscription.record_check" => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
             let new_count = params.get("newCount").and_then(Value::as_i64).unwrap_or(0);
-            let failed = params.get("failed").and_then(Value::as_bool).unwrap_or(false);
+            let failed = params
+                .get("failed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             let row: Option<(String, i64, i64, i64)> = conn
                 .query_row(
                     "SELECT cadenceMode, effectiveIntervalMinutes, totalDiscoveredCount, totalKeptCount \
@@ -601,8 +702,11 @@ pub fn try_dispatch_discovery_and_tags(
         }
         "subscription.delete" => {
             let id = params.get("id").and_then(Value::as_str).unwrap_or("");
-            conn.execute("DELETE FROM ptilo_subscriptions WHERE id = ?1;", params![id])
-                .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM ptilo_subscriptions WHERE id = ?1;",
+                params![id],
+            )
+            .map_err(sql_err)?;
             json!({ "ok": true, "data": { "id": id, "deleted": true } })
         }
         _ => return Ok(None),
@@ -624,9 +728,14 @@ fn load_profile(conn: &Connection) -> Result<LocalInterestProfile, PtiloError> {
         .unwrap_or_default())
 }
 
-fn save_profile(conn: &Connection, profile: &LocalInterestProfile, now_ms: i64) -> Result<(), PtiloError> {
-    let encoded = serde_json::to_string(profile)
-        .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+fn save_profile(
+    conn: &Connection,
+    profile: &LocalInterestProfile,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
+    let encoded = serde_json::to_string(profile).map_err(|e| PtiloError::Internal {
+        message: e.to_string(),
+    })?;
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__discovery_profile__', ?1, ?2);",
         params![encoded, now_ms],
@@ -645,7 +754,8 @@ fn list_subscriptions(conn: &Connection) -> Result<Vec<Value>, PtiloError> {
         .map_err(sql_err)?;
     let rows = stmt
         .query_map([], |r| {
-            let sources: Value = serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_else(|_| json!([]));
+            let sources: Value =
+                serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_else(|_| json!([]));
             Ok(json!({
                 "id": r.get::<_, String>(0)?,
                 "name": r.get::<_, String>(1)?,
@@ -671,11 +781,18 @@ fn list_subscriptions(conn: &Connection) -> Result<Vec<Value>, PtiloError> {
 }
 
 fn canonical_key(work: &Value) -> Option<String> {
-    if let Some(k) = work.get("canonicalKey").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+    if let Some(k) = work
+        .get("canonicalKey")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
         return Some(k.to_string());
     }
-    work.get("id")
-        .and_then(|v| v.as_str().map(ToOwned::to_owned).or_else(|| v.as_i64().map(|n| n.to_string())))
+    work.get("id").and_then(|v| {
+        v.as_str()
+            .map(ToOwned::to_owned)
+            .or_else(|| v.as_i64().map(|n| n.to_string()))
+    })
 }
 
 fn extract_tag_names(work: &Value) -> Vec<String> {
@@ -684,10 +801,14 @@ fn extract_tag_names(work: &Value) -> Vec<String> {
         for t in arr {
             if let Some(s) = t.as_str() {
                 let n = s.trim().to_lowercase();
-                if !n.is_empty() { out.push(n); }
+                if !n.is_empty() {
+                    out.push(n);
+                }
             } else if let Some(s) = t.get("name").and_then(Value::as_str) {
                 let n = s.trim().to_lowercase();
-                if !n.is_empty() { out.push(n); }
+                if !n.is_empty() {
+                    out.push(n);
+                }
             }
         }
     }
@@ -698,7 +819,9 @@ fn extract_artist_keys(work: &Value) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(a) = work.get("authorName").and_then(Value::as_str) {
         let n = a.trim().to_lowercase();
-        if !n.is_empty() { out.push(n); }
+        if !n.is_empty() {
+            out.push(n);
+        }
     }
     out
 }
@@ -732,10 +855,17 @@ fn levenshtein(a: &str, b: &str) -> usize {
 
 fn str_vec(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(ToOwned::to_owned)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }

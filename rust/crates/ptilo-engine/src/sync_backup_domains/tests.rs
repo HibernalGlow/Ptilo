@@ -80,7 +80,10 @@ fn imports_original_cmp_ptilo_sync_zip_including_history_presets_and_ranking_wor
     assert!(res["data"]["restoredSearchHistory"].as_u64().unwrap() >= 3);
     assert_eq!(res["data"]["restoredCollections"], 1);
 
-    let presets = engine.try_dispatch("search.presets.list", &json!({})).unwrap().unwrap();
+    let presets = engine
+        .try_dispatch("search.presets.list", &json!({}))
+        .unwrap()
+        .unwrap();
     assert_eq!(presets["data"]["items"][0]["id"], "p_cmp_zip");
     assert_eq!(presets["data"]["items"][0]["sort"], "popular_desc");
     assert_eq!(presets["data"]["lastLocalRankingPresetId"], "p_cmp_zip");
@@ -92,7 +95,10 @@ fn imports_original_cmp_ptilo_sync_zip_including_history_presets_and_ranking_wor
     assert_eq!(hist["data"]["history"], json!(["白面鸮", "风景"]));
     assert_eq!(hist["data"]["pinned"], json!(["白面鸮"]));
 
-    let favs = engine.try_dispatch("tags.favorites.list", &json!({})).unwrap().unwrap();
+    let favs = engine
+        .try_dispatch("tags.favorites.list", &json!({}))
+        .unwrap()
+        .unwrap();
     assert_eq!(favs["data"]["tags"], json!(["厚塗り"]));
 
     let ranking = engine
@@ -115,23 +121,40 @@ fn zip_export_import_preserves_quick_review_states_and_legacy_entry() {
     let zip_legacy = dir.join("legacy_qr.zip");
 
     let e1 = LocalEngine::open(Path::new(":memory:")).unwrap();
-    e1.try_dispatch("quick_review.save", &json!({
-        "accountId": 42,
-        "state": {
+    e1.try_dispatch(
+        "quick_review.save",
+        &json!({
             "accountId": 42,
-            "statuses": { "7001": "read", "7002": "viewed" },
-            "seenPages": { "7002": [0, 1] },
-            "novelStatuses": { "8001": "viewed" },
-            "novelSeenPages": { "8001": [0] },
-            "preferences": { "layout": "grid" }
-        }
-    })).unwrap();
-    e1.try_dispatch("sync.export_zip", &json!({ "destPath": zip_venire.to_string_lossy() })).unwrap();
+            "state": {
+                "accountId": 42,
+                "statuses": { "7001": "read", "7002": "viewed" },
+                "seenPages": { "7002": [0, 1] },
+                "novelStatuses": { "8001": "viewed" },
+                "novelSeenPages": { "8001": [0] },
+                "preferences": { "layout": "grid" }
+            }
+        }),
+    )
+    .unwrap();
+    e1.try_dispatch(
+        "sync.export_zip",
+        &json!({ "destPath": zip_venire.to_string_lossy() }),
+    )
+    .unwrap();
 
     let e2 = LocalEngine::open(Path::new(":memory:")).unwrap();
-    let imp = e2.try_dispatch("sync.import_zip", &json!({ "sourcePath": zip_venire.to_string_lossy() })).unwrap().unwrap();
+    let imp = e2
+        .try_dispatch(
+            "sync.import_zip",
+            &json!({ "sourcePath": zip_venire.to_string_lossy() }),
+        )
+        .unwrap()
+        .unwrap();
     assert_eq!(imp["data"]["restoredReadMarks"], 3);
-    let qr2 = e2.try_dispatch("quick_review.load", &json!({ "accountId": 42 })).unwrap().unwrap();
+    let qr2 = e2
+        .try_dispatch("quick_review.load", &json!({ "accountId": 42 }))
+        .unwrap()
+        .unwrap();
     assert_eq!(qr2["data"]["state"]["statuses"]["7001"], "read");
     assert_eq!(qr2["data"]["state"]["seenPages"]["7002"], json!([0, 1]));
     assert_eq!(qr2["data"]["state"]["novelStatuses"]["8001"], "viewed");
@@ -154,9 +177,18 @@ fn zip_export_import_preserves_quick_review_states_and_legacy_entry() {
         w.write_all(legacy_json.to_string().as_bytes()).unwrap();
         w.finish().unwrap();
     }
-    let imp2 = e2.try_dispatch("sync.import_zip", &json!({ "sourcePath": zip_legacy.to_string_lossy() })).unwrap().unwrap();
+    let imp2 = e2
+        .try_dispatch(
+            "sync.import_zip",
+            &json!({ "sourcePath": zip_legacy.to_string_lossy() }),
+        )
+        .unwrap()
+        .unwrap();
     assert_eq!(imp2["data"]["restoredReadMarks"], 1);
-    let qr3 = e2.try_dispatch("quick_review.load", &json!({ "accountId": 42 })).unwrap().unwrap();
+    let qr3 = e2
+        .try_dispatch("quick_review.load", &json!({ "accountId": 42 }))
+        .unwrap()
+        .unwrap();
     assert_eq!(qr3["data"]["state"]["statuses"]["7001"], "read");
     assert_eq!(qr3["data"]["state"]["statuses"]["7003"], "skipped");
 

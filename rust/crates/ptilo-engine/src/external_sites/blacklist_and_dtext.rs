@@ -503,7 +503,10 @@ pub fn extract_archive_code(text: &str) -> Option<String> {
                     .chars()
                     .take_while(|c| {
                         !c.is_whitespace()
-                            && !matches!(c, ',' | ';' | '<' | '>' | '"' | '\'' | ')' | '）' | ']' | '】')
+                            && !matches!(
+                                c,
+                                ',' | ';' | '<' | '>' | '"' | '\'' | ')' | '）' | ']' | '】'
+                            )
                     })
                     .collect();
                 if candidate.len() >= 2
@@ -601,7 +604,10 @@ fn scan_http_urls(text: &str) -> Vec<String> {
         let end = start
             .find(|c: char| {
                 c.is_whitespace()
-                    || matches!(c, '<' | '>' | '"' | '\'' | '{' | '}' | '|' | '\\' | '^' | '`' | '[' | ']')
+                    || matches!(
+                        c,
+                        '<' | '>' | '"' | '\'' | '{' | '}' | '|' | '\\' | '^' | '`' | '[' | ']'
+                    )
             })
             .unwrap_or(start.len());
         out.push(start[..end].to_string());
@@ -646,9 +652,7 @@ fn classify_cloud_link(
             .path_segments()
             .and_then(|segs| {
                 let v: Vec<&str> = segs.collect();
-                v.windows(2)
-                    .find(|w| w[0] == "d")
-                    .map(|w| w[1].to_string())
+                v.windows(2).find(|w| w[0] == "d").map(|w| w[1].to_string())
             })
             .or_else(|| {
                 parsed
@@ -728,12 +732,8 @@ fn classify_cloud_link(
             let v: Vec<&str> = segs.collect();
             v.windows(2).find(|w| w[0] == "u").map(|w| w[1].to_string())
         });
-        let direct = file_id.map(|id| {
-            format!(
-                "{}/api/file/{id}",
-                https_host(&["pixeldrain", "com"])
-            )
-        });
+        let direct =
+            file_id.map(|id| format!("{}/api/file/{id}", https_host(&["pixeldrain", "com"])));
         return Some(CloudMediaLink {
             url: url.to_string(),
             service: "pixeldrain".into(),
@@ -932,30 +932,39 @@ mod tests {
         let md = parse_dtext_to_markdown(src, Some(base));
         assert!(md.contains("> ## Notes"));
         assert!(md.contains("**Bold**"));
-        assert!(md.contains("[Ptilopsis](https://board.example.invalid/wiki_pages/ptilopsis_(arknights))"));
+        assert!(md.contains(
+            "[Ptilopsis](https://board.example.invalid/wiki_pages/ptilopsis_(arknights))"
+        ));
         assert!(md.contains("[1girl](https://board.example.invalid/posts?tags=1girl)"));
         assert!(md.contains("[Source](https://cdn.example.invalid)"));
     }
 
     #[test]
     fn cloud_link_extractor_classifies_hosts_and_detects_code() {
-        let gdrive = format!("{}/file/d/AbC_123/view", https_host(&["drive", "google", "com"]));
+        let gdrive = format!(
+            "{}/file/d/AbC_123/view",
+            https_host(&["drive", "google", "com"])
+        );
         let pdrain = format!("{}/u/XyZ987", https_host(&["pixeldrain", "com"]));
         let content = format!("Download: {gdrive} and {pdrain} (提取码: abcd)");
         let links = extract_cloud_links(Some(&content), None, None, None);
         assert_eq!(links.len(), 2);
         assert_eq!(links[0].service, "google_drive");
-        assert!(links[0]
-            .direct_stream_url
-            .as_deref()
-            .unwrap_or_default()
-            .ends_with("/uc?export=download&id=AbC_123"));
+        assert!(
+            links[0]
+                .direct_stream_url
+                .as_deref()
+                .unwrap_or_default()
+                .ends_with("/uc?export=download&id=AbC_123")
+        );
         assert_eq!(links[0].detected_code.as_deref(), Some("abcd"));
         assert_eq!(links[1].service, "pixeldrain");
-        assert!(links[1]
-            .direct_stream_url
-            .as_deref()
-            .unwrap_or_default()
-            .ends_with("/api/file/XyZ987"));
+        assert!(
+            links[1]
+                .direct_stream_url
+                .as_deref()
+                .unwrap_or_default()
+                .ends_with("/api/file/XyZ987")
+        );
     }
 }

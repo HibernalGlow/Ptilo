@@ -208,7 +208,11 @@ impl WorkspaceDefinition {
         self.icon = if trimmed_icon.is_empty() {
             self.name.chars().take(2).collect::<String>().to_uppercase()
         } else {
-            trimmed_icon.chars().take(2).collect::<String>().to_uppercase()
+            trimmed_icon
+                .chars()
+                .take(2)
+                .collect::<String>()
+                .to_uppercase()
         };
         if self.features.is_empty() {
             self.features = FeatureId::default_custom();
@@ -488,7 +492,11 @@ fn load_settings(conn: &Connection) -> Result<WorkspaceSettings, PtiloError> {
     Ok(WorkspaceSettings::defaults())
 }
 
-fn save_settings(conn: &Connection, settings: &WorkspaceSettings, now_ms: i64) -> Result<(), PtiloError> {
+fn save_settings(
+    conn: &Connection,
+    settings: &WorkspaceSettings,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
     let encoded = serde_json::to_string(settings).map_err(|e| PtiloError::Internal {
         message: e.to_string(),
     })?;
@@ -545,109 +553,123 @@ pub fn try_dispatch_workspace_registry(
     if !WORKSPACE_REGISTRY_METHODS.contains(&method) {
         return Ok(None);
     }
-    let out = match method {
-        "workspace.list" => load_settings(conn)?.to_response_json(),
-        "workspace.active" => {
-            let settings = load_settings(conn)?;
-            let active = settings.active_workspace();
-            json!({
-                "activeWorkspaceId": settings.active_workspace_id,
-                "workspace": active,
-                "enabledInstanceIds": active.enabled_instance_ids(),
-                "defaultSearchInstanceId": active.resolve_default_search_instance_id(),
-            })
-        }
-        "workspace.switch" => {
-            let id = params.get("workspaceId").and_then(Value::as_str).unwrap_or("");
-            let mut settings = load_settings(conn)?;
-            if settings.switch_to(id, now_ms) {
-                save_settings(conn, &settings, now_ms)?;
+    let out =
+        match method {
+            "workspace.list" => load_settings(conn)?.to_response_json(),
+            "workspace.active" => {
+                let settings = load_settings(conn)?;
+                let active = settings.active_workspace();
+                json!({
+                    "activeWorkspaceId": settings.active_workspace_id,
+                    "workspace": active,
+                    "enabledInstanceIds": active.enabled_instance_ids(),
+                    "defaultSearchInstanceId": active.resolve_default_search_instance_id(),
+                })
             }
-            settings.to_response_json()
-        }
-        "workspace.upsert" => {
-            let raw = params.get("workspace").cloned().ok_or_else(|| PtiloError::InvalidArgument {
-                message: "missing workspace object".into(),
-            })?;
-            let def: WorkspaceDefinition = serde_json::from_value(raw).map_err(|e| {
-                PtiloError::InvalidArgument {
-                    message: format!("invalid workspace definition: {e}"),
+            "workspace.switch" => {
+                let id = params
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let mut settings = load_settings(conn)?;
+                if settings.switch_to(id, now_ms) {
+                    save_settings(conn, &settings, now_ms)?;
                 }
-            })?;
-            if def.id.trim().is_empty() {
-                return Err(PtiloError::InvalidArgument {
-                    message: "workspace.id cannot be empty".into(),
-                });
+                settings.to_response_json()
             }
-            let mut settings = load_settings(conn)?;
-            settings.upsert(def);
-            save_settings(conn, &settings, now_ms)?;
-            settings.to_response_json()
-        }
-        "workspace.delete" => {
-            let id = params.get("workspaceId").and_then(Value::as_str).unwrap_or("");
-            let mut settings = load_settings(conn)?;
-            if settings.delete(id) {
-                save_settings(conn, &settings, now_ms)?;
-            }
-            settings.to_response_json()
-        }
-        "workspace.move" => {
-            let from = params.get("fromIndex").and_then(Value::as_u64).unwrap_or(0) as usize;
-            let to = params.get("toIndex").and_then(Value::as_u64).unwrap_or(0) as usize;
-            let mut settings = load_settings(conn)?;
-            if settings.move_workspace(from, to) {
-                save_settings(conn, &settings, now_ms)?;
-            }
-            settings.to_response_json()
-        }
-        "workspace.toggle_pin" => {
-            let id = params.get("workspaceId").and_then(Value::as_str).unwrap_or("");
-            let mut settings = load_settings(conn)?;
-            if settings.toggle_pin(id) {
-                save_settings(conn, &settings, now_ms)?;
-            }
-            settings.to_response_json()
-        }
-        "workspace.remove_instance" => {
-            let instance_id = params.get("instanceId").and_then(Value::as_str).unwrap_or("");
-            let mut settings = load_settings(conn)?;
-            if !instance_id.trim().is_empty() {
-                settings.remove_instance_everywhere(instance_id.trim());
-                save_settings(conn, &settings, now_ms)?;
-            }
-            settings.to_response_json()
-        }
-        "workspace.reset_presets" => {
-            let mut settings = load_settings(conn)?;
-            for preset in default_preset_workspaces() {
-                settings.upsert(preset);
-            }
-            save_settings(conn, &settings, now_ms)?;
-            settings.to_response_json()
-        }
-        "workspace.session.get" => {
-            let id = params
-                .get("workspaceId")
-                .and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or(ID_PTILO);
-            load_session_snapshot(conn, id)?
-        }
-        "workspace.session.save" => {
-            let id = params
-                .get("workspaceId")
-                .and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-                .ok_or_else(|| PtiloError::InvalidArgument {
-                    message: "missing workspaceId".into(),
+            "workspace.upsert" => {
+                let raw = params.get("workspace").cloned().ok_or_else(|| {
+                    PtiloError::InvalidArgument {
+                        message: "missing workspace object".into(),
+                    }
                 })?;
-            let snapshot = params.get("snapshot").cloned().unwrap_or_else(|| json!({}));
-            save_session_snapshot(conn, id, &snapshot, now_ms)?;
-            json!({ "workspaceId": id, "saved": true, "snapshot": snapshot })
-        }
-        _ => unreachable!(),
-    };
+                let def: WorkspaceDefinition =
+                    serde_json::from_value(raw).map_err(|e| PtiloError::InvalidArgument {
+                        message: format!("invalid workspace definition: {e}"),
+                    })?;
+                if def.id.trim().is_empty() {
+                    return Err(PtiloError::InvalidArgument {
+                        message: "workspace.id cannot be empty".into(),
+                    });
+                }
+                let mut settings = load_settings(conn)?;
+                settings.upsert(def);
+                save_settings(conn, &settings, now_ms)?;
+                settings.to_response_json()
+            }
+            "workspace.delete" => {
+                let id = params
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let mut settings = load_settings(conn)?;
+                if settings.delete(id) {
+                    save_settings(conn, &settings, now_ms)?;
+                }
+                settings.to_response_json()
+            }
+            "workspace.move" => {
+                let from = params.get("fromIndex").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let to = params.get("toIndex").and_then(Value::as_u64).unwrap_or(0) as usize;
+                let mut settings = load_settings(conn)?;
+                if settings.move_workspace(from, to) {
+                    save_settings(conn, &settings, now_ms)?;
+                }
+                settings.to_response_json()
+            }
+            "workspace.toggle_pin" => {
+                let id = params
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let mut settings = load_settings(conn)?;
+                if settings.toggle_pin(id) {
+                    save_settings(conn, &settings, now_ms)?;
+                }
+                settings.to_response_json()
+            }
+            "workspace.remove_instance" => {
+                let instance_id = params
+                    .get("instanceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let mut settings = load_settings(conn)?;
+                if !instance_id.trim().is_empty() {
+                    settings.remove_instance_everywhere(instance_id.trim());
+                    save_settings(conn, &settings, now_ms)?;
+                }
+                settings.to_response_json()
+            }
+            "workspace.reset_presets" => {
+                let mut settings = load_settings(conn)?;
+                for preset in default_preset_workspaces() {
+                    settings.upsert(preset);
+                }
+                save_settings(conn, &settings, now_ms)?;
+                settings.to_response_json()
+            }
+            "workspace.session.get" => {
+                let id = params
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(ID_PTILO);
+                load_session_snapshot(conn, id)?
+            }
+            "workspace.session.save" => {
+                let id = params
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: "missing workspaceId".into(),
+                    })?;
+                let snapshot = params.get("snapshot").cloned().unwrap_or_else(|| json!({}));
+                save_session_snapshot(conn, id, &snapshot, now_ms)?;
+                json!({ "workspaceId": id, "saved": true, "snapshot": snapshot })
+            }
+            _ => unreachable!(),
+        };
     Ok(Some(json!({ "ok": true, "data": out })))
 }
 
@@ -679,7 +701,13 @@ mod tests {
             .clone();
         assert_eq!(listed["activeWorkspaceId"], "ptilo");
         assert_eq!(listed["workspaces"].as_array().unwrap().len(), 3);
-        assert_eq!(listed["activeWorkspace"]["features"].as_array().unwrap().len(), 10);
+        assert_eq!(
+            listed["activeWorkspace"]["features"]
+                .as_array()
+                .unwrap()
+                .len(),
+            10
+        );
 
         // Create custom workspace
         let upserted = try_dispatch_workspace_registry(

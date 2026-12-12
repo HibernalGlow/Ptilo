@@ -71,8 +71,12 @@ impl ExternalSiteEngine {
             "wallhaven" | "booru.wallhaven" => Ok(Self::Wallhaven),
             "anime_pictures" | "anime-pictures" | "booru.anime_pictures" => Ok(Self::AnimePictures),
             "pawchive" | "pawarchive" | "prisma.pawchive" => Ok(Self::Pawchive),
-            "kemono" | "coomer" | "creator_archive" | "creator_archive_rest"
-            | "prisma.kemono" | "prisma.coomer" => Ok(Self::CreatorArchive),
+            "kemono"
+            | "coomer"
+            | "creator_archive"
+            | "creator_archive_rest"
+            | "prisma.kemono"
+            | "prisma.coomer" => Ok(Self::CreatorArchive),
             "zerochan" | "booru.zerochan" => Ok(Self::Zerochan),
             "sankaku" | "booru.sankaku" => Ok(Self::Sankaku),
             "philomena" | "derpibooru" | "furbooru" | "booru.philomena" | "booru.derpibooru" => {
@@ -122,7 +126,9 @@ impl ExternalSiteEngine {
             "hydrus" | "booru.hydrus" => "http://localhost:45869".to_string(),
             "eshuushuu" | "e-shuushuu" | "booru.eshuushuu" => https_host(&["e-shuushuu", "net"]),
             "nozomi" | "booru.nozomi" => https_host(&["nozomi", "la"]),
-            "shimmie2" | "booru.shimmie2" | "hybooru" | "booru.hybooru" => "http://localhost:8080".to_string(),
+            "shimmie2" | "booru.shimmie2" | "hybooru" | "booru.hybooru" => {
+                "http://localhost:8080".to_string()
+            }
             _ => match self {
                 Self::Danbooru => https_host(&["danbooru", "donmai", "us"]),
                 Self::Moebooru => https_host(&["yande", "re"]),

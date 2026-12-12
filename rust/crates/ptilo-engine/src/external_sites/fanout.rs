@@ -141,7 +141,12 @@ pub fn split_tag_groups(raw_tags: &[String]) -> Vec<Vec<String>> {
 /// results interleave stably across paginated refreshes without clustering by site.
 pub fn fnv1a_mix_key(source_id: &str, native_id: &str) -> u32 {
     let mut hash: u32 = 0x811c_9dc5;
-    for b in source_id.as_bytes().iter().chain(b":").chain(native_id.as_bytes()) {
+    for b in source_id
+        .as_bytes()
+        .iter()
+        .chain(b":")
+        .chain(native_id.as_bytes())
+    {
         hash ^= u32::from(*b);
         hash = hash.wrapping_mul(0x0100_0193) & 0x7fff_ffff;
     }
@@ -668,7 +673,10 @@ mod tests {
             .map(|p| format!("{}:{}", p.source_id, p.native_id))
             .collect();
         assert_eq!(ids1, ids2);
-        assert_eq!(fnv1a_mix_key("danbooru", "101"), fnv1a_mix_key("danbooru", "101"));
+        assert_eq!(
+            fnv1a_mix_key("danbooru", "101"),
+            fnv1a_mix_key("danbooru", "101")
+        );
     }
 
     #[test]

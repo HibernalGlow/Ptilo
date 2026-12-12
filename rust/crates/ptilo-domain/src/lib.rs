@@ -67,7 +67,11 @@ mod tests {
                 .into_iter()
                 .map(|w| w.key.native_id.clone())
                 .collect();
-            assert_eq!(matched, case.expected_ids, "filter case failed: {}", case.name);
+            assert_eq!(
+                matched, case.expected_ids,
+                "filter case failed: {}",
+                case.name
+            );
         }
     }
 
@@ -88,7 +92,10 @@ mod tests {
         assert_eq!(RankingDimension::DayAi.api_mode(), "day_ai");
         assert_eq!(RankingDimension::DayR18Ai.api_mode(), "day_r18_ai");
         assert_eq!(RankingDimension::WeekR18g.api_mode(), "week_r18g");
-        assert_eq!(RankingDimension::WeekRookieManga.api_mode(), "week_rookie_manga");
+        assert_eq!(
+            RankingDimension::WeekRookieManga.api_mode(),
+            "week_rookie_manga"
+        );
         assert_eq!(RankingDimension::DayR18Manga.api_mode(), "day_r18_manga");
         assert!(RankingDimension::WeekR18.is_r18());
         assert!(RankingDimension::DayR18Manga.is_r18());
@@ -98,7 +105,10 @@ mod tests {
         assert_eq!(RankingDimension::for_category(false, false).len(), 8);
         assert_eq!(RankingDimension::for_category(true, true).len(), 5);
         assert_eq!(RankingDimension::for_category(true, false).len(), 4);
-        assert_eq!(RankingDimension::from_api_mode("day_r18_manga"), Some(RankingDimension::DayR18Manga));
+        assert_eq!(
+            RankingDimension::from_api_mode("day_r18_manga"),
+            Some(RankingDimension::DayR18Manga)
+        );
     }
 
     #[test]
@@ -120,21 +130,78 @@ mod tests {
         );
         let plan = DownloadPathPlanner::plan_migration(&old_p, &new_p, &[ctx]);
         assert_eq!(plan.len(), 1);
-        assert_eq!(plan[0].to_relative_path, "A_B_C__/123456_Hello_World_p0.png");
+        assert_eq!(
+            plan[0].to_relative_path,
+            "A_B_C__/123456_Hello_World_p0.png"
+        );
     }
 
     #[test]
     fn pack_widget_slots_matches_me_board_zero_gap_layout() {
         let items = vec![
-            WidgetPlacementInput { id: "me_library".into(), cols: 2, rows: 2, visible: true, extra: Default::default() },
-            WidgetPlacementInput { id: "me_downloads".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
-            WidgetPlacementInput { id: "me_card_style".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
-            WidgetPlacementInput { id: "me_appearance".into(), cols: 2, rows: 2, visible: true, extra: Default::default() },
-            WidgetPlacementInput { id: "me_dock_nav".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
-            WidgetPlacementInput { id: "me_system_quick".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
-            WidgetPlacementInput { id: "me_quick_review".into(), cols: 2, rows: 1, visible: true, extra: Default::default() },
-            WidgetPlacementInput { id: "me_statistics".into(), cols: 1, rows: 1, visible: true, extra: Default::default() },
-            WidgetPlacementInput { id: "me_following_artists".into(), cols: 1, rows: 1, visible: true, extra: Default::default() },
+            WidgetPlacementInput {
+                id: "me_library".into(),
+                cols: 2,
+                rows: 2,
+                visible: true,
+                extra: Default::default(),
+            },
+            WidgetPlacementInput {
+                id: "me_downloads".into(),
+                cols: 2,
+                rows: 1,
+                visible: true,
+                extra: Default::default(),
+            },
+            WidgetPlacementInput {
+                id: "me_card_style".into(),
+                cols: 2,
+                rows: 1,
+                visible: true,
+                extra: Default::default(),
+            },
+            WidgetPlacementInput {
+                id: "me_appearance".into(),
+                cols: 2,
+                rows: 2,
+                visible: true,
+                extra: Default::default(),
+            },
+            WidgetPlacementInput {
+                id: "me_dock_nav".into(),
+                cols: 2,
+                rows: 1,
+                visible: true,
+                extra: Default::default(),
+            },
+            WidgetPlacementInput {
+                id: "me_system_quick".into(),
+                cols: 2,
+                rows: 1,
+                visible: true,
+                extra: Default::default(),
+            },
+            WidgetPlacementInput {
+                id: "me_quick_review".into(),
+                cols: 2,
+                rows: 1,
+                visible: true,
+                extra: Default::default(),
+            },
+            WidgetPlacementInput {
+                id: "me_statistics".into(),
+                cols: 1,
+                rows: 1,
+                visible: true,
+                extra: Default::default(),
+            },
+            WidgetPlacementInput {
+                id: "me_following_artists".into(),
+                cols: 1,
+                rows: 1,
+                visible: true,
+                extra: Default::default(),
+            },
         ];
         let packed = pack_widget_slots(&items, 4);
         assert_eq!(packed.total_rows, 5);
@@ -296,10 +363,22 @@ mod tests {
     #[test]
     fn danmaku_filter_separates_spam_and_empty_toggles() {
         let items = vec![
-            DanmakuFilterItem { text: "好耶！构图太棒了".into(), source: "comments".into() },
-            DanmakuFilterItem { text: "12345!!!".into(), source: "comments".into() },
-            DanmakuFilterItem { text: "wwwwwwww".into(), source: "comments".into() },
-            DanmakuFilterItem { text: "   ".into(), source: "comments".into() },
+            DanmakuFilterItem {
+                text: "好耶！构图太棒了".into(),
+                source: "comments".into(),
+            },
+            DanmakuFilterItem {
+                text: "12345!!!".into(),
+                source: "comments".into(),
+            },
+            DanmakuFilterItem {
+                text: "wwwwwwww".into(),
+                source: "comments".into(),
+            },
+            DanmakuFilterItem {
+                text: "   ".into(),
+                source: "comments".into(),
+            },
         ];
         let strict = filter_danmaku_items(&items, true, true);
         assert_eq!(strict.iter().filter(|i| i.visible).count(), 1);

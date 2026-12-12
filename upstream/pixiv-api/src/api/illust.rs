@@ -71,7 +71,10 @@ impl PixivApi {
         &self,
         restrict: Option<&str>,
     ) -> crate::Result<ApiResponse<IllustFollowResult>> {
-        let r = restrict.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("all");
+        let r = restrict
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("all");
         self.request(Method::GET, &format!("/v2/illust/follow?restrict={r}"))
             .await
     }

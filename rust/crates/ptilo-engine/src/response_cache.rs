@@ -188,11 +188,16 @@ mod tests {
             let c = Arc::clone(&cache);
             let cnt = Arc::clone(&calls);
             tasks.push(tokio::spawn(async move {
-                c.get_or_fetch("user:42:detail", Duration::from_secs(60), false, || async move {
-                    cnt.fetch_add(1, Ordering::SeqCst);
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                    Ok(json!({ "id": 42 }))
-                })
+                c.get_or_fetch(
+                    "user:42:detail",
+                    Duration::from_secs(60),
+                    false,
+                    || async move {
+                        cnt.fetch_add(1, Ordering::SeqCst);
+                        tokio::time::sleep(Duration::from_millis(25)).await;
+                        Ok(json!({ "id": 42 }))
+                    },
+                )
                 .await
             }));
         }

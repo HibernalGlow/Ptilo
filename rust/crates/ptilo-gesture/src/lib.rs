@@ -91,7 +91,8 @@ mod tests {
                     vertices,
                     expected_id,
                 } => {
-                    let pairs: Vec<(f32, f32)> = vertices.into_iter().map(|v| (v[0], v[1])).collect();
+                    let pairs: Vec<(f32, f32)> =
+                        vertices.into_iter().map(|v| (v[0], v[1])).collect();
                     let stroke = polyline_stroke(&pairs, 16);
                     let res = recognizer.recognize(&stroke);
                     assert_matched(&expected_id, res);
@@ -155,8 +156,10 @@ mod tests {
 
     #[test]
     fn supports_custom_templates_scope_overrides_and_json_round_trip() {
-        let custom_stroke =
-            polyline_stroke(&[(0.0, 100.0), (40.0, 0.0), (80.0, 100.0), (120.0, 0.0)], 16);
+        let custom_stroke = polyline_stroke(
+            &[(0.0, 100.0), (40.0, 0.0), (80.0, 100.0), (120.0, 0.0)],
+            16,
+        );
         let custom_template = GestureTemplate {
             id: "custom.w_wave".into(),
             display_name: "Wave M".into(),

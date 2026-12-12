@@ -147,7 +147,8 @@ mod tests {
 
     fn conn_with(rows: &[(i64, i64)]) -> Connection {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(super::super::BOOKMARK_MIRROR_TABLES_SQL).unwrap();
+        conn.execute_batch(super::super::BOOKMARK_MIRROR_TABLES_SQL)
+            .unwrap();
         for (id, seq) in rows {
             conn.execute(
                 "INSERT INTO bookmark_mirror_table (shelfKey, targetId, bookmarkSeq) VALUES ('illust_public', ?1, ?2);",
@@ -167,13 +168,24 @@ mod tests {
         let mut s = conn
             .prepare("SELECT targetId FROM bookmark_mirror_table ORDER BY targetId;")
             .unwrap();
-        s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+        s.query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
     }
 
     #[test]
     fn prunes_orphan_head_above_remote_top() {
         let c = conn_with(&[(100, 1000), (101, 999), (102, 998)]);
-        let n = reconcile_window(&c, "illust_public", Some(999), Some(998), 2_000_000, &[101, 102]).unwrap();
+        let n = reconcile_window(
+            &c,
+            "illust_public",
+            Some(999),
+            Some(998),
+            2_000_000,
+            &[101, 102],
+        )
+        .unwrap();
         assert_eq!(n, 1);
         assert_eq!(ids(&c), vec![101, 102]);
     }
@@ -181,11 +193,21 @@ mod tests {
     #[test]
     fn closes_hole_inside_window_and_cleans_tags() {
         let c = conn_with(&[(200, 500), (201, 499), (202, 498)]);
-        let n = reconcile_window(&c, "illust_public", Some(500), Some(498), i64::MAX, &[200, 202]).unwrap();
+        let n = reconcile_window(
+            &c,
+            "illust_public",
+            Some(500),
+            Some(498),
+            i64::MAX,
+            &[200, 202],
+        )
+        .unwrap();
         assert_eq!(n, 1);
         assert_eq!(ids(&c), vec![200, 202]);
         let tags: i64 = c
-            .query_row("SELECT COUNT(*) FROM bookmark_mirror_tag_table;", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM bookmark_mirror_tag_table;", [], |r| {
+                r.get(0)
+            })
             .unwrap();
         assert_eq!(tags, 2);
     }

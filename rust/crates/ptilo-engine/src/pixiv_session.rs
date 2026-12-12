@@ -243,9 +243,11 @@ impl PixivSession {
                 Ok(_) => {
                     if !self.is_local_test_host {
                         let ms = (started.elapsed().as_millis() as u64).max(1);
-                        self.transport
-                            .tuner()
-                            .record_success(PixivNetworkTarget::OAuth, auth_tier, ms);
+                        self.transport.tuner().record_success(
+                            PixivNetworkTarget::OAuth,
+                            auth_tier,
+                            ms,
+                        );
                     }
                     break;
                 }
@@ -278,9 +280,13 @@ impl PixivSession {
             }
         }
 
-        let uid = state.api.user_id().await.ok_or_else(|| PtiloError::Internal {
-            message: "missing Pixiv account ID in OAuth response".into(),
-        })?;
+        let uid = state
+            .api
+            .user_id()
+            .await
+            .ok_or_else(|| PtiloError::Internal {
+                message: "missing Pixiv account ID in OAuth response".into(),
+            })?;
         let access = state.api.access_token().await.unwrap_or_default();
         let refresh = state
             .api
@@ -404,11 +410,7 @@ impl PixivSession {
                     let (api2, net_ver2, trans_ver2, ech_gen2, api_tier2, auth_tier2) =
                         self.build_api_for(local).await?;
                     let prev_access = state.api.access_token().await.unwrap_or_default();
-                    let prev_refresh = state
-                        .api
-                        .current_refresh_token()
-                        .await
-                        .unwrap_or_default();
+                    let prev_refresh = state.api.current_refresh_token().await.unwrap_or_default();
                     if let Some(uid) = user_id {
                         api2.set_auth(&prev_access, &prev_refresh, uid).await;
                     }

@@ -87,11 +87,19 @@ pub fn part_file_for(dest_path: &str) -> PathBuf {
     dest.with_file_name(format!("{fname}.part"))
 }
 
-pub fn resolve_destination_path(root_dir: &str, source_id: &str, native_id: &str, media_url: &str, ext_hint: Option<&str>) -> PathBuf {
+pub fn resolve_destination_path(
+    root_dir: &str,
+    source_id: &str,
+    native_id: &str,
+    media_url: &str,
+    ext_hint: Option<&str>,
+) -> PathBuf {
     let safe_source = sanitize_id(source_id);
     let safe_id = sanitize_id(native_id);
     let ext = guess_extension(media_url, ext_hint);
-    Path::new(root_dir).join(safe_source).join(format!("{safe_id}.{ext}"))
+    Path::new(root_dir)
+        .join(safe_source)
+        .join(format!("{safe_id}.{ext}"))
 }
 
 pub fn plan_http_range_resume(dest_file_path: &str) -> Value {
@@ -114,9 +122,21 @@ pub fn plan_http_range_resume(dest_file_path: &str) -> Value {
 /// Builds the engine-specific probe URL for connectivity & credential diagnostics.
 pub fn build_probe_url(engine_type: &str, base_url: &str, params: &Value) -> String {
     let base = base_url.trim().trim_end_matches('/');
-    let api_key = params.get("apiKey").and_then(Value::as_str).unwrap_or("").trim();
-    let user_id = params.get("userId").and_then(Value::as_str).unwrap_or("").trim();
-    let username = params.get("username").and_then(Value::as_str).unwrap_or("").trim();
+    let api_key = params
+        .get("apiKey")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let user_id = params
+        .get("userId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let username = params
+        .get("username")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     let pw_hash = params
         .get("passwordHash")
         .and_then(Value::as_str)
@@ -155,8 +175,16 @@ pub fn build_probe_url(engine_type: &str, base_url: &str, params: &Value) -> Str
 /// Classifies an HTTP status code into actionable Booru diagnostics (401/403 WAF/429 rate limit).
 pub fn classify_diagnostic_status(status: u16, latency_ms: u64) -> (bool, bool, String) {
     match status {
-        200..=299 => (true, false, format!("连接正常（HTTP {status}，{latency_ms}ms）")),
-        401 => (false, false, "需要凭据授权（HTTP 401，请在账号与凭据页签填写凭据）".into()),
+        200..=299 => (
+            true,
+            false,
+            format!("连接正常（HTTP {status}，{latency_ms}ms）"),
+        ),
+        401 => (
+            false,
+            false,
+            "需要凭据授权（HTTP 401，请在账号与凭据页签填写凭据）".into(),
+        ),
         403 => (
             false,
             true,
@@ -180,8 +208,14 @@ pub fn try_dispatch_booru_download_local(
 ) -> Result<Option<Value>, PtiloError> {
     let out = match method {
         "booru_download.list" => {
-            let state_filter = params.get("state").and_then(Value::as_str).filter(|s| !s.is_empty());
-            let source_filter = params.get("sourceId").and_then(Value::as_str).filter(|s| !s.is_empty());
+            let state_filter = params
+                .get("state")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty());
+            let source_filter = params
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty());
             let items = list_tasks(conn, state_filter, source_filter)?;
             json!({ "ok": true, "data": { "count": items.len(), "items": items } })
         }
@@ -200,7 +234,11 @@ pub fn try_dispatch_booru_download_local(
             json!({ "ok": true, "data": { "added": added, "task": task } })
         }
         "booru_download.enqueue_batch" => {
-            let items = params.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+            let items = params
+                .get("items")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
             let mut added = 0usize;
             for item in &items {
                 if let Ok((true, _)) = enqueue_one(conn, item, now_ms) {
@@ -217,7 +255,9 @@ pub fn try_dispatch_booru_download_local(
             };
             let st = task["state"].as_str().unwrap_or("");
             if st != "RUNNING" && st != "QUEUED" {
-                return Ok(Some(json!({ "ok": true, "data": { "paused": false, "state": st } })));
+                return Ok(Some(
+                    json!({ "ok": true, "data": { "paused": false, "state": st } }),
+                ));
             }
             let dest = task["destFilePath"].as_str().unwrap_or("");
             let part_size = std::fs::metadata(part_file_for(dest))
@@ -240,7 +280,9 @@ pub fn try_dispatch_booru_download_local(
             };
             let st = task["state"].as_str().unwrap_or("");
             if matches!(st, "RUNNING" | "QUEUED" | "COMPLETED") {
-                return Ok(Some(json!({ "ok": true, "data": { "resumed": false, "state": st } })));
+                return Ok(Some(
+                    json!({ "ok": true, "data": { "resumed": false, "state": st } }),
+                ));
             }
             let dest = task["destFilePath"].as_str().unwrap_or("");
             let range_plan = plan_http_range_resume(dest);
@@ -257,7 +299,10 @@ pub fn try_dispatch_booru_download_local(
             })
         }
         "booru_download.plan_range" => {
-            let dest = params.get("destFilePath").and_then(Value::as_str).unwrap_or("");
+            let dest = params
+                .get("destFilePath")
+                .and_then(Value::as_str)
+                .unwrap_or("");
             json!({ "ok": true, "data": plan_http_range_resume(dest) })
         }
         "booru_download.cancel" => {
@@ -280,7 +325,10 @@ pub fn try_dispatch_booru_download_local(
             json!({ "ok": true, "data": { "removedCount": removed } })
         }
         "booru.probe_url" => {
-            let engine = params.get("engineType").and_then(Value::as_str).unwrap_or("DANBOORU_V2");
+            let engine = params
+                .get("engineType")
+                .and_then(Value::as_str)
+                .unwrap_or("DANBOORU_V2");
             let base = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
             let url = build_probe_url(engine, base, params);
             json!({ "ok": true, "data": { "engineType": engine, "probeUrl": url } })
@@ -304,11 +352,16 @@ pub async fn execute_range_download(
         tokio::fs::create_dir_all(parent).await.map_err(io_err)?;
     }
     let part = part_file_for(dest_file_path);
-    let existing = tokio::fs::metadata(&part).await.map(|m| m.len()).unwrap_or(0);
+    let existing = tokio::fs::metadata(&part)
+        .await
+        .map(|m| m.len())
+        .unwrap_or(0);
 
     let client = build_http_client(proxy_url, 30)?;
     let mut headers = HeaderMap::new();
-    let ua = user_agent.filter(|s| !s.trim().is_empty()).unwrap_or(DEFAULT_UA);
+    let ua = user_agent
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(DEFAULT_UA);
     if let Ok(v) = HeaderValue::from_str(ua) {
         headers.insert(USER_AGENT, v);
     }
@@ -343,7 +396,10 @@ pub async fn execute_range_download(
             let _ = tokio::fs::remove_file(&dest).await;
         }
         tokio::fs::rename(&part, &dest).await.map_err(io_err)?;
-        let len = tokio::fs::metadata(&dest).await.map(|m| m.len()).unwrap_or(existing);
+        let len = tokio::fs::metadata(&dest)
+            .await
+            .map(|m| m.len())
+            .unwrap_or(existing);
         return Ok((len, len, true));
     }
     if !(200..=299).contains(&status) {
@@ -355,7 +411,11 @@ pub async fn execute_range_download(
     let is_partial = status == 206 && existing > 0;
     let content_len = resp.content_length().unwrap_or(0);
     let start_offset = if is_partial { existing } else { 0 };
-    let total = if content_len > 0 { start_offset + content_len } else { 0 };
+    let total = if content_len > 0 {
+        start_offset + content_len
+    } else {
+        0
+    };
 
     let mut file = if is_partial {
         tokio::fs::OpenOptions::new()
@@ -382,15 +442,27 @@ pub async fn execute_range_download(
         let _ = tokio::fs::remove_file(&dest).await;
     }
     tokio::fs::rename(&part, &dest).await.map_err(io_err)?;
-    let final_size = tokio::fs::metadata(&dest).await.map(|m| m.len()).unwrap_or(downloaded);
+    let final_size = tokio::fs::metadata(&dest)
+        .await
+        .map(|m| m.len())
+        .unwrap_or(downloaded);
     Ok((final_size, total.max(final_size), is_partial))
 }
 
 /// Async live site connectivity diagnostics (`booru.diagnose_site`).
 pub async fn diagnose_booru_site(params: &Value) -> Result<Value, PtiloError> {
-    let source_id = params.get("sourceId").and_then(Value::as_str).unwrap_or("booru");
-    let display_name = params.get("displayName").and_then(Value::as_str).unwrap_or(source_id);
-    let engine = params.get("engineType").and_then(Value::as_str).unwrap_or("DANBOORU_V2");
+    let source_id = params
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .unwrap_or("booru");
+    let display_name = params
+        .get("displayName")
+        .and_then(Value::as_str)
+        .unwrap_or(source_id);
+    let engine = params
+        .get("engineType")
+        .and_then(Value::as_str)
+        .unwrap_or("DANBOORU_V2");
     let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
     let proxy = params.get("proxyUrl").and_then(Value::as_str);
     let probe_url = build_probe_url(engine, base_url, params);
@@ -432,11 +504,27 @@ pub async fn diagnose_booru_site(params: &Value) -> Result<Value, PtiloError> {
 
 /// Async live 6-engine account credential verification (`booru.verify_account`).
 pub async fn verify_booru_account(params: &Value) -> Result<Value, PtiloError> {
-    let source_id = params.get("sourceId").and_then(Value::as_str).unwrap_or("booru");
-    let engine = params.get("engineType").and_then(Value::as_str).unwrap_or("DANBOORU_V2").to_ascii_uppercase();
-    let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("").trim().trim_end_matches('/');
+    let source_id = params
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .unwrap_or("booru");
+    let engine = params
+        .get("engineType")
+        .and_then(Value::as_str)
+        .unwrap_or("DANBOORU_V2")
+        .to_ascii_uppercase();
+    let base_url = params
+        .get("baseUrl")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .trim_end_matches('/');
     let proxy = params.get("proxyUrl").and_then(Value::as_str);
-    let api_key = params.get("apiKey").and_then(Value::as_str).unwrap_or("").trim();
+    let api_key = params
+        .get("apiKey")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
 
     let url = match engine.as_str() {
         "DANBOORU_V2" | "DANBOORU" => format!("{base_url}/profile.json"),
@@ -476,9 +564,16 @@ pub async fn verify_booru_account(params: &Value) -> Result<Value, PtiloError> {
                 && let Ok(obj) = serde_json::from_str::<Value>(&body)
             {
                 let name = obj.get("name").and_then(Value::as_str).unwrap_or("");
-                let level = obj.get("level_string").and_then(Value::as_str).unwrap_or("");
+                let level = obj
+                    .get("level_string")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
                 if !name.is_empty() {
-                    let label = if !level.is_empty() { format!("@{name} ({level})") } else { format!("@{name}") };
+                    let label = if !level.is_empty() {
+                        format!("@{name} ({level})")
+                    } else {
+                        format!("@{name}")
+                    };
                     return Ok(json!({
                         "sourceId": source_id,
                         "ok": true,
@@ -491,8 +586,18 @@ pub async fn verify_booru_account(params: &Value) -> Result<Value, PtiloError> {
                 }
             }
             let has_cred = !api_key.is_empty()
-                || !params.get("cookieHeader").and_then(Value::as_str).unwrap_or("").trim().is_empty()
-                || !params.get("authToken").and_then(Value::as_str).unwrap_or("").trim().is_empty();
+                || !params
+                    .get("cookieHeader")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+                || !params
+                    .get("authToken")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty();
             Ok(json!({
                 "sourceId": source_id,
                 "ok": true,
@@ -512,7 +617,10 @@ pub async fn verify_booru_account(params: &Value) -> Result<Value, PtiloError> {
     }
 }
 
-fn build_http_client(proxy_url: Option<&str>, timeout_secs: u64) -> Result<reqwest::Client, PtiloError> {
+fn build_http_client(
+    proxy_url: Option<&str>,
+    timeout_secs: u64,
+) -> Result<reqwest::Client, PtiloError> {
     let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(timeout_secs));
     if let Some(p) = proxy_url.filter(|s| !s.trim().is_empty()) {
         let proxy = reqwest::Proxy::all(p).map_err(|e| PtiloError::InvalidArgument {
@@ -527,22 +635,39 @@ fn build_http_client(proxy_url: Option<&str>, timeout_secs: u64) -> Result<reqwe
 
 fn build_site_headers(engine: &str, base_url: &str, params: &Value) -> HeaderMap {
     let mut headers = HeaderMap::new();
-    let ua = params.get("userAgent").and_then(Value::as_str).filter(|s| !s.trim().is_empty()).unwrap_or(DEFAULT_UA);
-    if let Ok(v) = HeaderValue::from_str(ua) { headers.insert(USER_AGENT, v); }
+    let ua = params
+        .get("userAgent")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(DEFAULT_UA);
+    if let Ok(v) = HeaderValue::from_str(ua) {
+        headers.insert(USER_AGENT, v);
+    }
     if !base_url.trim().is_empty()
         && let Ok(v) = HeaderValue::from_str(&format!("{}/", base_url.trim().trim_end_matches('/')))
     {
         headers.insert(REFERER, v);
     }
-    if let Some(c) = params.get("cookieHeader").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
+    if let Some(c) = params
+        .get("cookieHeader")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
         && let Ok(v) = HeaderValue::from_str(c.trim())
     {
         headers.insert(COOKIE, v);
     }
     let eng = engine.to_ascii_uppercase();
     if matches!(eng.as_str(), "DANBOORU_V2" | "DANBOORU" | "E621") {
-        let u = params.get("username").and_then(Value::as_str).unwrap_or("").trim();
-        let k = params.get("apiKey").and_then(Value::as_str).unwrap_or("").trim();
+        let u = params
+            .get("username")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let k = params
+            .get("apiKey")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         if !u.is_empty() && !k.is_empty() {
             let b64 = BASE64_STD.encode(format!("{u}:{k}"));
             if let Ok(v) = HeaderValue::from_str(&format!("Basic {b64}")) {
@@ -550,7 +675,10 @@ fn build_site_headers(engine: &str, base_url: &str, params: &Value) -> HeaderMap
             }
         }
     } else if eng == "ANIME_PICTURES"
-        && let Some(tok) = params.get("authToken").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
+        && let Some(tok) = params
+            .get("authToken")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
         && let Ok(v) = HeaderValue::from_str(&format!("Bearer {}", tok.trim()))
     {
         headers.insert(AUTHORIZATION, v);
@@ -569,7 +697,10 @@ fn enqueue_one(conn: &Connection, p: &Value, now_ms: i64) -> Result<(bool, Value
     let (src_def, nid_def) = key.split_once(':').unwrap_or(("booru", key.as_str()));
     let source_id = p.get("sourceId").and_then(Value::as_str).unwrap_or(src_def);
     let native_id = p.get("nativeId").and_then(Value::as_str).unwrap_or(nid_def);
-    let display = p.get("sourceDisplayName").and_then(Value::as_str).unwrap_or(source_id);
+    let display = p
+        .get("sourceDisplayName")
+        .and_then(Value::as_str)
+        .unwrap_or(source_id);
     let title = p.get("title").and_then(Value::as_str).unwrap_or("");
     let media_url = p.get("mediaUrl").and_then(Value::as_str).unwrap_or("");
     if media_url.trim().is_empty() {
@@ -607,7 +738,9 @@ fn enqueue_one(conn: &Connection, p: &Value, now_ms: i64) -> Result<(bool, Value
          (canonicalKey, sourceId, nativeId, sourceDisplayName, title, mediaUrl, destFilePath, \
           state, downloadedBytes, totalBytes, errorMessage, createdAt, updatedAt) \
          VALUES (?1,?2,?3,?4,?5,?6,?7,'QUEUED',0,0,NULL,?8,?8);",
-        params![key, source_id, native_id, display, title, media_url, dest, now_ms],
+        params![
+            key, source_id, native_id, display, title, media_url, dest, now_ms
+        ],
     )
     .map_err(sql_err)?;
     let task = get_task(conn, &key)?.unwrap_or_else(|| json!({ "canonicalKey": key }));
@@ -817,8 +950,11 @@ pub fn delete_task_by_key(conn: &Connection, key: &str) -> Result<bool, PtiloErr
 }
 
 pub fn clear_completed_tasks(conn: &Connection) -> Result<usize, PtiloError> {
-    conn.execute("DELETE FROM ptilo_booru_downloads WHERE state = 'COMPLETED';", [])
-        .map_err(sql_err)
+    conn.execute(
+        "DELETE FROM ptilo_booru_downloads WHERE state = 'COMPLETED';",
+        [],
+    )
+    .map_err(sql_err)
 }
 
 fn get_task(conn: &Connection, key: &str) -> Result<Option<Value>, PtiloError> {
@@ -833,7 +969,11 @@ fn get_task(conn: &Connection, key: &str) -> Result<Option<Value>, PtiloError> {
     .map_err(sql_err)
 }
 
-fn list_tasks(conn: &Connection, state: Option<&str>, source: Option<&str>) -> Result<Vec<Value>, PtiloError> {
+fn list_tasks(
+    conn: &Connection,
+    state: Option<&str>,
+    source: Option<&str>,
+) -> Result<Vec<Value>, PtiloError> {
     let mut stmt = conn
         .prepare(
             "SELECT canonicalKey, sourceId, nativeId, sourceDisplayName, title, mediaUrl, destFilePath, \
@@ -846,7 +986,10 @@ fn list_tasks(conn: &Connection, state: Option<&str>, source: Option<&str>) -> R
     for r in rows {
         let item = r.map_err(sql_err)?;
         if let Some(st) = state
-            && !item["state"].as_str().unwrap_or("").eq_ignore_ascii_case(st)
+            && !item["state"]
+                .as_str()
+                .unwrap_or("")
+                .eq_ignore_ascii_case(st)
         {
             continue;
         }
@@ -863,7 +1006,11 @@ fn list_tasks(conn: &Connection, state: Option<&str>, source: Option<&str>) -> R
 fn row_to_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     let dl = r.get::<_, i64>(8)?;
     let tot = r.get::<_, i64>(9)?;
-    let progress = if tot > 0 { (dl as f64 / tot as f64).clamp(0.0, 1.0) } else { 0.0 };
+    let progress = if tot > 0 {
+        (dl as f64 / tot as f64).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     Ok(json!({
         "canonicalKey": r.get::<_, String>(0)?,
         "sourceId": r.get::<_, String>(1)?,
@@ -883,11 +1030,23 @@ fn row_to_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
 }
 
 fn req_key(p: &Value) -> Result<String, PtiloError> {
-    if let Some(k) = p.get("canonicalKey").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+    if let Some(k) = p
+        .get("canonicalKey")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
         return Ok(k.trim().to_string());
     }
-    let src = p.get("sourceId").and_then(Value::as_str).unwrap_or("").trim();
-    let nid = p.get("nativeId").and_then(Value::as_str).unwrap_or("").trim();
+    let src = p
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let nid = p
+        .get("nativeId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     if !src.is_empty() && !nid.is_empty() {
         return Ok(format!("{src}:{nid}"));
     }
@@ -898,7 +1057,13 @@ fn req_key(p: &Value) -> Result<String, PtiloError> {
 
 fn sanitize_id(raw: &str) -> String {
     raw.chars()
-        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -912,7 +1077,10 @@ fn guess_extension(url: &str, ext_hint: Option<&str>) -> String {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     if let Some(dot) = path.rfind('.') {
         let cand = path[dot + 1..].to_ascii_lowercase();
-        if matches!(cand.as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "webm" | "mp4") {
+        if matches!(
+            cand.as_str(),
+            "jpg" | "jpeg" | "png" | "webp" | "gif" | "webm" | "mp4"
+        ) {
             return cand;
         }
     }
@@ -920,9 +1088,13 @@ fn guess_extension(url: &str, ext_hint: Option<&str>) -> String {
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }
 
 fn io_err(err: std::io::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }

@@ -41,8 +41,16 @@ fn presets_favorites_and_local_ranking_crud_and_sorting() {
         }),
     );
 
-    call(&engine, "search.presets.reorder", json!({ "ids": ["p_beta", "p_alpha"] }));
-    call(&engine, "search.presets.mark_read", json!({ "id": "p_beta" }));
+    call(
+        &engine,
+        "search.presets.reorder",
+        json!({ "ids": ["p_beta", "p_alpha"] }),
+    );
+    call(
+        &engine,
+        "search.presets.mark_read",
+        json!({ "id": "p_beta" }),
+    );
 
     let listed = call(&engine, "search.presets.list", json!({}));
     let items = listed["data"]["items"].as_array().expect("items array");
@@ -106,7 +114,11 @@ fn presets_favorites_and_local_ranking_crud_and_sorting() {
     assert_eq!(filtered["data"]["totalCount"], 1);
     assert_eq!(filtered["data"]["items"][0]["id"], 1001);
 
-    let cleared = call(&engine, "local_ranking.clear", json!({ "presetId": "p_beta" }));
+    let cleared = call(
+        &engine,
+        "local_ranking.clear",
+        json!({ "presetId": "p_beta" }),
+    );
     assert_eq!(cleared["data"]["deleted"], 2);
 }
 
@@ -145,7 +157,11 @@ fn cloud_sync_roundtrip_search_presets_history_favorites_and_cmp_preset_collecti
     dst.apply_merged_sync_snapshot(&snapshot)
         .expect("apply snapshot");
 
-    let hist = call(&dst, "search.history.list", json!({ "providerId": "pixiv" }));
+    let hist = call(
+        &dst,
+        "search.history.list",
+        json!({ "providerId": "pixiv" }),
+    );
     assert_eq!(hist["data"]["history"], json!(["オリジナル"]));
 
     let presets = call(&dst, "search.presets.list", json!({}));

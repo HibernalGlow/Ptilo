@@ -121,7 +121,10 @@ impl CommandHandler for PtiloPresetExportHandler {
 
         sink.emit_event(&StreamEvent::info(
             "ptilo.preset.export",
-            format!("正在从 {} 导出采集预设与数据至 {output}", source_db.display()),
+            format!(
+                "正在从 {} 导出采集预设与数据至 {output}",
+                source_db.display()
+            ),
         ));
         export_presets_bundle(&source_db, Path::new(output), preset_id, gzip)
     }
@@ -227,7 +230,9 @@ impl CommandHandler for PtiloStorageStatusHandler {
         let discovered_room = ctx.profile.discover_legacy_room_db();
         let room_info = match &discovered_room {
             Some(p) => inspect_db_counts(p)?,
-            None => json!({ "exists": false, "path": ctx.profile.ptilo_room_db_path.display().to_string() }),
+            None => {
+                json!({ "exists": false, "path": ctx.profile.ptilo_room_db_path.display().to_string() })
+            }
         };
         let manifest_exists = ctx.profile.freya_layout().manifest_path().is_file();
 
@@ -364,7 +369,11 @@ impl CommandHandler for PtiloBackupExportHandler {
 pub struct PtiloBackupImportHandler;
 
 const BACKUP_IMPORT_ARGS: &[ArgSpec] = &[
-    ArgSpec::positional("src", "待导入的 ZIP 备份文件路径（兼容原版 Ptilo CMP 备份）", ArgKind::Path),
+    ArgSpec::positional(
+        "src",
+        "待导入的 ZIP 备份文件路径（兼容原版 Ptilo CMP 备份）",
+        ArgKind::Path,
+    ),
     ArgSpec::option(
         "include_account",
         "include-account",
@@ -474,13 +483,12 @@ impl CommandHandler for PtiloSyncRunHandler {
     ) -> CliResult<Value> {
         sink.emit_event(&StreamEvent::info(
             "ptilo.sync.run",
-            format!("正在对 {} 执行三路云同步", ctx.profile.ptilo_db_path.display()),
+            format!(
+                "正在对 {} 执行三路云同步",
+                ctx.profile.ptilo_db_path.display()
+            ),
         ));
-        crate::dispatch_pixiv_service(
-            ctx.profile.ptilo_db_path.clone(),
-            "sync.now",
-            json!({}),
-        )
-        .await
+        crate::dispatch_pixiv_service(ctx.profile.ptilo_db_path.clone(), "sync.now", json!({}))
+            .await
     }
 }

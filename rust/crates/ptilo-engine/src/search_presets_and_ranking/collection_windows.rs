@@ -19,7 +19,10 @@ pub struct DateWindow {
 
 impl DateWindow {
     pub fn new(from: Option<NaiveDate>, to: Option<NaiveDate>) -> Self {
-        Self { from: from.map(|d| d.to_string()), to: to.map(|d| d.to_string()) }
+        Self {
+            from: from.map(|d| d.to_string()),
+            to: to.map(|d| d.to_string()),
+        }
     }
     pub fn is_unrestricted(&self) -> bool {
         self.from.is_none() && self.to.is_none()
@@ -123,15 +126,26 @@ pub fn collection_windows(
     watermark: Option<Watermark>,
     unrestricted: bool,
 ) -> Vec<DateWindow> {
-    let (fs, fe) = if unrestricted { (None, None) } else { (parse_day(filter_start), parse_day(filter_end)) };
+    let (fs, fe) = if unrestricted {
+        (None, None)
+    } else {
+        (parse_day(filter_start), parse_day(filter_end))
+    };
     if mode == Mode::Backfill
         && let Some(req) = requested
     {
         if req.is_unrestricted() {
             return vec![DateWindow::default()];
         }
-        let from = [parse_day(req.from.as_deref()), fs].into_iter().flatten().max();
-        let to = [Some(today), fe, parse_day(req.to.as_deref())].into_iter().flatten().min().unwrap_or(today);
+        let from = [parse_day(req.from.as_deref()), fs]
+            .into_iter()
+            .flatten()
+            .max();
+        let to = [Some(today), fe, parse_day(req.to.as_deref())]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(today);
         let Some(from) = from else {
             return vec![DateWindow::new(None, Some(to))];
         };
@@ -146,7 +160,12 @@ pub fn collection_windows(
     let first = match mode {
         Mode::Backfill => match fs {
             Some(d) => d,
-            None => return vec![DateWindow::new(None, Some(fe.map_or(today, |e| e.min(today))))],
+            None => {
+                return vec![DateWindow::new(
+                    None,
+                    Some(fe.map_or(today, |e| e.min(today))),
+                )];
+            }
         },
         Mode::Incremental => watermark
             .map(|w| pixiv_publication_day(w.published_at) - Duration::days(6))
@@ -166,7 +185,8 @@ pub fn collection_windows(
 
 /// 对齐 `splitMostRecentFirst`：二分窗口，较新的一半在前；单日或开放区间返回空。
 pub fn split_most_recent_first(w: &DateWindow) -> Vec<DateWindow> {
-    let (Some(start), Some(end)) = (parse_day(w.from.as_deref()), parse_day(w.to.as_deref())) else {
+    let (Some(start), Some(end)) = (parse_day(w.from.as_deref()), parse_day(w.to.as_deref()))
+    else {
         return Vec::new();
     };
     if start >= end {
@@ -181,13 +201,20 @@ pub fn split_most_recent_first(w: &DateWindow) -> Vec<DateWindow> {
 
 /// 作品是否落在窗口内（无发布日时放行，与 CMP 一致）。
 pub fn in_window(w: &DateWindow, published_day: Option<NaiveDate>) -> bool {
-    let Some(day) = published_day else { return true };
-    parse_day(w.from.as_deref()).is_none_or(|f| day >= f) && parse_day(w.to.as_deref()).is_none_or(|t| day <= t)
+    let Some(day) = published_day else {
+        return true;
+    };
+    parse_day(w.from.as_deref()).is_none_or(|f| day >= f)
+        && parse_day(w.to.as_deref()).is_none_or(|t| day <= t)
 }
 
 impl Checkpoint {
     pub fn new(anchor_day: NaiveDate, windows: Vec<DateWindow>) -> Self {
-        Self { anchor_day: anchor_day.to_string(), windows, ..Default::default() }
+        Self {
+            anchor_day: anchor_day.to_string(),
+            windows,
+            ..Default::default()
+        }
     }
 
     /// 对齐 `advanceDiscovery`。`linked` 为本页中库内已存在的作品 id。
@@ -207,9 +234,13 @@ impl Checkpoint {
                 continue;
             }
             if let Some(t) = w.published_at
-                && candidate.is_none_or(|c| t > c.published_at || (t == c.published_at && w.id > c.work_id))
+                && candidate
+                    .is_none_or(|c| t > c.published_at || (t == c.published_at && w.id > c.work_id))
             {
-                candidate = Some(Watermark { published_at: t, work_id: w.id });
+                candidate = Some(Watermark {
+                    published_at: t,
+                    work_id: w.id,
+                });
             }
             if mode != Mode::Incremental || tail.len() >= KNOWN_TAIL_STOP {
                 continue;
@@ -231,7 +262,10 @@ impl Checkpoint {
         });
         let exhausted = next.is_none() || tail.len() >= KNOWN_TAIL_STOP;
         let split = if stuck && !exhausted {
-            self.windows.first().map(split_most_recent_first).unwrap_or_default()
+            self.windows
+                .first()
+                .map(split_most_recent_first)
+                .unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -243,16 +277,25 @@ impl Checkpoint {
         Self {
             anchor_day: self.anchor_day.clone(),
             windows: if advance {
-                split.iter().cloned().chain(self.windows.iter().skip(1).cloned()).collect()
+                split
+                    .iter()
+                    .cloned()
+                    .chain(self.windows.iter().skip(1).cloned())
+                    .collect()
             } else {
                 self.windows.clone()
             },
-            cursor: if advance { None } else { next.map(ToOwned::to_owned) },
+            cursor: if advance {
+                None
+            } else {
+                next.map(ToOwned::to_owned)
+            },
             visited_cursors: if advance { Vec::new() } else { visited },
             window_pages: if advance { 0 } else { self.window_pages + 1 },
             known_tail_ids: tail,
             observed_watermark: candidate,
-            coverage_incomplete: self.coverage_incomplete || (stuck && !exhausted && split.is_empty()),
+            coverage_incomplete: self.coverage_incomplete
+                || (stuck && !exhausted && split.is_empty()),
         }
     }
 }
@@ -268,58 +311,151 @@ mod tests {
 
     #[test]
     fn backfill_slices_seven_days_most_recent_first() {
-        let req = DateWindow { from: Some("2026-11-20".into()), to: Some("2026-12-09".into()) };
-        let w = collection_windows(None, None, Mode::Backfill, d("2026-12-09"), Some(&req), None, false);
+        let req = DateWindow {
+            from: Some("2026-11-20".into()),
+            to: Some("2026-12-09".into()),
+        };
+        let w = collection_windows(
+            None,
+            None,
+            Mode::Backfill,
+            d("2026-12-09"),
+            Some(&req),
+            None,
+            false,
+        );
         assert_eq!(w.len(), 3);
-        assert_eq!(w[0], DateWindow { from: Some("2026-12-03".into()), to: Some("2026-12-09".into()) });
-        assert_eq!(w[2], DateWindow { from: Some("2026-11-20".into()), to: Some("2026-11-25".into()) });
+        assert_eq!(
+            w[0],
+            DateWindow {
+                from: Some("2026-12-03".into()),
+                to: Some("2026-12-09".into())
+            }
+        );
+        assert_eq!(
+            w[2],
+            DateWindow {
+                from: Some("2026-11-20".into()),
+                to: Some("2026-11-25".into())
+            }
+        );
     }
 
     #[test]
     fn incremental_single_window_from_watermark() {
-        let wm = Watermark { published_at: parse_published_ms("2026-12-01").unwrap(), work_id: 1 };
-        let w = collection_windows(None, None, Mode::Incremental, d("2026-12-09"), None, Some(wm), false);
-        assert_eq!(w, vec![DateWindow { from: Some("2026-11-25".into()), to: Some("2026-12-09".into()) }]);
+        let wm = Watermark {
+            published_at: parse_published_ms("2026-12-01").unwrap(),
+            work_id: 1,
+        };
+        let w = collection_windows(
+            None,
+            None,
+            Mode::Incremental,
+            d("2026-12-09"),
+            None,
+            Some(wm),
+            false,
+        );
+        assert_eq!(
+            w,
+            vec![DateWindow {
+                from: Some("2026-11-25".into()),
+                to: Some("2026-12-09".into())
+            }]
+        );
     }
 
     #[test]
     fn backfill_respects_preset_range_and_empty_when_inverted() {
-        let req = DateWindow { from: Some("2026-01-01".into()), to: Some("2026-01-03".into()) };
-        let w = collection_windows(Some("2026-02-01"), None, Mode::Backfill, d("2026-12-09"), Some(&req), None, false);
+        let req = DateWindow {
+            from: Some("2026-01-01".into()),
+            to: Some("2026-01-03".into()),
+        };
+        let w = collection_windows(
+            Some("2026-02-01"),
+            None,
+            Mode::Backfill,
+            d("2026-12-09"),
+            Some(&req),
+            None,
+            false,
+        );
         assert!(w.is_empty());
     }
 
     #[test]
     fn split_halves_and_single_day_cannot_split() {
-        let w = DateWindow { from: Some("2026-12-01".into()), to: Some("2026-12-07".into()) };
+        let w = DateWindow {
+            from: Some("2026-12-01".into()),
+            to: Some("2026-12-07".into()),
+        };
         let s = split_most_recent_first(&w);
-        assert_eq!(s[0], DateWindow { from: Some("2026-12-05".into()), to: Some("2026-12-07".into()) });
-        assert_eq!(s[1], DateWindow { from: Some("2026-12-01".into()), to: Some("2026-12-04".into()) });
-        let one = DateWindow { from: Some("2026-12-01".into()), to: Some("2026-12-01".into()) };
+        assert_eq!(
+            s[0],
+            DateWindow {
+                from: Some("2026-12-05".into()),
+                to: Some("2026-12-07".into())
+            }
+        );
+        assert_eq!(
+            s[1],
+            DateWindow {
+                from: Some("2026-12-01".into()),
+                to: Some("2026-12-04".into())
+            }
+        );
+        let one = DateWindow {
+            from: Some("2026-12-01".into()),
+            to: Some("2026-12-01".into()),
+        };
         assert!(split_most_recent_first(&one).is_empty());
     }
 
     #[test]
     fn cursor_advances_then_window_drops_when_exhausted() {
-        let cp = Checkpoint::new(d("2026-12-09"), slice_seven_day(d("2026-11-26"), d("2026-12-09")));
-        let works = vec![SeenWork { id: 10, published_at: Some(1_000) }];
+        let cp = Checkpoint::new(
+            d("2026-12-09"),
+            slice_seven_day(d("2026-11-26"), d("2026-12-09")),
+        );
+        let works = vec![SeenWork {
+            id: 10,
+            published_at: Some(1_000),
+        }];
         let a = cp.advance_discovery(Mode::Backfill, &works, &HashSet::new(), None, Some("c1"));
         assert_eq!(a.cursor.as_deref(), Some("c1"));
         assert_eq!(a.windows.len(), 2);
         let b = a.advance_discovery(Mode::Backfill, &[], &HashSet::new(), None, None);
         assert_eq!(b.windows.len(), 1);
         assert!(b.cursor.is_none());
-        assert_eq!(b.observed_watermark, Some(Watermark { published_at: 1_000, work_id: 10 }));
+        assert_eq!(
+            b.observed_watermark,
+            Some(Watermark {
+                published_at: 1_000,
+                work_id: 10
+            })
+        );
     }
 
     #[test]
     fn repeated_cursor_splits_window_and_single_day_marks_incomplete() {
-        let mut cp = Checkpoint::new(d("2026-12-09"), vec![DateWindow { from: Some("2026-12-01".into()), to: Some("2026-12-07".into()) }]);
+        let mut cp = Checkpoint::new(
+            d("2026-12-09"),
+            vec![DateWindow {
+                from: Some("2026-12-01".into()),
+                to: Some("2026-12-07".into()),
+            }],
+        );
         cp.cursor = Some("same".into());
         let s = cp.advance_discovery(Mode::Backfill, &[], &HashSet::new(), None, Some("same"));
         assert_eq!(s.windows.len(), 2);
         assert!(!s.coverage_incomplete);
-        let mut one = Checkpoint::new(d("2026-12-09"), vec![DateWindow { from: Some("2026-12-01".into()), to: Some("2026-12-01".into()) }]);
+        let mut one = Checkpoint::new(
+            d("2026-12-09"),
+            vec![DateWindow {
+                from: Some("2026-12-01".into()),
+                to: Some("2026-12-01".into()),
+            }],
+        );
         one.window_pages = WINDOW_PAGE_LIMIT - 1;
         let r = one.advance_discovery(Mode::Backfill, &[], &HashSet::new(), None, Some("x"));
         assert!(r.windows.is_empty());
@@ -329,8 +465,16 @@ mod tests {
     #[test]
     fn incremental_stops_after_five_known_older_works() {
         let cp = Checkpoint::new(d("2026-12-09"), vec![DateWindow::default()]);
-        let wm = Watermark { published_at: 10_000, work_id: 99 };
-        let works: Vec<SeenWork> = (1..=5).map(|i| SeenWork { id: i, published_at: Some(100) }).collect();
+        let wm = Watermark {
+            published_at: 10_000,
+            work_id: 99,
+        };
+        let works: Vec<SeenWork> = (1..=5)
+            .map(|i| SeenWork {
+                id: i,
+                published_at: Some(100),
+            })
+            .collect();
         let linked: HashSet<i64> = (1..=5).collect();
         let r = cp.advance_discovery(Mode::Incremental, &works, &linked, Some(wm), Some("more"));
         assert!(r.windows.is_empty());

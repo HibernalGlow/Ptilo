@@ -9,11 +9,10 @@ use ptilo_engine::ptilo_compat_sync::{
     flatten_preset_collections_to_works, import_from_room_db, normalize_remote_snapshot,
 };
 use ptilo_engine::search_presets_and_ranking::{
-    load_search_presets_full, restore_preset_collected_works_sync, upsert_collected_works_for_preset,
+    load_search_presets_full, restore_preset_collected_works_sync,
+    upsert_collected_works_for_preset,
 };
-use ptilo_engine::sync_backup_domains::{
-    import_backup_zip_transactional, restore_search_presets,
-};
+use ptilo_engine::sync_backup_domains::{import_backup_zip_transactional, restore_search_presets};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde_json::{Map, Value, json};
 use venire_cli_core::{CliError, CliResult};
@@ -285,7 +284,11 @@ pub fn load_booru_pools_bundle(conn: &Connection) -> CliResult<Value> {
 }
 
 /// 将 Booru 按需本地标签池（含全部采集作品、标签与关联关系）幂等写入目标 SQLite。
-pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) -> CliResult<(usize, usize)> {
+pub fn restore_booru_pools_bundle(
+    conn: &Connection,
+    bundle: &Value,
+    ts: i64,
+) -> CliResult<(usize, usize)> {
     let Some(obj) = bundle.as_object() else {
         return Ok((0, 0));
     };
@@ -295,7 +298,11 @@ pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) ->
     if let Some(pools) = obj.get("pools").and_then(Value::as_array) {
         for p in pools {
             let Some(po) = p.as_object() else { continue };
-            let pid = po.get("poolId").and_then(Value::as_str).unwrap_or("").trim();
+            let pid = po
+                .get("poolId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if pid.is_empty() {
                 continue;
             }
@@ -307,12 +314,22 @@ pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) ->
                 params![
                     pid,
                     po.get("name").and_then(Value::as_str).unwrap_or(pid),
-                    po.get("sourceId").and_then(Value::as_str).unwrap_or("danbooru"),
+                    po.get("sourceId")
+                        .and_then(Value::as_str)
+                        .unwrap_or("danbooru"),
                     po.get("seedQuery").and_then(Value::as_str).unwrap_or(""),
-                    po.get("maxRating").and_then(Value::as_str).unwrap_or("sensitive"),
-                    po.get("maxPagesPerRun").and_then(Value::as_i64).unwrap_or(20),
-                    po.get("maxArtworks").and_then(Value::as_i64).unwrap_or(5000),
-                    po.get("autoIntervalMinutes").and_then(Value::as_i64).unwrap_or(60),
+                    po.get("maxRating")
+                        .and_then(Value::as_str)
+                        .unwrap_or("sensitive"),
+                    po.get("maxPagesPerRun")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(20),
+                    po.get("maxArtworks")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(5000),
+                    po.get("autoIntervalMinutes")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(60),
                     i64::from(po.get("enabled").and_then(Value::as_bool).unwrap_or(true)),
                     po.get("status").and_then(Value::as_str).unwrap_or("IDLE"),
                     po.get("createdAt").and_then(Value::as_i64).unwrap_or(ts),
@@ -327,8 +344,16 @@ pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) ->
     if let Some(artworks) = obj.get("artworks").and_then(Value::as_array) {
         for a in artworks {
             let Some(ao) = a.as_object() else { continue };
-            let sid = ao.get("sourceId").and_then(Value::as_str).unwrap_or("").trim();
-            let nid = ao.get("nativeId").and_then(Value::as_str).unwrap_or("").trim();
+            let sid = ao
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let nid = ao
+                .get("nativeId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if sid.is_empty() || nid.is_empty() {
                 continue;
             }
@@ -343,9 +368,15 @@ pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) ->
                     nid,
                     ao.get("title").and_then(Value::as_str).unwrap_or(""),
                     ao.get("authorName").and_then(Value::as_str).unwrap_or(""),
-                    ao.get("rating").and_then(Value::as_str).unwrap_or("general"),
-                    ao.get("ratingSeverity").and_then(Value::as_i64).unwrap_or(0),
-                    ao.get("mediaType").and_then(Value::as_str).unwrap_or("image"),
+                    ao.get("rating")
+                        .and_then(Value::as_str)
+                        .unwrap_or("general"),
+                    ao.get("ratingSeverity")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0),
+                    ao.get("mediaType")
+                        .and_then(Value::as_str)
+                        .unwrap_or("image"),
                     ao.get("score").and_then(Value::as_i64).unwrap_or(0),
                     ao.get("favoriteCount").and_then(Value::as_i64).unwrap_or(0),
                     ao.get("width").and_then(Value::as_i64).unwrap_or(0),
@@ -355,7 +386,9 @@ pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) ->
                     ao.get("publishedAt").and_then(Value::as_i64),
                     ao.get("collectedAt").and_then(Value::as_i64).unwrap_or(ts),
                     ao.get("updatedAt").and_then(Value::as_i64).unwrap_or(ts),
-                    ao.get("payloadJson").and_then(Value::as_str).unwrap_or("{}"),
+                    ao.get("payloadJson")
+                        .and_then(Value::as_str)
+                        .unwrap_or("{}"),
                 ],
             )
             .map_err(|e| CliError::Internal(e.to_string()))?;
@@ -366,9 +399,21 @@ pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) ->
     if let Some(tags) = obj.get("tags").and_then(Value::as_array) {
         for t in tags {
             let Some(to) = t.as_object() else { continue };
-            let sid = to.get("sourceId").and_then(Value::as_str).unwrap_or("").trim();
-            let nid = to.get("nativeId").and_then(Value::as_str).unwrap_or("").trim();
-            let tag = to.get("tagName").and_then(Value::as_str).unwrap_or("").trim();
+            let sid = to
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let nid = to
+                .get("nativeId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let tag = to
+                .get("tagName")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if sid.is_empty() || nid.is_empty() || tag.is_empty() {
                 continue;
             }
@@ -379,7 +424,9 @@ pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) ->
                     sid,
                     nid,
                     tag,
-                    to.get("category").and_then(Value::as_str).unwrap_or("general"),
+                    to.get("category")
+                        .and_then(Value::as_str)
+                        .unwrap_or("general"),
                 ],
             )
             .map_err(|e| CliError::Internal(e.to_string()))?;
@@ -389,9 +436,21 @@ pub fn restore_booru_pools_bundle(conn: &Connection, bundle: &Value, ts: i64) ->
     if let Some(links) = obj.get("links").and_then(Value::as_array) {
         for l in links {
             let Some(lo) = l.as_object() else { continue };
-            let pid = lo.get("poolId").and_then(Value::as_str).unwrap_or("").trim();
-            let sid = lo.get("sourceId").and_then(Value::as_str).unwrap_or("").trim();
-            let nid = lo.get("nativeId").and_then(Value::as_str).unwrap_or("").trim();
+            let pid = lo
+                .get("poolId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let sid = lo
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let nid = lo
+                .get("nativeId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if pid.is_empty() || sid.is_empty() || nid.is_empty() {
                 continue;
             }
@@ -465,8 +524,7 @@ pub fn list_presets_and_pools(db_path: &Path) -> CliResult<Value> {
         }));
     }
 
-    let presets = load_search_presets_full(&conn)
-        .map_err(|e| CliError::Internal(e.to_string()))?;
+    let presets = load_search_presets_full(&conn).map_err(|e| CliError::Internal(e.to_string()))?;
     let booru = load_booru_pools_bundle(&conn)?;
     let pool_link_counts = count_links_per_pool(&booru);
     let local_pools: Vec<Value> = booru["pools"]
@@ -574,8 +632,8 @@ pub fn export_presets_bundle(
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|e| CliError::Internal(e.to_string()))?;
-        let mut p = load_search_presets_full(&mem_conn)
-            .map_err(|e| CliError::Internal(e.to_string()))?;
+        let mut p =
+            load_search_presets_full(&mem_conn).map_err(|e| CliError::Internal(e.to_string()))?;
         if let Some(pid) = preset_filter {
             p.retain(|item| item.get("id").and_then(Value::as_str) == Some(pid));
         }
@@ -586,8 +644,8 @@ pub fn export_presets_bundle(
         let _ = fs::remove_file(format!("{}-shm", tmp_db.display()));
         (p, w, booru)
     } else {
-        let mut p = load_search_presets_full(&src_conn)
-            .map_err(|e| CliError::Internal(e.to_string()))?;
+        let mut p =
+            load_search_presets_full(&src_conn).map_err(|e| CliError::Internal(e.to_string()))?;
         if let Some(pid) = preset_filter {
             p.retain(|item| item.get("id").and_then(Value::as_str) == Some(pid));
         }
@@ -608,7 +666,10 @@ pub fn export_presets_bundle(
     let mut envelope = build_cmp_sync_envelope_value(&merged_for_cmp, None, ts);
     if let Some(obj) = envelope.as_object_mut() {
         obj.insert("venireCliBundleVersion".into(), json!(1));
-        obj.insert("exportedPresetWorks".into(), Value::Array(preset_works.clone()));
+        obj.insert(
+            "exportedPresetWorks".into(),
+            Value::Array(preset_works.clone()),
+        );
         obj.insert("localPools".into(), booru_bundle.clone());
     }
 
@@ -690,7 +751,8 @@ pub fn import_presets_and_data(
                 .map_err(|e| CliError::Internal(e.to_string()))?
                 .to_json()
         };
-        let (pools_imported, pool_artworks_imported) = restore_booru_pools_bundle(&conn, &booru, ts)?;
+        let (pools_imported, pool_artworks_imported) =
+            restore_booru_pools_bundle(&conn, &booru, ts)?;
 
         return Ok(json!({
             "inputKind": "legacy_room_sqlite",
@@ -738,9 +800,8 @@ pub fn import_presets_and_data(
             presets_arr.retain(|p| p.get("id").and_then(Value::as_str) == Some(pid));
         }
         if !presets_arr.is_empty() {
-            imported_presets +=
-                restore_search_presets(&conn, &Value::Array(presets_arr), ts)
-                    .map_err(|e| CliError::Internal(e.to_string()))?;
+            imported_presets += restore_search_presets(&conn, &Value::Array(presets_arr), ts)
+                .map_err(|e| CliError::Internal(e.to_string()))?;
         }
 
         // 2. 恢复已采集作品（优先 Venire 无损 `exportedPresetWorks`，其次 `presetCollections`，其次裸 `{v,w}`）
@@ -790,12 +851,11 @@ pub fn import_presets_and_data(
         }
 
         // 3. 恢复 Booru 按需标签池与已采集作品
-        let (imported_pools, imported_pool_artworks) =
-            if let Some(lp) = raw_val.get("localPools") {
-                restore_booru_pools_bundle(&conn, lp, ts)?
-            } else {
-                (0, 0)
-            };
+        let (imported_pools, imported_pool_artworks) = if let Some(lp) = raw_val.get("localPools") {
+            restore_booru_pools_bundle(&conn, lp, ts)?
+        } else {
+            (0, 0)
+        };
 
         Ok(json!({
             "inputKind": "json_or_gzip_bundle",
@@ -840,8 +900,8 @@ fn import_filtered_room_preset(
     let tmp_conn = Connection::open(&tmp).map_err(|e| CliError::Internal(e.to_string()))?;
     let _ = import_from_room_db(&tmp_conn, room_db, ts)
         .map_err(|e| CliError::Internal(e.to_string()))?;
-    let mut presets = load_search_presets_full(&tmp_conn)
-        .map_err(|e| CliError::Internal(e.to_string()))?;
+    let mut presets =
+        load_search_presets_full(&tmp_conn).map_err(|e| CliError::Internal(e.to_string()))?;
     presets.retain(|p| p.get("id").and_then(Value::as_str) == Some(preset_id));
     let works = load_all_rust_preset_works_unbounded(&tmp_conn, Some(preset_id))?;
     drop(tmp_conn);

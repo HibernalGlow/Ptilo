@@ -30,28 +30,39 @@ fn re(p: &str) -> Regex {
 }
 
 static MEDIA_TILE: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?is)<a\s[^>]*href=["'](https://fapello\.(?:com|is)/([a-z0-9][a-z0-9._-]*)/(\d+)/)["'][^>]*>(.*?)</a>"#)
+    re(
+        r#"(?is)<a\s[^>]*href=["'](https://fapello\.(?:com|is)/([a-z0-9][a-z0-9._-]*)/(\d+)/)["'][^>]*>(.*?)</a>"#,
+    )
 });
 static IMG_SRC: LazyLock<Regex> = LazyLock::new(|| re(r#"<img[^>]+src=["']([^"']+)["']"#));
 static PLAY_ICON: LazyLock<Regex> = LazyLock::new(|| re(r"assets/images/icon-play\.svg"));
 static DURATION: LazyLock<Regex> = LazyLock::new(|| re(r"(\d{1,2}:\d{2}(?::\d{2})?)"));
 static FULL_BTN: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?i)<a\s[^>]*id=["']fullBtn["'][^>]*href=["']([^"']+)["']|<a\s[^>]*href=["']([^"']+)["'][^>]*id=["']fullBtn["']"#)
+    re(
+        r#"(?i)<a\s[^>]*id=["']fullBtn["'][^>]*href=["']([^"']+)["']|<a\s[^>]*href=["']([^"']+)["'][^>]*id=["']fullBtn["']"#,
+    )
 });
 static FULL_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?is)<a\s[^>]*href=["']([^"']*fapello\.(?:com|is)/content/[^"']+\.(?:jpe?g|png|gif|webp))["'][^>]*target=["']_blank["'][^>]*>(.*?)</a>"#)
+    re(
+        r#"(?is)<a\s[^>]*href=["']([^"']*fapello\.(?:com|is)/content/[^"']+\.(?:jpe?g|png|gif|webp))["'][^>]*target=["']_blank["'][^>]*>(.*?)</a>"#,
+    )
 });
 static VIDEO_SRC: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?i)<source[^>]+src=["']([^"']+\.mp4)["']|<source[^>]+type=["']video/mp4["'][^>]+src=["']([^"']+\.mp4)["']"#)
+    re(
+        r#"(?i)<source[^>]+src=["']([^"']+\.mp4)["']|<source[^>]+type=["']video/mp4["'][^>]+src=["']([^"']+\.mp4)["']"#,
+    )
 });
-static VIDEO_POSTER: LazyLock<Regex> = LazyLock::new(|| re(r#"(?i)<video[^>]+poster=["']([^"']+)["']"#));
-static OG_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?i)<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']"#)
-});
+static VIDEO_POSTER: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)<video[^>]+poster=["']([^"']+)["']"#));
+static OG_IMAGE: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']"#));
 static DETAIL_TAG: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?is)<a\s[^>]*href=["']https://fapello\.(?:com|is)/tags/([a-z0-9][a-z0-9._-]*)/["'][^>]*class=["'][^"']*tags-chip[^"']*["']"#)
+    re(
+        r#"(?is)<a\s[^>]*href=["']https://fapello\.(?:com|is)/tags/([a-z0-9][a-z0-9._-]*)/["'][^>]*class=["'][^"']*tags-chip[^"']*["']"#,
+    )
 });
-static LIKES: LazyLock<Regex> = LazyLock::new(|| re(r#"id=["']count_likes_\d+["'][^>]*>\s*(\d+)\s*Like"#));
+static LIKES: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"id=["']count_likes_\d+["'][^>]*>\s*(\d+)\s*Like"#));
 static TITLE: LazyLock<Regex> = LazyLock::new(|| re(r"(?is)<title>(.*?)</title>"));
 static THUMB_SUFFIX: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)_300px(\.[a-z0-9]+)$"));
 
@@ -85,7 +96,11 @@ fn item(source_id: &str, slug: &str, media_id: &str) -> ExternalPostItem {
     ExternalPostItem {
         source_id: source_id.to_string(),
         native_id: format!("{slug}:{media_id}"),
-        title: if slug.is_empty() { format!("Fapello #{media_id}") } else { format!("{slug} #{media_id}") },
+        title: if slug.is_empty() {
+            format!("Fapello #{media_id}")
+        } else {
+            format!("{slug} #{media_id}")
+        },
         author_id: slug.to_string(),
         author_name: slug.to_string(),
         author_avatar_url: String::new(),
@@ -110,8 +125,15 @@ fn item(source_id: &str, slug: &str, media_id: &str) -> ExternalPostItem {
 }
 
 /// Parses the `/api/media/{slug}/{page}/{order}` JSON array (12 per page).
-pub fn parse_fapello_api(source_id: &str, slug: &str, raw: &Value, filter: Option<&str>) -> Vec<ExternalPostItem> {
-    let Some(arr) = raw.as_array() else { return Vec::new() };
+pub fn parse_fapello_api(
+    source_id: &str,
+    slug: &str,
+    raw: &Value,
+    filter: Option<&str>,
+) -> Vec<ExternalPostItem> {
+    let Some(arr) = raw.as_array() else {
+        return Vec::new();
+    };
     arr.iter()
         .filter_map(|v| {
             let id = match v.get("id")? {
@@ -119,7 +141,15 @@ pub fn parse_fapello_api(source_id: &str, slug: &str, raw: &Value, filter: Optio
                 Value::String(s) => s.clone(),
                 _ => return None,
             };
-            let str_of = |k: &str| v.get(k).map(|x| x.as_str().map(str::to_string).unwrap_or_else(|| x.to_string())).unwrap_or_default();
+            let str_of = |k: &str| {
+                v.get(k)
+                    .map(|x| {
+                        x.as_str()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| x.to_string())
+                    })
+                    .unwrap_or_default()
+            };
             let video = str_of("type").trim_matches('"') == "2";
             match filter {
                 Some("video") if !video => return None,
@@ -132,7 +162,11 @@ pub fn parse_fapello_api(source_id: &str, slug: &str, raw: &Value, filter: Optio
             }
             let thumb = str_of("newUrlThumb");
             let mut it = item(source_id, slug, &id);
-            it.preview_url = if thumb.is_empty() { file.clone() } else { thumb };
+            it.preview_url = if thumb.is_empty() {
+                file.clone()
+            } else {
+                thumb
+            };
             it.page_urls = vec![file.clone()];
             it.file_url = file;
             it.primary_file_type = if video { "video" } else { "photo" }.into();
@@ -152,7 +186,11 @@ pub fn parse_fapello_api(source_id: &str, slug: &str, raw: &Value, filter: Optio
 }
 
 /// Parses the model grid (`/ajax/model/{slug}/...` fragment or full page).
-pub fn parse_fapello_grid(source_id: &str, expected_slug: &str, html: &str) -> Vec<ExternalPostItem> {
+pub fn parse_fapello_grid(
+    source_id: &str,
+    expected_slug: &str,
+    html: &str,
+) -> Vec<ExternalPostItem> {
     MEDIA_TILE
         .captures_iter(html)
         .filter_map(|c| {
@@ -163,7 +201,11 @@ pub fn parse_fapello_grid(source_id: &str, expected_slug: &str, html: &str) -> V
             let thumb = IMG_SRC.captures(body)?.get(1)?.as_str().to_string();
             let video = PLAY_ICON.is_match(body) || DURATION.is_match(body);
             let mut it = item(source_id, slug, media);
-            it.file_url = if video { video_from_thumb(&thumb) } else { full_from_thumb(&thumb) };
+            it.file_url = if video {
+                video_from_thumb(&thumb)
+            } else {
+                full_from_thumb(&thumb)
+            };
             it.page_urls = vec![it.file_url.clone()];
             it.preview_url = thumb;
             it.primary_file_type = if video { "video" } else { "photo" }.into();
@@ -173,17 +215,28 @@ pub fn parse_fapello_grid(source_id: &str, expected_slug: &str, html: &str) -> V
         .collect()
 }
 
-pub fn parse_fapello_detail(source_id: &str, slug: &str, media_id: &str, html: &str) -> Option<ExternalPostItem> {
+pub fn parse_fapello_detail(
+    source_id: &str,
+    slug: &str,
+    media_id: &str,
+    html: &str,
+) -> Option<ExternalPostItem> {
     let (file, preview, kind) = if let Some(c) = FULL_BTN.captures(html) {
         let f = c.get(1).or(c.get(2))?.as_str().to_string();
-        let og = OG_IMAGE.captures(html).map(|c| c[1].to_string()).unwrap_or_else(|| f.clone());
+        let og = OG_IMAGE
+            .captures(html)
+            .map(|c| c[1].to_string())
+            .unwrap_or_else(|| f.clone());
         (f, og, "photo")
     } else if let Some(c) = FULL_IMAGE.captures(html) {
         let f = c[1].to_string();
         (f.clone(), f, "photo")
     } else if let Some(c) = VIDEO_SRC.captures(html) {
         let f = c.get(1).or(c.get(2))?.as_str().to_string();
-        let poster = VIDEO_POSTER.captures(html).map(|c| c[1].to_string()).unwrap_or_else(|| f.clone());
+        let poster = VIDEO_POSTER
+            .captures(html)
+            .map(|c| c[1].to_string())
+            .unwrap_or_else(|| f.clone());
         (f, poster, "video")
     } else {
         return None;
@@ -192,13 +245,24 @@ pub fn parse_fapello_detail(source_id: &str, slug: &str, media_id: &str, html: &
     let title = TITLE
         .captures(html)
         .map(|c| decode_html(c[1].trim()))
-        .map(|t| t.trim_end_matches("| Fapello").trim_end_matches("- Fapello").trim().to_string())
+        .map(|t| {
+            t.trim_end_matches("| Fapello")
+                .trim_end_matches("- Fapello")
+                .trim()
+                .to_string()
+        })
         .unwrap_or_default();
     if !title.is_empty() {
         it.title = title;
     }
-    it.tags = DETAIL_TAG.captures_iter(html).map(|c| c[1].to_string()).collect();
-    it.score = LIKES.captures(html).and_then(|c| c[1].parse().ok()).unwrap_or(0);
+    it.tags = DETAIL_TAG
+        .captures_iter(html)
+        .map(|c| c[1].to_string())
+        .collect();
+    it.score = LIKES
+        .captures(html)
+        .and_then(|c| c[1].parse().ok())
+        .unwrap_or(0);
     it.favorite_count = it.score;
     it.preview_url = preview;
     it.page_urls = vec![file.clone()];
@@ -208,26 +272,37 @@ pub fn parse_fapello_detail(source_id: &str, slug: &str, media_id: &str, html: &
     Some(it)
 }
 
-async fn get_text(url: &str, referer: &str, creds: &ExternalSiteCredentials) -> Result<(u16, String), PtiloError> {
+async fn get_text(
+    url: &str,
+    referer: &str,
+    creds: &ExternalSiteCredentials,
+) -> Result<(u16, String), PtiloError> {
     let client = build_http_client(&creds.proxy_url, 20)?;
     let resp = client
         .get(url)
         .headers(build_headers(creds, Some(referer), None))
         .send()
         .await
-        .map_err(|e| PtiloError::Internal { message: format!("fapello request failed: {e}") })?;
+        .map_err(|e| PtiloError::Internal {
+            message: format!("fapello request failed: {e}"),
+        })?;
     let status = resp.status().as_u16();
     let body = resp.text().await.unwrap_or_default();
     if matches!(status, 403 | 503) && is_challenge(&body) {
         return Err(PtiloError::Internal {
-            message: "fapello is behind a Cloudflare challenge; pages cannot be read automatically".into(),
+            message: "fapello is behind a Cloudflare challenge; pages cannot be read automatically"
+                .into(),
         });
     }
     Ok((status, body))
 }
 
 fn media_filter(req: &ExternalSearchRequest) -> Option<&'static str> {
-    let words = req.tags.iter().map(String::as_str).chain(req.query.split_whitespace());
+    let words = req
+        .tags
+        .iter()
+        .map(String::as_str)
+        .chain(req.query.split_whitespace());
     let mut f = None;
     for w in words {
         match w.to_ascii_lowercase().as_str() {
@@ -244,13 +319,20 @@ fn slug_of(req: &ExternalSearchRequest) -> String {
         .iter()
         .map(String::as_str)
         .chain(req.query.split_whitespace())
-        .find(|w| !matches!(w.to_ascii_lowercase().as_str(), "video" | "videos" | "photo" | "photos" | "all"))
+        .find(|w| {
+            !matches!(
+                w.to_ascii_lowercase().as_str(),
+                "video" | "videos" | "photo" | "photos" | "all"
+            )
+        })
         .unwrap_or("")
         .trim()
         .to_ascii_lowercase()
 }
 
-pub async fn search_fapello(req: &ExternalSearchRequest) -> Result<ExternalSearchResponse, PtiloError> {
+pub async fn search_fapello(
+    req: &ExternalSearchRequest,
+) -> Result<ExternalSearchResponse, PtiloError> {
     let slug = slug_of(req);
     let page = req.page.max(1);
     if slug.is_empty() {
@@ -274,10 +356,26 @@ pub async fn search_fapello(req: &ExternalSearchRequest) -> Result<ExternalSearc
     }
     let mut url = api_url;
     if items.is_empty() {
-        let base = req.credentials.effective_base(ExternalSiteEngine::Fapello, &req.source_id, &req.base_url);
-        let seg = match filter { Some("video") => "videos/", Some("photo") => "photos/", _ => "" };
-        url = format!("{}/ajax/model/{enc}/{seg}page-{page}/", base.trim_end_matches('/'));
-        let (status, body) = get_text(&url, &format!("{}/", base.trim_end_matches('/')), &req.credentials).await?;
+        let base = req.credentials.effective_base(
+            ExternalSiteEngine::Fapello,
+            &req.source_id,
+            &req.base_url,
+        );
+        let seg = match filter {
+            Some("video") => "videos/",
+            Some("photo") => "photos/",
+            _ => "",
+        };
+        url = format!(
+            "{}/ajax/model/{enc}/{seg}page-{page}/",
+            base.trim_end_matches('/')
+        );
+        let (status, body) = get_text(
+            &url,
+            &format!("{}/", base.trim_end_matches('/')),
+            &req.credentials,
+        )
+        .await?;
         if (200..300).contains(&status) {
             items = parse_fapello_grid(&req.source_id, &slug, &body);
         }
@@ -298,8 +396,9 @@ pub async fn fetch_fapello_post(
     id: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<ExternalPostItem, PtiloError> {
-    let (slug, media) = split_native_id(id)
-        .ok_or_else(|| PtiloError::InvalidArgument { message: format!("invalid fapello id: {id}") })?;
+    let (slug, media) = split_native_id(id).ok_or_else(|| PtiloError::InvalidArgument {
+        message: format!("invalid fapello id: {id}"),
+    })?;
     let b = base.trim_end_matches('/');
     let url = if b.contains("fapello.is") || slug.is_empty() {
         format!("{b}/post/{media}")
@@ -308,10 +407,13 @@ pub async fn fetch_fapello_post(
     };
     let (status, body) = get_text(&url, &format!("{b}/"), creds).await?;
     if !(200..300).contains(&status) {
-        return Err(PtiloError::NotFound { message: format!("fapello post {id} HTTP {status}") });
+        return Err(PtiloError::NotFound {
+            message: format!("fapello post {id} HTTP {status}"),
+        });
     }
-    parse_fapello_detail(source_id, &slug, &media, &body)
-        .ok_or_else(|| PtiloError::NotFound { message: format!("fapello post {id} not found") })
+    parse_fapello_detail(source_id, &slug, &media, &body).ok_or_else(|| PtiloError::NotFound {
+        message: format!("fapello post {id} not found"),
+    })
 }
 
 #[cfg(test)]
@@ -341,8 +443,14 @@ mod tests {
 <a href="https://fapello.com/other/14/"><img src="x.jpg"></a>"#;
         let items = parse_fapello_grid("prisma.fapello", "anna", html);
         assert_eq!(items.len(), 2);
-        assert_eq!(items[0].file_url, "https://fapello.com/content/a/anna/1000/anna_0012.jpg");
-        assert_eq!(items[1].file_url, "https://cdn.fapello.com/content/a/anna/1000/anna_0013.mp4");
+        assert_eq!(
+            items[0].file_url,
+            "https://fapello.com/content/a/anna/1000/anna_0012.jpg"
+        );
+        assert_eq!(
+            items[1].file_url,
+            "https://cdn.fapello.com/content/a/anna/1000/anna_0013.mp4"
+        );
     }
 
     #[test]
@@ -355,7 +463,10 @@ mod tests {
         assert_eq!(it.tags, vec!["blonde"]);
         assert_eq!(it.score, 42);
         assert!(is_challenge("<html>Just a moment...</html>"));
-        assert_eq!(split_native_id("anna:12"), Some(("anna".into(), "12".into())));
+        assert_eq!(
+            split_native_id("anna:12"),
+            Some(("anna".into(), "12".into()))
+        );
         assert_eq!(split_native_id("99"), Some((String::new(), "99".into())));
         assert_eq!(split_native_id("anna:x"), None);
     }

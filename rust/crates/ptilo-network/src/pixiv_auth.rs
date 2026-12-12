@@ -50,7 +50,11 @@ pub fn build_pkce_login_request(
     }
 }
 
-pub fn build_ranking_endpoint(dimension: RankingDimension, date: Option<&str>, offset: usize) -> String {
+pub fn build_ranking_endpoint(
+    dimension: RankingDimension,
+    date: Option<&str>,
+    offset: usize,
+) -> String {
     let mut url = format!(
         "{PIXIV_APP_API_BASE}/v1/illust/ranking?filter=for_ios&mode={}",
         dimension.api_mode()

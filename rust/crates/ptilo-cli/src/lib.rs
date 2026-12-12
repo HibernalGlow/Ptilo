@@ -1,6 +1,6 @@
 mod preset_commands;
-mod review_commands;
 pub mod preset_store;
+mod review_commands;
 
 use std::sync::Arc;
 
@@ -179,7 +179,11 @@ pub(crate) async fn dispatch_pixiv_service(
 struct PtiloSearchHandler;
 
 const SEARCH_ARGS: &[ArgSpec] = &[
-    ArgSpec::positional("query", "Pixiv / 本地采集库搜索关键词或标签", ArgKind::String),
+    ArgSpec::positional(
+        "query",
+        "Pixiv / 本地采集库搜索关键词或标签",
+        ArgKind::String,
+    ),
     ArgSpec::option("limit", "limit", "最大返回条数", ArgKind::Integer)
         .with_short('n')
         .with_default("20"),
@@ -553,13 +557,8 @@ mod tests {
         seed_legacy_room_db(&room_db);
         let target_db = dir.join("target").join("ptilo_rust.db");
 
-        let rep = preset_store::import_presets_and_data(
-            &target_db,
-            &room_db,
-            Some("p_sky"),
-            false,
-        )
-        .unwrap();
+        let rep = preset_store::import_presets_and_data(&target_db, &room_db, Some("p_sky"), false)
+            .unwrap();
         assert_eq!(rep["inputKind"], "legacy_room_sqlite");
         assert_eq!(rep["roomImport"]["presets"], 1);
         assert_eq!(rep["roomImport"]["collectedWorks"], 1);

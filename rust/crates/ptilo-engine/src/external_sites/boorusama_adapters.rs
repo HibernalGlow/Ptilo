@@ -119,9 +119,9 @@ pub fn parse_zerochan_post(source_id: &str, value: &Value) -> Option<ExternalPos
 pub async fn search_zerochan(
     req: &ExternalSearchRequest,
 ) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req
-        .credentials
-        .effective_base(ExternalSiteEngine::Zerochan, &req.source_id, &req.base_url);
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::Zerochan, &req.source_id, &req.base_url);
     let q = if !req.tags.is_empty() {
         req.tags.join(",")
     } else {
@@ -264,7 +264,10 @@ pub fn parse_sankaku_post(source_id: &str, value: &Value) -> Option<ExternalPost
     } else {
         "photo"
     };
-    let score = value.get("total_score").and_then(Value::as_i64).unwrap_or(0) as i32;
+    let score = value
+        .get("total_score")
+        .and_then(Value::as_i64)
+        .unwrap_or(0) as i32;
     let fav = value.get("fav_count").and_then(Value::as_i64).unwrap_or(0) as i32;
     let title = if tags.is_empty() {
         format!("Sankaku #{id}")
@@ -314,7 +317,10 @@ pub fn parse_sankaku_post(source_id: &str, value: &Value) -> Option<ExternalPost
             format!("{}/", https_host(&["chan", "sankakucomplex", "com"])),
         )]),
         description: String::new(),
-        source_url: format!("{}/posts/{id}", https_host(&["beta", "sankakucomplex", "com"])),
+        source_url: format!(
+            "{}/posts/{id}",
+            https_host(&["beta", "sankakucomplex", "com"])
+        ),
         primary_file_type: primary_type.into(),
         creator_service: None,
         attachments: Vec::new(),
@@ -328,13 +334,16 @@ pub fn parse_sankaku_post(source_id: &str, value: &Value) -> Option<ExternalPost
 pub async fn search_sankaku(
     req: &ExternalSearchRequest,
 ) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req
-        .credentials
-        .effective_base(ExternalSiteEngine::Sankaku, &req.source_id, &req.base_url);
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::Sankaku, &req.source_id, &req.base_url);
     let mut tags = if !req.tags.is_empty() {
         req.tags.clone()
     } else {
-        req.query.split_whitespace().map(ToOwned::to_owned).collect()
+        req.query
+            .split_whitespace()
+            .map(ToOwned::to_owned)
+            .collect()
     };
     if !req.credentials.allow_nsfw && !tags.iter().any(|t| t.starts_with("rating:")) {
         tags.push("rating:s".into());
@@ -411,7 +420,11 @@ pub async fn fetch_sankaku_post(
 // 3. Philomena Engine (REST v1 JSON API)
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub fn parse_philomena_post(source_id: &str, base_url: &str, value: &Value) -> Option<ExternalPostItem> {
+pub fn parse_philomena_post(
+    source_id: &str,
+    base_url: &str,
+    value: &Value,
+) -> Option<ExternalPostItem> {
     let id = value.get("id")?.as_u64()?.to_string();
     let preview_url = value
         .pointer("/representations/medium")
@@ -670,7 +683,10 @@ pub fn parse_szurubooru_post(
                 .collect()
         })
         .unwrap_or_default();
-    let safety = value.get("safety").and_then(Value::as_str).unwrap_or("safe");
+    let safety = value
+        .get("safety")
+        .and_then(Value::as_str)
+        .unwrap_or("safe");
     let rating = match safety {
         "unsafe" => "e",
         "sketchy" => "q",
@@ -688,7 +704,10 @@ pub fn parse_szurubooru_post(
         .unwrap_or("szurubooru")
         .to_string();
     let score = value.get("score").and_then(Value::as_i64).unwrap_or(0) as i32;
-    let fav = value.get("favoriteCount").and_then(Value::as_i64).unwrap_or(0) as i32;
+    let fav = value
+        .get("favoriteCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0) as i32;
     let title = if tags.is_empty() {
         format!("Szurubooru #{id}")
     } else {
@@ -703,8 +722,14 @@ pub fn parse_szurubooru_post(
         author_name: author,
         author_avatar_url: String::new(),
         rating: rating.into(),
-        width: value.get("canvasWidth").and_then(Value::as_i64).unwrap_or(900) as i32,
-        height: value.get("canvasHeight").and_then(Value::as_i64).unwrap_or(1200) as i32,
+        width: value
+            .get("canvasWidth")
+            .and_then(Value::as_i64)
+            .unwrap_or(900) as i32,
+        height: value
+            .get("canvasHeight")
+            .and_then(Value::as_i64)
+            .unwrap_or(1200) as i32,
         score,
         favorite_count: fav,
         md5: value
@@ -739,7 +764,10 @@ fn szurubooru_auth_header(creds: &ExternalSiteCredentials) -> Option<String> {
     if user.is_empty() || token.is_empty() {
         return None;
     }
-    Some(format!("Token {}", BASE64_STD.encode(format!("{user}:{token}"))))
+    Some(format!(
+        "Token {}",
+        BASE64_STD.encode(format!("{user}:{token}"))
+    ))
 }
 
 pub async fn search_szurubooru(
@@ -913,13 +941,16 @@ pub fn parse_hydrus_file(
 pub async fn search_hydrus(
     req: &ExternalSearchRequest,
 ) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req
-        .credentials
-        .effective_base(ExternalSiteEngine::Hydrus, &req.source_id, &req.base_url);
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::Hydrus, &req.source_id, &req.base_url);
     let tags: Vec<String> = if !req.tags.is_empty() {
         req.tags.clone()
     } else {
-        req.query.split_whitespace().map(ToOwned::to_owned).collect()
+        req.query
+            .split_whitespace()
+            .map(ToOwned::to_owned)
+            .collect()
     };
     let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".into());
     let encoded_tags: String = url::form_urlencoded::byte_serialize(tags_json.as_bytes()).collect();
@@ -927,7 +958,10 @@ pub async fn search_hydrus(
     let client = build_http_client(&req.credentials.proxy_url, 20)?;
     let mut rb = client.get(&search_url).header("User-Agent", ENGINE_UA);
     if !req.credentials.api_key.trim().is_empty() {
-        rb = rb.header("Hydrus-Client-API-Access-Key", req.credentials.api_key.trim());
+        rb = rb.header(
+            "Hydrus-Client-API-Access-Key",
+            req.credentials.api_key.trim(),
+        );
     }
     let resp = rb.send().await.map_err(|e| PtiloError::Internal {
         message: format!("hydrus search failed: {e}"),
@@ -962,7 +996,10 @@ pub async fn search_hydrus(
     let meta_url = format!("{base}/get_files/file_metadata?file_ids={enc_ids}");
     let mut mrb = client.get(&meta_url).header("User-Agent", ENGINE_UA);
     if !req.credentials.api_key.trim().is_empty() {
-        mrb = mrb.header("Hydrus-Client-API-Access-Key", req.credentials.api_key.trim());
+        mrb = mrb.header(
+            "Hydrus-Client-API-Access-Key",
+            req.credentials.api_key.trim(),
+        );
     }
     let mresp = mrb.send().await.map_err(|e| PtiloError::Internal {
         message: format!("hydrus metadata failed: {e}"),
@@ -975,7 +1012,9 @@ pub async fn search_hydrus(
         .and_then(Value::as_array)
         .map(|arr| {
             arr.iter()
-                .filter_map(|v| parse_hydrus_file(&req.source_id, &base, &req.credentials.api_key, v))
+                .filter_map(|v| {
+                    parse_hydrus_file(&req.source_id, &base, &req.credentials.api_key, v)
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -1104,7 +1143,10 @@ mod tests {
         .unwrap();
         assert_eq!(sz.rating, "q");
         assert_eq!(sz.primary_file_type, "gif");
-        assert_eq!(sz.file_url, "https://board.example.invalid/data/posts/77.gif");
+        assert_eq!(
+            sz.file_url,
+            "https://board.example.invalid/data/posts/77.gif"
+        );
 
         let hy = parse_hydrus_file(
             "booru.hydrus",
@@ -1124,7 +1166,9 @@ mod tests {
         .unwrap();
         assert_eq!(hy.native_id, "101");
         assert_eq!(
-            hy.media_headers.get("Hydrus-Client-API-Access-Key").map(String::as_str),
+            hy.media_headers
+                .get("Hydrus-Client-API-Access-Key")
+                .map(String::as_str),
             Some("demo-local-token")
         );
         assert!(hy.tags.contains(&"1girl".to_string()));

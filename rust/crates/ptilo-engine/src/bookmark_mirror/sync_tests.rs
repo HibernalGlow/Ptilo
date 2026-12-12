@@ -5,20 +5,26 @@ const SHELF: &str = "illust_private";
 
 fn conn() -> Connection {
     let c = Connection::open_in_memory().unwrap();
-    c.execute_batch(super::super::BOOKMARK_MIRROR_TABLES_SQL).unwrap();
+    c.execute_batch(super::super::BOOKMARK_MIRROR_TABLES_SQL)
+        .unwrap();
     ensure_sync_state_columns(&c);
     c
 }
 
 fn items(ids: &[i64]) -> Vec<Value> {
-    ids.iter().map(|id| json!({ "id": id, "title": format!("w{id}") })).collect()
+    ids.iter()
+        .map(|id| json!({ "id": id, "title": format!("w{id}") }))
+        .collect()
 }
 
 fn ordered_ids(c: &Connection) -> Vec<i64> {
     let mut s = c
         .prepare("SELECT targetId FROM bookmark_mirror_table WHERE shelfKey = ?1 ORDER BY bookmarkSeq DESC;")
         .unwrap();
-    s.query_map(params![SHELF], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    s.query_map(params![SHELF], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
 }
 
 fn full_scan(c: &Connection, pages: &[&[i64]], now: i64) -> Value {
@@ -30,7 +36,12 @@ fn full_scan(c: &Connection, pages: &[&[i64]], now: i64) -> Value {
     finish(
         c,
         SHELF,
-        &FinishInput { complete: true, empty_response: head.is_empty(), head_ids: head, ..Default::default() },
+        &FinishInput {
+            complete: true,
+            empty_response: head.is_empty(),
+            head_ids: head,
+            ..Default::default()
+        },
         now + 100,
     )
     .unwrap()
@@ -59,7 +70,16 @@ fn incomplete_full_scan_never_deletes() {
     full_scan(&c, &[&[5, 4, 3], &[2, 1]], 1_000);
     begin(&c, SHELF, SyncMode::Full, 2_000).unwrap();
     apply_page(&c, SHELF, &items(&[5, 4]), 2_000).unwrap();
-    let r = finish(&c, SHELF, &FinishInput { head_ids: vec![5, 4], ..Default::default() }, 2_100).unwrap();
+    let r = finish(
+        &c,
+        SHELF,
+        &FinishInput {
+            head_ids: vec![5, 4],
+            ..Default::default()
+        },
+        2_100,
+    )
+    .unwrap();
     assert_eq!(r["action"], "partial_no_delete");
     assert_eq!(ordered_ids(&c).len(), 5);
 }
@@ -71,7 +91,16 @@ fn incremental_puts_new_on_top_and_closes_head_hole() {
     begin(&c, SHELF, SyncMode::Incremental, 2_000).unwrap();
     let head = [9, 5, 3, 2];
     apply_page(&c, SHELF, &items(&head), 2_000).unwrap();
-    let r = finish(&c, SHELF, &FinishInput { head_ids: head.to_vec(), ..Default::default() }, 2_100).unwrap();
+    let r = finish(
+        &c,
+        SHELF,
+        &FinishInput {
+            head_ids: head.to_vec(),
+            ..Default::default()
+        },
+        2_100,
+    )
+    .unwrap();
     assert_eq!(r["action"], "head_reconciled");
     assert_eq!(ordered_ids(&c), vec![9, 5, 3, 2, 1]);
 }
@@ -83,7 +112,16 @@ fn incremental_order_mismatch_skips_deletion() {
     begin(&c, SHELF, SyncMode::Incremental, 2_000).unwrap();
     let head = [3, 5, 2];
     apply_page(&c, SHELF, &items(&head), 2_000).unwrap();
-    let r = finish(&c, SHELF, &FinishInput { head_ids: head.to_vec(), ..Default::default() }, 2_100).unwrap();
+    let r = finish(
+        &c,
+        SHELF,
+        &FinishInput {
+            head_ids: head.to_vec(),
+            ..Default::default()
+        },
+        2_100,
+    )
+    .unwrap();
     assert_eq!(r["action"], "order_mismatch_skipped");
     assert_eq!(r["removed"], 0);
     assert_eq!(ordered_ids(&c).len(), 5);
@@ -118,7 +156,17 @@ fn error_finish_keeps_rows_and_records_status() {
     let c = conn();
     full_scan(&c, &[&[2, 1]], 1_000);
     begin(&c, SHELF, SyncMode::Full, 2_000).unwrap();
-    let r = finish(&c, SHELF, &FinishInput { error: "net".into(), complete: true, ..Default::default() }, 2_100).unwrap();
+    let r = finish(
+        &c,
+        SHELF,
+        &FinishInput {
+            error: "net".into(),
+            complete: true,
+            ..Default::default()
+        },
+        2_100,
+    )
+    .unwrap();
     assert_eq!(r["action"], "error");
     assert_eq!(ordered_ids(&c).len(), 2);
 }
@@ -132,7 +180,11 @@ fn shelves_are_isolated() {
     full_scan(&c, &[], 3_000);
     assert!(ordered_ids(&c).is_empty());
     let n: i64 = c
-        .query_row("SELECT COUNT(*) FROM bookmark_mirror_table WHERE shelfKey = 'illust_public';", [], |r| r.get(0))
+        .query_row(
+            "SELECT COUNT(*) FROM bookmark_mirror_table WHERE shelfKey = 'illust_public';",
+            [],
+            |r| r.get(0),
+        )
         .unwrap();
     assert_eq!(n, 1);
 }

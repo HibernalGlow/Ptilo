@@ -24,7 +24,9 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
         "search.parse_smart_route" => {
             let input = params.get("input").and_then(Value::as_str).unwrap_or("");
             match parse_smart_route(input) {
-                Some((kind, id)) => json!({ "ok": true, "data": { "matched": true, "kind": kind, "id": id } }),
+                Some((kind, id)) => {
+                    json!({ "ok": true, "data": { "matched": true, "kind": kind, "id": id } })
+                }
                 None => json!({ "ok": true, "data": { "matched": false } }),
             }
         }
@@ -40,9 +42,11 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
                 buf.truncate(n);
                 buf
             } else if let Some(b64) = params.get("bytesBase64").and_then(Value::as_str) {
-                BASE64_STD.decode(b64).map_err(|e| PtiloError::InvalidArgument {
-                    message: format!("invalid bytesBase64: {e}"),
-                })?
+                BASE64_STD
+                    .decode(b64)
+                    .map_err(|e| PtiloError::InvalidArgument {
+                        message: format!("invalid bytesBase64: {e}"),
+                    })?
             } else {
                 return Err(PtiloError::InvalidArgument {
                     message: "requires either path or bytesBase64".into(),
@@ -58,11 +62,30 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
                 .get("template")
                 .and_then(Value::as_str)
                 .unwrap_or("{source}/{artist}/{id}_{title}_p{page}.{ext}");
-            let source = sanitize_segment(params.get("source").and_then(Value::as_str).unwrap_or("pixiv"));
-            let artist = sanitize_segment(params.get("artist").and_then(Value::as_str).unwrap_or("unknown"));
+            let source = sanitize_segment(
+                params
+                    .get("source")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pixiv"),
+            );
+            let artist = sanitize_segment(
+                params
+                    .get("artist")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown"),
+            );
             let id = sanitize_segment(params.get("id").and_then(Value::as_str).unwrap_or("0"));
-            let title = sanitize_segment(params.get("title").and_then(Value::as_str).unwrap_or("untitled"));
-            let page = params.get("page").and_then(Value::as_u64).unwrap_or(0).to_string();
+            let title = sanitize_segment(
+                params
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("untitled"),
+            );
+            let page = params
+                .get("page")
+                .and_then(Value::as_u64)
+                .unwrap_or(0)
+                .to_string();
             let ext = sanitize_segment(params.get("ext").and_then(Value::as_str).unwrap_or("png"));
             let planned = template
                 .replace("{source}", &source)
@@ -74,23 +97,21 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
             json!({ "ok": true, "data": { "path": planned } })
         }
         "layout.pack_widget_slots" | "workspace.pack_widget_slots" => {
-            let items: Vec<WidgetPlacementInput> = serde_json::from_value(
-                params.get("items").cloned().unwrap_or_else(|| json!([])),
-            )
-            .map_err(|e| PtiloError::InvalidArgument {
-                message: format!("invalid widget items: {e}"),
-            })?;
+            let items: Vec<WidgetPlacementInput> =
+                serde_json::from_value(params.get("items").cloned().unwrap_or_else(|| json!([])))
+                    .map_err(|e| PtiloError::InvalidArgument {
+                    message: format!("invalid widget items: {e}"),
+                })?;
             let columns = params.get("columns").and_then(Value::as_u64).unwrap_or(4) as usize;
             let packed = pack_widget_slots(&items, columns);
             json!({ "ok": true, "data": packed })
         }
         "layout.resolve_widget_board" | "workspace.resolve_widget_board" => {
-            let saved: Vec<WidgetPlacementInput> = serde_json::from_value(
-                params.get("saved").cloned().unwrap_or_else(|| json!([])),
-            )
-            .map_err(|e| PtiloError::InvalidArgument {
-                message: format!("invalid saved placements: {e}"),
-            })?;
+            let saved: Vec<WidgetPlacementInput> =
+                serde_json::from_value(params.get("saved").cloned().unwrap_or_else(|| json!([])))
+                    .map_err(|e| PtiloError::InvalidArgument {
+                    message: format!("invalid saved placements: {e}"),
+                })?;
             let defaults: Vec<WidgetPlacementInput> = serde_json::from_value(
                 params.get("defaults").cloned().unwrap_or_else(|| json!([])),
             )
@@ -101,12 +122,11 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
             json!({ "ok": true, "data": { "items": resolved } })
         }
         "downloads.summarize_queue" | "download.summarize_queue" => {
-            let tasks: Vec<DownloadTaskInput> = serde_json::from_value(
-                params.get("tasks").cloned().unwrap_or_else(|| json!([])),
-            )
-            .map_err(|e| PtiloError::InvalidArgument {
-                message: format!("invalid download tasks: {e}"),
-            })?;
+            let tasks: Vec<DownloadTaskInput> =
+                serde_json::from_value(params.get("tasks").cloned().unwrap_or_else(|| json!([])))
+                    .map_err(|e| PtiloError::InvalidArgument {
+                    message: format!("invalid download tasks: {e}"),
+                })?;
             let state_filter = params
                 .get("stateFilter")
                 .and_then(Value::as_str)
@@ -120,14 +140,16 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
             json!({ "ok": true, "data": summary })
         }
         "library.filter_items" | "mirror.filter_library" => {
-            let items: Vec<LibraryItemInput> = serde_json::from_value(
-                params.get("items").cloned().unwrap_or_else(|| json!([])),
-            )
-            .map_err(|e| PtiloError::InvalidArgument {
-                message: format!("invalid library items: {e}"),
-            })?;
+            let items: Vec<LibraryItemInput> =
+                serde_json::from_value(params.get("items").cloned().unwrap_or_else(|| json!([])))
+                    .map_err(|e| PtiloError::InvalidArgument {
+                    message: format!("invalid library items: {e}"),
+                })?;
             let filter: LibraryFilterQuery = serde_json::from_value(
-                params.get("filter").cloned().unwrap_or_else(|| params.clone()),
+                params
+                    .get("filter")
+                    .cloned()
+                    .unwrap_or_else(|| params.clone()),
             )
             .map_err(|e| PtiloError::InvalidArgument {
                 message: format!("invalid library filter: {e}"),
@@ -175,12 +197,11 @@ pub fn try_dispatch_migrated(method: &str, params: &Value) -> Result<Option<Valu
             json!({ "ok": true, "data": { "dimensions": items, "count": items.len() } })
         }
         "danmaku.filter" => {
-            let items: Vec<DanmakuFilterItem> = serde_json::from_value(
-                params.get("items").cloned().unwrap_or_else(|| json!([])),
-            )
-            .map_err(|e| PtiloError::InvalidArgument {
-                message: format!("invalid danmaku items: {e}"),
-            })?;
+            let items: Vec<DanmakuFilterItem> =
+                serde_json::from_value(params.get("items").cloned().unwrap_or_else(|| json!([])))
+                    .map_err(|e| PtiloError::InvalidArgument {
+                    message: format!("invalid danmaku items: {e}"),
+                })?;
             let filter_spam = params
                 .get("filterSpam")
                 .and_then(Value::as_bool)
@@ -267,7 +288,10 @@ pub fn parse_smart_route(raw: &str) -> Option<(&'static str, String)> {
 
     let lower = q.to_ascii_lowercase();
     for (prefixes, kind) in [
-        (&["series:", "series：", "novel_series:"][..], "novel_series"),
+        (
+            &["series:", "series：", "novel_series:"][..],
+            "novel_series",
+        ),
         (&["pixivision:", "vision:"][..], "pixivision"),
         (&["novel:", "novel：", "n:"][..], "novel"),
         (&["uid:", "uid：", "user:", "artist:"][..], "artist"),
@@ -417,8 +441,12 @@ fn probe_webp(b: &[u8]) -> Option<(u32, u32)> {
             if b.len() < DATA + 10 {
                 return None;
             }
-            let w = (b[DATA + 4] as u32 | ((b[DATA + 5] as u32) << 8) | ((b[DATA + 6] as u32) << 16)) + 1;
-            let h = (b[DATA + 7] as u32 | ((b[DATA + 8] as u32) << 8) | ((b[DATA + 9] as u32) << 16)) + 1;
+            let w =
+                (b[DATA + 4] as u32 | ((b[DATA + 5] as u32) << 8) | ((b[DATA + 6] as u32) << 16))
+                    + 1;
+            let h =
+                (b[DATA + 7] as u32 | ((b[DATA + 8] as u32) << 8) | ((b[DATA + 9] as u32) << 16))
+                    + 1;
             non_zero(w, h)
         }
         _ => None,
@@ -439,14 +467,18 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
                 while let Some(&c) = ia.peek()
                     && c.is_ascii_digit()
                 {
-                    na = na.saturating_mul(10).saturating_add((c as u8 - b'0') as u128);
+                    na = na
+                        .saturating_mul(10)
+                        .saturating_add((c as u8 - b'0') as u128);
                     ia.next();
                 }
                 let mut nb = 0u128;
                 while let Some(&c) = ib.peek()
                     && c.is_ascii_digit()
                 {
-                    nb = nb.saturating_mul(10).saturating_add((c as u8 - b'0') as u128);
+                    nb = nb
+                        .saturating_mul(10)
+                        .saturating_add((c as u8 - b'0') as u128);
                     ib.next();
                 }
                 let ord = na.cmp(&nb);

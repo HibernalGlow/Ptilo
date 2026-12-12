@@ -36,7 +36,9 @@ pub const QUICK_REVIEW_STORE_METHODS: &[&str] = &[
 ];
 
 fn sql_err(e: rusqlite::Error) -> PtiloError {
-    PtiloError::Internal { message: e.to_string() }
+    PtiloError::Internal {
+        message: e.to_string(),
+    }
 }
 
 fn get_blob(conn: &Connection, ns: &str, key: &str) -> Result<Option<String>, PtiloError> {
@@ -49,7 +51,13 @@ fn get_blob(conn: &Connection, ns: &str, key: &str) -> Result<Option<String>, Pt
     .map_err(sql_err)
 }
 
-fn upsert_blob(conn: &Connection, ns: &str, key: &str, val: &str, now_ms: i64) -> Result<(), PtiloError> {
+fn upsert_blob(
+    conn: &Connection,
+    ns: &str,
+    key: &str,
+    val: &str,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_kv_blob (namespace, key, value, updatedAt) VALUES (?1,?2,?3,?4);",
         params![ns, key, val, now_ms],
@@ -130,8 +138,14 @@ pub(crate) fn apply_legacy_preferences(conn: &Connection, state: &mut Map<String
     let legacy = [
         ("source", source.map(|v| json!(v))),
         ("media", media.map(|v| json!(v))),
-        ("filterRead", read_bool("quickReview.filterRead").map(|v| json!(v))),
-        ("openDetailOnImageTap", read_bool("quickReview.openDetailOnTap").map(|v| json!(v))),
+        (
+            "filterRead",
+            read_bool("quickReview.filterRead").map(|v| json!(v)),
+        ),
+        (
+            "openDetailOnImageTap",
+            read_bool("quickReview.openDetailOnTap").map(|v| json!(v)),
+        ),
     ];
     if legacy.iter().all(|(_, value)| value.is_none()) {
         return;
@@ -148,24 +162,35 @@ pub(crate) fn apply_legacy_preferences(conn: &Connection, state: &mut Map<String
     }
 }
 
-fn save_state(conn: &Connection, aid: i64, m: &Map<String, Value>, now_ms: i64) -> Result<(), PtiloError> {
+fn save_state(
+    conn: &Connection,
+    aid: i64,
+    m: &Map<String, Value>,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
     let key = aid.to_string();
     if let Some(prev) = get_blob(conn, NS_PRIMARY, &key)?
         && serde_json::from_str::<Value>(&prev).is_ok()
     {
         upsert_blob(conn, NS_BACKUP, &key, &prev, now_ms)?;
     }
-    let encoded = serde_json::to_string(m).map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+    let encoded = serde_json::to_string(m).map_err(|e| PtiloError::Internal {
+        message: e.to_string(),
+    })?;
     upsert_blob(conn, NS_PRIMARY, &key, &encoded, now_ms)
 }
 
 fn index(m: &Map<String, Value>) -> i64 {
-    m.get("batchHistoryIndex").and_then(Value::as_i64).unwrap_or(-1)
+    m.get("batchHistoryIndex")
+        .and_then(Value::as_i64)
+        .unwrap_or(-1)
 }
 
 fn history(m: &Map<String, Value>) -> &Vec<Value> {
     static EMPTY: Vec<Value> = Vec::new();
-    m.get("batchHistory").and_then(Value::as_array).unwrap_or(&EMPTY)
+    m.get("batchHistory")
+        .and_then(Value::as_array)
+        .unwrap_or(&EMPTY)
 }
 
 fn current_batch(m: &Map<String, Value>) -> Option<&Value> {
@@ -193,21 +218,33 @@ pub(crate) fn batch_limit(m: &Map<String, Value>) -> usize {
 }
 
 fn status_of<'a>(m: &'a Map<String, Value>, key: &str) -> &'a str {
-    m.get("statuses").and_then(|s| s.get(key)).and_then(Value::as_str).unwrap_or("unread")
+    m.get("statuses")
+        .and_then(|s| s.get(key))
+        .and_then(Value::as_str)
+        .unwrap_or("unread")
 }
 
 pub(crate) fn candidate_id(v: &Value) -> Option<String> {
     let raw = match v {
         Value::String(s) => s.trim().to_string(),
         Value::Number(n) => n.to_string(),
-        Value::Object(o) => return o.get("workId").or_else(|| o.get("id")).and_then(candidate_id),
+        Value::Object(o) => {
+            return o
+                .get("workId")
+                .or_else(|| o.get("id"))
+                .and_then(candidate_id);
+        }
         _ => return None,
     };
     (!raw.is_empty()).then_some(raw)
 }
 
 fn batch_ids(batch: &Value) -> Vec<String> {
-    batch.get("workIds").and_then(Value::as_array).map(|a| a.iter().filter_map(candidate_id).collect()).unwrap_or_default()
+    batch
+        .get("workIds")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(candidate_id).collect())
+        .unwrap_or_default()
 }
 
 fn candidate_meta(v: &Value) -> (usize, bool) {
@@ -274,18 +311,30 @@ fn is_filtered_read(
 
 pub(crate) fn candidate_accepted(m: &Map<String, Value>, candidate: &Value, id: &str) -> bool {
     let (page_count, bookmarked) = candidate_meta(candidate);
-    status_of(m, id) != "skipped" && (!pref_bool(m, "filterRead", true)
-        || !is_filtered_read(m, id, page_count, bookmarked, pref_bool(m, "includePartialImages", true)))
+    status_of(m, id) != "skipped"
+        && (!pref_bool(m, "filterRead", true)
+            || !is_filtered_read(
+                m,
+                id,
+                page_count,
+                bookmarked,
+                pref_bool(m, "includePartialImages", true),
+            ))
 }
 
-pub(crate) fn offered_ids(m: &Map<String, Value>, source: &str) -> std::collections::HashSet<String> {
+pub(crate) fn offered_ids(
+    m: &Map<String, Value>,
+    source: &str,
+) -> std::collections::HashSet<String> {
     if let Some(ids) = m.get("sourceOfferedIds").and_then(Value::as_array) {
         return ids.iter().filter_map(candidate_id).collect();
     }
     // Snapshots created before tracking used saved batches only.
-    history(m).iter()
+    history(m)
+        .iter()
         .filter(|b| b["source"].as_str().is_none_or(|s| s == source))
-        .flat_map(batch_ids).collect()
+        .flat_map(batch_ids)
+        .collect()
 }
 
 fn start_batch(m: &mut Map<String, Value>, candidates: &[Value], params: &Value) -> bool {
@@ -309,8 +358,11 @@ fn start_batch(m: &mut Map<String, Value>, candidates: &[Value], params: &Value)
         return false;
     }
     let seq = m.get("batchSeq").and_then(Value::as_i64).unwrap_or(0) + 1;
-    let source = params.get("source").or_else(|| pref(m, "source"))
-        .cloned().unwrap_or_else(|| json!("following"));
+    let source = params
+        .get("source")
+        .or_else(|| pref(m, "source"))
+        .cloned()
+        .unwrap_or_else(|| json!("following"));
     if params["trackSource"].as_bool() == Some(true) {
         let mut offered = std::collections::BTreeSet::new();
         if params["continueSource"].as_bool() == Some(true) {
@@ -319,9 +371,14 @@ fn start_batch(m: &mut Map<String, Value>, candidates: &[Value], params: &Value)
         offered.extend(ids.iter().cloned());
         m.insert("sourceOfferedIds".into(), json!(offered));
     }
-    let media = pref(m, "media").cloned().unwrap_or_else(|| json!("illustrations"));
+    let media = pref(m, "media")
+        .cloned()
+        .unwrap_or_else(|| json!("illustrations"));
     let idx = index(m);
-    let hist = m.get_mut("batchHistory").and_then(Value::as_array_mut).expect("shape");
+    let hist = m
+        .get_mut("batchHistory")
+        .and_then(Value::as_array_mut)
+        .expect("shape");
     if idx >= 0 && (idx as usize) + 1 < hist.len() {
         hist.truncate(idx as usize + 1);
     }
@@ -345,7 +402,10 @@ fn start_batch(m: &mut Map<String, Value>, candidates: &[Value], params: &Value)
 }
 
 fn push_undo(m: &mut Map<String, Value>, wid: &str, prev: &str) {
-    let undo = m.get_mut("undoStack").and_then(Value::as_array_mut).expect("shape");
+    let undo = m
+        .get_mut("undoStack")
+        .and_then(Value::as_array_mut)
+        .expect("shape");
     undo.push(json!({ "workId": wid, "prev": prev }));
     if undo.len() > MAX_UNDO {
         let trim = undo.len() - MAX_UNDO;
@@ -354,12 +414,20 @@ fn push_undo(m: &mut Map<String, Value>, wid: &str, prev: &str) {
 }
 
 fn set_status(m: &mut Map<String, Value>, wid: &str, st: &str) {
-    m.get_mut("statuses").and_then(Value::as_object_mut).expect("shape").insert(wid.into(), json!(st));
+    m.get_mut("statuses")
+        .and_then(Value::as_object_mut)
+        .expect("shape")
+        .insert(wid.into(), json!(st));
 }
 
 fn reviewed_count(m: &Map<String, Value>) -> usize {
     current_batch(m)
-        .map(|b| batch_ids(b).iter().filter(|id| status_of(m, id) != "unread").count())
+        .map(|b| {
+            batch_ids(b)
+                .iter()
+                .filter(|id| status_of(m, id) != "unread")
+                .count()
+        })
         .unwrap_or(0)
 }
 
@@ -401,14 +469,27 @@ pub fn try_dispatch_quick_review_store(
     match method {
         "quick_review.page_state" => {}
         "quick_review.start_batch" => {
-            let cands = params.get("candidates").and_then(Value::as_array).cloned().unwrap_or_default();
-            let stale = [("expectedPreferences", "preferences"), ("expectedBatchSeq", "batchSeq"),
-                ("expectedBatchIndex", "batchHistoryIndex")].iter().any(|(input, key)| {
-                    params.get(input).is_some_and(|expected| m.get(*key) != Some(expected))
-                });
+            let cands = params
+                .get("candidates")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let stale = [
+                ("expectedPreferences", "preferences"),
+                ("expectedBatchSeq", "batchSeq"),
+                ("expectedBatchIndex", "batchHistoryIndex"),
+            ]
+            .iter()
+            .any(|(input, key)| {
+                params
+                    .get(input)
+                    .is_some_and(|expected| m.get(*key) != Some(expected))
+            });
             if !stale {
                 changed = start_batch(&mut m, &cands, params);
-                if !changed { error = Some(EMPTY_SOURCE_MESSAGE); }
+                if !changed {
+                    error = Some(EMPTY_SOURCE_MESSAGE);
+                }
             }
         }
         "quick_review.previous_batch" => {
@@ -432,10 +513,16 @@ pub fn try_dispatch_quick_review_store(
             changed = true;
         }
         "quick_review.mark" => {
-            let wid = params.get("workId").and_then(candidate_id).ok_or_else(|| PtiloError::InvalidArgument { message: "missing workId".into() })?;
+            let wid = params.get("workId").and_then(candidate_id).ok_or_else(|| {
+                PtiloError::InvalidArgument {
+                    message: "missing workId".into(),
+                }
+            })?;
             let st = params.get("status").and_then(Value::as_str).unwrap_or("");
             if !STATES.contains(&st) {
-                return Err(PtiloError::InvalidArgument { message: format!("invalid status: {st}") });
+                return Err(PtiloError::InvalidArgument {
+                    message: format!("invalid status: {st}"),
+                });
             }
             let prev = status_of(&m, &wid).to_string();
             if prev != st {
@@ -458,9 +545,15 @@ pub fn try_dispatch_quick_review_store(
             extra.insert("marked".into(), json!(n));
         }
         "quick_review.undo" => {
-            let last = m.get_mut("undoStack").and_then(Value::as_array_mut).and_then(Vec::pop);
+            let last = m
+                .get_mut("undoStack")
+                .and_then(Value::as_array_mut)
+                .and_then(Vec::pop);
             let undone = match last {
-                Some(u) => match (u.get("workId").and_then(candidate_id), u.get("prev").and_then(Value::as_str)) {
+                Some(u) => match (
+                    u.get("workId").and_then(candidate_id),
+                    u.get("prev").and_then(Value::as_str),
+                ) {
                     (Some(wid), Some(prev)) if STATES.contains(&prev) => {
                         set_status(&mut m, &wid, prev);
                         true
@@ -479,9 +572,15 @@ pub fn try_dispatch_quick_review_store(
         "quick_review.save_viewport" => {
             let target = params.get("batchId").and_then(Value::as_str).unwrap_or("");
             let i = index(&m);
-            let matches = current_batch(&m).and_then(|b| b.get("id")).and_then(Value::as_str) == Some(target);
+            let matches = current_batch(&m)
+                .and_then(|b| b.get("id"))
+                .and_then(Value::as_str)
+                == Some(target);
             if matches && !target.is_empty() {
-                let hist = m.get_mut("batchHistory").and_then(Value::as_array_mut).expect("shape");
+                let hist = m
+                    .get_mut("batchHistory")
+                    .and_then(Value::as_array_mut)
+                    .expect("shape");
                 if let Some(b) = hist.get_mut(i as usize).and_then(Value::as_object_mut) {
                     for k in ["scrollIndex", "scrollOffset", "currentIndex"] {
                         if let Some(v) = params.get(k).and_then(Value::as_i64) {
@@ -496,8 +595,16 @@ pub fn try_dispatch_quick_review_store(
             extra.insert("applied".into(), json!(matches));
         }
         "quick_review.save_preferences" => {
-            let next = params.get("preferences").and_then(Value::as_object).cloned().unwrap_or_default();
-            let previous = m.get("preferences").and_then(Value::as_object).cloned().unwrap_or_default();
+            let next = params
+                .get("preferences")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
+            let previous = m
+                .get("preferences")
+                .and_then(Value::as_object)
+                .cloned()
+                .unwrap_or_default();
             let mut merged = previous.clone();
             for (k, v) in next {
                 merged.insert(k, v);
@@ -506,9 +613,15 @@ pub fn try_dispatch_quick_review_store(
                 merged.insert("batchSize".into(), json!(n.max(0)));
             }
             if previous != merged {
-                let changes_candidates = ["source", "media", "batchSize", "filterRead", "includePartialImages"]
-                    .iter()
-                    .any(|key| previous.get(*key) != merged.get(*key));
+                let changes_candidates = [
+                    "source",
+                    "media",
+                    "batchSize",
+                    "filterRead",
+                    "includePartialImages",
+                ]
+                .iter()
+                .any(|key| previous.get(*key) != merged.get(*key));
                 m.insert("preferences".into(), Value::Object(merged));
                 if changes_candidates {
                     m.remove("sourceOfferedIds");
@@ -530,7 +643,11 @@ pub fn try_dispatch_quick_review_store(
         obj.insert("error".into(), error.map_or(Value::Null, |e| json!(e)));
         obj.insert("changed".into(), json!(changed));
         obj.extend(extra);
-        if params.get("includeState").and_then(Value::as_bool).unwrap_or(false) {
+        if params
+            .get("includeState")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
             obj.insert("state".into(), Value::Object(m));
         }
     }
@@ -551,16 +668,31 @@ mod tests {
     }
 
     fn call(conn: &Connection, method: &str, p: Value) -> Value {
-        try_dispatch_quick_review_store(conn, method, &p, 1000).unwrap().unwrap()["data"].clone()
+        try_dispatch_quick_review_store(conn, method, &p, 1000)
+            .unwrap()
+            .unwrap()["data"]
+            .clone()
     }
 
     #[test]
     fn start_filters_read_dedups_and_respects_limit() {
         let c = mem_conn();
-        call(&c, "quick_review.save_preferences", json!({"accountId":1,"preferences":{"batchSize":2}}));
-        call(&c, "quick_review.mark", json!({"accountId":1,"workId":"a","status":"read"}));
-        let d = call(&c, "quick_review.start_batch", json!({"accountId":1,"candidates":["a","b","b",{"id":3},"d"]}));
-        assert_eq!(d["currentBatch"]["workIds"], json!(["b","3"]));
+        call(
+            &c,
+            "quick_review.save_preferences",
+            json!({"accountId":1,"preferences":{"batchSize":2}}),
+        );
+        call(
+            &c,
+            "quick_review.mark",
+            json!({"accountId":1,"workId":"a","status":"read"}),
+        );
+        let d = call(
+            &c,
+            "quick_review.start_batch",
+            json!({"accountId":1,"candidates":["a","b","b",{"id":3},"d"]}),
+        );
+        assert_eq!(d["currentBatch"]["workIds"], json!(["b", "3"]));
         assert_eq!(d["batchIndex"], json!(1));
         assert!(d["error"].is_null());
     }
@@ -575,30 +707,63 @@ mod tests {
                ('quickReview.mediaType', 'BOTH', 1),
                ('quickReview.filterRead', 'false', 1),
                ('quickReview.openDetailOnTap', '0', 1);",
-        ).unwrap();
+        )
+        .unwrap();
         let query = json!({"accountId": 1});
         let prefs = json!({"source": "both", "media": "both", "filterRead": false,
                            "openDetailOnImageTap": false});
-        let loaded = || crate::desktop_storage_ext::try_dispatch_desktop_storage_ext(
-            &c, "quick_review.load", &query, 1000,
-        ).unwrap().unwrap()["data"]["state"]["preferences"].clone();
+        let loaded = || {
+            crate::desktop_storage_ext::try_dispatch_desktop_storage_ext(
+                &c,
+                "quick_review.load",
+                &query,
+                1000,
+            )
+            .unwrap()
+            .unwrap()["data"]["state"]["preferences"]
+                .clone()
+        };
         assert_eq!(loaded(), prefs);
-        assert_eq!(call(&c, "quick_review.page_state", query.clone())["preferences"], prefs);
-        call(&c, "quick_review.save_preferences", json!({"accountId": 1,
-            "preferences": {"source": "bookmarks", "filterRead": true}}));
-        c.execute("UPDATE ptilo_settings_kv SET value = 'HISTORY' WHERE key = 'quickReview.source'", []).unwrap();
-        assert_eq!(loaded(), json!({"source": "bookmarks", "media": "both", "filterRead": true,
-                                  "openDetailOnImageTap": false}));
-        assert_eq!(call(&c, "quick_review.page_state", json!({"accountId": 2}))
-                   ["preferences"]["source"], "history");
+        assert_eq!(
+            call(&c, "quick_review.page_state", query.clone())["preferences"],
+            prefs
+        );
+        call(
+            &c,
+            "quick_review.save_preferences",
+            json!({"accountId": 1,
+            "preferences": {"source": "bookmarks", "filterRead": true}}),
+        );
+        c.execute(
+            "UPDATE ptilo_settings_kv SET value = 'HISTORY' WHERE key = 'quickReview.source'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            loaded(),
+            json!({"source": "bookmarks", "media": "both", "filterRead": true,
+                                  "openDetailOnImageTap": false})
+        );
+        assert_eq!(
+            call(&c, "quick_review.page_state", json!({"accountId": 2}))["preferences"]["source"],
+            "history"
+        );
     }
 
     #[test]
     fn image_tap_preference_updates_without_discarding_active_batch() {
         let c = mem_conn();
-        let batch = call(&c, "quick_review.start_batch", json!({"accountId": 1, "candidates": ["a", "b"]}));
-        let saved = call(&c, "quick_review.save_preferences", json!({"accountId": 1,
-            "preferences": {"openDetailOnImageTap": false}}));
+        let batch = call(
+            &c,
+            "quick_review.start_batch",
+            json!({"accountId": 1, "candidates": ["a", "b"]}),
+        );
+        let saved = call(
+            &c,
+            "quick_review.save_preferences",
+            json!({"accountId": 1,
+            "preferences": {"openDetailOnImageTap": false}}),
+        );
         assert_eq!(saved["currentBatch"], batch["currentBatch"]);
         assert_eq!(saved["preferences"]["openDetailOnImageTap"], false);
     }
@@ -606,7 +771,11 @@ mod tests {
     #[test]
     fn empty_candidates_do_not_create_batch() {
         let c = mem_conn();
-        let d = call(&c, "quick_review.start_batch", json!({"accountId":1,"candidates":[]}));
+        let d = call(
+            &c,
+            "quick_review.start_batch",
+            json!({"accountId":1,"candidates":[]}),
+        );
         assert_eq!(d["error"], json!(EMPTY_SOURCE_MESSAGE));
         assert_eq!(d["batchHistoryCount"], json!(0));
         assert!(d["currentBatch"].is_null());
@@ -616,7 +785,11 @@ mod tests {
     fn history_is_capped_and_navigable() {
         let c = mem_conn();
         for i in 0..25 {
-            call(&c, "quick_review.start_batch", json!({"accountId":2,"candidates":[format!("w{i}")]}));
+            call(
+                &c,
+                "quick_review.start_batch",
+                json!({"accountId":2,"candidates":[format!("w{i}")]}),
+            );
         }
         let d = call(&c, "quick_review.page_state", json!({"accountId":2}));
         assert_eq!(d["batchHistoryCount"], json!(MAX_BATCH_HISTORY));
@@ -631,13 +804,29 @@ mod tests {
     #[test]
     fn mark_undo_and_batch_read() {
         let c = mem_conn();
-        call(&c, "quick_review.start_batch", json!({"accountId":3,"candidates":["x","y","z"]}));
-        call(&c, "quick_review.mark", json!({"accountId":3,"workId":"x","status":"skipped"}));
+        call(
+            &c,
+            "quick_review.start_batch",
+            json!({"accountId":3,"candidates":["x","y","z"]}),
+        );
+        call(
+            &c,
+            "quick_review.mark",
+            json!({"accountId":3,"workId":"x","status":"skipped"}),
+        );
         let u = call(&c, "quick_review.undo", json!({"accountId":3}));
         assert_eq!(u["undone"], json!(true));
         assert_eq!(u["reviewedCount"], json!(0));
-        call(&c, "quick_review.mark", json!({"accountId":3,"workId":"y","status":"skipped"}));
-        let b = call(&c, "quick_review.mark_batch_read", json!({"accountId":3,"includeState":true}));
+        call(
+            &c,
+            "quick_review.mark",
+            json!({"accountId":3,"workId":"y","status":"skipped"}),
+        );
+        let b = call(
+            &c,
+            "quick_review.mark_batch_read",
+            json!({"accountId":3,"includeState":true}),
+        );
         assert_eq!(b["marked"], json!(2));
         assert_eq!(b["state"]["statuses"]["y"], json!("skipped"));
         assert_eq!(b["reviewedCount"], json!(3));
@@ -646,10 +835,22 @@ mod tests {
     #[test]
     fn viewport_only_applies_to_current_batch() {
         let c = mem_conn();
-        call(&c, "quick_review.start_batch", json!({"accountId":4,"candidates":["a"]}));
-        let miss = call(&c, "quick_review.save_viewport", json!({"accountId":4,"batchId":"qr-batch-9","scrollIndex":5}));
+        call(
+            &c,
+            "quick_review.start_batch",
+            json!({"accountId":4,"candidates":["a"]}),
+        );
+        let miss = call(
+            &c,
+            "quick_review.save_viewport",
+            json!({"accountId":4,"batchId":"qr-batch-9","scrollIndex":5}),
+        );
         assert_eq!(miss["applied"], json!(false));
-        let hit = call(&c, "quick_review.save_viewport", json!({"accountId":4,"batchId":"qr-batch-1","scrollIndex":5,"scrollOffset":12}));
+        let hit = call(
+            &c,
+            "quick_review.save_viewport",
+            json!({"accountId":4,"batchId":"qr-batch-1","scrollIndex":5,"scrollOffset":12}),
+        );
         assert_eq!(hit["currentBatch"]["scrollIndex"], json!(5));
         assert_eq!(hit["currentBatch"]["scrollOffset"], json!(12));
     }
@@ -665,11 +866,18 @@ mod tests {
             "statuses": {"1":"viewed"}, "undoStack": [], "resetTombstones": {}
         });
         upsert_blob(&c, NS_PRIMARY, "5", &dart.to_string(), 1).unwrap();
-        let d = call(&c, "quick_review.mark", json!({"accountId":5,"workId":"2","status":"read","includeState":true}));
+        let d = call(
+            &c,
+            "quick_review.mark",
+            json!({"accountId":5,"workId":"2","status":"read","includeState":true}),
+        );
         assert_eq!(d["reviewedCount"], json!(2));
         assert_eq!(d["state"]["useStackMode"], json!(true));
         assert!(d["state"].as_object().unwrap().contains_key("lastPage"));
-        assert_eq!(parse_obj(get_blob(&c, NS_BACKUP, "5").unwrap()).unwrap()["statuses"], json!({"1":"viewed"}));
+        assert_eq!(
+            parse_obj(get_blob(&c, NS_BACKUP, "5").unwrap()).unwrap()["statuses"],
+            json!({"1":"viewed"})
+        );
         let other = call(&c, "quick_review.page_state", json!({"accountId":6}));
         assert_eq!(other["currentBatch"].is_null(), true);
     }
@@ -686,32 +894,44 @@ mod tests {
         });
         upsert_blob(&c, NS_PRIMARY, "9", &seed.to_string(), 1).unwrap();
 
-        let d = call(&c, "quick_review.start_batch", json!({
-            "accountId": 9,
-            "candidates": [
-                { "id": "101", "pageCount": 1, "isBookmarked": false },
-                { "id": "102", "pageCount": 4, "isBookmarked": false },
-                { "id": "103", "pageCount": 1, "isBookmarked": true }
-            ]
-        }));
+        let d = call(
+            &c,
+            "quick_review.start_batch",
+            json!({
+                "accountId": 9,
+                "candidates": [
+                    { "id": "101", "pageCount": 1, "isBookmarked": false },
+                    { "id": "102", "pageCount": 4, "isBookmarked": false },
+                    { "id": "103", "pageCount": 1, "isBookmarked": true }
+                ]
+            }),
+        );
         // 101 (1P, seen page 0) -> completely read -> filtered out even when includePartialImages=true!
         // 102 (4P, seen page 0) -> partial -> kept when includePartialImages=true!
         // 103 (1P, bookmarked with ignoreBookmarkRead=true) -> kept!
         assert_eq!(d["currentBatch"]["workIds"], json!(["102", "103"]));
 
         // When includePartialImages=false, 102 is also filtered out!
-        call(&c, "quick_review.save_preferences", json!({
-            "accountId": 9,
-            "preferences": { "includePartialImages": false }
-        }));
-        let d2 = call(&c, "quick_review.start_batch", json!({
-            "accountId": 9,
-            "candidates": [
-                { "id": "101", "pageCount": 1, "isBookmarked": false },
-                { "id": "102", "pageCount": 4, "isBookmarked": false },
-                { "id": "103", "pageCount": 1, "isBookmarked": true }
-            ]
-        }));
+        call(
+            &c,
+            "quick_review.save_preferences",
+            json!({
+                "accountId": 9,
+                "preferences": { "includePartialImages": false }
+            }),
+        );
+        let d2 = call(
+            &c,
+            "quick_review.start_batch",
+            json!({
+                "accountId": 9,
+                "candidates": [
+                    { "id": "101", "pageCount": 1, "isBookmarked": false },
+                    { "id": "102", "pageCount": 4, "isBookmarked": false },
+                    { "id": "103", "pageCount": 1, "isBookmarked": true }
+                ]
+            }),
+        );
         assert_eq!(d2["currentBatch"]["workIds"], json!(["103"]));
     }
 }

@@ -109,7 +109,8 @@ impl HybridGestureRecognizer {
         if self.prepared.is_empty() {
             return no_match(RejectionReason::EmptyLibrary);
         }
-        if stroke.len() < self.config.min_points || stroke.path_length() < self.config.min_path_length
+        if stroke.len() < self.config.min_points
+            || stroke.path_length() < self.config.min_path_length
         {
             return no_match(RejectionReason::PathTooShort);
         }

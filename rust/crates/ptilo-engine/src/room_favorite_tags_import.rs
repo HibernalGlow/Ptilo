@@ -66,10 +66,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "ptilo_fav_import_{tag}_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("ptilo_fav_import_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -82,8 +80,11 @@ mod tests {
         )
         .unwrap();
         for (k, v) in rows {
-            c.execute("INSERT INTO string_preference VALUES (?1, ?2);", params![k, v])
-                .unwrap();
+            c.execute(
+                "INSERT INTO string_preference VALUES (?1, ?2);",
+                params![k, v],
+            )
+            .unwrap();
         }
     }
 

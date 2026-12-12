@@ -122,4 +122,3 @@ pub fn merge_sync_snapshots_with_flags(
     }
     (outcome, wire_snapshot)
 }
-

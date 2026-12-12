@@ -263,7 +263,9 @@ pub fn is_supported_ech_config_list(bytes: &[u8]) -> bool {
     has_v18
 }
 
-pub fn build_doh_bootstrap_client(bind_interface: Option<&str>) -> Result<reqwest::Client, PtiloError> {
+pub fn build_doh_bootstrap_client(
+    bind_interface: Option<&str>,
+) -> Result<reqwest::Client, PtiloError> {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .https_only(true)
@@ -431,7 +433,12 @@ impl DirectDnsService {
                         continue;
                     }
                     match self
-                        .query_doh_a(ep, &lookup_name, cfg.direct_connect, cfg.bind_interface.as_deref())
+                        .query_doh_a(
+                            ep,
+                            &lookup_name,
+                            cfg.direct_connect,
+                            cfg.bind_interface.as_deref(),
+                        )
                         .await
                     {
                         Ok((ips, ttl)) if !ips.is_empty() => {
@@ -655,10 +662,12 @@ impl DirectDnsService {
             return Ok((cached.bytes, cached.front_ips, self.ech_generation()));
         }
 
-        let client = self
-            .bootstrap_client(cfg.bind_interface.as_deref())
-            .await?;
-        let mut endpoints = build_doh_endpoint_list(cfg.ech_lookup_url.as_deref().or(cfg.doh_endpoint.as_deref()));
+        let client = self.bootstrap_client(cfg.bind_interface.as_deref()).await?;
+        let mut endpoints = build_doh_endpoint_list(
+            cfg.ech_lookup_url
+                .as_deref()
+                .or(cfg.doh_endpoint.as_deref()),
+        );
         let mut ordered = Vec::with_capacity(endpoints.len());
         let mut deferred = Vec::new();
         for ep in endpoints.drain(..) {
@@ -729,15 +738,21 @@ impl DirectDnsService {
 
     pub async fn invalidate_and_seed_ech(&self, retry_configs: Option<Vec<u8>>) -> u64 {
         let mut cache = self.ech_cache.write().await;
-        let existing_fronts = cache.as_ref().map(|c| c.front_ips.clone()).unwrap_or_default();
+        let existing_fronts = cache
+            .as_ref()
+            .map(|c| c.front_ips.clone())
+            .unwrap_or_default();
         *cache = retry_configs.and_then(|bytes| {
-            EchConfig::new(EchConfigListBytes::from(bytes.clone()), ALL_SUPPORTED_SUITES)
-                .ok()
-                .map(|_| CachedEchConfig {
-                    bytes,
-                    front_ips: existing_fronts.clone(),
-                    expires_at: Instant::now() + Duration::from_secs(300),
-                })
+            EchConfig::new(
+                EchConfigListBytes::from(bytes.clone()),
+                ALL_SUPPORTED_SUITES,
+            )
+            .ok()
+            .map(|_| CachedEchConfig {
+                bytes,
+                front_ips: existing_fronts.clone(),
+                expires_at: Instant::now() + Duration::from_secs(300),
+            })
         });
         self.ech_generation.fetch_add(1, Ordering::AcqRel) + 1
     }
@@ -765,7 +780,8 @@ impl Resolve for PixivDirectResolver {
                 return Err(Box::new(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     format!("No usable IP addresses resolved for {}", name.as_str()),
-                )) as Box<dyn std::error::Error + Send + Sync>);
+                ))
+                    as Box<dyn std::error::Error + Send + Sync>);
             }
             let iter: Addrs = Box::new(addrs.into_iter());
             Ok(iter)
@@ -802,17 +818,25 @@ impl Resolve for EchFrontResolver {
         let front_ips = self.front_ips.clone();
         Box::pin(async move {
             let norm = name.as_str().trim().to_ascii_lowercase();
-            let ips = if let Some(custom) = cfg.bypass_sni_hosts.get(&norm) && !custom.is_empty() {
+            let ips = if let Some(custom) = cfg.bypass_sni_hosts.get(&norm)
+                && !custom.is_empty()
+            {
                 custom.clone()
             } else if matches!(norm.as_str(), APP_API_HOST | OAUTH_HOST | ACCOUNTS_HOST) {
-                PIXEZ_ECH_EDGE_IPS.iter().filter_map(|s| s.parse().ok()).collect()
+                PIXEZ_ECH_EDGE_IPS
+                    .iter()
+                    .filter_map(|s| s.parse().ok())
+                    .collect()
             } else if is_official_pixiv_host(&norm) {
                 if !front_ips.is_empty() {
                     front_ips
                 } else {
                     let mut fallback = dns.resolve_host_ips(&norm, &cfg).await;
                     if fallback.is_empty() {
-                        fallback = FALLBACK_API_IPS.iter().filter_map(|s| s.parse().ok()).collect();
+                        fallback = FALLBACK_API_IPS
+                            .iter()
+                            .filter_map(|s| s.parse().ok())
+                            .collect();
                     }
                     fallback
                 }
@@ -824,7 +848,8 @@ impl Resolve for EchFrontResolver {
                 return Err(Box::new(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     format!("No usable ECH front IPs for {}", name.as_str()),
-                )) as Box<dyn std::error::Error + Send + Sync>);
+                ))
+                    as Box<dyn std::error::Error + Send + Sync>);
             }
             let iter: Addrs = Box::new(addrs.into_iter());
             Ok(iter)
@@ -891,7 +916,8 @@ impl Resolve for OriginImageResolver {
                 return Err(Box::new(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     format!("No usable origin IPs for {}", name.as_str()),
-                )) as Box<dyn std::error::Error + Send + Sync>);
+                ))
+                    as Box<dyn std::error::Error + Send + Sync>);
             }
             let iter: Addrs = Box::new(addrs.into_iter());
             Ok(iter)

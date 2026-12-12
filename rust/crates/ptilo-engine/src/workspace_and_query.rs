@@ -91,7 +91,9 @@ pub fn parse_query_expression(raw: &str) -> Option<QueryExpr> {
     match tilde_items.len() {
         0 => {}
         1 => normal.push(tilde_items.remove(0)),
-        _ => normal.push(QueryExpr::Or { children: tilde_items }),
+        _ => normal.push(QueryExpr::Or {
+            children: tilde_items,
+        }),
     }
 
     match normal.len() {
@@ -140,11 +142,17 @@ pub fn plan_query_execution(raw: &str, cap: &SearchCapabilitySpec) -> Value {
         match clause {
             QueryExpr::Not { .. } if !cap.supports_exclude => {
                 local.push(clause);
-                push_unique(&mut warnings, "当前图源不支持排除语法，已转为本地后置过滤".into());
+                push_unique(
+                    &mut warnings,
+                    "当前图源不支持排除语法，已转为本地后置过滤".into(),
+                );
             }
             QueryExpr::Or { .. } if !cap.supports_or => {
                 local.push(clause);
-                push_unique(&mut warnings, "当前图源不支持 OR 组合语法，已转为本地后置过滤".into());
+                push_unique(
+                    &mut warnings,
+                    "当前图源不支持 OR 组合语法，已转为本地后置过滤".into(),
+                );
             }
             other => remote.push(other),
         }
@@ -301,7 +309,10 @@ fn token_cost(expr: &QueryExpr, free_prefixes: &[String]) -> usize {
     match expr {
         QueryExpr::Tag { name } => {
             let lower = name.trim().to_lowercase();
-            if free_prefixes.iter().any(|p| lower.starts_with(&p.to_lowercase())) {
+            if free_prefixes
+                .iter()
+                .any(|p| lower.starts_with(&p.to_lowercase()))
+            {
                 0
             } else {
                 1
@@ -318,7 +329,11 @@ fn render_clause(expr: &QueryExpr) -> String {
     match expr {
         QueryExpr::Tag { name } => name.clone(),
         QueryExpr::Not { expr } => format!("-{}", render_clause(expr)),
-        QueryExpr::And { children } => children.iter().map(render_clause).collect::<Vec<_>>().join(" "),
+        QueryExpr::And { children } => children
+            .iter()
+            .map(render_clause)
+            .collect::<Vec<_>>()
+            .join(" "),
         QueryExpr::Or { children } => children
             .iter()
             .map(|c| format!("~{}", render_clause(c)))
@@ -416,118 +431,143 @@ pub fn try_dispatch_workspace_and_query(
     params: &Value,
     now_ms: i64,
 ) -> Result<Option<Value>, PtiloError> {
-    let out = match method {
-        "booru.presets" => json!({ "ok": true, "data": booru_preset_sites() }),
-        "query.plan" => {
-            let raw = params.get("query").and_then(Value::as_str).unwrap_or("");
-            let cap: SearchCapabilitySpec = params
-                .get("capabilities")
-                .cloned()
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(|e| PtiloError::InvalidArgument {
-                    message: format!("invalid capabilities: {e}"),
-                })?
-                .unwrap_or_default();
-            json!({ "ok": true, "data": plan_query_execution(raw, &cap) })
-        }
-        "query.filter_local" => {
-            let expr: Option<QueryExpr> = params
-                .get("expression")
-                .cloned()
-                .filter(|v| !v.is_null())
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(|e| PtiloError::InvalidArgument {
-                    message: format!("invalid query expression: {e}"),
-                })?
-                .or_else(|| {
-                    params
-                        .get("query")
-                        .and_then(Value::as_str)
-                        .and_then(parse_query_expression)
-                });
-            let items = params.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
-            let filtered: Vec<Value> = match expr {
-                Some(ref e) => items.into_iter().filter(|it| evaluate_query_expr(e, it)).collect(),
-                None => items,
-            };
-            json!({ "ok": true, "data": { "count": filtered.len(), "items": filtered } })
-        }
-        "workspace.list" => json!({ "ok": true, "data": load_workspace_settings(conn)? }),
-        "workspace.switch" => {
-            let id = params.get("workspaceId").and_then(Value::as_str).unwrap_or("");
-            let mut ws = load_workspace_settings(conn)?;
-            let exists = ws["workspaces"]
-                .as_array()
-                .is_some_and(|a| a.iter().any(|w| w["id"].as_str() == Some(id)));
-            if exists {
-                ws["activeWorkspaceId"] = json!(id);
-                if let Some(arr) = ws["workspaces"].as_array_mut() {
-                    for w in arr {
-                        if w["id"].as_str() == Some(id) {
-                            w["lastUsedAt"] = json!(now_ms);
+    let out =
+        match method {
+            "booru.presets" => json!({ "ok": true, "data": booru_preset_sites() }),
+            "query.plan" => {
+                let raw = params.get("query").and_then(Value::as_str).unwrap_or("");
+                let cap: SearchCapabilitySpec = params
+                    .get("capabilities")
+                    .cloned()
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(|e| PtiloError::InvalidArgument {
+                        message: format!("invalid capabilities: {e}"),
+                    })?
+                    .unwrap_or_default();
+                json!({ "ok": true, "data": plan_query_execution(raw, &cap) })
+            }
+            "query.filter_local" => {
+                let expr: Option<QueryExpr> = params
+                    .get("expression")
+                    .cloned()
+                    .filter(|v| !v.is_null())
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(|e| PtiloError::InvalidArgument {
+                        message: format!("invalid query expression: {e}"),
+                    })?
+                    .or_else(|| {
+                        params
+                            .get("query")
+                            .and_then(Value::as_str)
+                            .and_then(parse_query_expression)
+                    });
+                let items = params
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let filtered: Vec<Value> = match expr {
+                    Some(ref e) => items
+                        .into_iter()
+                        .filter(|it| evaluate_query_expr(e, it))
+                        .collect(),
+                    None => items,
+                };
+                json!({ "ok": true, "data": { "count": filtered.len(), "items": filtered } })
+            }
+            "workspace.list" => json!({ "ok": true, "data": load_workspace_settings(conn)? }),
+            "workspace.switch" => {
+                let id = params
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let mut ws = load_workspace_settings(conn)?;
+                let exists = ws["workspaces"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|w| w["id"].as_str() == Some(id)));
+                if exists {
+                    ws["activeWorkspaceId"] = json!(id);
+                    if let Some(arr) = ws["workspaces"].as_array_mut() {
+                        for w in arr {
+                            if w["id"].as_str() == Some(id) {
+                                w["lastUsedAt"] = json!(now_ms);
+                            }
                         }
+                    }
+                    save_workspace_settings(conn, &ws, now_ms)?;
+                }
+                json!({ "ok": true, "data": ws })
+            }
+            "workspace.upsert" => {
+                let def = params.get("workspace").cloned().ok_or_else(|| {
+                    PtiloError::InvalidArgument {
+                        message: "missing workspace object".into(),
+                    }
+                })?;
+                let id = def
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                if id.is_empty() {
+                    return Err(PtiloError::InvalidArgument {
+                        message: "workspace.id cannot be empty".into(),
+                    });
+                }
+                let mut ws = load_workspace_settings(conn)?;
+                if let Some(arr) = ws["workspaces"].as_array_mut() {
+                    if let Some(pos) = arr
+                        .iter()
+                        .position(|w| w["id"].as_str() == Some(id.as_str()))
+                    {
+                        arr[pos] = def;
+                    } else {
+                        arr.push(def);
                     }
                 }
                 save_workspace_settings(conn, &ws, now_ms)?;
+                json!({ "ok": true, "data": ws })
             }
-            json!({ "ok": true, "data": ws })
-        }
-        "workspace.upsert" => {
-            let def = params.get("workspace").cloned().ok_or_else(|| PtiloError::InvalidArgument {
-                message: "missing workspace object".into(),
-            })?;
-            let id = def.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-            if id.is_empty() {
-                return Err(PtiloError::InvalidArgument {
-                    message: "workspace.id cannot be empty".into(),
-                });
-            }
-            let mut ws = load_workspace_settings(conn)?;
-            if let Some(arr) = ws["workspaces"].as_array_mut() {
-                if let Some(pos) = arr.iter().position(|w| w["id"].as_str() == Some(id.as_str())) {
-                    arr[pos] = def;
+            "workspace.delete" => {
+                let id = params
+                    .get("workspaceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let mut ws = load_workspace_settings(conn)?;
+                let next_fallback_id = if let Some(arr) = ws["workspaces"].as_array_mut()
+                    && arr.len() > 1
+                {
+                    arr.retain(|w| w["id"].as_str() != Some(id));
+                    arr.first()
+                        .and_then(|w| w["id"].as_str())
+                        .map(ToOwned::to_owned)
                 } else {
-                    arr.push(def);
+                    None
+                };
+                if ws["activeWorkspaceId"].as_str() == Some(id)
+                    && let Some(first_id) = next_fallback_id
+                {
+                    ws["activeWorkspaceId"] = json!(first_id);
                 }
+                save_workspace_settings(conn, &ws, now_ms)?;
+                json!({ "ok": true, "data": ws })
             }
-            save_workspace_settings(conn, &ws, now_ms)?;
-            json!({ "ok": true, "data": ws })
-        }
-        "workspace.delete" => {
-            let id = params.get("workspaceId").and_then(Value::as_str).unwrap_or("");
-            let mut ws = load_workspace_settings(conn)?;
-            let next_fallback_id = if let Some(arr) = ws["workspaces"].as_array_mut()
-                && arr.len() > 1
-            {
-                arr.retain(|w| w["id"].as_str() != Some(id));
-                arr.first().and_then(|w| w["id"].as_str()).map(ToOwned::to_owned)
-            } else {
-                None
-            };
-            if ws["activeWorkspaceId"].as_str() == Some(id)
-                && let Some(first_id) = next_fallback_id
-            {
-                ws["activeWorkspaceId"] = json!(first_id);
+            "workspace.nav.back" => {
+                let state: WorkspaceNavState = params
+                    .get("state")
+                    .cloned()
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(|e| PtiloError::InvalidArgument {
+                        message: format!("invalid nav state: {e}"),
+                    })?
+                    .unwrap_or_default();
+                json!({ "ok": true, "data": reduce_workspace_back(&state) })
             }
-            save_workspace_settings(conn, &ws, now_ms)?;
-            json!({ "ok": true, "data": ws })
-        }
-        "workspace.nav.back" => {
-            let state: WorkspaceNavState = params
-                .get("state")
-                .cloned()
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(|e| PtiloError::InvalidArgument {
-                    message: format!("invalid nav state: {e}"),
-                })?
-                .unwrap_or_default();
-            json!({ "ok": true, "data": reduce_workspace_back(&state) })
-        }
-        _ => return Ok(None),
-    };
+            _ => return Ok(None),
+        };
     Ok(Some(out))
 }
 
@@ -598,8 +638,9 @@ fn load_workspace_settings(conn: &Connection) -> Result<Value, PtiloError> {
 }
 
 fn save_workspace_settings(conn: &Connection, val: &Value, now_ms: i64) -> Result<(), PtiloError> {
-    let encoded = serde_json::to_string(val)
-        .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+    let encoded = serde_json::to_string(val).map_err(|e| PtiloError::Internal {
+        message: e.to_string(),
+    })?;
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__workspaces__', ?1, ?2);",
         params![encoded, now_ms],
@@ -615,5 +656,7 @@ fn push_unique(list: &mut Vec<String>, item: String) {
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }

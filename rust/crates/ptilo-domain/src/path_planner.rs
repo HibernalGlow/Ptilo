@@ -42,11 +42,26 @@ impl DownloadPathPlanner {
     pub fn plan_relative_path(&self, ctx: &DownloadPathContext) -> String {
         let raw = self
             .template
-            .replace("{source}", &sanitize_segment(&ctx.source_id, self.max_segment_len))
-            .replace("{artist_id}", &sanitize_segment(&ctx.artist_id, self.max_segment_len))
-            .replace("{artist}", &sanitize_segment(&ctx.artist_name, self.max_segment_len))
-            .replace("{work_id}", &sanitize_segment(&ctx.work_id, self.max_segment_len))
-            .replace("{title}", &sanitize_segment(&ctx.title, self.max_segment_len))
+            .replace(
+                "{source}",
+                &sanitize_segment(&ctx.source_id, self.max_segment_len),
+            )
+            .replace(
+                "{artist_id}",
+                &sanitize_segment(&ctx.artist_id, self.max_segment_len),
+            )
+            .replace(
+                "{artist}",
+                &sanitize_segment(&ctx.artist_name, self.max_segment_len),
+            )
+            .replace(
+                "{work_id}",
+                &sanitize_segment(&ctx.work_id, self.max_segment_len),
+            )
+            .replace(
+                "{title}",
+                &sanitize_segment(&ctx.title, self.max_segment_len),
+            )
             .replace("{page}", &ctx.page_index.to_string())
             .replace("{ext}", &sanitize_ext(&ctx.extension));
 

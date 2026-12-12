@@ -1,11 +1,12 @@
+use super::*;
 use std::io::Write;
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
-use super::*;
 
 fn mem_conn() -> Connection {
     let conn = Connection::open_in_memory().expect("in-memory sqlite");
-    conn.execute_batch(EXTENDED_TABLES_SQL).expect("init extended schema");
+    conn.execute_batch(EXTENDED_TABLES_SQL)
+        .expect("init extended schema");
     conn.execute_batch(crate::desktop_storage_ext::DESKTOP_STORAGE_EXT_SQL)
         .expect("init desktop schema");
     conn
@@ -65,11 +66,33 @@ fn sync_config_clamps_interval_tracks_real_board_count_and_honors_export_toggles
 #[test]
 fn sync_domain_toggles_gate_snapshot_and_zip_and_transactional_import_rolls_back_bad_zip() {
     let conn = mem_conn();
-    conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL).unwrap();
-    try_dispatch_extended(&conn, "settings.set", &json!({ "key": "appearance.appTheme", "value": "dark" }), 1000).unwrap();
-    try_dispatch_extended(&conn, "history.add", &json!({ "workId": 1001, "title": "Owl" }), 1000).unwrap();
-    try_dispatch_extended(&conn, "mute.user.add", &json!({ "userId": 77, "userName": "Spam" }), 1000).unwrap();
-    save_account_full(&conn, 88, "alice", "alice_ac", "", "acc_tok", "ref_tok", true, 9000, 1000).unwrap();
+    conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
+        .unwrap();
+    try_dispatch_extended(
+        &conn,
+        "settings.set",
+        &json!({ "key": "appearance.appTheme", "value": "dark" }),
+        1000,
+    )
+    .unwrap();
+    try_dispatch_extended(
+        &conn,
+        "history.add",
+        &json!({ "workId": 1001, "title": "Owl" }),
+        1000,
+    )
+    .unwrap();
+    try_dispatch_extended(
+        &conn,
+        "mute.user.add",
+        &json!({ "userId": 77, "userName": "Spam" }),
+        1000,
+    )
+    .unwrap();
+    save_account_full(
+        &conn, 88, "alice", "alice_ac", "", "acc_tok", "ref_tok", true, 9000, 1000,
+    )
+    .unwrap();
 
     // Disable history, keep mutes & account enabled
     try_dispatch_extended(
@@ -84,7 +107,8 @@ fn sync_domain_toggles_gate_snapshot_and_zip_and_transactional_import_rolls_back
     )
     .unwrap();
 
-    let snap: Value = serde_json::from_str(&build_cloud_sync_snapshot_json(&conn, 2000).unwrap()).unwrap();
+    let snap: Value =
+        serde_json::from_str(&build_cloud_sync_snapshot_json(&conn, 2000).unwrap()).unwrap();
     assert!(snap.get("history").is_none());
     assert!(snap.get("mutes").is_some());
     assert!(snap.get("searchPresets").is_some());
@@ -106,7 +130,9 @@ fn sync_domain_toggles_gate_snapshot_and_zip_and_transactional_import_rolls_back
 
     // Import into fresh DB WITHOUT includeAccount -> account must NOT be restored
     let conn_no_acct = mem_conn();
-    conn_no_acct.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL).unwrap();
+    conn_no_acct
+        .execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
+        .unwrap();
     let imp1 = try_dispatch_extended(
         &conn_no_acct,
         "sync.import_zip",
@@ -147,9 +173,14 @@ fn sync_domain_toggles_gate_snapshot_and_zip_and_transactional_import_rolls_back
         3200,
     );
     assert!(bad_res.is_err());
-    let theme = try_dispatch_extended(&conn_no_acct, "settings.get", &json!({ "key": "appearance.appTheme" }), 3201)
-        .unwrap()
-        .unwrap();
+    let theme = try_dispatch_extended(
+        &conn_no_acct,
+        "settings.get",
+        &json!({ "key": "appearance.appTheme" }),
+        3201,
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(theme["data"]["value"], json!("dark"));
 
     let _ = std::fs::remove_file(&zip_path);
@@ -163,15 +194,33 @@ fn settings_effective_reflects_typed_defaults_and_clamped_updates() {
         .unwrap()
         .unwrap();
     assert_eq!(def["data"]["download"]["maxConcurrentDownloads"], json!(3));
-    assert_eq!(def["data"]["navigation"]["quickReviewInBubble"], json!(true));
+    assert_eq!(
+        def["data"]["navigation"]["quickReviewInBubble"],
+        json!(true)
+    );
     assert_eq!(def["data"]["navigation"]["tagSearchInBubble"], json!(true));
 
-    try_dispatch_extended(&conn, "settings.set", &json!({ "key": "download.maxConcurrentDownloads", "value": "99" }), 1100).unwrap();
-    try_dispatch_extended(&conn, "settings.set", &json!({ "key": "navigation.searchInBubble", "value": "true" }), 1100).unwrap();
+    try_dispatch_extended(
+        &conn,
+        "settings.set",
+        &json!({ "key": "download.maxConcurrentDownloads", "value": "99" }),
+        1100,
+    )
+    .unwrap();
+    try_dispatch_extended(
+        &conn,
+        "settings.set",
+        &json!({ "key": "navigation.searchInBubble", "value": "true" }),
+        1100,
+    )
+    .unwrap();
     let updated = try_dispatch_extended(&conn, "settings.effective", &json!({}), 1200)
         .unwrap()
         .unwrap();
-    assert_eq!(updated["data"]["download"]["maxConcurrentDownloads"], json!(16));
+    assert_eq!(
+        updated["data"]["download"]["maxConcurrentDownloads"],
+        json!(16)
+    );
     assert_eq!(updated["data"]["navigation"]["searchInBubble"], json!(true));
 }
 
@@ -194,17 +243,31 @@ fn top_bar_settings_survive_snapshot_round_trip() {
         ("navigation.mobileBubblePlacement", "IN_TOP_BAR".to_owned()),
     ];
     for (key, value) in &values {
-        try_dispatch_extended(&conn, "settings.set", &json!({ "key": key, "value": value }), 1000)
-            .unwrap().unwrap();
+        try_dispatch_extended(
+            &conn,
+            "settings.set",
+            &json!({ "key": key, "value": value }),
+            1000,
+        )
+        .unwrap()
+        .unwrap();
     }
     let exported = try_dispatch_extended(&conn, "settings.export", &json!({}), 1100)
-        .unwrap().unwrap();
+        .unwrap()
+        .unwrap();
     let restored = mem_conn();
-    try_dispatch_extended(&restored, "settings.import", &json!({ "json": exported["data"]["json"] }), 1200)
-        .unwrap().unwrap();
+    try_dispatch_extended(
+        &restored,
+        "settings.import",
+        &json!({ "json": exported["data"]["json"] }),
+        1200,
+    )
+    .unwrap()
+    .unwrap();
     for (key, value) in values {
         let actual = try_dispatch_extended(&restored, "settings.get", &json!({ "key": key }), 1300)
-            .unwrap().unwrap();
+            .unwrap()
+            .unwrap();
         assert_eq!(actual["data"]["value"], value);
     }
 }

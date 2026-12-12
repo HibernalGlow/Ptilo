@@ -176,8 +176,16 @@ async fn cold_start_hydrates_all_domains_from_sqlite_after_runtime_drop() {
         view.account_sync.active_account_id.as_deref(),
         Some("pixiv:42")
     );
-    assert!(view.library_guard.kept_keys.contains(&"pixiv:101".to_string()));
-    assert!(view.library_guard.bookmarked_ids.contains(&"202".to_string()));
+    assert!(
+        view.library_guard
+            .kept_keys
+            .contains(&"pixiv:101".to_string())
+    );
+    assert!(
+        view.library_guard
+            .bookmarked_ids
+            .contains(&"202".to_string())
+    );
     assert!(
         view.library_guard
             .bookmarked_ids
@@ -218,7 +226,10 @@ async fn cold_start_hydrates_all_domains_from_sqlite_after_runtime_drop() {
     assert_eq!(dl_failed.error.as_deref(), Some("timeout"));
 
     assert!(
-        view.downloads.tasks.iter().all(|t| t.task_id != "danbooru:557"),
+        view.downloads
+            .tasks
+            .iter()
+            .all(|t| t.task_id != "danbooru:557"),
         "cleared finished task must not reappear after cold start"
     );
 

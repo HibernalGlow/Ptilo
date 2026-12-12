@@ -49,7 +49,11 @@ pub(super) fn absolute(url: &str, base: &str) -> String {
         return u;
     }
     let b = base.trim().trim_end_matches('/');
-    if u.starts_with('/') { format!("{b}{u}") } else { format!("{b}/{u}") }
+    if u.starts_with('/') {
+        format!("{b}{u}")
+    } else {
+        format!("{b}/{u}")
+    }
 }
 
 fn base_item(source_id: &str, id: &str) -> ExternalPostItem {
@@ -85,25 +89,36 @@ fn finish(mut item: ExternalPostItem, base: &str) -> ExternalPostItem {
         item.title = if item.tags.is_empty() {
             format!("#{}", item.native_id)
         } else {
-            item.tags.iter().take(4).cloned().collect::<Vec<_>>().join(" ")
+            item.tags
+                .iter()
+                .take(4)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" ")
         };
     }
     if !item.file_url.is_empty() {
         item.page_urls = vec![item.file_url.clone()];
     }
-    item.media_headers.insert("Referer".into(), format!("{}/", base.trim_end_matches('/')));
+    item.media_headers
+        .insert("Referer".into(), format!("{}/", base.trim_end_matches('/')));
     item
 }
 
 fn dedup(tags: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen = BTreeSet::new();
-    tags.into_iter().filter(|t| !t.is_empty() && seen.insert(t.clone())).collect()
+    tags.into_iter()
+        .filter(|t| !t.is_empty() && seen.insert(t.clone()))
+        .collect()
 }
 
 fn split_tags(raw: &str, sep_comma_only: bool) -> Vec<String> {
     let decoded = decode_html(raw);
     let parts: Vec<String> = if sep_comma_only {
-        decoded.split(',').map(|t| t.trim().replace(' ', "_")).collect()
+        decoded
+            .split(',')
+            .map(|t| t.trim().replace(' ', "_"))
+            .collect()
     } else {
         decoded
             .replace(',', " ")
@@ -117,11 +132,12 @@ fn split_tags(raw: &str, sep_comma_only: bool) -> Vec<String> {
 // ───────────────────────────── Rule34.us ─────────────────────────────
 
 static R34US_CARD: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?i)<div\b([^>]*)>\s*<a\b[^>]*\bid=["']?(\d+)["']?[^>]*href=["']([^"']*id=\d+[^"']*)["'][^>]*>\s*<img\b([^>]*)>"#)
+    re(
+        r#"(?i)<div\b([^>]*)>\s*<a\b[^>]*\bid=["']?(\d+)["']?[^>]*href=["']([^"']*id=\d+[^"']*)["'][^>]*>\s*<img\b([^>]*)>"#,
+    )
 });
-static R34US_THUMB: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)thumbnails/([a-f0-9]+)/([a-f0-9]+)/thumbnail_([a-f0-9]+)\.")
-});
+static R34US_THUMB: LazyLock<Regex> =
+    LazyLock::new(|| re(r"(?i)thumbnails/([a-f0-9]+)/([a-f0-9]+)/thumbnail_([a-f0-9]+)\."));
 static R34US_ORIG_LI: LazyLock<Regex> = LazyLock::new(|| {
     re(r#"(?i)<a[^>]+href=["']([^"']+)["'][^>]*>\s*<li[^>]*>\s*Original\s*</li>\s*</a>"#)
 });
@@ -130,11 +146,12 @@ static R34US_ORIG_A: LazyLock<Regex> =
 static VIDEO_SOURCE: LazyLock<Regex> =
     LazyLock::new(|| re(r#"(?i)<source[^>]+src=["']([^"']+\.(?:webm|mp4)[^"']*)["']"#));
 static VIDEO_TAG: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)<video\b[^>]*>"));
-static R34US_IMG: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?i)<img\b[^>]*style=["'][^"']*max-width:\s*100%[^"']*["'][^>]*>"#)
-});
+static R34US_IMG: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)<img\b[^>]*style=["'][^"']*max-width:\s*100%[^"']*["'][^>]*>"#));
 static R34US_TAG: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?is)<li\s+class=["']([^"']+-tag)["'][^>]*>.*?<a\b[^>]*href=["'][^"']*(?:[?&]|&amp;)q=([^"'&]+)[^"']*["'][^>]*>"#)
+    re(
+        r#"(?is)<li\s+class=["']([^"']+-tag)["'][^>]*>.*?<a\b[^>]*href=["'][^"']*(?:[?&]|&amp;)q=([^"'&]+)[^"']*["'][^>]*>"#,
+    )
 });
 
 fn r34us_media(thumb: &str, video: bool, gif: bool, png: bool) -> (String, String) {
@@ -146,7 +163,13 @@ fn r34us_media(thumb: &str, video: bool, gif: bool, png: bool) -> (String, Strin
     let media = if video {
         format!("https://video.rule34.us/images/{d1}/{d2}/{h}.mp4")
     } else {
-        let ext = if gif { "gif" } else if png { "png" } else { "jpeg" };
+        let ext = if gif {
+            "gif"
+        } else if png {
+            "png"
+        } else {
+            "jpeg"
+        };
         format!("https://img2.rule34.us/images/{d1}/{d2}/{h}.{ext}")
     };
     (media, poster)
@@ -168,32 +191,57 @@ pub fn parse_rule34us_list(source_id: &str, base: &str, html: &str) -> Vec<Exter
         let mut item = base_item(source_id, id);
         item.preview_url = if video { poster } else { preview };
         item.file_url = media;
-        item.primary_file_type = if video { "video" } else if gif { "gif" } else { "photo" }.into();
-        item.source_url = format!("{}/index.php?r=posts/view&id={id}", base.trim_end_matches('/'));
+        item.primary_file_type = if video {
+            "video"
+        } else if gif {
+            "gif"
+        } else {
+            "photo"
+        }
+        .into();
+        item.source_url = format!(
+            "{}/index.php?r=posts/view&id={id}",
+            base.trim_end_matches('/')
+        );
         item.tags = tags;
         out.push(finish(item, base));
     }
     out
 }
 
-pub fn parse_rule34us_detail(source_id: &str, base: &str, id: &str, html: &str) -> Option<ExternalPostItem> {
+pub fn parse_rule34us_detail(
+    source_id: &str,
+    base: &str,
+    id: &str,
+    html: &str,
+) -> Option<ExternalPostItem> {
     let original = R34US_ORIG_LI
         .captures(html)
         .or_else(|| R34US_ORIG_A.captures(html))
         .map(|c| absolute(&c[1], base))
         .unwrap_or_default();
-    let mut videos: Vec<String> =
-        VIDEO_SOURCE.captures_iter(html).map(|c| absolute(&c[1], base)).collect();
+    let mut videos: Vec<String> = VIDEO_SOURCE
+        .captures_iter(html)
+        .map(|c| absolute(&c[1], base))
+        .collect();
     videos.sort_by_key(|u| !u.to_ascii_lowercase().contains(".mp4"));
     let video_tag = VIDEO_TAG.find(html).map(|m| m.as_str()).unwrap_or("");
     let img_tag = R34US_IMG.find(html).map(|m| m.as_str()).unwrap_or("");
     let img_src = absolute(&html_attr(img_tag, "src"), base);
     let dim = |k: &str| {
-        html_attr(img_tag, k).parse().ok().or_else(|| html_attr(video_tag, k).parse().ok()).unwrap_or(0)
+        html_attr(img_tag, k)
+            .parse()
+            .ok()
+            .or_else(|| html_attr(video_tag, k).parse().ok())
+            .unwrap_or(0)
     };
     let orig_ok = !original.is_empty() && !original.ends_with('/');
     let video = !videos.is_empty() || (orig_ok && infer_file_type_from_url(&original) == "video");
-    let file = videos.first().cloned().or_else(|| orig_ok.then(|| original.clone())).unwrap_or(img_src.clone());
+    let file = videos
+        .first()
+        .cloned()
+        .or_else(|| orig_ok.then(|| original.clone()))
+        .unwrap_or(img_src.clone());
     if file.is_empty() {
         return None;
     }
@@ -213,21 +261,33 @@ pub fn parse_rule34us_detail(source_id: &str, base: &str, id: &str, html: &str) 
         tags = split_tags(&html_attr(img_tag, "alt"), true);
     }
     let mut item = base_item(source_id, id);
-    item.preview_url = if !poster.is_empty() { poster } else if !img_src.is_empty() { img_src } else { file.clone() };
-    item.primary_file_type = if video { "video".into() } else { infer_file_type_from_url(&file) };
+    item.preview_url = if !poster.is_empty() {
+        poster
+    } else if !img_src.is_empty() {
+        img_src
+    } else {
+        file.clone()
+    };
+    item.primary_file_type = if video {
+        "video".into()
+    } else {
+        infer_file_type_from_url(&file)
+    };
     item.file_url = file;
     item.width = dim("width");
     item.height = dim("height");
     item.tags = tags;
-    item.source_url = format!("{}/index.php?r=posts/view&id={id}", base.trim_end_matches('/'));
+    item.source_url = format!(
+        "{}/index.php?r=posts/view&id={id}",
+        base.trim_end_matches('/')
+    );
     Some(finish(item, base))
 }
 
 // ───────────────────────────── Paheal ─────────────────────────────
 
-static PAHEAL_THUMB: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?is)<div[^>]+class=['"][^'"]*\bshm-thumb\b[^'"]*['"].*?</div>"#)
-});
+static PAHEAL_THUMB: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?is)<div[^>]+class=['"][^'"]*\bshm-thumb\b[^'"]*['"].*?</div>"#));
 static PAHEAL_FILE_ONLY: LazyLock<Regex> =
     LazyLock::new(|| re(r#"(?i)<a[^>]+href=['"]([^'"]+)['"][^>]*>\s*(?:File|Image) Only\s*</a>"#));
 static IMG_SRC: LazyLock<Regex> = LazyLock::new(|| re(r#"(?i)<img[^>]+src=['"]([^'"]+)['"]"#));
@@ -235,17 +295,22 @@ static DIMENSIONS: LazyLock<Regex> = LazyLock::new(|| re(r"(\d+)x(\d+)"));
 static PAHEAL_MEDIA: LazyLock<Regex> = LazyLock::new(|| {
     re(r#"(?i)<(?:img|video|source)[^>]+src=['"]([^'"]+(?:jpg|jpeg|png|gif|webm|mp4)[^'"]*)['"]"#)
 });
-static OG_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?i)<meta[^>]+property=['"]og:image['"][^>]+content=['"]([^'"]+)['"]"#)
-});
-static KEYWORDS: LazyLock<Regex> = LazyLock::new(|| {
-    re(r#"(?i)<meta[^>]+name=['"]keywords['"][^>]+content=['"]([^'"]+)['"]"#)
-});
+static OG_IMAGE: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)<meta[^>]+property=['"]og:image['"][^>]+content=['"]([^'"]+)['"]"#));
+static KEYWORDS: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)<meta[^>]+name=['"]keywords['"][^>]+content=['"]([^'"]+)['"]"#));
 static PAHEAL_VIEW: LazyLock<Regex> = LazyLock::new(|| re(r"/post/view/(\d+)"));
 
 fn paheal_type(v: &str) -> String {
     let l = v.to_ascii_lowercase();
-    if l.contains("webm") || l.contains("mp4") { "video" } else if l.contains("gif") { "gif" } else { "photo" }.into()
+    if l.contains("webm") || l.contains("mp4") {
+        "video"
+    } else if l.contains("gif") {
+        "gif"
+    } else {
+        "photo"
+    }
+    .into()
 }
 
 pub fn parse_paheal_list(source_id: &str, base: &str, html: &str) -> Vec<ExternalPostItem> {
@@ -253,12 +318,22 @@ pub fn parse_paheal_list(source_id: &str, base: &str, html: &str) -> Vec<Externa
     for m in PAHEAL_THUMB.find_iter(html) {
         let block = m.as_str();
         let id = html_attr(block, "data-post-id");
-        let file = PAHEAL_FILE_ONLY.captures(block).map(|c| absolute(&c[1], base)).unwrap_or_default();
-        let preview = IMG_SRC.captures(block).map(|c| absolute(&c[1], base)).unwrap_or_default();
+        let file = PAHEAL_FILE_ONLY
+            .captures(block)
+            .map(|c| absolute(&c[1], base))
+            .unwrap_or_default();
+        let preview = IMG_SRC
+            .captures(block)
+            .map(|c| absolute(&c[1], base))
+            .unwrap_or_default();
         if id.is_empty() || (file.is_empty() && preview.is_empty()) {
             continue;
         }
-        let media = if file.is_empty() { preview.clone() } else { file };
+        let media = if file.is_empty() {
+            preview.clone()
+        } else {
+            file
+        };
         let title = html_attr(block, "title");
         let mut item = base_item(source_id, &id);
         if let Some(d) = DIMENSIONS.captures(&title) {
@@ -266,7 +341,11 @@ pub fn parse_paheal_list(source_id: &str, base: &str, html: &str) -> Vec<Externa
             item.height = d[2].parse().unwrap_or(0);
         }
         item.primary_file_type = paheal_type(&format!("{} {media}", html_attr(block, "data-ext")));
-        item.preview_url = if preview.is_empty() { media.clone() } else { preview };
+        item.preview_url = if preview.is_empty() {
+            media.clone()
+        } else {
+            preview
+        };
         item.file_url = media;
         item.tags = split_tags(&html_attr(block, "data-tags"), false);
         item.source_url = format!("{}/post/view/{id}", base.trim_end_matches('/'));
@@ -281,21 +360,40 @@ pub fn parse_paheal_list(source_id: &str, base: &str, html: &str) -> Vec<Externa
     out
 }
 
-pub fn parse_paheal_detail(source_id: &str, base: &str, id: &str, html: &str) -> Option<ExternalPostItem> {
+pub fn parse_paheal_detail(
+    source_id: &str,
+    base: &str,
+    id: &str,
+    html: &str,
+) -> Option<ExternalPostItem> {
     let file = PAHEAL_FILE_ONLY
         .captures(html)
         .or_else(|| PAHEAL_MEDIA.captures(html))
         .map(|c| absolute(&c[1], base))
         .unwrap_or_default();
-    let preview = OG_IMAGE.captures(html).map(|c| absolute(&c[1], base)).unwrap_or_default();
-    let media = if file.is_empty() { preview.clone() } else { file };
+    let preview = OG_IMAGE
+        .captures(html)
+        .map(|c| absolute(&c[1], base))
+        .unwrap_or_default();
+    let media = if file.is_empty() {
+        preview.clone()
+    } else {
+        file
+    };
     if media.is_empty() {
         return None;
     }
     let mut item = base_item(source_id, id);
-    item.tags = KEYWORDS.captures(html).map(|c| split_tags(&c[1], false)).unwrap_or_default();
+    item.tags = KEYWORDS
+        .captures(html)
+        .map(|c| split_tags(&c[1], false))
+        .unwrap_or_default();
     item.primary_file_type = paheal_type(&media);
-    item.preview_url = if preview.is_empty() { media.clone() } else { preview };
+    item.preview_url = if preview.is_empty() {
+        media.clone()
+    } else {
+        preview
+    };
     item.file_url = media;
     item.source_url = format!("{}/post/view/{id}", base.trim_end_matches('/'));
     Some(finish(item, base))
@@ -303,25 +401,49 @@ pub fn parse_paheal_detail(source_id: &str, base: &str, id: &str, html: &str) ->
 
 // ───────────────────────────── HTTP glue ─────────────────────────────
 
-async fn get_html(url: &str, base: &str, creds: &ExternalSiteCredentials, label: &str) -> Result<Option<String>, PtiloError> {
+async fn get_html(
+    url: &str,
+    base: &str,
+    creds: &ExternalSiteCredentials,
+    label: &str,
+) -> Result<Option<String>, PtiloError> {
     let client = build_http_client(&creds.proxy_url, 20)?;
-    let headers = build_headers(creds, Some(&format!("{}/", base.trim_end_matches('/'))), None);
-    let resp = client.get(url).headers(headers).send().await.map_err(|e| PtiloError::Internal {
-        message: format!("{label} request failed: {e}"),
-    })?;
+    let headers = build_headers(
+        creds,
+        Some(&format!("{}/", base.trim_end_matches('/'))),
+        None,
+    );
+    let resp = client
+        .get(url)
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("{label} request failed: {e}"),
+        })?;
     if resp.status().as_u16() == 404 {
         return Ok(None);
     }
     if !resp.status().is_success() {
-        return Err(PtiloError::Internal { message: format!("{label} HTTP {}", resp.status().as_u16()) });
+        return Err(PtiloError::Internal {
+            message: format!("{label} HTTP {}", resp.status().as_u16()),
+        });
     }
-    resp.text().await.map(Some).map_err(|e| PtiloError::Internal {
-        message: format!("{label} body read failed: {e}"),
-    })
+    resp.text()
+        .await
+        .map(Some)
+        .map_err(|e| PtiloError::Internal {
+            message: format!("{label} body read failed: {e}"),
+        })
 }
 
 fn joined_tags(req: &ExternalSearchRequest) -> Vec<String> {
-    let mut t: Vec<String> = req.tags.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s != "all").collect();
+    let mut t: Vec<String> = req
+        .tags
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && s != "all")
+        .collect();
     t.extend(req.query.split_whitespace().map(ToOwned::to_owned));
     t
 }
@@ -330,11 +452,19 @@ fn enc(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
 }
 
-pub async fn search_rule34us(req: &ExternalSearchRequest) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req.credentials.effective_base(ExternalSiteEngine::Rule34Us, &req.source_id, &req.base_url);
+pub async fn search_rule34us(
+    req: &ExternalSearchRequest,
+) -> Result<ExternalSearchResponse, PtiloError> {
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::Rule34Us, &req.source_id, &req.base_url);
     let page = req.page.max(1);
     let mut tags = joined_tags(req);
-    if req.sort == "score" && !tags.iter().any(|t| t.starts_with("sort:") || t.starts_with("order:")) {
+    if req.sort == "score"
+        && !tags
+            .iter()
+            .any(|t| t.starts_with("sort:") || t.starts_with("order:"))
+    {
         tags.push("sort:score:desc".into());
     }
     // Site pages are 0-based.
@@ -342,7 +472,9 @@ pub async fn search_rule34us(req: &ExternalSearchRequest) -> Result<ExternalSear
     if !tags.is_empty() {
         url.push_str(&format!("&q={}", enc(&tags.join(" "))));
     }
-    let html = get_html(&url, &base, &req.credentials, "rule34us").await?.unwrap_or_default();
+    let html = get_html(&url, &base, &req.credentials, "rule34us")
+        .await?
+        .unwrap_or_default();
     let mut items = parse_rule34us_list(&req.source_id, &base, &html);
     let has_next = !items.is_empty();
     items.truncate(req.limit.clamp(1, 100) as usize);
@@ -354,21 +486,45 @@ pub async fn search_rule34us(req: &ExternalSearchRequest) -> Result<ExternalSear
     })
 }
 
-pub async fn fetch_rule34us_post(source_id: &str, base: &str, id: &str, creds: &ExternalSiteCredentials) -> Result<ExternalPostItem, PtiloError> {
-    let url = format!("{}/index.php?r=posts/view&id={}", base.trim_end_matches('/'), enc(id));
+pub async fn fetch_rule34us_post(
+    source_id: &str,
+    base: &str,
+    id: &str,
+    creds: &ExternalSiteCredentials,
+) -> Result<ExternalPostItem, PtiloError> {
+    let url = format!(
+        "{}/index.php?r=posts/view&id={}",
+        base.trim_end_matches('/'),
+        enc(id)
+    );
     get_html(&url, base, creds, "rule34us")
         .await?
         .and_then(|h| parse_rule34us_detail(source_id, base, id, &h))
-        .ok_or_else(|| PtiloError::NotFound { message: format!("rule34us post {id} not found") })
+        .ok_or_else(|| PtiloError::NotFound {
+            message: format!("rule34us post {id} not found"),
+        })
 }
 
-pub async fn search_paheal(req: &ExternalSearchRequest) -> Result<ExternalSearchResponse, PtiloError> {
-    let base = req.credentials.effective_base(ExternalSiteEngine::Paheal, &req.source_id, &req.base_url);
+pub async fn search_paheal(
+    req: &ExternalSearchRequest,
+) -> Result<ExternalSearchResponse, PtiloError> {
+    let base =
+        req.credentials
+            .effective_base(ExternalSiteEngine::Paheal, &req.source_id, &req.base_url);
     let page = req.page.max(1);
-    let q: Vec<String> = joined_tags(req).iter().map(|t| enc(&t.replace(' ', "_"))).collect();
+    let q: Vec<String> = joined_tags(req)
+        .iter()
+        .map(|t| enc(&t.replace(' ', "_")))
+        .collect();
     let b = base.trim_end_matches('/');
-    let url = if q.is_empty() { format!("{b}/post/list/{page}") } else { format!("{b}/post/list/{}/{page}", q.join("%20")) };
-    let html = get_html(&url, &base, &req.credentials, "paheal").await?.unwrap_or_default();
+    let url = if q.is_empty() {
+        format!("{b}/post/list/{page}")
+    } else {
+        format!("{b}/post/list/{}/{page}", q.join("%20"))
+    };
+    let html = get_html(&url, &base, &req.credentials, "paheal")
+        .await?
+        .unwrap_or_default();
     let mut items = parse_paheal_list(&req.source_id, &base, &html);
     let has_next = !items.is_empty();
     items.truncate(req.limit.clamp(1, 100) as usize);
@@ -380,12 +536,19 @@ pub async fn search_paheal(req: &ExternalSearchRequest) -> Result<ExternalSearch
     })
 }
 
-pub async fn fetch_paheal_post(source_id: &str, base: &str, id: &str, creds: &ExternalSiteCredentials) -> Result<ExternalPostItem, PtiloError> {
+pub async fn fetch_paheal_post(
+    source_id: &str,
+    base: &str,
+    id: &str,
+    creds: &ExternalSiteCredentials,
+) -> Result<ExternalPostItem, PtiloError> {
     let url = format!("{}/post/view/{}", base.trim_end_matches('/'), enc(id));
     get_html(&url, base, creds, "paheal")
         .await?
         .and_then(|h| parse_paheal_detail(source_id, base, id, &h))
-        .ok_or_else(|| PtiloError::NotFound { message: format!("paheal post {id} not found") })
+        .ok_or_else(|| PtiloError::NotFound {
+            message: format!("paheal post {id} not found"),
+        })
 }
 
 #[cfg(test)]
@@ -399,8 +562,14 @@ mod tests {
         let items = parse_rule34us_list("booru.rule34us", "https://rule34.us", html);
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].primary_file_type, "video");
-        assert_eq!(items[0].file_url, "https://video.rule34.us/images/f1/44/abc123.mp4");
-        assert_eq!(items[1].file_url, "https://img2.rule34.us/images/aa/bb/def456.png");
+        assert_eq!(
+            items[0].file_url,
+            "https://video.rule34.us/images/f1/44/abc123.mp4"
+        );
+        assert_eq!(
+            items[1].file_url,
+            "https://img2.rule34.us/images/aa/bb/def456.png"
+        );
         assert_eq!(items[1].tags, vec!["cat", "png"]);
     }
 
@@ -422,7 +591,10 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!((items[0].width, items[0].height), (800, 600));
         assert_eq!(items[0].tags, vec!["owl", "night"]);
-        assert_eq!(items[0].preview_url, "https://rule34.paheal.net/thumbs/7.jpg");
+        assert_eq!(
+            items[0].preview_url,
+            "https://rule34.paheal.net/thumbs/7.jpg"
+        );
 
         let single = r#"<a href="/post/view/8">x</a><meta property="og:image" content="https://cdn/8.png"><meta name="keywords" content="a, b">"#;
         let items = parse_paheal_list("booru.paheal", "https://rule34.paheal.net", single);

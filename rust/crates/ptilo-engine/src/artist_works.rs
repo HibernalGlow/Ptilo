@@ -62,18 +62,26 @@ impl CompositeCursor {
     pub fn decode(raw: Option<&str>) -> Result<Self, PtiloError> {
         match raw.map(str::trim).filter(|s| !s.is_empty()) {
             None => Ok(Self::default()),
-            Some(s) => serde_json::from_str(s).map(Self).map_err(|e| {
-                PtiloError::InvalidArgument { message: format!("bad artist.works cursor: {e}") }
-            }),
+            Some(s) => serde_json::from_str(s)
+                .map(Self)
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: format!("bad artist.works cursor: {e}"),
+                }),
         }
     }
 
     pub fn get(&self, key: &str) -> HandleCursor {
-        self.0.get(key).cloned().unwrap_or(HandleCursor { page: 1, ..Default::default() })
+        self.0.get(key).cloned().unwrap_or(HandleCursor {
+            page: 1,
+            ..Default::default()
+        })
     }
 
     pub fn all_exhausted(&self, keys: &[String]) -> bool {
-        !keys.is_empty() && keys.iter().all(|k| self.0.get(k).is_some_and(|c| c.exhausted))
+        !keys.is_empty()
+            && keys
+                .iter()
+                .all(|k| self.0.get(k).is_some_and(|c| c.exhausted))
     }
 }
 
@@ -136,7 +144,10 @@ fn sort_key_cmp(sort: WorksSort, a: &ExternalPostItem, b: &ExternalPostItem) -> 
     match sort {
         WorksSort::DateDesc => date(b).cmp(&date(a)),
         WorksSort::DateAsc => date(a).cmp(&date(b)),
-        WorksSort::Popular => b.favorite_count.max(b.score).cmp(&a.favorite_count.max(a.score)),
+        WorksSort::Popular => b
+            .favorite_count
+            .max(b.score)
+            .cmp(&a.favorite_count.max(a.score)),
         WorksSort::Score => b.score.cmp(&a.score),
         WorksSort::Title => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
     }
@@ -144,7 +155,10 @@ fn sort_key_cmp(sort: WorksSort, a: &ExternalPostItem, b: &ExternalPostItem) -> 
 
 /// Merges per-source batches: dedups reposts onto the pixiv original (or the
 /// first-seen copy) by pixiv origin / md5, records `also_on`, then sorts.
-pub fn merge_works(batches: Vec<Vec<ExternalPostItem>>, sort: WorksSort) -> (Vec<MixedWork>, usize) {
+pub fn merge_works(
+    batches: Vec<Vec<ExternalPostItem>>,
+    sort: WorksSort,
+) -> (Vec<MixedWork>, usize) {
     let mut out: Vec<MixedWork> = Vec::new();
     let mut by_key: BTreeMap<String, usize> = BTreeMap::new();
     let mut deduped = 0usize;
@@ -176,7 +190,10 @@ pub fn merge_works(batches: Vec<Vec<ExternalPostItem>>, sort: WorksSort) -> (Vec
             for k in keys {
                 by_key.insert(k, idx);
             }
-            out.push(MixedWork { item, also_on: Vec::new() });
+            out.push(MixedWork {
+                item,
+                also_on: Vec::new(),
+            });
         }
     }
     out.sort_by(|a, b| sort_key_cmp(sort, &a.item, &b.item));
@@ -184,8 +201,14 @@ pub fn merge_works(batches: Vec<Vec<ExternalPostItem>>, sort: WorksSort) -> (Vec
 }
 
 /// Local filters applied after merge: query (title/tags) and tag.
-pub fn filter_works(works: Vec<MixedWork>, query: Option<&str>, tag: Option<&str>) -> Vec<MixedWork> {
-    let q = query.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+pub fn filter_works(
+    works: Vec<MixedWork>,
+    query: Option<&str>,
+    tag: Option<&str>,
+) -> Vec<MixedWork> {
+    let q = query
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
     let tag = tag.map(str::trim).filter(|s| !s.is_empty());
     works
         .into_iter()
@@ -199,7 +222,13 @@ pub fn filter_works(works: Vec<MixedWork>, query: Option<&str>, tag: Option<&str
         .collect()
 }
 
-pub fn works_to_json(works: &[MixedWork], statuses: &[SourceStatus], cursor: &CompositeCursor, deduped: usize, done: bool) -> Value {
+pub fn works_to_json(
+    works: &[MixedWork],
+    statuses: &[SourceStatus],
+    cursor: &CompositeCursor,
+    deduped: usize,
+    done: bool,
+) -> Value {
     let items: Vec<Value> = works
         .iter()
         .map(|w| {
@@ -221,7 +250,14 @@ pub fn works_to_json(works: &[MixedWork], statuses: &[SourceStatus], cursor: &Co
 mod tests {
     use super::*;
 
-    fn post(src: &str, id: &str, date: &str, src_url: &str, md5: &str, fav: i32) -> ExternalPostItem {
+    fn post(
+        src: &str,
+        id: &str,
+        date: &str,
+        src_url: &str,
+        md5: &str,
+        fav: i32,
+    ) -> ExternalPostItem {
         let mut v = json!({
             "sourceId": src, "nativeId": id, "title": format!("t{id}"), "authorId": "a",
             "authorName": "a", "authorAvatarUrl": "", "rating": "g", "width": 1, "height": 1,
@@ -240,7 +276,14 @@ mod tests {
     fn cursor_roundtrip_and_exhaustion() {
         let mut c = CompositeCursor::default();
         assert_eq!(c.get("pixiv:1").page, 1);
-        c.0.insert("pixiv:1".into(), HandleCursor { page: 3, offset: 0, exhausted: true });
+        c.0.insert(
+            "pixiv:1".into(),
+            HandleCursor {
+                page: 3,
+                offset: 0,
+                exhausted: true,
+            },
+        );
         let d = CompositeCursor::decode(Some(&c.encode())).unwrap();
         assert_eq!(d, c);
         assert!(d.all_exhausted(&["pixiv:1".into()]));
@@ -252,7 +295,14 @@ mod tests {
     fn merge_dedups_reposts_onto_pixiv_with_also_on() {
         let pixiv = vec![post("pixiv", "100", "2026-12-02", "", "", 5)];
         let dan = vec![
-            post("danbooru", "9", "2026-12-03", "https://www.pixiv.net/artworks/100", "abc", 1),
+            post(
+                "danbooru",
+                "9",
+                "2026-12-03",
+                "https://www.pixiv.net/artworks/100",
+                "abc",
+                1,
+            ),
             post("danbooru", "10", "2026-12-04", "", "", 1),
         ];
         let e621 = vec![post("e621", "7", "2026-12-01", "", "ABC", 1)];

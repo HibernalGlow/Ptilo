@@ -431,10 +431,7 @@ pub fn filter_collection(params: &Value) -> Value {
                 return false;
             }
             if start_date.is_some() || end_date.is_some() {
-                let date_str = item
-                    .get("createDate")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let date_str = item.get("createDate").and_then(Value::as_str).unwrap_or("");
                 if !accepts_date_range(date_str, start_date.as_deref(), end_date.as_deref()) {
                     return false;
                 }
@@ -726,7 +723,10 @@ mod tests {
             { "id": "novel:202", "title": "Another story", "mediaType": "novel", "tags": ["OtherTag"] }
         ]);
         let mut mixed = novels.as_array().unwrap().clone();
-        mixed.insert(0, json!({ "id": "101", "title": "Short drawing", "mediaType": "illust" }));
+        mixed.insert(
+            0,
+            json!({ "id": "101", "title": "Short drawing", "mediaType": "illust" }),
+        );
         let filtered = filter_collection(&json!({
             "scope": "artist", "items": mixed, "query": "short"
         }));
@@ -752,7 +752,8 @@ mod tests {
 
     #[test]
     fn object_tags_match_translated_name() {
-        let r = filter_collection(&json!({ "scope": "artist", "items": sample(), "tag": "白面鸮" }));
+        let r =
+            filter_collection(&json!({ "scope": "artist", "items": sample(), "tag": "白面鸮" }));
         assert_eq!(r["totalCount"], 1);
         assert_eq!(r["items"][0]["id"], 2);
     }
@@ -765,7 +766,9 @@ mod tests {
         }));
         assert_eq!(r["totalCount"], 1);
         assert_eq!(r["items"][0]["id"], 2);
-        let r = filter_collection(&json!({ "scope": "search_refine", "items": sample(), "mediaType": "manga" }));
+        let r = filter_collection(
+            &json!({ "scope": "search_refine", "items": sample(), "mediaType": "manga" }),
+        );
         assert_eq!(r["totalCount"], 1);
     }
 
@@ -839,7 +842,12 @@ mod tests {
                 { "field": "rate", "descending": true }
             ]
         }));
-        let ids: Vec<i64> = r["items"].as_array().unwrap().iter().map(|v| v["id"].as_i64().unwrap()).collect();
+        let ids: Vec<i64> = r["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["id"].as_i64().unwrap())
+            .collect();
         assert_eq!(ids, vec![12, 11, 10]);
 
         // 优先级：1. 页数降序 -> 2. 发布日期升序
@@ -851,7 +859,12 @@ mod tests {
                 { "field": "published", "descending": false }
             ]
         }));
-        let ids: Vec<i64> = r["items"].as_array().unwrap().iter().map(|v| v["id"].as_i64().unwrap()).collect();
+        let ids: Vec<i64> = r["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["id"].as_i64().unwrap())
+            .collect();
         assert_eq!(ids, vec![11, 10, 12]);
 
         // 自定义公式权重（偏重收藏率百分点）

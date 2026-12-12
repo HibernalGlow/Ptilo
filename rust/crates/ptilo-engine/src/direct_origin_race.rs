@@ -25,14 +25,26 @@ pub enum OriginAttempt<T> {
 
 /// Result of the whole race.
 pub enum RaceOutcome<T> {
-    Won { ip: IpAddr, value: T, failures: Vec<(IpAddr, String)> },
-    Aborted { ip: IpAddr, reason: String, failures: Vec<(IpAddr, String)> },
+    Won {
+        ip: IpAddr,
+        value: T,
+        failures: Vec<(IpAddr, String)>,
+    },
+    Aborted {
+        ip: IpAddr,
+        reason: String,
+        failures: Vec<(IpAddr, String)>,
+    },
     AllFailed(Vec<(IpAddr, String)>),
 }
 
 /// Races `attempt(ip)` over `ips`, launching one every `stagger` (also immediately when an
 /// in-flight attempt fails). Pending attempts are dropped (cancelled) once one wins.
-pub async fn race_origins<T, F, Fut>(ips: Vec<IpAddr>, stagger: Duration, attempt: F) -> RaceOutcome<T>
+pub async fn race_origins<T, F, Fut>(
+    ips: Vec<IpAddr>,
+    stagger: Duration,
+    attempt: F,
+) -> RaceOutcome<T>
 where
     F: Fn(IpAddr) -> Fut,
     Fut: Future<Output = OriginAttempt<T>>,
@@ -68,9 +80,19 @@ where
         };
 
         match next {
-            Some((ip, OriginAttempt::Done(value))) => return RaceOutcome::Won { ip, value, failures },
+            Some((ip, OriginAttempt::Done(value))) => {
+                return RaceOutcome::Won {
+                    ip,
+                    value,
+                    failures,
+                };
+            }
             Some((ip, OriginAttempt::Abort(reason))) => {
-                return RaceOutcome::Aborted { ip, reason, failures };
+                return RaceOutcome::Aborted {
+                    ip,
+                    reason,
+                    failures,
+                };
             }
             Some((ip, OriginAttempt::Failed(reason))) => {
                 failures.push((ip, reason));
@@ -101,14 +123,18 @@ mod tests {
     #[tokio::test]
     async fn stalled_first_ip_does_not_block_healthy_second() {
         let start = std::time::Instant::now();
-        let out = race_origins(vec![ip(133), ip(134)], Duration::from_millis(50), |addr| async move {
-            if addr == ip(133) {
-                tokio::time::sleep(Duration::from_secs(8)).await;
-                OriginAttempt::Failed("connect timeout".into())
-            } else {
-                OriginAttempt::Done(addr)
-            }
-        })
+        let out = race_origins(
+            vec![ip(133), ip(134)],
+            Duration::from_millis(50),
+            |addr| async move {
+                if addr == ip(133) {
+                    tokio::time::sleep(Duration::from_secs(8)).await;
+                    OriginAttempt::Failed("connect timeout".into())
+                } else {
+                    OriginAttempt::Done(addr)
+                }
+            },
+        )
         .await;
         match out {
             RaceOutcome::Won { ip: w, .. } => assert_eq!(w, ip(134)),
@@ -119,9 +145,11 @@ mod tests {
 
     #[tokio::test]
     async fn collects_all_failures() {
-        let out: RaceOutcome<()> = race_origins(vec![ip(131), ip(133)], Duration::from_millis(10), |_| async {
-            OriginAttempt::Failed("reset".into())
-        })
+        let out: RaceOutcome<()> = race_origins(
+            vec![ip(131), ip(133)],
+            Duration::from_millis(10),
+            |_| async { OriginAttempt::Failed("reset".into()) },
+        )
         .await;
         match out {
             RaceOutcome::AllFailed(f) => assert_eq!(f.len(), 2),
@@ -131,9 +159,11 @@ mod tests {
 
     #[tokio::test]
     async fn abort_stops_race() {
-        let out: RaceOutcome<()> = race_origins(vec![ip(131), ip(133)], Duration::from_millis(10), |_| async {
-            OriginAttempt::Abort("HTTP 404".into())
-        })
+        let out: RaceOutcome<()> = race_origins(
+            vec![ip(131), ip(133)],
+            Duration::from_millis(10),
+            |_| async { OriginAttempt::Abort("HTTP 404".into()) },
+        )
         .await;
         assert!(matches!(out, RaceOutcome::Aborted { .. }));
     }

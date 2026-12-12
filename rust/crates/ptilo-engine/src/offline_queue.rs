@@ -134,7 +134,10 @@ pub fn list_actions_json(conn: &Connection) -> Result<Value, PtiloError> {
 pub fn remove_action(conn: &Connection, id: i64) -> Result<bool, PtiloError> {
     ensure_schema(conn)?;
     let affected = conn
-        .execute("DELETE FROM ptilo_offline_action_queue WHERE id = ?1;", params![id])
+        .execute(
+            "DELETE FROM ptilo_offline_action_queue WHERE id = ?1;",
+            params![id],
+        )
         .map_err(|e| PtiloError::Storage {
             message: format!("offline queue delete failed: {e}"),
         })?;

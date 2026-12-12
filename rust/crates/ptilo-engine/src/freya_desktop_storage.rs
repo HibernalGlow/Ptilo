@@ -202,8 +202,8 @@ pub(crate) fn resolve_android_init_path(db_path: &Path) -> Result<PathBuf, Strin
         return Err("Rust SQLite path must be valid UTF-8".into());
     };
     if let Some(spec_json) = raw.strip_prefix(FREYA_INIT_PREFIX) {
-        let spec: AndroidFreyaInitSpec = serde_json::from_str(spec_json)
-            .map_err(|e| format!("Invalid freya-init spec: {e}"))?;
+        let spec: AndroidFreyaInitSpec =
+            serde_json::from_str(spec_json).map_err(|e| format!("Invalid freya-init spec: {e}"))?;
         let fallback = PathBuf::from(spec.fallback_db_path.trim());
         if spec.fallback_db_path.trim().is_empty() || !fallback.is_absolute() {
             return Err("Rust SQLite fallbackDbPath must be absolute".into());
@@ -333,7 +333,10 @@ mod tests {
         let freya = tmp.path().join(".freya");
 
         // Uninitialized host returns None without creating .freya.
-        assert_eq!(active_rust_path_with_env(FreyaPlatform::MacOS, &env).unwrap(), None);
+        assert_eq!(
+            active_rust_path_with_env(FreyaPlatform::MacOS, &env).unwrap(),
+            None
+        );
         assert!(!freya.exists());
 
         // Active rust-v1 resolves to projects/ptilo/database/ptilo_rust.db.
@@ -358,7 +361,10 @@ mod tests {
 
         // Rolled back returns None.
         write_ptilo_manifest(&freya, "rolled_back", "rust-v1");
-        assert_eq!(active_rust_path_with_env(FreyaPlatform::MacOS, &env).unwrap(), None);
+        assert_eq!(
+            active_rust_path_with_env(FreyaPlatform::MacOS, &env).unwrap(),
+            None
+        );
 
         // Maintenance lock blocks activation.
         std::fs::create_dir_all(freya.join("system/locks")).unwrap();
@@ -420,11 +426,15 @@ mod tests {
         });
         let granted_path = PathBuf::from(format!("{FREYA_INIT_PREFIX}{granted_spec}"));
         let expected_db = override_root.join("projects/ptilo/database/ptilo_rust.db");
-        assert_eq!(resolve_android_init_path(&granted_path).unwrap(), expected_db);
+        assert_eq!(
+            resolve_android_init_path(&granted_path).unwrap(),
+            expected_db
+        );
         assert!(expected_db.is_file());
-        let manifest: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(override_root.join("manifest.json")).unwrap())
-                .unwrap();
+        let manifest: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(override_root.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
         assert!(manifest["projects"]["ptilo"].is_object());
         assert!(manifest["projects"]["venire"].is_object());
     }

@@ -132,12 +132,16 @@ mod tests {
     #[test]
     fn frb_api_entrypoints_return_valid_json() {
         assert_eq!(ptilo_frb_ping(), "ptilo-core:m4:ready");
-        let empty = ptilo_frb_secondary_filter_json("[]".into(), "{}".into(), true)
-            .expect("empty filter");
+        let empty =
+            ptilo_frb_secondary_filter_json("[]".into(), "{}".into(), true).expect("empty filter");
         assert_eq!(empty, "[]");
         let plan = ptilo_frb_plan_booru_query_json(
             "danbooru".into(),
-            vec!["ptilopsis_(arknights)".into(), "solo".into(), "highres".into()],
+            vec![
+                "ptilopsis_(arknights)".into(),
+                "solo".into(),
+                "highres".into(),
+            ],
         )
         .expect("booru plan");
         assert!(plan.contains("requiresLocalPoolEmulation"));

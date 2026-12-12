@@ -52,7 +52,9 @@ impl SourceHandle {
     pub fn workspace_id(&self) -> String {
         match (&self.kind, &self.service) {
             (HandleKind::User, _) if self.engine == "pixiv" => self.native_id.clone(),
-            (HandleKind::Creator, Some(s)) => format!("booru:{}:{s}:{}", self.engine, self.native_id),
+            (HandleKind::Creator, Some(s)) => {
+                format!("booru:{}:{s}:{}", self.engine, self.native_id)
+            }
             _ => format!("booru:{}:{}", self.engine, self.native_id),
         }
     }
@@ -92,7 +94,11 @@ pub fn parse_workspace_id(raw: &str) -> Result<SourceHandle, PtiloError> {
     let rest = raw.strip_prefix("booru:").ok_or_else(bad)?;
     let mut parts = rest.splitn(2, ':');
     let engine = parts.next().filter(|s| !s.is_empty()).ok_or_else(bad)?;
-    let tail = parts.next().map(str::trim).filter(|s| !s.is_empty()).ok_or_else(bad)?;
+    let tail = parts
+        .next()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(bad)?;
     if PAWCHIVE_FAMILY.contains(&engine.to_ascii_lowercase().as_str()) {
         if let Some((service, id)) = tail.split_once(':') {
             if !service.is_empty() && !id.is_empty() {
@@ -118,7 +124,9 @@ pub fn handle_from_url(url: &str, reason: &str) -> Option<SourceHandle> {
     };
     if let Some(rest) = path.strip_prefix("pixiv.net/") {
         let rest = rest.strip_prefix("en/").unwrap_or(rest);
-        let id = rest.strip_prefix("users/").or_else(|| rest.strip_prefix("member.php?id="))?;
+        let id = rest
+            .strip_prefix("users/")
+            .or_else(|| rest.strip_prefix("member.php?id="))?;
         let id: String = id.chars().take_while(char::is_ascii_digit).collect();
         return (!id.is_empty()).then(|| auto("pixiv", HandleKind::User, &id, None));
     }
@@ -199,7 +207,10 @@ pub fn rpc_resolve(params: &Value) -> Result<Value, PtiloError> {
         .ok_or_else(|| PtiloError::InvalidArgument {
             message: "artist.resolve requires workspaceId".into(),
         })?;
-    let name = params.get("displayName").and_then(Value::as_str).unwrap_or("");
+    let name = params
+        .get("displayName")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let links: Vec<String> = params
         .get("links")
         .and_then(Value::as_array)
@@ -252,8 +263,18 @@ mod tests {
         let p = handle_from_url("https://www.pixiv.net/en/users/123456", "x").unwrap();
         assert_eq!(p.key(), "pixiv:123456");
         assert!(p.confidence >= 0.9);
-        assert_eq!(handle_from_url("https://fanbox.cc/@owl", "x").unwrap().key(), "fanbox:owl");
-        assert_eq!(handle_from_url("https://owl.fanbox.cc/", "x").unwrap().key(), "fanbox:owl");
+        assert_eq!(
+            handle_from_url("https://fanbox.cc/@owl", "x")
+                .unwrap()
+                .key(),
+            "fanbox:owl"
+        );
+        assert_eq!(
+            handle_from_url("https://owl.fanbox.cc/", "x")
+                .unwrap()
+                .key(),
+            "fanbox:owl"
+        );
         let k = handle_from_url("https://kemono.su/patreon/user/789", "x").unwrap();
         assert_eq!(k.key(), "kemono:patreon:789");
         assert!(handle_from_url("https://x.com/owl", "x").is_none());

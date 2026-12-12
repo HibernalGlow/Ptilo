@@ -2,9 +2,9 @@ use ptilo_contracts::PtiloError;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-mod sort;
-mod list_query;
 mod favorite_tags;
+mod list_query;
+mod sort;
 pub use favorite_tags::*;
 pub mod collection_runs;
 pub mod collection_windows;
@@ -69,7 +69,8 @@ pub fn try_dispatch_search_presets_and_ranking(
     params: &Value,
     now_ms: i64,
 ) -> Result<Option<Value>, PtiloError> {
-    if let Some(runs) = collection_runs::try_dispatch_collection_runs(conn, method, params, now_ms)? {
+    if let Some(runs) = collection_runs::try_dispatch_collection_runs(conn, method, params, now_ms)?
+    {
         return Ok(Some(runs));
     }
     let out = match method {
@@ -109,7 +110,10 @@ pub fn try_dispatch_search_presets_and_ranking(
                 });
             }
             let affected = conn
-                .execute("DELETE FROM ptilo_search_presets WHERE id = ?1;", params![id])
+                .execute(
+                    "DELETE FROM ptilo_search_presets WHERE id = ?1;",
+                    params![id],
+                )
                 .map_err(sql_err)?;
             let _ = conn.execute(
                 "DELETE FROM ptilo_preset_collected_works WHERE presetId = ?1;",
@@ -204,15 +208,28 @@ pub fn try_dispatch_search_presets_and_ranking(
                 .unwrap_or("")
                 .trim()
                 .to_lowercase();
-            let hide_ai = params.get("hideAi").and_then(Value::as_bool).unwrap_or(false);
-            let hide_r18 = params.get("hideR18").and_then(Value::as_bool).unwrap_or(false);
-            let min_bookmarks = params.get("minBookmarks").and_then(Value::as_i64).unwrap_or(0);
+            let hide_ai = params
+                .get("hideAi")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let hide_r18 = params
+                .get("hideR18")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let min_bookmarks = params
+                .get("minBookmarks")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
             let media_type = params
                 .get("mediaType")
                 .and_then(Value::as_str)
                 .unwrap_or("all")
                 .to_lowercase();
-            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(60).clamp(1, 500) as usize;
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(60)
+                .clamp(1, 500) as usize;
             let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
 
             let all = load_collected_works_for_preset(conn, preset_id)?;
@@ -226,13 +243,22 @@ pub fn try_dispatch_search_presets_and_ranking(
                         return false;
                     }
                     if min_bookmarks > 0
-                        && item.get("totalBookmarks").and_then(Value::as_i64).unwrap_or(0) < min_bookmarks
+                        && item
+                            .get("totalBookmarks")
+                            .and_then(Value::as_i64)
+                            .unwrap_or(0)
+                            < min_bookmarks
                     {
                         return false;
                     }
                     if media_type != "all"
                         && !media_type.is_empty()
-                        && item.get("type").and_then(Value::as_str).unwrap_or("illust").to_lowercase() != media_type
+                        && item
+                            .get("type")
+                            .and_then(Value::as_str)
+                            .unwrap_or("illust")
+                            .to_lowercase()
+                            != media_type
                     {
                         return false;
                     }
@@ -295,7 +321,9 @@ pub fn try_dispatch_search_presets_and_ranking(
 
 pub fn load_search_preset_by_id(conn: &Connection, id: &str) -> Result<Option<Value>, PtiloError> {
     let all = load_search_presets_full(conn)?;
-    Ok(all.into_iter().find(|v| v.get("id").and_then(Value::as_str) == Some(id)))
+    Ok(all
+        .into_iter()
+        .find(|v| v.get("id").and_then(Value::as_str) == Some(id)))
 }
 
 pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloError> {
@@ -327,8 +355,22 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
             let updated_at: i64 = r.get(15)?;
             let raw_json: String = r.get(14)?;
             Ok((
-                id, name, query, sort, search_target, ai_filter, r18_filter, size_filter,
-                min_bookmarks, auto_check, unread, last_known, stored_collected, sort_order, updated_at, raw_json,
+                id,
+                name,
+                query,
+                sort,
+                search_target,
+                ai_filter,
+                r18_filter,
+                size_filter,
+                min_bookmarks,
+                auto_check,
+                unread,
+                last_known,
+                stored_collected,
+                sort_order,
+                updated_at,
+                raw_json,
             ))
         })
         .map_err(sql_err)?;
@@ -336,8 +378,22 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
     let mut out = Vec::new();
     for row in rows {
         let (
-            id, name, query, sort, search_target, ai_filter, r18_filter, size_filter,
-            min_bookmarks, auto_check, unread, last_known, stored_collected, sort_order, updated_at, raw_json,
+            id,
+            name,
+            query,
+            sort,
+            search_target,
+            ai_filter,
+            r18_filter,
+            size_filter,
+            min_bookmarks,
+            auto_check,
+            unread,
+            last_known,
+            stored_collected,
+            sort_order,
+            updated_at,
+            raw_json,
         ) = row.map_err(sql_err)?;
         let actual_collected: i64 = conn
             .query_row(
@@ -349,13 +405,22 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
         let hide_ai = ai_filter.eq_ignore_ascii_case("HIDE_AI")
             || ai_filter.eq_ignore_ascii_case("exclude_ai")
             || ai_filter.eq_ignore_ascii_case("hide_ai");
-        let hide_r18 = r18_filter.eq_ignore_ascii_case("SAFE_ONLY")
-            || r18_filter.eq_ignore_ascii_case("safe");
+        let hide_r18 =
+            r18_filter.eq_ignore_ascii_case("SAFE_ONLY") || r18_filter.eq_ignore_ascii_case("safe");
         let raw: Value = serde_json::from_str(&raw_json).unwrap_or(Value::Null);
-        let raw_str = |k: &str| raw.get(k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(ToOwned::to_owned);
+        let raw_str = |k: &str| {
+            raw.get(k)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(ToOwned::to_owned)
+        };
         let start_date = raw_str("startDate");
         let end_date = raw_str("endDate");
-        let last_checked_at = raw.get("lastCheckedAt").and_then(Value::as_i64).unwrap_or(0);
+        let last_checked_at = raw
+            .get("lastCheckedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
         out.push(json!({
             "id": id,
             "name": name,
@@ -382,8 +447,16 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
     Ok(out)
 }
 
-pub fn upsert_search_preset(conn: &Connection, obj: &Value, now_ms: i64) -> Result<Value, PtiloError> {
-    let query = obj.get("query").and_then(Value::as_str).unwrap_or("").trim();
+pub fn upsert_search_preset(
+    conn: &Connection,
+    obj: &Value,
+    now_ms: i64,
+) -> Result<Value, PtiloError> {
+    let query = obj
+        .get("query")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     if query.is_empty() {
         return Err(PtiloError::InvalidArgument {
             message: "search preset query is empty".into(),
@@ -426,11 +499,9 @@ pub fn upsert_search_preset(conn: &Connection, obj: &Value, now_ms: i64) -> Resu
         .get("r18Filter")
         .and_then(Value::as_str)
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| {
-            match obj.get("hideR18").and_then(Value::as_bool) {
-                Some(true) => "SAFE_ONLY".into(),
-                Some(false) | None => "ALL".into(),
-            }
+        .unwrap_or_else(|| match obj.get("hideR18").and_then(Value::as_bool) {
+            Some(true) => "SAFE_ONLY".into(),
+            Some(false) | None => "ALL".into(),
         });
     let size_filter = obj
         .get("sizeFilter")
@@ -441,9 +512,18 @@ pub fn upsert_search_preset(conn: &Connection, obj: &Value, now_ms: i64) -> Resu
         .get("autoCheckEnabled")
         .and_then(Value::as_bool)
         .unwrap_or(true);
-    let unread = obj.get("unreadNewCount").and_then(Value::as_i64).unwrap_or(0);
-    let last_known = obj.get("lastKnownCount").and_then(Value::as_i64).unwrap_or(0);
-    let collected = obj.get("collectedCount").and_then(Value::as_i64).unwrap_or(0);
+    let unread = obj
+        .get("unreadNewCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let last_known = obj
+        .get("lastKnownCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let collected = obj
+        .get("collectedCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let existing_order: Option<i64> = conn
         .query_row(
             "SELECT sortOrder FROM ptilo_search_presets WHERE id = ?1;",
@@ -459,7 +539,9 @@ pub fn upsert_search_preset(conn: &Connection, obj: &Value, now_ms: i64) -> Resu
         .unwrap_or(0);
     let mut raw_obj = obj.clone();
     if raw_obj.get("collectionConfig").is_none() {
-        if let Some(prev) = collection_runs::load_collection_config_raw(conn, &id)? { raw_obj["collectionConfig"] = prev; }
+        if let Some(prev) = collection_runs::load_collection_config_raw(conn, &id)? {
+            raw_obj["collectionConfig"] = prev;
+        }
     }
     let raw_json = serde_json::to_string(&raw_obj).unwrap_or_else(|_| "{}".into());
 
@@ -490,7 +572,8 @@ pub fn upsert_search_preset(conn: &Connection, obj: &Value, now_ms: i64) -> Resu
     )
     .map_err(sql_err)?;
 
-    Ok(load_search_preset_by_id(conn, &id)?.unwrap_or_else(|| json!({ "id": id, "name": name, "query": query })))
+    Ok(load_search_preset_by_id(conn, &id)?
+        .unwrap_or_else(|| json!({ "id": id, "name": name, "query": query })))
 }
 
 pub fn load_collected_works_for_preset(
@@ -616,20 +699,24 @@ pub fn upsert_collected_works_for_preset(
             .and_then(Value::as_str)
             .unwrap_or("illust");
         let is_ai = i64::from(
-            item.get("isAi").and_then(Value::as_bool).unwrap_or_else(|| {
-                item.get("aiType")
-                    .or_else(|| item.get("ai"))
-                    .and_then(Value::as_i64)
-                    .is_some_and(|v| v == 2)
-            }),
+            item.get("isAi")
+                .and_then(Value::as_bool)
+                .unwrap_or_else(|| {
+                    item.get("aiType")
+                        .or_else(|| item.get("ai"))
+                        .and_then(Value::as_i64)
+                        .is_some_and(|v| v == 2)
+                }),
         );
         let is_r18 = i64::from(
-            item.get("isR18").and_then(Value::as_bool).unwrap_or_else(|| {
-                item.get("restriction")
-                    .or_else(|| item.get("r"))
-                    .and_then(Value::as_i64)
-                    .is_some_and(|v| v > 0)
-            }),
+            item.get("isR18")
+                .and_then(Value::as_bool)
+                .unwrap_or_else(|| {
+                    item.get("restriction")
+                        .or_else(|| item.get("r"))
+                        .and_then(Value::as_i64)
+                        .is_some_and(|v| v > 0)
+                }),
         );
         let tags: Vec<String> = item
             .get("tags")
@@ -745,22 +832,36 @@ pub fn restore_preset_collected_works_sync(
     let mut count = 0usize;
     if let Some(arr) = val.as_array() {
         for item in arr {
-            let pid = item.get("presetId").and_then(Value::as_str).unwrap_or("").trim();
+            let pid = item
+                .get("presetId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if pid.is_empty() {
                 continue;
             }
-            count += upsert_collected_works_for_preset(conn, pid, std::slice::from_ref(item), now_ms)?;
+            count +=
+                upsert_collected_works_for_preset(conn, pid, std::slice::from_ref(item), now_ms)?;
         }
         return Ok(count);
     }
     if let Some(obj) = val.as_object() {
         if let Some(arr) = obj.get("presetWorks").and_then(Value::as_array) {
             for item in arr {
-                let pid = item.get("presetId").and_then(Value::as_str).unwrap_or("").trim();
+                let pid = item
+                    .get("presetId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
                 if pid.is_empty() {
                     continue;
                 }
-                count += upsert_collected_works_for_preset(conn, pid, std::slice::from_ref(item), now_ms)?;
+                count += upsert_collected_works_for_preset(
+                    conn,
+                    pid,
+                    std::slice::from_ref(item),
+                    now_ms,
+                )?;
             }
         }
         // Ptilo CMP `PresetCollectionSyncArchive`: { v / versions: [...], w / works: [...] }
@@ -843,7 +944,8 @@ pub fn restore_preset_collected_works_sync(
                             {
                                 let mut merged_work = (*w).clone();
                                 if let Some(wobj) = merged_work.as_object_mut() {
-                                    let has_bm = wobj.get("totalBookmarks")
+                                    let has_bm = wobj
+                                        .get("totalBookmarks")
                                         .or_else(|| wobj.get("bookmarks"))
                                         .or_else(|| wobj.get("b"))
                                         .and_then(Value::as_i64)
@@ -856,7 +958,8 @@ pub fn restore_preset_collected_works_sync(
                                     {
                                         wobj.insert("bookmarks".into(), json!(fb));
                                     }
-                                    let has_views = wobj.get("totalViews")
+                                    let has_views = wobj
+                                        .get("totalViews")
                                         .or_else(|| wobj.get("views"))
                                         .or_else(|| wobj.get("v"))
                                         .and_then(Value::as_i64)
@@ -869,7 +972,8 @@ pub fn restore_preset_collected_works_sync(
                                     {
                                         wobj.insert("views".into(), json!(fv));
                                     }
-                                    let has_obs = wobj.get("observedAt")
+                                    let has_obs = wobj
+                                        .get("observedAt")
                                         .or_else(|| wobj.get("o"))
                                         .and_then(Value::as_i64)
                                         .is_some();
@@ -900,7 +1004,12 @@ pub fn restore_preset_collected_works_sync(
 
 fn resolve_published_at(item: &Value) -> String {
     for key in ["createDate", "publishedAt"] {
-        if let Some(s) = item.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(s) = item
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             return s.to_string();
         }
     }
@@ -912,7 +1021,12 @@ fn resolve_published_at(item: &Value) -> String {
         }
     }
     for key in ["publishedDay", "pd"] {
-        if let Some(s) = item.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(s) = item
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             return s.to_string();
         }
     }

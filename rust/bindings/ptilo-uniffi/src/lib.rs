@@ -104,10 +104,14 @@ pub unsafe extern "system" fn Java_org_ptilo_core_application_rust_PtiloNativeBr
     method_bytes: *mut std::ffi::c_void,
     params_bytes: *mut std::ffi::c_void,
 ) -> *mut std::ffi::c_void {
-    type GetArrayLengthFn =
-        unsafe extern "system" fn(*mut *const *const std::ffi::c_void, *mut std::ffi::c_void) -> i32;
-    type NewByteArrayFn =
-        unsafe extern "system" fn(*mut *const *const std::ffi::c_void, i32) -> *mut std::ffi::c_void;
+    type GetArrayLengthFn = unsafe extern "system" fn(
+        *mut *const *const std::ffi::c_void,
+        *mut std::ffi::c_void,
+    ) -> i32;
+    type NewByteArrayFn = unsafe extern "system" fn(
+        *mut *const *const std::ffi::c_void,
+        i32,
+    ) -> *mut std::ffi::c_void;
     type GetByteArrayRegionFn = unsafe extern "system" fn(
         *mut *const *const std::ffi::c_void,
         *mut std::ffi::c_void,
@@ -220,7 +224,8 @@ mod tests {
 
         let packed = ptilo_uniffi_dispatch_json(
             "layout.pack_widget_slots".into(),
-            r#"{"columns":4,"items":[{"id":"me_library","cols":2,"rows":2,"visible":true}]}"#.into(),
+            r#"{"columns":4,"items":[{"id":"me_library","cols":2,"rows":2,"visible":true}]}"#
+                .into(),
         )
         .expect("pack");
         assert!(packed.contains(r#""totalRows":2"#));

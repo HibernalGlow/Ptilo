@@ -1,7 +1,9 @@
 use std::f64::consts::PI;
 
 use crate::direction::StrokeDirection;
-use crate::types::{ClosureRequirement, GesturePoint, GestureStroke, GestureTemplate, OrientationMode};
+use crate::types::{
+    ClosureRequirement, GesturePoint, GestureStroke, GestureTemplate, OrientationMode,
+};
 
 pub const ID_CIRCLE_CW: &str = "gesture.circle_cw";
 pub const ID_CIRCLE_CCW: &str = "gesture.circle_ccw";
@@ -177,7 +179,10 @@ pub fn built_in_templates() -> Vec<GestureTemplate> {
             id: ID_Z_SHAPE.into(),
             display_name: "Z Shape".into(),
             symbol: "Z".into(),
-            stroke: polyline_stroke(&[(0.0, 0.0), (100.0, 0.0), (0.0, 100.0), (100.0, 100.0)], 16),
+            stroke: polyline_stroke(
+                &[(0.0, 0.0), (100.0, 0.0), (0.0, 100.0), (100.0, 100.0)],
+                16,
+            ),
             orientation_mode: OrientationMode::Sensitive {
                 max_angle_degrees: 25.0,
             },

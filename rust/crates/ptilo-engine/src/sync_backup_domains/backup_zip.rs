@@ -27,40 +27,68 @@ pub fn export_backup_zip(
 
         let ws_val = load_workspaces_value(conn)?;
         if ws_val.is_object() {
-            writer.start_file("workspaces.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&ws_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("workspaces.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&ws_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("workspaces");
         }
         let bubbles_val = load_workspace_bubbles_value(conn)?;
         if bubbles_val.as_object().is_some_and(|m| !m.is_empty()) {
-            writer.start_file("workspace_bubbles.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&bubbles_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("workspace_bubbles.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&bubbles_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("workspaceBubbles");
         }
         let disc_val = load_discovery_profile_value(conn)?;
         if disc_val.is_object() {
-            writer.start_file("discovery_profile.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&disc_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("discovery_profile.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&disc_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("discoveryProfile");
         }
         let vis_val = load_provider_visibility_value(conn)?;
         if vis_val.as_array().is_some_and(|a| !a.is_empty()) {
-            writer.start_file("provider_visibility.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&vis_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("provider_visibility.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&vis_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("providerVisibility");
         }
         let layouts_val = load_feed_layouts_value(conn)?;
-        let has_layouts = layouts_val.get("layouts").and_then(Value::as_object).is_some_and(|m| !m.is_empty())
-            || layouts_val.get("mediaFilters").and_then(Value::as_object).is_some_and(|m| !m.is_empty());
+        let has_layouts = layouts_val
+            .get("layouts")
+            .and_then(Value::as_object)
+            .is_some_and(|m| !m.is_empty())
+            || layouts_val
+                .get("mediaFilters")
+                .and_then(Value::as_object)
+                .is_some_and(|m| !m.is_empty());
         if has_layouts {
-            writer.start_file("feed_layouts.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&layouts_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("feed_layouts.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&layouts_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("feedLayouts");
         }
     }
 
     let widget_count = if flags.widget_layouts {
-        writer.start_file("widget_boards.json", opts).map_err(zip_err)?;
+        writer
+            .start_file("widget_boards.json", opts)
+            .map_err(zip_err)?;
         writer.write_all(boards_raw.as_bytes()).map_err(io_err)?;
         included_domains.push("widgetBoards");
         count_widget_boards(boards_raw)
@@ -70,24 +98,40 @@ pub fn export_backup_zip(
 
     if flags.search_presets {
         let val = load_search_presets_value(conn)?;
-        writer.start_file("search_presets.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .start_file("search_presets.json", opts)
+            .map_err(zip_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("searchPresets");
 
         let hist_val = load_search_history_terms_value(conn)?;
-        writer.start_file("search_history.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&hist_val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .start_file("search_history.json", opts)
+            .map_err(zip_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&hist_val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("searchHistory");
 
         let fav_val = load_favorite_tags_value(conn)?;
-        writer.start_file("favorite_tags.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&fav_val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .start_file("favorite_tags.json", opts)
+            .map_err(zip_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&fav_val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("favoriteTags");
 
         let pi_val = load_preset_inspector_value(conn)?;
         if pi_val.as_array().is_some_and(|a| !a.is_empty()) {
-            writer.start_file("preset_inspector.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&pi_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("preset_inspector.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&pi_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("presetInspector");
         }
     }
@@ -95,24 +139,46 @@ pub fn export_backup_zip(
     if flags.history {
         let val = load_history_value(conn)?;
         writer.start_file("history.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("history");
 
         let fp_val = load_feed_progress_value(conn)?;
-        let has_fp = fp_val.get("checkpoints").and_then(Value::as_array).is_some_and(|a| !a.is_empty())
-            || fp_val.get("tombstones").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        let has_fp = fp_val
+            .get("checkpoints")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty())
+            || fp_val
+                .get("tombstones")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty());
         if has_fp {
-            writer.start_file("feed_progress.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&fp_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("feed_progress.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&fp_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("feedProgress");
         }
 
         let ra_val = load_reader_archive_value(conn)?;
-        let has_ra = ra_val.get("progress").and_then(Value::as_array).is_some_and(|a| !a.is_empty())
-            || ra_val.get("bookmarks").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        let has_ra = ra_val
+            .get("progress")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty())
+            || ra_val
+                .get("bookmarks")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty());
         if has_ra {
-            writer.start_file("reader_archive.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&ra_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("reader_archive.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&ra_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("readerArchive");
         }
     }
@@ -120,45 +186,71 @@ pub fn export_backup_zip(
     if flags.history || flags.settings {
         let qr_map = crate::ptilo_compat_sync::export_quick_review_states_map(conn)?;
         if !qr_map.is_empty() {
-            writer.start_file("quick_review_states.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&Value::Object(qr_map)).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("quick_review_states.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&Value::Object(qr_map)).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("quickReviewStates");
         }
     }
 
     if flags.watch_later {
         let val = load_watch_later_value(conn)?;
-        writer.start_file("watch_later.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .start_file("watch_later.json", opts)
+            .map_err(zip_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("watchLater");
     }
 
     if flags.mutes {
         let val = load_mutes_value(conn)?;
         writer.start_file("mutes.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("mutes");
     }
 
     if flags.collections {
         let val = load_collections_value(conn)?;
-        writer.start_file("collections.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .start_file("collections.json", opts)
+            .map_err(zip_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("collections");
 
         let keeps_val = load_keeps_value(conn)?;
-        let has_keeps = keeps_val.get("accountKeeps").and_then(Value::as_array).is_some_and(|a| !a.is_empty())
-            || keeps_val.get("multiSourceKeeps").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        let has_keeps = keeps_val
+            .get("accountKeeps")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty())
+            || keeps_val
+                .get("multiSourceKeeps")
+                .and_then(Value::as_array)
+                .is_some_and(|a| !a.is_empty());
         if has_keeps {
             writer.start_file("keeps.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&keeps_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&keeps_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("keeps");
         }
 
         let subs_val = load_subscriptions_value(conn)?;
         if subs_val.as_array().is_some_and(|a| !a.is_empty()) {
-            writer.start_file("subscriptions.json", opts).map_err(zip_err)?;
-            writer.write_all(&serde_json::to_vec_pretty(&subs_val).map_err(serde_err)?).map_err(io_err)?;
+            writer
+                .start_file("subscriptions.json", opts)
+                .map_err(zip_err)?;
+            writer
+                .write_all(&serde_json::to_vec_pretty(&subs_val).map_err(serde_err)?)
+                .map_err(io_err)?;
             included_domains.push("subscriptions");
         }
     }
@@ -166,14 +258,18 @@ pub fn export_backup_zip(
     if flags.downloads_in_zip {
         let val = load_downloads_backup_value(conn)?;
         writer.start_file("downloads.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("downloads");
     }
 
     if flags.account {
         let val = load_accounts_full_backup_value(conn)?;
         writer.start_file("accounts.json", opts).map_err(zip_err)?;
-        writer.write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?).map_err(io_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
         included_domains.push("accounts");
     }
 
@@ -216,7 +312,10 @@ pub(super) struct ParsedZipBackup {
     preset_inspector: Option<Value>,
 }
 
-pub(super) fn read_zip_bytes_entry(archive: &mut ZipArchive<std::fs::File>, name: &str) -> Result<Option<Vec<u8>>, PtiloError> {
+pub(super) fn read_zip_bytes_entry(
+    archive: &mut ZipArchive<std::fs::File>,
+    name: &str,
+) -> Result<Option<Vec<u8>>, PtiloError> {
     let mut entry = match archive.by_name(name) {
         Ok(e) => e,
         Err(zip::result::ZipError::FileNotFound) => return Ok(None),
@@ -227,7 +326,10 @@ pub(super) fn read_zip_bytes_entry(archive: &mut ZipArchive<std::fs::File>, name
     Ok(Some(buf))
 }
 
-pub(super) fn read_zip_json_entry(archive: &mut ZipArchive<std::fs::File>, name: &str) -> Result<Option<(String, Value)>, PtiloError> {
+pub(super) fn read_zip_json_entry(
+    archive: &mut ZipArchive<std::fs::File>,
+    name: &str,
+) -> Result<Option<(String, Value)>, PtiloError> {
     let mut entry = match archive.by_name(name) {
         Ok(e) => e,
         Err(zip::result::ZipError::FileNotFound) => return Ok(None),
@@ -409,14 +511,30 @@ pub fn import_backup_zip_transactional(
         ("keeps.json", &mut parsed.keeps, false),
         ("subscriptions.json", &mut parsed.subscriptions, true),
         ("reader_archive.json", &mut parsed.reader_archive, false),
-        ("workspace_bubbles.json", &mut parsed.workspace_bubbles, false),
-        ("discovery_profile.json", &mut parsed.discovery_profile, false),
-        ("provider_visibility.json", &mut parsed.provider_visibility, true),
+        (
+            "workspace_bubbles.json",
+            &mut parsed.workspace_bubbles,
+            false,
+        ),
+        (
+            "discovery_profile.json",
+            &mut parsed.discovery_profile,
+            false,
+        ),
+        (
+            "provider_visibility.json",
+            &mut parsed.provider_visibility,
+            true,
+        ),
         ("feed_layouts.json", &mut parsed.feed_layouts, false),
         ("preset_inspector.json", &mut parsed.preset_inspector, true),
     ] {
         if let Some((_, val)) = read_zip_json_entry(&mut archive, file_name)? {
-            let ok = if expect_array { val.is_array() } else { val.is_object() };
+            let ok = if expect_array {
+                val.is_array()
+            } else {
+                val.is_object()
+            };
             if !ok {
                 return Err(PtiloError::InvalidArgument {
                     message: format!("{file_name} has invalid JSON root type"),
@@ -434,7 +552,8 @@ pub fn import_backup_zip_transactional(
     }
 
     // Phase 2: Atomic transactional apply via SQLite SAVEPOINT
-    conn.execute_batch("SAVEPOINT ptilo_zip_import;").map_err(sql_err)?;
+    conn.execute_batch("SAVEPOINT ptilo_zip_import;")
+        .map_err(sql_err)?;
     let apply_res = (|| -> Result<Map<String, Value>, PtiloError> {
         let mut restored_settings = 0usize;
         let mut stripped_sensitive = 0usize;
@@ -509,18 +628,12 @@ pub fn import_backup_zip_transactional(
         }
         if let Some(val) = &parsed.quick_review_states {
             restored_read_marks += crate::ptilo_compat_sync::import_quick_review_states_value(
-                conn,
-                val,
-                now_ms,
-                true,
+                conn, val, now_ms, true,
             )?;
         }
         if let Some(val) = &parsed.quick_review_legacy {
-            let rep = crate::ptilo_compat_sync::import_from_quick_review_legacy_value(
-                conn,
-                val,
-                now_ms,
-            )?;
+            let rep =
+                crate::ptilo_compat_sync::import_from_quick_review_legacy_value(conn, val, now_ms)?;
             restored_read_marks += rep.illust_marks + rep.novel_marks;
         }
         if let Some(val) = &parsed.workspaces {
@@ -554,9 +667,7 @@ pub fn import_backup_zip_transactional(
             let _ = restore_preset_inspector(conn, val, now_ms)?;
         }
 
-        if include_account
-            && let Some(accts) = parsed.accounts.as_ref().and_then(Value::as_array)
-        {
+        if include_account && let Some(accts) = parsed.accounts.as_ref().and_then(Value::as_array) {
             for a in accts {
                 let Some(ao) = a.as_object() else { continue };
                 let uid = ao.get("userId").and_then(Value::as_u64).unwrap_or(0);
@@ -573,7 +684,9 @@ pub fn import_backup_zip_transactional(
                     ao.get("avatarUrl").and_then(Value::as_str).unwrap_or(""),
                     access,
                     refresh,
-                    ao.get("isPremium").and_then(Value::as_bool).unwrap_or(false),
+                    ao.get("isPremium")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
                     now_ms + 3_600_000,
                     now_ms,
                 )?;
@@ -582,12 +695,21 @@ pub fn import_backup_zip_transactional(
         }
 
         let mut summary = Map::new();
-        summary.insert("message".into(), json!("已通过单 Rust 引擎完成事务级 ZIP 恢复"));
+        summary.insert(
+            "message".into(),
+            json!("已通过单 Rust 引擎完成事务级 ZIP 恢复"),
+        );
         summary.insert("restoredSettings".into(), json!(restored_settings));
         summary.insert("strippedSensitiveCount".into(), json!(stripped_sensitive));
         summary.insert("widgetBoardCount".into(), json!(imported_boards));
-        summary.insert("restoredSearchPresets".into(), json!(restored_search_presets));
-        summary.insert("restoredSearchHistory".into(), json!(restored_search_history));
+        summary.insert(
+            "restoredSearchPresets".into(),
+            json!(restored_search_presets),
+        );
+        summary.insert(
+            "restoredSearchHistory".into(),
+            json!(restored_search_history),
+        );
         summary.insert("restoredHistory".into(), json!(restored_history));
         summary.insert("restoredWatchLater".into(), json!(restored_watch_later));
         summary.insert("restoredMutes".into(), json!(restored_mutes));
@@ -600,13 +722,15 @@ pub fn import_backup_zip_transactional(
 
     match apply_res {
         Ok(summary) => {
-            conn.execute_batch("RELEASE SAVEPOINT ptilo_zip_import;").map_err(sql_err)?;
+            conn.execute_batch("RELEASE SAVEPOINT ptilo_zip_import;")
+                .map_err(sql_err)?;
             Ok(Value::Object(summary))
         }
         Err(e) => {
-            let _ = conn.execute_batch("ROLLBACK TO SAVEPOINT ptilo_zip_import; RELEASE SAVEPOINT ptilo_zip_import;");
+            let _ = conn.execute_batch(
+                "ROLLBACK TO SAVEPOINT ptilo_zip_import; RELEASE SAVEPOINT ptilo_zip_import;",
+            );
             Err(e)
         }
     }
 }
-
