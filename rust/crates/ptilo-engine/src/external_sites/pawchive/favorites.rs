@@ -1,14 +1,31 @@
 use super::*;
 
-pub(super) fn build_archive_get(
+pub(super) fn normalized_archive_cookie(creds: &ExternalSiteCredentials) -> Option<String> {
+    let raw = if !creds.cookie.trim().is_empty() {
+        creds.cookie.trim()
+    } else {
+        creds.api_key.trim()
+    };
+    if raw.is_empty() {
+        return None;
+    }
+    if raw.contains('=') {
+        Some(raw.to_string())
+    } else {
+        Some(format!("session={raw}"))
+    }
+}
+
+pub(super) fn build_archive_request(
     client: &reqwest::Client,
+    method: reqwest::Method,
     engine: ExternalSiteEngine,
     base_url: &str,
     url: &str,
     creds: &ExternalSiteCredentials,
 ) -> reqwest::RequestBuilder {
     let mut req = client
-        .get(url)
+        .request(method, url)
         .header("User-Agent", PAWCHIVE_UA)
         .header("Referer", format!("{}/", base_url.trim_end_matches('/')));
     if engine == ExternalSiteEngine::CreatorArchive {
@@ -16,15 +33,165 @@ pub(super) fn build_archive_get(
     } else {
         req = req.header("Accept", "application/json");
     }
-    let cookie = if !creds.cookie.trim().is_empty() {
-        creds.cookie.trim()
-    } else {
-        creds.api_key.trim()
-    };
-    if !cookie.is_empty() {
+    if let Some(cookie) = normalized_archive_cookie(creds) {
         req = req.header("Cookie", cookie);
     }
     req
+}
+
+pub(crate) fn build_archive_get(
+    client: &reqwest::Client,
+    engine: ExternalSiteEngine,
+    base_url: &str,
+    url: &str,
+    creds: &ExternalSiteCredentials,
+) -> reqwest::RequestBuilder {
+    build_archive_request(client, reqwest::Method::GET, engine, base_url, url, creds)
+}
+
+/// Toggles remote creator favorite on Pawchive / Kemono / Coomer when a session cookie is present.
+pub(crate) async fn toggle_remote_creator_favorite(
+    engine: ExternalSiteEngine,
+    base_url: &str,
+    service: &str,
+    artist_id: &str,
+    is_favorite: bool,
+    creds: &ExternalSiteCredentials,
+) -> Result<bool, PtiloError> {
+    if normalized_archive_cookie(creds).is_none() {
+        return Ok(false);
+    }
+    let clean_base = base_url.trim_end_matches('/');
+    let url = format!(
+        "{clean_base}/api/v1/favorites/creator/{}/{}",
+        service.trim(),
+        artist_id.trim()
+    );
+    let client = build_http_client(&creds.proxy_url, 20)?;
+    let method = if is_favorite {
+        reqwest::Method::POST
+    } else {
+        reqwest::Method::DELETE
+    };
+    let resp = build_archive_request(&client, method, engine, clean_base, &url, creds)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("creator favorite sync failed: {e}"),
+        })?;
+    let status = resp.status().as_u16();
+    if status == 401 || status == 403 {
+        return Err(PtiloError::Internal {
+            message: "session expired or unauthorized".into(),
+        });
+    }
+    Ok((200..300).contains(&status))
+}
+
+/// Toggles remote post favorite on Pawchive / Kemono / Coomer when a session cookie is present.
+pub(crate) async fn toggle_remote_post_favorite(
+    engine: ExternalSiteEngine,
+    base_url: &str,
+    service: &str,
+    user: &str,
+    post_id: &str,
+    is_favorite: bool,
+    creds: &ExternalSiteCredentials,
+) -> Result<bool, PtiloError> {
+    if normalized_archive_cookie(creds).is_none() {
+        return Ok(false);
+    }
+    let clean_base = base_url.trim_end_matches('/');
+    let url = format!(
+        "{clean_base}/api/v1/favorites/post/{}/{}/{}",
+        service.trim(),
+        user.trim(),
+        post_id.trim()
+    );
+    let client = build_http_client(&creds.proxy_url, 20)?;
+    let method = if is_favorite {
+        reqwest::Method::POST
+    } else {
+        reqwest::Method::DELETE
+    };
+    let resp = build_archive_request(&client, method, engine, clean_base, &url, creds)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("post favorite sync failed: {e}"),
+        })?;
+    let status = resp.status().as_u16();
+    if status == 401 || status == 403 {
+        return Err(PtiloError::Internal {
+            message: "session expired or unauthorized".into(),
+        });
+    }
+    Ok((200..300).contains(&status))
+}
+
+/// Fetches remote followed creators from Pawchive / Kemono / Coomer account.
+pub(crate) async fn fetch_remote_favorite_creators(
+    engine: ExternalSiteEngine,
+    source_id: &str,
+    base_url: &str,
+    creds: &ExternalSiteCredentials,
+) -> Result<Option<Vec<Value>>, PtiloError> {
+    if normalized_archive_cookie(creds).is_none() {
+        return Ok(None);
+    }
+    let clean_base = base_url.trim_end_matches('/');
+    let url = format!("{clean_base}/api/v1/account/favorites?type=artist");
+    let client = build_http_client(&creds.proxy_url, 20)?;
+    let resp = build_archive_get(&client, engine, clean_base, &url, creds)
+        .send()
+        .await
+        .map_err(|e| PtiloError::Internal {
+            message: format!("fetch remote favorite creators failed: {e}"),
+        })?;
+    match resp.status().as_u16() {
+        401 | 403 => return Ok(None),
+        200 => {}
+        status => {
+            return Err(PtiloError::Internal {
+                message: format!("fetch remote favorite creators HTTP {status}"),
+            });
+        }
+    }
+    let raw: Value = resp.json().await.map_err(|e| PtiloError::Internal {
+        message: format!("favorite creators json parse failed: {e}"),
+    })?;
+    let Some(rows) = raw.as_array() else {
+        return Ok(Some(Vec::new()));
+    };
+    let mut out = Vec::new();
+    for item in rows {
+        let Some(id) = item.get("id").and_then(value_to_string).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let Some(service) = item
+            .get("service")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let name = item
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&id);
+        out.push(json!({
+            "canonicalKey": format!("booru:{source_id}:{service}:{id}"),
+            "sourceId": source_id,
+            "artistId": id,
+            "artistName": name,
+            "service": service,
+            "avatarUrl": format!("{clean_base}/icons/{service}/{id}"),
+        }));
+    }
+    Ok(Some(out))
 }
 
 /// Only the Pawchive account host receives the session. Redirects are disabled.

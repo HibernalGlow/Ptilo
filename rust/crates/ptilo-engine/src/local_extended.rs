@@ -256,6 +256,11 @@ pub fn try_dispatch_extended(
     params: &Value,
     now_ms: i64,
 ) -> Result<Option<Value>, PtiloError> {
+    if let Some(timeline_res) =
+        crate::timeline_rpc::try_dispatch_timeline(conn, method, params, now_ms)?
+    {
+        return Ok(Some(timeline_res));
+    }
     let out = match method {
         // ── Accounts & PKCE ──
         "auth.list" => {

@@ -112,10 +112,16 @@ impl VendorPixivService {
                         .map_err(|e| PtiloError::Storage {
                             message: format!("failed to read ugoira zip {zip_path}: {e}"),
                         })?;
-                let gif_bytes = crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
-                    .map_err(|e| PtiloError::Internal {
-                        message: format!("ugoira gif encode failed: {e}"),
-                    })?;
+                let gif_bytes = tokio::task::spawn_blocking(move || {
+                    crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
+                })
+                .await
+                .map_err(|e| PtiloError::Internal {
+                    message: format!("ugoira gif encode task join failed: {e}"),
+                })?
+                .map_err(|e| PtiloError::Internal {
+                    message: format!("ugoira gif encode failed: {e}"),
+                })?;
                 tokio::fs::write(output_gif_path, &gif_bytes)
                     .await
                     .map_err(|e| PtiloError::Storage {
@@ -242,10 +248,17 @@ impl VendorPixivService {
                             message: format!("failed to read downloaded ugoira zip: {e}"),
                         })?
                 };
-                let gif_bytes = crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
-                    .map_err(|e| PtiloError::Internal {
-                        message: format!("ugoira gif encode failed for {illust_id}: {e}"),
-                    })?;
+                let frame_count = frame_delays.len();
+                let gif_bytes = tokio::task::spawn_blocking(move || {
+                    crate::ugoira::ugoira_zip_to_gif(&zip_bytes, &frame_delays)
+                })
+                .await
+                .map_err(|e| PtiloError::Internal {
+                    message: format!("ugoira gif encode task join failed for {illust_id}: {e}"),
+                })?
+                .map_err(|e| PtiloError::Internal {
+                    message: format!("ugoira gif encode failed for {illust_id}: {e}"),
+                })?;
                 let tmp_path = cache_dir.join(format!("ugoira_{illust_id}.gif.tmp"));
                 tokio::fs::write(&tmp_path, &gif_bytes)
                     .await
@@ -281,7 +294,7 @@ impl VendorPixivService {
                 Ok(envelope(json!({
                     "illustId": illust_id,
                     "gifPath": gif_str,
-                    "frameCount": frame_delays.len(),
+                    "frameCount": frame_count,
                     "totalDurationMs": total_duration_ms,
                     "frames": mapped_meta["frames"],
                     "sizeBytes": gif_bytes.len(),
@@ -680,6 +693,257 @@ impl VendorPixivService {
                     }),
                     None => Ok(envelope(json!({"sessionExpired": true}))),
                 }
+            }
+            "source_follow.toggle_remote" => {
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let engine_raw = params
+                    .get("engine")
+                    .and_then(Value::as_str)
+                    .unwrap_or(source_id);
+                let following = params
+                    .get("following")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                let now_ms = self.local.clock_now_ms();
+                let key = self.local.with_conn(|conn| {
+                    if following {
+                        crate::source_and_search::upsert_local_source_follow(conn, params, now_ms)
+                    } else {
+                        crate::source_and_search::remove_local_source_follow(conn, params)
+                    }
+                })?;
+                let mut remote_synced = false;
+                let mut remote_error: Option<String> = None;
+                if let Ok(engine) = crate::external_sites::ExternalSiteEngine::parse(engine_raw)
+                    && matches!(
+                        engine,
+                        crate::external_sites::ExternalSiteEngine::Pawchive
+                            | crate::external_sites::ExternalSiteEngine::CreatorArchive
+                    )
+                {
+                    let creds = self.external_site_credentials(params, source_id);
+                    let base = creds.effective_base(
+                        engine,
+                        source_id,
+                        params.get("baseUrl").and_then(Value::as_str).unwrap_or(""),
+                    );
+                    let service = params
+                        .get("service")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    let artist_id = params
+                        .get("artistId")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .trim();
+                    let (resolved_svc, resolved_aid) = if !service.is_empty() && !artist_id.is_empty()
+                    {
+                        (service.to_string(), artist_id.to_string())
+                    } else {
+                        let stripped = key.strip_prefix("booru:").unwrap_or(&key);
+                        let parts: Vec<&str> = stripped.split(':').collect();
+                        if parts.len() >= 3 {
+                            (parts[1].to_string(), parts[2..].join(":"))
+                        } else {
+                            (String::new(), String::new())
+                        }
+                    };
+                    if !resolved_svc.is_empty() && !resolved_aid.is_empty() {
+                        match crate::external_sites::pawchive::favorites::toggle_remote_creator_favorite(
+                            engine,
+                            &base,
+                            &resolved_svc,
+                            &resolved_aid,
+                            following,
+                            &creds,
+                        )
+                        .await
+                        {
+                            Ok(synced) => remote_synced = synced,
+                            Err(err) => remote_error = Some(err.to_string()),
+                        }
+                    }
+                }
+                Ok(envelope(json!({
+                    "canonicalKey": key,
+                    "following": following,
+                    "remoteSynced": remote_synced,
+                    "remoteError": remote_error,
+                })))
+            }
+            "source_follow.sync_remote" => {
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pawchive");
+                let engine_raw = params
+                    .get("engine")
+                    .and_then(Value::as_str)
+                    .unwrap_or(source_id);
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let creds = self.external_site_credentials(params, source_id);
+                let base = creds.effective_base(
+                    engine,
+                    source_id,
+                    params.get("baseUrl").and_then(Value::as_str).unwrap_or(""),
+                );
+                let push_local = params
+                    .get("pushLocal")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let Some(remote_items) =
+                    crate::external_sites::pawchive::favorites::fetch_remote_favorite_creators(
+                        engine, source_id, &base, &creds,
+                    )
+                    .await?
+                else {
+                    return Ok(envelope(json!({
+                        "synced": false,
+                        "sessionExpired": true,
+                        "added": 0,
+                        "pushed": 0,
+                    })));
+                };
+                let now_ms = self.local.clock_now_ms();
+                let mut added = 0usize;
+                let mut remote_keys = std::collections::HashSet::new();
+                self.local.with_conn(|conn| {
+                    for item in &remote_items {
+                        if let Ok(key) =
+                            crate::source_and_search::upsert_local_source_follow(conn, item, now_ms)
+                        {
+                            remote_keys.insert(key);
+                            added += 1;
+                        }
+                    }
+                    Ok(())
+                })?;
+                let mut pushed = 0usize;
+                if push_local {
+                    let local_items = self.local.with_conn(|conn| {
+                        crate::source_and_search::list_local_source_follows(
+                            conn,
+                            &json!({ "sourceId": source_id }),
+                        )
+                    })?;
+                    for item in &local_items {
+                        let key = item
+                            .get("canonicalKey")
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        if remote_keys.contains(key) {
+                            continue;
+                        }
+                        let svc = item.get("service").and_then(Value::as_str).unwrap_or("");
+                        let aid = item.get("artistId").and_then(Value::as_str).unwrap_or("");
+                        if !svc.is_empty()
+                            && !aid.is_empty()
+                            && crate::external_sites::pawchive::favorites::toggle_remote_creator_favorite(
+                                engine, &base, svc, aid, true, &creds,
+                            )
+                            .await
+                            .unwrap_or(false)
+                        {
+                            pushed += 1;
+                        }
+                    }
+                }
+                Ok(envelope(json!({
+                    "synced": true,
+                    "added": added,
+                    "pushed": pushed,
+                    "totalRemote": remote_items.len(),
+                })))
+            }
+            "source_bookmark.sync_toggle" => {
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
+                let engine_raw = params
+                    .get("engine")
+                    .and_then(Value::as_str)
+                    .unwrap_or(source_id);
+                let bookmarked = params
+                    .get("bookmarked")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                let now_ms = self.local.clock_now_ms();
+                let key = self.local.with_conn(|conn| {
+                    if bookmarked {
+                        crate::source_and_search::upsert_local_source_bookmark(conn, params, now_ms)
+                    } else {
+                        crate::source_and_search::remove_local_source_bookmark(conn, params)
+                    }
+                })?;
+                let native_id = params
+                    .get("nativeId")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| key.split_once(':').map(|(_, r)| r).unwrap_or(&key));
+                let mut remote_synced = false;
+                let mut remote_error: Option<String> = None;
+                if let Ok(engine) = crate::external_sites::ExternalSiteEngine::parse(engine_raw) {
+                    let creds = self.external_site_credentials(params, source_id);
+                    let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
+                    match crate::external_sites::remote_actions::toggle_remote_post_bookmark(
+                        engine, source_id, base_url, native_id, bookmarked, &creds,
+                    )
+                    .await
+                    {
+                        Ok(synced) => remote_synced = synced,
+                        Err(err) => remote_error = Some(err.to_string()),
+                    }
+                }
+                Ok(envelope(json!({
+                    "canonicalKey": key,
+                    "bookmarked": bookmarked,
+                    "remoteSynced": remote_synced,
+                    "remoteError": remote_error,
+                })))
+            }
+            "booru.related_artists" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or(engine_raw);
+                let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
+                let artist_id = params
+                    .get("artistId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let service = params
+                    .get("service")
+                    .or_else(|| params.get("creatorService"))
+                    .and_then(Value::as_str);
+                let seed_tags: Vec<String> = params
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(12) as u32;
+                let creds = self.external_site_credentials(params, source_id);
+                let items = crate::external_sites::remote_actions::fetch_related_artists(
+                    engine, source_id, base_url, artist_id, service, &seed_tags, limit, &creds,
+                )
+                .await?;
+                Ok(envelope(json!({ "items": items })))
             }
             "pawchive.creators" => {
                 let engine_raw = params

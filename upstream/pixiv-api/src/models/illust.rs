@@ -97,18 +97,56 @@ pub struct Comment {
     pub parent_comment: Option<Box<serde_json::Value>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct UgoiraMetadata {
-    #[serde(default)]
     pub zip_urls: Option<UgoiraZipUrls>,
-    #[serde(default)]
     pub frames: Option<Vec<UgoiraFrame>>,
+}
+
+impl<'de> Deserialize<'de> for UgoiraMetadata {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct UgoiraMetadataInner {
+            #[serde(default)]
+            zip_urls: Option<UgoiraZipUrls>,
+            #[serde(default)]
+            frames: Option<Vec<UgoiraFrame>>,
+        }
+
+        #[derive(Deserialize)]
+        struct UgoiraMetadataEnvelope {
+            #[serde(default)]
+            ugoira_metadata: Option<UgoiraMetadataInner>,
+            #[serde(default)]
+            zip_urls: Option<UgoiraZipUrls>,
+            #[serde(default)]
+            frames: Option<Vec<UgoiraFrame>>,
+        }
+
+        let env = UgoiraMetadataEnvelope::deserialize(deserializer)?;
+        if let Some(inner) = env.ugoira_metadata {
+            Ok(Self {
+                zip_urls: inner.zip_urls,
+                frames: inner.frames,
+            })
+        } else {
+            Ok(Self {
+                zip_urls: env.zip_urls,
+                frames: env.frames,
+            })
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UgoiraZipUrls {
     #[serde(default)]
     pub medium: Option<String>,
+    #[serde(default)]
+    pub original: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -277,5 +315,37 @@ mod tests {
         let json = r#"{"file": "000000.jpg", "delay": 80}"#;
         let frame: UgoiraFrame = serde_json::from_str(json).unwrap();
         assert_eq!(frame.delay, 80);
+    }
+
+    #[test]
+    fn test_ugoira_metadata_wrapped_and_flat_deserialize() {
+        let wrapped = r#"{
+            "ugoira_metadata": {
+                "zip_urls": {
+                    "medium": "mock://ugoira/85761382_ugoira600x600.zip"
+                },
+                "frames": [
+                    {"file": "000000.jpg", "delay": 100},
+                    {"file": "000001.jpg", "delay": 80}
+                ]
+            }
+        }"#;
+        let meta: UgoiraMetadata = serde_json::from_str(wrapped).unwrap();
+        assert_eq!(
+            meta.zip_urls.as_ref().and_then(|z| z.medium.as_deref()),
+            Some("mock://ugoira/85761382_ugoira600x600.zip")
+        );
+        assert_eq!(meta.frames.as_ref().map(Vec::len), Some(2));
+
+        let flat = r#"{
+            "zip_urls": {"medium": "mock://ugoira/flat.zip"},
+            "frames": [{"file": "000000.jpg", "delay": 50}]
+        }"#;
+        let meta_flat: UgoiraMetadata = serde_json::from_str(flat).unwrap();
+        assert_eq!(
+            meta_flat.zip_urls.as_ref().and_then(|z| z.medium.as_deref()),
+            Some("mock://ugoira/flat.zip")
+        );
+        assert_eq!(meta_flat.frames.as_ref().map(Vec::len), Some(1));
     }
 }

@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub const ID_PTILO: &str = "ptilo";
+pub const ID_PAWCHIVE: &str = "pawchive";
+pub const ID_DANBOORU: &str = "danbooru";
+pub const ID_YANDERE: &str = "yandere";
 pub const ID_BOORUFLOW: &str = "booruflow";
 pub const ID_UNIFIED: &str = "unified";
 
@@ -463,11 +466,124 @@ pub fn unified_preset_workspace() -> WorkspaceDefinition {
     }
 }
 
+pub fn pawchive_preset_workspace() -> WorkspaceDefinition {
+    WorkspaceDefinition {
+        id: ID_PAWCHIVE.into(),
+        name: "Pawchive".into(),
+        icon: "PW".into(),
+        subtitle: "创作者归档 · Fanbox / Patreon".into(),
+        providers: vec![ProviderBinding {
+            provider_id: "pawchive".into(),
+            instance_id: "pawchive".into(),
+            enabled: true,
+            options: BTreeMap::new(),
+        }],
+        features: vec![
+            FeatureId::Gallery,
+            FeatureId::Detail,
+            FeatureId::Search,
+            FeatureId::Collection,
+            FeatureId::Download,
+            FeatureId::History,
+            FeatureId::PixivFollowing,
+        ],
+        navigation: WorkspaceNavigationConfig {
+            visible_tab_names: Vec::new(),
+            home_tab_name: "SEARCH".into(),
+        },
+        preferences: WorkspacePreferences {
+            default_gallery_scope: "SINGLE".into(),
+            default_search_instance_id: Some("pawchive".into()),
+            accent_color_argb: 0xFFC05621,
+        },
+        built_in: true,
+        pinned: false,
+        last_used_at: 0,
+    }
+}
+
+pub fn danbooru_preset_workspace() -> WorkspaceDefinition {
+    WorkspaceDefinition {
+        id: ID_DANBOORU.into(),
+        name: "Danbooru".into(),
+        icon: "DB".into(),
+        subtitle: "高精度标签 · Booru 原型".into(),
+        providers: vec![ProviderBinding {
+            provider_id: "danbooru_v2".into(),
+            instance_id: "booru.danbooru".into(),
+            enabled: true,
+            options: BTreeMap::new(),
+        }],
+        features: vec![
+            FeatureId::Gallery,
+            FeatureId::Detail,
+            FeatureId::Search,
+            FeatureId::TagExplorer,
+            FeatureId::Collection,
+            FeatureId::Download,
+            FeatureId::History,
+            FeatureId::BooruSiteManager,
+            FeatureId::BooruPools,
+        ],
+        navigation: WorkspaceNavigationConfig {
+            visible_tab_names: Vec::new(),
+            home_tab_name: "SEARCH".into(),
+        },
+        preferences: WorkspacePreferences {
+            default_gallery_scope: "SINGLE".into(),
+            default_search_instance_id: Some("booru.danbooru".into()),
+            accent_color_argb: 0xFF2B6CB0,
+        },
+        built_in: true,
+        pinned: false,
+        last_used_at: 0,
+    }
+}
+
+pub fn yandere_preset_workspace() -> WorkspaceDefinition {
+    WorkspaceDefinition {
+        id: ID_YANDERE.into(),
+        name: "Yande.re".into(),
+        icon: "YD".into(),
+        subtitle: "高清原图 · Booru 原型".into(),
+        providers: vec![ProviderBinding {
+            provider_id: "moebooru".into(),
+            instance_id: "booru.yandere".into(),
+            enabled: true,
+            options: BTreeMap::new(),
+        }],
+        features: vec![
+            FeatureId::Gallery,
+            FeatureId::Detail,
+            FeatureId::Search,
+            FeatureId::TagExplorer,
+            FeatureId::Collection,
+            FeatureId::Download,
+            FeatureId::History,
+            FeatureId::BooruSiteManager,
+            FeatureId::BooruPools,
+        ],
+        navigation: WorkspaceNavigationConfig {
+            visible_tab_names: Vec::new(),
+            home_tab_name: "SEARCH".into(),
+        },
+        preferences: WorkspacePreferences {
+            default_gallery_scope: "SINGLE".into(),
+            default_search_instance_id: Some("booru.yandere".into()),
+            accent_color_argb: 0xFFB83254,
+        },
+        built_in: true,
+        pinned: false,
+        last_used_at: 0,
+    }
+}
+
 pub fn default_preset_workspaces() -> Vec<WorkspaceDefinition> {
     vec![
         ptilo_preset_workspace(),
-        booruflow_preset_workspace(),
-        unified_preset_workspace(),
+        pawchive_preset_workspace(),
+        danbooru_preset_workspace(),
+        yandere_preset_workspace(),
     ]
 }
 
@@ -700,7 +816,7 @@ mod tests {
             .unwrap()["data"]
             .clone();
         assert_eq!(listed["activeWorkspaceId"], "ptilo");
-        assert_eq!(listed["workspaces"].as_array().unwrap().len(), 3);
+        assert_eq!(listed["workspaces"].as_array().unwrap().len(), 4);
         assert_eq!(
             listed["activeWorkspace"]["features"]
                 .as_array()
@@ -730,7 +846,7 @@ mod tests {
         .unwrap()
         .unwrap()["data"]
             .clone();
-        assert_eq!(upserted["workspaces"].as_array().unwrap().len(), 4);
+        assert_eq!(upserted["workspaces"].as_array().unwrap().len(), 5);
 
         // Switch & pin & move
         let switched = try_dispatch_workspace_registry(
@@ -759,7 +875,7 @@ mod tests {
         let moved = try_dispatch_workspace_registry(
             &conn,
             "workspace.move",
-            &json!({ "fromIndex": 3, "toIndex": 1 }),
+            &json!({ "fromIndex": 4, "toIndex": 1 }),
             500,
         )
         .unwrap()
@@ -812,7 +928,7 @@ mod tests {
         .unwrap()
         .unwrap()["data"]
             .clone();
-        assert_eq!(deleted["workspaces"].as_array().unwrap().len(), 3);
+        assert_eq!(deleted["workspaces"].as_array().unwrap().len(), 4);
         assert_eq!(deleted["activeWorkspaceId"], "ptilo");
     }
 }

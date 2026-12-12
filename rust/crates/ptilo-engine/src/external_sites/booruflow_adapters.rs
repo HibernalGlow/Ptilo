@@ -269,6 +269,96 @@ pub async fn search_wallhaven(
     })
 }
 
+pub fn normalize_wallhaven_top_range(raw: &str) -> &'static str {
+    match raw.trim() {
+        "1d" | "day" => "1d",
+        "3d" => "3d",
+        "1w" | "week" => "1w",
+        "1M" | "1m" | "month" => "1M",
+        "3M" | "3m" => "3M",
+        "6M" | "6m" => "6M",
+        "1y" | "year" => "1y",
+        _ => "1M",
+    }
+}
+
+pub async fn fetch_wallhaven_toplist(
+    source_id: &str,
+    base_url: &str,
+    range: &str,
+    page: u32,
+    ratings: &[String],
+    creds: &ExternalSiteCredentials,
+) -> Result<ExternalSearchResponse, PtiloError> {
+    let base = creds.effective_base(ExternalSiteEngine::Wallhaven, source_id, base_url);
+    let api_base = if base.ends_with("/api/v1") {
+        base
+    } else {
+        format!("{base}/api/v1")
+    };
+    let top_range = normalize_wallhaven_top_range(range);
+    let page = page.max(1);
+    let purity = wallhaven_purity_bits(ratings, creds.allow_nsfw);
+    let mut url = reqwest::Url::parse(&format!("{api_base}/search")).map_err(|e| {
+        PtiloError::InvalidArgument {
+            message: format!("invalid wallhaven base url: {e}"),
+        }
+    })?;
+    {
+        let mut qp = url.query_pairs_mut();
+        qp.append_pair("sorting", "toplist");
+        qp.append_pair("order", "desc");
+        qp.append_pair("topRange", top_range);
+        qp.append_pair("categories", "010");
+        qp.append_pair("purity", purity);
+        qp.append_pair("page", &page.to_string());
+    }
+    let client = build_http_client(&creds.proxy_url, 20)?;
+    let mut rb = client.get(url.clone()).header("User-Agent", ENGINE_UA);
+    if !creds.api_key.trim().is_empty() {
+        rb = rb.header("X-API-Key", creds.api_key.trim());
+    }
+    let resp = rb.send().await.map_err(|e| PtiloError::Internal {
+        message: format!("wallhaven toplist request failed: {e}"),
+    })?;
+    if !resp.status().is_success() {
+        return Err(PtiloError::Internal {
+            message: format!("wallhaven toplist HTTP {}", resp.status().as_u16()),
+        });
+    }
+    let raw: Value = resp.json().await.map_err(|e| PtiloError::Internal {
+        message: format!("wallhaven toplist json parse failed: {e}"),
+    })?;
+    let items: Vec<ExternalPostItem> = raw
+        .get("data")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| parse_wallhaven_post(source_id, v))
+                .collect()
+        })
+        .unwrap_or_default();
+    let current = raw
+        .pointer("/meta/current_page")
+        .and_then(Value::as_u64)
+        .unwrap_or(page as u64) as u32;
+    let last = raw
+        .pointer("/meta/last_page")
+        .and_then(Value::as_u64)
+        .unwrap_or(current as u64) as u32;
+    let has_next = current < last && !items.is_empty();
+    Ok(ExternalSearchResponse {
+        items,
+        next_cursor: has_next.then(|| format_wallhaven_cursor(current + 1, None)),
+        has_next_page: has_next,
+        plan: json!({
+            "requestUrl": url.as_str(),
+            "purity": purity,
+            "topRange": top_range,
+        }),
+    })
+}
+
 pub async fn fetch_wallhaven_post(
     source_id: &str,
     base_url: &str,

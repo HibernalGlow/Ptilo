@@ -124,7 +124,7 @@ pub fn encode_frames_to_gif(frames: &[&[u8]], delays_ms: &[u32]) -> Result<Vec<u
                 img
             };
             let mut rgba = img.to_rgba8().into_raw();
-            let mut frame = Frame::from_rgba_speed(width as u16, height as u16, &mut rgba, 5);
+            let mut frame = Frame::from_rgba_speed(width as u16, height as u16, &mut rgba, 10);
             frame.delay = ((delays_ms[index] + 9) / 10).min(u16::MAX as u32) as u16;
             encoder.write_frame(&frame)?;
         }

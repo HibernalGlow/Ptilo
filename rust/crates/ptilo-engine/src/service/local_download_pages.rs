@@ -947,6 +947,8 @@ fn build_shared_work_metadata(
         page_urls,
         series_id: illust.series.as_ref().map(|s| s.id.to_string()),
         series_title: illust.series.as_ref().map(|s| s.title.clone()),
+        downloaded_by: "ptilo".to_string(),
+        origin_tags: Vec::new(),
         updated_at_ms: current_unix_ms(),
     }
 }

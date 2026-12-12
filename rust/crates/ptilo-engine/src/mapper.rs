@@ -323,8 +323,13 @@ pub fn map_ugoira_metadata(meta: &UgoiraMetadata) -> Value {
         .iter()
         .map(|f| json!({ "file": f.file, "delay": f.delay }))
         .collect();
+    let zip_url = meta
+        .zip_urls
+        .as_ref()
+        .and_then(|z| z.medium.as_deref().or(z.original.as_deref()))
+        .unwrap_or_default();
     json!({
-        "zipUrl": meta.zip_urls.as_ref().and_then(|z| z.medium.as_deref()).unwrap_or_default(),
+        "zipUrl": zip_url,
         "frames": frames,
     })
 }

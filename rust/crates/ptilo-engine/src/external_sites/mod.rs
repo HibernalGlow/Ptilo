@@ -14,6 +14,7 @@ pub mod html_scrape_adapters;
 pub mod hybooru_adapter;
 pub mod longtail_adapters;
 pub mod pawchive;
+pub mod remote_actions;
 pub mod source_capabilities;
 pub mod web_links;
 

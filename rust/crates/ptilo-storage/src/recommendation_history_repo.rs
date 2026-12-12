@@ -116,6 +116,33 @@ impl<'a> History<'a> {
             .map_err(crate::sql_err)?)
     }
 
+    /// Finds the newest local feed whose snapshots are ready to display.
+    pub fn latest_displayable_feed(
+        &self,
+        kind: RecommendationType,
+    ) -> Result<Option<Batch>, PtiloError> {
+        self.conn
+            .query_row(
+                &format!(
+                    "SELECT {BATCH_COLUMNS} FROM recommendation_batches b
+                    WHERE b.accountId=?1 AND b.recommendationType=?2 AND b.itemCount>0
+                    AND NOT EXISTS (
+                        SELECT 1 FROM recommendation_items i
+                        WHERE i.batchId=b.id AND json_extract(i.snapshot,'$.type')=?3
+                    )
+                    ORDER BY b.createdAt DESC,b.id DESC LIMIT 1"
+                ),
+                params![
+                    self.account,
+                    kind.as_str(),
+                    SYNCED_RECOMMENDATION_PLACEHOLDER
+                ],
+                decode_batch,
+            )
+            .optional()
+            .map_err(crate::sql_err)
+    }
+
     fn select_batches(
         &self,
         kinds: &[RecommendationType],

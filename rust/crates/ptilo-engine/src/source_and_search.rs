@@ -48,6 +48,19 @@ CREATE TABLE IF NOT EXISTS ptilo_local_source_bookmarks (
 );
 CREATE INDEX IF NOT EXISTS idx_ptilo_local_src_bm_source
     ON ptilo_local_source_bookmarks(sourceId, savedAt DESC);
+
+CREATE TABLE IF NOT EXISTS ptilo_local_source_follows (
+    canonicalKey TEXT NOT NULL PRIMARY KEY,
+    sourceId TEXT NOT NULL,
+    engine TEXT NOT NULL DEFAULT '',
+    service TEXT NOT NULL DEFAULT '',
+    artistId TEXT NOT NULL,
+    artistName TEXT NOT NULL DEFAULT '',
+    avatarUrl TEXT NOT NULL DEFAULT '',
+    followedAt INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ptilo_local_src_follow_source
+    ON ptilo_local_source_follows(sourceId, followedAt DESC);
 "#;
 
 const VIDEO_EXTS: &[&str] = &["mp4", "webm", "mov", "mkv", "m4v", "ogv"];
@@ -615,6 +628,31 @@ pub fn try_dispatch_source_and_search(
             }
             json!({ "ok": true, "data": { "importedCount": imported } })
         }
+
+        // ── Cross-Source Local Artist Follows ──
+        "source_follow.list" => {
+            let items = list_local_source_follows(conn, params)?;
+            json!({ "ok": true, "data": { "count": items.len(), "items": items } })
+        }
+        "source_follow.add" => {
+            let key = upsert_local_source_follow(conn, params, now_ms)?;
+            json!({ "ok": true, "data": { "canonicalKey": key, "following": true } })
+        }
+        "source_follow.remove" => {
+            let key = remove_local_source_follow(conn, params)?;
+            json!({ "ok": true, "data": { "canonicalKey": key, "following": false } })
+        }
+        "source_follow.status" => {
+            let key = resolve_follow_canonical_key(params)?;
+            let exists: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM ptilo_local_source_follows WHERE canonicalKey = ?1;",
+                    params![key],
+                    |r| r.get(0),
+                )
+                .map_err(sql_err)?;
+            json!({ "ok": true, "data": { "canonicalKey": key, "following": exists > 0 } })
+        }
         _ => return Ok(None),
     };
     Ok(Some(out))
@@ -738,7 +776,20 @@ pub(crate) fn insert_new_source_bookmarks(
     Ok(added)
 }
 
-fn upsert_local_source_bookmark(
+pub(crate) fn remove_local_source_bookmark(
+    conn: &Connection,
+    params: &Value,
+) -> Result<String, PtiloError> {
+    let key = resolve_canonical_key(params)?;
+    conn.execute(
+        "DELETE FROM ptilo_local_source_bookmarks WHERE canonicalKey = ?1;",
+        params![key],
+    )
+    .map_err(sql_err)?;
+    Ok(key)
+}
+
+pub(crate) fn upsert_local_source_bookmark(
     conn: &Connection,
     params: &Value,
     now_ms: i64,
@@ -950,6 +1001,162 @@ fn extract_url_ext(url: &str) -> Option<String> {
     } else {
         None
     }
+}
+
+pub(crate) fn resolve_follow_canonical_key(params: &Value) -> Result<String, PtiloError> {
+    if let Some(k) = params
+        .get("canonicalKey")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Ok(k.to_string());
+    }
+    let src = params
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let svc = params
+        .get("service")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let aid = params
+        .get("artistId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    if !src.is_empty() && !aid.is_empty() {
+        if !svc.is_empty() {
+            return Ok(format!("booru:{src}:{svc}:{aid}"));
+        }
+        return Ok(format!("booru:{src}:{aid}"));
+    }
+    Err(PtiloError::InvalidArgument {
+        message: "requires canonicalKey or sourceId + artistId".into(),
+    })
+}
+
+pub(crate) fn upsert_local_source_follow(
+    conn: &Connection,
+    params: &Value,
+    now_ms: i64,
+) -> Result<String, PtiloError> {
+    let key = resolve_follow_canonical_key(params)?;
+    let stripped = key.strip_prefix("booru:").unwrap_or(&key);
+    let parts: Vec<&str> = stripped.split(':').collect();
+    let src_default = parts.first().copied().unwrap_or("external");
+    let (svc_default, aid_default) = if parts.len() >= 3 {
+        (parts[1], parts[2..].join(":"))
+    } else if parts.len() == 2 {
+        ("", parts[1].to_string())
+    } else {
+        ("", stripped.to_string())
+    };
+    let source_id = params
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(src_default);
+    let engine = params
+        .get("engine")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(source_id);
+    let service = params
+        .get("service")
+        .and_then(Value::as_str)
+        .unwrap_or(svc_default);
+    let artist_id = params
+        .get("artistId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&aid_default);
+    let artist_name = params
+        .get("artistName")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(artist_id);
+    let avatar_url = params
+        .get("avatarUrl")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let followed_at = params
+        .get("followedAtEpochMs")
+        .and_then(Value::as_i64)
+        .unwrap_or(now_ms);
+    conn.execute(
+        "INSERT OR REPLACE INTO ptilo_local_source_follows \
+         (canonicalKey, sourceId, engine, service, artistId, artistName, avatarUrl, followedAt) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8);",
+        params![
+            key,
+            source_id,
+            engine,
+            service,
+            artist_id,
+            artist_name,
+            avatar_url,
+            followed_at
+        ],
+    )
+    .map_err(sql_err)?;
+    Ok(key)
+}
+
+pub(crate) fn remove_local_source_follow(
+    conn: &Connection,
+    params: &Value,
+) -> Result<String, PtiloError> {
+    let key = resolve_follow_canonical_key(params)?;
+    conn.execute(
+        "DELETE FROM ptilo_local_source_follows WHERE canonicalKey = ?1;",
+        params![key],
+    )
+    .map_err(sql_err)?;
+    Ok(key)
+}
+
+pub(crate) fn list_local_source_follows(
+    conn: &Connection,
+    params: &Value,
+) -> Result<Vec<Value>, PtiloError> {
+    let src_filter = params
+        .get("sourceId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty());
+    let mut stmt = conn
+        .prepare(
+            "SELECT canonicalKey, sourceId, engine, service, artistId, artistName, avatarUrl, followedAt \
+             FROM ptilo_local_source_follows ORDER BY followedAt DESC;",
+        )
+        .map_err(sql_err)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(json!({
+                "canonicalKey": r.get::<_, String>(0)?,
+                "sourceId": r.get::<_, String>(1)?,
+                "engine": r.get::<_, String>(2)?,
+                "service": r.get::<_, String>(3)?,
+                "artistId": r.get::<_, String>(4)?,
+                "artistName": r.get::<_, String>(5)?,
+                "avatarUrl": r.get::<_, String>(6)?,
+                "followedAtEpochMs": r.get::<_, i64>(7)?,
+            }))
+        })
+        .map_err(sql_err)?;
+    let mut out = Vec::new();
+    for r in rows {
+        let item = r.map_err(sql_err)?;
+        if let Some(sf) = src_filter
+            && item.get("sourceId").and_then(Value::as_str) != Some(sf)
+        {
+            continue;
+        }
+        out.push(item);
+    }
+    Ok(out)
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {

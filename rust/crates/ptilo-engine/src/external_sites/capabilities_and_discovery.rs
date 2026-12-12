@@ -235,6 +235,18 @@ pub fn site_capabilities_json(engine: ExternalSiteEngine, source_id: &str) -> Va
         ),
     };
 
+    let supports_popular_date = matches!(
+        engine,
+        ExternalSiteEngine::Danbooru | ExternalSiteEngine::Moebooru
+    );
+    let supports_ratings = !matches!(
+        engine,
+        ExternalSiteEngine::Pawchive
+            | ExternalSiteEngine::CreatorArchive
+            | ExternalSiteEngine::Arena
+            | ExternalSiteEngine::Fapello
+    );
+
     json!({
         "sourceId": source_id,
         "engine": engine,
@@ -242,6 +254,8 @@ pub fn site_capabilities_json(engine: ExternalSiteEngine, source_id: &str) -> Va
         "supportsAutocomplete": supports_autocomplete,
         "autocompleteMinChars": autocomplete_min_chars,
         "supportsPopular": supports_popular,
+        "supportsPopularDate": supports_popular_date,
+        "supportsRatings": supports_ratings,
         "popularRanges": popular_ranges,
         "supportsNotes": supports_notes,
         "supportsComments": supports_comments,
@@ -605,7 +619,20 @@ pub async fn fetch_popular_posts(
                     "month" => "popular_by_month.json",
                     _ => "popular_by_day.json",
                 };
-                format!("{base}/post/{endpoint}")
+                let mut url = format!("{base}/post/{endpoint}");
+                if let Some(d) = date.map(str::trim).filter(|s| !s.is_empty()) {
+                    let parts: Vec<&str> = d.split('-').collect();
+                    if parts.len() == 3
+                        && parts[0].len() == 4
+                        && parts.iter().all(|p| p.bytes().all(|b| b.is_ascii_digit()))
+                    {
+                        url.push_str(&format!(
+                            "?year={}&month={}&day={}",
+                            parts[0], parts[1], parts[2]
+                        ));
+                    }
+                }
+                url
             };
             let raw = classic_booru::get_json(engine, &url, creds).await?;
             let (items, count) =
@@ -615,8 +642,14 @@ pub async fn fetch_popular_posts(
                 items,
                 next_cursor: has_next.then(|| (page + 1).to_string()),
                 has_next_page: has_next,
-                plan: json!({ "requestUrl": url, "scale": scale }),
+                plan: json!({ "requestUrl": url, "scale": scale, "date": date }),
             })
+        }
+        ExternalSiteEngine::Wallhaven => {
+            super::booruflow_adapters::fetch_wallhaven_toplist(
+                source_id, base_url, range, page, ratings, creds,
+            )
+            .await
         }
         _ => {
             let req = ExternalSearchRequest {

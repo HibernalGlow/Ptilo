@@ -3,7 +3,7 @@ use ptilo_storage::recommendation_history_repo::Lookup;
 
 const NOW: i64 = 1_800_000_000_000;
 
-fn setup() -> Connection {
+pub(super) fn setup() -> Connection {
     let conn = Connection::open_in_memory().unwrap();
     conn.execute_batch("CREATE TABLE ptilo_accounts (userId INTEGER,accessToken TEXT,refreshToken TEXT,isActive INTEGER);
         INSERT INTO ptilo_accounts VALUES (1,'a','r',1),(2,'b','r',0);

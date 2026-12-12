@@ -68,6 +68,11 @@ fn plan(conn: &Connection, request: &FeedRequest) -> Result<FeedStep, PtiloError
         }
         return Ok(FeedStep::Saved(batch, offset));
     }
+    // Archive sync can introduce newer ID-only batches. Restore a displayable
+    // feed first, while keeping those batches accessible from history.
+    if let Some(batch) = read.latest_displayable_feed(kind)? {
+        return Ok(FeedStep::Saved(batch, 0));
+    }
     let batch = read.list(&[kind], None, 0, 1)?.pop();
     Ok(match batch {
         Some(batch) if batch.item_count > 0 || batch.next_cursor.is_some() => {
@@ -398,4 +403,75 @@ fn map_artist(preview: &UserPreview) -> Option<Value> {
 
 fn account_changed() -> PixivError {
     PixivError::Status(reqwest::StatusCode::CONFLICT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::setup;
+    use super::*;
+    use ptilo_storage::recommendation_history_repo::SyncedBatch;
+
+    #[test]
+    fn feed_restore_prefers_saved_works_over_newer_cloud_references() {
+        let mut conn = setup();
+        let tx = conn.transaction().unwrap();
+        let repo = HistoryWrite::new(&tx, 1);
+        let snapshot =
+            json!({"id":10,"title":"Saved work","previewUrl":"https://i.pximg.net/saved.jpg"});
+        let now = 1_800_000_000_000;
+        save_page(
+            &repo,
+            SavePage {
+                recommendation_type: RecommendationType::Illust,
+                batch_id: None,
+                request_cursor: None,
+                next_cursor: None,
+                items: vec![snapshot.clone()],
+            },
+            Retention::new(500, 0),
+            now - 1000,
+        )
+        .unwrap();
+        let synced_id = "synced-illust";
+        repo.merge_archive(
+            RecommendationArchive {
+                batches: vec![SyncedBatch {
+                    id: synced_id.into(),
+                    kind: RecommendationType::Illust,
+                    created_at: now,
+                    updated_at: now,
+                    works: vec![20, 21],
+                }],
+                ..Default::default()
+            },
+            now,
+        )
+        .unwrap();
+        tx.commit().unwrap();
+
+        let mut request: FeedRequest = from_value(&json!({
+            "accountId":1,"recommendationType":"illust"
+        }))
+        .unwrap();
+        let read = History::new(&conn, 1);
+        let FeedStep::Saved(batch, offset) = plan(&conn, &request).unwrap() else {
+            panic!("restore should use the saved feed");
+        };
+        assert_eq!(
+            saved(&read, &batch, offset, 30).unwrap()["data"]["items"][0],
+            snapshot
+        );
+        assert_eq!(
+            read.list(&[RecommendationType::Illust], None, 0, 1)
+                .unwrap()[0]
+                .id,
+            synced_id
+        );
+
+        request.batch_id = Some(synced_id.into());
+        let FeedStep::Saved(batch, _) = plan(&conn, &request).unwrap() else {
+            panic!("an explicit history batch should remain accessible");
+        };
+        assert_eq!(batch.id, synced_id);
+    }
 }
