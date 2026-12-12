@@ -24,16 +24,10 @@ Future<void> showPtiloTopBarCustomizer(
   String brandTitle = 'Ptilo',
   String? sectionHeaderTitle,
 }) {
-  return showModalBottomSheet<void>(
+  return VenireAdaptiveSheet.show<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (sheetContext) => _PtiloTopBarCustomizerSheet(
+    fitsContent: true,
+    builder: (sheetContext, _) => _PtiloTopBarCustomizerSheet(
       settingsStore: settingsStore,
       pageId: pageId,
       pageTitle: pageTitle,
@@ -743,7 +737,7 @@ class _ActionRuleListCard extends StatelessWidget {
               return Column(
                 children: [
                   if (i > 0)
-                    Divider(
+                    VenireDivider(
                       height: 1,
                       indent: 16,
                       endIndent: 16,

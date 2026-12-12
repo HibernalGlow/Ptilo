@@ -155,121 +155,48 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
       await registry.refresh();
     }
     if (!context.mounted) return;
+    Rect? anchorRect;
     final box = context.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final pos = RelativeRect.fromRect(
-      Rect.fromPoints(
-        box.localToGlobal(Offset.zero, ancestor: overlay),
-        box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
-      ),
-      Offset.zero & overlay.size,
-    );
+    if (box != null && box.hasSize) {
+      anchorRect = box.localToGlobal(Offset.zero) & box.size;
+    }
 
     final ordered = registry.orderedWorkspaces.isNotEmpty
         ? registry.orderedWorkspaces
         : registry.workspaces;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final active = registry.activeWorkspace;
+    final useBrandLogo = active == null || active.id == 'ptilo';
 
-    final selected = await showMenu<String>(
-      context: context,
-      position: pos,
-      constraints: const BoxConstraints(minWidth: 248, maxWidth: 300),
-      items: [
-        PopupMenuItem<String>(
-          enabled: false,
-          height: 32,
-          child: Text(
-            t.ptilo.ws_switch_title,
-            style: textTheme.labelMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
+    final result = await showVenireWorkspaceSwitcher(
+      context,
+      workspaces: [
         for (final ws in ordered)
-          PopupMenuItem<String>(
-            value: 'switch:${ws.id}',
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 15,
-                  backgroundColor: ws.id == registry.activeWorkspaceId
-                      ? (ws.resolvedAccentColor ?? scheme.primary)
-                      : (ws.resolvedAccentColor?.withValues(alpha: 0.22) ??
-                            scheme.surfaceContainerHighest),
-                  child: Text(
-                    ws.icon
-                        .substring(0, ws.icon.length.clamp(0, 2))
-                        .toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: ws.id == registry.activeWorkspaceId
-                          ? scheme.onPrimary
-                          : (ws.resolvedAccentColor ?? scheme.onSurfaceVariant),
-                    ),
+          VenireSidebarWorkspaceItem(
+            id: ws.id,
+            name: ws.name,
+            iconText: ws.icon,
+            subtitle: ws.subtitle.isNotEmpty
+                ? ws.subtitle
+                : t.ptilo.ws_provider_count(
+                    ph1: ws.enabledInstanceIds.length,
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${ws.name}${ws.pinned ? ' ★' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyMedium?.copyWith(
-                          fontWeight: ws.id == registry.activeWorkspaceId
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
-                      ),
-                      Text(
-                        ws.subtitle.isNotEmpty
-                            ? ws.subtitle
-                            : t.ptilo.ws_provider_count(
-                                ph1: ws.enabledInstanceIds.length,
-                              ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (ws.id == registry.activeWorkspaceId)
-                  Text(
-                    t.ptilo.ws_current_badge,
-                    style: textTheme.labelSmall?.copyWith(
-                      color: ws.resolvedAccentColor ?? scheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-              ],
-            ),
+            badgeText: '${ws.enabledInstanceIds.length}源',
+            accentColor: ws.resolvedAccentColor,
+            pinned: ws.pinned,
           ),
-        const PopupMenuDivider(),
-        PopupMenuItem<String>(
-          value: '__manage__',
-          child: Text(
-            t.ptilo.ws_manage_entry,
-            style: textTheme.bodyMedium?.copyWith(
-              color: scheme.primary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
       ],
+      activeWorkspaceId: registry.activeWorkspaceId,
+      initialMode: VenireWorkspaceSwitcherMode.fullscreen,
+      anchorRect: anchorRect,
+      menuTitle: t.ptilo.ws_switch_title,
+      manageLabel: t.ptilo.ws_manage_entry,
+      currentBadgeLabel: t.ptilo.ws_current_badge,
+      showManageAction: true,
+      activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 36) : null,
     );
 
-    if (!context.mounted || selected == null) return;
-    if (selected == '__manage__') {
+    if (!context.mounted || result == null) return;
+    if (result.manageRequested) {
       await showPtiloWorkspaceManagerDialog(
         context,
         registry: registry,
@@ -277,8 +204,8 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
       );
       return;
     }
-    if (selected.startsWith('switch:')) {
-      final targetId = selected.substring('switch:'.length);
+    final targetId = result.selectedWorkspaceId;
+    if (targetId != null) {
       if (targetId == registry.activeWorkspaceId) return;
       await registry.switchTo(
         targetId,
@@ -287,9 +214,9 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
           'activeSearchSourceId': workspaceController.activeSearchSourceId,
         },
       );
-      final active = registry.activeWorkspace;
-      if (active != null && onWorkspaceSwitched != null) {
-        await onWorkspaceSwitched!(active);
+      final switched = registry.activeWorkspace;
+      if (switched != null && onWorkspaceSwitched != null) {
+        await onWorkspaceSwitched!(switched);
       }
     }
   }
@@ -449,6 +376,57 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  FilledButton.icon(
+                    key: const ValueKey('settings_ws_open_portal_btn'),
+                    onPressed: () async {
+                      final activeWs = registry.activeWorkspace;
+                      final useBrandLogo =
+                          activeWs == null || activeWs.id == 'ptilo';
+                      final result = await showVenireWorkspaceSwitcher(
+                        context,
+                        workspaces: [
+                          for (final ws in ordered)
+                            VenireSidebarWorkspaceItem(
+                              id: ws.id,
+                              name: ws.name,
+                              iconText: ws.icon,
+                              subtitle: ws.subtitle.isNotEmpty
+                                  ? ws.subtitle
+                                  : t.ptilo.ws_provider_count(
+                                      ph1: ws.enabledInstanceIds.length,
+                                    ),
+                              badgeText: '${ws.enabledInstanceIds.length}源',
+                              accentColor: ws.resolvedAccentColor,
+                              pinned: ws.pinned,
+                            ),
+                        ],
+                        activeWorkspaceId: registry.activeWorkspaceId,
+                        initialMode: VenireWorkspaceSwitcherMode.fullscreen,
+                        menuTitle: t.ptilo.ws_switch_title,
+                        manageLabel: t.ptilo.ws_manage_entry,
+                        currentBadgeLabel: t.ptilo.ws_current_badge,
+                        activeLeading: useBrandLogo
+                            ? const PtiloBrandLogo(size: 36)
+                            : null,
+                      );
+                      if (!context.mounted || result == null) return;
+                      if (result.manageRequested) {
+                        await showPtiloWorkspaceManagerDialog(
+                          context,
+                          registry: registry,
+                          workspaceController: scope.workspaceController,
+                        );
+                        return;
+                      }
+                      final nextId = result.selectedWorkspaceId;
+                      if (nextId != null &&
+                          nextId != registry.activeWorkspaceId) {
+                        await scope.onSwitchWorkspace(nextId);
+                      }
+                    },
+                    icon: const GlyphIcon(AppGlyphs.fullscreen, size: 16),
+                    label: const Text('全屏切换舞台'),
+                  ),
                   FilledButton.tonalIcon(
                     key: const ValueKey('settings_ws_manage_btn'),
                     onPressed: () => showPtiloWorkspaceManagerDialog(
@@ -482,6 +460,76 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                 ],
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 独立可嵌入的 Ptilo 工作空间切换小组件（自动读取 [PtiloWorkspaceSwitcherScope]），
+/// 支持 1×1 / 2×1 / 2×2 / 4×2 多密度自适应布局与一键唤起全屏 Expressive 舞台。
+class PtiloWorkspaceSwitcherWidget extends StatelessWidget {
+  const PtiloWorkspaceSwitcherWidget({
+    super.key,
+    this.density = VenireWorkspaceWidgetDensity.auto,
+    this.isEditing = false,
+    this.borderless = false,
+  });
+
+  final VenireWorkspaceWidgetDensity density;
+  final bool isEditing;
+  final bool borderless;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
+    if (scope == null) return const SizedBox.shrink();
+    final registry = scope.registry;
+
+    return ListenableBuilder(
+      listenable: registry,
+      builder: (context, _) {
+        final ordered = registry.orderedWorkspaces.isNotEmpty
+            ? registry.orderedWorkspaces
+            : registry.workspaces;
+        final active = registry.activeWorkspace;
+        final useBrandLogo = active == null || active.id == 'ptilo';
+
+        return VenireWorkspaceSwitcherWidget(
+          workspaces: [
+            for (final ws in ordered)
+              VenireSidebarWorkspaceItem(
+                id: ws.id,
+                name: ws.name,
+                iconText: ws.icon,
+                subtitle: ws.subtitle.isNotEmpty
+                    ? ws.subtitle
+                    : t.ptilo.ws_provider_count(
+                        ph1: ws.enabledInstanceIds.length,
+                      ),
+                badgeText: '${ws.enabledInstanceIds.length}源',
+                accentColor: ws.resolvedAccentColor,
+                pinned: ws.pinned,
+              ),
+          ],
+          activeWorkspaceId: registry.activeWorkspaceId,
+          density: density,
+          title: t.ptilo.ws_switch_title,
+          manageLabel: t.ptilo.ws_manage_entry,
+          currentBadgeLabel: t.ptilo.ws_current_badge,
+          activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 30) : null,
+          isEditing: isEditing,
+          borderless: borderless,
+          onSelectWorkspace: (id) {
+            if (id != registry.activeWorkspaceId) {
+              scope.onSwitchWorkspace(id);
+            }
+          },
+          onManageWorkspaces: () => showPtiloWorkspaceManagerDialog(
+            context,
+            registry: registry,
+            workspaceController: scope.workspaceController,
           ),
         );
       },
@@ -926,7 +974,6 @@ Future<void> showPtiloWorkspaceEditorDialog(
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: t.ptilo.ws_name_label,
-                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -940,7 +987,6 @@ Future<void> showPtiloWorkspaceEditorDialog(
                             decoration: InputDecoration(
                               labelText: t.ptilo.ws_icon_label,
                               counterText: '',
-                              border: const OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -951,7 +997,6 @@ Future<void> showPtiloWorkspaceEditorDialog(
                             controller: subtitleCtrl,
                             decoration: InputDecoration(
                               labelText: t.ptilo.ws_subtitle_label,
-                              border: const OutlineInputBorder(),
                             ),
                           ),
                         ),
@@ -1022,40 +1067,51 @@ Future<void> showPtiloWorkspaceEditorDialog(
                       Row(
                         children: [
                           Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: selectedSearchSource,
-                              decoration: const InputDecoration(
-                                labelText: '默认搜索图源',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                              items: [
+                            child: _PtiloWsSelectField(
+                              label: '默认搜索图源',
+                              valueLabel: enabledChoices
+                                      .where(
+                                        (p) =>
+                                            p.instanceId ==
+                                            selectedSearchSource,
+                                      )
+                                      .firstOrNull
+                                      ?.label ??
+                                  (selectedSearchSource ?? ''),
+                              itemsBuilder: (_) => [
                                 for (final p in enabledChoices)
-                                  DropdownMenuItem(
-                                    value: p.instanceId,
-                                    child: Text(p.label),
+                                  VenireMoreMenuItem(
+                                    label: p.label,
+                                    checked:
+                                        p.instanceId == selectedSearchSource,
+                                    onPressed: () => setState(
+                                      () => selectedSearchSource = p.instanceId,
+                                    ),
                                   ),
                               ],
-                              onChanged: (v) =>
-                                  setState(() => selectedSearchSource = v),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue:
-                                  PtiloTab.values.any(
-                                    (t) =>
-                                        t.name.toUpperCase() == selectedHomeTab,
-                                  )
-                                  ? selectedHomeTab
-                                  : 'DISCOVER',
-                              decoration: const InputDecoration(
-                                labelText: '默认首页 Tab',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                              items: [
+                            child: _PtiloWsSelectField(
+                              label: '默认首页 Tab',
+                              valueLabel: const [
+                                    PtiloTab.recommend,
+                                    PtiloTab.discover,
+                                    PtiloTab.search,
+                                    PtiloTab.ranking,
+                                    PtiloTab.following,
+                                    PtiloTab.library,
+                                  ]
+                                      .where(
+                                        (t) =>
+                                            t.name.toUpperCase() ==
+                                            selectedHomeTab,
+                                      )
+                                      .firstOrNull
+                                      ?.labelT ??
+                                  PtiloTab.discover.labelT,
+                              itemsBuilder: (_) => [
                                 for (final tab in const [
                                   PtiloTab.recommend,
                                   PtiloTab.discover,
@@ -1064,16 +1120,23 @@ Future<void> showPtiloWorkspaceEditorDialog(
                                   PtiloTab.following,
                                   PtiloTab.library,
                                 ])
-                                  DropdownMenuItem(
-                                    value: tab.name.toUpperCase(),
-                                    child: Text(tab.labelT),
+                                  VenireMoreMenuItem(
+                                    label: tab.labelT,
+                                    checked:
+                                        tab.name.toUpperCase() ==
+                                        (PtiloTab.values.any(
+                                          (t) =>
+                                              t.name.toUpperCase() ==
+                                              selectedHomeTab,
+                                        )
+                                            ? selectedHomeTab
+                                            : 'DISCOVER'),
+                                    onPressed: () => setState(
+                                      () => selectedHomeTab =
+                                          tab.name.toUpperCase(),
+                                    ),
                                   ),
                               ],
-                              onChanged: (v) {
-                                if (v != null) {
-                                  setState(() => selectedHomeTab = v);
-                                }
-                              },
                             ),
                           ),
                         ],
@@ -1170,4 +1233,71 @@ Widget _ptiloWsToggle({
     icon: selected ? Icons.check_rounded : null,
     onTap: onTap,
   );
+}
+
+/// 统一工作区编辑器的弹出选择字段（替代原生 DropdownButtonFormField）。
+class _PtiloWsSelectField extends StatelessWidget {
+  const _PtiloWsSelectField({
+    required this.label,
+    required this.valueLabel,
+    required this.itemsBuilder,
+  });
+
+  final String label;
+  final String valueLabel;
+  final List<VenireMoreMenuItem> Function(BuildContext context) itemsBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return VenireMoreMenuButton(
+      itemsBuilder: itemsBuilder,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.55),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    valueLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            GlyphIcon(
+              AppGlyphs.chevronDown,
+              size: 16,
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

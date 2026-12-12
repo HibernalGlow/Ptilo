@@ -18,6 +18,7 @@ abstract final class PtiloTopBarPageIds {
   static const String stats = 'stats';
   static const String downloads = 'downloads';
   static const String me = 'me';
+  static const String artist = 'artist';
 
   static const List<String> all = [
     recommend,
@@ -30,6 +31,7 @@ abstract final class PtiloTopBarPageIds {
     stats,
     downloads,
     me,
+    artist,
   ];
 
   static String labelOf(String pageId) => switch (pageId) {
@@ -43,6 +45,7 @@ abstract final class PtiloTopBarPageIds {
     stats => '数据中心',
     downloads => '下载中心',
     me => '我的',
+    artist => '画师主页',
     _ => pageId,
   };
 }
