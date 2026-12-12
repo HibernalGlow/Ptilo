@@ -64,7 +64,11 @@ class PtiloExpressiveToggleChip extends StatelessWidget {
                 ),
               if (selected) ...[
                 const SizedBox(width: 4),
-                Icon(Icons.check_rounded, size: 12, color: accent),
+                VenireAutoGlyphIcon.fromIconData(
+                  Icons.check_rounded,
+                  size: 12,
+                  color: accent,
+                ),
               ],
             ],
           ),

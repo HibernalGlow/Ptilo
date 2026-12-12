@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -78,12 +81,7 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
         : (translations.$meta.locale == AppLocale.enUs ? 'en' : 'zh');
     final detailCustom = loadPtiloDetailCustomization(_store);
     final detailDef = detailCustom.defaultConfig;
-    void updateDetail(
-      PtiloDetailZoneConfig Function(PtiloDetailZoneConfig) transform,
-    ) => savePtiloDetailCustomization(
-      _store,
-      detailCustom.withDefault(transform(detailDef)),
-    );
+    final overrideCount = detailCustom.contextOverrides.length;
 
     final detailMode = switch (detailDef.presentationStyle) {
       PtiloDetailPresentationStyle.sidePanel => 'docked_right',
@@ -359,63 +357,71 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
         ),
         VenireLivePreviewItem(
           id: 'detail_layout',
-          label: t.ptilo.artwork_detail_expansion_expressive_motion,
+          label: ptiloL10n(context, '详情布局与工具区 · 组件设置', 'Detail Layout & Toolbar'),
+          description: ptiloL10n(
+            context,
+            '展开方式、固定侧栏、侧栏宽度、工具栏排序与按场景覆盖已集成在详情组件实时设置中。',
+            'Presentation style, sidebar pin/width, toolbar order, and per-context overrides live in the detail component settings.',
+          ),
           visible: true,
-          editorBuilder: (_) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 6),
-              PtiloConnectedPillGroup<String>(
-                expand: false,
-                selectedValue: detailMode,
-                onSelected: (v) => updateDetail(
-                  (c) => c.copyWith(
-                    presentationStyle: switch (v) {
-                      'floating_center' =>
-                        PtiloDetailPresentationStyle.floatingCenter,
-                      'dome_expand' => PtiloDetailPresentationStyle.domeSheet,
-                      _ => PtiloDetailPresentationStyle.sidePanel,
-                    },
+          editorBuilder: (editorCtx) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    PtiloMiniBadgePill(
+                      text: switch (detailMode) {
+                        'floating_center' => t.ptilo.floating_center,
+                        'dome_expand' => t.ptilo.dome_expand,
+                        _ => sidebarLeft ? t.ptilo.dock_left : t.ptilo.dock_right,
+                      },
+                      bg: scheme.primaryContainer,
+                      fg: scheme.onPrimaryContainer,
+                    ),
+                    PtiloMiniBadgePill(
+                      text: '${pinSidebar ? 'Pin' : 'Float'} · ${sidebarWidth}dp',
+                      bg: scheme.surfaceContainerHighest,
+                      fg: scheme.onSurfaceVariant,
+                    ),
+                    if (overrideCount > 0)
+                      PtiloMiniBadgePill(
+                        text: ptiloL10n(
+                          context,
+                          '$overrideCount 场景覆盖',
+                          '$overrideCount overrides',
+                        ),
+                        bg: scheme.tertiaryContainer,
+                        fg: scheme.onTertiaryContainer,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('stage_jump_detail_live_settings'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  onPressed: () => showPtiloDetailLiveSettingsSheet(
+                    editorCtx,
+                    controller: widget.controller,
+                    settingsStore: _store,
+                  ),
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 15),
+                  label: Text(
+                    ptiloL10n(context, '打开详情组件设置', 'Open Detail Settings'),
                   ),
                 ),
-                options: [
-                  (value: 'docked_right', label: t.ptilo.dock_right, icon: null),
-                  (
-                    value: 'floating_center',
-                    label: t.ptilo.floating_center,
-                    icon: null,
-                  ),
-                  (value: 'dome_expand', label: t.ptilo.dome_expand, icon: null),
-                ],
-              ),
-              const SizedBox(height: 6),
-              VenireSwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  ptiloL10n(context, '固定侧栏 (Pin)', 'Pin Sidebar'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                value: pinSidebar,
-                onChanged: (v) =>
-                    updateDetail((c) => c.copyWith(sidebarPinned: v)),
-              ),
-              Text(
-                '${ptiloL10n(context, '侧栏宽度', 'Sidebar Width')}: ${sidebarWidth}dp',
-                style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              VenireSlider(
-                value: sidebarWidth.toDouble(),
-                min: 280,
-                max: 640,
-                divisions: 18,
-                onChanged: (v) => updateDetail(
-                  (c) => c.copyWith(sidebarWidth: v.roundToDouble()),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         VenireLivePreviewItem(
@@ -427,6 +433,25 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
             widget.controller.toggleDanmakuSpamFilter(v);
             unawaited(_store.setValue('danmaku.spamFilterEnabled', v));
           },
+          editorBuilder: (editorCtx) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OutlinedButton.icon(
+              key: const ValueKey('stage_jump_danmaku_control_sheet'),
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+              ),
+              onPressed: () =>
+                  showPtiloDanmakuControlSheet(editorCtx, widget.controller),
+              icon: const GlyphIcon(AppGlyphs.subtitles, size: 14),
+              label: Text(
+                ptiloL10n(context, '打开弹幕控制抽屉', 'Open Danmaku Sheet'),
+              ),
+            ),
+          ),
         ),
         VenireLivePreviewItem(
           id: 'motion',

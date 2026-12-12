@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_virtual_top_bar_settings_page.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
@@ -400,6 +402,37 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                   );
                 },
               ),
+              const SizedBox(height: 6),
+              Builder(
+                builder: (btnCtx) => FilledButton.tonalIcon(
+                  key: const ValueKey('stage_jump_dock_customize'),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                  ),
+                  onPressed: () => showPtiloDockCustomizeDialog(
+                    btnCtx,
+                    expanded: widget.sidebarExpanded,
+                    settingsStore: _store,
+                    onToggleExpanded: () {
+                      widget.onToggleSidebarExpanded();
+                      unawaited(
+                        _store.setValue(
+                          'navigation.sidebarExpanded',
+                          !widget.sidebarExpanded,
+                        ),
+                      );
+                    },
+                  ),
+                  icon: const GlyphIcon(AppGlyphs.layoutTabs, size: 15),
+                  label: Text(
+                    ptiloL10n(context, '自定义侧栏与 Tab 顺序', 'Customize Dock & Tabs'),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -410,6 +443,27 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
           interaction: VenireLivePreviewInteraction.toggle,
           onVisibleChanged: (v) =>
               unawaited(_store.setValue('navigation.compactTopBar', v)),
+          editorBuilder: (editorCtx) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OutlinedButton.icon(
+              key: const ValueKey('stage_jump_virtual_top_bar'),
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+              ),
+              onPressed: () => PtiloVirtualTopBarSettingsPage.open(
+                editorCtx,
+                settingsStore: _store,
+              ),
+              icon: const GlyphIcon(AppGlyphs.sliders, size: 14),
+              label: Text(
+                ptiloL10n(context, '自定义顶部功能区', 'Customize Top Bar'),
+              ),
+            ),
+          ),
         ),
         VenireLivePreviewItem(
           id: 'bubbles',

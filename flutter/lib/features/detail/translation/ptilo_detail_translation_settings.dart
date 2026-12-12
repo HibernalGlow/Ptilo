@@ -47,27 +47,17 @@ class _TranslationSettingsDialogState
     required ValueChanged<T> onChanged,
   }) => InputDecorator(
     decoration: InputDecoration(labelText: label),
-    child: DropdownButtonHideUnderline(
-      child: DropdownButton<T>(
-        key: key,
-        value: value,
-        isExpanded: true,
-        isDense: true,
-        items: [
-          for (final option in values)
-            DropdownMenuItem(
-              value: option,
-              child: Text(
-                display(option),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-        ],
-        onChanged: (value) {
-          if (value != null) onChanged(value);
-        },
-      ),
+    child: VenireMoreMenuButton(
+      key: key,
+      child: Text(display(value), maxLines: 1, overflow: TextOverflow.ellipsis),
+      itemsBuilder: (_) => [
+        for (final option in values)
+          VenireMoreMenuItem(
+            label: display(option),
+            checked: option == value,
+            onPressed: () => onChanged(option),
+          ),
+      ],
     ),
   );
 
@@ -164,22 +154,20 @@ class _TranslationSettingsDialogState
               ),
             ),
           if (remaining.isNotEmpty)
-            DropdownButton<_Engine>(
+            VenireMoreMenuButton(
               key: const ValueKey('ptilo_translation_add_fallback'),
-              isExpanded: true,
-              hint: Text(t.addFallback),
-              items: [
+              child: Text(t.addFallback),
+              itemsBuilder: (_) => [
                 for (final engine in remaining)
-                  DropdownMenuItem(value: engine, child: Text(engine.label(t))),
-              ],
-              onChanged: (engine) {
-                if (engine != null)
-                  setState(
-                    () => _draft = _draft.copyWith(
-                      fallbacks: [...fallbacks, engine],
+                  VenireMoreMenuItem(
+                    label: engine.label(t),
+                    onPressed: () => setState(
+                      () => _draft = _draft.copyWith(
+                        fallbacks: [...fallbacks, engine],
+                      ),
                     ),
-                  );
-              },
+                  ),
+              ],
             ),
           const SizedBox(height: 12),
           _select(
