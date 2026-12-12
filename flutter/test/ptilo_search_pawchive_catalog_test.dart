@@ -226,6 +226,96 @@ void main() {
   });
 
   testWidgets(
+    'saved work opens inside the catalog bubble and back keeps favorites',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 850);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final registry = ContentSourceRegistry.instance;
+      final previous = registry.byId('pawchive');
+      registry.register(PawchiveSourceAdapter(transport: _Site()));
+      addTearDown(() {
+        if (previous == null) {
+          registry.unregister('pawchive');
+        } else {
+          registry.register(previous);
+        }
+      });
+      final backend = _Backend(fallback: LoopbackPtiloTransport());
+      backend.works.add({
+        'sourceId': 'pawchive',
+        'nativeId': 'patreon:11:42',
+        'title': 'Saved Pawchive work',
+        'authorName': 'River',
+        'pageUrls': ['https://file.pawchive.pw/work.jpg'],
+      });
+      final client = PtiloCoreClient(transport: backend);
+      final store = PtiloSettingsStore(client: client);
+      addTearDown(store.dispose);
+      try {
+        await tester.pumpWidget(
+          TranslationProvider(
+            child: MaterialApp(
+              home: PtiloInteractiveWorkspace(
+                dispatcher: _NoopDispatcher(),
+                client: client,
+                settingsStore: store,
+                embedded: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final shell = tester.widget<PtiloNavigationShell>(
+          find.byType(PtiloNavigationShell),
+        );
+        final bubbles = shell.bubbleController;
+        shell.onTabSelect(PtiloTab.search);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('ptilo_search_artists_btn')));
+        await tester.pumpAndSettle();
+        final catalog = find.byType(PtiloSearchPawchiveCatalog);
+        final strings = tester.element(catalog).pawchiveStrings;
+        await tester.tap(
+          find.byKey(const ValueKey('creator_list_tab_favorites')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(strings.favoriteWorks));
+        await tester.pumpAndSettle();
+        final workTile = find.byKey(const ValueKey('pawchive:patreon:11:42'));
+        expect(workTile, findsOneWidget);
+
+        await tester.tap(workTile);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          bubbles.activeWorkspace?.workspaceId,
+          ptiloPawchiveCatalogWorkspaceId,
+        );
+        expect(bubbles.activeWorkspace?.localDetailStack, ['patreon:11:42']);
+        expect(
+          bubbles.workspaces.where(
+            (item) => item.workspaceId == 'booru:pawchive:patreon:11',
+          ),
+          isEmpty,
+        );
+
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(workTile, findsOneWidget);
+        expect(bubbles.activeWorkspace?.localDetailStack, isEmpty);
+        expect(bubbles.isWorkspaceFocused, isTrue);
+        expect(find.text('推荐画师'), findsNothing);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
+  testWidgets(
     'creator catalog restores the settings account and shares favorites',
     (tester) async {
       SharedPreferences.setMockInitialValues({});

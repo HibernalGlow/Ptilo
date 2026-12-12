@@ -144,7 +144,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
     }
     if (current.kind == WorkspaceBubbleKind.custom &&
         current.customKind == ptiloPawchiveCatalogWorkspaceKind) {
-      return PtiloSearchPawchiveCatalog(
+      final catalog = PtiloSearchPawchiveCatalog(
         key: ObjectKey(widget.settingsStore ?? c.client),
         client: c.client,
         registry: c.sourceRegistry,
@@ -157,10 +157,16 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
             creator.effectiveName,
           );
         },
-        onOpenWork: (_, work) {
-          c.openArtistBubble(work.artistId, work.artistName);
-          c.openBubbleDetail(work.artistId, work);
-        },
+        // 作品直接在本气泡内开详情：不再先开作者页再叠一层详情，
+        // 返回时也就落回作品收藏列表，而不是被作者页截走。
+        onOpenWork: (_, work) => c.openBubbleDetail(current.workspaceId, work),
+      );
+      return _withLocalDetail(
+        context,
+        current,
+        catalog,
+        const <PtiloArtworkItem>[],
+        placeholderWhenEmpty: false,
       );
     }
     final isFloatingWindow =
@@ -316,8 +322,9 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
     BuildContext context,
     WorkspaceBubbleItem current,
     Widget body,
-    Iterable<PtiloArtworkItem> knownWorks,
-  ) {
+    Iterable<PtiloArtworkItem> knownWorks, {
+    bool placeholderWhenEmpty = true,
+  }) {
     final c = widget.controller;
     final background = KeyedSubtree(
       key: _backgroundKeys.putIfAbsent(current.workspaceId, GlobalKey.new),
@@ -480,7 +487,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         placeholderEnabled &&
         zoneConfig.presentationStyle == PtiloDetailPresentationStyle.sidePanel &&
         zoneConfig.sidebarPinned;
-    if (!showPlaceholder) return background;
+    if (!placeholderWhenEmpty || !showPlaceholder) return background;
     return PtiloDockedDetailRow(
       placement: zoneConfig.sidebarSide == PtiloDetailSidebarSide.left
           ? PtiloDetailPlacement.dockedLeft
