@@ -16,6 +16,7 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 class _Backend implements PtiloCoreTransport {
   final values = <String, Object?>{};
+  int workImports = 0;
   final works = <Map<String, Object?>>[
     {'sourceId': 'pixiv', 'nativeId': '999', 'title': 'Pixiv work'},
   ];
@@ -46,19 +47,26 @@ class _Backend implements PtiloCoreTransport {
     }
     if (method == 'pawchive.import_post_favorites') {
       expect(params, {'session': 'fixture'});
-      works.add({
-        'sourceId': 'pawchive',
-        'nativeId': 'patreon:11:42',
-        'title': 'Saved Pawchive work',
-        'authorName': 'River',
-        'pageUrls': ['https://file.pawchive.pw/work.jpg'],
-      });
-      return const PtiloBridgeResponse(
+      final firstImport = ++workImports == 1;
+      if (firstImport) {
+        works.add({
+          'sourceId': 'pawchive',
+          'nativeId': 'patreon:11:42',
+          'title': 'Saved Pawchive work',
+          'authorName': 'River',
+          'pageUrls': ['https://file.pawchive.pw/work.jpg'],
+        });
+      }
+      return PtiloBridgeResponse(
         id: '1',
         ok: true,
         result: {
           'ok': true,
-          'data': {'added': 1, 'existing': 0, 'skipped': 0},
+          'data': {
+            'added': firstImport ? 1 : 0,
+            'existing': firstImport ? 0 : 1,
+            'skipped': 0,
+          },
         },
       );
     }
@@ -194,14 +202,46 @@ void main() {
       expect(find.text(strings.noSavedWorks), findsOneWidget);
       expect(find.text('Pixiv work'), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('creator_list_accounts_btn')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('ptilo_pawchive_import_works')),
+      final importSync = find.byKey(
+        const ValueKey('ptilo_favorite_works_import_sync'),
       );
+      expect(find.text(strings.importWorks), findsOneWidget);
+      await tester.tap(importSync);
+      await tester.pumpAndSettle();
+      expect(backend.workImports, 1);
+      expect(
+        find.byKey(const ValueKey('ptilo_site_login_pawchive')),
+        findsNothing,
+      );
+      expect(find.text(strings.syncWorks), findsOneWidget);
+      expect(
+        find.text(strings.worksImported(added: 1, existing: 0)),
+        findsOneWidget,
+      );
+
+      await tester.tap(importSync);
+      await tester.pumpAndSettle();
+      expect(backend.workImports, 2);
+      expect(
+        find.text(strings.worksImported(added: 0, existing: 1)),
+        findsOneWidget,
+      );
+
+      await catalogAccount.logout();
+      await tester.pumpAndSettle();
+      await tester.tap(importSync);
+      await tester.pumpAndSettle();
+      expect(backend.workImports, 2);
+      await tester.enterText(
+        find.byKey(const ValueKey('ptilo_pawchive_secret')),
+        'session=fixture',
+      );
+      await tester.tap(find.byKey(const ValueKey('ptilo_pawchive_login')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(t.ptilo.close));
       await tester.pumpAndSettle();
+      expect(backend.workImports, 3);
+
       expect(find.text(strings.noSavedWorks), findsNothing);
       final work = find.byKey(const ValueKey('pawchive:patreon:11:42'));
       expect(work, findsOneWidget);

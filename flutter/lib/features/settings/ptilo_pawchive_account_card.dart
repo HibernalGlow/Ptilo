@@ -39,7 +39,10 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
   @override
   void initState() {
     super.initState();
-    _c.restore();
+    // The shared controller may also have listeners on the underlying page.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _c.restore();
+    });
   }
 
   @override
@@ -48,17 +51,6 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
     _secret.dispose();
     if (widget.controller == null) _c.dispose();
     super.dispose();
-  }
-
-  String _error(PawchiveAccountError e) {
-    final t = context.t.ptilo;
-    return switch (e) {
-      PawchiveAccountError.emptyInput => t.pawchive_err_empty,
-      PawchiveAccountError.invalidCredentials => t.pawchive_err_credentials,
-      PawchiveAccountError.sessionExpired => t.pawchive_err_expired,
-      PawchiveAccountError.server => t.pawchive_err_server,
-      PawchiveAccountError.network => t.pawchive_err_network,
-    };
   }
 
   Future<void> _act(Future<bool> Function() f, String? Function() ok) async {
@@ -91,7 +83,7 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
       builder: (context, _) {
         final error = _c.lastError;
         final failure = error != null
-            ? _error(error)
+            ? context.pawchiveAccountErrorMessage(error)
             : (_c.localFailure ? t.failed : null);
         return M3ECard(
           key: const ValueKey('ptilo_pawchive_account_card'),
@@ -198,21 +190,6 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
     ),
   ];
 
-  String _workImportMessage() {
-    final result = _c.lastWorkImport!;
-    final strings = context.pawchiveStrings;
-    if (result.added == 0 && result.existing == 0 && result.skipped == 0) {
-      return strings.workFavoritesEmpty;
-    }
-    final imported = strings.worksImported(
-      added: result.added,
-      existing: result.existing,
-    );
-    return result.skipped == 0
-        ? imported
-        : '$imported ${strings.worksSkipped(count: result.skipped)}';
-  }
-
   List<Widget> _actions(Translations$ptilo$zh_CN t) => [
     Wrap(
       spacing: 8,
@@ -235,7 +212,10 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
           label: Text(context.pawchiveStrings.importWorks),
           onPressed: _c.busy
               ? null
-              : () => _act(_c.importWorkFavorites, _workImportMessage),
+              : () => _act(
+                  _c.importWorkFavorites,
+                  () => context.pawchiveWorkImportMessage(_c.lastWorkImport!),
+                ),
         ),
         FilledButton.tonalIcon(
           key: const ValueKey('ptilo_pawchive_push'),
