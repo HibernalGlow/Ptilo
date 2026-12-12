@@ -7,6 +7,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_media_player/venire_media_player.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 
+import 'package:ptilo_flutter/features/settings/ptilo_media_preferences.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -14,14 +15,13 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 
 typedef PtiloLocalVideoPicker = Future<String?> Function();
 
-typedef PtiloFushiSurfaceBuilder =
-    Widget Function(
-      BuildContext context,
-      VideoPageTarget target,
-      VideoPageSettings settings,
-      BoxFit fit,
-      VoidCallback onFullscreen,
-    );
+typedef PtiloFushiSurfaceBuilder = Widget Function(
+  BuildContext context,
+  VideoPageTarget target,
+  VideoPageSettings settings,
+  BoxFit fit,
+  VoidCallback onFullscreen,
+);
 
 const List<String> _kFushiVideoExtensions = <String>[
   'mp4',
@@ -89,12 +89,6 @@ class PtiloFushiMediaPlayerPane extends StatefulWidget {
 }
 
 class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
-  static const _kBackendKey = 'media.playerBackend';
-  static const _kHwDecKey = 'media.hardwareDecode';
-  static const _kDeinterlaceKey = 'media.deinterlace';
-  static const _kAutoplayKey = 'media.autoplay';
-  static const _kPinnedKey = 'media.controlsPinned';
-  static const _kFitKey = 'media.videoFit';
   static const _kHistoryKey = 'media.fushiTestHistory';
 
   final _sourceCtrl = TextEditingController();
@@ -104,25 +98,21 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
   final _jumpKeys = List<GlobalKey>.generate(3, (_) => GlobalKey());
 
   bool _showHeaders = false;
+  bool _fullscreenOpen = false;
   int _sessionSerial = 0;
   VideoPageTarget? _activeTarget;
   String? _statusMessage;
   bool _statusIsError = false;
 
-  MediaPlayerBackendKind get _backendKind => MediaPlayerBackendKind.parse(
-    widget.settingsStore.stringValue(_kBackendKey, 'fushi'),
-  );
-  bool get _hwDec => widget.settingsStore.boolValue(_kHwDecKey, true);
-  bool get _deinterlace =>
-      widget.settingsStore.boolValue(_kDeinterlaceKey, false);
-  bool get _autoplay => widget.settingsStore.boolValue(_kAutoplayKey, true);
-  bool get _pinned => widget.settingsStore.boolValue(_kPinnedKey, false);
-  String get _fitName => widget.settingsStore.stringValue(_kFitKey, 'contain');
-  BoxFit get _videoFit => switch (_fitName) {
-    'cover' => BoxFit.cover,
-    'fill' => BoxFit.fill,
-    _ => BoxFit.contain,
-  };
+  PtiloMediaPreferences get _preferences =>
+      PtiloMediaPreferences(widget.settingsStore);
+  MediaPlayerBackendKind get _backendKind => _preferences.backend;
+  bool get _hwDec => _preferences.hardwareDecode;
+  bool get _deinterlace => _preferences.deinterlace;
+  bool get _autoplay => _preferences.autoplay;
+  bool get _pinned => _preferences.controlsPinned;
+  String get _fitName => _preferences.fitName;
+  BoxFit get _videoFit => _preferences.fit;
 
   List<String> get _recentSources {
     final raw = widget.settingsStore.stringValue(_kHistoryKey, '').trim();
@@ -228,19 +218,8 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
     );
   }
 
-  VideoPageSettings _buildSettings(BuildContext context) {
-    final reduceMotion =
-        widget.settingsStore.boolValue('appearance.reducedMotion', false) ||
-        MediaQuery.disableAnimationsOf(context);
-    return VideoPageSettings(
-      autoplay: _autoplay,
-      controlsPinned: _pinned,
-      hardwareDecode: _hwDec,
-      deinterlace: _deinterlace,
-      reduceMotion: reduceMotion,
-      playerBackend: _backendKind,
-    );
-  }
+  VideoPageSettings _buildSettings(BuildContext context) =>
+      _preferences.settings(context);
 
   Map<String, String> _collectHeaders() {
     final headers = <String, String>{};
@@ -357,37 +336,44 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
   }
 
   Future<void> _openFullscreen(VideoPageTarget target) async {
-    final settings = _buildSettings(context);
-    await showVenireOverlay<void>(
-      context: context,
-      barrierColor: Colors.black87,
-      builder: (dialogCtx) => Dialog.fullscreen(
-        backgroundColor: Colors.black,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: _buildSurface(
-                dialogCtx,
-                target: target,
-                settings: settings,
-                onFullscreen: () => Navigator.of(dialogCtx).pop(),
-                isFullscreen: true,
+    setState(() => _fullscreenOpen = true);
+    try {
+      await showVenireOverlay<void>(
+        context: context,
+        barrierColor: Colors.black87,
+        builder: (dialogCtx) => Dialog.fullscreen(
+          backgroundColor: Colors.black,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ListenableBuilder(
+                  listenable: widget.settingsStore,
+                  builder: (context, _) => _buildSurface(
+                    context,
+                    target: target,
+                    settings: _buildSettings(context),
+                    onFullscreen: () => Navigator.of(dialogCtx).pop(),
+                    isFullscreen: true,
+                  ),
+                ),
               ),
-            ),
-            Positioned(
-              top: 16,
-              right: 16,
-              child: FilledButton.tonalIcon(
-                key: const ValueKey('fushi_media_fullscreen_close'),
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                icon: const GlyphIcon(AppGlyphs.close, size: 16),
-                label: Text(ptiloL10n(dialogCtx, '退出全屏', 'Exit Fullscreen')),
+              PositionedDirectional(
+                top: 16,
+                start: 16,
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('fushi_media_fullscreen_close'),
+                  onPressed: () => Navigator.of(dialogCtx).pop(),
+                  icon: const GlyphIcon(AppGlyphs.close, size: 16),
+                  label: Text(ptiloL10n(dialogCtx, '退出全屏', 'Exit Fullscreen')),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => _fullscreenOpen = false);
+    }
   }
 
   Widget _buildSurface(
@@ -407,7 +393,17 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
       );
     }
     return VideoPageSurface(
-      key: ValueKey('fushi_surface_${target.pageIndex}_${_backendKind.name}'),
+      key: ValueKey('fushi_surface_${target.pageIndex}'),
+      onBackendChanged: (kind) => widget.settingsStore.setValue(
+        PtiloMediaPreferences.backendKey,
+        kind.name,
+      ),
+      onControlsPinnedChanged: (pinned) => widget.settingsStore.setValue(
+        PtiloMediaPreferences.controlsPinnedKey,
+        pinned,
+      ),
+      participatesInReaderBindings: false,
+      active: isFullscreen || !_fullscreenOpen,
       target: target,
       labels: _buildVideoLabels(context),
       settings: settings,
@@ -814,7 +810,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
             keyPrefix: 'fushi_media_backend',
             selectedValue: _backendKind,
             onSelected: (kind) {
-              store.setValue(_kBackendKey, kind.name);
+              store.setValue(PtiloMediaPreferences.backendKey, kind.name);
               setState(() {});
             },
             options: [
@@ -835,7 +831,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
             keyPrefix: 'fushi_media_fit',
             selectedValue: _fitName,
             onSelected: (mode) {
-              store.setValue(_kFitKey, mode);
+              store.setValue(PtiloMediaPreferences.fitKey, mode);
               setState(() {});
             },
             options: [
@@ -865,7 +861,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
             title: ptiloL10n(context, '启用硬件解码 (hwdec)', 'Hardware Decode'),
             value: _hwDec,
             onChanged: (v) {
-              store.setValue(_kHwDecKey, v);
+              store.setValue(PtiloMediaPreferences.hardwareDecodeKey, v);
               setState(() {});
             },
           ),
@@ -877,7 +873,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
             title: ptiloL10n(context, '去隔行扫描 (Deinterlace)', 'Deinterlace'),
             value: _deinterlace,
             onChanged: (v) {
-              store.setValue(_kDeinterlaceKey, v);
+              store.setValue(PtiloMediaPreferences.deinterlaceKey, v);
               setState(() {});
             },
           ),
@@ -889,7 +885,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
             title: ptiloL10n(context, '加载后自动播放', 'Autoplay on Load'),
             value: _autoplay,
             onChanged: (v) {
-              store.setValue(_kAutoplayKey, v);
+              store.setValue(PtiloMediaPreferences.autoplayKey, v);
               setState(() {});
             },
           ),
@@ -901,7 +897,7 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
             title: ptiloL10n(context, '常驻控制栏', 'Pin Control Overlay'),
             value: _pinned,
             onChanged: (v) {
-              store.setValue(_kPinnedKey, v);
+              store.setValue(PtiloMediaPreferences.controlsPinnedKey, v);
               setState(() {});
             },
           ),
@@ -911,7 +907,22 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.settingsStore,
+    builder: (context, _) => _buildPane(context),
+  );
+
+  Widget _buildPane(BuildContext context) {
+    final sections = ptiloSettingSubsectionsFor(
+      context,
+      PtiloSettingSection.fushiMedia,
+    );
+    Widget anchor(int index, Widget child) => VenireSettingSectionAnchor(
+      sectionId: sections[index].id,
+      title: sections[index].title,
+      icon: sections[index].icon,
+      child: child,
+    );
     final scheme = Theme.of(context).colorScheme;
     return VenireExpressiveThemeBridge(
       child: PtiloSettingsDetailScrollScaffold(
@@ -920,20 +931,14 @@ class _PtiloFushiMediaPlayerPaneState extends State<PtiloFushiMediaPlayerPane> {
         restorationId: 'section_fushiMedia_scroll',
         backgroundColor: ptiloSettingsPaneBackground(scheme),
         anchorKeys: _jumpKeys,
-        declaredSections: ptiloSettingSubsectionsFor(
-          context,
-          PtiloSettingSection.fushiMedia,
-        ),
+        declaredSections: sections,
         header: PtiloSettingsPaneHeader(
           section: PtiloSettingSection.fushiMedia,
           onBack: widget.onBack,
         ),
         children: [
-          KeyedSubtree(key: _jumpKeys[0], child: _buildSourceCard(context)),
-          VenireSettingsWideSlot(
-            key: _jumpKeys[1],
-            child: _buildStageCard(context),
-          ),
+          anchor(0, _buildSourceCard(context)),
+          VenireSettingsWideSlot(child: anchor(1, _buildStageCard(context))),
           KeyedSubtree(key: _jumpKeys[2], child: _buildDecoderCard(context)),
         ],
       ),

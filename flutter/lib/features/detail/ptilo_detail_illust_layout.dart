@@ -36,7 +36,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
         presentationStyle: widget.presentationStyle,
         sidebarSide: widget.sidebarSide,
         sidebarPinned: widget.sidebarPinned,
-        onOpenReader: () => widget.onOpenReader(_activePage),
+        onOpenReader: () => _openMediaPage(_activePage),
         onTogglePinned: widget.onTogglePinned,
         onPinToBubble: widget.onPinToBubble,
         onChangeStyle: widget.onChangeStyle,
@@ -125,7 +125,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
         : PtiloDetailExtensionSlotsCard(
             artwork: art,
             booruMeta: resolvedBooruMeta,
-            onOpenPixivOrigin: (_) => widget.onOpenReader(_activePage),
+            onOpenPixivOrigin: (_) => _openMediaPage(_activePage),
             onSearchPoolTag: widget.onOpenTagSearch,
             sourceDisplayName:
                 widget.controller.sourceCapabilities.displayNameOf,

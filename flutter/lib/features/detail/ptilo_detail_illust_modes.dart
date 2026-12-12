@@ -16,6 +16,8 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_external_video_player.dart';
+
 import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
@@ -397,7 +399,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         );
         _viewerSwipeProgress = 0;
         _invalidateSpatialLayout();
-        if (open) widget.onOpenReader(_activePage);
+        if (open) _openMediaPage(_activePage);
       case SpatialAxisLock.none:
         break;
     }
@@ -462,16 +464,44 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     return KeyEventResult.ignored;
   }
 
+  List<String> _mediaPages() {
+    final art = widget.artwork;
+    final detailUrls = widget.controller.detailCache[art.id]?.pageUrls;
+    final pages = detailUrls != null && detailUrls.isNotEmpty
+        ? detailUrls
+        : art.resolvedMediaUrls;
+    if (art.videoUrls.isEmpty) return pages;
+    return [...pages, ...art.videoUrls.where((url) => !pages.contains(url))];
+  }
+
+  void _openMediaPage(int index) {
+    final artwork = widget.artwork;
+    final pages = _mediaPages();
+    if (index >= 0 &&
+        index < pages.length &&
+        artwork.videoUrls.contains(pages[index])) {
+      showPtiloExternalVideoPlayer(
+        context,
+        artwork: artwork,
+        urls: pages.where(artwork.videoUrls.contains).toList(growable: false),
+        selectedUrl: pages[index],
+        settingsStore: widget.settingsStore,
+      );
+      return;
+    }
+    widget.onOpenReader(index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     final art = widget.artwork;
     final scheme = Theme.of(context).colorScheme;
     final detail = c.detailCache[art.id];
-    final pageUrls = (detail != null && detail.pageUrls.isNotEmpty)
-        ? detail.pageUrls
-        : art.resolvedMediaUrls;
-    final totalPages = math.max(1, math.max(pageUrls.length, art.pageCount));
+    final pageUrls = _mediaPages();
+    final totalPages = art.videoUrls.isEmpty
+        ? math.max(1, math.max(pageUrls.length, art.pageCount))
+        : pageUrls.length;
     final comments =
         widget.commentsOverride ??
         c.commentsCache[art.id] ??
@@ -508,12 +538,17 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       lastDecodeWidth = decodeWidth;
       lastSideFirst = _sideFirst;
 
+      final videoCover = art.videoUrls.contains(art.previewUrl)
+          ? ''
+          : art.previewUrl;
       Widget pageTile(int idx) {
         final url = idx < pageUrls.length ? pageUrls[idx] : art.previewUrl;
         final isFocused = idx == _activePage;
-        final imageBody = url.isNotEmpty
+        final isVideo = art.videoUrls.contains(url);
+        final imageUrl = isVideo ? videoCover : url;
+        final imageBody = imageUrl.isNotEmpty
             ? PtiloAsyncImage(
-                url: url,
+                url: imageUrl,
                 client: c.client,
                 headers: art.mediaHeaders,
                 fallbackIcon: Icons.broken_image_outlined,
@@ -536,11 +571,29 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
             : GestureDetector(
                 key: ValueKey('ptilo_detail_image_$idx'),
                 behavior: HitTestBehavior.opaque,
-                onTap: () => widget.onOpenReader(idx),
+                onTap: () => _openMediaPage(idx),
                 child: imageBody,
               );
-        final cardChild =
-            (idx == 0 && extExtras != null && extExtras.notes.isNotEmpty)
+        final cardChild = isVideo
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  rawImage,
+                  Center(
+                    child: VenireExpressiveThemeBridge(
+                      child: M3EIconButton(
+                        tooltip: context.t.ptilo.start,
+                        semanticLabel: context.t.ptilo.start,
+                        variant: M3EIconButtonVariant.tonal,
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        onPressed: () =>
+                            isFocused ? _openMediaPage(idx) : _selectPage(idx),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : (idx == 0 && extExtras != null && extExtras.notes.isNotEmpty)
             ? PtiloNotesOverlayLayer(
                 notes: extExtras.notes,
                 imageWidth: art.width,
@@ -596,14 +649,15 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
                   widget.onPageChanged?.call(idx);
                 }
               },
-              onOpenPage: widget.onOpenReader,
+              onOpenPage: _openMediaPage,
               thumbnailBuilder: (context, idx) {
                 final url = idx < pageUrls.length
                     ? pageUrls[idx]
                     : art.previewUrl;
-                return url.isNotEmpty
+                final cover = art.videoUrls.contains(url) ? videoCover : url;
+                return cover.isNotEmpty
                     ? PtiloAsyncImage(
-                        url: url,
+                        url: cover,
                         client: c.client,
                         headers: art.mediaHeaders,
                         isThumbnail: true,
@@ -669,7 +723,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
           onDownload: () => c.enqueueDownload(art),
           onToggleBookmark: () => c.toggleBookmark(art),
           onToggleKeep: () => c.toggleKeep(art),
-          onOpenReader: () => widget.onOpenReader(_activePage),
+          onOpenReader: () => _openMediaPage(_activePage),
           isWatchLater:
               c.sourceCapabilities.isPixivBacked(art.sourceId) &&
               art.numericId > 0 &&
@@ -825,7 +879,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
                     ? 0
                     : (_compact ? 1 : SpatialAdaptiveEngine.snapDock),
               ),
-              onOpenReader: () => widget.onOpenReader(_activePage),
+              onOpenReader: () => _openMediaPage(_activePage),
               onToggleExpand: () =>
                   _hasAnyExpandedAxis ? _collapseAllAxes() : _animateAxes(y: 1),
               toolbarConfig: toolbarConfig,
