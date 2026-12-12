@@ -324,9 +324,7 @@ pub fn export_settings_shaft_json(
         .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
     let live_search_ext = crate::ptilo_compat_sync::capture_live_search_extensions(conn)?;
 
-    let account_obj = if include_account
-        && let Some(active) = load_active_account(conn)?
-    {
+    let account_obj = if include_account && let Some(active) = load_active_account(conn)? {
         let prof = load_account_profile(conn, active.user_id)?.unwrap_or_default();
         let exp: i64 = conn
             .query_row(
@@ -362,9 +360,9 @@ pub fn export_settings_shaft_json(
     Ok((doc, kv.len()))
 }
 
-/// Sanitizes widget board placements (span clamp cols 1..=4, rows 1..=3, id dedup)
-/// while preserving ADR-0027 visual customization fields (`surfaceStyle`, `chromeMode`,
-/// `shapeToken`, `groupId`).
+/// Sanitizes widget board placements (span clamp cols 1..=4, rows 1..=3,
+/// `customHeightDp` clamp 96.0..=720.0, id dedup) while preserving ADR-0027
+/// visual customization fields and any unmodeled extra item/board fields.
 pub fn sanitize_widget_boards_value(raw: &Value) -> Value {
     let mut boards_map = match raw {
         Value::Object(obj) => {
@@ -389,19 +387,47 @@ pub fn sanitize_widget_boards_value(raw: &Value) -> Value {
                 if id.is_empty() || !seen.insert(id.to_string()) {
                     continue;
                 }
-                let cols = obj.get("cols").and_then(Value::as_i64).unwrap_or(2).clamp(1, 4);
-                let rows = obj.get("rows").and_then(Value::as_i64).unwrap_or(1).clamp(1, 3);
+                let cols = obj
+                    .get("cols")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(2)
+                    .clamp(1, 4);
+                let rows = obj
+                    .get("rows")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(1)
+                    .clamp(1, 3);
                 let visible = obj.get("visible").and_then(Value::as_bool).unwrap_or(true);
-                let mut entry = Map::new();
+                let mut entry = obj.clone();
                 entry.insert("id".into(), Value::String(id.to_string()));
                 entry.insert("cols".into(), json!(cols));
                 entry.insert("rows".into(), json!(rows));
                 entry.insert("visible".into(), Value::Bool(visible));
                 for key in ["surfaceStyle", "chromeMode", "shapeToken", "groupId"] {
-                    if let Some(s) = obj.get(key).and_then(Value::as_str).map(str::trim)
-                        && !s.is_empty()
-                    {
-                        entry.insert(key.into(), Value::String(s.to_string()));
+                    match obj.get(key) {
+                        Some(Value::String(raw_s)) => {
+                            let trimmed = raw_s.trim();
+                            if trimmed.is_empty() {
+                                entry.remove(key);
+                            } else {
+                                entry.insert(key.into(), Value::String(trimmed.to_string()));
+                            }
+                        }
+                        Some(Value::Null) => {
+                            entry.remove(key);
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some(raw_h) = obj.get("customHeightDp") {
+                    match raw_h.as_f64() {
+                        Some(h) if h.is_finite() => {
+                            let clamped = h.clamp(96.0, 720.0);
+                            entry.insert("customHeightDp".into(), json!(clamped));
+                        }
+                        _ => {
+                            entry.remove("customHeightDp");
+                        }
                     }
                 }
                 cleaned.push(Value::Object(entry));
@@ -411,6 +437,13 @@ pub fn sanitize_widget_boards_value(raw: &Value) -> Value {
     }
 
     json!({ "widgetBoards": Value::Object(boards_map) })
+}
+
+pub(crate) fn should_recurse_settings_subgroup(prefix: &str, key: &str) -> bool {
+    matches!(
+        key,
+        "thumbnailBar" | "pulseHub" | "widgetBoards" | "perTargetModes"
+    ) || (prefix == "contextMenu" && key == "layout")
 }
 
 fn flatten_group_object(
@@ -442,11 +475,7 @@ fn flatten_group_object(
         }
         if let Value::Object(child) = v {
             // Keep nested maps like defaultByContext as JSON if leaf-like, or recurse for sub-groups.
-            if matches!(
-                k.as_str(),
-                "thumbnailBar" | "pulseHub" | "widgetBoards" | "perTargetModes"
-            ) || (prefix == "contextMenu" && k == "layout")
-            {
+            if should_recurse_settings_subgroup(prefix, k) {
                 flatten_group_object(&full_key, child, out_kv, stripped);
             } else {
                 let encoded = encode_json_to_kv(v);
@@ -494,13 +523,27 @@ pub fn import_settings_shaft_json(
                     .get("userId")
                     .and_then(|u| u.as_u64().or_else(|| u.as_str()?.parse().ok()))
                     .unwrap_or(0);
-                let access = acct.get("accessToken").and_then(Value::as_str).unwrap_or("").trim();
-                let refresh = acct.get("refreshToken").and_then(Value::as_str).unwrap_or("").trim();
+                let access = acct
+                    .get("accessToken")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                let refresh = acct
+                    .get("refreshToken")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
                 if user_id > 0 && (!refresh.is_empty() || !access.is_empty()) {
                     let user_name = acct.get("userName").and_then(Value::as_str).unwrap_or("");
-                    let user_account = acct.get("userAccount").and_then(Value::as_str).unwrap_or("");
+                    let user_account = acct
+                        .get("userAccount")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
                     let avatar_url = acct.get("avatarUrl").and_then(Value::as_str).unwrap_or("");
-                    let is_premium = acct.get("isPremium").and_then(Value::as_bool).unwrap_or(false);
+                    let is_premium = acct
+                        .get("isPremium")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
                     let expires_at = acct
                         .get("expiresAt")
                         .and_then(Value::as_i64)
@@ -548,7 +591,8 @@ pub fn import_settings_shaft_json(
                 continue;
             }
             "imageReadTimeoutSeconds" => {
-                let s = clamp_setting_value("network.imageReadTimeoutSeconds", &encode_json_to_kv(v));
+                let s =
+                    clamp_setting_value("network.imageReadTimeoutSeconds", &encode_json_to_kv(v));
                 kv_to_write.insert("network.imageReadTimeoutSeconds".into(), s);
                 continue;
             }
@@ -557,7 +601,8 @@ pub fn import_settings_shaft_json(
                 continue;
             }
             "maxConcurrentDownloads" => {
-                let s = clamp_setting_value("download.maxConcurrentDownloads", &encode_json_to_kv(v));
+                let s =
+                    clamp_setting_value("download.maxConcurrentDownloads", &encode_json_to_kv(v));
                 kv_to_write.insert("download.maxConcurrentDownloads".into(), s.clone());
                 kv_to_write.insert("download.concurrent".into(), s);
                 continue;
@@ -568,11 +613,17 @@ pub fn import_settings_shaft_json(
                 continue;
             }
             "aiBlockExemptAuthorIds" => {
-                kv_to_write.insert("browsing.aiBlockExemptAuthorIds".into(), encode_json_to_kv(v));
+                kv_to_write.insert(
+                    "browsing.aiBlockExemptAuthorIds".into(),
+                    encode_json_to_kv(v),
+                );
                 continue;
             }
             "appLanguage" => {
-                kv_to_write.insert("appearance.legacyShaftAppLanguage".into(), encode_json_to_kv(v));
+                kv_to_write.insert(
+                    "appearance.legacyShaftAppLanguage".into(),
+                    encode_json_to_kv(v),
+                );
                 continue;
             }
             _ => {}
@@ -587,7 +638,8 @@ pub fn import_settings_shaft_json(
 
         // Known grouped nested object (e.g. "appearance": { ... }, "ptiloExtensions": { ... })
         let parsed_ext_str = if k == "ptiloExtensions" && v.is_string() {
-            v.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok())
+            v.as_str()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok())
         } else {
             None
         };
@@ -603,10 +655,17 @@ pub fn import_settings_shaft_json(
                 }
                 pending_extensions = Some(group_obj.clone());
             }
-            flatten_group_object(k, group_obj, &mut kv_to_write, &mut report.stripped_sensitive_count);
+            flatten_group_object(
+                k,
+                group_obj,
+                &mut kv_to_write,
+                &mut report.stripped_sensitive_count,
+            );
             // Mirror ptiloExtensions.detailSidebarWidthDp into cards.detailSidebarWidthDp for UI reads
             if k == "ptiloExtensions"
-                && let Some(width_str) = kv_to_write.get("ptiloExtensions.detailSidebarWidthDp").cloned()
+                && let Some(width_str) = kv_to_write
+                    .get("ptiloExtensions.detailSidebarWidthDp")
+                    .cloned()
             {
                 kv_to_write.insert("cards.detailSidebarWidthDp".into(), width_str);
             }
@@ -628,8 +687,11 @@ pub fn import_settings_shaft_json(
     }
 
     if !unknown_fields.is_empty() {
-        let encoded = serde_json::to_string(&Value::Object(unknown_fields))
-            .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+        let encoded = serde_json::to_string(&Value::Object(unknown_fields)).map_err(|e| {
+            PtiloError::Internal {
+                message: e.to_string(),
+            }
+        })?;
         conn.execute(
             "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES (?1, ?2, ?3);",
             params![UNKNOWN_FIELDS_KEY, encoded, now_ms],
@@ -638,8 +700,10 @@ pub fn import_settings_shaft_json(
     }
 
     if let Some(sanitized_boards) = pending_widget_boards {
-        let encoded = serde_json::to_string(&sanitized_boards)
-            .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+        let encoded =
+            serde_json::to_string(&sanitized_boards).map_err(|e| PtiloError::Internal {
+                message: e.to_string(),
+            })?;
         conn.execute(
             "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__widget_boards__', ?1, ?2);",
             params![encoded, now_ms],
@@ -649,10 +713,7 @@ pub fn import_settings_shaft_json(
 
     if let Some(ext_obj) = pending_extensions {
         crate::ptilo_compat_sync::extract_and_restore_from_ptilo_extensions(
-            conn,
-            &ext_obj,
-            now_ms,
-            true,
+            conn, &ext_obj, now_ms, true,
         )?;
     }
 
@@ -830,13 +891,19 @@ mod tests {
         assert_eq!(eff["network"]["directConnect"], json!(true));
         assert_eq!(eff["network"]["useSecureDns"], json!(false));
         assert_eq!(eff["network"]["imageHostMode"], json!("PIXIV_RE"));
-        assert_eq!(eff["network"]["appApiProxy"], json!("https://proxy.example.com"));
+        assert_eq!(
+            eff["network"]["appApiProxy"],
+            json!("https://proxy.example.com")
+        );
         assert_eq!(eff["download"]["maxConcurrentDownloads"], json!(16));
 
         let (exported, _) = export_settings_shaft_json(&conn, false).unwrap();
         assert_eq!(exported["autoFuckChina"], json!(true));
         assert_eq!(exported["unknownFutureFlag"], json!(42));
-        assert_eq!(exported["ptiloExtensions"]["detailSidebarWidthDp"], json!(820));
+        assert_eq!(
+            exported["ptiloExtensions"]["detailSidebarWidthDp"],
+            json!(820)
+        );
         assert_eq!(exported["cards"]["detailSidebarWidthDp"], json!(820));
         assert!(exported.get("accessToken").is_none());
         assert!(exported.get("ptiloAccount").is_none());
@@ -874,7 +941,10 @@ mod tests {
         // Opt-in export includes ptiloAccount
         let (with_acct, _) = export_settings_shaft_json(&conn, true).unwrap();
         assert_eq!(with_acct["ptiloAccount"]["userId"], json!(42));
-        assert_eq!(with_acct["ptiloAccount"]["refreshToken"], json!("refresh_tok"));
+        assert_eq!(
+            with_acct["ptiloAccount"]["refreshToken"],
+            json!("refresh_tok")
+        );
 
         // Import into fresh DB restores account and reports restoredAccounts = 1
         let conn2 = mem_conn();
@@ -945,8 +1015,17 @@ mod tests {
         assert_eq!(dan_hist["data"]["history"], json!(["ptilopsis"]));
 
         let (exported, _) = export_settings_shaft_json(&conn, false).unwrap();
-        assert_eq!(exported["ptiloExtensions"]["lastLocalRankingPresetId"], "p_1");
-        assert_eq!(exported["ptiloExtensions"]["searchPresets"][0]["sort"], "POPULAR_DESC");
-        assert_eq!(exported["ptiloExtensions"]["searchHistory"], json!(["白面鸮", "风景"]));
+        assert_eq!(
+            exported["ptiloExtensions"]["lastLocalRankingPresetId"],
+            "p_1"
+        );
+        assert_eq!(
+            exported["ptiloExtensions"]["searchPresets"][0]["sort"],
+            "POPULAR_DESC"
+        );
+        assert_eq!(
+            exported["ptiloExtensions"]["searchHistory"],
+            json!(["白面鸮", "风景"])
+        );
     }
 }

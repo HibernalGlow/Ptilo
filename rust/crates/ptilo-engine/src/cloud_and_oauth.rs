@@ -12,9 +12,11 @@ use url::Url;
 pub(crate) mod crdt_merge;
 mod delta;
 mod domain_filter;
-pub(crate) use domain_filter::settings_value_eq;
-pub use domain_filter::merge_sync_snapshots_with_flags;
+mod widget_boards_merge;
 pub(crate) use delta::APPLY_KEY as DELTA_APPLY_KEY;
+pub use domain_filter::merge_sync_snapshots_with_flags;
+pub(crate) use domain_filter::settings_value_eq;
+pub(crate) use widget_boards_merge::canonical_widget_boards_map;
 
 #[derive(Debug, Clone)]
 pub struct PkceTokenExchangeResult {
@@ -74,14 +76,20 @@ pub(crate) async fn send_pkce_token_post(
         .header("x-client-time", &now)
         .header("x-client-hash", &hash)
         .header("Referer", "https://app-api.pixiv.net/")
-        .header("User-Agent", "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)")
+        .header(
+            "User-Agent",
+            "PixivAndroidApp/5.0.234 (Android 14; Pixel 8)",
+        )
         .form(&[
             ("client_id", cfg.client_id),
             ("client_secret", cfg.client_secret),
             ("grant_type", "authorization_code"),
             ("code", code),
             ("code_verifier", verifier),
-            ("redirect_uri", "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback"),
+            (
+                "redirect_uri",
+                "https://app-api.pixiv.net/web/v1/users/auth/pixiv/callback",
+            ),
             ("include_policy", "true"),
         ])
         .send()
@@ -92,7 +100,6 @@ pub(crate) async fn send_pkce_token_post(
 pub(crate) async fn parse_pkce_token_response(
     resp: reqwest::Response,
 ) -> Result<PkceTokenExchangeResult, PtiloError> {
-
     if !resp.status().is_success() {
         return Err(PtiloError::Internal {
             message: format!("PKCE token exchange rejected with HTTP {}", resp.status()),
@@ -133,12 +140,19 @@ pub(crate) async fn parse_pkce_token_response(
         message: format!("failed to parse PKCE token response: {e}"),
     })?;
 
-    let user_id = parsed.user.id.as_u64()
+    let user_id = parsed
+        .user
+        .id
+        .as_u64()
         .or_else(|| parsed.user.id.as_str()?.parse().ok())
         .filter(|id| *id > 0)
-        .ok_or_else(|| PtiloError::Internal { message: "missing Pixiv account ID in OAuth response".into() })?;
+        .ok_or_else(|| PtiloError::Internal {
+            message: "missing Pixiv account ID in OAuth response".into(),
+        })?;
     if parsed.access_token.trim().is_empty() || parsed.refresh_token.trim().is_empty() {
-        return Err(PtiloError::Internal { message: "incomplete Pixiv OAuth credentials".into() });
+        return Err(PtiloError::Internal {
+            message: "incomplete Pixiv OAuth credentials".into(),
+        });
     }
 
     let avatar_url = parsed
@@ -161,11 +175,17 @@ pub(crate) async fn parse_pkce_token_response(
 }
 
 /// Tests remote WebDAV or GitHub sync connectivity natively in Rust.
-pub async fn test_cloud_sync(cfg: &Value, secrets: &SyncSecrets) -> Result<(bool, String), PtiloError> {
+pub async fn test_cloud_sync(
+    cfg: &Value,
+    secrets: &SyncSecrets,
+) -> Result<(bool, String), PtiloError> {
     if delta::is_enabled(cfg) {
         return delta::test_connection(cfg, secrets).await;
     }
-    let provider = cfg.get("provider").and_then(Value::as_str).unwrap_or("NONE");
+    let provider = cfg
+        .get("provider")
+        .and_then(Value::as_str)
+        .unwrap_or("NONE");
     let client = Client::new();
     match provider {
         "WEBDAV" => {
@@ -178,7 +198,11 @@ pub async fn test_cloud_sync(cfg: &Value, secrets: &SyncSecrets) -> Result<(bool
             }
         }
         "GITHUB" => {
-            let repo = cfg.get("githubRepo").and_then(Value::as_str).unwrap_or("").trim();
+            let repo = cfg
+                .get("githubRepo")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if repo.is_empty() || secrets.github_token.is_empty() {
                 return Ok((false, "请先配置 GitHub 仓库与 Token".into()));
             }
@@ -189,7 +213,9 @@ pub async fn test_cloud_sync(cfg: &Value, secrets: &SyncSecrets) -> Result<(bool
                 .send()
                 .await;
             match resp {
-                Ok(r) if r.status().is_success() => Ok((true, format!("GitHub 仓库连接通过（{repo}）"))),
+                Ok(r) if r.status().is_success() => {
+                    Ok((true, format!("GitHub 仓库连接通过（{repo}）")))
+                }
                 Ok(r) => Ok((false, format!("GitHub 返回 HTTP {}", r.status().as_u16()))),
                 Err(e) => Ok((false, format!("GitHub 连接失败: {e}"))),
             }
@@ -203,11 +229,18 @@ fn shared_webdav(
     cfg: &Value,
     secrets: &SyncSecrets,
 ) -> Result<Option<(venire_sync_core::WebDavClient, String)>, PtiloError> {
-    let base = cfg.get("webDavUrl").and_then(Value::as_str).unwrap_or("").trim();
+    let base = cfg
+        .get("webDavUrl")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     if base.is_empty() {
         return Ok(None);
     }
-    let user = cfg.get("webDavUsername").and_then(Value::as_str).unwrap_or("");
+    let user = cfg
+        .get("webDavUsername")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let remote = cfg
         .get("webDavRemotePath")
         .and_then(Value::as_str)
@@ -215,12 +248,16 @@ fn shared_webdav(
         .to_string();
     let agent = reqwest_middleware::ClientBuilder::new(Client::new()).build();
     let client = venire_sync_core::WebDavClient::new(agent, base, user, &secrets.webdav_password)
-        .map_err(|e| PtiloError::InvalidArgument { message: format!("WebDAV 配置不完整: {e}") })?;
+        .map_err(|e| PtiloError::InvalidArgument {
+        message: format!("WebDAV 配置不完整: {e}"),
+    })?;
     Ok(Some((client, remote)))
 }
 
 fn sync_err(prefix: &str, e: venire_sync_core::SyncError) -> PtiloError {
-    PtiloError::Internal { message: format!("{prefix}: {e}") }
+    PtiloError::Internal {
+        message: format!("{prefix}: {e}"),
+    }
 }
 
 /// Pushes current settings & widget boards snapshot to WebDAV or GitHub natively in Rust.
@@ -239,7 +276,10 @@ pub async fn push_cloud_sync_bytes(
     payload_bytes: &[u8],
     is_gzip: bool,
 ) -> Result<(bool, String, String), PtiloError> {
-    let provider = cfg.get("provider").and_then(Value::as_str).unwrap_or("NONE");
+    let provider = cfg
+        .get("provider")
+        .and_then(Value::as_str)
+        .unwrap_or("NONE");
     let client = Client::new();
     match provider {
         "WEBDAV" => {
@@ -253,15 +293,24 @@ pub async fn push_cloud_sync_bytes(
             };
             match dav.upload(&remote, payload_bytes.to_vec(), ctype).await {
                 Ok(()) => Ok((true, "PUSH".into(), format!("已同步至 WebDAV（{remote}）"))),
-                Err(venire_sync_core::SyncError::Status(code)) => {
-                    Ok((false, "ERROR".into(), format!("WebDAV 写入失败: HTTP {code}")))
-                }
+                Err(venire_sync_core::SyncError::Status(code)) => Ok((
+                    false,
+                    "ERROR".into(),
+                    format!("WebDAV 写入失败: HTTP {code}"),
+                )),
                 Err(e) => Err(sync_err("WebDAV 上传失败", e)),
             }
         }
         "GITHUB" => {
-            let repo = cfg.get("githubRepo").and_then(Value::as_str).unwrap_or("").trim();
-            let branch = cfg.get("githubBranch").and_then(Value::as_str).unwrap_or("main");
+            let repo = cfg
+                .get("githubRepo")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let branch = cfg
+                .get("githubBranch")
+                .and_then(Value::as_str)
+                .unwrap_or("main");
             let file_path = cfg
                 .get("githubFilePath")
                 .and_then(Value::as_str)
@@ -306,9 +355,17 @@ pub async fn push_cloud_sync_bytes(
                     message: format!("GitHub 同步失败: {e}"),
                 })?;
             if put_resp.status().is_success() {
-                Ok((true, "PUSH".into(), format!("已推送至 GitHub（{repo}/{file_path}）")))
+                Ok((
+                    true,
+                    "PUSH".into(),
+                    format!("已推送至 GitHub（{repo}/{file_path}）"),
+                ))
             } else {
-                Ok((false, "ERROR".into(), format!("GitHub 写入失败: HTTP {}", put_resp.status().as_u16())))
+                Ok((
+                    false,
+                    "ERROR".into(),
+                    format!("GitHub 写入失败: HTTP {}", put_resp.status().as_u16()),
+                ))
             }
         }
         _ => Ok((false, "NO_OP".into(), "尚未启用云同步服务".into())),
@@ -325,7 +382,11 @@ pub async fn create_github_private_repo(
             message: "缺少 GitHub Token，请先在同步配置中保存 Token".into(),
         });
     }
-    let clean_name = repo_name.trim().rsplit('/').next().unwrap_or("ptilo-sync-backup");
+    let clean_name = repo_name
+        .trim()
+        .rsplit('/')
+        .next()
+        .unwrap_or("ptilo-sync-backup");
     let client = Client::new();
     let resp = client
         .post("https://api.github.com/user/repos")
@@ -391,6 +452,40 @@ pub struct SyncMergeOutcome {
     pub remote_changed: usize,
     pub conflicts_resolved: usize,
     pub summary: String,
+    /// Highest timestamp observed in the remote snapshot (across `timestamp`,
+    /// `exportedAt`, `widgetBoardsUpdatedAt`, and `settingsUpdatedAt`), so the
+    /// local HLC can advance past a slightly-ahead peer clock.
+    pub remote_max_ts: i64,
+}
+
+pub(crate) fn is_effectively_empty(val: &Value) -> bool {
+    match val {
+        Value::Null => true,
+        Value::Array(a) => a.is_empty(),
+        Value::Object(m) => m.values().all(is_effectively_empty),
+        _ => false,
+    }
+}
+
+pub(crate) fn max_snapshot_timestamp(val: &Value) -> i64 {
+    let mut max_ts = val
+        .get("timestamp")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .max(val.get("exportedAt").and_then(Value::as_i64).unwrap_or(0))
+        .max(
+            val.get("widgetBoardsUpdatedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+        );
+    if let Some(ts_map) = val.get("settingsUpdatedAt").and_then(Value::as_object) {
+        for v in ts_map.values() {
+            if let Some(ts) = v.as_i64() {
+                max_ts = max_ts.max(ts);
+            }
+        }
+    }
+    max_ts
 }
 
 /// Pure-Rust three-way merge for Ptilo cloud sync snapshots (`settings` + `widgetBoards`),
@@ -413,8 +508,10 @@ pub fn merge_sync_snapshots(
             remote_changed: 0,
             conflicts_resolved: 0,
             summary: "首次云同步：已推送本地快照".to_string(),
+            remote_max_ts: 0,
         };
     };
+    let remote_max_ts = max_snapshot_timestamp(remote_val);
 
     let base_settings = base
         .and_then(|b| b.get("settings"))
@@ -453,6 +550,10 @@ pub fn merge_sync_snapshots(
     let mut local_changed = 0usize;
     let mut remote_changed = 0usize;
     let mut conflicts_resolved = 0usize;
+    // Anti-clobber guard: if the remote snapshot has no settings (e.g. legacy client or
+    // remote peer with settings sync disabled), never interpret missing remote keys as
+    // remote deletions of populated local settings.
+    let remote_settings_empty = remote_settings.is_none_or(serde_json::Map::is_empty);
 
     for key in all_keys {
         if key.starts_with("__")
@@ -496,7 +597,10 @@ pub fn merge_sync_snapshots(
                 (rv.cloned(), r_key_ts)
             }
             SyncConflictPolicy::MergeThreeWay => {
-                if settings_value_eq(lv, bv) {
+                if remote_settings_empty && lv.is_some() {
+                    local_changed += 1;
+                    (lv.cloned(), l_key_ts)
+                } else if settings_value_eq(lv, bv) {
                     remote_changed += 1;
                     (rv.cloned(), r_key_ts)
                 } else if settings_value_eq(rv, bv) {
@@ -507,12 +611,13 @@ pub fn merge_sync_snapshots(
                     match (lv, rv) {
                         (Some(l_val), Some(r_val)) => {
                             let (win, win_ts, chose_remote) = if key == "bookmark.pinnedAuthors" {
-                                let (w, cr) = crate::ptilo_compat_sync::merge_pinned_authors_setting_values(
-                                    bv,
-                                    l_val,
-                                    r_val,
-                                    r_key_ts > l_key_ts,
-                                );
+                                let (w, cr) =
+                                    crate::ptilo_compat_sync::merge_pinned_authors_setting_values(
+                                        bv,
+                                        l_val,
+                                        r_val,
+                                        r_key_ts > l_key_ts,
+                                    );
                                 (w, l_key_ts.max(r_key_ts), cr)
                             } else {
                                 crdt_merge::merge_lww_value(l_val, l_key_ts, r_val, r_key_ts)
@@ -556,64 +661,29 @@ pub fn merge_sync_snapshots(
         .get("widgetBoardsUpdatedAt")
         .and_then(Value::as_i64)
         .unwrap_or(remote_ts);
-    let local_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(local_boards);
-    let remote_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(remote_boards);
-    let base_wb_empty = crate::ptilo_compat_sync::is_empty_widget_boards(base_boards);
-    let (merged_boards, merged_wb_ts) = if local_boards == remote_boards || (local_wb_empty && remote_wb_empty) {
-        {
-        // Identical boards carry no new information: only keep a timestamp one side
-        // actually published. Falling back to the snapshot export time here invents
-        // a fresh `widgetBoardsUpdatedAt`, which re-chunks the snapshot and turns a
-        // clean delta PULL into a spurious MERGE upload.
-        let explicit = |v: &Value| v.get("widgetBoardsUpdatedAt").and_then(Value::as_i64).unwrap_or(0);
-        (local_boards.cloned(), explicit(local).max(explicit(remote_val)))
-    }
-    } else {
-        match policy {
-            SyncConflictPolicy::PreferLocal => {
-                local_changed += 1;
-                conflicts_resolved += 1;
-                (local_boards.cloned(), local_wb_ts)
-            }
-            SyncConflictPolicy::PreferRemote => {
-                remote_changed += 1;
-                conflicts_resolved += 1;
-                (remote_boards.cloned(), remote_wb_ts)
-            }
-            SyncConflictPolicy::MergeThreeWay => {
-                if local_boards == base_boards || (local_wb_empty && base_wb_empty && !remote_wb_empty) {
-                    remote_changed += 1;
-                    (remote_boards.cloned(), remote_wb_ts)
-                } else if remote_boards == base_boards || (remote_wb_empty && base_wb_empty && !local_wb_empty) {
-                    local_changed += 1;
-                    (local_boards.cloned(), local_wb_ts)
-                } else {
-                    conflicts_resolved += 1;
-                    match (local_boards, remote_boards) {
-                        (Some(lb), Some(rb)) => {
-                            let (win, win_ts, chose_remote) =
-                                crdt_merge::merge_lww_value(lb, local_wb_ts, rb, remote_wb_ts);
-                            if chose_remote {
-                                remote_changed += 1;
-                            } else {
-                                local_changed += 1;
-                            }
-                            (Some(win), win_ts)
-                        }
-                        (Some(lb), None) => {
-                            local_changed += 1;
-                            (Some(lb.clone()), local_wb_ts)
-                        }
-                        (None, Some(rb)) => {
-                            remote_changed += 1;
-                            (Some(rb.clone()), remote_wb_ts)
-                        }
-                        (None, None) => (None, 0),
-                    }
-                }
-            }
-        }
-    };
+    let explicit_wb_ts = local
+        .get("widgetBoardsUpdatedAt")
+        .and_then(Value::as_i64)
+        .unwrap_or(0)
+        .max(
+            remote_val
+                .get("widgetBoardsUpdatedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(0),
+        );
+    let wb_merge = widget_boards_merge::merge_widget_boards_three_way(
+        base_boards,
+        local_boards,
+        remote_boards,
+        local_wb_ts,
+        remote_wb_ts,
+        explicit_wb_ts,
+        policy,
+    );
+    local_changed += wb_merge.local_changed;
+    remote_changed += wb_merge.remote_changed;
+    conflicts_resolved += wb_merge.conflicts_resolved;
+    let (merged_boards, merged_wb_ts) = (wb_merge.merged, wb_merge.updated_at);
 
     let mut merged = json!({
         "version": 2,
@@ -692,6 +762,18 @@ pub fn merge_sync_snapshots(
                 }
             }
             SyncConflictPolicy::MergeThreeWay => {
+                // Anti-clobber guard: if the remote snapshot completely omits this domain
+                // (e.g. older client that doesn't know this domain or peer with it disabled),
+                // preserve local data instead of treating `lv == bv` as a mass remote deletion.
+                if rv.is_none() {
+                    if let Some(val) = lv {
+                        merged[domain] = val.clone();
+                        if !is_effectively_empty(val) {
+                            local_changed += 1;
+                        }
+                    }
+                    continue;
+                }
                 let (chosen, lc, rc, conf) = crate::ptilo_compat_sync::merge_domain_three_way(
                     domain,
                     bv,
@@ -710,7 +792,10 @@ pub fn merge_sync_snapshots(
     }
 
     let (direction, summary) = match (local_changed, remote_changed) {
-        (0, 0) => ("NO_OP".to_string(), "本地与远端已一致，无需变更".to_string()),
+        (0, 0) => (
+            "NO_OP".to_string(),
+            "本地与远端已一致，无需变更".to_string(),
+        ),
         (l, 0) => (
             "PUSH".to_string(),
             format!("三路合并完成：推送本地 {l} 项变更（冲突裁决 {conflicts_resolved}）"),
@@ -732,6 +817,7 @@ pub fn merge_sync_snapshots(
         remote_changed,
         conflicts_resolved,
         summary,
+        remote_max_ts,
     }
 }
 
@@ -742,7 +828,10 @@ pub async fn fetch_remote_sync_snapshot(
     cfg: &Value,
     secrets: &SyncSecrets,
 ) -> Result<Option<Value>, PtiloError> {
-    let provider = cfg.get("provider").and_then(Value::as_str).unwrap_or("NONE");
+    let provider = cfg
+        .get("provider")
+        .and_then(Value::as_str)
+        .unwrap_or("NONE");
     let client = Client::new();
     let now_ms = Utc::now().timestamp_millis();
     match provider {
@@ -756,7 +845,11 @@ pub async fn fetch_remote_sync_snapshot(
                 Ok(Some(_)) | Err(venire_sync_core::SyncError::Status(405)) => {}
                 Err(e) => return Err(sync_err("WebDAV 拉取失败", e)),
             }
-            let Some(bytes) = dav.download(&remote).await.map_err(|e| sync_err("WebDAV 拉取失败", e))? else {
+            let Some(bytes) = dav
+                .download(&remote)
+                .await
+                .map_err(|e| sync_err("WebDAV 拉取失败", e))?
+            else {
                 return Ok(None);
             };
             if bytes.is_empty() {
@@ -764,13 +857,19 @@ pub async fn fetch_remote_sync_snapshot(
             }
             let raw_val = crate::ptilo_compat_sync::decode_maybe_gzip_json(&bytes)?;
             Ok(Some(crate::ptilo_compat_sync::normalize_remote_snapshot(
-                &raw_val,
-                now_ms,
+                &raw_val, now_ms,
             )))
         }
         "GITHUB" => {
-            let repo = cfg.get("githubRepo").and_then(Value::as_str).unwrap_or("").trim();
-            let branch = cfg.get("githubBranch").and_then(Value::as_str).unwrap_or("main");
+            let repo = cfg
+                .get("githubRepo")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let branch = cfg
+                .get("githubBranch")
+                .and_then(Value::as_str)
+                .unwrap_or("main");
             let file_path = cfg
                 .get("githubFilePath")
                 .and_then(Value::as_str)
@@ -779,7 +878,8 @@ pub async fn fetch_remote_sync_snapshot(
             if repo.is_empty() || secrets.github_token.is_empty() {
                 return Ok(None);
             }
-            let api_url = format!("https://api.github.com/repos/{repo}/contents/{file_path}?ref={branch}");
+            let api_url =
+                format!("https://api.github.com/repos/{repo}/contents/{file_path}?ref={branch}");
             let resp = client
                 .get(&api_url)
                 .bearer_auth(&secrets.github_token)
@@ -808,16 +908,17 @@ pub async fn fetch_remote_sync_snapshot(
             if encoded.is_empty() {
                 return Ok(None);
             }
-            let decoded = BASE64_STD.decode(encoded).map_err(|e| PtiloError::Internal {
-                message: format!("GitHub 快照 Base64 解码失败: {e}"),
-            })?;
+            let decoded = BASE64_STD
+                .decode(encoded)
+                .map_err(|e| PtiloError::Internal {
+                    message: format!("GitHub 快照 Base64 解码失败: {e}"),
+                })?;
             if decoded.is_empty() {
                 return Ok(None);
             }
             let raw_val = crate::ptilo_compat_sync::decode_maybe_gzip_json(&decoded)?;
             Ok(Some(crate::ptilo_compat_sync::normalize_remote_snapshot(
-                &raw_val,
-                now_ms,
+                &raw_val, now_ms,
             )))
         }
         _ => Ok(None),
@@ -832,12 +933,14 @@ pub async fn sync_cloud_three_way(
     base_snapshot_json: Option<&str>,
     now_ms: i64,
 ) -> Result<(bool, SyncMergeOutcome), PtiloError> {
-    let provider = cfg.get("provider").and_then(Value::as_str).unwrap_or("NONE");
-    let local_val: Value = serde_json::from_str(local_snapshot_json).map_err(|e| {
-        PtiloError::Internal {
+    let provider = cfg
+        .get("provider")
+        .and_then(Value::as_str)
+        .unwrap_or("NONE");
+    let local_val: Value =
+        serde_json::from_str(local_snapshot_json).map_err(|e| PtiloError::Internal {
             message: format!("本地同步快照序列化异常: {e}"),
-        }
-    })?;
+        })?;
     if provider == "NONE" {
         return Ok((
             false,
@@ -848,6 +951,7 @@ pub async fn sync_cloud_three_way(
                 remote_changed: 0,
                 conflicts_resolved: 0,
                 summary: "尚未启用云同步服务".to_string(),
+                remote_max_ts: 0,
             },
         ));
     }
@@ -858,8 +962,11 @@ pub async fn sync_cloud_three_way(
     }
     let remote_val = fetch_remote_sync_snapshot(cfg, secrets).await?;
     let policy = SyncConflictPolicy::from_config(cfg);
-    let flags = crate::sync_backup_domains::SyncIncludeFlags::from_config_and_params(cfg, &json!({}));
-    let legacy_base = base_val.as_ref().filter(|snapshot| snapshot.get(delta::SCOPE_KEY).is_none());
+    let flags =
+        crate::sync_backup_domains::SyncIncludeFlags::from_config_and_params(cfg, &json!({}));
+    let legacy_base = base_val
+        .as_ref()
+        .filter(|snapshot| snapshot.get(delta::SCOPE_KEY).is_none());
     let (outcome, wire_snapshot) = merge_sync_snapshots_with_flags(
         legacy_base,
         &local_val,
@@ -870,11 +977,8 @@ pub async fn sync_cloud_three_way(
     );
 
     if matches!(outcome.direction.as_str(), "PUSH" | "MERGE") {
-        let cmp_env = crate::ptilo_compat_sync::build_cmp_sync_envelope_value(
-            &wire_snapshot,
-            None,
-            now_ms,
-        );
+        let cmp_env =
+            crate::ptilo_compat_sync::build_cmp_sync_envelope_value(&wire_snapshot, None, now_ms);
         let gz_bytes = crate::ptilo_compat_sync::encode_gzip_json(&cmp_env)?;
         let (ok, _dir, err_msg) = push_cloud_sync_bytes(cfg, secrets, &gz_bytes, true).await?;
         if !ok {

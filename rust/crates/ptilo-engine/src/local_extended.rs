@@ -1,4 +1,7 @@
+mod settings_activity;
+mod sync_safety;
 mod sync_snapshot;
+pub use sync_safety::{list_pre_sync_backups, restore_pre_sync_backup};
 pub use sync_snapshot::{
     SyncApplyReport, apply_merged_sync_snapshot, apply_merged_sync_snapshot_guarded,
     build_cloud_sync_snapshot_json, load_sync_base_snapshot, load_sync_hlc_watermark,
@@ -35,6 +38,13 @@ CREATE TABLE IF NOT EXISTS ptilo_settings_kv (
     value TEXT NOT NULL,
     updatedAt INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ptilo_settings_activity (
+    key TEXT NOT NULL PRIMARY KEY,
+    editCount INTEGER NOT NULL DEFAULT 0,
+    lastEditedAt INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_ptilo_settings_activity_edited
+    ON ptilo_settings_activity(lastEditedAt DESC);
 CREATE TABLE IF NOT EXISTS ptilo_browse_history (
     workId INTEGER NOT NULL,
     workType TEXT NOT NULL DEFAULT 'illust',
@@ -97,6 +107,38 @@ pub fn load_account_profile(
     )
     .optional()
     .map_err(sql_err)
+}
+
+pub fn update_account_profile(
+    conn: &Connection,
+    user_id: u64,
+    user_name: &str,
+    user_account: &str,
+    avatar_url: &str,
+    is_premium: bool,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
+    conn.execute(
+        "UPDATE ptilo_accounts SET userName = ?1, userAccount = ?2, avatarUrl = ?3, \
+         isPremium = ?4, updatedAt = ?5 WHERE userId = ?6;",
+        params![
+            user_name,
+            user_account,
+            avatar_url,
+            i64::from(is_premium),
+            now_ms,
+            user_id as i64,
+        ],
+    )
+    .map_err(sql_err)?;
+    Ok(())
+}
+
+pub fn count_accounts(conn: &Connection) -> Result<usize, PtiloError> {
+    let count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM ptilo_accounts;", [], |r| r.get(0))
+        .map_err(sql_err)?;
+    Ok(count.max(0) as usize)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -245,7 +287,10 @@ pub fn try_dispatch_extended(
         "auth.remove" => {
             let uid = req_i64(params, "userId")?;
             let affected = conn
-                .execute("DELETE FROM ptilo_accounts WHERE userId = ?1;", params![uid])
+                .execute(
+                    "DELETE FROM ptilo_accounts WHERE userId = ?1;",
+                    params![uid],
+                )
                 .map_err(sql_err)?;
             let _ = conn.execute(
                 "DELETE FROM ptilo_kv_blob WHERE namespace = 'account_expires' AND key = ?1;",
@@ -284,16 +329,31 @@ pub fn try_dispatch_extended(
             let key = req_str(params, "key")?;
             let raw_val = params.get("value").and_then(Value::as_str).unwrap_or("");
             let val = crate::settings_compat::clamp_setting_value(key, raw_val);
+            let prev_val: Option<String> = conn
+                .query_row(
+                    "SELECT value FROM ptilo_settings_kv WHERE key = ?1;",
+                    params![key],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(sql_err)?;
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES (?1, ?2, ?3);",
                 params![key, val, now_ms],
             )
             .map_err(sql_err)?;
+            if prev_val.as_deref() != Some(val.as_str()) {
+                let _ = settings_activity::record_setting_edit(conn, key, now_ms);
+            }
             envelope(json!({ "key": key, "value": val }))
         }
-        "settings.effective" => {
-            envelope(crate::settings_compat::read_effective_settings(conn))
-        }
+        "settings.activity.record" => envelope(settings_activity::dispatch_activity_record(
+            conn, params, now_ms,
+        )?),
+        "settings.activity.top" => envelope(settings_activity::dispatch_activity_top(
+            conn, params, now_ms,
+        )?),
+        "settings.effective" => envelope(crate::settings_compat::read_effective_settings(conn)),
         "settings.export" => {
             let include_account = params
                 .get("includeAccount")
@@ -302,8 +362,10 @@ pub fn try_dispatch_extended(
                 .unwrap_or(false);
             let (doc, count) =
                 crate::settings_compat::export_settings_shaft_json(conn, include_account)?;
-            let serialized = serde_json::to_string_pretty(&doc)
-                .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+            let serialized =
+                serde_json::to_string_pretty(&doc).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?;
             envelope(json!({
                 "json": serialized,
                 "count": count,
@@ -334,7 +396,11 @@ pub fn try_dispatch_extended(
         // ── Browse History ──
         "history.list" => {
             ensure_history_meta_columns(conn);
-            let limit = params.get("limit").and_then(Value::as_i64).unwrap_or(60).clamp(1, 500);
+            let limit = params
+                .get("limit")
+                .and_then(Value::as_i64)
+                .unwrap_or(60)
+                .clamp(1, 500);
             let mut stmt = conn
                 .prepare(
                     "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, tagsJson, sourceId, visitedAt \
@@ -369,16 +435,27 @@ pub fn try_dispatch_extended(
         "history.add" => {
             ensure_history_meta_columns(conn);
             let work_id = req_i64(params, "workId")?;
-            let work_type = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
+            let work_type = params
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
             let title = params.get("title").and_then(Value::as_str).unwrap_or("");
             let author_id = params.get("authorId").and_then(Value::as_i64).unwrap_or(0);
-            let author_name = params.get("authorName").and_then(Value::as_str).unwrap_or("");
+            let author_name = params
+                .get("authorName")
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let cover_url = params.get("coverUrl").and_then(Value::as_str).unwrap_or("");
             let page_count = params.get("pageCount").and_then(Value::as_i64).unwrap_or(1);
             let tags: Vec<String> = params
                 .get("tags")
                 .and_then(Value::as_array)
-                .map(|arr| arr.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(ToOwned::to_owned)
+                        .collect()
+                })
                 .unwrap_or_default();
             let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".to_string());
             let source_id = params
@@ -402,17 +479,19 @@ pub fn try_dispatch_extended(
         }
         "history.compute_stats" | "stats.compute_overview" => {
             ensure_history_meta_columns(conn);
-            let mut input: ptilo_domain::StatsComputeInput =
-                serde_json::from_value(params.clone()).map_err(|e| PtiloError::InvalidArgument {
+            let mut input: ptilo_domain::StatsComputeInput = serde_json::from_value(params.clone())
+                .map_err(|e| PtiloError::InvalidArgument {
                     message: format!("invalid stats input: {e}"),
                 })?;
             if input.history_items.is_empty() {
                 input.history_items = load_history_items_for_stats(conn)?;
             }
             let result = ptilo_domain::compute_stats_overview(&input);
-            envelope(serde_json::to_value(result).map_err(|e| PtiloError::Internal {
-                message: e.to_string(),
-            })?)
+            envelope(
+                serde_json::to_value(result).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?,
+            )
         }
 
         // ── Local Sync Config, ZIP Backup & Widget Boards (GAP-SYNC-002 / GAP-SYNC-004) ──
@@ -458,14 +537,18 @@ pub fn try_dispatch_extended(
             }
             let boards_raw = load_widget_boards_json(conn)?;
             if let Some(dst) = cfg.as_object_mut() {
-                dst.insert("widgetBoardCount".into(), json!(count_widget_boards(&boards_raw)));
+                dst.insert(
+                    "widgetBoardCount".into(),
+                    json!(count_widget_boards(&boards_raw)),
+                );
             }
             save_sync_config_and_secrets(conn, &cfg, &secrets, now_ms)?;
             envelope(cfg)
         }
         "sync.export_zip" => {
             let cfg = load_sync_config(conn)?;
-            let flags = crate::sync_backup_domains::SyncIncludeFlags::from_config_and_params(&cfg, params);
+            let flags =
+                crate::sync_backup_domains::SyncIncludeFlags::from_config_and_params(&cfg, params);
             let dest = params
                 .get("destPath")
                 .and_then(Value::as_str)
@@ -473,7 +556,8 @@ pub fn try_dispatch_extended(
                 .map(PathBuf::from)
                 .unwrap_or_else(|| std::env::temp_dir().join(format!("ptilo-backup-{now_ms}.zip")));
             let boards = load_widget_boards_json(conn)?;
-            let summary = crate::sync_backup_domains::export_backup_zip(conn, &dest, flags, &boards)?;
+            let summary =
+                crate::sync_backup_domains::export_backup_zip(conn, &dest, flags, &boards)?;
             envelope(summary)
         }
         "sync.import_zip" => {
@@ -511,15 +595,29 @@ pub fn try_dispatch_extended(
             } else {
                 "{}".to_string()
             };
+            let canonical_raw = serde_json::from_str::<Value>(&raw)
+                .ok()
+                .map(|val| crate::settings_compat::sanitize_widget_boards_value(&val))
+                .and_then(|san| serde_json::to_string(&san).ok())
+                .unwrap_or(raw);
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__widget_boards__', ?1, ?2);",
-                params![raw, now_ms],
+                params![canonical_raw, now_ms],
             )
             .map_err(sql_err)?;
             envelope(json!({
                 "message": "已恢复小组件面板布局",
-                "widgetBoardCount": count_widget_boards(&raw),
+                "widgetBoardCount": count_widget_boards(&canonical_raw),
             }))
+        }
+        "sync.backups.list" => {
+            let items = list_pre_sync_backups(conn)?;
+            envelope(Value::Array(items))
+        }
+        "sync.backups.restore" => {
+            let backup_id = params.get("id").and_then(Value::as_str);
+            let restored = restore_pre_sync_backup(conn, backup_id, now_ms)?;
+            envelope(restored)
         }
 
         // ── Muted Users & Works ──
@@ -535,13 +633,19 @@ pub fn try_dispatch_extended(
         }
         "mute.user.remove" => {
             let uid = req_i64(params, "userId")?;
-            conn.execute("DELETE FROM ptilo_muted_users WHERE userId = ?1;", params![uid])
-                .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM ptilo_muted_users WHERE userId = ?1;",
+                params![uid],
+            )
+            .map_err(sql_err)?;
             json!({ "ok": true })
         }
         "mute.work.add" => {
             let wid = req_i64(params, "workId")?;
-            let wtype = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
+            let wtype = params
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
             let title = params.get("title").and_then(Value::as_str).unwrap_or("");
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_muted_works (workId, workType, title, createdAt) VALUES (?1, ?2, ?3, ?4);",
@@ -552,7 +656,10 @@ pub fn try_dispatch_extended(
         }
         "mute.work.remove" => {
             let wid = req_i64(params, "workId")?;
-            let wtype = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
+            let wtype = params
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
             conn.execute(
                 "DELETE FROM ptilo_muted_works WHERE workId = ?1 AND workType = ?2;",
                 params![wid, wtype],
@@ -564,7 +671,8 @@ pub fn try_dispatch_extended(
         // ── Unified Download Tasks & Default Directory (.freya/projects/ptilo/downloads) ──
         "download.default_dir" => {
             let freya_default = crate::booru_download_and_diag::freya_default_downloads_dir();
-            let resolved = crate::booru_download_and_diag::resolve_default_downloads_root(Some(conn));
+            let resolved =
+                crate::booru_download_and_diag::resolve_default_downloads_root(Some(conn));
             let custom: String = conn
                 .query_row(
                     "SELECT value FROM ptilo_settings_kv WHERE key = 'download.desktopDownloadDir';",
@@ -586,7 +694,11 @@ pub fn try_dispatch_extended(
             envelope(Value::Array(items))
         }
         "tasks.cancel" => {
-            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let key = params
+                .get("taskId")
+                .or_else(|| params.get("canonicalKey"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let cancelled = if key.is_empty() {
                 false
             } else {
@@ -595,7 +707,11 @@ pub fn try_dispatch_extended(
             envelope(json!({ "taskId": key, "cancelled": cancelled }))
         }
         "tasks.pause" => {
-            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let key = params
+                .get("taskId")
+                .or_else(|| params.get("canonicalKey"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let paused = if key.is_empty() {
                 false
             } else {
@@ -604,7 +720,11 @@ pub fn try_dispatch_extended(
             envelope(json!({ "taskId": key, "paused": paused }))
         }
         "tasks.resume" => {
-            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let key = params
+                .get("taskId")
+                .or_else(|| params.get("canonicalKey"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let resumed = if key.is_empty() {
                 false
             } else {
@@ -613,7 +733,11 @@ pub fn try_dispatch_extended(
             envelope(json!({ "taskId": key, "resumed": resumed }))
         }
         "tasks.retry" => {
-            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let key = params
+                .get("taskId")
+                .or_else(|| params.get("canonicalKey"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let retried = if key.is_empty() {
                 false
             } else {
@@ -626,7 +750,11 @@ pub fn try_dispatch_extended(
             envelope(json!({ "retriedCount": retried }))
         }
         "tasks.delete" => {
-            let key = params.get("taskId").or_else(|| params.get("canonicalKey")).and_then(Value::as_str).unwrap_or("");
+            let key = params
+                .get("taskId")
+                .or_else(|| params.get("canonicalKey"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
             let deleted = if key.is_empty() {
                 false
             } else {
@@ -651,7 +779,11 @@ fn load_non_sensitive_settings_with_ts(
         .map_err(sql_err)?;
     let rows = stmt
         .query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
         })
         .map_err(sql_err)?;
     let mut map = BTreeMap::new();
@@ -680,7 +812,9 @@ fn load_widget_boards_json(conn: &Connection) -> Result<String, PtiloError> {
     Ok(load_widget_boards_with_ts(conn)?.0)
 }
 
-pub fn load_sync_secrets(conn: &Connection) -> Result<crate::cloud_and_oauth::SyncSecrets, PtiloError> {
+pub fn load_sync_secrets(
+    conn: &Connection,
+) -> Result<crate::cloud_and_oauth::SyncSecrets, PtiloError> {
     let raw: Option<String> = conn
         .query_row(
             "SELECT value FROM ptilo_settings_kv WHERE key = '__sync_secrets__';",
@@ -693,8 +827,16 @@ pub fn load_sync_secrets(conn: &Connection) -> Result<crate::cloud_and_oauth::Sy
         && let Ok(v) = serde_json::from_str::<Value>(&s)
     {
         return Ok(crate::cloud_and_oauth::SyncSecrets {
-            webdav_password: v.get("webDavPassword").and_then(Value::as_str).unwrap_or("").to_string(),
-            github_token: v.get("githubToken").and_then(Value::as_str).unwrap_or("").to_string(),
+            webdav_password: v
+                .get("webDavPassword")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            github_token: v
+                .get("githubToken")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
         });
     }
     Ok(Default::default())
@@ -706,8 +848,9 @@ pub fn save_sync_config_and_secrets(
     secrets: &crate::cloud_and_oauth::SyncSecrets,
     now_ms: i64,
 ) -> Result<(), PtiloError> {
-    let encoded = serde_json::to_string(cfg)
-        .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+    let encoded = serde_json::to_string(cfg).map_err(|e| PtiloError::Internal {
+        message: e.to_string(),
+    })?;
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__sync_config__', ?1, ?2);",
         params![encoded, now_ms],
@@ -717,7 +860,9 @@ pub fn save_sync_config_and_secrets(
         "webDavPassword": secrets.webdav_password,
         "githubToken": secrets.github_token,
     }))
-    .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+    .map_err(|e| PtiloError::Internal {
+        message: e.to_string(),
+    })?;
     conn.execute(
         "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__sync_secrets__', ?1, ?2);",
         params![sec_encoded, now_ms],
@@ -738,8 +883,6 @@ pub fn count_widget_boards(boards_raw: &str) -> usize {
     }
     0
 }
-
-
 
 pub fn load_sync_config(conn: &Connection) -> Result<Value, PtiloError> {
     let boards_raw = load_widget_boards_json(conn)?;
@@ -859,8 +1002,6 @@ fn io_err(err: std::io::Error) -> PtiloError {
         message: err.to_string(),
     }
 }
-
-
 
 fn ensure_history_meta_columns(conn: &Connection) {
     let _ = conn.execute(

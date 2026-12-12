@@ -165,9 +165,24 @@ fn first_sync_with_cmp_envelope_does_not_clobber_remote_presets_history_or_colle
         1000000000,
     );
     assert!(outcome.remote_changed > 0);
-    assert_eq!(outcome.merged_snapshot["searchPresets"].as_array().unwrap().len(), 1);
-    assert_eq!(outcome.merged_snapshot["searchHistory"].as_array().unwrap().len(), 3);
-    assert_eq!(outcome.merged_snapshot["history"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        outcome.merged_snapshot["searchPresets"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        outcome.merged_snapshot["searchHistory"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(
+        outcome.merged_snapshot["history"].as_array().unwrap().len(),
+        1
+    );
     assert_eq!(
         outcome.merged_snapshot["presetCollections"]["presetWorks"]
             .as_array()
@@ -208,7 +223,11 @@ fn settings_string_and_typed_values_match_and_skip_cloud_sync_keys() {
     );
     assert_eq!(out.direction, "NO_OP");
     assert_eq!(out.conflicts_resolved, 0);
-    assert!(out.merged_snapshot["settings"].get("cloudSync.syncIncludeHistory").is_none());
+    assert!(
+        out.merged_snapshot["settings"]
+            .get("cloudSync.syncIncludeHistory")
+            .is_none()
+    );
 }
 
 #[test]
@@ -342,11 +361,13 @@ fn cloud_sync_deletion_propagates_without_resurrection() {
     assert!(after["watchLater"].as_array().unwrap().is_empty());
     assert!(after["mutes"]["tags"].as_array().unwrap().is_empty());
     // 收藏标签导出保留墓碑以传播删除：断言不存在存活标签。
-    assert!(after["favoriteTags"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|t| t["deleted"].as_bool() == Some(true)));
+    assert!(
+        after["favoriteTags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["deleted"].as_bool() == Some(true))
+    );
     assert!(after["history"].as_array().unwrap().is_empty());
 }
 
@@ -381,10 +402,16 @@ fn build_cmp_envelope_preserves_collections_pools_and_bookmarks() {
     });
     let env = crate::ptilo_compat_sync::build_cmp_sync_envelope_value(&merged, None, 5000);
     assert_eq!(env["collections"]["pools"][0]["poolId"], "pool_1");
-    assert_eq!(env["collections"]["sourceBookmarks"][0]["canonicalKey"], "danbooru:42");
+    assert_eq!(
+        env["collections"]["sourceBookmarks"][0]["canonicalKey"],
+        "danbooru:42"
+    );
     let norm = crate::ptilo_compat_sync::normalize_remote_snapshot(&env, 6000);
     assert_eq!(norm["collections"]["pools"][0]["poolId"], "pool_1");
-    assert_eq!(norm["collections"]["sourceBookmarks"][0]["canonicalKey"], "danbooru:42");
+    assert_eq!(
+        norm["collections"]["sourceBookmarks"][0]["canonicalKey"],
+        "danbooru:42"
+    );
 }
 
 #[test]
@@ -420,10 +447,19 @@ fn lww_per_key_merge_preserves_newer_local_setting_even_when_remote_snapshot_is_
         7000,
     );
     // Per-key LWWReg: local's feedLayout (5000 > 1500) wins, remote's theme (6000 > 1000) wins!
-    assert_eq!(out.merged_snapshot["settings"]["browsing.feedLayout"], "double");
+    assert_eq!(
+        out.merged_snapshot["settings"]["browsing.feedLayout"],
+        "double"
+    );
     assert_eq!(out.merged_snapshot["settings"]["appearance.theme"], "dark");
-    assert_eq!(out.merged_snapshot["settingsUpdatedAt"]["browsing.feedLayout"], 5000);
-    assert_eq!(out.merged_snapshot["settingsUpdatedAt"]["appearance.theme"], 6000);
+    assert_eq!(
+        out.merged_snapshot["settingsUpdatedAt"]["browsing.feedLayout"],
+        5000
+    );
+    assert_eq!(
+        out.merged_snapshot["settingsUpdatedAt"]["appearance.theme"],
+        6000
+    );
 }
 
 #[test]
@@ -515,7 +551,8 @@ fn in_flight_local_edits_during_sync_are_preserved_and_flagged_dirty() {
     assert!(ids.contains(&999));
 
     // Saved base must NOT have overwritten feedLayout with "double" or "compact", so next sync pushes "double"
-    let base: Value = serde_json::from_str(&engine.load_sync_base_snapshot().unwrap().unwrap()).unwrap();
+    let base: Value =
+        serde_json::from_str(&engine.load_sync_base_snapshot().unwrap().unwrap()).unwrap();
     assert_eq!(base["settings"]["browsing.feedLayout"], "single");
 }
 
@@ -523,16 +560,25 @@ fn in_flight_local_edits_during_sync_are_preserved_and_flagged_dirty() {
 fn remote_overwrite_of_local_setting_is_reported_but_in_flight_edit_is_not() {
     let engine = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
     engine
-        .try_dispatch("settings.set", &json!({ "key": "appearance.theme", "value": "light" }))
+        .try_dispatch(
+            "settings.set",
+            &json!({ "key": "appearance.theme", "value": "light" }),
+        )
         .unwrap();
     engine
-        .try_dispatch("settings.set", &json!({ "key": "browsing.feedLayout", "value": "single" }))
+        .try_dispatch(
+            "settings.set",
+            &json!({ "key": "browsing.feedLayout", "value": "single" }),
+        )
         .unwrap();
     let (_, _, captured_json) = engine.load_sync_state().unwrap();
     let captured: Value = serde_json::from_str(&captured_json).unwrap();
     // In-flight local edit must be preserved, so it is not an overwrite.
     engine
-        .try_dispatch("settings.set", &json!({ "key": "browsing.feedLayout", "value": "double" }))
+        .try_dispatch(
+            "settings.set",
+            &json!({ "key": "browsing.feedLayout", "value": "double" }),
+        )
         .unwrap();
     let merged = json!({
         "version": 2,
@@ -546,7 +592,11 @@ fn remote_overwrite_of_local_setting_is_reported_but_in_flight_edit_is_not() {
     assert!(report.local_dirty_during_sync);
     assert_eq!(
         report.overwritten_settings,
-        vec![("appearance.theme".to_string(), "light".to_string(), "dark".to_string())]
+        vec![(
+            "appearance.theme".to_string(),
+            "light".to_string(),
+            "dark".to_string()
+        )]
     );
 }
 
@@ -649,12 +699,18 @@ fn phase2_ten_domains_snapshot_roundtrip_merge_and_flags() {
     let (_, _, snap_json) = src.load_sync_state().unwrap();
     let snap: Value = serde_json::from_str(&snap_json).unwrap();
     assert_eq!(snap["workspaces"]["activeWorkspaceId"], "ws_1");
-    assert_eq!(snap["feedProgress"]["checkpoints"][0]["streamKey"], "following");
+    assert_eq!(
+        snap["feedProgress"]["checkpoints"][0]["streamKey"],
+        "following"
+    );
     assert_eq!(snap["keeps"]["accountKeeps"][0]["nativeId"], "111");
     assert_eq!(snap["subscriptions"][0]["id"], "sub_1");
     assert_eq!(snap["readerArchive"]["progress"][0]["workKey"], "novel:99");
     assert_eq!(snap["workspaceBubbles"]["29371886"]["updatedAt"], 1000);
-    assert_eq!(snap["discoveryProfile"]["dismissedArtworkKeys"][0], "pixiv:77");
+    assert_eq!(
+        snap["discoveryProfile"]["dismissedArtworkKeys"][0],
+        "pixiv:77"
+    );
     assert_eq!(snap["providerVisibility"][0]["providerId"], "danbooru");
     assert_eq!(snap["feedLayouts"]["layouts"]["home"]["value"], "waterfall");
     assert_eq!(snap["presetInspector"][0]["presetId"], "p_1");
@@ -704,8 +760,17 @@ fn phase2_ten_domains_snapshot_roundtrip_merge_and_flags() {
         SyncConflictPolicy::MergeThreeWay,
         3000,
     );
-    assert_eq!(merged.merged_snapshot["workspaces"]["activeWorkspaceId"], "ws_2");
-    assert_eq!(merged.merged_snapshot["workspaces"]["workspaces"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        merged.merged_snapshot["workspaces"]["activeWorkspaceId"],
+        "ws_2"
+    );
+    assert_eq!(
+        merged.merged_snapshot["workspaces"]["workspaces"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
     let sub_ids: std::collections::BTreeSet<&str> = merged.merged_snapshot["subscriptions"]
         .as_array()
         .unwrap()
@@ -790,7 +855,660 @@ fn pinned_authors_three_way_merge_dedups_sorts_and_caps_at_60() {
     assert_eq!(merged_arr[0]["pinnedAt"], 999999);
     // Descending order by pinnedAt
     assert!(
-        merged_arr[1]["pinnedAt"].as_i64().unwrap()
-            >= merged_arr[59]["pinnedAt"].as_i64().unwrap()
+        merged_arr[1]["pinnedAt"].as_i64().unwrap() >= merged_arr[59]["pinnedAt"].as_i64().unwrap()
+    );
+}
+
+#[test]
+fn widget_boards_custom_height_dp_and_extra_fields_survive_sync_apply_and_cmp_roundtrip() {
+    let engine = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+
+    // 1. Seed initial synced state (base == remote == local, without customHeightDp)
+    let initial_boards = json!({
+        "widgetBoards": {
+            "me": {
+                "items": [
+                    { "id": "me_library", "cols": 2, "rows": 2, "visible": true, "surfaceStyle": "ambient" }
+                ]
+            }
+        }
+    });
+    engine
+        .try_dispatch(
+            "sync.widget_boards.import",
+            &json!({ "json": initial_boards.to_string() }),
+        )
+        .unwrap();
+    let (_, _, base_json) = engine.load_sync_state().unwrap();
+    let base_val: Value = serde_json::from_str(&base_json).unwrap();
+    engine
+        .apply_merged_sync_snapshot_guarded(&base_val, &base_val)
+        .unwrap();
+
+    // 2. User sets customHeightDp = 280.0 (and an extra future field) locally
+    let edited_boards = json!({
+        "widgetBoards": {
+            "me": {
+                "items": [
+                    {
+                        "id": "me_library",
+                        "cols": 2,
+                        "rows": 2,
+                        "visible": true,
+                        "surfaceStyle": "ambient",
+                        "customHeightDp": 280.0,
+                        "autoHeightMode": "manual"
+                    }
+                ]
+            }
+        }
+    });
+    engine
+        .try_dispatch(
+            "sync.widget_boards.import",
+            &json!({ "json": edited_boards.to_string() }),
+        )
+        .unwrap();
+
+    // 3. Manual sync (MERGE_THREE_WAY) against unchanged remote -> MUST PUSH and preserve customHeightDp
+    let (_, _, captured_json) = engine.load_sync_state().unwrap();
+    let captured_local: Value = serde_json::from_str(&captured_json).unwrap();
+    let stored_base: Value =
+        serde_json::from_str(&engine.load_sync_base_snapshot().unwrap().unwrap()).unwrap();
+    let out = merge_sync_snapshots(
+        Some(&stored_base),
+        &captured_local,
+        Some(&base_val),
+        SyncConflictPolicy::MergeThreeWay,
+        engine.clock_now_ms(),
+    );
+    assert_eq!(out.direction, "PUSH");
+    assert_eq!(
+        out.merged_snapshot["widgetBoards"]["widgetBoards"]["me"]["items"][0]["customHeightDp"],
+        json!(280.0)
+    );
+
+    // 4. Apply merged snapshot back to SQLite (exactly what sync.now does) & verify customHeightDp survives
+    let report = engine
+        .apply_merged_sync_snapshot_guarded(&captured_local, &out.merged_snapshot)
+        .unwrap();
+    assert!(!report.local_dirty_during_sync);
+
+    let exported = engine
+        .try_dispatch("sync.widget_boards.export", &json!({}))
+        .unwrap()
+        .unwrap();
+    let exported_val: Value =
+        serde_json::from_str(exported["data"]["json"].as_str().unwrap()).unwrap();
+    let item = &exported_val["widgetBoards"]["me"]["items"][0];
+    assert_eq!(item["customHeightDp"], json!(280.0));
+    assert_eq!(item["autoHeightMode"], json!("manual"));
+
+    // 5. CMP v4 envelope roundtrip & subsequent startup auto-sync MUST be NO_OP and keep customHeightDp
+    let cmp_env = crate::ptilo_compat_sync::build_cmp_sync_envelope_value(
+        &out.merged_snapshot,
+        None,
+        engine.clock_now_ms(),
+    );
+    let remote_after_push =
+        crate::ptilo_compat_sync::normalize_remote_snapshot(&cmp_env, engine.clock_now_ms());
+    assert_eq!(
+        remote_after_push["widgetBoards"]["widgetBoards"]["me"]["items"][0]["customHeightDp"],
+        json!(280.0)
+    );
+
+    let (_, _, next_local_json) = engine.load_sync_state().unwrap();
+    let next_local: Value = serde_json::from_str(&next_local_json).unwrap();
+    let next_base: Value =
+        serde_json::from_str(&engine.load_sync_base_snapshot().unwrap().unwrap()).unwrap();
+    let startup_out = merge_sync_snapshots(
+        Some(&next_base),
+        &next_local,
+        Some(&remote_after_push),
+        SyncConflictPolicy::MergeThreeWay,
+        engine.clock_now_ms(),
+    );
+    assert_eq!(startup_out.direction, "NO_OP");
+    assert_eq!(
+        startup_out.merged_snapshot["widgetBoards"]["widgetBoards"]["me"]["items"][0]["customHeightDp"],
+        json!(280.0)
+    );
+}
+
+#[test]
+fn widget_boards_clearing_custom_height_to_auto_survives_three_way_merge() {
+    let base = json!({
+        "timestamp": 1000,
+        "settings": {},
+        "widgetBoardsUpdatedAt": 1000,
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": {
+                    "items": [
+                        { "id": "me_library", "cols": 2, "rows": 2, "visible": true, "customHeightDp": 280.0 }
+                    ]
+                }
+            }
+        }
+    });
+    // User clicks "恢复自动高度" locally (customHeightDp removed)
+    let local = json!({
+        "timestamp": 2000,
+        "settings": {},
+        "widgetBoardsUpdatedAt": 2000,
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": {
+                    "items": [
+                        { "id": "me_library", "cols": 2, "rows": 2, "visible": true }
+                    ]
+                }
+            }
+        }
+    });
+    // Remote still has old customHeightDp, AND remote edited another field (surfaceStyle)
+    let remote = json!({
+        "timestamp": 2500,
+        "settings": {},
+        "widgetBoardsUpdatedAt": 2500,
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": {
+                    "items": [
+                        { "id": "me_library", "cols": 2, "rows": 2, "visible": true, "customHeightDp": 280.0, "surfaceStyle": "glass" }
+                    ]
+                }
+            }
+        }
+    });
+
+    let out = merge_sync_snapshots(
+        Some(&base),
+        &local,
+        Some(&remote),
+        SyncConflictPolicy::MergeThreeWay,
+        3000,
+    );
+    assert_eq!(out.direction, "MERGE");
+    assert_eq!(out.conflicts_resolved, 0);
+    let item = &out.merged_snapshot["widgetBoards"]["widgetBoards"]["me"]["items"][0];
+    assert!(
+        item.get("customHeightDp").is_none(),
+        "local clearing of customHeightDp (auto-height) must not be overwritten by remote"
+    );
+    assert_eq!(item["surfaceStyle"], json!("glass"));
+}
+
+#[test]
+fn widget_boards_three_way_merge_combines_edits_across_boards_items_and_fields() {
+    let base = json!({
+        "timestamp": 1000,
+        "settings": {},
+        "widgetBoardsUpdatedAt": 1000,
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": {
+                    "items": [
+                        { "id": "me_library", "cols": 2, "rows": 2, "visible": true },
+                        { "id": "me_stats", "cols": 2, "rows": 1, "visible": true }
+                    ]
+                },
+                "search": {
+                    "items": [
+                        { "id": "search_bar", "cols": 4, "rows": 1, "visible": true }
+                    ]
+                }
+            }
+        }
+    });
+    // Device A (local): adjusts customHeightDp on me_library
+    let local = json!({
+        "timestamp": 2000,
+        "settings": {},
+        "widgetBoardsUpdatedAt": 2000,
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": {
+                    "items": [
+                        { "id": "me_library", "cols": 2, "rows": 2, "visible": true, "customHeightDp": 320.0 },
+                        { "id": "me_stats", "cols": 2, "rows": 1, "visible": true }
+                    ]
+                },
+                "search": {
+                    "items": [
+                        { "id": "search_bar", "cols": 4, "rows": 1, "visible": true }
+                    ]
+                }
+            }
+        }
+    });
+    // Device B (remote): changes me_library surfaceStyle, me_stats cols, and search_bar customHeightDp
+    let remote = json!({
+        "timestamp": 2500,
+        "settings": {},
+        "widgetBoardsUpdatedAt": 2500,
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": {
+                    "items": [
+                        { "id": "me_library", "cols": 2, "rows": 2, "visible": true, "surfaceStyle": "glass" },
+                        { "id": "me_stats", "cols": 4, "rows": 1, "visible": true }
+                    ]
+                },
+                "search": {
+                    "items": [
+                        { "id": "search_bar", "cols": 4, "rows": 1, "visible": true, "customHeightDp": 180.0 }
+                    ]
+                }
+            }
+        }
+    });
+
+    let out = merge_sync_snapshots(
+        Some(&base),
+        &local,
+        Some(&remote),
+        SyncConflictPolicy::MergeThreeWay,
+        3000,
+    );
+    assert_eq!(out.direction, "MERGE");
+    assert_eq!(out.conflicts_resolved, 0);
+    let me_items = out.merged_snapshot["widgetBoards"]["widgetBoards"]["me"]["items"]
+        .as_array()
+        .unwrap();
+    assert_eq!(me_items[0]["id"], "me_library");
+    assert_eq!(me_items[0]["customHeightDp"], json!(320.0));
+    assert_eq!(me_items[0]["surfaceStyle"], json!("glass"));
+    assert_eq!(me_items[1]["id"], "me_stats");
+    assert_eq!(me_items[1]["cols"], json!(4));
+    let search_items = out.merged_snapshot["widgetBoards"]["widgetBoards"]["search"]["items"]
+        .as_array()
+        .unwrap();
+    assert_eq!(search_items[0]["customHeightDp"], json!(180.0));
+}
+
+#[test]
+fn widget_boards_wrapper_shape_differences_do_not_trigger_false_conflicts() {
+    let local = json!({
+        "timestamp": 2000,
+        "settings": {},
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": {
+                    "items": [{ "id": "me_library", "cols": 2, "rows": 2, "visible": true, "customHeightDp": 240.0 }]
+                }
+            }
+        }
+    });
+    let remote = json!({
+        "timestamp": 1000,
+        "settings": {},
+        "widgetBoards": {
+            "me": {
+                "items": [{ "id": "me_library", "cols": 2, "rows": 2, "visible": true, "customHeightDp": 240 }]
+            }
+        }
+    });
+    let out = merge_sync_snapshots(
+        None,
+        &local,
+        Some(&remote),
+        SyncConflictPolicy::MergeThreeWay,
+        3000,
+    );
+    assert_eq!(out.direction, "NO_OP");
+    assert_eq!(out.conflicts_resolved, 0);
+}
+
+#[test]
+fn remote_max_ts_captures_skewed_remote_key_and_board_timestamps() {
+    let local = json!({ "timestamp": 1000, "settings": {} });
+    let remote = json!({
+        "timestamp": 1500,
+        "settings": { "a": "1" },
+        "settingsUpdatedAt": { "a": 5000 },
+        "widgetBoardsUpdatedAt": 7500
+    });
+    let out = merge_sync_snapshots(
+        None,
+        &local,
+        Some(&remote),
+        SyncConflictPolicy::MergeThreeWay,
+        2000,
+    );
+    assert_eq!(out.remote_max_ts, 7500);
+}
+
+#[test]
+fn full_domain_lossless_roundtrip_and_second_sync_is_noop() {
+    let engine = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    engine
+        .save_account_session(29371886, "Alice", "alice", "atk", "rtk")
+        .unwrap();
+
+    // 1. Nested settings (including contextMenu.layout.* & cards.thumbnailBar.*)
+    for (k, v) in [
+        ("appearance.appTheme", "amoled"),
+        ("cards.thumbnailBar.enabled", "true"),
+        (
+            "contextMenu.layout.ptilo_detail_more",
+            r#"["save","share"]"#,
+        ),
+    ] {
+        engine
+            .try_dispatch("settings.set", &json!({ "key": k, "value": v }))
+            .unwrap();
+    }
+
+    // 2. Widget boards with customHeightDp & visual fields
+    let boards = json!({
+        "widgetBoards": {
+            "me": {
+                "items": [{
+                    "id": "me_library",
+                    "cols": 2,
+                    "rows": 2,
+                    "visible": true,
+                    "customHeightDp": 264.0,
+                    "surfaceStyle": "ambient",
+                    "chromeMode": "minimal",
+                    "shapeToken": "squircle",
+                    "groupId": "grp_main"
+                }]
+            }
+        }
+    });
+    engine
+        .try_dispatch(
+            "sync.widget_boards.import",
+            &json!({ "json": boards.to_string() }),
+        )
+        .unwrap();
+
+    // 3. Search presets with sortOrder, startDate, endDate, lastCheckedAt, updatedAt
+    engine
+        .try_dispatch(
+            "search.presets.save",
+            &json!({
+                "id": "p_roundtrip",
+                "name": "Roundtrip Preset",
+                "query": "landscape 5000users入り",
+                "sort": "popular_desc",
+                "searchTarget": "partial_match_for_tags",
+                "aiFilter": "hide_ai",
+                "r18Filter": "safe_only",
+                "startDate": "2026-01-01",
+                "endDate": "2026-12-31",
+                "sortOrder": 3
+            }),
+        )
+        .unwrap();
+
+    // 4. Browse history with pageCount = 7
+    engine
+        .try_dispatch(
+            "history.add",
+            &json!({
+                "workId": 424242,
+                "workType": "manga",
+                "title": "Seven Page Manga",
+                "authorId": 77,
+                "authorName": "Mangaka",
+                "coverUrl": "https://img/424242.jpg",
+                "pageCount": 7,
+                "tags": ["manga", "sky"]
+            }),
+        )
+        .unwrap();
+
+    // 5. Watch later, mutes, favorite tags
+    engine
+        .try_dispatch(
+            "watch_later.add",
+            &json!({ "accountId": 29371886, "workId": 9001, "workType": "illust", "title": "WL" }),
+        )
+        .unwrap();
+    engine
+        .try_dispatch("mute.tag.add", &json!({ "tag": "spoilers" }))
+        .unwrap();
+    engine
+        .try_dispatch("tags.favorites.toggle", &json!({ "tag": "watercolor" }))
+        .unwrap();
+
+    // Export -> CMP v4 envelope -> gzip -> decode -> normalize -> merge -> apply
+    let (_, _, local_json) = engine.load_sync_state().unwrap();
+    let local_snap: Value = serde_json::from_str(&local_json).unwrap();
+    let now = engine.clock_now_ms();
+    let cmp_env = crate::ptilo_compat_sync::build_cmp_sync_envelope_value(&local_snap, None, now);
+    let gz = crate::ptilo_compat_sync::encode_gzip_json(&cmp_env).unwrap();
+    let decoded = crate::ptilo_compat_sync::decode_maybe_gzip_json(&gz).unwrap();
+    let remote_norm = crate::ptilo_compat_sync::normalize_remote_snapshot(&decoded, now);
+
+    // Verify zero field loss across CMP wire round-trip
+    assert!(settings_value_eq(
+        remote_norm["settings"].get("contextMenu.layout.ptilo_detail_more"),
+        Some(&json!(r#"["save","share"]"#))
+    ));
+    assert_eq!(
+        remote_norm["widgetBoards"]["widgetBoards"]["me"]["items"][0]["customHeightDp"],
+        json!(264.0)
+    );
+    assert_eq!(
+        remote_norm["widgetBoards"]["widgetBoards"]["me"]["items"][0]["groupId"],
+        json!("grp_main")
+    );
+    assert_eq!(remote_norm["history"][0]["pageCount"], json!(7));
+    assert_eq!(remote_norm["searchPresets"][0]["sortOrder"], json!(3));
+    assert_eq!(
+        remote_norm["searchPresets"][0]["startDate"],
+        json!("2026-01-01")
+    );
+    assert_eq!(
+        remote_norm["searchPresets"][0]["endDate"],
+        json!("2026-12-31")
+    );
+
+    // First sync sets base; immediate second sync against same remote MUST be NO_OP
+    let out1 = merge_sync_snapshots(
+        None,
+        &local_snap,
+        Some(&remote_norm),
+        SyncConflictPolicy::MergeThreeWay,
+        now + 10,
+    );
+    engine
+        .apply_merged_sync_snapshot_guarded(&local_snap, &out1.merged_snapshot)
+        .unwrap();
+
+    let (_, _, local_after_json) = engine.load_sync_state().unwrap();
+    let local_after: Value = serde_json::from_str(&local_after_json).unwrap();
+    let base_after: Value =
+        serde_json::from_str(&engine.load_sync_base_snapshot().unwrap().unwrap()).unwrap();
+    let out2 = merge_sync_snapshots(
+        Some(&base_after),
+        &local_after,
+        Some(&remote_norm),
+        SyncConflictPolicy::MergeThreeWay,
+        now + 20,
+    );
+    let mut diff_keys = Vec::new();
+    for k in [
+        "settings",
+        "widgetBoards",
+        "searchPresets",
+        "searchHistory",
+        "favoriteTags",
+        "history",
+        "watchLater",
+        "mutes",
+    ] {
+        if local_after.get(k) != remote_norm.get(k) {
+            diff_keys.push(format!(
+                "{k}: local={:?} remote={:?}",
+                local_after.get(k),
+                remote_norm.get(k)
+            ));
+        }
+    }
+    assert_eq!(
+        out2.direction, "NO_OP",
+        "second sync after lossless round-trip must be NO_OP (local_changed={}, remote_changed={}) diffs={:?}",
+        out2.local_changed, out2.remote_changed, diff_keys
+    );
+}
+
+#[test]
+fn insurance1_pre_sync_backup_and_rollback_restores_local_and_pushes_on_next_sync() {
+    let engine = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    engine
+        .try_dispatch(
+            "settings.set",
+            &json!({ "key": "appearance.appTheme", "value": "local_dark" }),
+        )
+        .unwrap();
+    let local_boards = json!({
+        "widgetBoards": {
+            "me": {
+                "items": [{ "id": "me_library", "cols": 2, "rows": 2, "visible": true, "customHeightDp": 310.0 }]
+            }
+        }
+    });
+    engine
+        .try_dispatch(
+            "sync.widget_boards.import",
+            &json!({ "json": local_boards.to_string() }),
+        )
+        .unwrap();
+
+    let (_, _, captured_json) = engine.load_sync_state().unwrap();
+    let captured_local: Value = serde_json::from_str(&captured_json).unwrap();
+
+    // Simulate a remote overwrite (e.g. PREFER_REMOTE) replacing local theme & widget height
+    let remote_overwrite = json!({
+        "version": 2,
+        "timestamp": engine.clock_now_ms() + 100,
+        "settings": { "appearance.appTheme": "remote_light" },
+        "settingsUpdatedAt": { "appearance.appTheme": engine.clock_now_ms() + 100 },
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": {
+                    "items": [{ "id": "me_library", "cols": 2, "rows": 2, "visible": true }]
+                }
+            }
+        },
+        "widgetBoardsUpdatedAt": engine.clock_now_ms() + 100
+    });
+    engine
+        .apply_merged_sync_snapshot_guarded(&captured_local, &remote_overwrite)
+        .unwrap();
+
+    // Verify backup was automatically recorded
+    let backups = engine
+        .try_dispatch("sync.backups.list", &json!({}))
+        .unwrap()
+        .unwrap();
+    let list = backups["data"].as_array().unwrap();
+    assert_eq!(list.len(), 1);
+    let backup_id = list[0]["id"].as_str().unwrap().to_string();
+
+    // Roll back to pre-sync snapshot
+    let restored = engine
+        .try_dispatch("sync.backups.restore", &json!({ "id": backup_id }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(restored["data"]["restored"], json!(true));
+
+    // Confirm local values are 100% restored
+    let theme = engine
+        .try_dispatch("settings.get", &json!({ "key": "appearance.appTheme" }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(theme["data"]["value"], json!("local_dark"));
+    let exported = engine
+        .try_dispatch("sync.widget_boards.export", &json!({}))
+        .unwrap()
+        .unwrap();
+    let exported_val: Value =
+        serde_json::from_str(exported["data"]["json"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        exported_val["widgetBoards"]["me"]["items"][0]["customHeightDp"],
+        json!(310.0)
+    );
+
+    // Next 3-way sync against the same remote MUST PUSH the restored local state (not re-overwrite)
+    let (_, _, restored_local_json) = engine.load_sync_state().unwrap();
+    let restored_local: Value = serde_json::from_str(&restored_local_json).unwrap();
+    let preserved_base: Value =
+        serde_json::from_str(&engine.load_sync_base_snapshot().unwrap().unwrap()).unwrap();
+    let next_out = merge_sync_snapshots(
+        Some(&preserved_base),
+        &restored_local,
+        Some(&remote_overwrite),
+        SyncConflictPolicy::MergeThreeWay,
+        engine.clock_now_ms() + 200,
+    );
+    assert_eq!(next_out.direction, "PUSH");
+    assert_eq!(
+        next_out.merged_snapshot["settings"]["appearance.appTheme"],
+        json!("local_dark")
+    );
+    assert_eq!(
+        next_out.merged_snapshot["widgetBoards"]["widgetBoards"]["me"]["items"][0]["customHeightDp"],
+        json!(310.0)
+    );
+}
+
+#[test]
+fn insurance2_partial_or_legacy_remote_cannot_clobber_populated_local_domains() {
+    let base = json!({
+        "version": 2,
+        "timestamp": 1000,
+        "settings": { "appearance.appTheme": "dark", "browsing.feedLayout": "double" },
+        "widgetBoards": {
+            "widgetBoards": {
+                "me": { "items": [{ "id": "me_library", "cols": 2, "rows": 2, "visible": true, "customHeightDp": 260.0 }] }
+            }
+        },
+        "searchPresets": [{ "id": "p1", "name": "KeepMe", "query": "sky" }],
+        "watchLater": [{ "workId": 55, "workType": "illust", "title": "KeepWL", "addedAt": 900 }]
+    });
+    let local = base.clone();
+    // Legacy or partially written remote: empty settings, empty widgetBoards, omitted extended domains
+    let legacy_remote = json!({
+        "version": 1,
+        "timestamp": 2000,
+        "settings": {},
+        "widgetBoards": {}
+    });
+
+    let out = merge_sync_snapshots(
+        Some(&base),
+        &local,
+        Some(&legacy_remote),
+        SyncConflictPolicy::MergeThreeWay,
+        3000,
+    );
+    assert_eq!(
+        out.merged_snapshot["settings"]["appearance.appTheme"],
+        json!("dark")
+    );
+    assert_eq!(
+        out.merged_snapshot["settings"]["browsing.feedLayout"],
+        json!("double")
+    );
+    assert_eq!(
+        out.merged_snapshot["widgetBoards"]["widgetBoards"]["me"]["items"][0]["customHeightDp"],
+        json!(260.0)
+    );
+    assert_eq!(
+        out.merged_snapshot["searchPresets"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        out.merged_snapshot["watchLater"].as_array().unwrap().len(),
+        1
     );
 }

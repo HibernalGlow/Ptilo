@@ -124,7 +124,15 @@ pub(super) async fn sync(
         local["timestamp"] = json!(m.timestamp);
         return Ok((
             true,
-            finish(local, &scope, false, Default::default(), 0, (0, 0, 0)),
+            finish(
+                local,
+                &scope,
+                false,
+                Default::default(),
+                0,
+                (0, 0, 0),
+                m.timestamp,
+            ),
         ));
     }
     let mut remote = if let Some(m) = known {
@@ -227,10 +235,7 @@ pub(super) async fn sync(
             && let Some(next) = merged.get(name)
             && local.get(name) != Some(next)
         {
-            changes.insert(
-                name.into(),
-                local.get(name).cloned().unwrap_or(Value::Null),
-            );
+            changes.insert(name.into(), local.get(name).cloned().unwrap_or(Value::Null));
         }
     }
     let pending = parts::encode(&outcome.merged_snapshot)?;
@@ -281,6 +286,7 @@ pub(super) async fn sync(
                 outcome.remote_changed,
                 outcome.conflicts_resolved,
             ),
+            outcome.remote_max_ts,
         ),
     ))
 }
@@ -292,6 +298,7 @@ fn finish(
     changes: serde_json::Map<String, Value>,
     uploaded_chunks: usize,
     (local_changed, remote_changed, conflicts_resolved): (usize, usize, usize),
+    remote_max_ts: i64,
 ) -> SyncMergeOutcome {
     let apply = !changes.is_empty();
     let (direction, summary) = match (upload, apply) {
@@ -313,6 +320,7 @@ fn finish(
         remote_changed,
         conflicts_resolved,
         summary,
+        remote_max_ts,
     }
 }
 

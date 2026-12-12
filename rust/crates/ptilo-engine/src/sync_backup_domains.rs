@@ -101,7 +101,8 @@ fn active_watch_later_account_id(conn: &Connection) -> i64 {
 
 pub fn load_watch_later_value(conn: &Connection) -> Result<Value, PtiloError> {
     let active_aid = active_watch_later_account_id(conn);
-    let mut by_key: std::collections::BTreeMap<(i64, String), Value> = std::collections::BTreeMap::new();
+    let mut by_key: std::collections::BTreeMap<(i64, String), Value> =
+        std::collections::BTreeMap::new();
     if let Ok(mut stmt) = conn.prepare(
         "SELECT workId, workType, title, authorName, coverUrl, addedAt \
          FROM ptilo_account_watch_later WHERE accountId = ?1 ORDER BY addedAt DESC LIMIT 500;",
@@ -119,7 +120,8 @@ pub fn load_watch_later_value(conn: &Connection) -> Result<Value, PtiloError> {
             })
             .map_err(sql_err)?;
         for r in rows {
-            let (work_id, work_type, title, author_name, cover_url, added_at) = r.map_err(sql_err)?;
+            let (work_id, work_type, title, author_name, cover_url, added_at) =
+                r.map_err(sql_err)?;
             by_key.insert(
                 (work_id, work_type.clone()),
                 json!({
@@ -152,7 +154,8 @@ pub fn load_watch_later_value(conn: &Connection) -> Result<Value, PtiloError> {
             })
             .map_err(sql_err)?;
         for r in rows {
-            let (work_id, work_type, title, author_name, cover_url, added_at) = r.map_err(sql_err)?;
+            let (work_id, work_type, title, author_name, cover_url, added_at) =
+                r.map_err(sql_err)?;
             let key = (work_id, work_type.clone());
             let existing_ts = by_key
                 .get(&key)
@@ -193,16 +196,22 @@ pub fn load_watch_later_value(conn: &Connection) -> Result<Value, PtiloError> {
 
 pub fn load_mutes_value(conn: &Connection) -> Result<Value, PtiloError> {
     let mut tags = Vec::new();
-    if let Ok(mut stmt) = conn.prepare("SELECT tagName, createdAt FROM ptilo_muted_tags ORDER BY createdAt DESC;") {
+    if let Ok(mut stmt) =
+        conn.prepare("SELECT tagName, createdAt FROM ptilo_muted_tags ORDER BY createdAt DESC;")
+    {
         let rows = stmt
-            .query_map([], |r| Ok(json!({ "tagName": r.get::<_, String>(0)?, "createdAt": r.get::<_, i64>(1)? })))
+            .query_map([], |r| {
+                Ok(json!({ "tagName": r.get::<_, String>(0)?, "createdAt": r.get::<_, i64>(1)? }))
+            })
             .map_err(sql_err)?;
         for r in rows {
             tags.push(r.map_err(sql_err)?);
         }
     }
     let mut users = Vec::new();
-    if let Ok(mut stmt) = conn.prepare("SELECT userId, userName, createdAt FROM ptilo_muted_users ORDER BY createdAt DESC;") {
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT userId, userName, createdAt FROM ptilo_muted_users ORDER BY createdAt DESC;",
+    ) {
         let rows = stmt
             .query_map([], |r| {
                 Ok(json!({
@@ -217,7 +226,9 @@ pub fn load_mutes_value(conn: &Connection) -> Result<Value, PtiloError> {
         }
     }
     let mut works = Vec::new();
-    if let Ok(mut stmt) = conn.prepare("SELECT workId, workType, title, createdAt FROM ptilo_muted_works ORDER BY createdAt DESC;") {
+    if let Ok(mut stmt) = conn.prepare(
+        "SELECT workId, workType, title, createdAt FROM ptilo_muted_works ORDER BY createdAt DESC;",
+    ) {
         let rows = stmt
             .query_map([], |r| {
                 Ok(json!({
@@ -287,7 +298,8 @@ pub fn load_collections_value(conn: &Connection) -> Result<Value, PtiloError> {
             bookmarks.push(r.map_err(sql_err)?);
         }
     }
-    let preset_works = crate::search_presets_and_ranking::load_all_preset_collected_works_sync(conn)?;
+    let preset_works =
+        crate::search_presets_and_ranking::load_all_preset_collected_works_sync(conn)?;
     Ok(json!({
         "pools": pools,
         "sourceBookmarks": bookmarks,
@@ -351,20 +363,36 @@ pub fn load_downloads_backup_value(conn: &Connection) -> Result<Value, PtiloErro
     Ok(Value::Array(items))
 }
 
-pub fn restore_search_history_terms(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_search_history_terms(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(arr) = val.as_array() else {
         return Ok(0);
     };
     let mut count = 0usize;
     for item in arr {
-        let Some(obj) = item.as_object() else { continue };
-        let pid = obj.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let pid = obj
+            .get("providerId")
+            .and_then(Value::as_str)
+            .unwrap_or("pixiv");
         let term = obj.get("term").and_then(Value::as_str).unwrap_or("").trim();
         if term.is_empty() {
             continue;
         }
-        let pinned = i64::from(obj.get("isPinned").and_then(Value::as_bool).unwrap_or(false));
-        let updated = obj.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let pinned = i64::from(
+            obj.get("isPinned")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        );
+        let updated = obj
+            .get("updatedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         let _ = conn.execute(
             "INSERT OR REPLACE INTO ptilo_search_history_by_provider (providerId, term, isPinned, updatedAt) \
              VALUES (?1, ?2, ?3, ?4);",
@@ -375,7 +403,11 @@ pub fn restore_search_history_terms(conn: &Connection, val: &Value, now_ms: i64)
     Ok(count)
 }
 
-pub fn restore_search_presets(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_search_presets(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(arr) = val.as_array() else {
         return Err(PtiloError::InvalidArgument {
             message: "search_presets.json must be a JSON array".into(),
@@ -383,16 +415,27 @@ pub fn restore_search_presets(conn: &Connection, val: &Value, now_ms: i64) -> Re
     };
     let mut count = 0usize;
     for (idx, item) in arr.iter().enumerate() {
-        let Some(obj) = item.as_object() else { continue };
-        if obj.get("query").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty()) {
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        if obj
+            .get("query")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+        {
             let mut with_order = obj.clone();
             with_order
                 .entry("sortOrder".to_string())
                 .or_insert_with(|| json!(idx as i64));
+            let item_ts = obj
+                .get("updatedAt")
+                .and_then(Value::as_i64)
+                .filter(|ts| *ts > 0)
+                .unwrap_or(now_ms);
             if crate::search_presets_and_ranking::upsert_search_preset(
                 conn,
                 &Value::Object(with_order),
-                now_ms,
+                item_ts,
             )
             .is_ok()
             {
@@ -400,13 +443,23 @@ pub fn restore_search_presets(conn: &Connection, val: &Value, now_ms: i64) -> Re
             }
             continue;
         }
-        let pid = obj.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
+        let pid = obj
+            .get("providerId")
+            .and_then(Value::as_str)
+            .unwrap_or("pixiv");
         let term = obj.get("term").and_then(Value::as_str).unwrap_or("").trim();
         if term.is_empty() {
             continue;
         }
-        let pinned = i64::from(obj.get("isPinned").and_then(Value::as_bool).unwrap_or(false));
-        let updated = obj.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+        let pinned = i64::from(
+            obj.get("isPinned")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        );
+        let updated = obj
+            .get("updatedAt")
+            .and_then(Value::as_i64)
+            .unwrap_or(now_ms);
         let _ = conn.execute(
             "INSERT OR REPLACE INTO ptilo_search_history_by_provider (providerId, term, isPinned, updatedAt) \
              VALUES (?1, ?2, ?3, ?4);",
@@ -417,7 +470,11 @@ pub fn restore_search_presets(conn: &Connection, val: &Value, now_ms: i64) -> Re
     Ok(count)
 }
 
-pub fn restore_watch_later(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_watch_later(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(arr) = val.as_array() else {
         return Err(PtiloError::InvalidArgument {
             message: "watch_later.json must be a JSON array".into(),
@@ -426,9 +483,16 @@ pub fn restore_watch_later(conn: &Connection, val: &Value, now_ms: i64) -> Resul
     let active_aid = active_watch_later_account_id(conn);
     let mut count = 0usize;
     for item in arr {
-        let Some(obj) = item.as_object() else { continue };
-        let Some(work_id) = obj.get("workId").and_then(Value::as_i64) else { continue };
-        let work_type = obj.get("workType").and_then(Value::as_str).unwrap_or("illust");
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let Some(work_id) = obj.get("workId").and_then(Value::as_i64) else {
+            continue;
+        };
+        let work_type = obj
+            .get("workType")
+            .and_then(Value::as_str)
+            .unwrap_or("illust");
         let title = obj.get("title").and_then(Value::as_str).unwrap_or("");
         let author_name = obj.get("authorName").and_then(Value::as_str).unwrap_or("");
         let cover_url = obj.get("coverUrl").and_then(Value::as_str).unwrap_or("");
@@ -437,7 +501,15 @@ pub fn restore_watch_later(conn: &Connection, val: &Value, now_ms: i64) -> Resul
             "INSERT OR REPLACE INTO ptilo_account_watch_later \
              (accountId, workId, workType, title, authorName, coverUrl, addedAt) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7);",
-            params![active_aid, work_id, work_type, title, author_name, cover_url, added_at],
+            params![
+                active_aid,
+                work_id,
+                work_type,
+                title,
+                author_name,
+                cover_url,
+                added_at
+            ],
         );
         if active_aid == 0 {
             let _ = conn.execute(
@@ -479,7 +551,9 @@ pub fn restore_mutes(conn: &Connection, val: &Value, now_ms: i64) -> Result<usiz
     }
     if let Some(users) = obj.get("users").and_then(Value::as_array) {
         for u in users {
-            let Some(uid) = u.get("userId").and_then(Value::as_i64) else { continue };
+            let Some(uid) = u.get("userId").and_then(Value::as_i64) else {
+                continue;
+            };
             let uname = u.get("userName").and_then(Value::as_str).unwrap_or("");
             let ts = u.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
             conn.execute(
@@ -492,8 +566,13 @@ pub fn restore_mutes(conn: &Connection, val: &Value, now_ms: i64) -> Result<usiz
     }
     if let Some(works) = obj.get("works").and_then(Value::as_array) {
         for w in works {
-            let Some(wid) = w.get("workId").and_then(Value::as_i64) else { continue };
-            let wtype = w.get("workType").and_then(Value::as_str).unwrap_or("illust");
+            let Some(wid) = w.get("workId").and_then(Value::as_i64) else {
+                continue;
+            };
+            let wtype = w
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
             let title = w.get("title").and_then(Value::as_str).unwrap_or("");
             let ts = w.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
             conn.execute(
@@ -507,7 +586,11 @@ pub fn restore_mutes(conn: &Connection, val: &Value, now_ms: i64) -> Result<usiz
     Ok(count)
 }
 
-pub fn restore_collections(conn: &Connection, val: &Value, now_ms: i64) -> Result<usize, PtiloError> {
+pub fn restore_collections(
+    conn: &Connection,
+    val: &Value,
+    now_ms: i64,
+) -> Result<usize, PtiloError> {
     let Some(obj) = val.as_object() else {
         return Err(PtiloError::InvalidArgument {
             message: "collections.json must be a JSON object".into(),
@@ -517,19 +600,41 @@ pub fn restore_collections(conn: &Connection, val: &Value, now_ms: i64) -> Resul
     if let Some(pools) = obj.get("pools").and_then(Value::as_array) {
         for p in pools {
             let Some(po) = p.as_object() else { continue };
-            let pid = po.get("poolId").and_then(Value::as_str).unwrap_or("").trim();
+            let pid = po
+                .get("poolId")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if pid.is_empty() {
                 continue;
             }
             let name = po.get("name").and_then(Value::as_str).unwrap_or(pid);
-            let sid = po.get("sourceId").and_then(Value::as_str).unwrap_or("danbooru");
+            let sid = po
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("danbooru");
             let seed = po.get("seedQuery").and_then(Value::as_str).unwrap_or("");
-            let rating = po.get("maxRating").and_then(Value::as_str).unwrap_or("sensitive");
-            let pages = po.get("maxPagesPerRun").and_then(Value::as_i64).unwrap_or(20);
-            let max_art = po.get("maxArtworks").and_then(Value::as_i64).unwrap_or(5000);
+            let rating = po
+                .get("maxRating")
+                .and_then(Value::as_str)
+                .unwrap_or("sensitive");
+            let pages = po
+                .get("maxPagesPerRun")
+                .and_then(Value::as_i64)
+                .unwrap_or(20);
+            let max_art = po
+                .get("maxArtworks")
+                .and_then(Value::as_i64)
+                .unwrap_or(5000);
             let status = po.get("status").and_then(Value::as_str).unwrap_or("IDLE");
-            let created = po.get("createdAt").and_then(Value::as_i64).unwrap_or(now_ms);
-            let updated = po.get("updatedAt").and_then(Value::as_i64).unwrap_or(now_ms);
+            let created = po
+                .get("createdAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
+            let updated = po
+                .get("updatedAt")
+                .and_then(Value::as_i64)
+                .unwrap_or(now_ms);
             let _ = conn.execute(
                 "INSERT OR REPLACE INTO local_collection_pools \
                  (poolId, name, sourceId, seedQuery, maxRating, maxPagesPerRun, maxArtworks, autoIntervalMinutes, enabled, status, createdAt, updatedAt) \
@@ -542,11 +647,18 @@ pub fn restore_collections(conn: &Connection, val: &Value, now_ms: i64) -> Resul
     if let Some(bookmarks) = obj.get("sourceBookmarks").and_then(Value::as_array) {
         for b in bookmarks {
             let Some(bo) = b.as_object() else { continue };
-            let key = bo.get("canonicalKey").and_then(Value::as_str).unwrap_or("").trim();
+            let key = bo
+                .get("canonicalKey")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
             if key.is_empty() {
                 continue;
             }
-            let sid = bo.get("sourceId").and_then(Value::as_str).unwrap_or("external");
+            let sid = bo
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("external");
             let nid = bo.get("nativeId").and_then(Value::as_str).unwrap_or(key);
             let title = bo.get("title").and_then(Value::as_str).unwrap_or("");
             let author = bo.get("authorName").and_then(Value::as_str).unwrap_or("");
@@ -561,11 +673,15 @@ pub fn restore_collections(conn: &Connection, val: &Value, now_ms: i64) -> Resul
             count += 1;
         }
     }
-    count += crate::search_presets_and_ranking::restore_preset_collected_works_sync(conn, val, now_ms)?;
+    count +=
+        crate::search_presets_and_ranking::restore_preset_collected_works_sync(conn, val, now_ms)?;
     Ok(count)
 }
 
-pub(crate) fn prune_synced_search_presets(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+pub(crate) fn prune_synced_search_presets(
+    conn: &Connection,
+    val: &Value,
+) -> Result<(), PtiloError> {
     let Some(arr) = val.as_array() else {
         return Ok(());
     };
@@ -581,8 +697,11 @@ pub(crate) fn prune_synced_search_presets(conn: &Connection, val: &Value) -> Res
             continue;
         };
         if !keep.contains(id) {
-            conn.execute("DELETE FROM ptilo_search_presets WHERE id = ?1;", params![id])
-                .map_err(sql_err)?;
+            conn.execute(
+                "DELETE FROM ptilo_search_presets WHERE id = ?1;",
+                params![id],
+            )
+            .map_err(sql_err)?;
             let _ = conn.execute(
                 "DELETE FROM ptilo_preset_collected_works WHERE presetId = ?1;",
                 params![id],
@@ -592,7 +711,10 @@ pub(crate) fn prune_synced_search_presets(conn: &Connection, val: &Value) -> Res
     Ok(())
 }
 
-pub(crate) fn prune_synced_search_history_terms(conn: &Connection, val: &Value) -> Result<(), PtiloError> {
+pub(crate) fn prune_synced_search_history_terms(
+    conn: &Connection,
+    val: &Value,
+) -> Result<(), PtiloError> {
     let Some(arr) = val.as_array() else {
         return Ok(());
     };
@@ -608,15 +730,24 @@ pub(crate) fn prune_synced_search_history_terms(conn: &Connection, val: &Value) 
                 .and_then(Value::as_str)
                 .unwrap_or("pixiv")
                 .to_string();
-            let pinned = item.get("isPinned").and_then(Value::as_bool).unwrap_or(false);
+            let pinned = item
+                .get("isPinned")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             Some((pid, term.to_string(), pinned))
         })
         .collect();
     let existing = load_search_history_terms_value(conn)?;
     for item in existing.as_array().into_iter().flatten() {
-        let pid = item.get("providerId").and_then(Value::as_str).unwrap_or("pixiv");
+        let pid = item
+            .get("providerId")
+            .and_then(Value::as_str)
+            .unwrap_or("pixiv");
         let term = item.get("term").and_then(Value::as_str).unwrap_or("");
-        let pinned = item.get("isPinned").and_then(Value::as_bool).unwrap_or(false);
+        let pinned = item
+            .get("isPinned")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         if !keep.contains(&(pid.to_string(), term.to_string(), pinned)) {
             conn.execute(
                 "DELETE FROM ptilo_search_history_by_provider WHERE providerId = ?1 AND term = ?2 AND isPinned = ?3;",
@@ -683,7 +814,10 @@ pub(crate) fn prune_synced_watch_later(conn: &Connection, val: &Value) -> Result
         let Some(wid) = item.get("workId").and_then(Value::as_i64) else {
             continue;
         };
-        let wt = item.get("workType").and_then(Value::as_str).unwrap_or("illust");
+        let wt = item
+            .get("workType")
+            .and_then(Value::as_str)
+            .unwrap_or("illust");
         if !keep.contains(&(wid, wt.to_string())) {
             let _ = conn.execute(
                 "DELETE FROM ptilo_account_watch_later WHERE accountId = ?1 AND workId = ?2 AND workType = ?3;",
@@ -716,12 +850,20 @@ pub(crate) fn prune_synced_mutes(conn: &Connection, val: &Value) -> Result<(), P
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned)
             .collect();
-        for item in existing.get("tags").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("tags")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             if let Some(name) = item.get("tagName").and_then(Value::as_str)
                 && !keep.contains(name)
             {
-                conn.execute("DELETE FROM ptilo_muted_tags WHERE tagName = ?1;", params![name])
-                    .map_err(sql_err)?;
+                conn.execute(
+                    "DELETE FROM ptilo_muted_tags WHERE tagName = ?1;",
+                    params![name],
+                )
+                .map_err(sql_err)?;
             }
         }
     }
@@ -730,12 +872,20 @@ pub(crate) fn prune_synced_mutes(conn: &Connection, val: &Value) -> Result<(), P
             .iter()
             .filter_map(|u| u.get("userId").and_then(Value::as_i64))
             .collect();
-        for item in existing.get("users").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("users")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             if let Some(uid) = item.get("userId").and_then(Value::as_i64)
                 && !keep.contains(&uid)
             {
-                conn.execute("DELETE FROM ptilo_muted_users WHERE userId = ?1;", params![uid])
-                    .map_err(sql_err)?;
+                conn.execute(
+                    "DELETE FROM ptilo_muted_users WHERE userId = ?1;",
+                    params![uid],
+                )
+                .map_err(sql_err)?;
             }
         }
     }
@@ -752,11 +902,19 @@ pub(crate) fn prune_synced_mutes(conn: &Connection, val: &Value) -> Result<(), P
                 Some((wid, wt))
             })
             .collect();
-        for item in existing.get("works").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("works")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let Some(wid) = item.get("workId").and_then(Value::as_i64) else {
                 continue;
             };
-            let wt = item.get("workType").and_then(Value::as_str).unwrap_or("illust");
+            let wt = item
+                .get("workType")
+                .and_then(Value::as_str)
+                .unwrap_or("illust");
             if !keep.contains(&(wid, wt.to_string())) {
                 conn.execute(
                     "DELETE FROM ptilo_muted_works WHERE workId = ?1 AND workType = ?2;",
@@ -781,12 +939,20 @@ pub(crate) fn prune_synced_collections(conn: &Connection, val: &Value) -> Result
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned)
             .collect();
-        for item in existing.get("pools").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("pools")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             if let Some(pid) = item.get("poolId").and_then(Value::as_str)
                 && !keep.contains(pid)
             {
-                conn.execute("DELETE FROM local_collection_pools WHERE poolId = ?1;", params![pid])
-                    .map_err(sql_err)?;
+                conn.execute(
+                    "DELETE FROM local_collection_pools WHERE poolId = ?1;",
+                    params![pid],
+                )
+                .map_err(sql_err)?;
             }
         }
     }
@@ -797,7 +963,12 @@ pub(crate) fn prune_synced_collections(conn: &Connection, val: &Value) -> Result
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned)
             .collect();
-        for item in existing.get("sourceBookmarks").and_then(Value::as_array).into_iter().flatten() {
+        for item in existing
+            .get("sourceBookmarks")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             if let Some(key) = item.get("canonicalKey").and_then(Value::as_str)
                 && !keep.contains(key)
             {
@@ -813,19 +984,27 @@ pub(crate) fn prune_synced_collections(conn: &Connection, val: &Value) -> Result
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }
 
 fn io_err(err: std::io::Error) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }
 
 fn zip_err(err: zip::result::ZipError) -> PtiloError {
-    PtiloError::Storage { message: err.to_string() }
+    PtiloError::Storage {
+        message: err.to_string(),
+    }
 }
 
 fn serde_err(err: serde_json::Error) -> PtiloError {
-    PtiloError::Internal { message: err.to_string() }
+    PtiloError::Internal {
+        message: err.to_string(),
+    }
 }
 
 #[cfg(test)]

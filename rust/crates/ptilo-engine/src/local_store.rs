@@ -36,74 +36,208 @@ CREATE TABLE IF NOT EXISTS ptilo_muted_tags (
 "#;
 
 const SUPPORTED_METHODS: &[&str] = &[
-    "system.ping", "system.capabilities", "system.resolve_pixiv_ip",
-    "auth.status", "auth.login_refresh_token",
-    "auth.save_session", "auth.update_tokens", "auth.list_full",
-    "feed.home", "feed.walkthrough", "feed.new_illusts", "feed.following",
-    "ranking.feed", "ranking.secondary_filter",
-    "search.trending_tags", "search.illustrations",
-    "illustration.detail", "illustration.related", "illustration.comments",
-    "illustration.ugoira_metadata", "illustration.ugoira_to_gif", "illustration.ugoira_resolve_gif",
-    "bookmark.list", "bookmark.add", "bookmark.remove",
-    "user.detail", "user.illustrations", "user.manga", "user.novels",
-    "user.bookmarks", "user.follow", "user.unfollow",
-    "user.workspace_bundle", "user.related", "user.following", "user.filter_works", "collection.filter",
-    "novel.recommended", "novel.following", "novel.read", "novel.export_txt", "novel.import_txt",
-    "media.fetch_image", "media.prefetch_images", "media.cache_stats", "media.cache_clear", "media.cache_prune",
-    "download.illust", "download.local_pages",
-    "network.race_image_hosts", "network.image_host_stats", "network.layered_probe",
-    "cache.stats", "cache.clear",
-    "offline_queue.enqueue", "offline_queue.list", "offline_queue.remove", "offline_queue.clear", "offline_queue.flush",
-    "keep.list", "keep.add", "keep.remove", "keep.toggle", "keep.status",
-    "watch_later.list", "watch_later.add", "watch_later.remove",
-    "mute.list", "mute.tag.add", "mute.tag.remove",
-    "mute.context.get", "mute.context.set", "mute.filter_works",
-    "pool.list", "pool.create", "pool.delete", "pool.query", "pool.stats",
-    "gesture.templates", "gesture.config.get", "gesture.config.set", "gesture.preview", "gesture.recognize",
-    "booru.plan_query", "storage.inspect", "storage.import_room_legacy",
+    "system.ping",
+    "system.capabilities",
+    "system.resolve_pixiv_ip",
+    "auth.status",
+    "auth.login_refresh_token",
+    "auth.save_session",
+    "auth.update_tokens",
+    "auth.list_full",
+    "feed.home",
+    "feed.walkthrough",
+    "feed.new_illusts",
+    "feed.following",
+    "ranking.feed",
+    "ranking.secondary_filter",
+    "search.trending_tags",
+    "search.illustrations",
+    "illustration.detail",
+    "illustration.related",
+    "illustration.comments",
+    "illustration.ugoira_metadata",
+    "illustration.ugoira_to_gif",
+    "illustration.ugoira_resolve_gif",
+    "bookmark.list",
+    "bookmark.add",
+    "bookmark.remove",
+    "user.detail",
+    "user.illustrations",
+    "user.manga",
+    "user.novels",
+    "user.bookmarks",
+    "user.follow",
+    "user.unfollow",
+    "user.workspace_bundle",
+    "user.related",
+    "user.following",
+    "user.filter_works",
+    "collection.filter",
+    "novel.recommended",
+    "novel.following",
+    "novel.read",
+    "novel.export_txt",
+    "novel.import_txt",
+    "media.fetch_image",
+    "media.prefetch_images",
+    "media.cache_stats",
+    "media.cache_clear",
+    "media.cache_prune",
+    "download.illust",
+    "download.local_pages",
+    "download.get_work_metadata",
+    "download.save_work_metadata",
+    "network.race_image_hosts",
+    "network.image_host_stats",
+    "network.layered_probe",
+    "cache.stats",
+    "cache.clear",
+    "offline_queue.enqueue",
+    "offline_queue.list",
+    "offline_queue.remove",
+    "offline_queue.clear",
+    "offline_queue.flush",
+    "keep.list",
+    "keep.add",
+    "keep.remove",
+    "keep.toggle",
+    "keep.status",
+    "watch_later.list",
+    "watch_later.add",
+    "watch_later.remove",
+    "mute.list",
+    "mute.tag.add",
+    "mute.tag.remove",
+    "mute.context.get",
+    "mute.context.set",
+    "mute.filter_works",
+    "pool.list",
+    "pool.create",
+    "pool.delete",
+    "pool.query",
+    "pool.stats",
+    "gesture.templates",
+    "gesture.config.get",
+    "gesture.config.set",
+    "gesture.preview",
+    "gesture.recognize",
+    "booru.plan_query",
+    "storage.inspect",
+    "storage.import_room_legacy",
     "reader.wheel.step",
-    "novel.merge.sort", "novel.merge",
-    "search.history.list", "search.history.record", "search.history.remove",
-    "search.history.clear", "search.history.pin_toggle",
-    "search.visibility.get", "search.visibility.set", "search.visibility.resolve",
-    "search.presets.list", "search.presets.save", "search.presets.delete",
-    "search.presets.reorder", "search.presets.mark_read",
-    "tags.favorites.list", "tags.favorites.toggle",
-    "local_ranking.list", "local_ranking.collect", "local_ranking.clear",
-    "source.media.classify", "source.media.filter", "source.media.translate_query",
-    "source_bookmark.list", "source_bookmark.add", "source_bookmark.remove",
-    "source_bookmark.toggle", "source_bookmark.status",
-    "source_bookmark.export", "source_bookmark.import",
-    "mirror.upsert_batch", "mirror.query", "mirror.facets", "mirror.state", "mirror.clear",
-    "mirror.remove_target", "mirror.reconcile_window",
-    "booru.presets", "query.plan", "query.filter_local", "source.capabilities",
-    "workspace.list", "workspace.switch", "workspace.upsert", "workspace.delete", "workspace.nav.back",
-    "discovery.feedback", "discovery.rank",
-    "tags.map_query", "tags.analyze_hints", "tags.cooccurrence",
-    "subscription.list", "subscription.upsert", "subscription.record_check", "subscription.delete",
-    "booru_download.list", "booru_download.restore_pending", "booru_download.enqueue",
-    "booru_download.enqueue_batch", "booru_download.pause", "booru_download.resume",
-    "booru_download.plan_range", "booru_download.cancel", "booru_download.clear_completed",
-    "booru_download.execute_one", "booru_download.plan_bulk", "booru_download.execute_batch",
-    "booru.probe_url", "booru.diagnose_site", "booru.verify_account",
-    "booru.web_links", "booru.session.save", "booru.session.get", "booru.session.clear", "booru.session.list", "booru.challenge_plan",
-    "task.save", "task.get", "task.list", "task.delete",
-    "bookmark_state.get", "bookmark_state.list", "bookmark_state.set",
-    "bookmark_state.remove", "bookmark_state.clear_account",
-    "feed_filter.get", "feed_filter.set",
-    "feed_progress.get", "feed_progress.save", "feed_progress.delete",
-    "feed_progress.clear", "feed_progress.list",
-    "feed_progress.archive", "feed_progress.replace_archive",
-    "network.doh_resolve", "network.validate_proxy", "network.diagnose",
-    "layout.pack_widget_slots", "workspace.pack_widget_slots",
-    "layout.resolve_widget_board", "workspace.resolve_widget_board",
-    "downloads.summarize_queue", "download.summarize_queue",
-    "library.filter_items", "mirror.filter_library",
-    "stats.compute_overview", "history.compute_stats",
+    "novel.merge.sort",
+    "novel.merge",
+    "search.history.list",
+    "search.history.record",
+    "search.history.remove",
+    "search.history.clear",
+    "search.history.pin_toggle",
+    "search.visibility.get",
+    "search.visibility.set",
+    "search.visibility.resolve",
+    "search.presets.list",
+    "search.presets.save",
+    "search.presets.delete",
+    "search.presets.reorder",
+    "search.presets.mark_read",
+    "tags.favorites.list",
+    "tags.favorites.toggle",
+    "local_ranking.list",
+    "local_ranking.collect",
+    "local_ranking.clear",
+    "source.media.classify",
+    "source.media.filter",
+    "source.media.translate_query",
+    "source_bookmark.list",
+    "source_bookmark.add",
+    "source_bookmark.remove",
+    "source_bookmark.toggle",
+    "source_bookmark.status",
+    "source_bookmark.export",
+    "source_bookmark.import",
+    "mirror.upsert_batch",
+    "mirror.query",
+    "mirror.facets",
+    "mirror.state",
+    "mirror.clear",
+    "mirror.remove_target",
+    "mirror.reconcile_window",
+    "booru.presets",
+    "query.plan",
+    "query.filter_local",
+    "source.capabilities",
+    "workspace.list",
+    "workspace.switch",
+    "workspace.upsert",
+    "workspace.delete",
+    "workspace.nav.back",
+    "discovery.feedback",
+    "discovery.rank",
+    "tags.map_query",
+    "tags.analyze_hints",
+    "tags.cooccurrence",
+    "subscription.list",
+    "subscription.upsert",
+    "subscription.record_check",
+    "subscription.delete",
+    "booru_download.list",
+    "booru_download.restore_pending",
+    "booru_download.enqueue",
+    "booru_download.enqueue_batch",
+    "booru_download.pause",
+    "booru_download.resume",
+    "booru_download.plan_range",
+    "booru_download.cancel",
+    "booru_download.clear_completed",
+    "booru_download.execute_one",
+    "booru_download.plan_bulk",
+    "booru_download.execute_batch",
+    "booru.probe_url",
+    "booru.diagnose_site",
+    "booru.verify_account",
+    "booru.web_links",
+    "booru.session.save",
+    "booru.session.get",
+    "booru.session.clear",
+    "booru.session.list",
+    "booru.challenge_plan",
+    "task.save",
+    "task.get",
+    "task.list",
+    "task.delete",
+    "bookmark_state.get",
+    "bookmark_state.list",
+    "bookmark_state.set",
+    "bookmark_state.remove",
+    "bookmark_state.clear_account",
+    "feed_filter.get",
+    "feed_filter.set",
+    "feed_progress.get",
+    "feed_progress.save",
+    "feed_progress.delete",
+    "feed_progress.clear",
+    "feed_progress.list",
+    "feed_progress.archive",
+    "feed_progress.replace_archive",
+    "network.doh_resolve",
+    "network.validate_proxy",
+    "network.diagnose",
+    "layout.pack_widget_slots",
+    "workspace.pack_widget_slots",
+    "layout.resolve_widget_board",
+    "workspace.resolve_widget_board",
+    "downloads.summarize_queue",
+    "download.summarize_queue",
+    "library.filter_items",
+    "mirror.filter_library",
+    "stats.compute_overview",
+    "history.compute_stats",
     "tags.plan_batch_actions",
     "ranking.dimensions",
     "danmaku.filter",
-    "quick_review.load", "quick_review.save", "quick_review.reset",
+    "quick_review.load",
+    "quick_review.save",
+    "quick_review.reset",
     "settings.effective",
 ];
 
@@ -215,9 +349,37 @@ impl LocalEngine {
         )
     }
 
-    pub fn load_account_profile(&self, user_id: u64) -> Result<Option<StoredAccountProfile>, PtiloError> {
+    pub fn load_account_profile(
+        &self,
+        user_id: u64,
+    ) -> Result<Option<StoredAccountProfile>, PtiloError> {
         let conn = self.lock_conn()?;
         local_extended::load_account_profile(&conn, user_id)
+    }
+
+    pub fn update_account_profile(
+        &self,
+        user_id: u64,
+        user_name: &str,
+        user_account: &str,
+        avatar_url: &str,
+        is_premium: bool,
+    ) -> Result<(), PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::update_account_profile(
+            &conn,
+            user_id,
+            user_name,
+            user_account,
+            avatar_url,
+            is_premium,
+            now_ms(),
+        )
+    }
+
+    pub fn count_accounts(&self) -> Result<usize, PtiloError> {
+        let conn = self.lock_conn()?;
+        local_extended::count_accounts(&conn)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -345,11 +507,9 @@ impl LocalEngine {
     /// Handles self-owned Rust methods. Returns `Ok(None)` if the method belongs
     /// to remote Pixiv API or an unmigrated legacy domain.
     pub fn try_dispatch(&self, method: &str, params: &Value) -> Result<Option<Value>, PtiloError> {
-        if let Some(parity) = crate::parity_and_domain::try_dispatch_parity(
-            method,
-            params,
-            self.conn.lock().is_ok(),
-        )? {
+        if let Some(parity) =
+            crate::parity_and_domain::try_dispatch_parity(method, params, self.conn.lock().is_ok())?
+        {
             return Ok(Some(parity));
         }
         if let Some(merged) = crate::novel_merge_engine::try_dispatch_novel_merge(method, params)? {
@@ -362,33 +522,54 @@ impl LocalEngine {
             let conn = self.lock_conn()?;
             let ts = self.clock_now_ms();
             if let Some(operation) = method.strip_prefix("recommendation_history.") {
-                return crate::recommendation_history::dispatch(&conn, operation, params, ts).map(Some);
+                return crate::recommendation_history::dispatch(&conn, operation, params, ts)
+                    .map(Some);
             }
-            if let Some(rm) = crate::reader_and_mute::try_dispatch_reader_and_mute(&conn, method, params, ts)? {
+            if let Some(rm) =
+                crate::reader_and_mute::try_dispatch_reader_and_mute(&conn, method, params, ts)?
+            {
                 return Ok(Some(rm));
             }
-            if let Some(ss) = crate::source_and_search::try_dispatch_source_and_search(&conn, method, params, ts)? {
+            if let Some(ss) =
+                crate::source_and_search::try_dispatch_source_and_search(&conn, method, params, ts)?
+            {
                 return Ok(Some(ss));
             }
-            if let Some(sp) = crate::search_presets_and_ranking::try_dispatch_search_presets_and_ranking(&conn, method, params, ts)? {
+            if let Some(sp) =
+                crate::search_presets_and_ranking::try_dispatch_search_presets_and_ranking(
+                    &conn, method, params, ts,
+                )?
+            {
                 return Ok(Some(sp));
             }
-            if let Some(bm) = crate::bookmark_mirror::try_dispatch_bookmark_mirror(&conn, method, params, ts)? {
+            if let Some(bm) =
+                crate::bookmark_mirror::try_dispatch_bookmark_mirror(&conn, method, params, ts)?
+            {
                 return Ok(Some(bm));
             }
-            if let Some(wr) = crate::workspace_registry::try_dispatch_workspace_registry(&conn, method, params, ts)? {
+            if let Some(wr) = crate::workspace_registry::try_dispatch_workspace_registry(
+                &conn, method, params, ts,
+            )? {
                 return Ok(Some(wr));
             }
-            if let Some(wq) = crate::workspace_and_query::try_dispatch_workspace_and_query(&conn, method, params, ts)? {
+            if let Some(wq) = crate::workspace_and_query::try_dispatch_workspace_and_query(
+                &conn, method, params, ts,
+            )? {
                 return Ok(Some(wq));
             }
-            if let Some(dt) = crate::discovery_and_tags::try_dispatch_discovery_and_tags(&conn, method, params, ts)? {
+            if let Some(dt) = crate::discovery_and_tags::try_dispatch_discovery_and_tags(
+                &conn, method, params, ts,
+            )? {
                 return Ok(Some(dt));
             }
-            if let Some(bd) = crate::booru_download_and_diag::try_dispatch_booru_download_local(&conn, method, params, ts)? {
+            if let Some(bd) = crate::booru_download_and_diag::try_dispatch_booru_download_local(
+                &conn, method, params, ts,
+            )? {
                 return Ok(Some(bd));
             }
-            if let Some(w4) = crate::external_sites::bulk_and_challenge::try_dispatch_wave4_local(&conn, method, params, ts)? {
+            if let Some(w4) = crate::external_sites::bulk_and_challenge::try_dispatch_wave4_local(
+                &conn, method, params, ts,
+            )? {
                 return Ok(Some(w4));
             }
             if let Some(ext) = local_extended::try_dispatch_extended(&conn, method, params, ts)? {
@@ -403,19 +584,27 @@ impl LocalEngine {
                 }
                 return Ok(Some(ext));
             }
-            if let Some(dse) = crate::desktop_storage_ext::try_dispatch_desktop_storage_ext(&conn, method, params, ts)? {
+            if let Some(dse) = crate::desktop_storage_ext::try_dispatch_desktop_storage_ext(
+                &conn, method, params, ts,
+            )? {
                 return Ok(Some(dse));
             }
-            if let Some(qr) = crate::quick_review_store::try_dispatch_quick_review_store(&conn, method, params, ts)? {
+            if let Some(qr) = crate::quick_review_store::try_dispatch_quick_review_store(
+                &conn, method, params, ts,
+            )? {
                 return Ok(Some(qr));
             }
-            if let Some(bs) = crate::workspace_bubbles_state::try_dispatch_bubble_state(&conn, method, params, ts)? {
+            if let Some(bs) = crate::workspace_bubbles_state::try_dispatch_bubble_state(
+                &conn, method, params, ts,
+            )? {
                 return Ok(Some(bs));
             }
-            if let Some(p1) = crate::p1_domains::try_dispatch_p1_domains(&conn, method, params, ts)? {
+            if let Some(p1) = crate::p1_domains::try_dispatch_p1_domains(&conn, method, params, ts)?
+            {
                 return Ok(Some(p1));
             }
-            if let Some(p2) = crate::p2_domains::try_dispatch_p2_domains(&conn, method, params, ts)? {
+            if let Some(p2) = crate::p2_domains::try_dispatch_p2_domains(&conn, method, params, ts)?
+            {
                 return Ok(Some(p2));
             }
         }
@@ -443,7 +632,8 @@ impl LocalEngine {
             }
             "keep.list" => {
                 let conn = self.lock_conn()?;
-                let has_scope = params.get("accountId").is_some() || params.get("sourceId").is_some();
+                let has_scope =
+                    params.get("accountId").is_some() || params.get("sourceId").is_some();
                 if has_scope {
                     let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
                     let src_filter = params.get("sourceId").and_then(Value::as_str);
@@ -452,11 +642,21 @@ impl LocalEngine {
                         .map_err(sql_err)?;
                     let mut items = Vec::new();
                     for row in stmt
-                        .query_map(params![aid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))
+                        .query_map(params![aid], |r| {
+                            Ok((
+                                r.get::<_, String>(0)?,
+                                r.get::<_, String>(1)?,
+                                r.get::<_, i64>(2)?,
+                            ))
+                        })
                         .map_err(sql_err)?
                     {
                         let (sid, nid, ts) = row.map_err(sql_err)?;
-                        if let Some(sf) = src_filter && sf != sid { continue; }
+                        if let Some(sf) = src_filter
+                            && sf != sid
+                        {
+                            continue;
+                        }
                         items.push(json!({ "accountId": aid, "sourceId": sid, "nativeId": nid, "canonicalKey": format!("{sid}:{nid}"), "createdAt": ts }));
                     }
                     envelope(json!({ "items": items }))
@@ -468,54 +668,94 @@ impl LocalEngine {
             "keep.add" => {
                 let conn = self.lock_conn()?;
                 let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-                let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+                let sid = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pixiv");
                 let native_id = params
                     .get("nativeId")
                     .and_then(Value::as_str)
                     .map(ToOwned::to_owned)
-                    .or_else(|| params.get("artworkId").and_then(Value::as_i64).map(|v| v.to_string()))
-                    .ok_or_else(|| PtiloError::InvalidArgument { message: "missing artworkId or nativeId".into() })?;
+                    .or_else(|| {
+                        params
+                            .get("artworkId")
+                            .and_then(Value::as_i64)
+                            .map(|v| v.to_string())
+                    })
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: "missing artworkId or nativeId".into(),
+                    })?;
                 let ts = now_ms();
                 conn.execute(
                     "INSERT OR REPLACE INTO ptilo_account_keeps (accountId, sourceId, nativeId, createdAt) VALUES (?1,?2,?3,?4);",
                     params![aid, sid, native_id, ts],
                 )
                 .map_err(sql_err)?;
-                if aid == 0 && sid == "pixiv" && let Ok(id_num) = native_id.parse::<i64>() {
+                if aid == 0
+                    && sid == "pixiv"
+                    && let Ok(id_num) = native_id.parse::<i64>()
+                {
                     let _ = SqliteKeepRepository::new(&conn).add(id_num, ts);
                 }
-                envelope(json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": true }))
+                envelope(
+                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": true }),
+                )
             }
             "keep.remove" => {
                 let conn = self.lock_conn()?;
                 let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-                let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+                let sid = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pixiv");
                 let native_id = params
                     .get("nativeId")
                     .and_then(Value::as_str)
                     .map(ToOwned::to_owned)
-                    .or_else(|| params.get("artworkId").and_then(Value::as_i64).map(|v| v.to_string()))
-                    .ok_or_else(|| PtiloError::InvalidArgument { message: "missing artworkId or nativeId".into() })?;
+                    .or_else(|| {
+                        params
+                            .get("artworkId")
+                            .and_then(Value::as_i64)
+                            .map(|v| v.to_string())
+                    })
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: "missing artworkId or nativeId".into(),
+                    })?;
                 conn.execute(
                     "DELETE FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
                     params![aid, sid, native_id],
                 )
                 .map_err(sql_err)?;
-                if aid == 0 && sid == "pixiv" && let Ok(id_num) = native_id.parse::<i64>() {
+                if aid == 0
+                    && sid == "pixiv"
+                    && let Ok(id_num) = native_id.parse::<i64>()
+                {
                     let _ = SqliteKeepRepository::new(&conn).remove(id_num);
                 }
-                envelope(json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": false }))
+                envelope(
+                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": false }),
+                )
             }
             "keep.toggle" => {
                 let conn = self.lock_conn()?;
                 let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-                let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+                let sid = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pixiv");
                 let native_id = params
                     .get("nativeId")
                     .and_then(Value::as_str)
                     .map(ToOwned::to_owned)
-                    .or_else(|| params.get("artworkId").and_then(Value::as_i64).map(|v| v.to_string()))
-                    .ok_or_else(|| PtiloError::InvalidArgument { message: "missing artworkId or nativeId".into() })?;
+                    .or_else(|| {
+                        params
+                            .get("artworkId")
+                            .and_then(Value::as_i64)
+                            .map(|v| v.to_string())
+                    })
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: "missing artworkId or nativeId".into(),
+                    })?;
                 let exists: i64 = conn
                     .query_row(
                         "SELECT COUNT(*) FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
@@ -530,7 +770,10 @@ impl LocalEngine {
                         params![aid, sid, native_id],
                     )
                     .map_err(sql_err)?;
-                    if aid == 0 && sid == "pixiv" && let Ok(id_num) = native_id.parse::<i64>() {
+                    if aid == 0
+                        && sid == "pixiv"
+                        && let Ok(id_num) = native_id.parse::<i64>()
+                    {
                         let _ = SqliteKeepRepository::new(&conn).remove(id_num);
                     }
                     false
@@ -540,23 +783,38 @@ impl LocalEngine {
                         params![aid, sid, native_id, ts],
                     )
                     .map_err(sql_err)?;
-                    if aid == 0 && sid == "pixiv" && let Ok(id_num) = native_id.parse::<i64>() {
+                    if aid == 0
+                        && sid == "pixiv"
+                        && let Ok(id_num) = native_id.parse::<i64>()
+                    {
                         let _ = SqliteKeepRepository::new(&conn).add(id_num, ts);
                     }
                     true
                 };
-                envelope(json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": kept }))
+                envelope(
+                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": kept }),
+                )
             }
             "keep.status" => {
                 let conn = self.lock_conn()?;
                 let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
-                let sid = params.get("sourceId").and_then(Value::as_str).unwrap_or("pixiv");
+                let sid = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pixiv");
                 let native_id = params
                     .get("nativeId")
                     .and_then(Value::as_str)
                     .map(ToOwned::to_owned)
-                    .or_else(|| params.get("artworkId").and_then(Value::as_i64).map(|v| v.to_string()))
-                    .ok_or_else(|| PtiloError::InvalidArgument { message: "missing artworkId or nativeId".into() })?;
+                    .or_else(|| {
+                        params
+                            .get("artworkId")
+                            .and_then(Value::as_i64)
+                            .map(|v| v.to_string())
+                    })
+                    .ok_or_else(|| PtiloError::InvalidArgument {
+                        message: "missing artworkId or nativeId".into(),
+                    })?;
                 let exists: i64 = conn
                     .query_row(
                         "SELECT COUNT(*) FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
@@ -564,7 +822,9 @@ impl LocalEngine {
                         |r| r.get(0),
                     )
                     .map_err(sql_err)?;
-                envelope(json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": exists > 0 }))
+                envelope(
+                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": exists > 0 }),
+                )
             }
             "watch_later.list" => {
                 let conn = self.lock_conn()?;
@@ -597,9 +857,15 @@ impl LocalEngine {
             "watch_later.add" => {
                 let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
                 let work_id = req_i64(params, "workId")?;
-                let work_type = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
+                let work_type = params
+                    .get("workType")
+                    .and_then(Value::as_str)
+                    .unwrap_or("illust");
                 let title = params.get("title").and_then(Value::as_str).unwrap_or("");
-                let author = params.get("authorName").and_then(Value::as_str).unwrap_or("");
+                let author = params
+                    .get("authorName")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
                 let cover = params.get("coverUrl").and_then(Value::as_str).unwrap_or("");
                 let conn = self.lock_conn()?;
                 let ts = now_ms();
@@ -621,7 +887,10 @@ impl LocalEngine {
             "watch_later.remove" => {
                 let aid = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
                 let work_id = req_i64(params, "workId")?;
-                let work_type = params.get("workType").and_then(Value::as_str).unwrap_or("illust");
+                let work_type = params
+                    .get("workType")
+                    .and_then(Value::as_str)
+                    .unwrap_or("illust");
                 let conn = self.lock_conn()?;
                 conn.execute(
                     "DELETE FROM ptilo_account_watch_later WHERE accountId = ?1 AND workId = ?2 AND workType = ?3;",
@@ -649,7 +918,9 @@ impl LocalEngine {
                     tags.push(row.map_err(sql_err)?);
                 }
                 let mut u_stmt = conn
-                    .prepare("SELECT userId, userName FROM ptilo_muted_users ORDER BY createdAt DESC;")
+                    .prepare(
+                        "SELECT userId, userName FROM ptilo_muted_users ORDER BY createdAt DESC;",
+                    )
                     .map_err(sql_err)?;
                 let users: Vec<Value> = u_stmt
                     .query_map([], |r| {
@@ -698,8 +969,11 @@ impl LocalEngine {
                     .map(str::trim)
                     .unwrap_or("");
                 let conn = self.lock_conn()?;
-                conn.execute("DELETE FROM ptilo_muted_tags WHERE tagName = ?1;", params![tag])
-                    .map_err(sql_err)?;
+                conn.execute(
+                    "DELETE FROM ptilo_muted_tags WHERE tagName = ?1;",
+                    params![tag],
+                )
+                .map_err(sql_err)?;
                 json!({ "ok": true })
             }
             "pool.list" => {
@@ -728,7 +1002,8 @@ impl LocalEngine {
                     .map_err(sql_err)?;
                 let mut pools = Vec::new();
                 for row in rows {
-                    let (pid, name, sid, seed, rating, pages, max_art, status) = row.map_err(sql_err)?;
+                    let (pid, name, sid, seed, rating, pages, max_art, status) =
+                        row.map_err(sql_err)?;
                     if let Some(f) = source_filter
                         && sid != f
                     {
@@ -750,9 +1025,18 @@ impl LocalEngine {
                 envelope(Value::Array(pools))
             }
             "pool.create" => {
-                let source_id = params.get("sourceId").and_then(Value::as_str).unwrap_or("danbooru");
-                let seed_query = params.get("seedQuery").and_then(Value::as_str).unwrap_or("");
-                let name = params.get("name").and_then(Value::as_str).unwrap_or(seed_query);
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
+                let seed_query = params
+                    .get("seedQuery")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let name = params
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(seed_query);
                 let ts = now_ms();
                 let pool_id = params
                     .get("poolId")
@@ -765,8 +1049,14 @@ impl LocalEngine {
                     source_id: source_id.to_string(),
                     seed_query: seed_query.to_string(),
                     max_rating: "sensitive".into(),
-                    max_pages_per_run: params.get("maxPagesPerRun").and_then(Value::as_i64).unwrap_or(20) as i32,
-                    max_artworks: params.get("maxArtworks").and_then(Value::as_i64).unwrap_or(5000) as i32,
+                    max_pages_per_run: params
+                        .get("maxPagesPerRun")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(20) as i32,
+                    max_artworks: params
+                        .get("maxArtworks")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(5000) as i32,
                     auto_interval_minutes: 60,
                     enabled: true,
                     status: "IDLE".into(),
@@ -790,7 +1080,10 @@ impl LocalEngine {
                 let pool_id = params.get("poolId").and_then(Value::as_str).unwrap_or("");
                 let conn = self.lock_conn()?;
                 let affected = conn
-                    .execute("DELETE FROM local_collection_pools WHERE poolId = ?1;", params![pool_id])
+                    .execute(
+                        "DELETE FROM local_collection_pools WHERE poolId = ?1;",
+                        params![pool_id],
+                    )
                     .map_err(sql_err)?;
                 json!({ "poolId": pool_id, "deleted": (affected > 0).to_string() })
             }
@@ -801,7 +1094,9 @@ impl LocalEngine {
                 let mut exclude = Vec::new();
                 for token in raw_q.split_whitespace() {
                     if let Some(exc) = token.strip_prefix('-') {
-                        if !exc.is_empty() { exclude.push(exc.to_string()); }
+                        if !exc.is_empty() {
+                            exclude.push(exc.to_string());
+                        }
                     } else {
                         include.push(token.to_string());
                     }
@@ -837,27 +1132,39 @@ impl LocalEngine {
             }
             "gesture.config.get" => {
                 let cfg = self.facade.get_gesture_config()?;
-                serde_json::to_value(cfg).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+                serde_json::to_value(cfg).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?
             }
             "gesture.config.set" => {
-                let raw_cfg = params.get("config").cloned().unwrap_or_else(|| params.clone());
-                let cfg: GestureEngineConfig = serde_json::from_value(raw_cfg)
-                    .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                let raw_cfg = params
+                    .get("config")
+                    .cloned()
+                    .unwrap_or_else(|| params.clone());
+                let cfg: GestureEngineConfig =
+                    serde_json::from_value(raw_cfg).map_err(|e| PtiloError::InvalidArgument {
+                        message: e.to_string(),
+                    })?;
                 self.facade.update_gesture_config(cfg.clone())?;
-                let serialized = serde_json::to_string(&cfg)
-                    .map_err(|e| PtiloError::Internal { message: e.to_string() })?;
+                let serialized = serde_json::to_string(&cfg).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?;
                 let conn = self.lock_conn()?;
                 let _ = conn.execute(
                     "INSERT OR REPLACE INTO ptilo_settings_kv (key, value, updatedAt) VALUES (?1, ?2, ?3);",
                     params!["gesture.engineConfigJson", serialized, now_ms()],
                 );
-                serde_json::to_value(cfg).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+                serde_json::to_value(cfg).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?
             }
             "gesture.preview" => {
                 let stroke: GestureStroke = serde_json::from_value(json!({
                     "points": params.get("points").cloned().unwrap_or_else(|| json!([]))
                 }))
-                .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: e.to_string(),
+                })?;
                 let scopes: Vec<String> = params
                     .get("activeScopes")
                     .and_then(Value::as_array)
@@ -875,7 +1182,9 @@ impl LocalEngine {
                 let stroke: GestureStroke = serde_json::from_value(json!({
                     "points": params.get("points").cloned().unwrap_or_else(|| json!([]))
                 }))
-                .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: e.to_string(),
+                })?;
                 let scopes: Vec<String> = params
                     .get("activeScopes")
                     .and_then(Value::as_array)
@@ -887,23 +1196,39 @@ impl LocalEngine {
                     })
                     .unwrap_or_else(|| vec!["global".to_string()]);
                 let res = self.facade.recognize_gesture(&stroke, &scopes)?;
-                serde_json::to_value(res).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+                serde_json::to_value(res).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?
             }
             "ranking.secondary_filter" => {
                 let works: Vec<CollectedWorkSummary> = serde_json::from_value(
                     params.get("works").cloned().unwrap_or_else(|| json!([])),
                 )
-                .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: e.to_string(),
+                })?;
                 let filter: LocalRankingSecondaryFilter = serde_json::from_value(
                     params.get("filter").cloned().unwrap_or_else(|| json!({})),
                 )
-                .map_err(|e| PtiloError::InvalidArgument { message: e.to_string() })?;
-                let ai_assist = params.get("aiTagAssist").and_then(Value::as_bool).unwrap_or(true);
-                let out = self.facade.filter_secondary_ranking(&works, &filter, ai_assist);
-                serde_json::to_value(out).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+                .map_err(|e| PtiloError::InvalidArgument {
+                    message: e.to_string(),
+                })?;
+                let ai_assist = params
+                    .get("aiTagAssist")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                let out = self
+                    .facade
+                    .filter_secondary_ranking(&works, &filter, ai_assist);
+                serde_json::to_value(out).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?
             }
             "booru.plan_query" => {
-                let engine = params.get("engine").and_then(Value::as_str).unwrap_or("danbooru");
+                let engine = params
+                    .get("engine")
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
                 let kind = match engine.to_ascii_lowercase().as_str() {
                     "danbooru" => BooruEngineKind::Danbooru,
                     "moebooru" => BooruEngineKind::Moebooru,
@@ -925,12 +1250,16 @@ impl LocalEngine {
                     })
                     .unwrap_or_default();
                 let plan = self.facade.plan_booru_search(kind, &tags)?;
-                serde_json::to_value(plan).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+                serde_json::to_value(plan).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?
             }
             "storage.inspect" => {
                 let path = params.get("dbPath").and_then(Value::as_str).unwrap_or("");
                 let snap = self.facade.inspect_sqlite_database(Path::new(path))?;
-                serde_json::to_value(snap).map_err(|e| PtiloError::Internal { message: e.to_string() })?
+                serde_json::to_value(snap).map_err(|e| PtiloError::Internal {
+                    message: e.to_string(),
+                })?
             }
             "storage.import_room_legacy" => {
                 let room_path = params
@@ -963,7 +1292,12 @@ impl LocalEngine {
                     })?;
                 let p = params.get("params").cloned().unwrap_or_else(|| json!({}));
                 let conn = self.lock_conn()?;
-                envelope(crate::offline_queue::enqueue_action(&conn, m, &p, now_ms())?)
+                envelope(crate::offline_queue::enqueue_action(
+                    &conn,
+                    m,
+                    &p,
+                    now_ms(),
+                )?)
             }
             "offline_queue.list" => {
                 let conn = self.lock_conn()?;
@@ -985,7 +1319,10 @@ impl LocalEngine {
         Ok(Some(out))
     }
 
-    pub(crate) fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> Result<T, PtiloError>) -> Result<T, PtiloError> {
+    pub(crate) fn with_conn<T>(
+        &self,
+        f: impl FnOnce(&Connection) -> Result<T, PtiloError>,
+    ) -> Result<T, PtiloError> {
         let conn = self.lock_conn()?;
         f(&conn)
     }
