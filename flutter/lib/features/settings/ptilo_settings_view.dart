@@ -6,6 +6,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_diagnostics/venire_diagnostics.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
@@ -546,25 +547,39 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
         for (final section in _visitedSections)
           ExcludeFocus(
             excluding: section != _selectedSection,
-            child: _visualSections.contains(section)
-                ? PtiloVisualSettingsDetailPane(
-                    key: ValueKey('visual_${section.name}'),
+            child: VenireFeatureFaultBoundary(
+              key: ValueKey(section),
+              featureId: 'ptilo.settings.${section.name}',
+              fallbackBuilder: (context, retry) => ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  PtiloSettingsPaneHeader(
                     section: section,
-                    controller: widget.controller,
-                    settingsStore: _store,
-                    sidebarExpanded: widget.sidebarExpanded,
-                    onToggleSidebarExpanded: widget.onToggleSidebarExpanded,
                     onBack: onCompactBack,
-                  )
-                : PtiloSystemSettingsDetailPane(
-                    key: ValueKey('system_${section.name}'),
-                    section: section,
-                    controller: widget.controller,
-                    settingsStore: _store,
-                    onBack: onCompactBack,
-                    onSelectSection: (sec) =>
-                        _selectSection(sec, isCompact: onCompactBack != null),
                   ),
+                  VenireErrorState(title: t.ptilo.load_failed, onRetry: retry),
+                ],
+              ),
+              child: _visualSections.contains(section)
+                  ? PtiloVisualSettingsDetailPane(
+                      key: ValueKey('visual_${section.name}'),
+                      section: section,
+                      controller: widget.controller,
+                      settingsStore: _store,
+                      sidebarExpanded: widget.sidebarExpanded,
+                      onToggleSidebarExpanded: widget.onToggleSidebarExpanded,
+                      onBack: onCompactBack,
+                    )
+                  : PtiloSystemSettingsDetailPane(
+                      key: ValueKey('system_${section.name}'),
+                      section: section,
+                      controller: widget.controller,
+                      settingsStore: _store,
+                      onBack: onCompactBack,
+                      onSelectSection: (sec) =>
+                          _selectSection(sec, isCompact: onCompactBack != null),
+                    ),
+            ),
           ),
       ],
     );
