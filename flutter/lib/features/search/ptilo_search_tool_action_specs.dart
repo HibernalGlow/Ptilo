@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:module_prisma/module_prisma.dart'
-    show canOpenPrismaArtistsCatalog, openPrismaArtistsCatalog;
+    show canOpenPrismaArtistsCatalog;
 
+import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+
 /// 搜索页可自定义功能区中的工具入口（与发现 / 推荐顶部功能区同一套自定义器）。
 ///
 /// 原先硬编码在 `PtiloSearchSourceScopeStrip` 中的「本地采集池 / 图源显隐 /
@@ -20,6 +23,7 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
   required VoidCallback onOpenTagWorkspace,
   required VoidCallback onOpenSubscriptions,
 }) {
+  final settingsStore = PtiloCardSettingsScope.storeOf(context);
   return [
     if (canOpenPrismaArtistsCatalog(controller.sourceRegistry))
       PtiloHeaderActionSpec(
@@ -28,9 +32,11 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
         label: '创作者',
         tooltip: '创作者目录',
         icon: const GlyphIcon(AppGlyphs.search, size: 18),
-        onPressed: () => openPrismaArtistsCatalog(
+        onPressed: () => openPtiloSearchPawchiveCatalog(
           context,
+          client: controller.client,
           registry: controller.sourceRegistry,
+          settingsStore: settingsStore,
           // 点创作者直接进 Ptilo 画师气泡（与画师页同一入口），作品点击随之走 Ptilo 详情页，
           // 不再落到 Prisma 自带的 CreatorWorkDetailPage。
           onOpenCreator: (ctx, creator) {

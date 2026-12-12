@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -38,14 +38,9 @@ Future<void> showPtiloSiteLoginDialog(
   required PtiloSettingsStore settingsStore,
 }) {
   if (ptiloSiteAuthStyle(siteId) == PtiloSiteAuthStyle.pawchive) {
-    return showVenireOverlay<void>(
-      context: context,
-      builder: (context) => PtiloExpressiveDialogShell(
-        key: const ValueKey('ptilo_site_login_pawchive'),
-        title: ptiloL10n(context, '登录 $siteName', 'Log in to $siteName'),
-        maxWidth: 520,
-        child: PtiloPawchiveAccountCard(settingsStore: settingsStore),
-      ),
+    return showPtiloPawchiveAccountDialog(
+      context,
+      settingsStore: settingsStore,
     );
   }
   return showVenireOverlay<void>(
