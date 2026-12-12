@@ -6,6 +6,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
@@ -73,7 +74,10 @@ class _PtiloVirtualTopBarSettingsPageState
     PtiloHeaderTabOption<int>(
       value: 2,
       label: t.ptilo.following_feed,
-      iconBuilder: (selected) => VenireAutoGlyphIcon.fromIconData(selected ? Icons.view_stream_rounded : Icons.view_stream_outlined, size: 18),
+      iconBuilder: (selected) => VenireAutoGlyphIcon.fromIconData(
+        selected ? Icons.view_stream_rounded : Icons.view_stream_outlined,
+        size: 18,
+      ),
     ),
   ];
 
@@ -190,40 +194,28 @@ class _PtiloVirtualTopBarSettingsPageState
           ],
         );
 
-        void setRulePlacement({
-          required bool isTopBar,
-          required String id,
-          required PtiloHeaderItemPlacement placement,
-        }) {
-          _updateDefaultConfig((current) {
-            final source = isTopBar ? topRules : pageRules;
-            final updated = [
-              for (final r in source)
-                if (r.id == id) r.copyWith(placement: placement) else r,
-            ];
-            return isTopBar
-                ? current.copyWith(topBarActions: updated)
-                : current.copyWith(pageActions: updated);
-          });
+        final editorMode = VenireActionRuleEditorMode.fromWire(
+          widget.settingsStore.stringValue(
+            kPtiloTopBarEditorModeKey,
+            VenireTopWorkspaceRuleKernel.preferredMode.value.name,
+          ),
+          fallback: VenireTopWorkspaceRuleKernel.preferredMode.value,
+        );
+
+        void setEditorMode(VenireActionRuleEditorMode next) {
+          VenireTopWorkspaceRuleKernel.preferredMode.value = next;
+          widget.settingsStore.setValue(kPtiloTopBarEditorModeKey, next.name);
         }
 
-        void moveRule({
+        void setRules({
           required bool isTopBar,
-          required int index,
-          required int delta,
+          required List<PtiloHeaderItemRule> next,
         }) {
-          _updateDefaultConfig((current) {
-            final list = List<PtiloHeaderItemRule>.of(
-              isTopBar ? topRules : pageRules,
-            );
-            final target = index + delta;
-            if (target < 0 || target >= list.length) return current;
-            final item = list.removeAt(index);
-            list.insert(target, item);
-            return isTopBar
-                ? current.copyWith(topBarActions: list)
-                : current.copyWith(pageActions: list);
-          });
+          _updateDefaultConfig(
+            (current) => isTopBar
+                ? current.copyWith(topBarActions: next)
+                : current.copyWith(pageActions: next),
+          );
         }
 
         const managedPages = PtiloTopBarPageIds.all;
@@ -307,23 +299,24 @@ class _PtiloVirtualTopBarSettingsPageState
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            control: ConnectedButtonGroup.singleSelect<
-                              PtiloTopBarTabMode
-                            >(
-                              size: ConnectedButtonSize.xs,
-                              height: 32,
-                              selected: cfg.tabDisplayMode,
-                              options: [
-                                for (final m in PtiloTopBarTabMode.values)
-                                  ConnectedButtonOption(
-                                    value: m,
-                                    label: Text(m.label),
+                            control:
+                                ConnectedButtonGroup.singleSelect<
+                                  PtiloTopBarTabMode
+                                >(
+                                  size: ConnectedButtonSize.xs,
+                                  height: 32,
+                                  selected: cfg.tabDisplayMode,
+                                  options: [
+                                    for (final m in PtiloTopBarTabMode.values)
+                                      ConnectedButtonOption(
+                                        value: m,
+                                        label: Text(m.label),
+                                      ),
+                                  ],
+                                  onChanged: (mode) => _updateDefaultConfig(
+                                    (c) => c.copyWith(tabDisplayMode: mode),
                                   ),
-                              ],
-                              onChanged: (mode) => _updateDefaultConfig(
-                                (c) => c.copyWith(tabDisplayMode: mode),
-                              ),
-                            ),
+                                ),
                           ),
                         ),
                         VenireDivider(
@@ -352,29 +345,30 @@ class _PtiloVirtualTopBarSettingsPageState
                                 ),
                               ],
                             ),
-                            control: ConnectedButtonGroup.singleSelect<
-                              MobileBubblePlacement
-                            >(
-                              size: ConnectedButtonSize.xs,
-                              height: 32,
-                              selected: bubblePlacement,
-                              options: const [
-                                ConnectedButtonOption(
-                                  value: MobileBubblePlacement.inTopBar,
-                                  label: Text('嵌入顶栏'),
+                            control:
+                                ConnectedButtonGroup.singleSelect<
+                                  MobileBubblePlacement
+                                >(
+                                  size: ConnectedButtonSize.xs,
+                                  height: 32,
+                                  selected: bubblePlacement,
+                                  options: const [
+                                    ConnectedButtonOption(
+                                      value: MobileBubblePlacement.inTopBar,
+                                      label: Text('嵌入顶栏'),
+                                    ),
+                                    ConnectedButtonOption(
+                                      value: MobileBubblePlacement.inBottomDock,
+                                      label: Text('嵌入底栏'),
+                                    ),
+                                    ConnectedButtonOption(
+                                      value: MobileBubblePlacement
+                                          .floatingAboveDock,
+                                      label: Text('悬浮上方'),
+                                    ),
+                                  ],
+                                  onChanged: _setBubblePlacement,
                                 ),
-                                ConnectedButtonOption(
-                                  value: MobileBubblePlacement.inBottomDock,
-                                  label: Text('嵌入底栏'),
-                                ),
-                                ConnectedButtonOption(
-                                  value:
-                                      MobileBubblePlacement.floatingAboveDock,
-                                  label: Text('悬浮上方'),
-                                ),
-                              ],
-                              onChanged: _setBubblePlacement,
-                            ),
                           ),
                         ),
                       ],
@@ -386,19 +380,13 @@ class _PtiloVirtualTopBarSettingsPageState
                     subtitle: '控制全局默认的右上角按钮顺序、气泡虚位以及「显示 / 更多 / 隐藏」',
                   ),
                   const SizedBox(height: 8),
-                  _VirtualRuleListCard(
+                  PtiloActionRuleEditor(
                     specs: topBarSpecs,
                     rules: topRules,
-                    onChangePlacement: (id, p) => setRulePlacement(
-                      isTopBar: true,
-                      id: id,
-                      placement: p,
-                    ),
-                    onMove: (idx, delta) => moveRule(
-                      isTopBar: true,
-                      index: idx,
-                      delta: delta,
-                    ),
+                    mode: editorMode,
+                    onModeChanged: setEditorMode,
+                    onRulesChanged: (next) =>
+                        setRules(isTopBar: true, next: next),
                   ),
                   const SizedBox(height: 18),
                   _SubPageSectionHeader(
@@ -406,19 +394,13 @@ class _PtiloVirtualTopBarSettingsPageState
                     subtitle: '控制各页面下方连续按钮组的默认排序与显隐（页面仅显示自身支持的按钮）',
                   ),
                   const SizedBox(height: 8),
-                  _VirtualRuleListCard(
+                  PtiloActionRuleEditor(
                     specs: pageSpecs,
                     rules: pageRules,
-                    onChangePlacement: (id, p) => setRulePlacement(
-                      isTopBar: false,
-                      id: id,
-                      placement: p,
-                    ),
-                    onMove: (idx, delta) => moveRule(
-                      isTopBar: false,
-                      index: idx,
-                      delta: delta,
-                    ),
+                    mode: editorMode,
+                    onModeChanged: setEditorMode,
+                    onRulesChanged: (next) =>
+                        setRules(isTopBar: false, next: next),
                   ),
                   const SizedBox(height: 18),
                   _SubPageSectionHeader(
@@ -449,11 +431,15 @@ class _PtiloVirtualTopBarSettingsPageState
                             );
                             return ListTile(
                               dense: true,
-                              leading: VenireAutoGlyphIcon.fromIconData(overridden
+                              leading: VenireAutoGlyphIcon.fromIconData(
+                                overridden
                                     ? Icons.layers_rounded
-                                    : Icons.link_rounded, size: 18, color: overridden
+                                    : Icons.link_rounded,
+                                size: 18,
+                                color: overridden
                                     ? scheme.primary
-                                    : scheme.onSurfaceVariant),
+                                    : scheme.onSurfaceVariant,
+                              ),
                               title: Text(
                                 PtiloTopBarPageIds.labelOf(pageId),
                                 style: textTheme.bodyMedium?.copyWith(
@@ -564,9 +550,14 @@ class _VirtualTopBarPreviewCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  GlyphIcon(AppGlyphs.apps, fill: 1.0, size: 14, color: activeInTopBar
+                  GlyphIcon(
+                    AppGlyphs.apps,
+                    fill: 1.0,
+                    size: 14,
+                    color: activeInTopBar
                         ? scheme.onSecondaryContainer
-                        : scheme.onSurfaceVariant),
+                        : scheme.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     activeInTopBar ? '气泡 · 2' : '气泡虚位',
@@ -587,9 +578,8 @@ class _VirtualTopBarPreviewCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   'Ptilo',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ],
             ),
@@ -610,145 +600,8 @@ class _VirtualTopBarPreviewCard extends StatelessWidget {
   }
 }
 
-class _VirtualRuleListCard extends StatelessWidget {
-  const _VirtualRuleListCard({
-    required this.specs,
-    required this.rules,
-    required this.onChangePlacement,
-    required this.onMove,
-  });
-
-  final List<PtiloHeaderActionSpec> specs;
-  final List<PtiloHeaderItemRule> rules;
-  final void Function(String id, PtiloHeaderItemPlacement placement)
-  onChangePlacement;
-  final void Function(int index, int delta) onMove;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final specById = {for (final s in specs) s.id: s};
-
-    return Material(
-      color: scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          for (var i = 0; i < rules.length; i++)
-            () {
-              final rule = rules[i];
-              final spec = specById[rule.id];
-              if (spec == null) return const SizedBox.shrink();
-              return Column(
-                children: [
-                  if (i > 0)
-                    VenireDivider(
-                      height: 1,
-                      indent: 16,
-                      endIndent: 16,
-                      color: scheme.outlineVariant.withValues(alpha: 0.25),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 28,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              InkWell(
-                                borderRadius: BorderRadius.circular(6),
-                                onTap: i > 0 ? () => onMove(i, -1) : null,
-                                child: GlyphIcon(AppGlyphs.chevronUp, size: 16, color: i > 0
-                                      ? scheme.onSurfaceVariant
-                                      : scheme.onSurface.withValues(alpha: 0.2)),
-                              ),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(6),
-                                onTap: i < rules.length - 1
-                                    ? () => onMove(i, 1)
-                                    : null,
-                                child: GlyphIcon(AppGlyphs.chevronDown, size: 16, color: i < rules.length - 1
-                                      ? scheme.onSurfaceVariant
-                                      : scheme.onSurface.withValues(alpha: 0.2)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        IconTheme.merge(
-                          data: IconThemeData(
-                            size: 18,
-                            color: rule.placement == PtiloHeaderItemPlacement.hidden
-                                ? scheme.onSurface.withValues(alpha: 0.35)
-                                : scheme.onSurfaceVariant,
-                          ),
-                          child: spec.icon,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            spec.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  color:
-                                      rule.placement ==
-                                          PtiloHeaderItemPlacement.hidden
-                                      ? scheme.onSurface.withValues(alpha: 0.45)
-                                      : null,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ConnectedButtonGroup.singleSelect<
-                          PtiloHeaderItemPlacement
-                        >(
-                          size: ConnectedButtonSize.xs,
-                          height: 30,
-                          selected:
-                              spec.isSlotPlaceholder &&
-                                  rule.placement ==
-                                      PtiloHeaderItemPlacement.overflow
-                              ? PtiloHeaderItemPlacement.visible
-                              : rule.placement,
-                          options: [
-                            for (final p in (
-                              spec.isSlotPlaceholder
-                                  ? const [
-                                      PtiloHeaderItemPlacement.visible,
-                                      PtiloHeaderItemPlacement.hidden,
-                                    ]
-                                  : PtiloHeaderItemPlacement.values
-                            ))
-                              ConnectedButtonOption(
-                                value: p,
-                                label: Text(p.label),
-                              ),
-                          ],
-                          onChanged: (next) => onChangePlacement(rule.id, next),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            }(),
-        ],
-      ),
-    );
-  }
-}
-
 class _SubPageSectionHeader extends StatelessWidget {
-  const _SubPageSectionHeader({
-    required this.title,
-    required this.subtitle,
-  });
+  const _SubPageSectionHeader({required this.title, required this.subtitle});
 
   final String title;
   final String subtitle;
