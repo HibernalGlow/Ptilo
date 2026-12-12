@@ -29,46 +29,41 @@ Future<void> _captureBoundaryPng(
   });
 }
 
-void main() {
-  setUpAll(setupPtiloStageGoldenEnv);
+Future<Size> _pumpAndVerifyDesktop(
+  WidgetTester tester, {
+  required Size viewport,
+  required double stageWidth,
+  required double maxHeightBudget,
+  required String outPngPath,
+}) async {
+  tester.view.physicalSize = viewport;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
 
-  testWidgets(
-    'PtiloCardsLiveStage Expressive 严格门禁：零 VenireSwitchListTile、共享 Grid、桌面首屏免滚',
-    (tester) async {
-      debugDisableShadows = false;
-      addTearDown(() => debugDisableShadows = true);
+  final h = createOfflinePtiloStageHarness();
+  addTearDown(h.controller.dispose);
+  addTearDown(h.store.dispose);
 
-      tester.view.physicalSize = const Size(1280, 820);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+  final boundaryKey = GlobalKey();
 
-      final h = createOfflinePtiloStageHarness();
-      addTearDown(h.controller.dispose);
-      addTearDown(h.store.dispose);
-
-      final boundaryKey = GlobalKey();
-
-      await tester.pumpWidget(
-        TranslationProvider(
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            theme: VenireTheme.build(
-              brightness: Brightness.dark,
-            ).copyWith(splashFactory: InkRipple.splashFactory),
-            home: VenireExpressiveThemeBridge(
-              child: Scaffold(
-                body: RepaintBoundary(
-                  key: boundaryKey,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(12),
-                    child: Center(
-                      child: SizedBox(
-                        width: 1200,
-                        child: PtiloCardsLiveStage(
-                          controller: h.controller,
-                          settingsStore: h.store,
-                        ),
-                      ),
+  await tester.pumpWidget(
+    TranslationProvider(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: VenireTheme.build(brightness: Brightness.dark)
+            .copyWith(splashFactory: InkRipple.splashFactory),
+        home: VenireExpressiveThemeBridge(
+          child: RepaintBoundary(
+            key: boundaryKey,
+            child: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(12),
+                child: Center(
+                  child: SizedBox(
+                    width: stageWidth,
+                    child: PtiloCardsLiveStage(
+                      controller: h.controller,
+                      settingsStore: h.store,
                     ),
                   ),
                 ),
@@ -76,45 +71,67 @@ void main() {
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-
-      // 1) 无任何渲染异常或溢出
-      expect(tester.takeException(), isNull);
-
-      // 2) 严格禁止堆叠传统开关列表
-      expect(
-        find.byType(VenireSwitchListTile),
-        findsNothing,
-        reason: '所有设置卡片必须使用 Expressive 可视化微组件，禁止堆叠 VenireSwitchListTile',
-      );
-
-      // 3) 必须复用 venire_widget_grid 共享二维网格
-      expect(find.byType(Grid), findsOneWidget);
-
-      // 4) 记录并截图，用于视觉与高度预算审核
-      final stageSize = tester.getSize(find.byType(PtiloCardsLiveStage));
-      debugPrint(
-        'PtiloCardsLiveStage rendered size @1200dp: '
-        '${stageSize.width.toStringAsFixed(1)} x ${stageSize.height.toStringAsFixed(1)}',
-      );
-
-      await _captureBoundaryPng(
-        tester,
-        boundaryKey,
-        '/tmp/ptilo_cards_stage_desktop.png',
-      );
-
-      // 5) 桌面首屏免滚预算（1280x820 减去标题栏与边距，目标 <= 740dp）
-      expect(
-        stageSize.height,
-        lessThanOrEqualTo(740),
-        reason:
-            'PtiloCardsLiveStage 高度 ${stageSize.height.toStringAsFixed(1)}dp '
-            '超出桌面首屏免滚预算 740dp',
-      );
-    },
+      ),
+    ),
   );
+  await tester.pumpAndSettle();
+
+  expect(tester.takeException(), isNull);
+  expect(
+    find.byType(VenireSwitchListTile),
+    findsNothing,
+    reason: '所有设置卡片必须使用 Expressive 可视化微组件，禁止堆叠 VenireSwitchListTile',
+  );
+  expect(find.byType(Grid), findsOneWidget);
+
+  final stageSize = tester.getSize(find.byType(PtiloCardsLiveStage));
+  debugPrint(
+    'PtiloCardsLiveStage rendered size @${stageWidth.round()}dp: '
+    '${stageSize.width.toStringAsFixed(1)} x ${stageSize.height.toStringAsFixed(1)}',
+  );
+
+  await _captureBoundaryPng(tester, boundaryKey, outPngPath);
+
+  expect(
+    stageSize.height,
+    lessThanOrEqualTo(maxHeightBudget),
+    reason:
+        'PtiloCardsLiveStage 高度 ${stageSize.height.toStringAsFixed(1)}dp '
+        '超出桌面首屏免滚预算 ${maxHeightBudget.toStringAsFixed(0)}dp',
+  );
+  return stageSize;
+}
+
+void main() {
+  setUpAll(setupPtiloStageGoldenEnv);
+
+  testWidgets('PtiloCardsLiveStage 宽屏（1200dp）Expressive 严格门禁与首屏免滚', (
+    tester,
+  ) async {
+    debugDisableShadows = false;
+    addTearDown(() => debugDisableShadows = true);
+    await _pumpAndVerifyDesktop(
+      tester,
+      viewport: const Size(1280, 760),
+      stageWidth: 1200,
+      maxHeightBudget: 620,
+      outPngPath: '/tmp/ptilo_cards_stage_desktop.png',
+    );
+  });
+
+  testWidgets('PtiloCardsLiveStage 带侧栏桌面窗（900dp 内容区）Expressive 严格门禁与首屏免滚', (
+    tester,
+  ) async {
+    debugDisableShadows = false;
+    addTearDown(() => debugDisableShadows = true);
+    await _pumpAndVerifyDesktop(
+      tester,
+      viewport: const Size(940, 780),
+      stageWidth: 900,
+      maxHeightBudget: 740,
+      outPngPath: '/tmp/ptilo_cards_stage_900.png',
+    );
+  });
 
   testWidgets('PtiloCardsLiveStage 360dp 窄屏无溢出且零 VenireSwitchListTile', (
     tester,

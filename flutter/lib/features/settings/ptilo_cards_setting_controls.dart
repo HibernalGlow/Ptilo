@@ -5,14 +5,14 @@ import 'package:venire_design_system/venire_design_system.dart';
 class PtiloExpressiveToggleChip extends StatelessWidget {
   const PtiloExpressiveToggleChip({
     super.key,
-    required this.label,
+    this.label,
     required this.selected,
     required this.onTap,
     this.leading,
     this.activeColor,
   });
 
-  final String label;
+  final String? label;
   final bool selected;
   final VoidCallback onTap;
   final Widget? leading;
@@ -23,6 +23,7 @@ class PtiloExpressiveToggleChip extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final accent = activeColor ?? scheme.primary;
+    final hasLabel = label != null && label!.isNotEmpty;
     final bg = selected
         ? accent.withValues(alpha: 0.20)
         : scheme.surfaceContainerHighest.withValues(alpha: 0.55);
@@ -36,7 +37,7 @@ class PtiloExpressiveToggleChip extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: VenireMotion.defaultEffects,
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(selected ? 14 : 999),
@@ -45,16 +46,22 @@ class PtiloExpressiveToggleChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (leading != null) ...[leading!, const SizedBox(width: 5)],
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: tt.labelSmall?.copyWith(
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+              if (leading != null) ...[
+                leading!,
+                if (hasLabel) const SizedBox(width: 4),
+              ],
+              if (hasLabel)
+                Text(
+                  label!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.labelSmall?.copyWith(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: selected
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
               if (selected) ...[
                 const SizedBox(width: 4),
                 Icon(Icons.check_rounded, size: 12, color: accent),
@@ -126,6 +133,7 @@ class PtiloCompactSlider extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 2),
         SizedBox(
           height: 26,
           child: SliderTheme(
