@@ -57,11 +57,21 @@ impl PixivApi {
         &self,
         series_id: u64,
     ) -> crate::Result<ApiResponse<NovelSeriesResult>> {
-        self.request(
-            Method::GET,
-            &format!("/v2/novel/series?series_id={series_id}"),
-        )
-        .await
+        self.novel_series_page(series_id, None).await
+    }
+
+    /// Fetch the next series page while keeping the request on the configured API origin.
+    /// `query` is the query string of the validated series cursor.
+    pub async fn novel_series_page(
+        &self,
+        series_id: u64,
+        query: Option<&str>,
+    ) -> crate::Result<ApiResponse<NovelSeriesResult>> {
+        let url = match query {
+            Some(query) => format!("/v2/novel/series?{query}"),
+            None => format!("/v2/novel/series?series_id={series_id}"),
+        };
+        self.request(Method::GET, &url).await
     }
 
     /// Get novel text content.

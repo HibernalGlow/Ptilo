@@ -7,6 +7,7 @@ mod local_download_pages;
 mod local_ranking_collect;
 mod media_and_tools;
 mod novel_actions;
+mod novel_download_studio;
 pub(crate) use helpers::*;
 
 use std::path::Path;
@@ -14,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::stream::{self, StreamExt};
-use pixiv_client::{PixivApi, PixivError};
+use pixiv_client::{ClientConfig, Config, PixivApi, PixivError};
 use ptilo_contracts::PtiloError;
 use serde_json::{Value, json};
 
@@ -130,25 +131,110 @@ impl VendorPixivService {
                         (api.is_authenticated().await, api.user_id().await)
                     })
                     .await?;
-                let active = uid.map(|id| {
-                    json!({
+                let active = if let Some(id) = uid {
+                    let mut prof = self.local.load_account_profile(id)?.unwrap_or_default();
+                    if authenticated
+                        && (prof.user_name.trim().is_empty()
+                            || prof.user_account.trim().is_empty()
+                            || prof.avatar_url.trim().is_empty())
+                        && let Ok(resp) = self
+                            .call_with_refresh(async |api| api.user_detail(id).await)
+                            .await
+                        && let Some(detail) = resp.data.as_ref()
+                    {
+                        let name = detail.user.name.as_deref().unwrap_or_default().trim();
+                        let account = detail.user.account.as_deref().unwrap_or_default().trim();
+                        let avatar = detail
+                            .user
+                            .profile_image_urls
+                            .as_ref()
+                            .and_then(|p| p.medium.as_deref())
+                            .unwrap_or_default()
+                            .trim();
+                        let premium = detail
+                            .profile
+                            .as_ref()
+                            .or(detail.user.profile.as_ref())
+                            .and_then(|p| p.is_premium)
+                            .unwrap_or(prof.is_premium);
+                        if !name.is_empty() {
+                            prof.user_name = name.to_string();
+                        }
+                        if !account.is_empty() {
+                            prof.user_account = account.to_string();
+                        }
+                        if !avatar.is_empty() {
+                            prof.avatar_url = avatar.to_string();
+                        }
+                        prof.is_premium = premium;
+                        let _ = self.local.update_account_profile(
+                            id,
+                            &prof.user_name,
+                            &prof.user_account,
+                            &prof.avatar_url,
+                            prof.is_premium,
+                        );
+                    }
+                    Some(json!({
                         "userId": id,
-                        "userName": "",
-                        "userAccount": "",
-                        "avatarUrl": "",
-                    })
-                });
+                        "userName": prof.user_name,
+                        "userAccount": prof.user_account,
+                        "avatarUrl": prof.avatar_url,
+                        "isPremium": prof.is_premium,
+                    }))
+                } else {
+                    None
+                };
+                let total_accounts = self
+                    .local
+                    .count_accounts()
+                    .unwrap_or_else(|_| usize::from(authenticated))
+                    .max(usize::from(authenticated));
                 Ok(envelope(json!({
                     "authenticated": authenticated,
                     "activeAccount": active,
-                    "totalAccounts": usize::from(authenticated),
+                    "totalAccounts": total_accounts,
                 })))
             }
             "auth.login_refresh_token" => {
                 let rt = required_str(params, "refreshToken")?;
                 let (uid, access, refresh) =
                     self.session.auth_with_refresh(&self.local, rt).await?;
-                let prof = self.local.load_account_profile(uid)?.unwrap_or_default();
+                let mut prof = self.local.load_account_profile(uid)?.unwrap_or_default();
+                if (prof.user_name.trim().is_empty()
+                    || prof.user_account.trim().is_empty()
+                    || prof.avatar_url.trim().is_empty())
+                    && let Ok(resp) = self
+                        .call_with_refresh(async |api| api.user_detail(uid).await)
+                        .await
+                    && let Some(detail) = resp.data.as_ref()
+                {
+                    let name = detail.user.name.as_deref().unwrap_or_default().trim();
+                    let account = detail.user.account.as_deref().unwrap_or_default().trim();
+                    let avatar = detail
+                        .user
+                        .profile_image_urls
+                        .as_ref()
+                        .and_then(|p| p.medium.as_deref())
+                        .unwrap_or_default()
+                        .trim();
+                    let premium = detail
+                        .profile
+                        .as_ref()
+                        .or(detail.user.profile.as_ref())
+                        .and_then(|p| p.is_premium)
+                        .unwrap_or(prof.is_premium);
+                    if !name.is_empty() {
+                        prof.user_name = name.to_string();
+                    }
+                    if !account.is_empty() {
+                        prof.user_account = account.to_string();
+                    }
+                    if !avatar.is_empty() {
+                        prof.avatar_url = avatar.to_string();
+                    }
+                    prof.is_premium = premium;
+                }
                 let expires_at = current_unix_ms() + 3_600_000;
                 self.local.save_account_session_full(
                     uid,
@@ -247,12 +333,15 @@ impl VendorPixivService {
                 )
                 .await?;
                 let (ts, local_dirty_during_sync, overwritten) = if ok {
-                    if let Some(remote_ts) = outcome
-                        .merged_snapshot
-                        .get("timestamp")
-                        .and_then(Value::as_i64)
-                    {
-                        self.local.observe_remote_sync_timestamp(remote_ts);
+                    let observe_ts = outcome.remote_max_ts.max(
+                        outcome
+                            .merged_snapshot
+                            .get("timestamp")
+                            .and_then(Value::as_i64)
+                            .unwrap_or(0),
+                    );
+                    if observe_ts > 0 {
+                        self.local.observe_remote_sync_timestamp(observe_ts);
                     }
                     let report = self.local.apply_merged_sync_snapshot_guarded(
                         &captured_local,
@@ -607,59 +696,10 @@ impl VendorPixivService {
                     data.next_url.as_deref(),
                 )))
             }
-            "novel.bookmarks.add" | "novel.bookmarks.remove" => {
-                self.dispatch_novel_bookmark(method, params).await
-            }
-            "bookmark.add" => {
-                let illust_id = required_u64(params, "illustId")?;
-                let restrict = params
-                    .get("restrict")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("public");
-                self.call_with_refresh(async |api| {
-                    api.illust_bookmark_add(illust_id, Some(restrict), None)
-                        .await
-                })
-                .await?;
-                // 服务端确认后就地插到镜像表头（对齐 Shaft onIllustBookmarked）；完整元数据由下次回填补齐。
-                let shelf = if restrict == "private" {
-                    "illust_private"
-                } else {
-                    "illust_public"
-                };
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis() as i64)
-                    .unwrap_or(0);
-                let _ = self.local.try_dispatch(
-                    "mirror.upsert_batch",
-                    &json!({ "shelfKey": shelf, "items": [{ "targetId": illust_id, "bookmarkSeq": now }] }),
-                );
-                self.cache
-                    .invalidate_prefix(&format!("illust:{illust_id}:"))
-                    .await;
-                Ok(envelope(
-                    json!({ "illustId": illust_id, "bookmarked": true }),
-                ))
-            }
-            "bookmark.remove" => {
-                let illust_id = required_u64(params, "illustId")?;
-                self.call_with_refresh(async |api| api.illust_bookmark_delete(illust_id).await)
-                    .await?;
-                // 服务端确认后跨公开/悄悄两架删除（对齐 Shaft onUnbookmarked）。
-                let _ = self.local.try_dispatch(
-                    "mirror.remove_target",
-                    &json!({ "contentType": "illust", "targetId": illust_id }),
-                );
-                self.cache
-                    .invalidate_prefix(&format!("illust:{illust_id}:"))
-                    .await;
-                Ok(envelope(
-                    json!({ "illustId": illust_id, "bookmarked": false }),
-                ))
-            }
+            "bookmark.add"
+            | "bookmark.remove"
+            | "novel.bookmarks.add"
+            | "novel.bookmarks.remove" => self.dispatch_bookmark(method, params).await,
             "user.workspace_bundle" => {
                 let user_id = required_u64(params, "userId")?;
                 let force = params
@@ -940,10 +980,12 @@ impl VendorPixivService {
             | "download.find_shared_asset"
             | "download.register_shared_asset"
             | "download.list_shared_assets"
+            | "download.get_work_metadata"
+            | "download.save_work_metadata"
             | "download.illust"
             | "booru_download.execute_one" => self.dispatch_file_download(method, params).await,
             "novel.recommended" | "novel.following" | "novel.read" | "novel.export_txt"
-            | "novel.import_txt" | "download.novel" => {
+            | "novel.import_txt" | "download.novel" | "novel.series" | "download.novels" => {
                 self.dispatch_novel_actions(method, params).await
             }
             "artist.resolve" => Ok(envelope(crate::artist_identity::rpc_resolve(params)?)),

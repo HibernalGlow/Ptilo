@@ -4,8 +4,10 @@ pub(super) use super::download_paths::{default_download_dir, prepare_shared_dir,
 use super::*;
 
 use freya_download_core::{
-    RegisterAssetRequest, SharedMediaKind, active_freya_layout, atomic_write_bytes,
-    extract_extension, find_asset, is_published_file, list_work_assets, register_asset,
+    RegisterAssetRequest, SharedMediaKind, SharedWorkMetadata, SharedWorkTag, active_freya_layout,
+    atomic_write_bytes, export_caption_sidecar, extract_extension, find_asset,
+    inject_jpeg_xmp_keywords, is_published_file, list_work_assets, read_work_metadata,
+    register_asset, save_work_metadata,
 };
 
 fn page_path(root: &Path, id: u64, index: usize, url: &str) -> PathBuf {
@@ -203,6 +205,65 @@ impl VendorPixivService {
                 .await
                 .unwrap_or_default();
                 Ok(envelope(json!({ "assets": assets })))
+            }
+            "download.get_work_metadata" => {
+                let source = params
+                    .get("source")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pixiv")
+                    .to_string();
+                let work_id = required_work_id(params)?;
+                let (metadata, assets) = tokio::task::spawn_blocking(move || {
+                    let Some(layout) = active_freya_layout() else {
+                        return (None, Vec::new());
+                    };
+                    let meta = read_work_metadata(&layout, &source, &work_id);
+                    let assets = list_work_assets(&layout, &source, &work_id);
+                    (meta, assets)
+                })
+                .await
+                .unwrap_or((None, Vec::new()));
+                Ok(envelope(json!({
+                    "metadata": metadata,
+                    "assets": assets,
+                })))
+            }
+            "download.save_work_metadata" => {
+                let source = params
+                    .get("source")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pixiv")
+                    .to_string();
+                let work_id = required_work_id(params)?;
+                let raw_meta = params
+                    .get("metadata")
+                    .cloned()
+                    .unwrap_or_else(|| params.clone());
+                let mut meta: SharedWorkMetadata =
+                    serde_json::from_value(raw_meta).map_err(|e| PtiloError::InvalidArgument {
+                        message: format!("invalid metadata payload: {e}"),
+                    })?;
+                if meta.work_id.trim().is_empty() {
+                    meta.work_id = work_id.clone();
+                }
+                if meta.source.trim().is_empty() {
+                    meta.source = source.clone();
+                }
+                let saved = tokio::task::spawn_blocking(move || {
+                    let Some(layout) = active_freya_layout() else {
+                        return Ok(None);
+                    };
+                    let _ = freya_core::ensure_root_skeleton(&layout);
+                    save_work_metadata(&layout, &source, &work_id, meta)
+                        .map(Some)
+                        .map_err(storage_error)
+                })
+                .await
+                .map_err(storage_error)??;
+                Ok(envelope(json!({
+                    "saved": saved.is_some(),
+                    "metadata": saved,
+                })))
             }
             "download.find_shared_page" => {
                 let id = required_u64(params, "illustId")?;
@@ -625,6 +686,51 @@ impl VendorPixivService {
             }
         }
 
+        let work_meta = build_shared_work_metadata(&detail.illust, &files);
+        let write_xmp = params
+            .get("writeTagsToImageExif")
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| {
+                read_bool_setting(&self.local, "download.writeTagsToImageExif", true)
+            });
+        let auto_caption = params
+            .get("autoExportIllustCaption")
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| {
+                read_bool_setting(&self.local, "download.autoExportIllustCaption", false)
+            });
+        let meta_for_save = work_meta.clone();
+        let files_for_post = files.clone();
+        let caption_file = tokio::task::spawn_blocking(move || {
+            if let Some(layout) = active_freya_layout() {
+                let _ = freya_core::ensure_root_skeleton(&layout);
+                let _ = save_work_metadata(
+                    &layout,
+                    "pixiv",
+                    &meta_for_save.work_id.clone(),
+                    meta_for_save.clone(),
+                );
+            }
+            if write_xmp {
+                let tag_names = meta_for_save.tag_names();
+                if !tag_names.is_empty() {
+                    for file_path in &files_for_post {
+                        let _ = inject_jpeg_xmp_keywords(Path::new(file_path), &tag_names);
+                    }
+                }
+            }
+            if auto_caption
+                && let Some(first_file) = files_for_post.first()
+                && let Ok(txt_path) = export_caption_sidecar(Path::new(first_file), &meta_for_save)
+            {
+                return Some(txt_path.to_string_lossy().into_owned());
+            }
+            None::<String>
+        })
+        .await
+        .ok()
+        .flatten();
+
         let final_dest = files
             .first()
             .cloned()
@@ -653,6 +759,8 @@ impl VendorPixivService {
             "outputPath": final_dest,
             "totalBytes": total_bytes,
             "files": files,
+            "captionFile": caption_file,
+            "metadata": work_meta,
         })))
     }
 
@@ -690,6 +798,145 @@ fn required_work_id(params: &Value) -> Result<String, PtiloError> {
     })
 }
 
+fn read_bool_setting(local: &LocalEngine, key: &str, default_val: bool) -> bool {
+    local
+        .with_conn(|c| {
+            let raw: Result<String, _> = c.query_row(
+                "SELECT value FROM ptilo_settings_kv WHERE key = ?1 LIMIT 1;",
+                rusqlite::params![key],
+                |r| r.get(0),
+            );
+            match raw {
+                Ok(v) => {
+                    let lowered = v.trim().to_ascii_lowercase();
+                    Ok(matches!(lowered.as_str(), "true" | "1" | "yes" | "on"))
+                }
+                Err(_) => Ok(default_val),
+            }
+        })
+        .unwrap_or(default_val)
+}
+
+fn build_shared_work_metadata(
+    illust: &pixiv_client::models::illust::Illust,
+    local_files: &[String],
+) -> SharedWorkMetadata {
+    let author_id = illust
+        .user
+        .as_ref()
+        .and_then(|u| u.id)
+        .map(|id| id.to_string())
+        .unwrap_or_default();
+    let author_name = illust
+        .user
+        .as_ref()
+        .and_then(|u| u.name.clone())
+        .unwrap_or_default();
+    let author_account = illust
+        .user
+        .as_ref()
+        .and_then(|u| u.account.clone())
+        .unwrap_or_default();
+    let author_avatar_url = illust
+        .user
+        .as_ref()
+        .and_then(|u| u.profile_image_urls.as_ref())
+        .and_then(|p| p.medium.clone())
+        .unwrap_or_default();
+    let tags = illust
+        .tags
+        .as_ref()
+        .map(|list| {
+            list.iter()
+                .map(|t| SharedWorkTag {
+                    name: t.name.clone(),
+                    translated_name: t.translated_name.clone(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let work_type = illust
+        .r#type
+        .as_ref()
+        .map(|t| format!("{t:?}").to_ascii_lowercase())
+        .unwrap_or_else(|| "illust".to_string());
+    let preview_url = illust
+        .image_urls
+        .as_ref()
+        .and_then(|u| {
+            u.large
+                .clone()
+                .or_else(|| u.medium.clone())
+                .or_else(|| u.square_medium.clone())
+        })
+        .unwrap_or_default();
+    let mut page_urls: Vec<String> = Vec::new();
+    if let Some(pages) = illust.meta_pages.as_ref() {
+        for p in pages {
+            if let Some(u) = p.image_urls.as_ref() {
+                if let Some(url) = u
+                    .original
+                    .clone()
+                    .or_else(|| u.large.clone())
+                    .or_else(|| u.medium.clone())
+                {
+                    page_urls.push(url);
+                }
+            }
+        }
+    }
+    if page_urls.is_empty()
+        && let Some(single) = illust
+            .meta_single_page
+            .as_ref()
+            .and_then(|m| m.original_image_url.clone())
+    {
+        page_urls.push(single);
+    }
+    if page_urls.is_empty() && !preview_url.is_empty() {
+        page_urls.push(preview_url.clone());
+    }
+    let is_r18 = illust.x_restrict.unwrap_or(0) > 0
+        || illust.tags.as_ref().is_some_and(|list| {
+            list.iter().any(|t| {
+                t.name.eq_ignore_ascii_case("R-18") || t.name.eq_ignore_ascii_case("R-18G")
+            })
+        });
+    let is_ai = illust.illust_ai_type.unwrap_or(0) == 2;
+    let create_date = illust
+        .create_date
+        .map(|d| d.to_rfc3339())
+        .unwrap_or_default();
+    SharedWorkMetadata {
+        work_id: illust.id.to_string(),
+        source: "pixiv".to_string(),
+        title: illust.title.clone(),
+        caption: illust.caption.clone().unwrap_or_default(),
+        author_id,
+        author_name,
+        author_account,
+        author_avatar_url,
+        tags,
+        work_type,
+        page_count: illust
+            .page_count
+            .unwrap_or_else(|| local_files.len().max(1) as u32),
+        width: illust.width.unwrap_or(0),
+        height: illust.height.unwrap_or(0),
+        total_bookmarks: illust.total_bookmarks.unwrap_or(0),
+        total_views: illust.total_view.unwrap_or(0),
+        create_date,
+        is_r18,
+        is_ai,
+        source_url: format!("https://www.pixiv.net/artworks/{}", illust.id),
+        preview_url,
+        page_urls,
+        series_id: illust.series.as_ref().map(|s| s.id.to_string()),
+        series_title: illust.series.as_ref().map(|s| s.title.clone()),
+        updated_at_ms: current_unix_ms(),
+    }
+}
+
 fn storage_error(error: impl std::fmt::Display) -> PtiloError {
     PtiloError::Storage {
         message: error.to_string(),
@@ -706,49 +953,5 @@ async fn publish_shared_page(path: &Path, bytes: &[u8]) -> Result<u64, PtiloErro
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[tokio::test]
-    async fn preserves_published_originals_and_rejects_empty_pages() {
-        let root =
-            std::env::temp_dir().join(format!("ptilo-shared-publish-{}", std::process::id()));
-        let path = root.join("42_p0.jpg");
-        assert!(publish_shared_page(&path, b"").await.is_err());
-        assert_eq!(publish_shared_page(&path, b"first").await.unwrap(), 5);
-        assert_eq!(publish_shared_page(&path, b"second").await.unwrap(), 5);
-        assert_eq!(tokio::fs::read(&path).await.unwrap(), b"first");
-        let mut contents = tokio::fs::read_dir(&root).await.unwrap();
-        assert_eq!(contents.next_entry().await.unwrap().unwrap().path(), path);
-        assert!(contents.next_entry().await.unwrap().is_none());
-        tokio::fs::remove_dir_all(root).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn reuses_only_complete_original_pages_in_their_own_slots() {
-        let root = std::env::temp_dir().join(format!("ptilo-local-pages-{}", std::process::id()));
-        tokio::fs::create_dir(&root).await.unwrap();
-        tokio::fs::write(root.join("42_p0.jpg"), b"original")
-            .await
-            .unwrap();
-        tokio::fs::write(root.join("42_p1.png.part"), b"partial")
-            .await
-            .unwrap();
-        tokio::fs::write(root.join("42_p2.jpg"), b"").await.unwrap();
-        tokio::fs::write(root.join("99_p1.png"), b"other work")
-            .await
-            .unwrap();
-        let urls = [json!("a.jpg"), json!("b.png"), json!("c.jpg")];
-        let pages = find_local_download_pages(&root, 42, &urls).await;
-        tokio::fs::remove_dir_all(&root).await.unwrap();
-        assert_eq!(
-            pages,
-            vec![
-                Some(root.join("42_p0.jpg").to_string_lossy().into_owned()),
-                None,
-                None
-            ]
-        );
-    }
-}
+#[path = "local_download_pages_tests.rs"]
+mod tests;

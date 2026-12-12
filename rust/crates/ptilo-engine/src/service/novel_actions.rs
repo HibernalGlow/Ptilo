@@ -77,12 +77,14 @@ impl VendorPixivService {
                 let out = crate::artist_tools::import_novel_from_txt(Path::new(src)).await?;
                 Ok(envelope(out))
             }
+            "novel.series" => self.load_novel_series(params).await,
+            "download.novels" => self.download_novels(params).await,
             "download.novel" => self.download_novel(params).await,
             _ => unreachable!("novel dispatcher received an unsupported method"),
         }
     }
 
-    async fn read_novel_content(&self, novel_id: u64) -> Result<Value, PtiloError> {
+    pub(super) async fn read_novel_content(&self, novel_id: u64) -> Result<Value, PtiloError> {
         let text = self
             .call_with_refresh(async |api| {
                 self.web
@@ -102,8 +104,14 @@ impl VendorPixivService {
         ))
     }
 
-    async fn download_novel(&self, params: &Value) -> Result<Value, PtiloError> {
+    pub(super) async fn download_novel(&self, params: &Value) -> Result<Value, PtiloError> {
         let id = required_u64(params, "novelId")?;
+        let requested_format = params.get("format").and_then(Value::as_str);
+        let dest_path = params.get("destPath").and_then(Value::as_str);
+        let format = super::novel_download_studio::export_format(
+            requested_format
+                .or_else(|| dest_path.and_then(|path| Path::new(path).extension()?.to_str())),
+        )?;
         let native_id = format!("novel:{id}");
         let task_id = format!("pixiv:{native_id}");
         let dir = super::download_paths::resolve_download_dir(
@@ -111,13 +119,11 @@ impl VendorPixivService {
             params,
             &Path::new("pixiv").join("novels").join(id.to_string()),
         );
-        let dest = params
-            .get("destPath")
-            .and_then(Value::as_str)
+        let dest = dest_path
             .map(str::trim)
             .filter(|path| !path.is_empty())
             .map(crate::booru_download_and_diag::expand_tilde_path)
-            .unwrap_or_else(|| dir.join(format!("{id}.txt")));
+            .unwrap_or_else(|| dir.join(format!("{id}.{format}")));
         let initial_title = params
             .get("title")
             .and_then(Value::as_str)
@@ -166,10 +172,24 @@ impl VendorPixivService {
                         .collect()
                 })
                 .unwrap_or_default();
-            let exported =
+            let bytes = if format == "txt" {
                 crate::artist_tools::export_novel_to_txt(&dest, title, author, id, &tags, text)
-                    .await?;
-            let bytes = exported["sizeBytes"].as_i64().unwrap_or(0);
+                    .await?["sizeBytes"]
+                    .as_i64()
+                    .unwrap_or(0)
+            } else {
+                let chapter = super::novel_download_studio::download_candidate(
+                    &json!({"id":id.to_string(), "title":title, "authorName":author}),
+                    &novel,
+                )?;
+                super::novel_download_studio::write_novel_book(
+                    dest.clone(),
+                    vec![chapter],
+                    title.to_owned(),
+                    format,
+                )
+                .await? as i64
+            };
             update_task("COMPLETED", title, bytes, None)?;
             Ok(envelope(json!({
                 "novelId": id, "taskId": task_id, "outputPath": dest.to_string_lossy(),

@@ -1,6 +1,3 @@
-use pixiv_client::{ClientConfig, Config};
-use std::path::Path;
-
 use super::*;
 
 impl Default for VendorPixivService {
