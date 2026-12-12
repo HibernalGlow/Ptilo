@@ -32,7 +32,7 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
     ],
   );
 
-  Widget _buildRecommendSurface(bool isPhone) {
+  Widget _buildRecommendSurface(bool isPhone, {bool showBackButton = false}) {
     _recommendLayouts.add(isPhone);
     _visitedRecommendR18 |= _showRecommendR18;
     return Stack(
@@ -44,7 +44,7 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
               key: ValueKey(phone),
               visible: phone == isPhone && !_showRecommendR18,
               child: phone
-                  ? _buildMobileRecommendFeed()
+                  ? _buildMobileRecommendFeed(showBackButton: showBackButton)
                   : PtiloRecommendView(
                       controller: _controller,
                       settingsStore: _settingsStore,
@@ -126,110 +126,111 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
       onBack: _backToPreviousTab,
       child: baseContent,
     );
-    final main = Stack(
-      fit: StackFit.expand,
-      children: [
-        if (!_tabDetails.containsKey(activeTab))
-          if (showDetailPlaceholder)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final sidebarWidth =
-                    (_placeholderSidebarWidth ?? detailZoneConfig.sidebarWidth)
-                        .clamp(280.0, 820.0);
-                final placement = resolvePtiloDetailPlacement(
-                  presentationStyle: detailZoneConfig.presentationStyle,
-                  sidebarSide: detailZoneConfig.sidebarSide,
-                  sidebarPinned: detailZoneConfig.sidebarPinned,
-                  autoAdaptForNarrowWidth:
-                      detailZoneConfig.autoAdaptForNarrowWidth,
-                  narrowWidthFallbackStyle:
-                      detailZoneConfig.narrowWidthFallbackStyle,
-                  availableWidth: constraints.maxWidth,
-                  sidebarWidth: sidebarWidth,
-                  isPhone: false,
-                );
-                final docked = placement.isDocked;
-                return PtiloDetailOverlayHost(
-                  placement: placement,
-                  isPhone: false,
-                  sidebarWidth: sidebarWidth,
-                  onResizeSidebarDelta: docked
-                      ? (delta) => _updatePlaceholderSidebarWidth(
-                          delta,
-                          detailZoneConfig.sidebarWidth,
-                        )
-                      : null,
-                  onResizeSidebarEnd: docked
-                      ? () {
-                          final width = _placeholderSidebarWidth;
-                          if (width == null) return;
-                          final current = loadPtiloDetailCustomization(
-                            _settingsStore,
-                          );
-                          final next = current.updateEffectiveForContext(
-                            PtiloDetailContextIds.fromMainTab(activeTab),
-                            (c) => c.copyWith(sidebarWidth: width),
-                          );
-                          savePtiloDetailCustomization(_settingsStore, next);
-                        }
-                      : null,
-                  onClose: _collapseDetailSidebarPlaceholder,
+    final main = LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth;
+        final placeholderSidebarWidth =
+            (_placeholderSidebarWidth ?? detailZoneConfig.sidebarWidth)
+                .clamp(280.0, 820.0);
+        final placeholderPlacement = showDetailPlaceholder
+            ? resolvePtiloDetailPlaceholderPlacement(
+                presentationStyle: detailZoneConfig.presentationStyle,
+                sidebarSide: detailZoneConfig.sidebarSide,
+                sidebarPinned: detailZoneConfig.sidebarPinned,
+                autoAdaptForNarrowWidth:
+                    detailZoneConfig.autoAdaptForNarrowWidth,
+                narrowWidthFallbackStyle:
+                    detailZoneConfig.narrowWidthFallbackStyle,
+                availableWidth: availableWidth,
+                sidebarWidth: placeholderSidebarWidth,
+                isPhone: isPhone,
+              )
+            : null;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (!_tabDetails.containsKey(activeTab))
+              if (placeholderPlacement != null)
+                PtiloDockedDetailRow(
+                  placement: placeholderPlacement,
+                  sidebarWidth: placeholderSidebarWidth,
+                  availableWidth: availableWidth,
+                  onResizeDelta: (delta) => _updatePlaceholderSidebarWidth(
+                    delta,
+                    detailZoneConfig.sidebarWidth,
+                  ),
+                  onResizeEnd: () {
+                    final width = _placeholderSidebarWidth;
+                    if (width == null) return;
+                    final current = loadPtiloDetailCustomization(
+                      _settingsStore,
+                    );
+                    final next = current.updateEffectiveForContext(
+                      PtiloDetailContextIds.fromMainTab(activeTab),
+                      (c) => c.copyWith(sidebarWidth: width),
+                    );
+                    savePtiloDetailCustomization(_settingsStore, next);
+                  },
+                  onCollapseSidebar: _collapseDetailSidebarPlaceholder,
                   detail: PtiloIllustInspectorPlaceholder(
                     sidebarSide: detailZoneConfig.sidebarSide,
                   ),
                   background: mainFeedSurface,
-                );
-              },
-            )
-          else
-            mainFeedSurface,
-        for (final entry in _tabDetails.entries)
-          PtiloRetainedSurface(
-            key: ValueKey(entry.key),
-            visible: entry.key == activeTab,
-            child: VenireEnergyScope(
-              family: entry.key.energyFamily,
-              // 预测性返回由详情宿主自身挂载：非停靠形态只缩放详情层，
-              // 真实列表留在缩放层之下作为目的地预览（修复侧滑黑底）。
-              child: PtiloLiveDetailHost(
-                predictiveBackEnabled: !focused && entry.key == activeTab,
-                predictiveBackAnimated: predictiveBackEnabled,
-                artwork: entry.value.artwork,
-                controller: _controller,
-                settingsStore: _settingsStore,
-                detailContextId: PtiloDetailContextIds.fromMainTab(entry.key),
-                isPhone: isPhone,
-                initialPage: entry.value.page,
-                background: entry.key == activeTab
-                    ? baseContent
-                    : const SizedBox.expand(),
-                onClose: () => _closeTabDetail(entry.key),
-                onPinToBubble: () {
-                  _closeTabDetail(entry.key);
-                  _controller.pinArtworkToBubble(
-                    entry.value.artwork,
-                    page: entry.value.page,
-                  );
-                },
-                onOpenArtwork: _openDetail,
-                onOpenTagSearch: _openTagSearch,
-                onSearchTagFromMenu: _openTagSearchInBubble,
-                onHandoffToRossi: _handoffToRossiReader,
-                onHandoffWorks: _handoffWorks,
-                onHandoffNovel: handoffNovelForTest,
+                )
+              else
+                mainFeedSurface,
+            for (final entry in _tabDetails.entries)
+              PtiloRetainedSurface(
+                key: ValueKey(entry.key),
+                visible: entry.key == activeTab,
+                child: VenireEnergyScope(
+                  family: entry.key.energyFamily,
+                  // 预测性返回由详情宿主自身挂载：非停靠形态只缩放详情层，
+                  // 真实列表留在缩放层之下作为目的地预览（修复侧滑黑底）。
+                  child: PtiloLiveDetailHost(
+                    availableWidth: availableWidth,
+                    predictiveBackEnabled: !focused && entry.key == activeTab,
+                    predictiveBackAnimated: predictiveBackEnabled,
+                    artwork: entry.value.artwork,
+                    controller: _controller,
+                    settingsStore: _settingsStore,
+                    detailContextId: PtiloDetailContextIds.fromMainTab(
+                      entry.key,
+                    ),
+                    isPhone: isPhone,
+                    initialPage: entry.value.page,
+                    background: entry.key == activeTab
+                        ? baseContent
+                        : const SizedBox.expand(),
+                    onClose: () => _closeTabDetail(entry.key),
+                    onPinToBubble: () {
+                      _closeTabDetail(entry.key);
+                      _controller.pinArtworkToBubble(
+                        entry.value.artwork,
+                        page: entry.value.page,
+                      );
+                    },
+                    onOpenArtwork: _openDetail,
+                    onOpenTagSearch: _openTagSearch,
+                    onSearchTagFromMenu: _openTagSearchInBubble,
+                    onHandoffToRossi: _handoffToRossiReader,
+                    onHandoffWorks: _handoffWorks,
+                    onHandoffNovel: handoffNovelForTest,
+                  ),
+                ),
               ),
-            ),
-          ),
-      ],
+          ],
+        );
+      },
     );
-    final stageStyle =
-        _settingsStore.stringValue(
-              'navigation.floatingStageStyle',
-              'floating',
-            ) ==
-            'fused'
-        ? FloatingStageStyle.fused
-        : FloatingStageStyle.floating;
+    final stageStyle = switch (_settingsStore.stringValue(
+      'navigation.floatingStageStyle',
+      'floating',
+    )) {
+      'fused' => FloatingStageStyle.fused,
+      'sidebar' => FloatingStageStyle.sidebar,
+      _ => FloatingStageStyle.floating,
+    };
     final bubble = WorkspaceFloatingStage(
       controller: _controller.bubbles,
       isPhone: isPhone,
@@ -263,21 +264,20 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
     );
   }
 
-  /// 「动态」Tab：绑定 Pawchive 且未绑定 Pixiv 的空间显示 Pawchive 关注创作者列表。
-  Widget _buildFollowingSurface() {
+  /// 「动态 / 关注创作者」Tab：按站点原型分派（Creator Archive 原型显示关注创作者列表，
+  /// Pixiv 原型保持原版动态流），不再对单个站名做硬编码特判。
+  Widget _buildFollowingSurface({bool showBackButton = false}) {
     final active = _workspaceRegistry.activeWorkspace;
-    final pawchiveOnly =
-        active != null &&
-        !active.hasPixiv &&
-        active.hasProviderInstance('pawchive');
-    _visitedPawchiveCreators |= pawchiveOnly;
+    final isCreatorArchive =
+        active?.archetype == PtiloSiteArchetype.creatorArchive;
+    _visitedPawchiveCreators |= isCreatorArchive;
     // 两个视图以稳定 key 常驻，只切可见性，避免保活槽位内替换子树类型导致渲染树断言。
     return Stack(
       fit: StackFit.expand,
       children: [
         PtiloRetainedSurface(
           key: const ValueKey('following_pixiv'),
-          visible: !pawchiveOnly,
+          visible: !isCreatorArchive,
           child: PtiloFollowingView(
             controller: _controller,
             settingsStore: _settingsStore,
@@ -295,6 +295,8 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
               SpecialPanelKind.settings,
               'navigation.settingsInBubble',
             ),
+            showBackButton: showBackButton,
+            onBack: showBackButton ? _backToPreviousTab : null,
             onSync: _controller.triggerCloudSync,
             topBarBubble: _buildMobileTopBarBubble(),
             onOpenRecommendedArtists: () => showPtiloArtistRecommendations(
@@ -308,12 +310,23 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
         if (_visitedPawchiveCreators)
           PtiloRetainedSurface(
             key: const ValueKey('following_pawchive'),
-            visible: pawchiveOnly,
+            visible: isCreatorArchive,
             child: PtiloPawchiveCreatorsView(
               followedArtistIds: _controller.followedArtistIds,
               onOpenArtist: _controller.openArtistBubble,
               title: t.ptilo.followed_artists,
               emptyLabel: t.ptilo.no_followed_artists_yet,
+              showBackButton: showBackButton,
+              onBack: showBackButton ? _backToPreviousTab : null,
+              client: _controller.client,
+              previewUrlsForArtist: (handle) => [
+                for (final art in _controller.knownArtworksPool)
+                  if (art.artistId == handle && art.previewUrl.isNotEmpty)
+                    art.previewUrl,
+              ],
+              onRefresh: () => _controller.hydrateExternalFollowsAndBookmarks(
+                sourceId: active?.resolveDefaultSearchInstanceId(),
+              ),
             ),
           ),
       ],

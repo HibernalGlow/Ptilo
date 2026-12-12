@@ -298,6 +298,25 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     WorkspaceWindowMode? initialWindowMode,
   }) {
     bookmarkCue.dismiss();
+    var resolvedMode = initialWindowMode;
+    if (resolvedMode == null) {
+      if (bubbles.windowMode == WorkspaceWindowMode.floating) {
+        resolvedMode = WorkspaceWindowMode.floating;
+      } else if (bubbles.windowMode == WorkspaceWindowMode.collapsed) {
+        WorkspaceBubbleItem? existing;
+        WorkspaceBubbleItem? mostRecent;
+        for (final ws in bubbles.workspaces) {
+          if (ws.workspaceId == artistId) existing = ws;
+          if (mostRecent == null || ws.lastUsedAt > mostRecent.lastUsedAt) {
+            mostRecent = ws;
+          }
+        }
+        if (existing?.preferredWindowMode == WorkspaceWindowMode.floating ||
+            mostRecent?.preferredWindowMode == WorkspaceWindowMode.floating) {
+          resolvedMode = WorkspaceWindowMode.floating;
+        }
+      }
+    }
     bubbles.openOrFocus(
       WorkspaceBubbleItem(
         workspaceId: artistId,
@@ -306,8 +325,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
         itemCount: knownArtworksPool
             .where((a) => a.artistId == artistId)
             .length,
-        preferredWindowMode:
-            initialWindowMode ?? WorkspaceWindowMode.fullscreen,
+        preferredWindowMode: resolvedMode ?? WorkspaceWindowMode.fullscreen,
       ),
     );
     if (initialWindowMode != null) {

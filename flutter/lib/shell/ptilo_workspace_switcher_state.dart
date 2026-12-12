@@ -3,6 +3,8 @@ import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 
+import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+
 /// CMP 原版 `FeatureId` 完整枚举常量（与 `vendor/ptilo` Kotlin & Rust `workspace_registry.rs` 1:1 对齐）。
 abstract final class PtiloWorkspaceFeatureIds {
   static const gallery = 'GALLERY';
@@ -123,6 +125,76 @@ final class PtiloWorkspaceDef {
 
   bool get hasPixiv => hasProviderInstance('pixiv');
 
+  /// 站点即空间：是否为单站点空间（零混流摩擦）。
+  bool get isSingleSite => enabledInstanceIds.length <= 1;
+
+  /// 当前空间所属的信息架构原型（Pixiv / 创作者归档 / Booru）。
+  PtiloSiteArchetype get archetype =>
+      resolvePtiloSiteArchetypeFromInstances(enabledInstanceIds);
+
+  /// 切换器角标文案：单站直接显示原型短标签，兼容旧版多源空间显示源数量。
+  String get switcherBadgeText =>
+      isSingleSite ? archetype.shortBadge : '${enabledInstanceIds.length}源';
+
+  factory PtiloWorkspaceDef.fromSiteTemplate(
+    PtiloSitePresetTemplate tpl, {
+    String? idOverride,
+    bool builtIn = false,
+    bool pinned = false,
+  }) => PtiloWorkspaceDef(
+    id: idOverride ?? tpl.id,
+    name: tpl.name,
+    icon: tpl.icon,
+    subtitle: tpl.subtitle,
+    providers: [
+      {
+        'providerId': tpl.providerId,
+        'instanceId': tpl.instanceId,
+        'enabled': true,
+      },
+    ],
+    features: switch (tpl.archetype) {
+      PtiloSiteArchetype.pixiv => const [
+        PtiloWorkspaceFeatureIds.gallery,
+        PtiloWorkspaceFeatureIds.detail,
+        PtiloWorkspaceFeatureIds.search,
+        PtiloWorkspaceFeatureIds.tagExplorer,
+        PtiloWorkspaceFeatureIds.collection,
+        PtiloWorkspaceFeatureIds.download,
+        PtiloWorkspaceFeatureIds.history,
+        PtiloWorkspaceFeatureIds.pixivFollowing,
+        PtiloWorkspaceFeatureIds.pixivRanking,
+        PtiloWorkspaceFeatureIds.pixivNovel,
+      ],
+      PtiloSiteArchetype.creatorArchive => const [
+        PtiloWorkspaceFeatureIds.gallery,
+        PtiloWorkspaceFeatureIds.detail,
+        PtiloWorkspaceFeatureIds.search,
+        PtiloWorkspaceFeatureIds.collection,
+        PtiloWorkspaceFeatureIds.download,
+        PtiloWorkspaceFeatureIds.history,
+        PtiloWorkspaceFeatureIds.pixivFollowing,
+      ],
+      PtiloSiteArchetype.booru => const [
+        PtiloWorkspaceFeatureIds.gallery,
+        PtiloWorkspaceFeatureIds.detail,
+        PtiloWorkspaceFeatureIds.search,
+        PtiloWorkspaceFeatureIds.tagExplorer,
+        PtiloWorkspaceFeatureIds.collection,
+        PtiloWorkspaceFeatureIds.download,
+        PtiloWorkspaceFeatureIds.history,
+        PtiloWorkspaceFeatureIds.booruSiteManager,
+        PtiloWorkspaceFeatureIds.booruPools,
+      ],
+    },
+    homeTabName: tpl.archetype.defaultHomeTabName,
+    defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
+    defaultSearchInstanceId: tpl.instanceId,
+    accentColorArgb: tpl.accentColorArgb,
+    builtIn: builtIn,
+    pinned: pinned,
+  );
+
   String? resolveDefaultSearchInstanceId() {
     final enabled = enabledInstanceIds;
     final pref = defaultSearchInstanceId?.trim();
@@ -132,27 +204,36 @@ final class PtiloWorkspaceDef {
     return enabled.isEmpty ? null : enabled.first;
   }
 
-  /// 判断当前工作空间是否启用某导航 Tab（1:1 对齐 CMP `WorkspaceNavigationConfig` 与 `FeatureId`）：
-  /// - 若 `visibleTabNames` 非空，按显式白名单过滤；
-  /// - 否则按 `features`（`PIXIV_FOLLOWING` / `PIXIV_RANKING` / `SEARCH` / `COLLECTION` / `DOWNLOAD`）门控。
+  /// 按「站点原型 + 全局资产脊柱」声明式门控导航 Tab：
+  /// - 站点浏览 Tab 由 [archetype] 决定（消灭硬编码站名 if-else）；
+  /// - 若用户在高级设置里显式指定了 `visibleTabNames`，优先按白名单过滤；
+  /// - 兼容旧版多源工作空间的 `features` 门控。
   bool allowsTabName(String tabName) {
     final upper = tabName.toUpperCase();
-    // 未绑定 Pixiv 的空间隐藏 Pixiv 专属页（推荐/榜单/动态），首页回落到其余 Tab；
-    // 绑定 Pawchive 时保留「动态」，改为显示 Pawchive 关注创作者列表。
-    if (providers.isNotEmpty && !hasPixiv) {
-      if (upper == 'RECOMMEND' || upper == 'RANKING') return false;
-      if (upper == 'FOLLOWING') return hasProviderInstance('pawchive');
+    final arch = archetype;
+    if (providers.isNotEmpty &&
+        !arch.allowsTabName(upper, allowDiscoverForLegacy: !isSingleSite)) {
+      return false;
     }
     if (visibleTabNames.isNotEmpty) {
       return visibleTabNames.any((t) => t.toUpperCase() == upper);
+    }
+    if (PtiloSiteArchetype.isGlobalSpineTabName(upper)) {
+      if (features.isEmpty) return true;
+      return switch (upper) {
+        'LIBRARY' => hasFeature(PtiloWorkspaceFeatureIds.collection),
+        'DOWNLOADS' => hasFeature(PtiloWorkspaceFeatureIds.download),
+        _ => true,
+      };
+    }
+    if (arch == PtiloSiteArchetype.creatorArchive && upper == 'FOLLOWING') {
+      return true;
     }
     if (features.isEmpty) return true;
     return switch (upper) {
       'FOLLOWING' => hasFeature(PtiloWorkspaceFeatureIds.pixivFollowing),
       'RANKING' => hasFeature(PtiloWorkspaceFeatureIds.pixivRanking),
       'SEARCH' => hasFeature(PtiloWorkspaceFeatureIds.search),
-      'LIBRARY' => hasFeature(PtiloWorkspaceFeatureIds.collection),
-      'DOWNLOADS' => hasFeature(PtiloWorkspaceFeatureIds.download),
       _ => true,
     };
   }
@@ -294,7 +375,8 @@ final class PtiloWorkspaceDef {
     'lastUsedAt': lastUsedAt,
   };
 
-  /// 1:1 对齐 CMP `WorkspacePresets.defaults()` 与 Rust `default_preset_workspaces()`。
+  /// 站点即空间默认预设（1 站点 = 1 空间，对齐 Rust `default_preset_workspaces()`）：
+  /// Pixiv（社交算法流）+ Pawchive（创作者归档）+ Danbooru / Yande.re（Booru 原型）。
   static List<PtiloWorkspaceDef> defaultPresets() => const [
     PtiloWorkspaceDef(
       id: 'ptilo',
@@ -323,23 +405,39 @@ final class PtiloWorkspaceDef {
       pinned: true,
     ),
     PtiloWorkspaceDef(
-      id: 'booruflow',
-      name: 'BooruFlow',
-      icon: 'BF',
-      subtitle: 'Booru 多图源空间',
+      id: 'pawchive',
+      name: 'Pawchive',
+      icon: 'PW',
+      subtitle: '创作者归档 · Fanbox / Patreon',
+      providers: [
+        {'providerId': 'pawchive', 'instanceId': 'pawchive', 'enabled': true},
+      ],
+      features: [
+        PtiloWorkspaceFeatureIds.gallery,
+        PtiloWorkspaceFeatureIds.detail,
+        PtiloWorkspaceFeatureIds.search,
+        PtiloWorkspaceFeatureIds.collection,
+        PtiloWorkspaceFeatureIds.download,
+        PtiloWorkspaceFeatureIds.history,
+        PtiloWorkspaceFeatureIds.pixivFollowing,
+      ],
+      homeTabName: 'SEARCH',
+      defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
+      defaultSearchInstanceId: 'pawchive',
+      accentColorArgb: 0xFFC05621,
+      builtIn: true,
+    ),
+    PtiloWorkspaceDef(
+      id: 'danbooru',
+      name: 'Danbooru',
+      icon: 'DB',
+      subtitle: '高精度标签 · Booru 原型',
       providers: [
         {
           'providerId': 'danbooru_v2',
-          'instanceId': 'danbooru',
+          'instanceId': 'booru.danbooru',
           'enabled': true,
         },
-        {'providerId': 'moebooru', 'instanceId': 'yandere', 'enabled': true},
-        {
-          'providerId': 'gelbooru_dapi',
-          'instanceId': 'gelbooru',
-          'enabled': true,
-        },
-        {'providerId': 'e621', 'instanceId': 'e621', 'enabled': true},
       ],
       features: [
         PtiloWorkspaceFeatureIds.gallery,
@@ -352,34 +450,39 @@ final class PtiloWorkspaceDef {
         PtiloWorkspaceFeatureIds.booruSiteManager,
         PtiloWorkspaceFeatureIds.booruPools,
       ],
-      homeTabName: 'DISCOVER',
-      defaultGalleryScope: PtiloWorkspaceGalleryScopes.allEnabled,
-      defaultSearchInstanceId: 'danbooru',
+      homeTabName: 'SEARCH',
+      defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
+      defaultSearchInstanceId: 'booru.danbooru',
+      accentColorArgb: 0xFF2B6CB0,
       builtIn: true,
     ),
     PtiloWorkspaceDef(
-      id: 'unified',
-      name: 'Unified',
-      icon: 'UN',
-      subtitle: 'Pixiv + Booru 混合空间',
+      id: 'yandere',
+      name: 'Yande.re',
+      icon: 'YD',
+      subtitle: '高清原图 · Booru 原型',
       providers: [
-        {'providerId': 'pixiv', 'instanceId': 'pixiv', 'enabled': true},
         {
-          'providerId': 'danbooru_v2',
-          'instanceId': 'danbooru',
-          'enabled': true,
-        },
-        {'providerId': 'moebooru', 'instanceId': 'yandere', 'enabled': true},
-        {
-          'providerId': 'gelbooru_dapi',
-          'instanceId': 'gelbooru',
+          'providerId': 'moebooru',
+          'instanceId': 'booru.yandere',
           'enabled': true,
         },
       ],
-      features: PtiloWorkspaceFeatureIds.all,
-      homeTabName: 'DISCOVER',
-      defaultGalleryScope: PtiloWorkspaceGalleryScopes.allEnabled,
-      defaultSearchInstanceId: 'pixiv',
+      features: [
+        PtiloWorkspaceFeatureIds.gallery,
+        PtiloWorkspaceFeatureIds.detail,
+        PtiloWorkspaceFeatureIds.search,
+        PtiloWorkspaceFeatureIds.tagExplorer,
+        PtiloWorkspaceFeatureIds.collection,
+        PtiloWorkspaceFeatureIds.download,
+        PtiloWorkspaceFeatureIds.history,
+        PtiloWorkspaceFeatureIds.booruSiteManager,
+        PtiloWorkspaceFeatureIds.booruPools,
+      ],
+      homeTabName: 'SEARCH',
+      defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
+      defaultSearchInstanceId: 'booru.yandere',
+      accentColorArgb: 0xFFB83254,
       builtIn: true,
     ),
   ];

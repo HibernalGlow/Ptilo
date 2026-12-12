@@ -6,6 +6,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
+import 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 /// 页面顶部功能区的静态上下文元数据，集中管理各页面的标题、合并行能力与默认品牌标题。
@@ -74,6 +75,8 @@ abstract final class PtiloTopBarContextRegistry {
   /// 集中构建通用顶栏快捷动作目录，确保全应用所有页面共享一致的动作 ID 与默认排布。
   static List<PtiloHeaderActionSpec> buildGlobalActions({
     required String pageId,
+    VoidCallback? onToggleUiMode,
+    bool isMobileUi = true,
     VoidCallback? onSync,
     VoidCallback? onOpenSettings,
     VoidCallback? onOpenSearch,
@@ -83,6 +86,8 @@ abstract final class PtiloTopBarContextRegistry {
   }) {
     final descriptor = resolve(pageId);
     final base = buildPtiloDefaultTopBarSpecs(
+      onToggleUiMode: onToggleUiMode,
+      isMobileUi: isMobileUi,
       onSync: onSync,
       onOpenSettings: onOpenSettings,
       onOpenSearch: onOpenSearch,
@@ -162,6 +167,8 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
     this.sectionHeaderTitle,
     this.showBrandBar = false,
     this.showControlRow = true,
+    this.showBackButton = false,
+    this.onBack,
     this.brandLeading,
     this.desktopLeading,
     this.desktopTrailing,
@@ -198,6 +205,12 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
 
   /// 是否渲染内置控制行；当页面自带定制标题/Tab 行时可设为 false，仅托管品牌顶栏与自定义面板。
   final bool showControlRow;
+
+  /// 是否在品牌顶栏左侧行内显示返回按钮（不单开一行，替代品牌 Logo 或置于左侧内容前）。
+  final bool showBackButton;
+
+  /// 点击品牌顶栏行内返回按钮的回调。
+  final VoidCallback? onBack;
 
   /// 品牌顶栏左侧内容；缺省时自动渲染 `PtiloBrandLogo + 页面标题`。
   final Widget? brandLeading;
@@ -246,9 +259,12 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
     final resolvedTitle = pageTitle ?? descriptor.title;
     final resolvedBrandTitle = brandTitle ?? resolvedTitle;
     final config = loadPtiloTopBarCustomization(store).resolveForPage(pageId);
+    final uiModeScope = PtiloUiModeScope.maybeOf(context);
 
     final topBarSpecs = PtiloTopBarContextRegistry.buildGlobalActions(
       pageId: pageId,
+      onToggleUiMode: uiModeScope?.onQuickToggle,
+      isMobileUi: uiModeScope?.isMobileUi ?? true,
       onSync: onSync,
       onOpenSettings: onOpenSettings,
       onOpenSearch: onOpenSearch,
@@ -282,25 +298,45 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
             sectionHeaderTitle: sectionHeaderTitle,
           );
 
-    final resolvedBrandLeading =
-        brandLeading ??
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const PtiloBrandLogo(size: 30),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                resolvedBrandTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
+    final inlineBackButton = (showBackButton && onBack != null)
+        ? IconButton.filledTonal(
+            key: const ValueKey('ptilo_top_bar_back_button'),
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+            padding: EdgeInsets.zero,
+            onPressed: onBack,
+            icon: const GlyphIcon(AppGlyphs.arrowBack, size: 17),
+            tooltip: '返回',
+          )
+        : null;
+    final resolvedBrandLeading = brandLeading != null
+        ? (inlineBackButton != null
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    inlineBackButton,
+                    const SizedBox(width: 8),
+                    Flexible(child: brandLeading!),
+                  ],
+                )
+              : brandLeading!)
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              inlineBackButton ?? const PtiloBrandLogo(size: 30),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  resolvedBrandTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-            ),
-          ],
-        );
+            ],
+          );
 
     final brandBarWidget = showBrandBar
         ? PtiloMobileBrandTopBar(

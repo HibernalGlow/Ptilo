@@ -369,6 +369,20 @@ final class PtiloArtworkItem {
 
   double get aspectRatio => height > 0 ? width / height : 0.78;
 
+  /// 是否为动图作品（Pixiv Ugoira 或外站 `.gif` 动图）。
+  bool get isAnimatedGif {
+    if (mediaType == PtiloMediaLens.ugoira) return true;
+    bool hasGifExt(String raw) {
+      final trimmed = raw.trim().toLowerCase();
+      if (trimmed.isEmpty) return false;
+      final withoutQuery = trimmed.split('?').first.split('#').first;
+      return withoutQuery.endsWith('.gif');
+    }
+
+    if (hasGifExt(previewUrl)) return true;
+    return pageUrls.any(hasGifExt);
+  }
+
   /// 卡片缩略图 URL：优先使用轻量 `previewUrl`，缺失时再回退 `resolvedMediaUrls` 首图。
   ///
   /// 瀑布流/推荐卡片应优先走缩略图以减少网络与解码开销；多图详情页与阅读器继续使用

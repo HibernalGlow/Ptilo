@@ -95,4 +95,39 @@ abstract final class PtiloDownloadOpener {
       return PtiloOpenOutcome.failed('$e');
     }
   }
+
+  /// 在系统默认浏览器中打开 http/https 外部链接（跨平台：macOS / Linux / Windows）。
+  static Future<PtiloOpenOutcome> openExternalUrl(String url) async {
+    final trimmed = url.trim();
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return const PtiloOpenOutcome.failed('无效的外部链接');
+    }
+    try {
+      if (Platform.isMacOS) {
+        await Process.start('open', [
+          trimmed,
+        ], mode: ProcessStartMode.detached);
+        return const PtiloOpenOutcome.ok();
+      }
+      if (Platform.isLinux) {
+        await Process.start('xdg-open', [
+          trimmed,
+        ], mode: ProcessStartMode.detached);
+        return const PtiloOpenOutcome.ok();
+      }
+      if (Platform.isWindows) {
+        await Process.start('explorer', [
+          trimmed,
+        ], mode: ProcessStartMode.detached);
+        return const PtiloOpenOutcome.ok();
+      }
+      final result = await OpenFilex.open(trimmed);
+      return result.type == ResultType.done
+          ? const PtiloOpenOutcome.ok()
+          : PtiloOpenOutcome.failed(result.message);
+    } catch (e) {
+      return PtiloOpenOutcome.failed('$e');
+    }
+  }
 }

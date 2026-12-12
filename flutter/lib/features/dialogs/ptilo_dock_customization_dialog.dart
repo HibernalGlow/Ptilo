@@ -10,10 +10,12 @@ import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 
 /// Ptilo 侧栏快捷动作条目 ID（可在「自定义导航」中放入主区或底部快捷区，也可隐藏）。
 abstract final class PtiloSidebarActionIds {
+  static const String toggleUiMode = 'action_toggle_ui_mode';
   static const String quickHub = 'action_quick_hub';
   static const String customizeNavigation = 'action_customize_navigation';
 
   static const List<String> all = [
+    toggleUiMode,
     quickHub,
     customizeNavigation,
   ];
@@ -21,6 +23,7 @@ abstract final class PtiloSidebarActionIds {
 
 /// 桌面侧栏底部快捷区的出厂默认动作列表。
 const List<String> kDefaultPtiloDesktopActionIds = [
+  PtiloSidebarActionIds.toggleUiMode,
   PtiloSidebarActionIds.quickHub,
   PtiloSidebarActionIds.customizeNavigation,
 ];
@@ -51,6 +54,15 @@ List<VenireNavigationEntrySpec> buildPtiloNavigationEntrySpecs() => [
       group: _groupLabelForTab(tab),
       kind: VenireNavigationEntryKind.page,
     ),
+  const VenireNavigationEntrySpec(
+    id: PtiloSidebarActionIds.toggleUiMode,
+    label: '切换移动端 UI',
+    tooltip: '切换移动端 / 桌面端 UI',
+    glyph: AppGlyphs.devices,
+    icon: GlyphIcon(AppGlyphs.devices, fill: 0, size: 20),
+    selectedIcon: GlyphIcon(AppGlyphs.devices, fill: 1, size: 20),
+    kind: VenireNavigationEntryKind.action,
+  ),
   VenireNavigationEntrySpec(
     id: PtiloSidebarActionIds.quickHub,
     label: t.ptilo.nav_action_quick_hub,

@@ -1,7 +1,7 @@
 part of 'ptilo_interactive_workspace.dart';
 
 extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
-  Widget _buildMobileRecommendFeed() {
+  Widget _buildMobileRecommendFeed({bool showBackButton = false}) {
     final scheme = Theme.of(context).colorScheme;
     final works = _controller.visibleFeedArtworks;
     final rankStripItems =
@@ -117,6 +117,8 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                       settingsStore: _settingsStore,
                       brandTitle: brandTitle,
                       showBrandBar: true,
+                      showBackButton: showBackButton,
+                      onBack: showBackButton ? _backToPreviousTab : null,
                       brandRowSpacing: 10,
                       topBarBubble: _buildMobileTopBarBubble(),
                       onSync: _controller.triggerCloudSync,
@@ -127,33 +129,58 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                           _onSelectTab(PtiloTab.quickReview),
                       onRefresh: () =>
                           _controller.loadRecommendFeed(refresh: true),
-                      brandLeading: PtiloWorkspaceSwitcherAnchor(
-                        key: const ValueKey(
-                          'ptilo_mobile_top_bar_workspace_anchor',
-                        ),
-                        registry: _workspaceRegistry,
-                        workspaceController: _controller,
-                        onWorkspaceSwitched: (active) =>
-                            _applySwitchedWorkspace(active),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const PtiloBrandLogo(size: 30),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                brandTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w800),
+                      brandLeading: PtiloWorkspaceEntryScope.headerEntryEnabledOf(
+                        context,
+                      )
+                          ? PtiloWorkspaceSwitcherAnchor(
+                              key: const ValueKey(
+                                'ptilo_mobile_top_bar_workspace_anchor',
                               ),
+                              registry: _workspaceRegistry,
+                              workspaceController: _controller,
+                              onWorkspaceSwitched: (active) =>
+                                  _applySwitchedWorkspace(active),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const PtiloBrandLogo(size: 30),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      brandTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const PtiloBrandLogo(size: 30),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    brandTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ),
                       tabs: recommendTabs,
                       selectedTab: _mobileSegmentIndex,
                       onTabChanged: _selectMobileSegment,

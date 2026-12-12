@@ -59,6 +59,11 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_utility_views.dart'
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_novel_body_loader.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
+import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+import 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_entry_placement.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 
@@ -123,6 +128,12 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     registerForRestoration(_tabName, 'active_tab');
     registerForRestoration(_recommendR18, 'recommend_r18');
     registerForRestoration(_mobileSegment, 'recommend_mobile_segment');
+    // 冷启动直接进入当前工作空间配置的默认首页 Tab。
+    // Flutter 侧未启用状态恢复时 `_tabName` 始终回到 discover，必须在此显式覆盖。
+    final startupTab = resolvePtiloWorkspaceHomeTab(
+      _workspaceRegistry.activeWorkspace ?? PtiloWorkspaceDef.defaultPresets().first,
+    );
+    if (startupTab != null) _tabName.value = startupTab.name;
   }
 
   final List<PtiloTab> _tabHistory = [];
@@ -174,6 +185,31 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   bool _dismissedTopNotice = false;
   bool _quickHubOpen = false;
   int _quickHubLayout = 0; // 0: 双列, 1: 扇形, 2: 分层
+  double _lastViewportWidth = 1024.0;
+
+  PtiloUiLayoutMode get _uiLayoutMode => PtiloUiLayoutMode.fromStorage(
+    _settingsStore.stringValue(kPtiloUiLayoutModeKey, 'AUTO'),
+  );
+
+  void _setUiLayoutMode(PtiloUiLayoutMode next, {bool showToast = false}) {
+    unawaited(_settingsStore.setValue(kPtiloUiLayoutModeKey, next.storageValue));
+    if (!showToast || !mounted) return;
+    final isPhoneAfter = next.resolveIsPhone(_lastViewportWidth);
+    final message = switch (next) {
+      PtiloUiLayoutMode.mobile => '已切换为移动端 UI（${PtiloUiLayoutMode.shortcutHint} 可随时切回）',
+      PtiloUiLayoutMode.desktop => '已切换为桌面端 UI（${PtiloUiLayoutMode.shortcutHint} 可随时切回）',
+      PtiloUiLayoutMode.auto => isPhoneAfter
+          ? '已切回移动端 UI（跟随窗口宽度自动适配）'
+          : '已切回桌面端 UI（跟随窗口宽度自动适配）',
+    };
+    VenireToast.show(context, message);
+  }
+
+  void _quickToggleUiLayoutMode([double? actualWidth]) {
+    final width = actualWidth ?? _lastViewportWidth;
+    final next = _uiLayoutMode.quickToggle(actualWidth: width);
+    _setUiLayoutMode(next, showToast: true);
+  }
 
   @visibleForTesting
   void setQuickHubOpenForTest(bool open) {
@@ -269,6 +305,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       settingsHydration,
     ]).then((_) {
       if (!mounted) return;
+      _applyStartupHomeTab();
       setState(() => _viewportIdentityReady = true);
       _prepareTab(_activeTab);
       unawaited(
@@ -329,6 +366,38 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   Future<void> _handoffToRossiReader(PtiloArtworkItem art, {int page = 0}) =>
       _openRossiWork(art, page: page);
 
+  /// 从卡片右键/长按直接移交 Rossi 阅读器，跳过详情页；
+  /// 多图作品若列表仅带首图，先轻量拉取完整分页再移交，失败时回退列表已有图片。
+  Future<void> _handoffArtworkDirectToRossi(
+    PtiloArtworkItem art, {
+    int page = 0,
+  }) async {
+    if (art.mediaType == PtiloMediaLens.novel) return;
+    var detail = _controller.detailCache[art.id];
+    final needsFullPages =
+        detail == null &&
+        _controller.isLiveBackend &&
+        _controller.sourceCapabilities.isPixivBacked(art.sourceId) &&
+        art.numericId > 0 &&
+        art.pageCount > 1 &&
+        art.resolvedMediaUrls.length < art.pageCount;
+    if (needsFullPages) {
+      try {
+        final fetched = await _controller.client
+            .getIllustrationDetail(art.numericId)
+            .timeout(const Duration(seconds: 4));
+        if (mounted) {
+          _controller.detailCache[art.id] = fetched;
+        }
+        detail = fetched;
+      } catch (_) {
+        // 回退到卡片已有的预览/原图列表。
+      }
+    }
+    if (!mounted) return;
+    await _openRossiWork(art, page: page, detail: detail);
+  }
+
   /// 测试入口：直接驱动图片/漫画打开 Rossi 阅读器组件（带会话委托与历史隔离）。
   @visibleForTesting
   Future<void> handoffForTest(PtiloArtworkItem art, {int page = 0}) =>
@@ -349,6 +418,13 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     client: _controller.client,
     collection: collection,
     page: page,
+    // 视频也交给同一条阅读器泳道；详情接口拿到的附件可能比列表更全。
+    videoUrls:
+        _controller
+            .externalDetailMedia(art)
+            ?.videoUrls
+            .toList(growable: false) ??
+        const <String>[],
     sessionDelegate: buildPtiloReaderSessionDelegate(
       _controller,
       art,
@@ -484,21 +560,24 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   }
 
   @override
-  Widget build(BuildContext context) => PtiloCardSettingsScope(
-    store: _settingsStore,
-    child: ListenableBuilder(
-      listenable: _settingsStore,
-      builder: (context, child) => VenireImageLoadFrameScope(
-        config: loadPtiloImageLoadFrameConfig(_settingsStore),
-        child: child!,
-      ),
-      child: PtiloPerformanceHost(
-        store: _settingsStore,
-        ownsWindow: !widget.embedded,
-        child: UnmanagedRestorationScope(
-          bucket: bucket,
-          child: PtiloUiStringsScope(
-            child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+  Widget build(BuildContext context) => PtiloRossiHandoffScope(
+    onOpenInRossi: _handoffArtworkDirectToRossi,
+    child: PtiloCardSettingsScope(
+      store: _settingsStore,
+      child: ListenableBuilder(
+        listenable: _settingsStore,
+        builder: (context, child) => VenireImageLoadFrameScope(
+          config: loadPtiloImageLoadFrameConfig(_settingsStore),
+          child: child!,
+        ),
+        child: PtiloPerformanceHost(
+          store: _settingsStore,
+          ownsWindow: !widget.embedded,
+          child: UnmanagedRestorationScope(
+            bucket: bucket,
+            child: PtiloUiStringsScope(
+              child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+            ),
           ),
         ),
       ),
@@ -545,33 +624,25 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                 ? VenireMotionScope.isOff(context)
                 : resolvedTier.isOff) ||
             reduceMotionSetting;
-        final isPhoneViewport = VenireViewportScope.widthOf(context) < 600;
+        final uiLayoutMode = _uiLayoutMode;
         final mobileBubblePlacement = MobileBubblePlacement.fromSetting(
           _settingsStore.stringValue(
             'navigation.mobileBubblePlacement',
             MobileBubblePlacement.floatingAboveDock.settingValue,
           ),
         );
-        final mobileBubbleDecision = resolveMobileBubblePlacement(
-          isPhone: isPhoneViewport,
-          hasWorkspaces: _controller.bubbles.workspaces.isNotEmpty,
-          placement: mobileBubblePlacement,
-          barState: _controller.bubbles.barState,
-          isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
+        final activeSite = PtiloActiveSiteContext.resolve(
+          workspace: _workspaceRegistry.activeWorkspace,
+          controller: _controller,
         );
-        final bottomDockVisible = shouldShowPtiloBottomDock(
-          activeTab: _activeTab,
-          bottomDockTabs: dockConfig.mobileVisibleTabs,
-          hasModalDetail: _selectedDetail != null,
-          isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
-          isQuickHubOpen: _quickHubOpen,
-          hideForExpandedBubbles: mobileBubbleDecision.hideBottomDock,
-        );
-        final shellContent = PtiloWorkspaceSwitcherScope(
+        final shellContent = PtiloActiveSiteScope(
+          site: activeSite,
+          child: PtiloWorkspaceSwitcherScope(
           registry: _workspaceRegistry,
           workspaceController: _controller,
           onSwitchWorkspace: _switchActiveWorkspace,
           onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
+          onCrossSiteReSearch: _crossSiteReSearch,
           child: PopScope(
           canPop: backAction == null,
           onPopInvokedWithResult: (didPop, _) {
@@ -581,85 +652,159 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
           },
           child: VenireResponsiveContainer(
             inSwimlane: widget.embedded,
-            child: PtiloNavigationShell(
-              activeTab: _activeTab,
-              brandLabel: _workspaceRegistry.activeWorkspace?.name,
-              workspaceConfig: buildPtiloSidebarWorkspaceConfig(
-                context: context,
-                registry: _workspaceRegistry,
-                workspaceController: _controller,
-                onSwitchWorkspace: _switchActiveWorkspace,
-              ),
-              brandWrapper: (ctx, brand) => PtiloWorkspaceSwitcherAnchor(
-                registry: _workspaceRegistry,
-                workspaceController: _controller,
-                onWorkspaceSwitched: (active) =>
-                    _applySwitchedWorkspace(active),
-                child: brand,
-              ),
-              visibleTabs: [
-                for (final tab in dockConfig.visibleTabs)
-                  if (_workspaceRegistry.activeWorkspace?.allowsTabName(
-                        tab.name,
-                      ) ??
-                      true)
-                    tab,
-              ],
-              hasCustomTabOrder: dockConfig.hasCustomOrder,
-              labelDisplayMode: dockConfig.labelDisplayMode,
-              mainEntryIds: [
-                for (final id in dockConfig.mainEntryIds)
-                  if (_workspaceRegistry.activeWorkspace?.allowsTabName(id) ??
-                      true)
-                    id,
-              ],
-              bottomActionIds: dockConfig.desktopActionIds,
-              mobileVisibleTabs: [
-                for (final tab in dockConfig.mobileVisibleTabs)
-                  if (_workspaceRegistry.activeWorkspace?.allowsTabName(
-                        tab.name,
-                      ) ??
-                      true)
-                    tab,
-              ],
-              dockStyle: dockConfig.dockStyle,
-              bottomDockVisible: bottomDockVisible,
-              hideBottomDockOnScroll: _settingsStore.boolValue(
-                'navigation.bottomBarHideOnScroll',
-                true,
-              ),
-              showBottomDockBubble: mobileBubbleDecision.showInBottomDock,
-              bubbleImageBuilder: _buildBubbleAvatarImage,
-              onInvokeAction: _handleSidebarAction,
-              reduceDockMotion: reduceDockMotion,
-              sidebarExpanded: effectiveSidebarExpanded,
-              embedded: widget.embedded,
-              bubbleController: _controller.bubbles,
-              onTabSelect: (tab) => _onSelectTab(tab, asRoot: true),
-              onToggleSidebarExpand: () =>
-                  _toggleSidebarExpanded(effectiveSidebarExpanded),
-              onCustomizeNavigation: () => showPtiloDockCustomizationDialog(
-                context,
-                settingsStore: _settingsStore,
-              ),
-              onSelectBubble: (id) {
-                _controller.bubbles.selectWorkspace(id);
-                if (id.startsWith('artist:'))
-                  _controller.loadArtistWorkspace(id);
-                if (id.startsWith('novel:')) _controller.loadNovelContent(id);
-              },
-              onDismissBubble: (id) => _controller.bubbles.dismissWorkspace(id),
-              body: KeyedSubtree(
-                key: _workspaceBodyKey,
-                child: Builder(
-                  builder: (context) {
-                  final isPhone = VenireViewportScope.widthOf(context) < 600;
-                  final liveReview = _controller.client.isLiveKotlinDaemon;
-                  final reviewPool = liveReview
-                      ? _controller.quickReviewWorks
-                      : (_controller.knownArtworksPool.isNotEmpty
-                            ? _controller.knownArtworksPool
-                            : PtiloWorkspaceController.catalog);
+            viewportClassResolver: uiLayoutMode.resolveViewportClassOverride,
+            child: Builder(
+              builder: (viewportContext) {
+                final viewportWidth = VenireViewportScope.widthOf(viewportContext);
+                _lastViewportWidth = viewportWidth;
+                final isPhoneViewport = VenireViewportScope.isCompactOf(viewportContext);
+                final workspaceEntryPlacement =
+                    resolvePtiloWorkspaceEntryPlacement(
+                      _settingsStore,
+                      mobile: isPhoneViewport,
+                    );
+                final mobileBubbleDecision = resolveMobileBubblePlacement(
+                  isPhone: isPhoneViewport,
+                  hasWorkspaces: _controller.bubbles.workspaces.isNotEmpty,
+                  placement: mobileBubblePlacement,
+                  barState: _controller.bubbles.barState,
+                  isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
+                );
+                final effectiveMobileTabs = [
+                  for (final tab in dockConfig.mobileVisibleTabs)
+                    if (_workspaceRegistry.activeWorkspace?.allowsTabName(
+                          tab.name,
+                        ) ??
+                        true)
+                      tab,
+                ];
+                final bottomDockVisible = shouldShowPtiloBottomDock(
+                  activeTab: _activeTab,
+                  bottomDockTabs: effectiveMobileTabs,
+                  hasModalDetail: _selectedDetail != null,
+                  isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
+                  isQuickHubOpen: _quickHubOpen,
+                  hideForExpandedBubbles: mobileBubbleDecision.hideBottomDock,
+                );
+                final toggleShortcut = SingleActivator(
+                  LogicalKeyboardKey.keyM,
+                  shift: true,
+                  meta: !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS,
+                  control: kIsWeb || defaultTargetPlatform != TargetPlatform.macOS,
+                );
+                return CallbackShortcuts(
+                  bindings: {
+                    toggleShortcut: () => _quickToggleUiLayoutMode(viewportWidth),
+                  },
+                  child: PtiloUiModeScope(
+                    mode: uiLayoutMode,
+                    isMobileUi: isPhoneViewport,
+                    onQuickToggle: () => _quickToggleUiLayoutMode(viewportWidth),
+                    onSelectMode: (next) => _setUiLayoutMode(next),
+                    child: PtiloWorkspaceEntryScope(
+                      showHeaderEntry: workspaceEntryPlacement.showsHeader,
+                      child: PtiloNavigationShell(
+                      activeTab: _activeTab,
+                      brandLabel: _workspaceRegistry.activeWorkspace?.name,
+                      activeArchetype:
+                          _workspaceRegistry.activeWorkspace?.archetype ??
+                          PtiloSiteArchetype.pixiv,
+                      workspaceConfig: buildPtiloSidebarWorkspaceConfig(
+                        context: viewportContext,
+                        registry: _workspaceRegistry,
+                        workspaceController: _controller,
+                        onSwitchWorkspace: _switchActiveWorkspace,
+                        showHeader: workspaceEntryPlacement.showsHeader,
+                        showQuickSwitchStrip: workspaceEntryPlacement.showsHeader,
+                      ),
+                      brandWrapper: (ctx, brand) =>
+                          workspaceEntryPlacement.showsHeader
+                          ? PtiloWorkspaceSwitcherAnchor(
+                              registry: _workspaceRegistry,
+                              workspaceController: _controller,
+                              onWorkspaceSwitched: (active) =>
+                                  _applySwitchedWorkspace(active),
+                              child: brand,
+                            )
+                          : brand,
+                      visibleTabs: [
+                        for (final tab in dockConfig.visibleTabs)
+                          if (_workspaceRegistry.activeWorkspace?.allowsTabName(
+                                tab.name,
+                              ) ??
+                              true)
+                            tab,
+                      ],
+                      hasCustomTabOrder: dockConfig.hasCustomOrder,
+                      labelDisplayMode: dockConfig.labelDisplayMode,
+                      mainEntryIds: [
+                        for (final id in dockConfig.mainEntryIds)
+                          if (_workspaceRegistry.activeWorkspace?.allowsTabName(id) ??
+                              true)
+                            id,
+                      ],
+                      bottomActionIds: dockConfig.desktopActionIds,
+                      mobileVisibleTabs: effectiveMobileTabs,
+                      dockStyle: dockConfig.dockStyle,
+                      bottomDockVisible: bottomDockVisible,
+                      hideBottomDockOnScroll: _settingsStore.boolValue(
+                        'navigation.bottomBarHideOnScroll',
+                        true,
+                      ),
+                      showBottomDockBubble: mobileBubbleDecision.showInBottomDock,
+                      showWorkspaceDockEntry: workspaceEntryPlacement.showsDock,
+                      embedBubblesInSidebar:
+                          _settingsStore.stringValue(
+                            'navigation.floatingStageStyle',
+                            'floating',
+                          ) ==
+                          'sidebar',
+                      autoCompactNav: _settingsStore.boolValue(
+                        'navigation.sidebarAutoCompactNav',
+                        false,
+                      ),
+                      onToggleAutoCompactNav: () {
+                        final cur = _settingsStore.boolValue(
+                          'navigation.sidebarAutoCompactNav',
+                          false,
+                        );
+                        unawaited(
+                          _settingsStore.setValue(
+                            'navigation.sidebarAutoCompactNav',
+                            !cur,
+                          ),
+                        );
+                      },
+                      bubbleImageBuilder: _buildBubbleAvatarImage,
+                      onInvokeAction: _handleSidebarAction,
+                      reduceDockMotion: reduceDockMotion,
+                      sidebarExpanded: effectiveSidebarExpanded,
+                      embedded: widget.embedded,
+                      bubbleController: _controller.bubbles,
+                      onTabSelect: (tab) => _onSelectTab(tab, asRoot: true),
+                      onToggleSidebarExpand: () =>
+                          _toggleSidebarExpanded(effectiveSidebarExpanded),
+                      onCustomizeNavigation: () => showPtiloDockCustomizationDialog(
+                        viewportContext,
+                        settingsStore: _settingsStore,
+                      ),
+                      onSelectBubble: (id) {
+                        _controller.bubbles.selectWorkspace(id);
+                        if (id.startsWith('artist:'))
+                          _controller.loadArtistWorkspace(id);
+                        if (id.startsWith('novel:')) _controller.loadNovelContent(id);
+                      },
+                      onDismissBubble: (id) => _controller.bubbles.dismissWorkspace(id),
+                      body: KeyedSubtree(
+                        key: _workspaceBodyKey,
+                        child: Builder(
+                          builder: (context) {
+                          final isPhone = VenireViewportScope.isCompactOf(context);
+                  final liveReview =
+                      _controller.client.isLiveKotlinDaemon &&
+                      activeSite.isPixiv;
+                  final reviewPool =
+                      _controller.quickReviewPoolForSite(activeSite);
 
                   final reduceMotion =
                       VenireMotionScope.isOff(context) ||
@@ -667,10 +812,15 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         'appearance.reducedMotion',
                         false,
                       );
+                  bool needsMobileBack(PtiloTab tab) =>
+                      isPhone && !effectiveMobileTabs.contains(tab);
                   final baseContent = _buildMainTabs(
                     reduceMotion: reduceMotion,
                     children: [
-                      _buildRecommendSurface(isPhone),
+                      _buildRecommendSurface(
+                        isPhone,
+                        showBackButton: needsMobileBack(PtiloTab.recommend),
+                      ),
                       PtiloDiscoverView(
                         controller: _controller,
                         shelfCheckpointId: _discoverShelfCheckpointId,
@@ -701,6 +851,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                           'navigation.settingsInBubble',
                         ),
                         onOpenLayoutPopover: _showLayoutDensityPopover,
+                        showBackButton: needsMobileBack(PtiloTab.discover),
+                        onBack: _backToPreviousTab,
                         onSync: _controller.triggerCloudSync,
                         topBarBubble: _buildMobileTopBarBubble(),
                         desktopMoreMenu: isPhone
@@ -712,6 +864,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         settingsStore: _settingsStore,
                         onOpenDetail: _openDetail,
                         onOpenArtist: _controller.openArtistBubble,
+                        showBackButton: needsMobileBack(PtiloTab.ranking),
+                        onBack: _backToPreviousTab,
                         onSync: _controller.triggerCloudSync,
                         onOpenSettings: () => _openSpecialPanelOrTab(
                           PtiloTab.settings,
@@ -731,7 +885,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         ),
                         topBarBubble: _buildMobileTopBarBubble(),
                       ),
-                      _buildFollowingSurface(),
+                      _buildFollowingSurface(
+                        showBackButton: needsMobileBack(PtiloTab.following),
+                      ),
                       PtiloSearchView(
                         allowSystemBack:
                             childBackEnabled && _activeTab == PtiloTab.search,
@@ -740,6 +896,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         onOpenDetail: _openDetail,
                         onOpenArtist: _controller.openArtistBubble,
                         onHandoffWorks: _handoffWorks,
+                        showBackButton: needsMobileBack(PtiloTab.search),
+                        onBack: _backToPreviousTab,
                         onSync: _controller.triggerCloudSync,
                         onOpenSettings: () => _openSpecialPanelOrTab(
                           PtiloTab.settings,
@@ -779,6 +937,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         settingsStore: _settingsStore,
                         onOpenDetail: _openDetail,
                         onOpenArtist: _controller.openArtistBubble,
+                        showBackButton: needsMobileBack(PtiloTab.library),
+                        onBack: _backToPreviousTab,
                         onSync: _controller.triggerCloudSync,
                         onOpenSettings: () => _openSpecialPanelOrTab(
                           PtiloTab.settings,
@@ -810,6 +970,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         settingsStore: liveReview ? _settingsStore : null,
                         topBarSettingsStore: _settingsStore,
                         workspaceController: _controller,
+                        showBackButton: needsMobileBack(PtiloTab.quickReview),
+                        onBack: _backToPreviousTab,
                         onSync: _controller.triggerCloudSync,
                         onOpenSettings: () => _openSpecialPanelOrTab(
                           PtiloTab.settings,
@@ -896,11 +1058,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                           'navigation.quickReviewInBubble',
                         ),
                         topBarBubble: _buildMobileTopBarBubble(),
-                        showBackButton:
-                            isPhone &&
-                            !dockConfig.mobileVisibleTabs.contains(
-                              PtiloTab.stats,
-                            ),
+                        showBackButton: needsMobileBack(PtiloTab.stats),
                         onBack: _backToPreviousTab,
                       ),
                       PtiloMePage(
@@ -912,6 +1070,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                         onNavigateTab: _onSelectTab,
                         onOpenLibrarySection: _openLibrarySection,
                         onOpenDetail: _openDetail,
+                        showBackButton: needsMobileBack(PtiloTab.me),
+                        onBack: _backToPreviousTab,
                         topBarBubble: _buildMobileTopBarBubble(),
                       ),
                       PtiloDownloadsView(
@@ -936,11 +1096,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                           'navigation.quickReviewInBubble',
                         ),
                         topBarBubble: _buildMobileTopBarBubble(),
-                        showBackButton:
-                            isPhone &&
-                            !dockConfig.mobileVisibleTabs.contains(
-                              PtiloTab.downloads,
-                            ),
+                        showBackButton: needsMobileBack(PtiloTab.downloads),
                         onBack: _backToPreviousTab,
                       ),
                       PtiloSettingsView(
@@ -1094,6 +1250,12 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
                 ),
               ),
             ),
+                  ),
+                ),
+              );
+              },
+            ),
+          ),
           ),
           ),
         );
@@ -1176,6 +1338,13 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       iconSize: kPtiloActionIconSize,
       itemsBuilder: (context) => [
         VenireMoreMenuItem(
+          key: const ValueKey('ptilo_more_menu_toggle_ui_mode'),
+          leading: const GlyphIcon(AppGlyphs.devices, size: 18),
+          label: '切换移动端 UI',
+          detail: PtiloUiLayoutMode.shortcutHint,
+          onPressed: () => _quickToggleUiLayoutMode(),
+        ),
+        VenireMoreMenuItem(
           key: const ValueKey('ptilo_more_menu_customize_nav'),
           icon: Icons.tune_rounded,
           label: t.ptilo.nav_customize_title,
@@ -1197,6 +1366,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
 
   void _handleSidebarAction(String actionId) {
     switch (actionId) {
+      case PtiloSidebarActionIds.toggleUiMode:
+        _quickToggleUiLayoutMode();
       case PtiloSidebarActionIds.quickHub:
         setState(() => _quickHubOpen = !_quickHubOpen);
       case PtiloSidebarActionIds.customizeNavigation:

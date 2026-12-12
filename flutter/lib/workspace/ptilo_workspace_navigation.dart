@@ -1,5 +1,20 @@
 part of 'ptilo_interactive_workspace.dart';
 
+/// 解析工作空间配置的默认启动 Tab（`homeTabName`），并受该空间的导航门控约束。
+///
+/// 返回 `null` 表示未配置或该 Tab 被当前空间禁用，调用方应自行回退。
+PtiloTab? resolvePtiloWorkspaceHomeTab(PtiloWorkspaceDef workspace) {
+  final raw = workspace.homeTabName.trim();
+  if (raw.isEmpty) return null;
+  final upper = raw.toUpperCase();
+  for (final tab in PtiloTab.values) {
+    if (tab.name.toUpperCase() == upper) {
+      return workspace.allowsTabName(tab.name) ? tab : null;
+    }
+  }
+  return null;
+}
+
 extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   /// 溢出菜单等无按钮锚点的入口：锚定在视图顶部居中。
   Rect? _fallbackDensityAnchor() {
@@ -69,13 +84,36 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   }
 
   Future<void> _switchActiveWorkspace(String targetWorkspaceId) async {
-    final session = await _workspaceRegistry.switchTo(
+    final resolvedId = await ensurePtiloWorkspaceForTarget(
       targetWorkspaceId,
+      registry: _workspaceRegistry,
+      workspaceController: _controller,
+    );
+    if (resolvedId == null || !mounted) return;
+    final session = await _workspaceRegistry.switchTo(
+      resolvedId,
       currentSessionSnapshot: _captureWorkspaceSessionSnapshot(),
     );
     final active = _workspaceRegistry.activeWorkspace;
     if (active == null || !mounted) return;
     await _applySwitchedWorkspace(active, preloadedSession: session);
+  }
+
+  /// 轻量「换站重搜」：切到目标站点、确保停留在搜索页并带着关键词主动执行一次搜索。
+  Future<void> _crossSiteReSearch(
+    String targetWorkspaceId,
+    String query,
+  ) async {
+    await _switchActiveWorkspace(targetWorkspaceId);
+    if (!mounted) return;
+    final clean = query.trim();
+    if (_activeTab != PtiloTab.search) {
+      _onSelectTab(PtiloTab.search, asRoot: true, prepare: false);
+    }
+    _controller.setSearchDraft(clean);
+    if (clean.isNotEmpty) {
+      await _controller.executeRemoteSearch(refresh: true);
+    }
   }
 
   Future<void> _applySwitchedWorkspace(
@@ -149,13 +187,62 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     // 切换工作空间仅恢复空间上下文与导航状态，不自动触发任何站点的远端刷新。
   }
 
+  /// 冷启动时按当前工作空间的 `homeTabName` 进入默认启动 Tab。
+  ///
+  /// Flutter 侧未启用状态恢复，`_activeTab` 每次启动都会回到 `discover`；
+  /// 若不显式应用空间配置，「工作空间配置的默认启动 Tab」永远不会生效。
+  void _applyStartupHomeTab() {
+    final active = _workspaceRegistry.activeWorkspace;
+    if (active == null) return;
+    var target = resolvePtiloWorkspaceHomeTab(active);
+    if (target == null) {
+      for (final tab in PtiloTab.values) {
+        if (active.allowsTabName(tab.name)) {
+          target = tab;
+          break;
+        }
+      }
+    }
+    if (target == null || target == _activeTab) return;
+    setState(() => _activeTab = target!);
+    _persistActiveTab();
+  }
+
+  PtiloTab _resolveFallbackHomeTab() {
+    final active = _workspaceRegistry.activeWorkspace;
+    final dockConfig = PtiloDockConfig.fromSettings(
+      _settingsStore,
+      fallbackExpanded: _sidebarExpanded,
+    );
+    final allowedMobile = [
+      for (final tab in dockConfig.mobileVisibleTabs)
+        if (active?.allowsTabName(tab.name) ?? true) tab,
+    ];
+    if (allowedMobile.contains(PtiloTab.discover)) return PtiloTab.discover;
+    if (allowedMobile.isNotEmpty) return allowedMobile.first;
+    final homeName = active?.homeTabName;
+    if (homeName != null && homeName.isNotEmpty) {
+      for (final tab in PtiloTab.values) {
+        if (tab.name.toUpperCase() == homeName.toUpperCase()) return tab;
+      }
+    }
+    return PtiloTab.discover;
+  }
+
   void _backToPreviousTab() {
-    if (_tabHistory.isEmpty && _activeTab == PtiloTab.discover) return;
-    setState(() {
-      _activeTab = _tabHistory.isEmpty
-          ? PtiloTab.discover
-          : _tabHistory.removeLast();
-    });
+    PtiloTab? target;
+    while (_tabHistory.isNotEmpty) {
+      final candidate = _tabHistory.removeLast();
+      if (candidate != _activeTab &&
+          (_workspaceRegistry.activeWorkspace?.allowsTabName(candidate.name) ??
+              true)) {
+        target = candidate;
+        break;
+      }
+    }
+    target ??= _resolveFallbackHomeTab();
+    if (target == _activeTab) return;
+    setState(() => _activeTab = target!);
     _persistActiveTab();
   }
 

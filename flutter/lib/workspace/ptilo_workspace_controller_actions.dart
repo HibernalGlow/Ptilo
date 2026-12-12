@@ -786,6 +786,56 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     );
   }
 
+  /// 按目的地返回时间线能力声明（与 Rust `timeline.capabilities` 保持一致）。
+  VenireTimelineScopeCapabilities timelineCapabilitiesFor(String destination) {
+    return switch (destination.trim()) {
+      'following' => VenireTimelineScopeCapabilities.following,
+      'artist' => VenireTimelineScopeCapabilities.artistProfile,
+      'library' ||
+      'bookmarks' ||
+      'watchLater' => VenireTimelineScopeCapabilities.bookmarks,
+      'search' => VenireTimelineScopeCapabilities.search,
+      'ranking' => VenireTimelineScopeCapabilities.ranking,
+      _ => const VenireTimelineScopeCapabilities(),
+    };
+  }
+
+  /// 按目的地读取当前时间线配置（自动按能力裁剪不支持的维度）。
+  VenireTimelineConfig timelineConfigFor(String destination) {
+    final key = destination.trim();
+    final stored =
+        timelineConfigsByDestination[key] ?? VenireTimelineConfig.disabled;
+    return stored.normalizeFor(timelineCapabilitiesFor(key));
+  }
+
+  /// 乐观更新并经由 Rust `timeline.set_config` 持久化时间线配置。
+  Future<void> setTimelineConfigFor(
+    String destination,
+    VenireTimelineConfig config,
+  ) async {
+    final key = destination.trim();
+    if (key.isEmpty) return;
+    final normalized = config.normalizeFor(timelineCapabilitiesFor(key));
+    timelineConfigsByDestination[key] = normalized;
+    _notifyWorkspaceListeners();
+    final res = await _safeCall(
+      () => client.setTimelineConfigRust(
+        destination: key,
+        config: normalized.toJson(),
+      ),
+    );
+    final persisted = res?['config'];
+    if (persisted is Map && !_disposed) {
+      final canonical = VenireTimelineConfig.fromJson(
+        persisted.map((k, v) => MapEntry('$k', v)),
+      ).normalizeFor(timelineCapabilitiesFor(key));
+      if (canonical != timelineConfigsByDestination[key]) {
+        timelineConfigsByDestination[key] = canonical;
+        _notifyWorkspaceListeners();
+      }
+    }
+  }
+
   Future<void> toggleWatchLater(PtiloArtworkItem art) async {
     final aid = activeAccountId;
     final exists = watchLaterItems.any((e) => e.workId == art.numericId);

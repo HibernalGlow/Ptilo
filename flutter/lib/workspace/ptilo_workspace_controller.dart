@@ -57,6 +57,7 @@ part 'ptilo_workspace_external_artist_loads.dart';
 part 'ptilo_workspace_artist_mix_loads.dart';
 part 'ptilo_workspace_preset_gallery_actions.dart';
 part 'ptilo_workspace_state_bridge.dart';
+part 'ptilo_workspace_browser_actions.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
     with PtiloExternalSourcesMixin, PtiloCardPresentationSettings {
@@ -78,8 +79,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
         );
     registerPtiloRustSources(this.sourceRegistry);
     attachExternalSourceListener();
-    // 唯一作品打开入口：任何创作者页点作品都进 Ptilo 画师气泡里的详情页。
+    // 唯一作品打开与下载入口：任何创作者页点作品/批量下载都进 Ptilo 详情页与下载队列。
     VenireCreatorPageHost.registerWorkOpener(_openHostedWork);
+    VenireCreatorPageHost.registerWorksDownloader(_downloadHostedWorks);
     gestureStore.addListener(_notifyWorkspaceListeners);
     bubbles.addListener(_discardClosedBubbleLoads);
     bubbles.addListener(() => this._scheduleBubbleSave());
@@ -287,6 +289,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   List<PtiloAutocompleteTag> autocompleteTagSuggestions = [];
 
   List<PtiloArtworkItem> remoteBookmarkItems = [];
+  List<PtiloArtworkItem> externalBookmarkItems = [];
   int? _loadedBookmarkHistoryAccount;
   ({int accountId, Object token, Future<void> future})? _bookmarkHistoryRequest;
   List<PtiloBrowseHistoryItem> browseHistory = [];
@@ -325,6 +328,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
   final PtiloLruMap<String, PtiloNovelRead> novelReadCache = PtiloLruMap(
     maxEntries: 24,
   );
+
+  final Map<String, VenireTimelineConfig> timelineConfigsByDestination = {};
 
   @override
   void persistFeedLayoutMode(String destination, String mode) {
@@ -536,6 +541,22 @@ final class PtiloWorkspaceController extends ChangeNotifier
           }
         }
       }
+      final timelineRes = await _safeCall(() => client.getTimelineConfigRust());
+      final rawTimelineConfigs = timelineRes?['byDestination'];
+      if (rawTimelineConfigs is Map) {
+        for (final entry in rawTimelineConfigs.entries) {
+          final dest = '${entry.key}'.trim();
+          final val = entry.value;
+          if (dest.isNotEmpty && val is Map) {
+            final parsed = VenireTimelineConfig.fromJson(
+              val.map((k, v) => MapEntry('$k', v)),
+            );
+            timelineConfigsByDestination[dest] = parsed.normalizeFor(
+              timelineCapabilitiesFor(dest),
+            );
+          }
+        }
+      }
       final mutes = await _safeCall(() => client.getMutes());
       if (mutes != null) {
         mutedTags = mutes.tags;
@@ -561,6 +582,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
       await hydrateSearchAndPresetsFromBackend();
       // 站点登录凭据只存钥匙串，启动时回灌 registry（对齐 Prisma CredentialStore）。
       await _safeCall(() => siteCredentialVault.hydrate());
+      await hydrateExternalFollowsAndBookmarks();
       await _safeCall(() => stateStore.hydrate());
       await _safeCall(syncCruxStateShadow);
 
@@ -967,6 +989,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
       followingItems,
       remoteSearchItems,
       remoteBookmarkItems,
+      externalBookmarkItems,
       if (!isLiveBackend) catalog,
     ]) {
       for (final item in list) {
@@ -1014,6 +1037,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
   @override
   Future<void> onSearchSourceSelected(String sourceId) async {
     await reloadSearchHistoryForActiveSource();
+    if (sourceId != 'pixiv' && sourceId != 'all_prisma') {
+      unawaited(hydrateExternalFollowsAndBookmarks(sourceId: sourceId));
+    }
   }
 
   @override
@@ -1041,11 +1067,20 @@ final class PtiloWorkspaceController extends ChangeNotifier
     openBubbleDetail(bubbleId, externalWorkToArtworkItem(work));
   }
 
+  Future<void> _downloadHostedWorks(List<Object> works) async {
+    if (_disposed) return;
+    for (final work in works) {
+      if (work is! MediaWork) continue;
+      await enqueueDownload(externalWorkToArtworkItem(work));
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _coalescedNotifyTimer?.cancel();
     VenireCreatorPageHost.registerWorkOpener(null);
+    VenireCreatorPageHost.registerWorksDownloader(null);
     _autocompleteDebounce?.cancel();
     _bubbleSaveTimer?.cancel();
     _quickReviewAutoSyncDebounce?.cancel();

@@ -52,6 +52,9 @@ extension PtiloWorkspaceRecommendations on PtiloWorkspaceController {
       if (!_isCurrentRecommendationFeed(generation)) return;
       _projectRecommendations(generation);
       lastBackendError = null;
+      if (generation.hasCloudPlaceholders) {
+        unawaited(_hydrateRecommendationPlaceholders(generation));
+      }
     } catch (error) {
       if (_isCurrentRecommendationFeed(generation)) lastBackendError = '$error';
     } finally {
@@ -62,13 +65,33 @@ extension PtiloWorkspaceRecommendations on PtiloWorkspaceController {
     }
   }
 
+  Future<void> _hydrateRecommendationPlaceholders(
+    PtiloRecommendationFeed generation,
+  ) async {
+    try {
+      await recommendHistory.hydratePlaceholders(
+        PtiloRecommendationType.illust,
+        onChunkHydrated: (feed) {
+          if (!_isCurrentRecommendationFeed(feed)) return;
+          _projectRecommendations(feed);
+          _notifyWorkspaceListeners();
+        },
+      );
+    } catch (_) {
+      // Offline / transient failures leave existing snapshots intact.
+    }
+  }
+
   bool _isCurrentRecommendationFeed(PtiloRecommendationFeed feed) =>
       !_disposed &&
       identical(feed, recommendHistory.feed(PtiloRecommendationType.illust));
 
   void _projectRecommendations(PtiloRecommendationFeed feed) {
     recommendItems = _mapSummaries(
-      feed.items.map(PtiloIllustSummary.fromJson).toList(growable: false),
+      feed.items
+          .where((item) => !isPtiloCloudRecommendationPlaceholder(item))
+          .map(PtiloIllustSummary.fromJson)
+          .toList(growable: false),
     );
     // Retains the existing view's has-more API without exposing a Pixiv cursor.
     recommendNextCursor = switch (feed.nextOffset) {

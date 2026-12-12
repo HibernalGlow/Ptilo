@@ -11,11 +11,25 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_performance.dart';
 
+/// 图片加载调度优先级：
+/// - [normal]：瀑布流缩略图 / 相关推荐 / 头像（LIFO，优先响应最新滚入视口的卡片）；
+/// - [high]：详情页非当前页原图（FIFO，保证按页码顺序加载且优先于缩略图）；
+/// - [focused]：详情页当前聚焦页原图（最高优先级 FIFO + 2 个独立快车道槽位，绝不被背景列表阻塞）。
+enum PtiloImageLoadPriority { normal, high, focused }
+
+final class _PtiloLoadWaiter {
+  _PtiloLoadWaiter({required this.url, required this.priority});
+
+  final String url;
+  PtiloImageLoadPriority priority;
+  final Completer<void> completer = Completer<void>();
+}
+
 /// 全局图片缓存协调器：
 /// - 在连接纯血 Kotlin 守护进程时，通过 `media.fetch_image` 复用 Ptilo 的
 ///   `PixivNetworkFactory.createImageClient`（含 ECH / DirectSocket / Referer / 磁盘缓存），
 ///   落盘后用 `Image.file` 直接渲染；
-/// - 具备内存路径映射与并发请求去重，避免瀑布流重复拉取同一 URL。
+/// - 具备内存路径映射、并发请求去重与分级优先级队列（详情聚焦页 FIFO 快车道 > 详情分页 FIFO > 瀑布流缩略图 LIFO）。
 final class PtiloImageCacheCoordinator {
   PtiloImageCacheCoordinator._();
 
@@ -25,34 +39,108 @@ final class PtiloImageCacheCoordinator {
   static const Duration _failureCooldown = Duration(seconds: 60);
   static const _maxMetadataEntries = 4096;
   static const _maxConcurrentLoads = 8;
+  static const _maxFocusedConcurrentLoads = _maxConcurrentLoads + 2;
   final _pathByUrl = LinkedHashMap<String, String>();
   final Map<String, Future<String?>> _inFlight = {};
   final _failedAtByUrl = LinkedHashMap<String, DateTime>();
   int _activeLoads = 0;
-  final List<Completer<void>> _loadWaiters = [];
+  final Queue<_PtiloLoadWaiter> _focusedWaiters = Queue<_PtiloLoadWaiter>();
+  final Queue<_PtiloLoadWaiter> _highWaiters = Queue<_PtiloLoadWaiter>();
+  final Queue<_PtiloLoadWaiter> _normalWaiters = Queue<_PtiloLoadWaiter>();
+  final Map<String, _PtiloLoadWaiter> _pendingWaiterByUrl = {};
   HttpClient? _sharedHttpClient;
 
   HttpClient _httpClient() => _sharedHttpClient ??= (HttpClient()
     ..connectionTimeout = const Duration(seconds: 15)
     ..idleTimeout = const Duration(seconds: 15)
-    ..maxConnectionsPerHost = _maxConcurrentLoads);
+    ..maxConnectionsPerHost = _maxFocusedConcurrentLoads);
 
-  /// LIFO 并发闸门：滚动瀑布流或连开多个气泡时限制并发解码/网络风暴，
-  /// 优先服务最新进入视口的图片请求。
-  Future<T> _withLoadSlot<T>(Future<T> Function() run) async {
-    if (_activeLoads >= _maxConcurrentLoads) {
-      final waiter = Completer<void>();
-      _loadWaiters.add(waiter);
-      await waiter.future;
+  Queue<_PtiloLoadWaiter> _queueFor(PtiloImageLoadPriority priority) =>
+      switch (priority) {
+        PtiloImageLoadPriority.focused => _focusedWaiters,
+        PtiloImageLoadPriority.high => _highWaiters,
+        PtiloImageLoadPriority.normal => _normalWaiters,
+      };
+
+  /// 若指定 URL 仍在低优先级等待队列中，将其提升至更高优先级（若为 focused 且快车道有空位则立即唤醒）。
+  void promoteUrl(String url, PtiloImageLoadPriority priority) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    final waiter = _pendingWaiterByUrl[trimmed];
+    if (waiter == null || waiter.completer.isCompleted) return;
+    if (priority.index <= waiter.priority.index) return;
+    _queueFor(waiter.priority).remove(waiter);
+    waiter.priority = priority;
+    if (priority == PtiloImageLoadPriority.focused &&
+        _activeLoads < _maxFocusedConcurrentLoads) {
+      _pendingWaiterByUrl.remove(trimmed);
+      _activeLoads++;
+      waiter.completer.complete();
+      return;
     }
-    _activeLoads++;
+    _queueFor(priority).addLast(waiter);
+  }
+
+  Future<void> _acquireLoadSlot(
+    String url,
+    PtiloImageLoadPriority priority,
+  ) async {
+    final limit = priority == PtiloImageLoadPriority.focused
+        ? _maxFocusedConcurrentLoads
+        : _maxConcurrentLoads;
+    if (_activeLoads < limit) {
+      _activeLoads++;
+      return;
+    }
+    final waiter = _PtiloLoadWaiter(url: url, priority: priority);
+    _queueFor(priority).addLast(waiter);
+    _pendingWaiterByUrl[url] = waiter;
+    await waiter.completer.future;
+  }
+
+  void _releaseLoadSlot() {
+    while (_focusedWaiters.isNotEmpty &&
+        _activeLoads <= _maxFocusedConcurrentLoads) {
+      final next = _focusedWaiters.removeFirst();
+      _pendingWaiterByUrl.remove(next.url);
+      if (!next.completer.isCompleted) {
+        next.completer.complete();
+        return;
+      }
+    }
+    if (_activeLoads <= _maxConcurrentLoads) {
+      while (_highWaiters.isNotEmpty) {
+        final next = _highWaiters.removeFirst();
+        _pendingWaiterByUrl.remove(next.url);
+        if (!next.completer.isCompleted) {
+          next.completer.complete();
+          return;
+        }
+      }
+      while (_normalWaiters.isNotEmpty) {
+        final next = _normalWaiters.removeLast();
+        _pendingWaiterByUrl.remove(next.url);
+        if (!next.completer.isCompleted) {
+          next.completer.complete();
+          return;
+        }
+      }
+    }
+    _activeLoads = math.max(0, _activeLoads - 1);
+  }
+
+  /// 分级并发闸门：详情聚焦页（FIFO + 快车道）优先于详情其他分页（FIFO），
+  /// 两者均优先于瀑布流/缩略图（LIFO），避免进入详情页时第 1 页被后续页和缩略图饿死。
+  Future<T> _withLoadSlot<T>(
+    String url,
+    PtiloImageLoadPriority priority,
+    Future<T> Function() run,
+  ) async {
+    await _acquireLoadSlot(url, priority);
     try {
       return await run();
     } finally {
-      _activeLoads--;
-      if (_loadWaiters.isNotEmpty) {
-        _loadWaiters.removeLast().complete();
-      }
+      _releaseLoadSlot();
     }
   }
 
@@ -84,7 +172,11 @@ final class PtiloImageCacheCoordinator {
     return true;
   }
 
-  Future<String?> resolveToLocalPath(PtiloCoreClient client, String url) {
+  Future<String?> resolveToLocalPath(
+    PtiloCoreClient client,
+    String url, {
+    PtiloImageLoadPriority priority = PtiloImageLoadPriority.normal,
+  }) {
     final trimmed = url.trim();
     if (trimmed.isEmpty) return Future.value(null);
     final existing = peekCachedPath(trimmed);
@@ -92,12 +184,15 @@ final class PtiloImageCacheCoordinator {
     if (hasRecentFailure(trimmed)) return Future.value(null);
 
     final active = _inFlight[trimmed];
-    if (active != null) return active;
+    if (active != null) {
+      promoteUrl(trimmed, priority);
+      return active;
+    }
 
     late final Future<String?> future;
     future = () async {
       try {
-        return await _withLoadSlot(() async {
+        return await _withLoadSlot(trimmed, priority, () async {
           final cached = await client.fetchImageToCache(trimmed);
           if (cached.path.isNotEmpty && await File(cached.path).exists()) {
             _failedAtByUrl.remove(trimmed);
@@ -122,19 +217,26 @@ final class PtiloImageCacheCoordinator {
 
   /// 外部来源（自定义 headers / 非 pximg）原图：Dart 侧带 headers 下载落盘，
   /// 登记进同一 `_pathByUrl`，让 Rossi resolver 能直接复用已加载的原图。
-  Future<String?> resolveWithHeaders(String url, Map<String, String> headers) {
+  Future<String?> resolveWithHeaders(
+    String url,
+    Map<String, String> headers, {
+    PtiloImageLoadPriority priority = PtiloImageLoadPriority.normal,
+  }) {
     final trimmed = url.trim();
     if (trimmed.isEmpty) return Future.value(null);
     final existing = peekCachedPath(trimmed);
     if (existing != null) return Future.value(existing);
     if (hasRecentFailure(trimmed)) return Future.value(null);
     final active = _inFlight[trimmed];
-    if (active != null) return active;
+    if (active != null) {
+      promoteUrl(trimmed, priority);
+      return active;
+    }
 
     late final Future<String?> future;
     future = () async {
       try {
-        return await _withLoadSlot(() async {
+        return await _withLoadSlot(trimmed, priority, () async {
           final dir = Directory(
             '${Directory.systemTemp.path}${Platform.pathSeparator}ptilo-image-cache',
           );
@@ -212,10 +314,13 @@ final class PtiloImageCacheCoordinator {
     _pathByUrl.clear();
     _inFlight.clear();
     _failedAtByUrl.clear();
+    _pendingWaiterByUrl.clear();
     _activeLoads = 0;
-    while (_loadWaiters.isNotEmpty) {
-      final waiter = _loadWaiters.removeLast();
-      if (!waiter.isCompleted) waiter.complete();
+    for (final q in [_focusedWaiters, _highWaiters, _normalWaiters]) {
+      while (q.isNotEmpty) {
+        final waiter = q.removeFirst();
+        if (!waiter.completer.isCompleted) waiter.completer.complete();
+      }
     }
     _sharedHttpClient?.close(force: true);
     _sharedHttpClient = null;
@@ -238,6 +343,7 @@ class PtiloAsyncImage extends StatefulWidget {
     this.headers,
     this.isThumbnail = false,
     this.decodeLogicalWidth,
+    this.priority,
   });
 
   final String url;
@@ -259,6 +365,9 @@ class PtiloAsyncImage extends StatefulWidget {
   /// Stable decode size for a canvas that changes its paint bounds mid-gesture.
   /// Other images continue to use their layout width.
   final double? decodeLogicalWidth;
+
+  /// 显式指定图片下载调度优先级；未指定时详情原图默认 [PtiloImageLoadPriority.high]，缩略图默认 [PtiloImageLoadPriority.normal]。
+  final PtiloImageLoadPriority? priority;
 
   static const Map<String, String> pixivHeaders = {
     'Referer': 'https://app-api.pixiv.net/',
@@ -361,6 +470,12 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
         headers: widget.headers,
       );
 
+  PtiloImageLoadPriority get _effectivePriority =>
+      widget.priority ??
+      (widget.isThumbnail
+          ? PtiloImageLoadPriority.normal
+          : PtiloImageLoadPriority.high);
+
   @override
   void initState() {
     super.initState();
@@ -390,6 +505,11 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       _lastProvider = null;
       _resolveThumbnailPreview(fromBuildLifecycle: true);
       _kickoffLoad(fromBuildLifecycle: true);
+    } else if (_loading && widget.priority != oldWidget.priority) {
+      PtiloImageCacheCoordinator.instance.promoteUrl(
+        _normalizedUrl,
+        _effectivePriority,
+      );
     }
   }
 
@@ -469,10 +589,12 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
         ? await PtiloImageCacheCoordinator.instance.resolveToLocalPath(
             widget.client!,
             url,
+            priority: _effectivePriority,
           )
         : await PtiloImageCacheCoordinator.instance.resolveWithHeaders(
             url,
             _effectiveNetworkHeaders,
+            priority: _effectivePriority,
           );
     if (!mounted || generation != _loadGeneration) return;
     setState(() {

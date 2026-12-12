@@ -141,7 +141,10 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     if (hideAi != null) searchHideAi = hideAi;
     if (hideR18 != null) searchHideR18 = hideR18;
     _notifyWorkspaceListeners();
-    if (searchQuery.trim().isNotEmpty) executeRemoteSearch(refresh: true);
+    if (searchQuery.trim().isNotEmpty ||
+        !sourceCapabilities.isPixivBacked(activeSearchSourceId)) {
+      executeRemoteSearch(refresh: true);
+    }
   }
 
   /// 计算当前激活的搜索筛选维度数量（对齐原版 `PtiloSearchFilterSheet.kt`）。

@@ -74,6 +74,8 @@ PtiloHeaderActionSpec buildPtiloCustomizeActionSpec({
 
 /// 构造顶栏右上角通用快捷动作目录（不同页面可按需传入回调，缺省动作自动忽略）。
 List<PtiloHeaderActionSpec> buildPtiloDefaultTopBarSpecs({
+  VoidCallback? onToggleUiMode,
+  bool isMobileUi = true,
   VoidCallback? onSync,
   VoidCallback? onOpenSettings,
   VoidCallback? onOpenSearch,
@@ -89,6 +91,16 @@ List<PtiloHeaderActionSpec> buildPtiloDefaultTopBarSpecs({
       tooltip: '当气泡摆位设为「嵌入顶部功能区」时在此位置展示',
       defaultPlacement: PtiloHeaderItemPlacement.visible,
       isSlotPlaceholder: true,
+    ),
+  if (onToggleUiMode != null)
+    PtiloHeaderActionSpec(
+      id: PtiloTopBarActionIds.uiMode,
+      key: const ValueKey('ptilo_top_bar_ui_mode_toggle'),
+      label: isMobileUi ? '切换桌面端 UI' : '切换移动端 UI',
+      icon: const GlyphIcon(AppGlyphs.devices, size: 17),
+      tooltip: isMobileUi ? '切换桌面端 UI' : '切换移动端 UI',
+      onPressed: onToggleUiMode,
+      defaultPlacement: PtiloHeaderItemPlacement.visible,
     ),
   if (onSync != null)
     PtiloHeaderActionSpec(

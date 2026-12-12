@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:flutter/services.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -78,6 +79,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
   int _personaQuipIndex = 0;
   int _shapeShuffleSeed = 0;
   bool _isEditingBoard = false;
+  bool _lockToActiveSite = true;
 
   void _shuffleShapes() {
     final nextSeed = _shapeShuffleSeed + 1;
@@ -186,13 +188,39 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
 
   Future<void> _syncStatsFromRust() async {
     final c = widget.controller;
+    final site = PtiloActiveSiteScope.of(context);
     final range = _ranges[_rangeIndex].$1;
+    final scopedHistory = c.historyForSite(
+      site,
+      lockedToSite: _lockToActiveSite,
+    );
+    final scopedBookmarks = _lockToActiveSite
+        ? c.bookmarksForSite(site)
+        : [...c.activeBookmarkList, ...c.externalBookmarkItems];
+    final scopedDownloads = c.downloadsForSite(
+      site,
+      lockedToSite: _lockToActiveSite,
+    );
+    final scopedKept = c.keptCountForSite(
+      site,
+      lockedToSite: _lockToActiveSite,
+    );
+    final scopedFollowCount = _lockToActiveSite
+        ? c.followedArtistsForSite(site).length
+        : c.followedArtistIds.length;
+    final scopedPool = _lockToActiveSite && !site.isMultiSource
+        ? c.knownArtworksPool
+              .where(site.matchesArtwork)
+              .toList(growable: false)
+        : c.knownArtworksPool;
     final sig = Object.hash(
+      site.workspaceId,
+      _lockToActiveSite,
       range,
-      c.browseHistory.length,
-      c.activeBookmarkList.length,
-      c.downloadTasks.length,
-      c.keptIds.length,
+      scopedHistory.length,
+      scopedBookmarks.length,
+      scopedDownloads.length,
+      scopedKept,
       c.watchLaterItems.length,
     );
     if (sig == _lastStatsSig) return;
@@ -200,11 +228,11 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
     try {
       final res = await c.client.computeStatsOverviewRust(
         range: range,
-        keptCount: c.keptIds.length,
+        keptCount: scopedKept,
         watchLaterCount: c.watchLaterItems.length,
-        followingArtistCount: c.followedArtistIds.length,
+        followingArtistCount: scopedFollowCount,
         historyItems: [
-          for (final h in c.browseHistory)
+          for (final h in scopedHistory)
             {
               'id': h.workId.toString(),
               'authorName': h.authorName,
@@ -214,7 +242,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             },
         ],
         bookmarks: [
-          for (final b in c.activeBookmarkList)
+          for (final b in scopedBookmarks)
             {
               'id': b.id,
               'authorName': b.artistName,
@@ -224,7 +252,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             },
         ],
         downloads: [
-          for (final d in c.downloadTasks)
+          for (final d in scopedDownloads)
             {
               'taskId': d.taskId,
               'workId': d.workId,
@@ -234,7 +262,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             },
         ],
         knownPool: [
-          for (final a in c.knownArtworksPool)
+          for (final a in scopedPool)
             {
               'id': a.id,
               'authorName': a.artistName,
@@ -264,10 +292,10 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
   Widget _buildContent(BuildContext context) {
     _syncStatsFromRust();
     final c = widget.controller;
+    final site = PtiloActiveSiteScope.of(context);
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final width = VenireViewportScope.widthOf(context);
-    final isPhone = width < 600;
+    final isPhone = VenireViewportScope.isCompactOf(context);
     final padH = isPhone ? 12.0 : 24.0;
     final cap = c.capabilities;
     final isLive = c.isLiveBackend;
@@ -332,6 +360,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
           iconBuilder: (_) => VenireAutoGlyphIcon.fromIconData(subTabIcons[i], size: 17),
         ),
     ];
+    final showBrandBack = isPhone && hasBrandHost;
     final statsTitleLeading = Flexible(
       child: Padding(
         padding: const EdgeInsetsDirectional.only(end: 8),
@@ -339,10 +368,14 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.showBackButton && widget.onBack != null) ...[
+            if (!showBrandBack && widget.showBackButton && widget.onBack != null) ...[
               IconButton.filledTonal(
+                key: const ValueKey('ptilo_top_bar_back_button'),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                padding: EdgeInsets.zero,
                 onPressed: widget.onBack,
-                icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
+                icon: const GlyphIcon(AppGlyphs.arrowBack, size: 17),
                 tooltip: t.ptilo.back,
               ),
               const SizedBox(width: 8),
@@ -414,7 +447,9 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
               pageTitle: t.ptilo.data_center,
               brandTitle: t.ptilo.data_center,
               sectionHeaderTitle: t.ptilo.data_center,
-              showBrandBar: isPhone && hasBrandHost,
+              showBrandBar: showBrandBack,
+              showBackButton: widget.showBackButton,
+              onBack: widget.onBack,
               supportsMergeRows: false,
               topBarBubble: widget.topBarBubble,
               onSync: widget.onSync,
@@ -434,20 +469,36 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             const SizedBox(height: 10),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: ConnectedButtonGroup.singleSelect<int>(
-                size: ConnectedButtonSize.xs,
-                style: ConnectedButtonStyle.outlined,
-                selected: _rangeIndex,
-                onChanged: (idx) => setState(() {
-                  _rangeIndex = idx;
-                  _lastStatsSig = -1;
-                }),
-                options: [
-                  for (var i = 0; i < _ranges.length; i++)
-                    ConnectedButtonOption<int>(
-                      value: i,
-                      label: Text(_ranges[i].$2),
+              child: Row(
+                children: [
+                  if (!site.isMultiSource) ...[
+                    PtiloSiteScopeLockPill(
+                      site: site,
+                      lockedToSite: _lockToActiveSite,
+                      compact: isPhone,
+                      onToggle: () => setState(() {
+                        _lockToActiveSite = !_lockToActiveSite;
+                        _lastStatsSig = -1;
+                      }),
                     ),
+                    const SizedBox(width: 8),
+                  ],
+                  ConnectedButtonGroup.singleSelect<int>(
+                    size: ConnectedButtonSize.xs,
+                    style: ConnectedButtonStyle.outlined,
+                    selected: _rangeIndex,
+                    onChanged: (idx) => setState(() {
+                      _rangeIndex = idx;
+                      _lastStatsSig = -1;
+                    }),
+                    options: [
+                      for (var i = 0; i < _ranges.length; i++)
+                        ConnectedButtonOption<int>(
+                          value: i,
+                          label: Text(_ranges[i].$2),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),

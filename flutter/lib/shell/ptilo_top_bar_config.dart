@@ -54,6 +54,7 @@ abstract final class PtiloTopBarPageIds {
 abstract final class PtiloTopBarActionIds {
   /// 工作区气泡虚位：当气泡摆位设为「嵌入顶部功能区」且存在活跃气泡时在此渲染。
   static const String bubble = 'bubble';
+  static const String uiMode = 'uiMode';
   static const String search = 'search';
   static const String sync = 'sync';
   static const String settings = 'settings';
@@ -63,6 +64,7 @@ abstract final class PtiloTopBarActionIds {
 
   static const List<String> all = [
     bubble,
+    uiMode,
     sync,
     settings,
     search,
@@ -190,6 +192,10 @@ class PtiloTopBarZoneConfig {
   static const List<PtiloHeaderItemRule> defaultTopBarActions = [
     PtiloHeaderItemRule(
       id: PtiloTopBarActionIds.bubble,
+      placement: PtiloHeaderItemPlacement.visible,
+    ),
+    PtiloHeaderItemRule(
+      id: PtiloTopBarActionIds.uiMode,
       placement: PtiloHeaderItemPlacement.visible,
     ),
     PtiloHeaderItemRule(

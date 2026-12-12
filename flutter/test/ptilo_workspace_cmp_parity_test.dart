@@ -50,23 +50,30 @@ void main() {
       );
       addTearDown(registry.dispose);
 
-      // 1. Default 3 CMP presets exist immediately offline
+      // 1. Default 4 Site-First presets exist immediately offline (Pixiv + Pawchive + Danbooru + Yande.re)
       expect(registry.workspaces.map((w) => w.id), [
         'ptilo',
-        'booruflow',
-        'unified',
+        'pawchive',
+        'danbooru',
+        'yandere',
       ]);
       expect(registry.activeWorkspaceId, 'ptilo');
 
-      // 2. BooruFlow gates Pixiv-only tabs (following & ranking), allows discover/search/library
-      final booruWs = registry.workspaces.firstWhere(
-        (w) => w.id == 'booruflow',
-      );
-      expect(booruWs.allowsTabName('following'), isFalse);
-      expect(booruWs.allowsTabName('ranking'), isFalse);
-      expect(booruWs.allowsTabName('discover'), isTrue);
-      expect(booruWs.allowsTabName('search'), isTrue);
-      expect(booruWs.allowsTabName('library'), isTrue);
+      // 2. Site Archetypes gate tabs declaratively without hardcoded site if-else
+      final pawchiveWs = registry.workspaces.firstWhere((w) => w.id == 'pawchive');
+      expect(pawchiveWs.archetype, PtiloSiteArchetype.creatorArchive);
+      expect(pawchiveWs.allowsTabName('recommend'), isFalse);
+      expect(pawchiveWs.allowsTabName('ranking'), isFalse);
+      expect(pawchiveWs.allowsTabName('following'), isTrue);
+      expect(pawchiveWs.allowsTabName('search'), isTrue);
+      expect(pawchiveWs.allowsTabName('library'), isTrue);
+
+      final danbooruWs = registry.workspaces.firstWhere((w) => w.id == 'danbooru');
+      expect(danbooruWs.archetype, PtiloSiteArchetype.booru);
+      expect(danbooruWs.allowsTabName('following'), isFalse);
+      expect(danbooruWs.allowsTabName('ranking'), isFalse);
+      expect(danbooruWs.allowsTabName('search'), isTrue);
+      expect(danbooruWs.allowsTabName('library'), isTrue);
 
       // 3. Explicit visibleTabNames whitelist overrides feature gating
       final customWs = PtiloWorkspaceDef(
@@ -93,7 +100,7 @@ void main() {
         accentColorArgb: 0xFF2B6CB0,
       );
       await registry.upsert(customWs);
-      expect(registry.workspaces.length, 4);
+      expect(registry.workspaces.length, 5);
       expect(customWs.allowsTabName('search'), isTrue);
       expect(customWs.allowsTabName('recommend'), isFalse);
       expect(customWs.resolvedAccentColor, const Color(0xFF2B6CB0));
@@ -135,12 +142,12 @@ void main() {
 
       // 6. Duplicate, move, togglePin, delete, resetPresets
       await registry.duplicateWorkspace('ws_wallpaper');
-      expect(registry.workspaces.length, 5);
-      await registry.move(4, 1);
+      expect(registry.workspaces.length, 6);
+      await registry.move(5, 1);
       expect(registry.workspaces[1].name, '壁纸精选 副本');
-      await registry.togglePin('booruflow');
+      await registry.togglePin('pawchive');
       expect(
-        registry.workspaces.firstWhere((w) => w.id == 'booruflow').pinned,
+        registry.workspaces.firstWhere((w) => w.id == 'pawchive').pinned,
         isTrue,
       );
       await registry.delete('ws_wallpaper');
@@ -203,13 +210,13 @@ void main() {
 
         expect(find.text('Ptilo ★'), findsOneWidget);
 
-        // Quick-switch via Rossi sidebar quick strip to BooruFlow
+        // Quick-switch via Rossi sidebar quick strip to Pawchive
         await tester.tap(
-          find.byKey(const ValueKey('venire_sidebar_ws_quick_booruflow')),
+          find.byKey(const ValueKey('venire_sidebar_ws_quick_pawchive')),
         );
         await tester.pumpAndSettle();
-        expect(registry.activeWorkspaceId, 'booruflow');
-        expect(find.text('BooruFlow'), findsOneWidget);
+        expect(registry.activeWorkspaceId, 'pawchive');
+        expect(find.text('Pawchive'), findsOneWidget);
 
         // Open workspace manager dialog from Rossi sidebar quick strip '+'
         await tester.tap(
@@ -221,12 +228,12 @@ void main() {
           findsOneWidget,
         );
 
-        // Duplicate BooruFlow right inside manager dialog
+        // Duplicate Pawchive right inside manager dialog
         await tester.tap(
-          find.byKey(const ValueKey('ptilo_ws_duplicate_booruflow')),
+          find.byKey(const ValueKey('ptilo_ws_duplicate_pawchive')),
         );
         await tester.pumpAndSettle();
-        expect(registry.workspaces.length, 4);
+        expect(registry.workspaces.length, 5);
       },
     );
 
@@ -244,8 +251,8 @@ void main() {
           controller.dispose();
         });
 
-        await registry.switchTo('booruflow');
-        expect(registry.activeWorkspaceId, 'booruflow');
+        await registry.switchTo('pawchive');
+        expect(registry.activeWorkspaceId, 'pawchive');
 
         await tester.pumpWidget(
           MaterialApp(
@@ -275,13 +282,13 @@ void main() {
           ),
         );
 
-        // Tap mobile top bar title to switch to unified
+        // Tap mobile top bar title to switch to Danbooru
         await tester.tap(find.text('发现标题'));
         await tester.pumpAndSettle();
-        expect(find.text('全源聚合'), findsOneWidget);
-        await tester.tap(find.text('全源聚合'));
+        expect(find.text('Danbooru'), findsOneWidget);
+        await tester.tap(find.text('Danbooru'));
         await tester.pumpAndSettle();
-        expect(registry.activeWorkspaceId, 'unified');
+        expect(registry.activeWorkspaceId, 'danbooru');
 
         // Tap desktop page title to switch back to ptilo
         await tester.tap(find.text('设置标题'));
@@ -325,12 +332,12 @@ void main() {
           ),
         );
 
-        // Switch to BooruFlow via Settings card tile
+        // Switch to Pawchive via Settings card tile
         await tester.tap(
-          find.byKey(const ValueKey('settings_ws_tile_booruflow')),
+          find.byKey(const ValueKey('settings_ws_tile_pawchive')),
         );
         await tester.pumpAndSettle();
-        expect(registry.activeWorkspaceId, 'booruflow');
+        expect(registry.activeWorkspaceId, 'pawchive');
 
         // Restore default presets via Settings card button -> switches back to ptilo
         await tester.tap(
@@ -412,8 +419,8 @@ void main() {
             method == 'search.users' ||
             method == 'search.novels';
 
-        // Switch ptilo -> booruflow -> unified -> ptilo via sidebar quick strip.
-        for (final targetId in const ['booruflow', 'unified', 'ptilo']) {
+        // Switch ptilo -> pawchive -> danbooru -> yandere -> ptilo via sidebar quick strip.
+        for (final targetId in const ['pawchive', 'danbooru', 'yandere', 'ptilo']) {
           await tester.tap(
             find.byKey(ValueKey('venire_sidebar_ws_quick_$targetId')),
           );

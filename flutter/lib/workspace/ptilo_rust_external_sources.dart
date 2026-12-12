@@ -76,8 +76,36 @@ ContentSourceDescriptor _booru({
   defaultNsfw: nsfw,
 );
 
-/// 9 个 Rust 引擎源的描述符清单。
+/// Sources available even when the host does not register Prisma.
 final List<ContentSourceDescriptor> ptiloRustExternalDescriptors = [
+  _booru(
+    id: 'danbooru',
+    name: 'Danbooru',
+    baseUrl: 'https://danbooru.donmai.us',
+    description: 'Danbooru JSON API',
+    accent: 0xFF2D6A4F,
+  ),
+  _booru(
+    id: 'gelbooru',
+    name: 'Gelbooru',
+    baseUrl: 'https://gelbooru.com',
+    description: 'Gelbooru',
+    accent: 0xFF3E79BD,
+  ),
+  _booru(
+    id: 'safebooru',
+    name: 'Safebooru',
+    baseUrl: 'https://safebooru.org',
+    description: 'Safebooru DAPI',
+    accent: 0xFF4F9D69,
+  ),
+  _booru(
+    id: 'yandere',
+    name: 'Yande.re',
+    baseUrl: 'https://yande.re',
+    description: 'Yande.re Moebooru JSON API',
+    accent: 0xFF7D69BE,
+  ),
   _booru(
     id: 'zerochan',
     name: 'Zerochan',

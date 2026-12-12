@@ -11,6 +11,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_video_metadata.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_work_mapper.dart';
 
 /// 为 `PtiloWorkspaceController` 注入跨模块共享内容源（继承自 `module_prisma` 的全 13+ 站点适配），
 /// 并在 Wave 3 中全面接线至 `ptilo-engine::external_sites` 单一 Rust 内核：
@@ -42,6 +43,10 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
   CreatorArchiveService activeCreatorService = CreatorArchiveService.all;
   bool prismaDeduplicateByMd5 = true;
   int activeExternalFeedMode = 0; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
+  String activeExternalSort = 'date_desc';
+  String activeExternalRating = 'all';
+  String? activeExternalPopularRange;
+  String? activeExternalPopularDate;
   int activeExternalBlacklistHiddenCount = 0;
   List<PtiloFanoutSourceStat> activeFanoutStats = const [];
   TranslatedSiteQuery? activeTranslatedQuery;
@@ -49,6 +54,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
   int activeExternalPage = 0;
   bool activeExternalHasNextPage = false;
   String? activeExternalError;
+  int _externalSearchRevision = 0;
 
   final Map<String, Map<String, Object?>> externalSiteCapabilitiesCache = {};
   final Map<String, PtiloExternalDetailExtras> externalExtrasCache = {};
@@ -99,15 +105,26 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     bool refresh = true,
     int feedMode = 0,
   }) async {
+    final revision = ++_externalSearchRevision;
     activeSearchSourceId = sourceId;
     activeCreatorService = CreatorArchiveService.all;
     activeExternalFeedMode = feedMode.clamp(0, 3);
+    activeExternalSort = 'date_desc';
+    activeExternalRating = 'all';
+    activeExternalPopularRange = switch (activeExternalFeedMode) {
+      1 => 'day',
+      2 => 'week',
+      3 => 'month',
+      _ => null,
+    };
+    activeExternalPopularDate = null;
     activeExternalPage = 0;
     activeExternalHasNextPage = false;
     activeExternalError = null;
     activeExternalBlacklistHiddenCount = 0;
     activeFanoutStats = const [];
     await onSearchSourceSelected(sourceId);
+    if (revision != _externalSearchRevision) return;
     if (sourceId == 'pixiv' || !refresh) {
       activeTranslatedQuery = null;
       activeExternalWorks = const [];
@@ -122,7 +139,72 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   Future<void> setExternalFeedMode(int mode) async {
     activeExternalFeedMode = mode.clamp(0, 3);
+    activeExternalPopularRange = switch (activeExternalFeedMode) {
+      1 => 'day',
+      2 => 'week',
+      3 => 'month',
+      _ => null,
+    };
+    if (activeExternalPopularRange == null) {
+      activeExternalPopularDate = null;
+    }
     await refreshExternalSearch(loadMore: false);
+  }
+
+  Future<void> setExternalSort(String sort) async {
+    final normalized = sort.trim().isEmpty ? 'date_desc' : sort.trim();
+    if (activeExternalSort == normalized && activeExternalPopularRange == null) {
+      return;
+    }
+    activeExternalSort = normalized;
+    activeExternalPopularRange = null;
+    activeExternalPopularDate = null;
+    activeExternalFeedMode = 0;
+    await refreshExternalSearch(loadMore: false);
+  }
+
+  Future<void> setExternalRating(String rating) async {
+    final normalized = rating.trim().isEmpty ? 'all' : rating.trim();
+    if (activeExternalRating == normalized) return;
+    activeExternalRating = normalized;
+    await refreshExternalSearch(loadMore: false);
+  }
+
+  Future<void> setExternalPopularRange(String? range) async {
+    final normalized = range?.trim();
+    final nextRange = (normalized == null || normalized.isEmpty)
+        ? null
+        : normalized;
+    activeExternalPopularRange = nextRange;
+    activeExternalFeedMode = switch (nextRange) {
+      null => 0,
+      'day' => 1,
+      'week' => 2,
+      'month' => 3,
+      _ => 1,
+    };
+    if (nextRange == null) {
+      activeExternalPopularDate = null;
+    }
+    await refreshExternalSearch(loadMore: false);
+  }
+
+  Future<void> setExternalPopularDate(String? date) async {
+    final normalized = date?.trim();
+    activeExternalPopularDate = (normalized == null || normalized.isEmpty)
+        ? null
+        : normalized;
+    if (activeExternalPopularDate != null &&
+        activeExternalPopularRange == null) {
+      activeExternalPopularRange = 'day';
+      activeExternalFeedMode = 1;
+    }
+    await refreshExternalSearch(loadMore: false);
+  }
+
+  List<String> get _resolvedExternalRatings {
+    if (activeExternalRating != 'all') return [activeExternalRating];
+    return searchHideR18 ? const ['safe'] : const <String>[];
   }
 
   Future<List<String>> autocompleteExternalTags(String word) async {
@@ -157,7 +239,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           cookie: creds.cookie,
         );
         final rawItems = res['items'];
-        if (rawItems is List && rawItems.isNotEmpty) {
+        if (rawItems is List) {
           return [
             for (final e in rawItems)
               if (e is Map &&
@@ -167,6 +249,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           ];
         }
       } catch (_) {}
+      return const [];
     }
     final source = sourceRegistry.byId(activeSearchSourceId);
     if (source == null) return const [];
@@ -193,6 +276,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   Future<void> refreshExternalSearch({bool loadMore = false}) async {
     if (activeSearchSourceId == 'pixiv') return;
+    final revision = ++_externalSearchRevision;
+    bool isCurrent() => revision == _externalSearchRevision;
     activeExternalError = null;
     if (!loadMore) {
       activeExternalBlacklistHiddenCount = 0;
@@ -200,7 +285,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     }
 
     if (activeSearchSourceId == 'all_prisma') {
-      await _refreshFanoutSearch(loadMore: loadMore);
+      await _refreshFanoutSearch(loadMore: loadMore, isCurrent: isCurrent);
       return;
     }
 
@@ -211,89 +296,65 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
         ? creds.customBaseUrl.trim()
         : source?.descriptor.baseUrl;
 
-    // Wave 3: 外部站点热门/发现流直连 Rust `booru.popular`
-    if (isLiveBackend && engine != null && activeExternalFeedMode > 0) {
-      final range = switch (activeExternalFeedMode) {
-        2 => 'week',
-        3 => 'month',
-        _ => 'day',
-      };
-      final targetPage = loadMore ? activeExternalPage + 1 : 1;
-      try {
-        final res = await client.fetchExternalPopularPostsRust(
-          engine: engine,
-          sourceId: activeSearchSourceId,
-          baseUrl: effectiveBaseUrl,
-          range: range,
-          page: targetPage,
-          limit: 30,
-          apiKey: creds.apiKey,
-          userId: creds.userId,
-          login: creds.username,
-          cookie: creds.cookie,
-        );
-        final mapped = _mapRustExternalItems(
-          res['items'],
-          fallbackSourceId: activeSearchSourceId,
-          fallbackDisplayName:
-              source?.descriptor.displayName ?? activeSearchSourceId,
-        );
-        final filtered = await _applyRustBlacklistIfNeeded(mapped);
-        activeTranslatedQuery = null;
-        activeExternalPage = targetPage;
-        activeExternalHasNextPage = (res['hasNextPage'] as bool?) ?? false;
-        activeExternalWorks = loadMore
-            ? [...activeExternalWorks, ...filtered]
-            : filtered;
-        notifyListeners();
-        return;
-      } catch (e) {
-        activeExternalError = e.toString();
-        if (!loadMore) {
-          activeExternalWorks = const [];
-          activeExternalHasNextPage = false;
-        }
-        notifyListeners();
-        return;
-      }
-    }
-
-    // 单源关键词搜索：有 Rust 引擎映射时直连 `booru.search`，否则回落本地种子适配器。
     if (isLiveBackend && engine != null) {
+      final sourceId = activeSearchSourceId;
+      final query = searchQuery.trim();
+      final popularRange = activeExternalPopularRange;
+      final popularDate = activeExternalPopularDate;
+      final ratings = _resolvedExternalRatings;
       final targetPage = loadMore ? activeExternalPage + 1 : 1;
       try {
-        final res = await client.searchExternalSiteRust(
-          engine: engine,
-          sourceId: activeSearchSourceId,
-          baseUrl: effectiveBaseUrl,
-          query: searchQuery.trim(),
-          page: targetPage,
-          limit: 30,
-          sort: searchSort,
-          creatorService: activeCreatorService == CreatorArchiveService.all
-              ? null
-              : activeCreatorService.name,
-          ratings: searchHideR18 ? const ['safe'] : const [],
-          apiKey: creds.apiKey,
-          userId: creds.userId,
-          login: creds.username,
-          cookie: creds.cookie,
-        );
-        final mapped = _mapRustExternalItems(
+        final res = popularRange != null
+            ? await client.fetchExternalPopularPostsRust(
+                engine: engine,
+                sourceId: sourceId,
+                baseUrl: effectiveBaseUrl,
+                range: popularRange,
+                date: popularDate,
+                page: targetPage,
+                ratings: ratings,
+                apiKey: creds.apiKey,
+                userId: creds.userId,
+                login: creds.username,
+                cookie: creds.cookie,
+              )
+            : await client.searchExternalSiteRust(
+                engine: engine,
+                sourceId: sourceId,
+                baseUrl: effectiveBaseUrl,
+                query: query,
+                page: targetPage,
+                sort: activeExternalSort,
+                creatorService:
+                    activeCreatorService == CreatorArchiveService.all
+                    ? null
+                    : activeCreatorService.name,
+                ratings: ratings,
+                apiKey: creds.apiKey,
+                userId: creds.userId,
+                login: creds.username,
+                cookie: creds.cookie,
+              );
+        if (!isCurrent()) return;
+        final mapped = mapPtiloRustExternalItems(
+          sourceRegistry,
           res['items'],
-          fallbackSourceId: activeSearchSourceId,
-          fallbackDisplayName:
-              source?.descriptor.displayName ?? activeSearchSourceId,
+          fallbackSourceId: sourceId,
+          fallbackDisplayName: source?.descriptor.displayName ?? sourceId,
         );
-        final filtered = await _applyRustBlacklistIfNeeded(mapped);
+        final filtered = await _applyRustBlacklistIfNeeded(
+          mapped,
+          isCurrent: isCurrent,
+        );
+        if (!isCurrent()) return;
         activeTranslatedQuery = null;
         activeExternalPage = targetPage;
-        activeExternalHasNextPage =
-            (res['hasNextPage'] as bool?) ?? mapped.length >= 30;
+        activeExternalHasNextPage = res['hasNextPage'] == true;
         activeExternalWorks = loadMore
             ? [...activeExternalWorks, ...filtered]
             : filtered;
       } catch (e) {
+        if (!isCurrent()) return;
         activeExternalError = e.toString();
         if (!loadMore) {
           activeExternalWorks = const [];
@@ -326,7 +387,12 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
         ),
         credentials: creds,
       );
-      final filtered = await _applyRustBlacklistIfNeeded(res.works);
+      if (!isCurrent()) return;
+      final filtered = await _applyRustBlacklistIfNeeded(
+        res.works,
+        isCurrent: isCurrent,
+      );
+      if (!isCurrent()) return;
       activeTranslatedQuery = res.translated;
       activeExternalPage = targetPage;
       activeExternalHasNextPage = res.hasNextPage;
@@ -334,6 +400,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           ? [...activeExternalWorks, ...filtered]
           : filtered;
     } catch (e) {
+      if (!isCurrent()) return;
       activeExternalError = e.toString();
       if (!loadMore) {
         activeExternalWorks = const [];
@@ -343,7 +410,10 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _refreshFanoutSearch({required bool loadMore}) async {
+  Future<void> _refreshFanoutSearch({
+    required bool loadMore,
+    required bool Function() isCurrent,
+  }) async {
     activeTranslatedQuery = null;
     final targetPage = loadMore ? activeExternalPage + 1 : 1;
 
@@ -375,17 +445,19 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
             query: searchQuery.trim(),
             page: targetPage,
             limitPerSource: 20,
-            sort: searchSort,
+            sort: activeExternalSort,
             creatorService: activeCreatorService == CreatorArchiveService.all
                 ? null
                 : activeCreatorService.name,
-            ratings: searchHideR18 ? const ['safe'] : const [],
+            ratings: _resolvedExternalRatings,
             deduplicateByMd5: prismaDeduplicateByMd5,
             interleave: true,
             softRetry: true,
             blacklistRules: mutedTags,
           );
-          final works = _mapRustExternalItems(
+          if (!isCurrent()) return;
+          final works = mapPtiloRustExternalItems(
+            sourceRegistry,
             res['items'],
             fallbackSourceId: 'danbooru',
             fallbackDisplayName: 'External',
@@ -401,14 +473,21 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           activeExternalBlacklistHiddenCount =
               (res['hiddenCount'] as num?)?.toInt() ?? 0;
           activeExternalPage = targetPage;
-          activeExternalHasNextPage = works.length >= 16;
+          activeExternalHasNextPage = res['hasNextPage'] == true;
           activeExternalWorks = loadMore
               ? [...activeExternalWorks, ...works]
               : works;
           notifyListeners();
           return;
         } catch (e) {
+          if (!isCurrent()) return;
           activeExternalError = e.toString();
+          if (!loadMore) {
+            activeExternalWorks = const [];
+            activeExternalHasNextPage = false;
+          }
+          notifyListeners();
+          return;
         }
       }
     }
@@ -422,8 +501,15 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
         creatorService: activeCreatorService,
         deduplicateByMd5: prismaDeduplicateByMd5,
       );
-      activeExternalWorks = await _applyRustBlacklistIfNeeded(works);
+      if (!isCurrent()) return;
+      final filtered = await _applyRustBlacklistIfNeeded(
+        works,
+        isCurrent: isCurrent,
+      );
+      if (!isCurrent()) return;
+      activeExternalWorks = filtered;
     } catch (e) {
+      if (!isCurrent()) return;
       activeExternalError = e.toString();
     }
     notifyListeners();
@@ -431,8 +517,9 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   /// 调用 Rust `booru.blacklist_eval` 对外部作品执行 Boorusama + Prisma 完整多行黑名单语法过滤。
   Future<List<MediaWork>> _applyRustBlacklistIfNeeded(
-    List<MediaWork> works,
-  ) async {
+    List<MediaWork> works, {
+    bool Function()? isCurrent,
+  }) async {
     if (!isLiveBackend || mutedTags.isEmpty || works.isEmpty) {
       return works;
     }
@@ -443,7 +530,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
             'id': w.id,
             'nativeId': w.id,
             'sourceId': w.sourceId,
-            'rating': w.isR18 ? 'e' : 'g',
+            'rating': w.rating.name,
             'score': w.score,
             'authorName': w.artistName,
             'tags': w.tags,
@@ -454,7 +541,9 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
         posts: payload,
       );
       final hiddenCount = (res['hiddenCount'] as num?)?.toInt() ?? 0;
-      activeExternalBlacklistHiddenCount += hiddenCount;
+      if (isCurrent?.call() ?? true) {
+        activeExternalBlacklistHiddenCount += hiddenCount;
+      }
       final kept = res['kept'];
       if (kept is List) {
         final keptIds = {
@@ -487,7 +576,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
         : source?.descriptor.baseUrl;
     var loadedRustDetail = false;
 
-    if (isLiveBackend && engine == 'pawchive') {
+    if (isLiveBackend && engine != null) {
       try {
         final result = await ptiloFetchRustExternalDetail(
           client: client,
@@ -660,7 +749,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
       final relatedMap = results[1];
       if (relatedMap?['items'] is List) {
-        final works = _mapRustExternalItems(
+        final works = mapPtiloRustExternalItems(
+          sourceRegistry,
           relatedMap!['items'],
           fallbackSourceId: art.sourceId,
           fallbackDisplayName: source?.descriptor.displayName ?? art.sourceId,
@@ -729,107 +819,6 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     }
 
     notifyListeners();
-  }
-
-  /// Pawchive 系创作者需完整 handle `booru:<engine>:<service>:<id>`，
-  /// 否则画师气泡会把裸 ID 当作 Pixiv 画师加载。
-  String _externalArtistHandle(String sid, Map<String, Object?> m) {
-    final raw = '${m['authorNativeId'] ?? m['authorId'] ?? 'unknown'}';
-    final service = (m['creatorService'] as String?)?.trim() ?? '';
-    final engine = resolveRustEngineForSource(sid);
-    const pawchiveEngines = {'pawchive', 'pawarchive', 'kemono', 'coomer'};
-    if (engine != null &&
-        pawchiveEngines.contains(engine.toLowerCase()) &&
-        service.isNotEmpty &&
-        raw.isNotEmpty &&
-        raw != 'unknown') {
-      return 'booru:$engine:$service:$raw';
-    }
-    return raw;
-  }
-
-  List<MediaWork> _mapRustExternalItems(
-    Object? rawItems, {
-    required String fallbackSourceId,
-    required String fallbackDisplayName,
-  }) {
-    if (rawItems is! List) return const [];
-    final out = <MediaWork>[];
-    for (final entry in rawItems) {
-      if (entry is! Map) continue;
-      final m = entry.cast<String, Object?>();
-      final sid = (m['sourceId'] as String?) ?? fallbackSourceId;
-      final srcDesc = sourceRegistry.byId(sid)?.descriptor;
-      final displayName = srcDesc?.displayName ?? fallbackDisplayName;
-      final nativeId = '${m['nativeId'] ?? m['id'] ?? ''}';
-      if (nativeId.isEmpty) continue;
-      final w = (m['width'] as num?)?.toDouble() ?? 900.0;
-      final h = (m['height'] as num?)?.toDouble() ?? 1200.0;
-      final ratio = (w > 0 && h > 0) ? (w / h).clamp(0.35, 3.0) : 0.75;
-      final pageUrls = [
-        if (m['pageUrls'] is List)
-          for (final u in m['pageUrls'] as List)
-            if (u is String && u.isNotEmpty) u,
-      ];
-      final originalUrl = (m['originalUrl'] as String?) ?? '';
-      final primaryFileType = (m['primaryFileType'] as String?) ?? '';
-      final attachments = ptiloExternalAttachments(m['attachments']);
-      final previewUrl = (m['previewUrl'] as String?) ?? originalUrl;
-      final headers = <String, String>{};
-      if (m['mediaHeaders'] is Map) {
-        (m['mediaHeaders'] as Map).forEach((k, v) {
-          if (k is String && v is String) headers[k] = v;
-        });
-      }
-      final tags = [
-        if (m['tags'] is List)
-          for (final t in m['tags'] as List)
-            if (t is String && t.isNotEmpty) t,
-      ];
-      out.add(
-        MediaWork(
-          id: nativeId,
-          sourceId: sid,
-          sourceDisplayName: displayName,
-          category: srcDesc?.category ?? ContentSourceCategory.booru,
-          kind: primaryFileType == 'video' || primaryFileType == 'audio'
-              ? MediaWorkKind.audioVideo
-              : pageUrls.length > 1
-              ? MediaWorkKind.imageGallery
-              : MediaWorkKind.singleImage,
-          title: ((m['title'] as String?) ?? '').isNotEmpty
-              ? m['title'] as String
-              : '$displayName #$nativeId',
-          artistId: _externalArtistHandle(sid, m),
-          artistName: ((m['authorName'] as String?) ?? '').isNotEmpty
-              ? m['authorName'] as String
-              : displayName,
-          artistAvatarUrl: (m['authorAvatarUrl'] as String?) ?? '',
-          tags: tags,
-          aspectRatio: ratio,
-          pageCount: (m['pageCount'] as num?)?.toInt() ?? 1,
-          score: (m['score'] as num?)?.toInt() ?? 0,
-          bookmarkCount: (m['totalBookmarks'] as num?)?.toInt() ?? 0,
-          md5: (m['md5'] as String?) ?? '',
-          rating: ((m['isR18'] as bool?) ?? false)
-              ? ContentRating.explicit
-              : ContentRating.general,
-          previewUrl: previewUrl,
-          originalUrl: originalUrl,
-          primaryFileType: primaryFileType,
-          attachments: attachments,
-          pageUrls: pageUrls.isNotEmpty
-              ? pageUrls
-              : (originalUrl.isNotEmpty ? [originalUrl] : const []),
-          mediaHeaders: headers,
-          description: (m['caption'] as String?) ?? '',
-          sourceUrl: (m['sourceUrl'] as String?) ?? '',
-          accentTopHex: srcDesc?.accentColorHex ?? 0xFF356859,
-          accentBottomHex: 0xFF162E27,
-        ),
-      );
-    }
-    return out;
   }
 
   void toggleExternalSiteEnabled(String sourceId, bool enabled) {

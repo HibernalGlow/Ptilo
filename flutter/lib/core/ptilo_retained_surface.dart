@@ -24,10 +24,11 @@ class _PtiloRetainedSurfaceState extends State<PtiloRetainedSurface> {
   @override
   void didUpdateWidget(covariant PtiloRetainedSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Only propagate fresh widget trees when visible; while offstage, keeping
-    // the identical child instance short-circuits Element reconciliation and
-    // avoids O(bubbles * details) rebuild & layout cascades.
-    if (widget.visible) {
+    // Propagate fresh widget trees while visible AND once on the visible->hidden
+    // transition so offstage surfaces release shared GlobalKey subtrees (e.g.
+    // detail background) before freezing; repeated hidden->hidden updates stay
+    // short-circuited to avoid O(bubbles * details) rebuild & layout cascades.
+    if (widget.visible || oldWidget.visible) {
       _retainedChild = widget.child;
     }
   }

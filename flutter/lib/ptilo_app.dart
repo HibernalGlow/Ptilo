@@ -24,6 +24,8 @@ export 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
 export 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 export 'package:ptilo_flutter/features/dialogs/ptilo_web_challenge_dialog.dart';
 export 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+export 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+export 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
 export 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 export 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 export 'package:ptilo_flutter/workspace/ptilo_bulk_download_manager.dart';

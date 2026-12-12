@@ -90,6 +90,12 @@ class PtiloFeedDensityPanel extends StatelessWidget {
     });
     controller.setCardAspectMode(PtiloCardAspectMode.masonry);
     controller.setMasonryMultiImageCarousel(true);
+    if (destination != null) {
+      controller.setTimelineConfigFor(
+        destination!,
+        VenireTimelineConfig.disabled,
+      );
+    }
   }
 
   @override
@@ -409,10 +415,318 @@ class PtiloFeedDensityPanel extends StatelessWidget {
                   ),
                 ],
               ),
+              if (destination != null) ...[
+                const SizedBox(height: 10),
+                _TimelineConfigSection(
+                  destination: destination!,
+                  controller: controller,
+                ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TimelineConfigSection extends StatelessWidget {
+  const _TimelineConfigSection({
+    required this.destination,
+    required this.controller,
+  });
+
+  final String destination;
+  final PtiloWorkspaceController controller;
+
+  void _update(VenireTimelineConfig next) {
+    controller.setTimelineConfigFor(destination, next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final caps = controller.timelineCapabilitiesFor(destination);
+    final config = controller.timelineConfigFor(destination);
+    final matchedPreset = config.matchedPreset;
+
+    return _Section(
+      title: ptiloL10n(context, '时间线分组', 'Timeline Grouping'),
+      active: config.enabled,
+      children: [
+        _SwitchRow(
+          title: ptiloL10n(context, '启用时间线模式', 'Enable Timeline Mode'),
+          subtitle: ptiloL10n(
+            context,
+            '按时间切片分组展示，可叠加二次分类',
+            'Slice feed into chronological sections with optional sub-groups',
+          ),
+          value: config.enabled,
+          onChanged: (enabled) {
+            if (!enabled) {
+              _update(config.copyWith(enabled: false));
+            } else {
+              final preset = caps.defaultPreset == VenireTimelinePreset.off
+                  ? VenireTimelinePreset.artistChronicle
+                  : caps.defaultPreset;
+              _update(
+                VenireTimelineConfig.fromPreset(preset).normalizeFor(caps),
+              );
+            }
+          },
+        ),
+        const SizedBox(height: 4),
+        Text(
+          ptiloL10n(context, '快捷预设', 'Quick Presets'),
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            _MiniChoiceChip(
+              key: const ValueKey('ptilo_timeline_preset_off'),
+              label: ptiloL10n(context, '关闭', 'Off'),
+              selected: !config.enabled,
+              onSelected: () => _update(VenireTimelineConfig.disabled),
+            ),
+            if (caps.allowedSubGroups.contains(VenireTimelineSubGroup.artist))
+              _MiniChoiceChip(
+                key: const ValueKey('ptilo_timeline_preset_daily'),
+                label: ptiloL10n(context, '追更日报', 'Daily Follow'),
+                selected: matchedPreset == VenireTimelinePreset.dailyFollow,
+                onSelected: () => _update(
+                  VenireTimelineConfig.fromPreset(
+                    VenireTimelinePreset.dailyFollow,
+                  ).normalizeFor(caps),
+                ),
+              ),
+            _MiniChoiceChip(
+              key: const ValueKey('ptilo_timeline_preset_chronicle'),
+              label: ptiloL10n(context, '按月编年', 'Chronicle'),
+              selected: matchedPreset == VenireTimelinePreset.artistChronicle,
+              onSelected: () => _update(
+                VenireTimelineConfig.fromPreset(
+                  VenireTimelinePreset.artistChronicle,
+                ).normalizeFor(caps),
+              ),
+            ),
+            _MiniChoiceChip(
+              key: const ValueKey('ptilo_timeline_preset_highlights'),
+              label: ptiloL10n(context, '月度精选', 'Highlights'),
+              selected:
+                  matchedPreset == VenireTimelinePreset.monthlyHighlights,
+              onSelected: () => _update(
+                VenireTimelineConfig.fromPreset(
+                  VenireTimelinePreset.monthlyHighlights,
+                ).normalizeFor(caps),
+              ),
+            ),
+          ],
+        ),
+        if (config.enabled) ...[
+          if (caps.allowedAxes.length > 1) ...[
+            const SizedBox(height: 10),
+            Text(
+              ptiloL10n(context, '时间轴依据', 'Time Axis'),
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            ConnectedButtonGroup.singleSelect<VenireTimelineAxis>(
+              size: ConnectedButtonSize.xs,
+              selected: config.axis,
+              onChanged: (axis) => _update(config.copyWith(axis: axis)),
+              options: [
+                if (caps.allowedAxes.contains(VenireTimelineAxis.publishedAt))
+                  ConnectedButtonOption(
+                    value: VenireTimelineAxis.publishedAt,
+                    label: Text(ptiloL10n(context, '发布时间', 'Published')),
+                  ),
+                if (caps.allowedAxes.contains(VenireTimelineAxis.bookmarkedAt))
+                  ConnectedButtonOption(
+                    value: VenireTimelineAxis.bookmarkedAt,
+                    label: Text(ptiloL10n(context, '加入时间', 'Saved')),
+                  ),
+                if (caps.allowedAxes.contains(VenireTimelineAxis.ingestedAt))
+                  ConnectedButtonOption(
+                    value: VenireTimelineAxis.ingestedAt,
+                    label: Text(ptiloL10n(context, '收录时间', 'Ingested')),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            ptiloL10n(context, '时间粒度', 'Granularity'),
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (g, zh, en) in const [
+                (VenireTimelineGranularity.smartRelative, '智能相对', 'Smart'),
+                (VenireTimelineGranularity.day, '按日', 'Day'),
+                (VenireTimelineGranularity.week, '按周', 'Week'),
+                (VenireTimelineGranularity.month, '按月', 'Month'),
+                (VenireTimelineGranularity.quarter, '按季', 'Quarter'),
+                (VenireTimelineGranularity.year, '按年', 'Year'),
+                (VenireTimelineGranularity.burst, '爆发聚类', 'Burst'),
+              ])
+                _MiniChoiceChip(
+                  label: ptiloL10n(context, zh, en),
+                  selected: config.granularity == g,
+                  onSelected: () => _update(config.copyWith(granularity: g)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            ptiloL10n(context, '时间方向', 'Order'),
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          ConnectedButtonGroup.singleSelect<VenireTimelineOrder>(
+            size: ConnectedButtonSize.xs,
+            selected: config.order,
+            onChanged: (order) => _update(config.copyWith(order: order)),
+            options: [
+              ConnectedButtonOption(
+                value: VenireTimelineOrder.descending,
+                label: Text(ptiloL10n(context, '最新在前', 'Newest')),
+              ),
+              ConnectedButtonOption(
+                value: VenireTimelineOrder.ascending,
+                label: Text(ptiloL10n(context, '最早在前', 'Oldest')),
+              ),
+            ],
+          ),
+          if (caps.allowedSubGroups.length > 1) ...[
+            const SizedBox(height: 10),
+            Text(
+              ptiloL10n(context, '组内二次分类', 'Secondary Group'),
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (sg, zh, en) in const [
+                  (VenireTimelineSubGroup.none, '不分组', 'None'),
+                  (VenireTimelineSubGroup.artist, '按画师', 'Artist'),
+                  (VenireTimelineSubGroup.source, '按来源', 'Source'),
+                  (VenireTimelineSubGroup.mediaKind, '按类型', 'Media'),
+                  (VenireTimelineSubGroup.series, '按系列', 'Series'),
+                ])
+                  if (caps.allowedSubGroups.contains(sg))
+                    _MiniChoiceChip(
+                      label: ptiloL10n(context, zh, en),
+                      selected: config.subGroup == sg,
+                      onSelected: () => _update(config.copyWith(subGroup: sg)),
+                    ),
+              ],
+            ),
+          ],
+          if (config.subGroup != VenireTimelineSubGroup.none) ...[
+            const SizedBox(height: 10),
+            Text(
+              ptiloL10n(context, '子分组形态', 'Sub-group Layout'),
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            ConnectedButtonGroup.singleSelect<VenireTimelineSubGroupLayout>(
+              size: ConnectedButtonSize.xs,
+              selected: config.subGroupLayout,
+              onChanged: (layout) =>
+                  _update(config.copyWith(subGroupLayout: layout)),
+              options: [
+                ConnectedButtonOption(
+                  value: VenireTimelineSubGroupLayout.inheritFeed,
+                  label: Text(ptiloL10n(context, '跟随主布局', 'Inherit')),
+                ),
+                ConnectedButtonOption(
+                  value: VenireTimelineSubGroupLayout.horizontalSwimlane,
+                  label: Text(ptiloL10n(context, '横向泳道', 'Swimlane')),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              ptiloL10n(context, '每组默认展开数', 'Collapse Cap'),
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            ConnectedButtonGroup.singleSelect<int>(
+              size: ConnectedButtonSize.xs,
+              selected: config.collapseAfter ?? 0,
+              onChanged: (cap) => _update(
+                cap <= 0
+                    ? config.copyWith(clearCollapseAfter: true)
+                    : config.copyWith(collapseAfter: cap),
+              ),
+              options: [
+                ConnectedButtonOption(
+                  value: 0,
+                  label: Text(ptiloL10n(context, '全部', 'All')),
+                ),
+                const ConnectedButtonOption(value: 4, label: Text('4')),
+                const ConnectedButtonOption(value: 6, label: Text('6')),
+                const ConnectedButtonOption(value: 8, label: Text('8')),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            ptiloL10n(context, '组内排序', 'Intra-section Sort'),
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (s, zh, en) in const [
+                (VenireTimelineIntraSort.preserveOrder, '保持原序', 'Default'),
+                (VenireTimelineIntraSort.timeDesc, '时间倒序', 'Newest'),
+                (VenireTimelineIntraSort.timeAsc, '时间正序', 'Oldest'),
+                (VenireTimelineIntraSort.popularityDesc, '热度优先', 'Popular'),
+              ])
+                _MiniChoiceChip(
+                  label: ptiloL10n(context, zh, en),
+                  selected: config.intraSort == s,
+                  onSelected: () => _update(config.copyWith(intraSort: s)),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MiniChoiceChip extends StatelessWidget {
+  const _MiniChoiceChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      onSelected: (_) => onSelected(),
     );
   }
 }

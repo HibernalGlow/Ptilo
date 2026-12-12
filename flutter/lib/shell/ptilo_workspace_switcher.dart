@@ -3,10 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
-import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+export 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart'
+    show showPtiloWorkspaceEditorDialog;
 
 /// 精选工作空间强调色色板（0 表示跟随全局主题色）。
 const List<({int argb, String label})> kPtiloWorkspaceAccentSwatches = [
@@ -27,36 +32,32 @@ VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
   required PtiloWorkspaceController workspaceController,
   required Future<void> Function(String targetWorkspaceId) onSwitchWorkspace,
   bool showQuickSwitchStrip = true,
+  bool showHeader = true,
 }) {
-  final ordered = registry.orderedWorkspaces.isNotEmpty
-      ? registry.orderedWorkspaces
-      : registry.workspaces;
+  final directEntries = buildPtiloDirectSiteCatalog(
+    registry: registry,
+    workspaceController: workspaceController,
+  );
+  final resolvedActiveId = resolveActiveDirectSiteId(directEntries, registry);
   final active = registry.activeWorkspace;
-  final useBrandLogo = active == null || active.id == 'ptilo';
+  final useBrandLogo =
+      active == null ||
+      active.id == 'ptilo' ||
+      (active.isSingleSite && active.hasPixiv);
 
   return VenireSidebarWorkspaceConfig(
     workspaces: [
-      for (final ws in ordered)
-        VenireSidebarWorkspaceItem(
-          id: ws.id,
-          name: ws.name,
-          iconText: ws.icon,
-          subtitle: ws.subtitle.isNotEmpty
-              ? ws.subtitle
-              : t.ptilo.ws_provider_count(ph1: ws.enabledInstanceIds.length),
-          badgeText: '${ws.enabledInstanceIds.length}源',
-          accentColor: ws.resolvedAccentColor,
-          pinned: ws.pinned,
-        ),
+      for (final entry in directEntries) entry.toSidebarItem(pixivLogoSize: 22),
     ],
-    activeWorkspaceId: registry.activeWorkspaceId,
-    menuTitle: t.ptilo.ws_switch_title,
+    activeWorkspaceId: resolvedActiveId,
+    menuTitle: '切换站点',
     manageLabel: t.ptilo.ws_manage_entry,
     currentBadgeLabel: t.ptilo.ws_current_badge,
     showQuickSwitchStrip: showQuickSwitchStrip,
+    showHeader: showHeader,
     activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 30) : null,
     onSelectWorkspace: (targetId) {
-      if (targetId == registry.activeWorkspaceId) return;
+      if (targetId == resolvedActiveId) return;
       onSwitchWorkspace(targetId);
     },
     onManageWorkspaces: () => showPtiloWorkspaceManagerDialog(
@@ -85,10 +86,22 @@ class PtiloMobileWorkspacePill extends StatelessWidget {
     final active = registry.activeWorkspace;
     if (active == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
     final accent = active.resolvedAccentColor ?? scheme.primary;
-    final shortIcon = active.icon
-        .substring(0, active.icon.length.clamp(0, 2))
-        .toUpperCase();
+    final ordered = registry.orderedWorkspaces.isNotEmpty
+        ? registry.orderedWorkspaces
+        : registry.workspaces;
+    final activeIndex = ordered.indexWhere((w) => w.id == active.id);
+    final badge = active.id == 'ptilo'
+        ? const PtiloBrandLogo(size: 22)
+        : VenireWorkspaceEmblem(
+            id: active.id,
+            iconText: active.icon,
+            accentColor: accent,
+            index: activeIndex < 0 ? 0 : activeIndex,
+            size: 22,
+            isActive: true,
+          );
 
     return PtiloWorkspaceSwitcherAnchor(
       registry: registry,
@@ -96,32 +109,24 @@ class PtiloMobileWorkspacePill extends StatelessWidget {
       onWorkspaceSwitched: (ws) => onSwitchWorkspace(ws.id),
       child: Material(
         key: const ValueKey('ptilo_mobile_workspace_pill'),
-        color: accent.withValues(alpha: 0.14),
+        color: Color.alphaBlend(
+          accent.withValues(alpha: isDark ? 0.22 : 0.14),
+          scheme.surfaceContainerHigh,
+        ),
         shape: const StadiumBorder(),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
+          padding: const EdgeInsets.fromLTRB(5, 4, 10, 4),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircleAvatar(
-                radius: 11,
-                backgroundColor: accent,
-                child: Text(
-                  shortIcon,
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    color: scheme.onPrimary,
-                  ),
-                ),
-              ),
+              SizedBox(width: 22, height: 22, child: Center(child: badge)),
               const SizedBox(width: 6),
               Text(
                 active.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: accent, fontWeight: FontWeight.w700),
+                    ?.copyWith(color: accent, fontWeight: FontWeight.w800),
               ),
               const SizedBox(width: 2),
               GlyphIcon(AppGlyphs.unfold, size: 14, color: accent),
@@ -161,39 +166,44 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
       anchorRect = box.localToGlobal(Offset.zero) & box.size;
     }
 
-    final ordered = registry.orderedWorkspaces.isNotEmpty
-        ? registry.orderedWorkspaces
-        : registry.workspaces;
-    final active = registry.activeWorkspace;
-    final useBrandLogo = active == null || active.id == 'ptilo';
-
-    final result = await showVenireWorkspaceSwitcher(
-      context,
-      workspaces: [
-        for (final ws in ordered)
-          VenireSidebarWorkspaceItem(
-            id: ws.id,
-            name: ws.name,
-            iconText: ws.icon,
-            subtitle: ws.subtitle.isNotEmpty
-                ? ws.subtitle
-                : t.ptilo.ws_provider_count(
-                    ph1: ws.enabledInstanceIds.length,
-                  ),
-            badgeText: '${ws.enabledInstanceIds.length}源',
-            accentColor: ws.resolvedAccentColor,
-            pinned: ws.pinned,
-          ),
-      ],
-      activeWorkspaceId: registry.activeWorkspaceId,
-      initialMode: VenireWorkspaceSwitcherMode.fullscreen,
-      anchorRect: anchorRect,
-      menuTitle: t.ptilo.ws_switch_title,
-      manageLabel: t.ptilo.ws_manage_entry,
-      currentBadgeLabel: t.ptilo.ws_current_badge,
-      showManageAction: true,
-      activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 36) : null,
+    final directEntries = buildPtiloDirectSiteCatalog(
+      registry: registry,
+      workspaceController: workspaceController,
     );
+    final resolvedActiveId = resolveActiveDirectSiteId(directEntries, registry);
+    final active = registry.activeWorkspace;
+    final useBrandLogo =
+        active == null ||
+        active.id == 'ptilo' ||
+        (active.isSingleSite && active.hasPixiv);
+
+    final items = [
+      for (final entry in directEntries) entry.toSidebarItem(pixivLogoSize: 24),
+    ];
+    final isPhone = MediaQuery.sizeOf(context).width < 600;
+    final result = isPhone
+        ? await showVenireMobileWorkspaceSheet(
+            context,
+            workspaces: items,
+            activeWorkspaceId: resolvedActiveId,
+            menuTitle: '切换站点',
+            manageLabel: t.ptilo.ws_manage_entry,
+            currentBadgeLabel: t.ptilo.ws_current_badge,
+            showManageAction: true,
+            activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 32) : null,
+          )
+        : await showVenireWorkspaceSwitcher(
+            context,
+            workspaces: items,
+            activeWorkspaceId: resolvedActiveId,
+            initialMode: VenireWorkspaceSwitcherMode.fullscreen,
+            anchorRect: anchorRect,
+            menuTitle: '切换站点',
+            manageLabel: t.ptilo.ws_manage_entry,
+            currentBadgeLabel: t.ptilo.ws_current_badge,
+            showManageAction: true,
+            activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 36) : null,
+          );
 
     if (!context.mounted || result == null) return;
     if (result.manageRequested) {
@@ -206,9 +216,20 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
     }
     final targetId = result.selectedWorkspaceId;
     if (targetId != null) {
-      if (targetId == registry.activeWorkspaceId) return;
-      await registry.switchTo(
+      if (targetId == resolvedActiveId) return;
+      final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
+      if (scope != null) {
+        await scope.onSwitchWorkspace(targetId);
+        return;
+      }
+      final materializedId = await ensurePtiloWorkspaceForTarget(
         targetId,
+        registry: registry,
+        workspaceController: workspaceController,
+      );
+      if (materializedId == null) return;
+      await registry.switchTo(
+        materializedId,
         currentSessionSnapshot: {
           'searchQuery': workspaceController.searchQuery,
           'activeSearchSourceId': workspaceController.activeSearchSourceId,
@@ -253,6 +274,7 @@ class PtiloWorkspaceSwitcherScope extends InheritedWidget {
     required this.workspaceController,
     required this.onSwitchWorkspace,
     required this.onWorkspaceSwitched,
+    this.onCrossSiteReSearch,
     required super.child,
   });
 
@@ -260,6 +282,8 @@ class PtiloWorkspaceSwitcherScope extends InheritedWidget {
   final PtiloWorkspaceController workspaceController;
   final Future<void> Function(String targetWorkspaceId) onSwitchWorkspace;
   final Future<void> Function(PtiloWorkspaceDef active) onWorkspaceSwitched;
+  final Future<void> Function(String targetWorkspaceId, String query)?
+  onCrossSiteReSearch;
 
   static PtiloWorkspaceSwitcherScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PtiloWorkspaceSwitcherScope>();
@@ -268,6 +292,30 @@ class PtiloWorkspaceSwitcherScope extends InheritedWidget {
   bool updateShouldNotify(PtiloWorkspaceSwitcherScope oldWidget) =>
       registry != oldWidget.registry ||
       workspaceController != oldWidget.workspaceController;
+}
+
+/// 工作空间入口摆位作用域：让页面标题锚点跟随设置开关，
+/// 关闭「顶栏标签」入口后标题恢复为纯文本（仍可通过底栏悬浮球切换）。
+class PtiloWorkspaceEntryScope extends InheritedWidget {
+  const PtiloWorkspaceEntryScope({
+    super.key,
+    required this.showHeaderEntry,
+    required super.child,
+  });
+
+  /// 是否启用顶栏 / 侧栏标题入口。
+  final bool showHeaderEntry;
+
+  /// 未注入作用域时默认启用（保持独立预览与单页测试的既有行为）。
+  static bool headerEntryEnabledOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<PtiloWorkspaceEntryScope>()
+          ?.showHeaderEntry ??
+      true;
+
+  @override
+  bool updateShouldNotify(PtiloWorkspaceEntryScope oldWidget) =>
+      oldWidget.showHeaderEntry != showHeaderEntry;
 }
 
 /// 将任意页面标题包装为工作空间切换锚点（单击弹出切换菜单，长按/右键打开管理弹窗）。
@@ -286,7 +334,9 @@ class PtiloWorkspaceTitleAnchor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) return child;
+    if (!enabled || !PtiloWorkspaceEntryScope.headerEntryEnabledOf(context)) {
+      return child;
+    }
     final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
     if (scope == null) return child;
     return MouseRegion(
@@ -379,30 +429,28 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                   FilledButton.icon(
                     key: const ValueKey('settings_ws_open_portal_btn'),
                     onPressed: () async {
+                      final directEntries = buildPtiloDirectSiteCatalog(
+                        registry: registry,
+                        workspaceController: scope.workspaceController,
+                      );
+                      final resolvedActiveId = resolveActiveDirectSiteId(
+                        directEntries,
+                        registry,
+                      );
                       final activeWs = registry.activeWorkspace;
                       final useBrandLogo =
-                          activeWs == null || activeWs.id == 'ptilo';
+                          activeWs == null ||
+                          activeWs.id == 'ptilo' ||
+                          (activeWs.isSingleSite && activeWs.hasPixiv);
                       final result = await showVenireWorkspaceSwitcher(
                         context,
                         workspaces: [
-                          for (final ws in ordered)
-                            VenireSidebarWorkspaceItem(
-                              id: ws.id,
-                              name: ws.name,
-                              iconText: ws.icon,
-                              subtitle: ws.subtitle.isNotEmpty
-                                  ? ws.subtitle
-                                  : t.ptilo.ws_provider_count(
-                                      ph1: ws.enabledInstanceIds.length,
-                                    ),
-                              badgeText: '${ws.enabledInstanceIds.length}源',
-                              accentColor: ws.resolvedAccentColor,
-                              pinned: ws.pinned,
-                            ),
+                          for (final entry in directEntries)
+                            entry.toSidebarItem(pixivLogoSize: 24),
                         ],
-                        activeWorkspaceId: registry.activeWorkspaceId,
+                        activeWorkspaceId: resolvedActiveId,
                         initialMode: VenireWorkspaceSwitcherMode.fullscreen,
-                        menuTitle: t.ptilo.ws_switch_title,
+                        menuTitle: '切换站点',
                         manageLabel: t.ptilo.ws_manage_entry,
                         currentBadgeLabel: t.ptilo.ws_current_badge,
                         activeLeading: useBrandLogo
@@ -419,8 +467,7 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                         return;
                       }
                       final nextId = result.selectedWorkspaceId;
-                      if (nextId != null &&
-                          nextId != registry.activeWorkspaceId) {
+                      if (nextId != null && nextId != resolvedActiveId) {
                         await scope.onSwitchWorkspace(nextId);
                       }
                     },
@@ -490,39 +537,35 @@ class PtiloWorkspaceSwitcherWidget extends StatelessWidget {
     return ListenableBuilder(
       listenable: registry,
       builder: (context, _) {
-        final ordered = registry.orderedWorkspaces.isNotEmpty
-            ? registry.orderedWorkspaces
-            : registry.workspaces;
+        final directEntries = buildPtiloDirectSiteCatalog(
+          registry: registry,
+          workspaceController: scope.workspaceController,
+        );
+        final resolvedActiveId = resolveActiveDirectSiteId(
+          directEntries,
+          registry,
+        );
         final active = registry.activeWorkspace;
-        final useBrandLogo = active == null || active.id == 'ptilo';
+        final useBrandLogo =
+            active == null ||
+            active.id == 'ptilo' ||
+            (active.isSingleSite && active.hasPixiv);
 
         return VenireWorkspaceSwitcherWidget(
           workspaces: [
-            for (final ws in ordered)
-              VenireSidebarWorkspaceItem(
-                id: ws.id,
-                name: ws.name,
-                iconText: ws.icon,
-                subtitle: ws.subtitle.isNotEmpty
-                    ? ws.subtitle
-                    : t.ptilo.ws_provider_count(
-                        ph1: ws.enabledInstanceIds.length,
-                      ),
-                badgeText: '${ws.enabledInstanceIds.length}源',
-                accentColor: ws.resolvedAccentColor,
-                pinned: ws.pinned,
-              ),
+            for (final entry in directEntries)
+              entry.toSidebarItem(pixivLogoSize: 22),
           ],
-          activeWorkspaceId: registry.activeWorkspaceId,
+          activeWorkspaceId: resolvedActiveId,
           density: density,
-          title: t.ptilo.ws_switch_title,
+          title: '切换站点',
           manageLabel: t.ptilo.ws_manage_entry,
           currentBadgeLabel: t.ptilo.ws_current_badge,
           activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 30) : null,
           isEditing: isEditing,
           borderless: borderless,
           onSelectWorkspace: (id) {
-            if (id != registry.activeWorkspaceId) {
+            if (id != resolvedActiveId) {
               scope.onSwitchWorkspace(id);
             }
           },
@@ -643,6 +686,7 @@ Future<void> showPtiloWorkspaceManagerDialog(
       return ListenableBuilder(
         listenable: registry,
         builder: (context, _) {
+          final duplicateIds = findDuplicateSingleSiteWorkspaceIds(registry);
           return VenireDialogShell(
             key: const ValueKey('ptilo_workspace_manager_dialog'),
             icon: Icons.workspaces_outline,
@@ -650,6 +694,23 @@ Future<void> showPtiloWorkspaceManagerDialog(
             subtitle: t.ptilo.ws_manage_desc,
             maxWidth: 540,
             actions: [
+              if (duplicateIds.isNotEmpty)
+                TextButton(
+                  key: const ValueKey('ptilo_ws_dedupe_btn'),
+                  onPressed: () async {
+                    for (final dupId in duplicateIds) {
+                      await registry.delete(dupId);
+                    }
+                    if (context.mounted) {
+                      VenireToast.show(
+                        context,
+                        '已清理 ${duplicateIds.length} 个重复单站空间',
+                        tone: VenireTone.success,
+                      );
+                    }
+                  },
+                  child: Text('清理重复空间 (${duplicateIds.length})'),
+                ),
               TextButton(
                 key: const ValueKey('ptilo_ws_reset_presets_btn'),
                 onPressed: registry.resetPresets,
@@ -692,6 +753,36 @@ Future<void> showPtiloWorkspaceManagerDialog(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (kPtiloQuickSiteTemplates.any(
+                  (tpl) => !registry.workspaces.any((w) => w.id == tpl.id),
+                )) ...[
+                  Text(
+                    '一键添加站点（零配置）',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final tpl in kPtiloQuickSiteTemplates)
+                        if (!registry.workspaces.any((w) => w.id == tpl.id))
+                          VenireSelectablePill(
+                            key: ValueKey('ptilo_ws_quick_add_${tpl.id}'),
+                            selected: false,
+                            icon: Icons.add_rounded,
+                            label: '${tpl.name} · ${tpl.archetype.shortBadge}',
+                            onTap: () => registry.upsert(
+                              PtiloWorkspaceDef.fromSiteTemplate(tpl),
+                            ),
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 for (var i = 0; i < registry.workspaces.length; i++) ...[
                   if (i > 0) const SizedBox(height: 8),
                   _WorkspaceManagerRow(
@@ -785,7 +876,7 @@ class _WorkspaceManagerRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    '${t.ptilo.ws_provider_count(ph1: ws.enabledInstanceIds.length)} · ${PtiloWorkspaceGalleryScopes.labelOf(ws.defaultGalleryScope)}${ws.subtitle.isNotEmpty ? ' · ${ws.subtitle}' : ''}',
+                    '${ws.switcherBadgeText}${ws.subtitle.isNotEmpty ? ' · ${ws.subtitle}' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelSmall?.copyWith(
@@ -828,476 +919,3 @@ class _WorkspaceManagerRow extends StatelessWidget {
   }
 }
 
-/// 1:1 Flutter port of CMP `PtiloWorkspaceEditorDialog` covering all 4 CMP dimensions:
-/// identity + accent color, provider bindings, SourceScope + home tab, FeatureId & visible tabs.
-Future<void> showPtiloWorkspaceEditorDialog(
-  BuildContext context, {
-  required PtiloWorkspaceRegistryController registry,
-  required PtiloWorkspaceController workspaceController,
-  required PtiloWorkspaceDef initial,
-  required bool isNew,
-}) async {
-  final nameCtrl = TextEditingController(text: initial.name);
-  final iconCtrl = TextEditingController(text: initial.icon);
-  final subtitleCtrl = TextEditingController(text: initial.subtitle);
-  final selectedIds = initial.enabledInstanceIds.toSet();
-  final selectedFeatures =
-      (initial.features.isNotEmpty
-              ? initial.features
-              : PtiloWorkspaceFeatureIds.defaultCustom)
-          .toSet();
-  final selectedVisibleTabs = initial.visibleTabNames
-      .map((e) => e.toUpperCase())
-      .toSet();
-  var selectedAccentArgb = initial.accentColorArgb;
-  var selectedScope = initial.defaultGalleryScope;
-  var selectedHomeTab = initial.homeTabName.toUpperCase();
-  var selectedSearchSource = initial.resolveDefaultSearchInstanceId();
-
-  final available = <({String providerId, String instanceId, String label})>[
-    (providerId: 'pixiv', instanceId: 'pixiv', label: 'Pixiv'),
-    for (final src in workspaceController.inheritedExternalSources)
-      (
-        providerId: src.descriptor.id,
-        instanceId: src.descriptor.id,
-        label: src.descriptor.displayName,
-      ),
-  ];
-  final knownIds = {for (final p in available) p.instanceId};
-  for (final existingId in initial.enabledInstanceIds) {
-    if (knownIds.add(existingId)) {
-      available.add((
-        providerId: existingId,
-        instanceId: existingId,
-        label: existingId,
-      ));
-    }
-  }
-
-  await showVenireOverlay<void>(
-    context: context,
-    builder: (dialogCtx) {
-      return StatefulBuilder(
-        builder: (context, setState) {
-          final scheme = Theme.of(context).colorScheme;
-          final enabledChoices = [
-            for (final p in available)
-              if (selectedIds.contains(p.instanceId)) p,
-          ];
-          if (selectedSearchSource == null ||
-              !selectedIds.contains(selectedSearchSource)) {
-            selectedSearchSource = enabledChoices.firstOrNull?.instanceId;
-          }
-          final canSave =
-              nameCtrl.text.trim().isNotEmpty && selectedIds.isNotEmpty;
-
-          return VenireDialogShell(
-            key: const ValueKey('ptilo_workspace_editor_dialog'),
-            icon: isNew ? Icons.add_box_outlined : Icons.tune_rounded,
-            title: isNew
-                ? t.ptilo.ws_create_new
-                : '${t.ptilo.ws_edit_title}: ${initial.name}',
-            maxWidth: 520,
-            actions: [
-              if (!initial.builtIn && !isNew)
-                TextButton(
-                  onPressed: () async {
-                    await registry.delete(initial.id);
-                    if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
-                  },
-                  child: Text(
-                    t.ptilo.ws_delete,
-                    style: TextStyle(color: scheme.error),
-                  ),
-                ),
-              TextButton(
-                onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: Text(t.ptilo.cancel),
-              ),
-              FilledButton(
-                key: const ValueKey('ptilo_ws_editor_save_btn'),
-                onPressed: !canSave
-                    ? null
-                    : () async {
-                        final bindings = [
-                          for (final p in available)
-                            if (selectedIds.contains(p.instanceId))
-                              {
-                                'providerId': p.providerId,
-                                'instanceId': p.instanceId,
-                                'enabled': true,
-                              },
-                        ];
-                        final trimmedName = nameCtrl.text.trim();
-                        final saved = PtiloWorkspaceDef(
-                          id: initial.id,
-                          name: trimmedName,
-                          icon: iconCtrl.text.trim().isEmpty
-                              ? trimmedName.substring(
-                                  0,
-                                  trimmedName.length.clamp(0, 2),
-                                )
-                              : iconCtrl.text.trim(),
-                          subtitle: subtitleCtrl.text.trim(),
-                          providers: bindings,
-                          features: selectedFeatures.isNotEmpty
-                              ? selectedFeatures.toList(growable: false)
-                              : PtiloWorkspaceFeatureIds.defaultCustom,
-                          visibleTabNames: selectedVisibleTabs.toList(
-                            growable: false,
-                          ),
-                          homeTabName: selectedHomeTab,
-                          defaultGalleryScope: selectedScope,
-                          defaultSearchInstanceId:
-                              selectedSearchSource ??
-                              (bindings.isNotEmpty
-                                  ? bindings.first['instanceId']?.toString()
-                                  : null),
-                          accentColorArgb: selectedAccentArgb,
-                          builtIn: initial.builtIn,
-                          pinned: initial.pinned,
-                          lastUsedAt: initial.lastUsedAt,
-                        );
-                        await registry.upsert(saved);
-                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
-                      },
-                child: Text(t.ptilo.ws_save),
-              ),
-            ],
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                    TextField(
-                      key: const ValueKey('ptilo_ws_editor_name'),
-                      controller: nameCtrl,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        labelText: t.ptilo.ws_name_label,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: TextField(
-                            controller: iconCtrl,
-                            maxLength: 2,
-                            decoration: InputDecoration(
-                              labelText: t.ptilo.ws_icon_label,
-                              counterText: '',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 5,
-                          child: TextField(
-                            controller: subtitleCtrl,
-                            decoration: InputDecoration(
-                              labelText: t.ptilo.ws_subtitle_label,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    _ptiloWsSection(
-                      title: '空间强调色',
-                      icon: Icons.palette_outlined,
-                      child: _ptiloWsPills([
-                        for (final sw in kPtiloWorkspaceAccentSwatches)
-                          VenireSelectablePill(
-                            key: ValueKey('ptilo_ws_accent_${sw.argb}'),
-                            selected: selectedAccentArgb == sw.argb,
-                            label: sw.label,
-                            icon: selectedAccentArgb == sw.argb
-                                ? Icons.check_rounded
-                                : null,
-                            trailing: CircleAvatar(
-                              radius: 7,
-                              backgroundColor: sw.argb == 0
-                                  ? scheme.primary
-                                  : Color(sw.argb),
-                            ),
-                            onTap: () =>
-                                setState(() => selectedAccentArgb = sw.argb),
-                          ),
-                      ]),
-                    ),
-                    _ptiloWsSection(
-                      title: t.ptilo.ws_bind_providers,
-                      icon: Icons.hub_outlined,
-                      subtitle: '已选 ${selectedIds.length} 个',
-                      child: _ptiloWsPills([
-                        for (final p in available)
-                          _ptiloWsToggle(
-                            label: p.label,
-                            selected: selectedIds.contains(p.instanceId),
-                            onTap: () => setState(() {
-                              if (!selectedIds.remove(p.instanceId)) {
-                                selectedIds.add(p.instanceId);
-                              }
-                            }),
-                          ),
-                      ]),
-                    ),
-                    _ptiloWsSection(
-                      title: '默认图库作用域',
-                      icon: Icons.layers_outlined,
-                      child: VenireSegmentedTabs<String>(
-                        expand: true,
-                        compact: true,
-                        selected: selectedScope,
-                        items: [
-                          for (final scope in PtiloWorkspaceGalleryScopes.all)
-                            VenireSegmentItem(
-                              value: scope,
-                              label: PtiloWorkspaceGalleryScopes.labelOf(scope)
-                                  .split('（')
-                                  .first,
-                            ),
-                        ],
-                        onSelected: (scope) =>
-                            setState(() => selectedScope = scope),
-                      ),
-                    ),
-                    if (enabledChoices.isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _PtiloWsSelectField(
-                              label: '默认搜索图源',
-                              valueLabel: enabledChoices
-                                      .where(
-                                        (p) =>
-                                            p.instanceId ==
-                                            selectedSearchSource,
-                                      )
-                                      .firstOrNull
-                                      ?.label ??
-                                  (selectedSearchSource ?? ''),
-                              itemsBuilder: (_) => [
-                                for (final p in enabledChoices)
-                                  VenireMoreMenuItem(
-                                    label: p.label,
-                                    checked:
-                                        p.instanceId == selectedSearchSource,
-                                    onPressed: () => setState(
-                                      () => selectedSearchSource = p.instanceId,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _PtiloWsSelectField(
-                              label: '默认首页 Tab',
-                              valueLabel: const [
-                                    PtiloTab.recommend,
-                                    PtiloTab.discover,
-                                    PtiloTab.search,
-                                    PtiloTab.ranking,
-                                    PtiloTab.following,
-                                    PtiloTab.library,
-                                  ]
-                                      .where(
-                                        (t) =>
-                                            t.name.toUpperCase() ==
-                                            selectedHomeTab,
-                                      )
-                                      .firstOrNull
-                                      ?.labelT ??
-                                  PtiloTab.discover.labelT,
-                              itemsBuilder: (_) => [
-                                for (final tab in const [
-                                  PtiloTab.recommend,
-                                  PtiloTab.discover,
-                                  PtiloTab.search,
-                                  PtiloTab.ranking,
-                                  PtiloTab.following,
-                                  PtiloTab.library,
-                                ])
-                                  VenireMoreMenuItem(
-                                    label: tab.labelT,
-                                    checked:
-                                        tab.name.toUpperCase() ==
-                                        (PtiloTab.values.any(
-                                          (t) =>
-                                              t.name.toUpperCase() ==
-                                              selectedHomeTab,
-                                        )
-                                            ? selectedHomeTab
-                                            : 'DISCOVER'),
-                                    onPressed: () => setState(
-                                      () => selectedHomeTab =
-                                          tab.name.toUpperCase(),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    _ptiloWsSection(
-                      title: '空间功能模块',
-                      icon: Icons.widgets_outlined,
-                      child: _ptiloWsPills([
-                        for (final fid in PtiloWorkspaceFeatureIds.all)
-                          _ptiloWsToggle(
-                            label: PtiloWorkspaceFeatureIds.labelOf(fid),
-                            selected: selectedFeatures.contains(fid),
-                            onTap: () => setState(() {
-                              if (!selectedFeatures.remove(fid)) {
-                                selectedFeatures.add(fid);
-                              }
-                            }),
-                          ),
-                      ]),
-                    ),
-                    _ptiloWsSection(
-                      title: '专属导航 Tab',
-                      subtitle: '留空则沿用全局侧栏配置',
-                      icon: Icons.view_week_outlined,
-                      child: _ptiloWsPills([
-                        for (final tab in PtiloTab.values)
-                          _ptiloWsToggle(
-                            label: tab.labelT,
-                            selected: selectedVisibleTabs.contains(
-                              tab.name.toUpperCase(),
-                            ),
-                            onTap: () => setState(() {
-                              final key = tab.name.toUpperCase();
-                              if (!selectedVisibleTabs.remove(key)) {
-                                selectedVisibleTabs.add(key);
-                              }
-                            }),
-                          ),
-                      ]),
-                    ),
-              ],
-            ),
-          );
-        },
-      );
-    },
-  );
-  nameCtrl.dispose();
-  iconCtrl.dispose();
-  subtitleCtrl.dispose();
-}
-
-/// 编辑器分组：Venire 色调卡片 + 分组标题（ADR-0016 复用公共组件）。
-Widget _ptiloWsSection({
-  required String title,
-  required IconData icon,
-  String? subtitle,
-  required Widget child,
-}) {
-  return Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: VenireSurfaceCard(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          VenireSectionHeader(
-            title: title,
-            subtitle: subtitle,
-            icon: icon,
-            padding: const EdgeInsets.only(bottom: 8, top: 4),
-          ),
-          child,
-        ],
-      ),
-    ),
-  );
-}
-
-Widget _ptiloWsPills(List<Widget> children) =>
-    Wrap(spacing: 6, runSpacing: 6, children: children);
-
-/// 多选胶囊：选中时形变为大圆角并显示 ✓。
-Widget _ptiloWsToggle({
-  required String label,
-  required bool selected,
-  required VoidCallback onTap,
-}) {
-  return VenireSelectablePill(
-    selected: selected,
-    label: label,
-    icon: selected ? Icons.check_rounded : null,
-    onTap: onTap,
-  );
-}
-
-/// 统一工作区编辑器的弹出选择字段（替代原生 DropdownButtonFormField）。
-class _PtiloWsSelectField extends StatelessWidget {
-  const _PtiloWsSelectField({
-    required this.label,
-    required this.valueLabel,
-    required this.itemsBuilder,
-  });
-
-  final String label;
-  final String valueLabel;
-  final List<VenireMoreMenuItem> Function(BuildContext context) itemsBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    return VenireMoreMenuButton(
-      itemsBuilder: itemsBuilder,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.55),
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    valueLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            GlyphIcon(
-              AppGlyphs.chevronDown,
-              size: 16,
-              color: scheme.onSurfaceVariant,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

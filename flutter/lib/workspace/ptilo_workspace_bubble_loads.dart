@@ -380,17 +380,77 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
   Future<void> loadArtistRelated(
     String artistId, {
     bool forceRefresh = false,
+    List<String> seedTags = const [],
   }) async {
     if (!isLiveBackend) return;
+    if (!forceRefresh && (artistRelatedCache[artistId]?.isNotEmpty ?? false)) {
+      return;
+    }
+    if (loadingArtistRelatedIds.contains(artistId)) return;
+
+    if (artistId.startsWith('booru:')) {
+      final stripped = artistId.substring('booru:'.length);
+      final parts = stripped.split(':');
+      final sourceId = parts.isNotEmpty && parts.first.trim().isNotEmpty
+          ? parts.first.trim()
+          : 'danbooru';
+      final service = parts.length >= 3 ? parts[1].trim() : null;
+      final rawArtist = parts.length >= 3
+          ? parts.sublist(2).join(':').trim()
+          : (parts.length == 2 ? parts[1].trim() : stripped.trim());
+      final engine =
+          PtiloExternalSourcesMixin.resolveRustEngineForSource(sourceId) ??
+          sourceId;
+      final creds = sourceRegistry.credentialsFor(sourceId);
+      final source = sourceRegistry.byId(sourceId);
+      final baseUrl = creds.customBaseUrl.trim().isNotEmpty
+          ? creds.customBaseUrl.trim()
+          : source?.descriptor.baseUrl;
+      final effectiveTags = <String>[
+        ...seedTags,
+        if (seedTags.isEmpty)
+          for (final w in (artistIllustsCache[artistId] ?? const []).take(12))
+            ...w.tags.take(6),
+      ];
+      loadingArtistRelatedIds.add(artistId);
+      _notifyWorkspaceListeners();
+      try {
+        final res = await _safeCall(
+          () => client.fetchExternalRelatedArtistsRust(
+            engine: engine,
+            sourceId: sourceId,
+            baseUrl: baseUrl,
+            artistId: rawArtist,
+            service: service,
+            tags: effectiveTags.take(24).toList(growable: false),
+            limit: 12,
+            apiKey: creds.apiKey,
+            userId: creds.userId,
+            login: creds.username,
+            cookie: creds.cookie,
+          ),
+        );
+        final rawItems = res?['items'];
+        if (rawItems is List && !_disposed) {
+          artistRelatedCache[artistId] = [
+            for (final entry in rawItems.whereType<Map>())
+              PtiloUserSearchSummary.fromJson(
+                entry.cast<String, Object?>(),
+              ),
+          ];
+        }
+      } finally {
+        loadingArtistRelatedIds.remove(artistId);
+        if (!_disposed) _notifyWorkspaceListeners();
+      }
+      return;
+    }
+
     final raw = artistId.startsWith('artist:')
         ? artistId.substring('artist:'.length)
         : artistId;
     final uid = int.tryParse(raw);
     if (uid == null || uid <= 0) return;
-    if (!forceRefresh && (artistRelatedCache[artistId]?.isNotEmpty ?? false)) {
-      return;
-    }
-    if (loadingArtistRelatedIds.contains(artistId)) return;
     loadingArtistRelatedIds.add(artistId);
     _notifyWorkspaceListeners();
     try {
