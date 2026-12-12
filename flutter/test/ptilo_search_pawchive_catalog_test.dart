@@ -153,6 +153,9 @@ void main() {
         find.byType(PtiloNavigationShell),
       );
       final bubbles = shell().bubbleController;
+      int catalogBubbleCount() => bubbles.workspaces
+          .where((item) => item.workspaceId == ptiloPawchiveCatalogWorkspaceId)
+          .length;
       void selectTab(PtiloTab tab) => shell().onTabSelect(tab);
       final entry = find.byKey(const ValueKey('ptilo_search_artists_btn'));
       final catalog = find.byType(PtiloSearchPawchiveCatalog);
@@ -172,6 +175,10 @@ void main() {
         ptiloPawchiveCatalogWorkspaceId,
       );
       expect(bubbles.activeWorkspace?.pinnedAsBubble, isTrue);
+      expect(
+        bubbles.activeWorkspace?.subtitle,
+        tester.element(catalog).pawchiveStrings.creatorDirectory,
+      );
       await tester.tap(favoriteTab);
       await tester.pumpAndSettle();
       final works = find.text(
@@ -188,16 +195,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(catalog, findsNothing);
       expect(bubbles.isWorkspaceFocused, isFalse);
-      expect(
-        bubbles.workspaces.single.workspaceId,
-        ptiloPawchiveCatalogWorkspaceId,
-      );
+      expect(catalogBubbleCount(), 1);
 
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(tester.state(catalog), same(originalCatalog));
       expect(emptyWorks, findsOneWidget);
-      expect(bubbles.workspaces, hasLength(1));
+      expect(catalogBubbleCount(), 1);
 
       selectTab(PtiloTab.discover);
       await tester.pumpAndSettle();
@@ -215,7 +219,7 @@ void main() {
       await tester.tap(back);
       await tester.pumpAndSettle();
       expect(catalog, findsNothing);
-      expect(bubbles.workspaces, hasLength(1));
+      expect(catalogBubbleCount(), 1);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
     }

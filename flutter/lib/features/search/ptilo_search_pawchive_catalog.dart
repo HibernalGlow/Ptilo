@@ -19,19 +19,21 @@ const ptiloPawchiveCatalogWorkspaceId = 'pawchive:creator_catalog';
 const ptiloPawchiveCatalogWorkspaceKind = 'pawchive_creator_catalog';
 
 void openPtiloPawchiveCatalogBubble(
-  WorkspaceBubbleController bubbles, {
-  required String title,
-}) {
+  BuildContext context,
+  WorkspaceBubbleController bubbles,
+) {
   if (bubbles.workspaces.any(
     (item) => item.workspaceId == ptiloPawchiveCatalogWorkspaceId,
   )) {
     bubbles.selectWorkspace(ptiloPawchiveCatalogWorkspaceId, collapseBar: true);
     return;
   }
+  final strings = context.pawchiveStrings;
   bubbles.openCustomWorkspace(
     workspaceId: ptiloPawchiveCatalogWorkspaceId,
     customKind: ptiloPawchiveCatalogWorkspaceKind,
-    displayTitle: title,
+    displayTitle: strings.creators,
+    metadata: {'subtitle': strings.creatorDirectory},
     pinnedAsBubble: true,
   );
 }
