@@ -40,6 +40,11 @@ impl Codec {
     }
 }
 
+struct RemoteSnapshot {
+    bytes: Vec<u8>,
+    strong_etag: Option<String>,
+}
+
 struct WebDav {
     http: Client,
     base: Url,
@@ -113,7 +118,7 @@ impl WebDav {
         Ok(url)
     }
 
-    async fn pull(&self, name: &str) -> Result<Option<(Vec<u8>, String)>, PtiloError> {
+    async fn pull(&self, name: &str) -> Result<Option<RemoteSnapshot>, PtiloError> {
         let mut response = self
             .request(Method::GET, self.url(name)?)
             .send()
@@ -125,13 +130,12 @@ impl WebDav {
         if response.status() != StatusCode::OK {
             return Err(http_error("pull", response.status()));
         }
-        let etag = response
+        let strong_etag = response
             .headers()
             .get(header::ETAG)
             .and_then(|v| v.to_str().ok())
             .filter(|v| strong_etag(v))
-            .ok_or_else(|| invalid("WebDAV did not return a strong ETag"))?
-            .to_owned();
+            .map(str::to_owned);
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(network_error)? {
             if bytes.len() + chunk.len() > MAX_BYTES {
@@ -139,7 +143,7 @@ impl WebDav {
             }
             bytes.extend_from_slice(&chunk);
         }
-        Ok(Some((bytes, etag)))
+        Ok(Some(RemoteSnapshot { bytes, strong_etag }))
     }
 
     async fn put(
@@ -213,10 +217,13 @@ impl WebDav {
                 // rejecting an otherwise working sync provider.
                 return Ok(strategy);
             }
-            let (_, etag) = self
+            let snapshot = self
                 .pull(&name)
                 .await?
                 .ok_or_else(|| invalid("WebDAV probe disappeared"))?;
+            let Some(etag) = snapshot.strong_etag else {
+                return Ok(WriteStrategy::CompareBeforeOverwrite);
+            };
             if !written(self.put(&name, vec![0x54], Some(&etag)).await?) {
                 return Err(invalid("WebDAV cannot update a matched ETag"));
             }
@@ -230,7 +237,7 @@ impl WebDav {
     async fn unchanged(
         &self,
         name: &str,
-        expected: Option<&(Vec<u8>, String)>,
+        expected: Option<&RemoteSnapshot>,
     ) -> Result<bool, PtiloError> {
         let current = self.pull(name).await?;
         Ok(same_remote(expected, current.as_ref()))
@@ -250,6 +257,17 @@ impl VendorPixivService {
                 load_sync_secrets(conn)?.webdav_password,
             ))
         })?;
+        let webdav = WebDav::new(&config, password)?;
+        self.sync_recommendation_archive(&webdav, &config, account)
+            .await
+    }
+
+    async fn sync_recommendation_archive(
+        &self,
+        webdav: &WebDav,
+        config: &Value,
+        account: i64,
+    ) -> Result<Value, PtiloError> {
         let check = || {
             self.local.with_conn(|conn| {
                 checked_account(conn, Some(account))?;
@@ -264,14 +282,13 @@ impl VendorPixivService {
                 Ok(())
             })
         };
-        let webdav = WebDav::new(&config, password)?;
         let name = resource_name(account);
         let mut strategy = None;
         for _ in 0..3 {
             check()?;
             let remote = webdav.pull(&name).await?;
             let before = match &remote {
-                Some((bytes, _)) => Codec::decode(bytes)?,
+                Some(snapshot) => Codec::decode(&snapshot.bytes)?,
                 None => json!(RecommendationArchive::default()),
             };
             check()?;
@@ -294,20 +311,21 @@ impl VendorPixivService {
             }
             let bytes = Codec::encode(merged)?;
             check()?;
-            let status = match strategy.expect("write strategy verified") {
-                WriteStrategy::Conditional => {
-                    webdav
-                        .put(&name, bytes, remote.as_ref().map(|(_, etag)| etag.as_str()))
-                        .await?
+            let etag = remote
+                .as_ref()
+                .and_then(|snapshot| snapshot.strong_etag.as_deref());
+            let status = if strategy == Some(WriteStrategy::Conditional)
+                && (remote.is_none() || etag.is_some())
+            {
+                webdav.put(&name, bytes, etag).await?
+            } else {
+                // A snapshot without a strong validator cannot use If-Match.
+                // Compare its bytes again and re-merge if the remote changed.
+                if !webdav.unchanged(&name, remote.as_ref()).await? {
+                    continue;
                 }
-                WriteStrategy::CompareBeforeOverwrite => {
-                    // The provider cannot do a server-side CAS. Do not blindly
-                    // overwrite a snapshot that changed after the initial pull.
-                    if !webdav.unchanged(&name, remote.as_ref()).await? {
-                        continue;
-                    }
-                    webdav.put_unconditional(&name, bytes).await?
-                }
+                check()?;
+                webdav.put_unconditional(&name, bytes).await?
             };
             if written(status) {
                 return Ok(envelope(json!({"changed":true})));
@@ -332,10 +350,10 @@ fn write_strategy(create_again: StatusCode, stale_update: StatusCode) -> WriteSt
     }
 }
 
-fn same_remote(expected: Option<&(Vec<u8>, String)>, current: Option<&(Vec<u8>, String)>) -> bool {
+fn same_remote(expected: Option<&RemoteSnapshot>, current: Option<&RemoteSnapshot>) -> bool {
     match (expected, current) {
         (None, None) => true,
-        (Some((expected, _)), Some((actual, _))) => expected == actual,
+        (Some(expected), Some(actual)) => expected.bytes == actual.bytes,
         _ => false,
     }
 }
@@ -370,49 +388,4 @@ fn network_error(error: reqwest::Error) -> PtiloError {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn recommendation_history_plain_archive_round_trips_without_key() {
-        let archive = json!({"batches":[],"deleted":["dead"],"clearedThrough":23});
-        let bytes = Codec::encode(&archive).unwrap();
-        assert!(is_gzip(&bytes));
-        assert_eq!(Codec::decode(&bytes).unwrap(), archive);
-        assert!(resource_name(42).ends_with("-recommendations-v2.json.gz"));
-    }
-
-    #[test]
-    fn non_conditional_servers_use_the_compatibility_strategy() {
-        assert_eq!(
-            write_strategy(
-                StatusCode::PRECONDITION_FAILED,
-                StatusCode::PRECONDITION_FAILED
-            ),
-            WriteStrategy::Conditional
-        );
-        assert_eq!(
-            write_strategy(StatusCode::OK, StatusCode::OK),
-            WriteStrategy::CompareBeforeOverwrite
-        );
-    }
-
-    #[test]
-    fn compare_before_overwrite_only_accepts_an_unchanged_remote() {
-        let expected = (vec![1, 2, 3], String::from("\"old\""));
-        let same = (vec![1, 2, 3], String::from("\"new\""));
-        let changed = (vec![1, 2, 4], String::from("\"old\""));
-        assert!(same_remote(Some(&expected), Some(&same)));
-        assert!(!same_remote(Some(&expected), Some(&changed)));
-        assert!(same_remote(None, None));
-        assert!(!same_remote(None, Some(&same)));
-    }
-
-    #[test]
-    fn recommendation_history_rejects_legacy_encrypted_envelope() {
-        // Legacy v1 envelope: version byte 1 + nonce + ciphertext, not gzip.
-        let legacy = [&[1u8][..], &[0u8; 40]].concat();
-        assert!(Codec::decode(&legacy).is_err());
-        assert!(strong_etag("\"tag\""));
-        assert!(!strong_etag("W/\"tag\""));
-    }
-}
+mod tests;

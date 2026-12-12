@@ -47,6 +47,48 @@ void main() {
     expect(controller.feed(type).items, isEmpty);
   });
 
+  testWidgets('WebDAV sync reloads the visible history after merging', (
+    tester,
+  ) async {
+    final transport = _HistoryTransport();
+    final controller = PtiloWorkspaceController(
+      client: PtiloCoreClient(transport: transport),
+    );
+    addTearDown(controller.dispose);
+    controller.resetRecommendationAccount(42);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PtiloRecommendationHistoryView(
+              controller: controller,
+              onOpenDetail: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(t.ptilo.recommend_history_batches(count: 1)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip(t.ptilo.recommend_history_sync));
+    await tester.pumpAndSettle();
+
+    expect(transport.calls.map((call) => call.$1), [
+      'recommendation_history.list',
+      'recommendation_history.sync_webdav',
+      'recommendation_history.list',
+    ]);
+    expect(transport.calls[1].$2['accountId'], 42);
+    expect(
+      find.text(t.ptilo.recommend_history_batches(count: 2)),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'narrow history list locates a unique batch and opens saved detail',
     (tester) async {
@@ -99,6 +141,7 @@ void main() {
 final class _HistoryTransport implements PtiloCoreTransport {
   _HistoryTransport({this.gate});
   final Completer<void>? gate;
+  bool _synced = false;
   final calls = <(String, Map<String, Object?>)>[];
 
   static const batch = {
@@ -124,6 +167,7 @@ final class _HistoryTransport implements PtiloCoreTransport {
   ]) async {
     calls.add((method, params));
     await gate?.future;
+    if (method == 'recommendation_history.sync_webdav') _synced = true;
     final data = switch (method) {
       'recommendation_history.feed' when params['offset'] == 3 => {
         'batchId': 'abcde123',
@@ -147,8 +191,14 @@ final class _HistoryTransport implements PtiloCoreTransport {
       'recommendation_history.list' => {
         'entries': [
           {'batch': batch, 'preview': <Object?>[]},
+          if (_synced)
+            {
+              'batch': {...batch, 'id': 'def12345'},
+              'preview': <Object?>[],
+            },
         ],
       },
+      'recommendation_history.sync_webdav' => {'changed': true},
       'recommendation_history.detail' => {
         'batch': batch,
         'items': [
