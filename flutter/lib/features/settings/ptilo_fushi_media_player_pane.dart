@@ -65,7 +65,7 @@ String _fushiDisplayTitle(String raw) {
 }
 
 /// Ptilo 设置「Fushi 播放器」专门测试与配置面板：
-/// - 默认走 `MediaPlayerBackendKind.fushi`（优先 `FushiMediaHostRegistry` 宿主适配器，
+/// - 选择 Fushi 后走 `MediaPlayerBackendKind.fushi`（优先 `FushiMediaHostRegistry` 宿主适配器，
 ///   独立运行时自动落至 `FushiExtractedMediaBackend` / `FushiStandaloneVideoController`）；
 /// - 支持流媒体直链（HLS/DASH/MP4/RTSP/RTMP + 自定义 HTTP 头）与本地视频文件选择播放；
 /// - 支持最近测试历史回放、全屏测试弹窗以及与 Rossi MPV 后端的实时对照切换。

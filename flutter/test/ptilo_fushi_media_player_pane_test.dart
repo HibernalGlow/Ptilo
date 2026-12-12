@@ -23,6 +23,7 @@ void main() {
     final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
     final store = PtiloSettingsStore(client: client);
     addTearDown(store.dispose);
+    await store.setValue('media.playerBackend', 'fushi');
 
     VideoPageTarget? lastTarget;
     VideoPageSettings? lastSettings;

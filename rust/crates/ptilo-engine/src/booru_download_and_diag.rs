@@ -4,10 +4,14 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use ptilo_contracts::PtiloError;
-use reqwest::header::{AUTHORIZATION, COOKIE, HeaderMap, HeaderValue, RANGE, REFERER, USER_AGENT};
+use reqwest::header::{AUTHORIZATION, COOKIE, HeaderMap, HeaderValue, REFERER, USER_AGENT};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
+mod transfer;
+mod video_attachment;
+
+pub use transfer::{execute_range_download, part_file_for, plan_http_range_resume};
+pub(crate) use video_attachment::video_attachment_slot;
 
 /// SQLite schema for persisted Booru download tasks (aligned with Ptilo `51d5aa4a1`).
 pub const BOORU_DOWNLOAD_TABLES_SQL: &str = r#"
@@ -59,6 +63,10 @@ pub fn freya_default_downloads_dir() -> PathBuf {
 /// Reads the user's configured `download.desktopDownloadDir` from `ptilo_settings_kv` if set,
 /// otherwise returns `.freya/projects/ptilo/downloads`.
 pub fn resolve_default_downloads_root(conn: Option<&Connection>) -> PathBuf {
+    configured_downloads_root(conn).unwrap_or_else(freya_default_downloads_dir)
+}
+
+fn configured_downloads_root(conn: Option<&Connection>) -> Option<PathBuf> {
     if let Some(c) = conn {
         let custom: Option<String> = c
             .query_row(
@@ -72,19 +80,10 @@ pub fn resolve_default_downloads_root(conn: Option<&Connection>) -> PathBuf {
         if let Some(raw) = custom
             && !raw.trim().is_empty()
         {
-            return expand_tilde_path(&raw);
+            return Some(expand_tilde_path(&raw));
         }
     }
-    freya_default_downloads_dir()
-}
-
-pub fn part_file_for(dest_path: &str) -> PathBuf {
-    let dest = Path::new(dest_path);
-    let fname = dest
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("download.bin");
-    dest.with_file_name(format!("{fname}.part"))
+    None
 }
 
 pub fn resolve_destination_path(
@@ -100,23 +99,6 @@ pub fn resolve_destination_path(
     Path::new(root_dir)
         .join(safe_source)
         .join(format!("{safe_id}.{ext}"))
-}
-
-pub fn plan_http_range_resume(dest_file_path: &str) -> Value {
-    let part = part_file_for(dest_file_path);
-    let existing = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-    let range_header = if existing > 0 {
-        Some(format!("bytes={existing}-"))
-    } else {
-        None
-    };
-    json!({
-        "destFilePath": dest_file_path,
-        "partFilePath": part.to_string_lossy(),
-        "existingBytes": existing,
-        "isResume": existing > 0,
-        "rangeHeader": range_header,
-    })
 }
 
 /// Builds the engine-specific probe URL for connectivity & credential diagnostics.
@@ -336,117 +318,6 @@ pub fn try_dispatch_booru_download_local(
         _ => return Ok(None),
     };
     Ok(Some(out))
-}
-
-/// Executes an actual HTTP Range-resumable download for a single persisted task.
-pub async fn execute_range_download(
-    media_url: &str,
-    dest_file_path: &str,
-    referer: Option<&str>,
-    cookie: Option<&str>,
-    user_agent: Option<&str>,
-    proxy_url: Option<&str>,
-) -> Result<(u64, u64, bool), PtiloError> {
-    let dest = PathBuf::from(dest_file_path);
-    if let Some(parent) = dest.parent() {
-        tokio::fs::create_dir_all(parent).await.map_err(io_err)?;
-    }
-    let part = part_file_for(dest_file_path);
-    let existing = tokio::fs::metadata(&part)
-        .await
-        .map(|m| m.len())
-        .unwrap_or(0);
-
-    let client = build_http_client(proxy_url, 30)?;
-    let mut headers = HeaderMap::new();
-    let ua = user_agent
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(DEFAULT_UA);
-    if let Ok(v) = HeaderValue::from_str(ua) {
-        headers.insert(USER_AGENT, v);
-    }
-    if let Some(r) = referer.filter(|s| !s.trim().is_empty())
-        && let Ok(v) = HeaderValue::from_str(r)
-    {
-        headers.insert(REFERER, v);
-    }
-    if let Some(c) = cookie.filter(|s| !s.trim().is_empty())
-        && let Ok(v) = HeaderValue::from_str(c)
-    {
-        headers.insert(COOKIE, v);
-    }
-    if existing > 0
-        && let Ok(v) = HeaderValue::from_str(&format!("bytes={existing}-"))
-    {
-        headers.insert(RANGE, v);
-    }
-
-    let mut resp = client
-        .get(media_url)
-        .headers(headers)
-        .send()
-        .await
-        .map_err(|e| PtiloError::Internal {
-            message: format!("download request failed: {e}"),
-        })?;
-
-    let status = resp.status().as_u16();
-    if status == 416 && existing > 0 {
-        if dest.exists() {
-            let _ = tokio::fs::remove_file(&dest).await;
-        }
-        tokio::fs::rename(&part, &dest).await.map_err(io_err)?;
-        let len = tokio::fs::metadata(&dest)
-            .await
-            .map(|m| m.len())
-            .unwrap_or(existing);
-        return Ok((len, len, true));
-    }
-    if !(200..=299).contains(&status) {
-        return Err(PtiloError::Internal {
-            message: format!("下载失败（HTTP {status}）"),
-        });
-    }
-
-    let is_partial = status == 206 && existing > 0;
-    let content_len = resp.content_length().unwrap_or(0);
-    let start_offset = if is_partial { existing } else { 0 };
-    let total = if content_len > 0 {
-        start_offset + content_len
-    } else {
-        0
-    };
-
-    let mut file = if is_partial {
-        tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&part)
-            .await
-            .map_err(io_err)?
-    } else {
-        tokio::fs::File::create(&part).await.map_err(io_err)?
-    };
-
-    let mut downloaded = start_offset;
-    while let Some(chunk) = resp.chunk().await.map_err(|e| PtiloError::Internal {
-        message: format!("download stream failed: {e}"),
-    })? {
-        file.write_all(&chunk).await.map_err(io_err)?;
-        downloaded += chunk.len() as u64;
-    }
-    file.flush().await.map_err(io_err)?;
-    drop(file);
-
-    if dest.exists() {
-        let _ = tokio::fs::remove_file(&dest).await;
-    }
-    tokio::fs::rename(&part, &dest).await.map_err(io_err)?;
-    let final_size = tokio::fs::metadata(&dest)
-        .await
-        .map(|m| m.len())
-        .unwrap_or(downloaded);
-    Ok((final_size, total.max(final_size), is_partial))
 }
 
 /// Async live site connectivity diagnostics (`booru.diagnose_site`).
@@ -687,14 +558,10 @@ fn build_site_headers(engine: &str, base_url: &str, params: &Value) -> HeaderMap
 }
 
 fn enqueue_one(conn: &Connection, p: &Value, now_ms: i64) -> Result<(bool, Value), PtiloError> {
-    let key = req_key(p)?;
-    if let Some(existing) = get_task(conn, &key)? {
-        let st = existing["state"].as_str().unwrap_or("");
-        if st != "FAILED" && st != "CANCELLED" {
-            return Ok((false, existing));
-        }
-    }
-    let (src_def, nid_def) = key.split_once(':').unwrap_or(("booru", key.as_str()));
+    let requested_key = req_key(p)?;
+    let (src_def, nid_def) = requested_key
+        .split_once(':')
+        .unwrap_or(("booru", requested_key.as_str()));
     let source_id = p.get("sourceId").and_then(Value::as_str).unwrap_or(src_def);
     let native_id = p.get("nativeId").and_then(Value::as_str).unwrap_or(nid_def);
     let display = p
@@ -708,20 +575,36 @@ fn enqueue_one(conn: &Connection, p: &Value, now_ms: i64) -> Result<(bool, Value
             message: "missing mediaUrl".into(),
         });
     }
+    let is_video = p.get("videoAttachment").and_then(Value::as_bool) == Some(true);
+    let video_slot = is_video.then(|| video_attachment_slot(media_url));
+    let key = video_slot.as_ref().map_or(requested_key.clone(), |slot| {
+        format!("{source_id}:{native_id}:{slot}")
+    });
+    if let Some(existing) = get_task(conn, &key)? {
+        let st = existing["state"].as_str().unwrap_or("");
+        if st != "FAILED" && st != "CANCELLED" {
+            return Ok((false, existing));
+        }
+    }
     let dest = p
         .get("destFilePath")
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| {
-            let default_root = resolve_default_downloads_root(Some(conn));
-            let root_owned = p
+            let root = p
                 .get("rootDir")
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(expand_tilde_path)
-                .unwrap_or(default_root);
+                .or_else(|| configured_downloads_root(Some(conn)));
+            if let Some(slot) = video_slot {
+                return video_attachment::destination(root, source_id, native_id, media_url, &slot)
+                    .to_string_lossy()
+                    .into_owned();
+            }
+            let root_owned = root.unwrap_or_else(freya_default_downloads_dir);
             resolve_destination_path(
                 &root_owned.to_string_lossy(),
                 source_id,
@@ -1088,12 +971,6 @@ fn guess_extension(url: &str, ext_hint: Option<&str>) -> String {
 }
 
 fn sql_err(err: rusqlite::Error) -> PtiloError {
-    PtiloError::Storage {
-        message: err.to_string(),
-    }
-}
-
-fn io_err(err: std::io::Error) -> PtiloError {
     PtiloError::Storage {
         message: err.to_string(),
     }

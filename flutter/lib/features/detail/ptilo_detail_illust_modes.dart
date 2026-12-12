@@ -485,6 +485,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         artwork: artwork,
         urls: pages.where(artwork.videoUrls.contains).toList(growable: false),
         selectedUrl: pages[index],
+        controller: widget.controller,
         settingsStore: widget.settingsStore,
       );
       return;

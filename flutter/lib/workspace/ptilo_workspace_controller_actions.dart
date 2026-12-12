@@ -633,6 +633,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
           mediaUrl: task.mediaUrl,
           rootDir: baseDir.isNotEmpty ? baseDir : null,
           destFilePath: task.outputPath.isNotEmpty ? task.outputPath : null,
+          videoAttachment: task.taskId.startsWith(
+            '${task.sourceId}:${task.nativeId}:video-',
+          ),
         );
         final out = ((res['destFilePath'] as String?) ?? '').trim();
         if (out.isNotEmpty) resolvedOut = out;

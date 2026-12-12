@@ -15,7 +15,7 @@ class PtiloMediaPreferences {
   final PtiloSettingsStore? store;
 
   MediaPlayerBackendKind get backend => MediaPlayerBackendKind.parse(
-    store?.stringValue(backendKey, 'fushi') ?? 'fushi',
+    store?.stringValue(backendKey, MediaPlayerBackendKind.rossi.name),
   );
   bool get hardwareDecode => store?.boolValue(hardwareDecodeKey, true) ?? true;
   bool get deinterlace => store?.boolValue(deinterlaceKey, false) ?? false;
@@ -29,7 +29,10 @@ class PtiloMediaPreferences {
     _ => BoxFit.contain,
   };
 
-  VideoPageSettings settings(BuildContext context) => VideoPageSettings(
+  VideoPageSettings settings(
+    BuildContext context, {
+    MediaPlayerBackendKind? sessionBackend,
+  }) => VideoPageSettings(
     autoplay: autoplay,
     controlsPinned: controlsPinned,
     hardwareDecode: hardwareDecode,
@@ -37,6 +40,6 @@ class PtiloMediaPreferences {
     reduceMotion:
         (store?.boolValue('appearance.reducedMotion', false) ?? false) ||
         MediaQuery.disableAnimationsOf(context),
-    playerBackend: backend,
+    playerBackend: sessionBackend ?? backend,
   );
 }
