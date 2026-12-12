@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_media_preferences.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_media_player/venire_media_player.dart';
 
 Future<void> showPtiloExternalVideoPlayer(
@@ -10,6 +13,7 @@ Future<void> showPtiloExternalVideoPlayer(
   required PtiloArtworkItem artwork,
   required List<String> urls,
   required String selectedUrl,
+  required PtiloWorkspaceController controller,
   required PtiloSettingsStore? settingsStore,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute<void>(
@@ -18,6 +22,7 @@ Future<void> showPtiloExternalVideoPlayer(
       artwork: artwork,
       urls: urls,
       selectedUrl: selectedUrl,
+      controller: controller,
       settingsStore: settingsStore,
     ),
   ),
@@ -28,12 +33,14 @@ class _ExternalVideoPlayer extends StatefulWidget {
     required this.artwork,
     required this.urls,
     required this.selectedUrl,
+    required this.controller,
     required this.settingsStore,
   });
 
   final PtiloArtworkItem artwork;
   final List<String> urls;
   final String selectedUrl;
+  final PtiloWorkspaceController controller;
   final PtiloSettingsStore? settingsStore;
 
   @override
@@ -57,6 +64,33 @@ class _ExternalVideoPlayerState extends State<_ExternalVideoPlayer> {
   ];
   late int _index = widget.urls.indexOf(widget.selectedUrl);
   bool _fullscreen = false;
+  MediaPlayerBackendKind? _sessionBackend;
+
+  Future<String?> _download(MediaPlaylistItem item) async {
+    final controller = widget.controller;
+    try {
+      final result = await controller.client.enqueueAndExecuteExternalDownload(
+        sourceId: widget.artwork.sourceId,
+        nativeId: widget.artwork.id,
+        title: item.title,
+        mediaUrl: item.source,
+        headers: item.headers,
+        videoAttachment: true,
+      );
+      return result['destFilePath'] as String?;
+    } finally {
+      await controller.refreshDownloadTasks();
+    }
+  }
+
+  void _changeBackend(MediaPlayerBackendKind kind) {
+    final store = widget.settingsStore;
+    if (store != null) {
+      unawaited(store.setValue(PtiloMediaPreferences.backendKey, kind.name));
+    } else {
+      setState(() => _sessionBackend = kind);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -74,22 +108,30 @@ class _ExternalVideoPlayerState extends State<_ExternalVideoPlayer> {
               pageIndex: _index,
               progressKey: item.id,
               headers: item.headers,
-              resolveDirectPath: () async => item.source,
+              resolveDirectPath: () async =>
+                  await widget.controller.client.findDownloadedExternalVideo(
+                    source: widget.artwork.sourceId,
+                    workId: widget.artwork.id,
+                    mediaUrl: item.source,
+                  ) ??
+                  item.source,
               readBytes: () async => null,
             ),
-            settings: preferences.settings(context),
+            settings: preferences.settings(
+              context,
+              sessionBackend: _sessionBackend,
+            ),
             fit: preferences.fit,
             playlist: _items,
             currentPlaylistIndex: _index,
             onPlaylistItemRequested: (index, _) =>
                 setState(() => _index = index),
             onFullscreen: () => setState(() => _fullscreen = !_fullscreen),
-            onBackendChanged: widget.settingsStore == null
-                ? null
-                : (kind) => widget.settingsStore!.setValue(
-                    PtiloMediaPreferences.backendKey,
-                    kind.name,
-                  ),
+            onBackendChanged: _changeBackend,
+            onDownload: () => _download(item),
+            onRevealDownload: (path) => unawaited(
+              widget.controller.openDownloadDirectory(specificPath: path),
+            ),
             onControlsPinnedChanged: (pinned) => widget.settingsStore?.setValue(
               PtiloMediaPreferences.controlsPinnedKey,
               pinned,

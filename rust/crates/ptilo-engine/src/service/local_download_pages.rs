@@ -407,15 +407,23 @@ impl VendorPixivService {
                             Some(format!("{source_id}:{nid}"))
                         }
                     });
+                let attachment_slot = canonical_key.as_deref().and_then(|key| {
+                    let slot = crate::booru_download_and_diag::video_attachment_slot(media_url);
+                    key.rsplit_once(':')
+                        .is_some_and(|(_, suffix)| suffix == slot)
+                        .then_some(slot)
+                });
                 if let Some(ref key) = canonical_key {
-                    let _ = self.local.with_conn(|c| {
+                    let claimed = self.local.with_conn(|c| {
                         c.execute(
-                            "UPDATE ptilo_booru_downloads SET state = 'RUNNING', errorMessage = NULL, updatedAt = ?1 WHERE canonicalKey = ?2;",
+                            "UPDATE ptilo_booru_downloads SET state = 'RUNNING', errorMessage = NULL, updatedAt = ?1 WHERE canonicalKey = ?2 AND state != 'RUNNING';",
                             rusqlite::params![now_ms, key],
                         )
-                        .map_err(storage_error)?;
-                        Ok(())
+                        .map_err(storage_error)
                     });
+                    if attachment_slot.is_some() && claimed? == 0 {
+                        return Err(storage_error("Video download is already running"));
+                    }
                 }
                 let dl_res = crate::booru_download_and_diag::execute_range_download(
                     media_url,
@@ -472,16 +480,22 @@ impl VendorPixivService {
                         })
                 {
                     let ext = extract_extension(dest);
-                    let kind = SharedMediaKind::from_extension(&ext);
-                    let slot = params
-                        .get("slot")
-                        .and_then(Value::as_str)
-                        .unwrap_or(if kind == SharedMediaKind::Video {
-                            "video"
-                        } else {
-                            "p0"
-                        })
-                        .to_string();
+                    let kind = if attachment_slot.is_some() {
+                        SharedMediaKind::Video
+                    } else {
+                        SharedMediaKind::from_extension(&ext)
+                    };
+                    let slot = attachment_slot.unwrap_or_else(|| {
+                        params
+                            .get("slot")
+                            .and_then(Value::as_str)
+                            .unwrap_or(if kind == SharedMediaKind::Video {
+                                "video"
+                            } else {
+                                "p0"
+                            })
+                            .to_string()
+                    });
                     let _ = register_shared_asset_async(
                         source_id.to_string(),
                         work_id,
