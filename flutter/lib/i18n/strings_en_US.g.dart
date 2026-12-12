@@ -40,6 +40,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 
 	// Translations
 	@override late final _Translations$ptilo$en_US ptilo = _Translations$ptilo$en_US._(_root);
+	@override late final _Translations$novelDownloadStudio$en_US novelDownloadStudio = _Translations$novelDownloadStudio$en_US._(_root);
 }
 
 // Path: ptilo
@@ -1139,6 +1140,8 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get stage_notif_pos_below => 'Below top bar';
 	@override String get stage_notif_pos_top_end => 'Top right';
 	@override String get expand => 'Expand';
+	@override String get settings_sidebar_order_title => 'Settings Sidebar Order';
+	@override String get settings_sidebar_order_hint => 'Drag to reorder. The default follows the settings home layout.';
 	@override String get nav_customize_title => 'Customize Dock & Navigation';
 	@override String get nav_customize_hint => 'Drag to reorder, or hide and move quick actions.';
 	@override String get nav_customize_desktop_tab => 'Desktop Sidebar';
@@ -1247,6 +1250,42 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String preset_gallery_collected({required Object ph1}) => '${ph1} collected';
 	@override String get preset_gallery_layout_switch => 'Switch layout';
 	@override String get preset_gallery_layout_switch_tooltip => 'Switch layout (long-press for density)';
+}
+
+// Path: novelDownloadStudio
+class _Translations$novelDownloadStudio$en_US extends Translations$novelDownloadStudio$zh_CN {
+	_Translations$novelDownloadStudio$en_US._(TranslationsEnUs root) : this._root = root, super.internal(root);
+
+	final TranslationsEnUs _root; // ignore: unused_field
+
+	// Translations
+	@override String get merge => 'Merge into one';
+	@override String get individual => 'Download separately';
+	@override String get mergeDownload => 'Download merged book';
+	@override String get batchDownload => 'Download selected';
+	@override String get downloadSeries => 'Download series';
+	@override String get bookTitle => 'Book title (optional)';
+	@override String get smartOrder => 'Smart order';
+	@override String get seriesOrder => 'Group by series';
+	@override String get authorOrder => 'Group by author';
+	@override String get titleAscending => 'Title ascending';
+	@override String get titleDescending => 'Title descending';
+	@override String get oldestFirst => 'Oldest published first';
+	@override String get newestFirst => 'Newest published first';
+	@override String get mostBookmarked => 'Most bookmarked first';
+	@override String get shortestFirst => 'Shortest first';
+	@override String get longestFirst => 'Longest first';
+	@override String get manualOrder => 'Manual order';
+	@override String get moveUp => 'Move up';
+	@override String get moveDown => 'Move down';
+	@override String get search => 'Filter novels';
+	@override String get selectAll => 'Select all';
+	@override String get selectNone => 'Deselect all';
+	@override String selected({required Object count, required Object total}) => 'Selected ${count} / ${total}';
+	@override String completed({required Object done, required Object total}) => 'Completed ${done} / ${total} novels';
+	@override String failed({required Object error}) => 'Operation failed: ${error}';
+	@override String get empty => 'No novels to download';
+	@override String get retry => 'Retry';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -2351,6 +2390,8 @@ extension on TranslationsEnUs {
 			'ptilo.stage_notif_pos_below' => 'Below top bar',
 			'ptilo.stage_notif_pos_top_end' => 'Top right',
 			'ptilo.expand' => 'Expand',
+			'ptilo.settings_sidebar_order_title' => 'Settings Sidebar Order',
+			'ptilo.settings_sidebar_order_hint' => 'Drag to reorder. The default follows the settings home layout.',
 			'ptilo.nav_customize_title' => 'Customize Dock & Navigation',
 			'ptilo.nav_customize_hint' => 'Drag to reorder, or hide and move quick actions.',
 			'ptilo.nav_customize_desktop_tab' => 'Desktop Sidebar',
@@ -2459,6 +2500,33 @@ extension on TranslationsEnUs {
 			'ptilo.preset_gallery_collected' => ({required Object ph1}) => '${ph1} collected',
 			'ptilo.preset_gallery_layout_switch' => 'Switch layout',
 			'ptilo.preset_gallery_layout_switch_tooltip' => 'Switch layout (long-press for density)',
+			'novelDownloadStudio.merge' => 'Merge into one',
+			'novelDownloadStudio.individual' => 'Download separately',
+			'novelDownloadStudio.mergeDownload' => 'Download merged book',
+			'novelDownloadStudio.batchDownload' => 'Download selected',
+			'novelDownloadStudio.downloadSeries' => 'Download series',
+			'novelDownloadStudio.bookTitle' => 'Book title (optional)',
+			'novelDownloadStudio.smartOrder' => 'Smart order',
+			'novelDownloadStudio.seriesOrder' => 'Group by series',
+			'novelDownloadStudio.authorOrder' => 'Group by author',
+			'novelDownloadStudio.titleAscending' => 'Title ascending',
+			'novelDownloadStudio.titleDescending' => 'Title descending',
+			'novelDownloadStudio.oldestFirst' => 'Oldest published first',
+			'novelDownloadStudio.newestFirst' => 'Newest published first',
+			'novelDownloadStudio.mostBookmarked' => 'Most bookmarked first',
+			'novelDownloadStudio.shortestFirst' => 'Shortest first',
+			'novelDownloadStudio.longestFirst' => 'Longest first',
+			'novelDownloadStudio.manualOrder' => 'Manual order',
+			'novelDownloadStudio.moveUp' => 'Move up',
+			'novelDownloadStudio.moveDown' => 'Move down',
+			'novelDownloadStudio.search' => 'Filter novels',
+			'novelDownloadStudio.selectAll' => 'Select all',
+			'novelDownloadStudio.selectNone' => 'Deselect all',
+			'novelDownloadStudio.selected' => ({required Object count, required Object total}) => 'Selected ${count} / ${total}',
+			'novelDownloadStudio.completed' => ({required Object done, required Object total}) => 'Completed ${done} / ${total} novels',
+			'novelDownloadStudio.failed' => ({required Object error}) => 'Operation failed: ${error}',
+			'novelDownloadStudio.empty' => 'No novels to download',
+			'novelDownloadStudio.retry' => 'Retry',
 			_ => null,
 		};
 	}
