@@ -224,11 +224,16 @@ extension PtiloWorkspaceStateBridge on PtiloWorkspaceController {
     final pageStr = downloadPadPageNumber
         ? effectivePage.toString().padLeft(2, '0')
         : '$effectivePage';
+    final pagePadded3 = effectivePage.toString().padLeft(3, '0');
     final fileName = downloadPathTemplate
         .replaceAll('{source}', art.sourceId)
         .replaceAll('{artist}', art.artistName)
+        .replaceAll('{author}', art.artistName)
+        .replaceAll('{artist_id}', art.artistId)
         .replaceAll('{id}', art.id)
+        .replaceAll('{work_id}', art.id)
         .replaceAll('{title}', art.title)
+        .replaceAll('{page:000}', pagePadded3)
         .replaceAll('{page}', pageStr)
         .replaceAll('{ext}', 'png');
     return prefix.isEmpty ? fileName : '${prefix.join('/')}/$fileName';

@@ -67,6 +67,9 @@ class PtiloCardInformation {
     this.showR18Badge = true,
     this.borderWidth = 0,
     this.elevation = 1,
+    this.masonryHorizontalMode = false,
+    this.masonryHoverMagnifier = false,
+    this.socialHorizontalMode = false,
   }) : tagDisplayMode =
            tagDisplayMode ??
            (showTags
@@ -101,6 +104,9 @@ class PtiloCardInformation {
         .intValue('cards.cardElevationDp', 1)
         .clamp(0, 12)
         .toDouble(),
+    masonryHorizontalMode: store.boolValue('cards.masonryHorizontalMode', false),
+    masonryHoverMagnifier: store.boolValue('cards.masonryHoverMagnifier', false),
+    socialHorizontalMode: store.boolValue('cards.socialHorizontalMode', false),
   );
 
   final bool showTitle;
@@ -119,6 +125,9 @@ class PtiloCardInformation {
   final bool showR18Badge;
   final double borderWidth;
   final double elevation;
+  final bool masonryHorizontalMode;
+  final bool masonryHoverMagnifier;
+  final bool socialHorizontalMode;
 
   bool get showTags => tagDisplayMode != PtiloCardTagDisplayMode.off;
   bool get showFavoriteTagsOnly =>

@@ -10,17 +10,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                 : _controller.activeHotShelfList)
             .take(12)
             .toList(growable: false);
-    final headerConfig = loadPtiloTopBarCustomization(
-      _settingsStore,
-    ).resolveForPage(PtiloTopBarPageIds.recommend);
     final brandTitle = _workspaceRegistry.activeWorkspace?.name ?? 'Ptilo';
-    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
-      onSync: _controller.triggerCloudSync,
-      onOpenSettings: () => _onSelectTab(PtiloTab.settings),
-      onOpenSearch: () => _onSelectTab(PtiloTab.search),
-      onOpenQuickReview: () => _onSelectTab(PtiloTab.quickReview),
-      onRefresh: () => _controller.loadRecommendFeed(refresh: true),
-    );
     final recommendTabs = [
       PtiloHeaderTabOption<int>(
         value: 0,
@@ -104,17 +94,6 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
       ),
     ];
 
-    void openTopBarCustomizer() => showPtiloTopBarCustomizer(
-      context,
-      settingsStore: _settingsStore,
-      pageId: PtiloTopBarPageIds.recommend,
-      pageTitle: PtiloTopBarPageIds.labelOf(PtiloTopBarPageIds.recommend),
-      topBarSpecs: topBarSpecs,
-      pageActionSpecs: pageActionSpecs,
-      sampleTabs: recommendTabs,
-      brandTitle: brandTitle,
-    );
-
     return PtiloRecommendationPaging(
       enabled:
           _controller.autoLoadMoreRecommendations && _mobileSegmentIndex == 0,
@@ -133,14 +112,22 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    PtiloMobileBrandTopBar(
-                      config: headerConfig,
-                      actionSpecs: topBarSpecs,
+                    PtiloTopBarPageHost<int>(
+                      pageId: PtiloTopBarPageIds.recommend,
+                      settingsStore: _settingsStore,
+                      brandTitle: brandTitle,
+                      showBrandBar: true,
+                      brandRowSpacing: 10,
+                      topBarBubble: _buildMobileTopBarBubble(),
+                      onSync: _controller.triggerCloudSync,
+                      onOpenSettings: () => _onSelectTab(PtiloTab.settings),
                       onOpenSearch: () => _onSelectTab(PtiloTab.search),
                       onSubmitSearch: _openTagSearch,
-                      onOpenCustomize: openTopBarCustomizer,
-                      workspaceBubble: _buildMobileTopBarBubble(),
-                      leading: PtiloWorkspaceSwitcherAnchor(
+                      onOpenQuickReview: () =>
+                          _onSelectTab(PtiloTab.quickReview),
+                      onRefresh: () =>
+                          _controller.loadRecommendFeed(refresh: true),
+                      brandLeading: PtiloWorkspaceSwitcherAnchor(
                         key: const ValueKey(
                           'ptilo_mobile_top_bar_workspace_anchor',
                         ),
@@ -167,15 +154,10 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                           ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    PtiloUnifiedControlRow<int>(
-                      config: headerConfig,
-                      actionSpecs: pageActionSpecs,
                       tabs: recommendTabs,
                       selectedTab: _mobileSegmentIndex,
                       onTabChanged: _selectMobileSegment,
-                      onOpenCustomize: openTopBarCustomizer,
+                      pageActionSpecs: pageActionSpecs,
                       maxVisibleActions: 4,
                     ),
                     if (_mobileSegmentIndex == 0) ...[

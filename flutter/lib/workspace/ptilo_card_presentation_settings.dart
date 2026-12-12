@@ -21,18 +21,15 @@ mixin PtiloCardPresentationSettings on ChangeNotifier {
   /// 由宿主实现：把布局模式持久化到后端。
   void persistFeedLayoutMode(String destination, String mode);
 
-  void cycleLayoutMode() {
-    layoutMode = layoutMode.next;
-    layoutModesByDestination['discover'] = layoutMode;
-    notifyListeners();
-    persistFeedLayoutMode('discover', layoutMode.name);
-  }
+  /// 瀑布流 ⇄ 信息流（grid 只保留给本地热度榜预设列表）。
+  void cycleLayoutMode() => setLayoutMode(layoutMode.nextSelectable);
 
   void setLayoutMode(PtiloFeedLayoutMode mode) {
-    layoutMode = mode;
-    layoutModesByDestination['discover'] = mode;
+    final effective = mode.normalized;
+    layoutMode = effective;
+    layoutModesByDestination['discover'] = effective;
     notifyListeners();
-    persistFeedLayoutMode('discover', mode.name);
+    persistFeedLayoutMode('discover', effective.name);
   }
 
   void setCardAspectMode(PtiloCardAspectMode mode) {

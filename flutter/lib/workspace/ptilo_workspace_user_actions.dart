@@ -27,6 +27,51 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     );
   }
 
+  /// GAP-ME-004: 复合键 Keep 查询（兼容 `sourceId:id` 与旧数值 `keptIds`）。
+  String canonicalKeepKey(PtiloArtworkItem art) => '${art.sourceId}:${art.id}';
+
+  bool isArtworkKept(PtiloArtworkItem art) {
+    final key = canonicalKeepKey(art);
+    if (stateStore.revision > 0 &&
+        stateStore.current.libraryGuard.accountId != null) {
+      return stateStore.current.libraryGuard.keptKeys.contains(key);
+    }
+    return keptKeys.contains(key) ||
+        (art.mediaType != PtiloMediaLens.novel &&
+            sourceCapabilities.isPixivBacked(art.sourceId) &&
+            art.numericId > 0 &&
+            keptIds.contains(art.numericId));
+  }
+
+  Future<void> toggleKeep(PtiloArtworkItem art) async {
+    final key = canonicalKeepKey(art);
+    final status = await client.toggleKeep(
+      art.numericId,
+      accountId: activeAccountId,
+      sourceId: art.sourceId,
+      nativeId: art.id,
+    );
+    if (status.kept) {
+      keptKeys.add(key);
+      if (art.mediaType != PtiloMediaLens.novel &&
+          sourceCapabilities.isPixivBacked(art.sourceId) &&
+          art.numericId > 0) {
+        keptIds.add(art.numericId);
+      }
+    } else {
+      keptKeys.remove(key);
+      if (art.mediaType != PtiloMediaLens.novel &&
+          sourceCapabilities.isPixivBacked(art.sourceId) &&
+          art.numericId > 0) {
+        keptIds.remove(art.numericId);
+      }
+    }
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.setKept(key, status.kept)));
+    }
+    _notifyWorkspaceListeners();
+  }
+
   Future<void> toggleBookmark(PtiloArtworkItem art) async {
     final wasBookmarked = bookmarkedIds.contains(art.id);
     if (wasBookmarked && !bookmarkAllowUnbookmark) {

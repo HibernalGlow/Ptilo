@@ -46,6 +46,8 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
         }
       case PtiloTab.quickReview:
         unawaited(_controller.syncQuickReviewCloudSilently());
+      case PtiloTab.me:
+        unawaited(_controller.refreshMeOverview());
       default:
         break;
     }

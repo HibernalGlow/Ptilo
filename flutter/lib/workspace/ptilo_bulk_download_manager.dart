@@ -33,12 +33,10 @@ Future<void> showPtiloBulkDownloadManager(
       ),
     );
   }
-  return showModalBottomSheet<void>(
+  return VenireAdaptiveSheet.show<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => FractionallySizedBox(heightFactor: 0.92, child: panel),
+    fitsContent: false,
+    builder: (_, _) => panel,
   );
 }
 
@@ -390,7 +388,6 @@ class _PtiloBulkDownloadManagerPanelState
                       controller: _rootDirCtrl,
                       decoration: const InputDecoration(
                         labelText: '保存根目录',
-                        border: OutlineInputBorder(),
                         isDense: true,
                       ),
                     ),
@@ -409,7 +406,6 @@ class _PtiloBulkDownloadManagerPanelState
                 controller: _templateCtrl,
                 decoration: const InputDecoration(
                   labelText: '文件名模板（变量：{source} {artist} {id} {md5} {rating} {title} {ext}）',
-                  border: OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
@@ -538,7 +534,7 @@ class _PtiloBulkDownloadManagerPanelState
             ],
           ),
         ),
-        const Divider(height: 1),
+        const VenireDivider(height: 1),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           child: Row(
@@ -723,7 +719,7 @@ class _PtiloBulkDownloadManagerPanelState
                   },
                 ),
         ),
-        const Divider(height: 1),
+        const VenireDivider(height: 1),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           child: Row(
