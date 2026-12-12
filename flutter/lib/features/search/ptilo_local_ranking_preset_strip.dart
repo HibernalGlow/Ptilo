@@ -21,18 +21,16 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
   final VoidCallback onBackToList;
 
   Future<void> _openPicker(BuildContext context) {
-    return showModalBottomSheet<void>(
+    return VenireAdaptiveSheet.show<void>(
       context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: PtiloLocalRankingPresetSelector(
-            controller: controller,
-            heroPreset: selected,
-            onSelected: (_) => Navigator.of(sheetContext).pop(),
-          ),
+      fitsContent: true,
+      builder: (sheetContext, scrollController) => SingleChildScrollView(
+        controller: scrollController,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: PtiloLocalRankingPresetSelector(
+          controller: controller,
+          heroPreset: selected,
+          onSelected: (_) => Navigator.of(sheetContext).pop(),
         ),
       ),
     );

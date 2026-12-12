@@ -112,33 +112,72 @@ class PtiloSearchSourceScopeSheet extends StatelessWidget {
                 ],
               ),
             ],
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            if (onOpenLocalPools != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const GlyphIcon(AppGlyphs.box),
-                title: const Text('本地采集池'),
-                onTap: () => _popThen(onOpenLocalPools!),
+            const SizedBox(height: 16),
+            Text('搜索工具', style: labelStyle),
+            const SizedBox(height: 8),
+            Container(
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  ctx,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(20),
               ),
-            if (onOpenVisibilitySettings != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const GlyphIcon(AppGlyphs.eye),
-                title: const Text('图源显隐'),
-                onTap: () => _popThen(onOpenVisibilitySettings!),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (onOpenLocalPools != null)
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      leading: const GlyphIcon(AppGlyphs.box, size: 18),
+                      title: const Text('本地采集池'),
+                      trailing: const GlyphIcon(
+                        AppGlyphs.chevronForward,
+                        size: 16,
+                      ),
+                      onTap: () => _popThen(onOpenLocalPools!),
+                    ),
+                  if (onOpenVisibilitySettings != null)
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      leading: const GlyphIcon(AppGlyphs.eye, size: 18),
+                      title: const Text('图源显隐'),
+                      trailing: const GlyphIcon(
+                        AppGlyphs.chevronForward,
+                        size: 16,
+                      ),
+                      onTap: () => _popThen(onOpenVisibilitySettings!),
+                    ),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: const GlyphIcon(AppGlyphs.sell, size: 18),
+                    title: const Text('标签工作台'),
+                    trailing: const GlyphIcon(
+                      AppGlyphs.chevronForward,
+                      size: 16,
+                    ),
+                    onTap: () => _popThen(onOpenTagWorkspace),
+                  ),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    leading: const GlyphIcon(AppGlyphs.bell, size: 18),
+                    title: const Text('关注与订阅'),
+                    trailing: const GlyphIcon(
+                      AppGlyphs.chevronForward,
+                      size: 16,
+                    ),
+                    onTap: () => _popThen(onOpenSubscriptions),
+                  ),
+                ],
               ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const GlyphIcon(AppGlyphs.sell),
-              title: const Text('标签工作台'),
-              onTap: () => _popThen(onOpenTagWorkspace),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const GlyphIcon(AppGlyphs.bell),
-              title: const Text('关注与订阅'),
-              onTap: () => _popThen(onOpenSubscriptions),
             ),
           ],
         );

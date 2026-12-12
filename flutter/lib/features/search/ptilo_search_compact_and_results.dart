@@ -300,7 +300,7 @@ class PtiloSearchCompactContextStrip extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    const Divider(height: 1),
+                    const VenireDivider(height: 1),
                     if (searchMode == 0 && !isExternal)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -1139,6 +1139,8 @@ class PtiloSearchNovelResultsSliver extends StatelessWidget {
                       url: novel.previewUrl,
                       client: controller.client,
                       fit: BoxFit.cover,
+                      isThumbnail: true,
+                      decodeLogicalWidth: 80,
                       fallbackTopColor: novel.topColor,
                       fallbackBottomColor: novel.bottomColor,
                     ),

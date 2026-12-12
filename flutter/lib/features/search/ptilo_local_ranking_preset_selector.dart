@@ -211,9 +211,6 @@ class _PtiloLocalRankingPresetSelectorState
                       icon: const GlyphIcon(AppGlyphs.close, size: 16),
                       onPressed: () => setState(_filter.clear),
                     ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(999),
-              ),
             ),
           ),
         ],
