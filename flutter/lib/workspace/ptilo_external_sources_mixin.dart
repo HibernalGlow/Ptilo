@@ -5,6 +5,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
+import 'package:ptilo_flutter/core/ptilo_lru_cache.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -468,12 +469,46 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     return works;
   }
 
+  final _externalDetailMedia =
+      PtiloLruMap<(String, String), PtiloExternalDetailMedia>(maxEntries: 100);
+
+  PtiloExternalDetailMedia? externalDetailMedia(PtiloArtworkItem art) =>
+      _externalDetailMedia[(art.sourceId, art.id)];
+
   Future<void> loadExternalArtworkDetailExtras(PtiloArtworkItem art) async {
     final source = sourceRegistry.byId(art.sourceId);
     String captionText = art.caption;
     String? sourceUrl;
 
-    if (source != null) {
+    final engine = resolveRustEngineForSource(art.sourceId);
+    final creds = sourceRegistry.credentialsFor(art.sourceId);
+    final baseUrl = creds.customBaseUrl.trim().isNotEmpty
+        ? creds.customBaseUrl.trim()
+        : source?.descriptor.baseUrl;
+    var loadedRustDetail = false;
+
+    if (isLiveBackend && engine == 'pawchive') {
+      try {
+        final result = await ptiloFetchRustExternalDetail(
+          client: client,
+          engine: engine,
+          artwork: art,
+          credentials: creds,
+          baseUrl: baseUrl,
+        );
+        if (result != null) {
+          captionText = result.detail.caption;
+          sourceUrl = result.sourceUrl;
+          _externalDetailMedia[(art.sourceId, art.id)] = result.media;
+          detailCache[art.id] = result.detail;
+          loadedRustDetail = true;
+          notifyListeners();
+        }
+      } catch (_) {
+        // The search item remains usable if the post was removed or the host is unavailable.
+      }
+    }
+    if (!loadedRustDetail && source != null) {
       try {
         final detailed = await source.fetchWorkDetail(art.id);
         List<SourceWorkComment> comments = detailed?.comments ?? const [];
@@ -491,6 +526,11 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           final resolvedPages = detailed.resolvedPageUrls.isNotEmpty
               ? detailed.resolvedPageUrls
               : art.resolvedMediaUrls;
+          final media = PtiloExternalDetailMedia.fromWork(
+            detailed,
+            resolvedPages,
+          );
+          _externalDetailMedia[(art.sourceId, art.id)] = media;
           detailCache[art.id] = PtiloIllustDetail(
             summary: PtiloIllustSummary(
               id: art.numericId,
@@ -514,7 +554,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
               createDate: detailed.publishedAt?.toIso8601String() ?? '',
             ),
             caption: detailed.description,
-            pageUrls: resolvedPages,
+            pageUrls: media.imagePages,
           );
         }
         if (comments.isNotEmpty) {
@@ -533,13 +573,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     }
 
     // Wave 3: 并发拉取 Rust 翻译注释、相似/关联作品、全引擎评论、画师说明、DText 与云盘外链
-    final engine = resolveRustEngineForSource(art.sourceId);
     if (isLiveBackend && engine != null) {
-      final creds = sourceRegistry.credentialsFor(art.sourceId);
-      final baseUrl = creds.customBaseUrl.trim().isNotEmpty
-          ? creds.customBaseUrl.trim()
-          : source?.descriptor.baseUrl;
-
       Future<Map<String, Object?>?> safeMap(
         Future<Map<String, Object?>> Function() fn,
       ) async {
