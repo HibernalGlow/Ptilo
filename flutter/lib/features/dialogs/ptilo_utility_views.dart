@@ -13,14 +13,13 @@ import 'package:venire_widget_grid/venire_widget_grid.dart';
 export 'package:ptilo_flutter/features/downloads/ptilo_downloads_view.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_stats_widgets.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
-import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 对齐原版 `PtiloStatisticsPage.kt`（`22_statistics.png`）：
@@ -294,13 +293,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
         ? loadPtiloTopBarCustomization(store)
               .resolveForPage(PtiloTopBarPageIds.stats)
         : null;
-    final topBarSpecs = buildPtiloDefaultTopBarSpecs(
-      onSync: widget.onSync,
-      onOpenSettings: widget.onOpenSettings,
-      onOpenSearch: widget.onOpenSearch,
-      onOpenQuickReview: widget.onOpenQuickReview,
-      onRefresh: () => setState(() => _lastStatsSig = -1),
-    );
+
     final statsActionSpecs = <PtiloHeaderActionSpec>[
       PtiloHeaderActionSpec(
         id: 'exportCsv',
@@ -339,105 +332,66 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
           iconBuilder: (_) => VenireAutoGlyphIcon.fromIconData(subTabIcons[i], size: 17),
         ),
     ];
-    final openStatsCustomizer = store == null
-        ? null
-        : () => showPtiloTopBarCustomizer(
-            context,
-            settingsStore: store,
-            pageId: PtiloTopBarPageIds.stats,
-            pageTitle: t.ptilo.data_center,
-            topBarSpecs: topBarSpecs,
-            pageActionSpecs: statsActionSpecs,
-            sampleTabs: subTabOptions,
-            showBrandBarPreview: isPhone && hasBrandHost,
-            supportsMergeRows: false,
-            brandTitle: t.ptilo.data_center,
-            sectionHeaderTitle: t.ptilo.data_center,
-          );
-    final headerRow = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.showBackButton && widget.onBack != null) ...[
-          IconButton.filledTonal(
-            onPressed: widget.onBack,
-            icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
-            tooltip: t.ptilo.back,
-          ),
-          const SizedBox(width: 8),
-        ],
-        Expanded(
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: PtiloWorkspaceTitleAnchor(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  M3EShapeContainer(
-                    kind: M3EShapeKind.clover4Leaf,
-                    width: 14,
-                    height: 14,
-                    color: scheme.primary,
-                    child: const SizedBox.shrink(),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t.ptilo.data_center,
-                          style: textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          t.ptilo.data_statistics_performance_monitoring_center,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        Text(
-                          cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
-                          style: textTheme.labelSmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+    final statsTitleLeading = Flexible(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.showBackButton && widget.onBack != null) ...[
+              IconButton.filledTonal(
+                onPressed: widget.onBack,
+                icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
+                tooltip: t.ptilo.back,
+              ),
+              const SizedBox(width: 8),
+            ],
+            Flexible(
+              child: PtiloWorkspaceTitleAnchor(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    M3EShapeContainer(
+                      kind: M3EShapeKind.clover4Leaf,
+                      width: 14,
+                      height: 14,
+                      color: scheme.primary,
+                      child: const SizedBox.shrink(),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.ptilo.data_center,
+                            style: textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            t.ptilo.data_statistics_performance_monitoring_center,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
-        if (headerConfig != null)
-          PtiloCustomizableActionGroup(
-            specs: statsActionSpecs,
-            rules: headerConfig.pageActions,
-            onOpenCustomize: openStatsCustomizer,
-            size: isPhone ? ConnectedButtonSize.xs : ConnectedButtonSize.s,
-            height: isPhone ? 36 : kPtiloConnectedTabHeight,
-            autoOverflow: headerConfig.pageActions.isEmpty,
-          )
-        else if (!isPhone)
-          ConnectedButtonGroup(
-            size: ConnectedButtonSize.s,
-            items: [
-              ConnectedButtonItem(
-                label: const Text('导出 CSV'),
-                onPressed: () => _exportCsv(stats),
-              ),
-              ConnectedButtonItem(
-                label: Text(t.ptilo.export_json),
-                onPressed: () => _exportJson(stats),
-              ),
-              ConnectedButtonItem(
-                label: const Text('清理'),
-                onPressed: _confirmCleanup,
-              ),
-            ],
-          ),
-      ],
+      ),
     );
 
     return Align(
@@ -454,43 +408,29 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             isPhone ? 110 : 40,
           ),
           children: [
-            if (isPhone && hasBrandHost && headerConfig != null) ...[
-              PtiloMobileBrandTopBar(
-                config: headerConfig,
-                actionSpecs: topBarSpecs,
-                workspaceBubble: widget.topBarBubble,
-                onOpenSearch: widget.onOpenSearch,
-                onSubmitSearch: widget.onSubmitSearch,
-                onOpenCustomize: openStatsCustomizer,
-                leading: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const PtiloBrandLogo(size: 30),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        t.ptilo.data_center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (openStatsCustomizer != null)
-              GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onLongPress: openStatsCustomizer,
-                onSecondaryTap: openStatsCustomizer,
-                child: headerRow,
-              )
-            else
-              headerRow,
+            PtiloTopBarPageHost<int>(
+              pageId: PtiloTopBarPageIds.stats,
+              settingsStore: store,
+              pageTitle: t.ptilo.data_center,
+              brandTitle: t.ptilo.data_center,
+              sectionHeaderTitle: t.ptilo.data_center,
+              showBrandBar: isPhone && hasBrandHost,
+              supportsMergeRows: false,
+              topBarBubble: widget.topBarBubble,
+              onSync: widget.onSync,
+              onOpenSettings: widget.onOpenSettings,
+              onOpenSearch: widget.onOpenSearch,
+              onSubmitSearch: widget.onSubmitSearch,
+              onOpenQuickReview: widget.onOpenQuickReview,
+              onRefresh: () => setState(() => _lastStatsSig = -1),
+              desktopLeading: statsTitleLeading,
+              tabs: subTabOptions,
+              pageActionSpecs: statsActionSpecs,
+              actionSize: isPhone
+                  ? ConnectedButtonSize.xs
+                  : ConnectedButtonSize.s,
+              actionHeight: isPhone ? 36 : kPtiloConnectedTabHeight,
+            ),
             const SizedBox(height: 10),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -623,7 +563,8 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
             const SizedBox(height: 12),
             PtiloStatsSummaryWidgets(controller: c),
             const SizedBox(height: 12),
-            Card(
+            VenireSurfaceCard(
+              padding: EdgeInsets.zero,
               child: ListTile(
                 leading: VenireAutoGlyphIcon.fromIconData(isLive ? Icons.verified_rounded : Icons.science_outlined, color: isLive ? scheme.primary : scheme.tertiary),
                 title: Text(
@@ -659,7 +600,8 @@ class PtiloMeView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
       children: [
-        Card(
+        VenireSurfaceCard(
+          padding: EdgeInsets.zero,
           child: ListTile(
             leading: PtiloAvatarImage(
               url: auth?.activeAvatarUrl ?? '',

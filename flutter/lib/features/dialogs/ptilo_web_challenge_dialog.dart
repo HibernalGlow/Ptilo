@@ -58,14 +58,13 @@ Future<bool?> showPtiloWebChallengeSheet(
       ),
     );
   }
-  return showModalBottomSheet<bool>(
+  return VenireAdaptiveSheet.show<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: FractionallySizedBox(heightFactor: 0.88, child: child),
+    fitsContent: false,
+    detents: const [0.88],
+    builder: (sheetCtx, _) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom),
+      child: child,
     ),
   );
 }
@@ -352,7 +351,7 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
             ],
           ),
         ),
-        const Divider(height: 1),
+        const VenireDivider(height: 1),
         Expanded(
           child: _loading
               ? const Center(
@@ -446,7 +445,6 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
                       maxLines: 4,
                       decoration: const InputDecoration(
                         labelText: 'Cookie 请求头（例如 cf_clearance=...; __cf_bm=...）',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -456,7 +454,6 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'User-Agent（需与过盾浏览器一致）',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -498,7 +495,7 @@ class _PtiloWebChallengePanelState extends State<PtiloWebChallengePanel> {
                   ],
                 ),
         ),
-        const Divider(height: 1),
+        const VenireDivider(height: 1),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
           child: Row(

@@ -71,9 +71,6 @@ Future<void> showPtiloBooruSiteEditorDialog(
             decoration: InputDecoration(
               isDense: true,
               labelText: t.ptilo.site_base_url,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -82,9 +79,6 @@ Future<void> showPtiloBooruSiteEditorDialog(
             decoration: InputDecoration(
               isDense: true,
               labelText: t.ptilo.username_login,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -94,9 +88,6 @@ Future<void> showPtiloBooruSiteEditorDialog(
             decoration: InputDecoration(
               isDense: true,
               labelText: 'API Key / Cookie',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
             ),
           ),
         ],
@@ -148,9 +139,6 @@ Future<void> showPtiloBooruWebVerifyDialog(
           hintText: t
               .ptilo
               .paste_the_cookie_after_passing_cloudflare_verification_in_the_browser,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
         ),
       ),
     ),

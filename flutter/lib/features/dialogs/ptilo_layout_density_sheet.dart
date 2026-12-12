@@ -33,10 +33,10 @@ Future<void> showPtiloLayoutDensitySheet(
               scrollDirection: Axis.horizontal,
               child: ConnectedButtonGroup.singleSelect<PtiloFeedLayoutMode>(
                 size: ConnectedButtonSize.s,
-                selected: controller.layoutMode,
+                selected: controller.layoutMode.normalized,
                 onChanged: controller.setLayoutMode,
                 options: [
-                  for (final mode in PtiloFeedLayoutMode.values)
+                  for (final mode in PtiloFeedLayoutMode.selectable)
                     ConnectedButtonOption<PtiloFeedLayoutMode>(
                       value: mode,
                       label: Text(mode.label),

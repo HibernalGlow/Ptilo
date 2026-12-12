@@ -478,7 +478,7 @@ class _WeightSliderRow extends StatelessWidget {
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
             ),
-            child: Slider(
+            child: VenireSlider(
               value: value.clamp(0, max),
               max: max,
               onChanged: onChanged,

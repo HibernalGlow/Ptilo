@@ -6,6 +6,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -33,11 +34,15 @@ Future<void> showPtiloCardCustomizeDialog(
         final showTitle = store.boolValue('cards.cardShowTitle', true);
         final titleMaxLines = store.intValue('cards.cardTitleMaxLines', 2);
         final tagDisplayMode = PtiloCardTagDisplayMode.fromStore(store);
-        final showTags = tagDisplayMode != PtiloCardTagDisplayMode.off;
         final showAuthor = store.boolValue('cards.cardShowAuthor', true);
         final showBadges = store.boolValue('cards.cardShowBadges', true);
         final showBookmarks = store.boolValue('cards.cardShowBookmarks', true);
-        final cornerRadius = store.intValue('cards.cardCornerRadiusDp', 18);
+        final horizontalMode = store.boolValue(
+          isSocial
+              ? 'cards.socialHorizontalMode'
+              : 'cards.masonryHorizontalMode',
+          false,
+        );
 
         return PtiloExpressiveDialogShell(
           key: const ValueKey('ptilo_card_customize_dialog'),
@@ -67,6 +72,8 @@ Future<void> showPtiloCardCustomizeDialog(
                   store.setValue('cards.cardShowBadges', true);
                   store.setValue('cards.cardShowBookmarks', true);
                   store.setValue('cards.cardCornerRadiusDp', 18);
+                  store.setValue('cards.masonryHorizontalMode', false);
+                  store.setValue('cards.socialHorizontalMode', false);
                 },
                 child: Text(
                   ptiloSettingTranslations(context).ptilo.restore_defaults,
@@ -145,24 +152,12 @@ Future<void> showPtiloCardCustomizeDialog(
                 ],
               ),
               const SizedBox(height: 14),
-              Center(
-                child: SizedBox(
-                  width: 300,
-                  child: PtiloLiveArtworkPreviewCard(
-                    infoStyle: controller.cardInfoStyle,
-                    aspectMode: controller.cardAspectMode,
-                    cornerRadius: cornerRadius.toDouble(),
-                    overlayOpacity: opacity,
-                    showTitle: showTitle,
-                    titleMaxLines: titleMaxLines,
-                    showTags: showTags,
-                    tagDisplayMode: tagDisplayMode,
-                    showAuthor: showAuthor,
-                    showBadges: showBadges,
-                    showBookmarks: showBookmarks,
-                    height: 180,
-                  ),
-                ),
+              PtiloRealArtworkPreviewCard(
+                store: store,
+                infoStyle: controller.cardInfoStyle,
+                aspectMode: controller.cardAspectMode,
+                maxWidth: 300,
+                height: 196,
               ),
               const SizedBox(height: 14),
               PtiloLabeledSliderRow(
@@ -178,14 +173,14 @@ Future<void> showPtiloCardCustomizeDialog(
               const SizedBox(height: 8),
               PtiloSegmentedSwitchTile(
                 index: 0,
-                count: 5,
+                count: 6,
                 title: ptiloL10n(context, '作品标题', 'Artwork Title'),
                 value: showTitle,
                 onChanged: (v) => store.setValue('cards.cardShowTitle', v),
               ),
               PtiloSegmentedTile(
                 index: 1,
-                count: 5,
+                count: 6,
                 child: Row(
                   children: [
                     Expanded(
@@ -233,7 +228,7 @@ Future<void> showPtiloCardCustomizeDialog(
               ),
               PtiloSegmentedTile(
                 index: 2,
-                count: 5,
+                count: 6,
                 child: Row(
                   children: [
                     Expanded(
@@ -294,20 +289,43 @@ Future<void> showPtiloCardCustomizeDialog(
               ),
               PtiloSegmentedSwitchTile(
                 index: 3,
-                count: 5,
+                count: 6,
                 title: ptiloL10n(context, '画师名称', 'Artist Name'),
                 value: showAuthor,
                 onChanged: (v) => store.setValue('cards.cardShowAuthor', v),
               ),
               PtiloSegmentedSwitchTile(
                 index: 4,
-                count: 5,
+                count: 6,
                 title: ptiloL10n(context, '角标与收藏数', 'Badges & Bookmarks'),
                 value: showBadges && showBookmarks,
                 onChanged: (v) {
                   store.setValue('cards.cardShowBadges', v);
                   store.setValue('cards.cardShowBookmarks', v);
                 },
+              ),
+              PtiloSegmentedSwitchTile(
+                index: 5,
+                count: 6,
+                title: ptiloL10n(
+                  context,
+                  isSocial ? '信息流横向翻页模式' : '瀑布流横向翻页模式',
+                  isSocial
+                      ? 'Social Horizontal Paging'
+                      : 'Masonry Horizontal Paging',
+                ),
+                subtitle: ptiloL10n(
+                  context,
+                  '移动端左右滑动，桌面端滚轮上下翻页',
+                  'Swipe horizontally on mobile; vertical wheel on desktop',
+                ),
+                value: horizontalMode,
+                onChanged: (v) => store.setValue(
+                  isSocial
+                      ? 'cards.socialHorizontalMode'
+                      : 'cards.masonryHorizontalMode',
+                  v,
+                ),
               ),
             ],
           ),

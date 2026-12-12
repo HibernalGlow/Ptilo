@@ -1177,6 +1177,8 @@ class _StatsPlayfulLuckyPickWidget extends StatelessWidget {
                       url: picked.cardThumbnailUrl,
                       client: controller.client,
                       fit: BoxFit.cover,
+                      isThumbnail: true,
+                      decodeLogicalWidth: 140,
                       headers: picked.mediaHeaders.isEmpty
                           ? null
                           : picked.mediaHeaders,

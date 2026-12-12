@@ -230,7 +230,7 @@ Future<void> showPtiloMuteDialog(
                   ],
                 ),
               ),
-              const Divider(height: 22),
+              const VenireDivider(height: 22),
               Text(
                 ptiloL10n(ctx, '画师屏蔽', 'Mute Artist'),
                 style: tt.labelLarge?.copyWith(
@@ -284,7 +284,7 @@ Future<void> showPtiloMuteDialog(
                   ),
                 ],
               ),
-              const Divider(height: 22),
+              const VenireDivider(height: 22),
               Text(
                 ptiloL10n(ctx, '单品屏蔽', 'Mute Artwork'),
                 style: tt.labelLarge?.copyWith(
@@ -344,7 +344,7 @@ Future<void> showPtiloMuteDialog(
                   ),
                 ],
               ),
-              const Divider(height: 22),
+              const VenireDivider(height: 22),
               Text(
                 ptiloL10n(
                   ctx,
@@ -401,10 +401,6 @@ Future<void> showPtiloMuteDialog(
                           ctx,
                           '输入自定义标签...',
                           'Custom tag...',
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide.none,
                         ),
                       ),
                     ),
@@ -578,7 +574,7 @@ Future<void> showPtiloReverseSearchDialog(
               ),
             ),
             const SizedBox(height: 14),
-            Divider(
+            VenireDivider(
               height: 1,
               color: scheme.outlineVariant.withValues(alpha: 0.45),
             ),
@@ -752,7 +748,7 @@ Future<void> showPtiloTagWorkspaceDialog(
                 ),
             ],
           ),
-          const Divider(height: 22),
+          const VenireDivider(height: 22),
           Text(
             t.ptilo.muted_tags_controller_mutedtags_length(
               ph1: controller.mutedTags.length,
