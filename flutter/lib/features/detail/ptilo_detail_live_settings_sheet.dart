@@ -21,6 +21,10 @@ import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import 'ptilo_detail_tabs_l10n.dart';
+
+part 'ptilo_detail_toolbar_preview.dart';
+
 /// 打开「作品详情页与工具区」统一自定义面板：
 /// - 参考顶部功能区自定义（`PtiloTopBarCustomizer`），支持「全局默认」与按上下文
 ///   （推荐 / 动态 / 快速回顾 / 画师页 / 发现 / 搜索 / 榜单 / 收藏）独立覆盖；
@@ -697,12 +701,13 @@ class _PtiloDetailLiveSettingsBodyState
                 ),
                 const SizedBox(height: 14),
 
-                // 4. 详情页模块顺序自定义（支持拖拽与上下微调，按当前作用域持久化）
+                // 4. 详情页多标签：位置、外观与宽度（按当前作用域持久化）
                 PtiloSettingsGroupCard(
-                  title: ptiloL10n(
+                  title: context.detailStrings.workTabs,
+                  subtitle: ptiloL10n(
                     context,
-                    '详情页模块顺序',
-                    'Detail Module Order',
+                    '位置、封面与标题组合、标签最大宽度都按当前作用域保存',
+                    'Placement, cover/label style and max width persist per scope',
                   ),
                   subtitle: ptiloL10n(
                     context,
@@ -713,7 +718,7 @@ class _PtiloDetailLiveSettingsBodyState
                     order: cfg.normalizedModuleOrder(),
                     onChanged: (nextOrder) => _mutateConfig(
                       customization,
-                      (c) => c.copyWith(moduleOrder: nextOrder),
+                      (c) => c.reorderModules(nextOrder),
                     ),
                   ),
                 ),
@@ -827,132 +832,6 @@ class _PtiloDetailLiveSettingsBodyState
           );
         },
       ),
-    );
-  }
-}
-
-class _LiveDetailToolbarPreview extends StatelessWidget {
-  const _LiveDetailToolbarPreview({
-    required this.config,
-    required this.danmaku,
-    required this.enabledSources,
-    required this.imageLoadFrame,
-  });
-
-  final PtiloDetailZoneConfig config;
-  final PtiloDanmakuConfig danmaku;
-  final Set<DanmakuSource> enabledSources;
-  final VenireImageLoadFrameConfig imageLoadFrame;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final danmakuOn = danmaku.enabled && danmaku.showInDetail;
-    final isCentered =
-        config.presentationStyle == PtiloDetailPresentationStyle.floatingCenter;
-
-    return Column(
-      children: [
-        SizedBox(
-          height: 100,
-          width: double.infinity,
-          child: VenireImageLoadFrame(
-            showBadgeWhenDisabled: true,
-            enabled: imageLoadFrame.enabled,
-            style: imageLoadFrame.style,
-            showCenterIndicator: imageLoadFrame.showCenterIndicator,
-            indicatorStyle: imageLoadFrame.indicatorStyle,
-            showPercentage: imageLoadFrame.showPercentage,
-            progress: 0.68,
-            borderRadius: 14,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const VenireStageArtworkTile(seed: 1, radius: 14),
-                if (danmakuOn)
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: PtiloDanmakuOverlay(
-                      items: const [
-                        (text: '#白面鸮', source: DanmakuSource.tags),
-                        (text: '构图好棒', source: DanmakuSource.comments),
-                      ],
-                      enabledSources: enabledSources.isEmpty
-                          ? {DanmakuSource.comments, DanmakuSource.tags}
-                          : enabledSources,
-                      config: danmaku,
-                      maxLanes: 2,
-                    ),
-                  ),
-                if (isCentered)
-                  Positioned(
-                    top: 6,
-                    left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest.withValues(
-                          alpha: 0.9,
-                        ),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          GlyphIcon(
-                            AppGlyphs.arrowBack,
-                            size: 11,
-                            color: scheme.onSurface,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            '返回',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: scheme.surfaceBright,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: PtiloDetailQuickStripRow(
-            onOpenArtist: () {},
-            onOpenReader: () {},
-            onToggleExpand: () {},
-            toolbarConfig: config,
-            presentationStyle: config.presentationStyle,
-            sidebarSide: config.sidebarSide,
-            sidebarPinned: config.sidebarPinned,
-            onTogglePinned: () {},
-            onPinToBubble: () {},
-            onChangeStyle: (_, _) {},
-            onToggleDanmaku: () {},
-            onClose: () {},
-            onCustomize: () {},
-            danmakuEnabled: danmakuOn,
-            previewOnly: true,
-          ),
-        ),
-      ],
     );
   }
 }

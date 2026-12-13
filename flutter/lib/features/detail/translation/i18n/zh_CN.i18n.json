@@ -1,5 +1,17 @@
 {
   "ptilo": {
+    "workTabs": "多标签",
+    "workTabsHint": "切换已打开的作品",
+    "tabsInline": "内联显示",
+    "tabsHover": "悬停显示",
+    "tabsBelow": "图片下方",
+    "tabsModule": "作为模块排序",
+    "workWall": "作品墙",
+    "hideWorkTabs": "收起多标签",
+    "tabClose": "关闭标签页",
+    "tabCloseOthers": "关闭其他标签页",
+    "tabCloseToRight": "关闭右侧标签页",
+    "tabCloseAll": "关闭全部标签页",
     "translate": "翻译详情",
     "translating": "翻译中",
     "original": "显示原文",

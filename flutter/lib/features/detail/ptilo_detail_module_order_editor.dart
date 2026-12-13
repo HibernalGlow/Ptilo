@@ -3,6 +3,8 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'ptilo_detail_tabs_l10n.dart';
+
 /// 图片详情页 Bento 模块顺序编辑器（支持拖拽排序与上下微调按钮）。
 class PtiloDetailModuleOrderEditor extends StatelessWidget {
   const PtiloDetailModuleOrderEditor({
@@ -15,6 +17,7 @@ class PtiloDetailModuleOrderEditor extends StatelessWidget {
   final ValueChanged<List<String>> onChanged;
 
   IconData _iconForModule(String id) => switch (id) {
+    PtiloDetailModuleIds.tabs => Icons.tab_rounded,
     PtiloDetailModuleIds.identity => Icons.person_rounded,
     PtiloDetailModuleIds.tags => Icons.sell_rounded,
     PtiloDetailModuleIds.comments => Icons.chat_bubble_outline_rounded,
@@ -24,8 +27,12 @@ class PtiloDetailModuleOrderEditor extends StatelessWidget {
     _ => Icons.widgets_rounded,
   };
 
+  List<String> get _defaults => order.contains(PtiloDetailModuleIds.tabs)
+      ? PtiloDetailModuleIds.withTabs
+      : PtiloDetailModuleIds.defaultOrder;
+
   bool get _isDefault {
-    const def = PtiloDetailModuleIds.defaultOrder;
+    final def = _defaults;
     if (order.length != def.length) return false;
     for (var i = 0; i < def.length; i++) {
       if (order[i] != def[i]) return false;
@@ -68,7 +75,9 @@ class PtiloDetailModuleOrderEditor extends StatelessWidget {
             final canDown = index < order.length - 1;
             return Padding(
               key: ValueKey('detail_module_order_item_$id'),
-              padding: EdgeInsets.only(bottom: index == order.length - 1 ? 0 : 6),
+              padding: EdgeInsets.only(
+                bottom: index == order.length - 1 ? 0 : 6,
+              ),
               child: Material(
                 color: scheme.surfaceContainerHigh,
                 shape: RoundedSuperellipseBorder(
@@ -125,7 +134,9 @@ class PtiloDetailModuleOrderEditor extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              PtiloDetailModuleIds.labelOf(id),
+                              id == PtiloDetailModuleIds.tabs
+                                  ? context.detailStrings.workTabs
+                                  : PtiloDetailModuleIds.labelOf(id),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: tt.labelLarge?.copyWith(
@@ -134,7 +145,9 @@ class PtiloDetailModuleOrderEditor extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              PtiloDetailModuleIds.subtitleOf(id),
+                              id == PtiloDetailModuleIds.tabs
+                                  ? context.detailStrings.workTabsHint
+                                  : PtiloDetailModuleIds.subtitleOf(id),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: tt.bodySmall?.copyWith(
@@ -190,11 +203,8 @@ class PtiloDetailModuleOrderEditor extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: TextButton.icon(
               key: const ValueKey('detail_module_reset_order'),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-              ),
-              onPressed: () =>
-                  onChanged(List<String>.of(PtiloDetailModuleIds.defaultOrder)),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: () => onChanged(List<String>.of(_defaults)),
               icon: const GlyphIcon(AppGlyphs.reset, size: 14),
               label: Text(ptiloL10n(context, '恢复默认顺序', 'Reset Default Order')),
             ),

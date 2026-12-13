@@ -1,5 +1,17 @@
 {
   "ptilo": {
+    "workTabs": "Artwork tabs",
+    "workTabsHint": "Switch between open works",
+    "tabsInline": "Inline",
+    "tabsHover": "On hover",
+    "tabsBelow": "Below image",
+    "tabsModule": "Reorder as a module",
+    "workWall": "Gallery",
+    "hideWorkTabs": "Collapse tabs",
+    "tabClose": "Close tab",
+    "tabCloseOthers": "Close other tabs",
+    "tabCloseToRight": "Close tabs to the right",
+    "tabCloseAll": "Close all tabs",
     "translate": "Translate details",
     "translating": "Translating",
     "original": "Show original",

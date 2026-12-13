@@ -418,6 +418,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
 
     final extras = <Widget>[?cloudLinksCard, ?commentaryCard];
     final spaciousBuckets = <String, List<Widget>>{
+      PtiloDetailModuleIds.tabs: [?widget.moduleTabs],
       PtiloDetailModuleIds.identity: [buildIdentityCard()],
       PtiloDetailModuleIds.tags: [tagsCard],
       PtiloDetailModuleIds.comments: [
@@ -438,6 +439,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
       moduleOrder,
       spaciousBuckets,
       allowIds: const {
+        PtiloDetailModuleIds.tabs,
         PtiloDetailModuleIds.identity,
         PtiloDetailModuleIds.tags,
         PtiloDetailModuleIds.stats,
@@ -453,6 +455,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
       },
     );
     final singleColumnCards = _orderModules(moduleOrder, {
+      PtiloDetailModuleIds.tabs: [?widget.moduleTabs],
       PtiloDetailModuleIds.identity: [buildIdentityCard()],
       PtiloDetailModuleIds.tags: [tagsCard],
       PtiloDetailModuleIds.comments: [buildCommentsCard(compactTeaser: false)],
@@ -471,7 +474,12 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: buildCanvas(null),
+                  child: Column(
+                    children: [
+                      Expanded(child: buildCanvas(null)),
+                      ?widget.belowImageTabs,
+                    ],
+                  ),
                 ),
               ),
               if (rightWidth >= 208)
@@ -696,13 +704,14 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                   clipBehavior: Clip.antiAlias,
                   child: Column(
                     children: [
+                      ?widget.belowImageTabs,
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: buildGestureQuickStrip(),
                       ),
                       if (thumbDock != null &&
                           geometry.thumbnailDockAlpha < 0.45 &&
-                          panelH >= 105)
+                          panelH >= (widget.belowImageTabs == null ? 105 : 153))
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Center(child: thumbDock),
@@ -711,6 +720,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                         child: Builder(
                           builder: (_) {
                             final stackedBuckets = <String, List<Widget>>{
+                              PtiloDetailModuleIds.tabs: [?widget.moduleTabs],
                               PtiloDetailModuleIds.identity: [
                                 buildIdentityCard(
                                   showCompactHeader: showCompactHeader,
@@ -743,6 +753,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                                         stackedBuckets,
                                         allowIds: const {
                                           PtiloDetailModuleIds.identity,
+                                          PtiloDetailModuleIds.tabs,
                                           PtiloDetailModuleIds.stats,
                                           PtiloDetailModuleIds.artistMore,
                                         },

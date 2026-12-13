@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
@@ -16,6 +17,13 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_media_player/venire_media_player.dart';
 
+Future<void> _pumpSettings(WidgetTester tester) async {
+  // The settings preview can animate continuously.
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump();
+}
+
 Widget _buildHostApp({
   required PtiloArtworkItem artwork,
   required PtiloWorkspaceController controller,
@@ -27,6 +35,8 @@ Widget _buildHostApp({
 }) {
   return TranslationProvider(
     child: MaterialApp(
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
       theme: VenireTheme.build(
         brightness: Brightness.dark,
         preset: VenirePalettePreset.ptiloSage,
@@ -142,6 +152,101 @@ void main() {
     expect(find.text('悬浮'), findsOneWidget);
   });
 
+  testWidgets('artwork tabs reorder and restore within the current context', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 860);
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(() {
+      controller.dispose();
+      store.dispose();
+    });
+
+    final art = PtiloWorkspaceController.catalog.first;
+
+    await tester.pumpWidget(
+      _buildHostApp(
+        artwork: art,
+        controller: controller,
+        store: store,
+        isPhone: false,
+        detailContextId: PtiloDetailContextIds.quickReview,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ptilo_detail_more_menu')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('detail_more_open_live_settings')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('detail_more_open_live_settings')),
+    );
+    await _pumpSettings(tester);
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
+      findsOneWidget,
+    );
+
+    final settingsScroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    Future<void> tapSetting(String key, {double delta = 300}) async {
+      final option = find.byKey(ValueKey(key));
+      await tester.scrollUntilVisible(
+        option,
+        delta,
+        scrollable: settingsScroll,
+      );
+      await _pumpSettings(tester);
+      await tester.tap(option);
+      await _pumpSettings(tester);
+    }
+
+    final tabRow = find.byKey(const ValueKey('detail_module_order_item_tabs'));
+    expect(tabRow, findsNothing);
+    await tapSetting('detail_tabs_mode_module');
+    expect(tabRow, findsOneWidget);
+    await tapSetting('detail_module_move_down_tabs');
+    await tapSetting('detail_tabs_mode_belowImage', delta: -300);
+    expect(tabRow, findsNothing);
+    await tapSetting('detail_tabs_mode_module');
+    final tabConfig = loadPtiloDetailCustomization(store);
+    expect(tabConfig.defaultConfig.tabsMode, PtiloDetailTabsMode.inline);
+    final review = tabConfig.resolveForContext(
+      PtiloDetailContextIds.quickReview,
+    );
+    expect(review.tabsMode, PtiloDetailTabsMode.module);
+    expect(review.normalizedModuleOrder()[1], PtiloDetailModuleIds.tabs);
+
+    await tapSetting('detail_tabs_style_${PtiloDetailTabsStyle.coverOnly}');
+    final styled = loadPtiloDetailCustomization(store)
+        .resolveForContext(PtiloDetailContextIds.quickReview);
+    expect(styled.tabsStyle, PtiloDetailTabsStyle.coverOnly);
+
+    final widthSlider = tester.widget<VenireSlider>(
+      find.byKey(const ValueKey('detail_tabs_max_width')),
+    );
+    widthSlider.onChanged!(220);
+    await _pumpSettings(tester);
+    expect(
+      loadPtiloDetailCustomization(store)
+          .resolveForContext(PtiloDetailContextIds.quickReview)
+          .tabsMaxWidth,
+      220,
+    );
+  });
+
   testWidgets('自定义详情页与工具区：全局默认与按上下文独立覆盖、按钮显隐与一键关弹幕实时生效', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1280, 860);
@@ -185,28 +290,51 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('detail_more_open_live_settings')),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettings(tester);
     expect(
       find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
       findsOneWidget,
     );
 
+    final settingsScroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+
     // 3. 在「快速回顾」上下文中切换为「悬浮居中」→ 仅覆盖 quickReview，不影响全局默认和推荐页
     final centerChoice = find.byKey(
-      const ValueKey('detail_live_layout_choice_floatingCenter'),
+      const ValueKey(
+        'detail_live_layout_choice__DetailLayoutChoice.floatingCenter',
+      ),
     );
-    await tester.ensureVisible(centerChoice);
+    await tester.scrollUntilVisible(
+      centerChoice,
+      300,
+      scrollable: settingsScroll,
+    );
+    await _pumpSettings(tester);
+    await Scrollable.ensureVisible(
+      tester.element(centerChoice),
+      alignment: 0.5,
+    );
+    await _pumpSettings(tester);
     await tester.tap(centerChoice);
-    await tester.pumpAndSettle();
+    await _pumpSettings(tester);
 
     final saved = loadPtiloDetailCustomization(store);
     expect(saved.hasOverride(PtiloDetailContextIds.quickReview), isTrue);
     expect(
-      saved.resolveForContext(PtiloDetailContextIds.quickReview).presentationStyle,
+      saved
+          .resolveForContext(PtiloDetailContextIds.quickReview)
+          .presentationStyle,
       PtiloDetailPresentationStyle.floatingCenter,
     );
     expect(
-      saved.resolveForContext(PtiloDetailContextIds.recommend).presentationStyle,
+      saved
+          .resolveForContext(PtiloDetailContextIds.recommend)
+          .presentationStyle,
       PtiloDetailPresentationStyle.sidePanel,
     );
     expect(
@@ -218,18 +346,24 @@ void main() {
     final listModeBtn = find.byKey(
       const ValueKey('venire_rule_editor_mode_list'),
     );
-    await tester.ensureVisible(listModeBtn);
-    await tester.tap(listModeBtn);
-    await tester.pumpAndSettle();
-
-    final bubbleRule = find.byKey(
-      const ValueKey('detail_toolbar_rule_bubble'),
+    await tester.scrollUntilVisible(
+      listModeBtn,
+      300,
+      scrollable: settingsScroll,
     );
-    await tester.ensureVisible(bubbleRule);
+    await tester.tap(listModeBtn);
+    await _pumpSettings(tester);
+
+    final bubbleRule = find.byKey(const ValueKey('detail_toolbar_rule_bubble'));
+    await tester.scrollUntilVisible(
+      bubbleRule,
+      300,
+      scrollable: settingsScroll,
+    );
     await tester.tap(
       find.descendant(of: bubbleRule, matching: find.text('隐藏')),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettings(tester);
 
     final bubblePlacement = loadPtiloDetailCustomization(store)
         .resolveForContext(PtiloDetailContextIds.quickReview)
@@ -242,9 +376,9 @@ void main() {
     final offBtn = find.byKey(
       const ValueKey('detail_live_danmaku_toggle_false'),
     );
-    await tester.ensureVisible(offBtn);
+    await tester.scrollUntilVisible(offBtn, 300, scrollable: settingsScroll);
     await tester.tap(offBtn);
-    await tester.pumpAndSettle();
+    await _pumpSettings(tester);
     expect(store.boolValue('danmaku.enabled', true), isFalse);
     expect(find.byKey(const ValueKey('ptilo_danmaku_overlay')), findsNothing);
 
@@ -252,9 +386,13 @@ void main() {
     final clearOverrideBtn = find.byKey(
       const ValueKey('detail_scope_clear_override_btn'),
     );
-    await tester.ensureVisible(clearOverrideBtn);
+    await tester.scrollUntilVisible(
+      clearOverrideBtn,
+      -300,
+      scrollable: settingsScroll,
+    );
     await tester.tap(clearOverrideBtn);
-    await tester.pumpAndSettle();
+    await _pumpSettings(tester);
     expect(
       loadPtiloDetailCustomization(store)
           .hasOverride(PtiloDetailContextIds.quickReview),
@@ -443,6 +581,11 @@ void main() {
       const ValueKey('discover_widget_${PtiloDiscoverWidgetIds.hottest}'),
     );
     expect(hottestWidget, findsOneWidget);
+    await Scrollable.ensureVisible(
+      tester.element(hottestWidget),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
 
     final firstCard = find
         .descendant(
@@ -451,9 +594,6 @@ void main() {
         )
         .first;
     expect(firstCard, findsOneWidget);
-    await tester.ensureVisible(firstCard);
-    await tester.pumpAndSettle();
-
     await tester.tap(firstCard);
     await tester.pumpAndSettle();
 
@@ -522,7 +662,7 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('detail_more_open_live_settings')),
     );
-    await tester.pumpAndSettle();
+    await _pumpSettings(tester);
     expect(
       find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
       findsOneWidget,
@@ -541,10 +681,7 @@ void main() {
       controller.dispose();
       store.dispose();
     });
-    expect(
-      PtiloMediaPreferences(store).backend,
-      MediaPlayerBackendKind.rossi,
-    );
+    expect(PtiloMediaPreferences(store).backend, MediaPlayerBackendKind.rossi);
 
     await tester.pumpWidget(
       _buildHostApp(
@@ -568,9 +705,18 @@ void main() {
     final webViewPill = find.byKey(
       ValueKey('detail_live_player_backend_${MediaPlayerBackendKind.webview}'),
     );
-    await tester.ensureVisible(webViewPill);
+    await tester.scrollUntilVisible(
+      webViewPill,
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(webViewPill);
-    await tester.pumpAndSettle();
+    await _pumpSettings(tester);
     expect(
       store.stringValue(PtiloMediaPreferences.backendKey, ''),
       MediaPlayerBackendKind.webview.name,
@@ -585,7 +731,7 @@ void main() {
     );
     await tester.ensureVisible(fushiPill);
     await tester.tap(fushiPill);
-    await tester.pumpAndSettle();
+    await _pumpSettings(tester);
     expect(
       store.stringValue(PtiloMediaPreferences.backendKey, ''),
       MediaPlayerBackendKind.fushi.name,

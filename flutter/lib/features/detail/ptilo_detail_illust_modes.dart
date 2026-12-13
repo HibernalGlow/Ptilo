@@ -61,6 +61,8 @@ class PtiloIllustInspectorPane extends StatefulWidget {
   const PtiloIllustInspectorPane({
     super.key,
     required this.artwork,
+    this.belowImageTabs,
+    this.moduleTabs,
     required this.controller,
     this.settingsStore,
     this.detailContextId = PtiloDetailContextIds.other,
@@ -99,6 +101,8 @@ class PtiloIllustInspectorPane extends StatefulWidget {
   });
 
   final PtiloArtworkItem artwork;
+  final Widget? belowImageTabs;
+  final Widget? moduleTabs;
   final PtiloWorkspaceController controller;
   final PtiloSettingsStore? settingsStore;
   final String detailContextId;
@@ -190,16 +194,15 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       _invalidateSpatialLayout();
       return;
     }
-    final ctrl = _aspectRatioController ??= AnimationController.unbounded(
-      vsync: this,
-      value: _displayAspectRatio,
-    )..addListener(() {
-        final next = _aspectRatioController!.value.clamp(0.35, 3.0);
-        if ((next - _displayAspectRatio).abs() > 0.0005) {
-          _displayAspectRatio = next;
-          _invalidateSpatialLayout();
-        }
-      });
+    final ctrl = _aspectRatioController ??=
+        AnimationController.unbounded(vsync: this, value: _displayAspectRatio)
+          ..addListener(() {
+            final next = _aspectRatioController!.value.clamp(0.35, 3.0);
+            if ((next - _displayAspectRatio).abs() > 0.0005) {
+              _displayAspectRatio = next;
+              _invalidateSpatialLayout();
+            }
+          });
     final velocity = ctrl.isAnimating ? ctrl.velocity : 0.0;
     ctrl.animateWith(
       SpringSimulation(
@@ -347,7 +350,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     final art = widget.artwork;
     final external = widget.controller.externalDetailMedia(art);
     if (external != null) return external.pages;
-    final detailUrls = widget.controller.detailCache[art.id]?.pageUrls;
+    final detailUrls =
+        widget.controller.detailCache[art.detailCacheKey]?.pageUrls;
     final pages = detailUrls != null && detailUrls.isNotEmpty
         ? detailUrls
         : art.resolvedMediaUrls;
@@ -365,7 +369,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     final c = widget.controller;
     final art = c.detailedArtwork(widget.artwork);
     final scheme = Theme.of(context).colorScheme;
-    final detail = c.detailCache[art.id];
+    final detail = c.detailCache[art.detailCacheKey];
     final pageUrls = _mediaPages();
     final media = c.externalDetailMedia(art);
     final videoUrls = media?.videoUrls ?? art.videoUrls;
@@ -375,13 +379,13 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         : math.max(1, math.max(pageUrls.length, art.pageCount));
     final comments =
         widget.commentsOverride ??
-        c.commentsCache[art.id] ??
+        c.commentsCache[art.detailCacheKey] ??
         const <PtiloIllustComment>[];
     final related =
         widget.relatedOverride ??
-        c.relatedCache[art.id] ??
+        c.relatedCache[art.detailCacheKey] ??
         const <PtiloArtworkItem>[];
-    final extExtras = c.externalExtrasCache[art.id];
+    final extExtras = c.externalExtrasCache[art.detailCacheKey];
     final caption = ptiloDetailPlainCaption(
       widget.captionOverride ??
           extExtras?.cleanedCaption ??
@@ -570,13 +574,21 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
             _wrapDetailDanmaku(mainStage, art: art, comments: comments),
       );
 
+      final allowSwipeSwitchArtwork = loadPtiloDetailSwipeSwitchArtwork(
+        widget.settingsStore,
+      );
       final transitionedStage = PtiloDetailArtworkTransitionCanvas(
         key: const ValueKey('ptilo_detail_artwork_transition_canvas'),
         artwork: art,
         direction: widget.transitionDirection,
         canSwipePrevious:
-            totalPages <= 1 && widget.onSwitchPreviousArtwork != null,
-        canSwipeNext: totalPages <= 1 && widget.onSwitchNextArtwork != null,
+            allowSwipeSwitchArtwork &&
+            totalPages <= 1 &&
+            widget.onSwitchPreviousArtwork != null,
+        canSwipeNext:
+            allowSwipeSwitchArtwork &&
+            totalPages <= 1 &&
+            widget.onSwitchNextArtwork != null,
         onSwipePrevious: widget.onSwitchPreviousArtwork,
         onSwipeNext: widget.onSwitchNextArtwork,
         shuttleBuilder: (ctx) {
@@ -635,6 +647,9 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
           isKept: isKept,
           isFollowed: isFollowed,
           showCompactHeader: showCompactHeader,
+          showDragOut: loadPtiloDetailCustomization(widget.settingsStore)
+              .resolveForContext(widget.detailContextId)
+              .showDragOut,
           seriesTitle: detail?.summary.seriesTitle ?? art.seriesTitle,
           onOpenSeries: widget.onOpenSeries,
           onOpenArtist: widget.onOpenArtist,

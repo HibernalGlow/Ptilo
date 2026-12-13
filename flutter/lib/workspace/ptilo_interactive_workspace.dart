@@ -209,6 +209,19 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     _tabDetails[tab]?.updateActivePage(page);
   }
 
+  void _closeOtherTabDetails(PtiloTab tab, String tabId) => setState(() {
+    _tabDetails[tab]?.closeOthersById(tabId);
+  });
+
+  void _closeTabDetailsToRight(PtiloTab tab, String tabId) => setState(() {
+    _tabDetails[tab]?.closeToRightById(tabId);
+  });
+
+  void _reorderTabDetails(PtiloTab tab, int oldIndex, int newIndex) =>
+      setState(() {
+        _tabDetails[tab]?.moveTab(oldIndex, newIndex);
+      });
+
   PtiloArtworkItem? _resolveAdjacentTabDetailArtwork(PtiloTab tab, int delta) {
     final stack = _tabDetails[tab];
     if (stack == null || delta == 0) return null;
@@ -914,3 +927,36 @@ class _PtiloTabDetailStack {
     return false;
   }
 }
+
+  /// 浏览器式「关闭其他标签页」：保留 [tabId]，若它已被关掉则回退到相邻标签。
+  void closeOthersById(String tabId) {
+    final keepIdx = indexOfTabId(tabId);
+    if (keepIdx < 0 || tabs.length <= 1) return;
+    final keep = tabs[keepIdx];
+    tabs
+      ..clear()
+      ..add(keep);
+    activeIndex = 0;
+  }
+
+  /// 浏览器式「关闭右侧标签页」：保留 [tabId] 及其左侧全部标签。
+  void closeToRightById(String tabId) {
+    final idx = indexOfTabId(tabId);
+    if (idx < 0 || idx >= tabs.length - 1) return;
+    tabs.removeRange(idx + 1, tabs.length);
+    if (activeIndex > idx) activeIndex = idx;
+  }
+
+  /// 拖拽调序：索引按 Flutter 的「移除前目标位置」语义传入。
+  void moveTab(int oldIndex, int newIndex) {
+    if (oldIndex == newIndex) return;
+    if (oldIndex < 0 || oldIndex >= tabs.length) return;
+    if (newIndex < 0 || newIndex >= tabs.length) return;
+    final activeEntry = active;
+    final entry = tabs.removeAt(oldIndex);
+    tabs.insert(newIndex, entry);
+    final restored = tabs.indexWhere(
+      (e) => _sameArtwork(e.artwork, activeEntry.artwork),
+    );
+    activeIndex = restored >= 0 ? restored : newIndex.clamp(0, tabs.length - 1);
+  }

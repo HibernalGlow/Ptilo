@@ -270,6 +270,20 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
                       label: tabEntry.artwork.title.trim().isEmpty
                           ? t.ptilo.detail_untitled
                           : tabEntry.artwork.title.trim(),
+                      leading: VenireSideDetailTabCover(
+                        fallbackIcon: Icons.image_rounded,
+                        child: PtiloAsyncImage(
+                          url: tabEntry.artwork.cardThumbnailUrl,
+                          client: _controller.client,
+                          isThumbnail: true,
+                          decodeLogicalWidth: 64,
+                          headers: tabEntry.artwork.mediaHeaders.isEmpty
+                              ? null
+                              : tabEntry.artwork.mediaHeaders,
+                          fallbackTopColor: tabEntry.artwork.topColor,
+                          fallbackBottomColor: tabEntry.artwork.bottomColor,
+                        ),
+                      ),
                       closable: true,
                       itemKey: ValueKey(
                         'ptilo_detail_tab_${tabEntry.artwork.sourceId}_${tabEntry.artwork.id}',
@@ -283,6 +297,12 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
                     _selectTabDetailById(entry.key, tabId),
                 onCloseDetailTab: (tabId) =>
                     _closeTabDetailById(entry.key, tabId),
+                onCloseOtherDetailTabs: (tabId) =>
+                    _closeOtherTabDetails(entry.key, tabId),
+                onCloseDetailTabsToRight: (tabId) =>
+                    _closeTabDetailsToRight(entry.key, tabId),
+                onReorderDetailTabs: (oldIndex, newIndex) =>
+                    _reorderTabDetails(entry.key, oldIndex, newIndex),
                 onCloseAllDetailTabs: () => _closeAllTabDetails(entry.key),
                 onActivePageChanged: (page) =>
                     _updateActiveTabDetailPage(entry.key, page),

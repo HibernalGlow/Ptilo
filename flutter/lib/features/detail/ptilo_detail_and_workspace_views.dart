@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
+import 'ptilo_detail_tabs_l10n.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';

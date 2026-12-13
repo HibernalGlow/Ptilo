@@ -5,6 +5,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 
 import 'translation/ptilo_detail_translation_scope.dart';
+import 'ptilo_detail_tabs_l10n.dart';
 
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
@@ -47,9 +48,15 @@ class PtiloLiveDetailHost extends StatefulWidget {
     this.predictiveBackAnimated = true,
     this.availableWidth,
     this.detailTabs = const <VenireSideDetailTab>[],
+    this.detailTabLeading,
+    this.detailStripKey,
+    this.showSingleDetailTab = false,
     this.activeDetailTabId,
     this.onSelectDetailTab,
     this.onCloseDetailTab,
+    this.onCloseOtherDetailTabs,
+    this.onCloseDetailTabsToRight,
+    this.onReorderDetailTabs,
     this.onCloseAllDetailTabs,
     this.onActivePageChanged,
     this.onSwitchPreviousArtwork,
@@ -90,9 +97,15 @@ class PtiloLiveDetailHost extends StatefulWidget {
   final PtiloSettingsStore? settingsStore;
   final String detailContextId;
   final List<VenireSideDetailTab> detailTabs;
+  final Widget? detailTabLeading;
+  final Key? detailStripKey;
+  final bool showSingleDetailTab;
   final String? activeDetailTabId;
   final ValueChanged<String>? onSelectDetailTab;
   final ValueChanged<String>? onCloseDetailTab;
+  final ValueChanged<String>? onCloseOtherDetailTabs;
+  final ValueChanged<String>? onCloseDetailTabsToRight;
+  final ReorderCallback? onReorderDetailTabs;
   final VoidCallback? onCloseAllDetailTabs;
   final ValueChanged<int>? onActivePageChanged;
   final VoidCallback? onSwitchPreviousArtwork;
@@ -116,6 +129,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   PtiloDetailPresentationStyle _narrowWidthFallbackStyle =
       PtiloDetailPresentationStyle.floatingCenter;
   bool _showFullComments = false;
+  late PtiloDetailTabsMode _tabsMode;
+  late PtiloDetailTabsStyle _tabsStyle;
+  late double _tabsMaxWidth;
   late int _activePage;
   int _artworkTransitionDirection = 1;
   int? _pendingSwitchDirection;
@@ -168,6 +184,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final nextAutoAdapt = cfg.autoAdaptForNarrowWidth;
     final nextFallbackStyle = cfg.narrowWidthFallbackStyle;
     if (!notify) {
+      _tabsMode = cfg.tabsMode;
+      _tabsStyle = cfg.tabsStyle;
+      _tabsMaxWidth = cfg.effectiveTabsMaxWidth;
       _presentationStyle = nextStyle;
       _sidebarSide = nextSide;
       _sidebarPinned = nextPinned;
@@ -176,13 +195,19 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       _narrowWidthFallbackStyle = nextFallbackStyle;
       return;
     }
-    if (nextStyle != _presentationStyle ||
+    if (_tabsMode != cfg.tabsMode ||
+        _tabsStyle != cfg.tabsStyle ||
+        (_tabsMaxWidth - cfg.effectiveTabsMaxWidth).abs() >= 1.0 ||
+        nextStyle != _presentationStyle ||
         nextSide != _sidebarSide ||
         nextPinned != _sidebarPinned ||
         (nextWidth - _sidebarWidth).abs() >= 1.0 ||
         nextAutoAdapt != _autoAdaptForNarrowWidth ||
         nextFallbackStyle != _narrowWidthFallbackStyle) {
       setState(() {
+        _tabsMode = cfg.tabsMode;
+        _tabsStyle = cfg.tabsStyle;
+        _tabsMaxWidth = cfg.effectiveTabsMaxWidth;
         _presentationStyle = nextStyle;
         _sidebarSide = nextSide;
         _sidebarPinned = nextPinned;
@@ -343,16 +368,23 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           onPressed: () => _handleMoreAction('handoff_rossi'),
         ),
       if (widget.onHandoffWorks != null &&
-          widget.controller.relatedCache[widget.artwork.id]?.isNotEmpty == true)
+          widget
+                  .controller
+                  .relatedCache[widget.artwork.detailCacheKey]
+                  ?.isNotEmpty ==
+              true)
         VenireMoreMenuItem(
           icon: Icons.collections_bookmark_outlined,
           label: context.t.ptilo.reader_handoff_related,
           onPressed: () => widget.onHandoffWorks!(
             PtiloReaderWorks(
               title: context.t.ptilo.detail_related,
-              items: widget.controller.relatedCache[widget.artwork.id]!,
-              cursor:
-                  widget.controller.relatedNextCursorCache[widget.artwork.id],
+              items: widget
+                  .controller
+                  .relatedCache[widget.artwork.detailCacheKey]!,
+              cursor: widget
+                  .controller
+                  .relatedNextCursorCache[widget.artwork.detailCacheKey],
               loadPage: widget.controller.captureReaderRelatedPages(
                 widget.artwork,
               ),
@@ -386,7 +418,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   void _handleMoreAction(String action) {
     final c = widget.controller;
     final art = widget.artwork;
-    final detail = c.detailCache[art.id];
+    final detail = c.detailCache[art.detailCacheKey];
     final pageUrls = (detail != null && detail.pageUrls.isNotEmpty)
         ? detail.pageUrls
         : art.resolvedMediaUrls;
@@ -412,7 +444,13 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         showPtiloReverseSearchDialog(
           context,
           artworkTitle: art.title,
-          imageUrl: art.previewUrl,
+          controller: c,
+          onOpenArtwork: (work) => widget.onOpenArtwork(work, page: 0),
+          authorName: art.artistName,
+          dimensions: '${art.width} × ${art.height}',
+          imageUrl: _activePage >= 0 && _activePage < pageUrls.length
+              ? pageUrls[_activePage]
+              : art.previewUrl,
         );
       case 'close_detail':
         widget.onClose();
@@ -429,11 +467,12 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final art = c.detailedArtwork(widget.artwork);
-    final comments = c.commentsCache[art.id] ?? const <PtiloIllustComment>[];
+    final comments =
+        c.commentsCache[art.detailCacheKey] ?? const <PtiloIllustComment>[];
     final localComments = c.customCommentsByWorkId[art.id] ?? const <String>[];
     final isNovel = art.mediaType == PtiloMediaLens.novel;
-    final detail = isNovel ? null : c.detailCache[art.id];
-    final extras = isNovel ? null : c.externalExtrasCache[art.id];
+    final detail = isNovel ? null : c.detailCache[art.detailCacheKey];
+    final extras = isNovel ? null : c.externalExtrasCache[art.detailCacheKey];
     final caption = ptiloDetailPlainCaption(
       extras?.cleanedCaption ?? detail?.caption ?? art.caption,
     );
@@ -443,6 +482,11 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           tag.name: tag.translatedName!,
     };
     final Widget detailPane;
+    final strip = _buildTabStrip(context);
+    final mode =
+        (isNovel || _showFullComments) && _tabsMode != PtiloDetailTabsMode.hover
+        ? PtiloDetailTabsMode.inline
+        : _tabsMode;
     if (isNovel) {
       final normId = normalizePtiloNovelId(art.id);
       final cachedRead = c.novelReadCache[art.id] ?? c.novelReadCache[normId];
@@ -557,6 +601,8 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           : PtiloDanmakuConfig.fromStore(store);
       final danmakuOn = danmaku.enabled && danmaku.showInDetail;
       detailPane = PtiloIllustInspectorPane(
+        belowImageTabs: mode == PtiloDetailTabsMode.belowImage ? strip : null,
+        moduleTabs: mode == PtiloDetailTabsMode.module ? strip : null,
         artwork: art,
         controller: c,
         settingsStore: store,
@@ -639,7 +685,10 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           danmakuEnabled: danmakuOn,
           isNovel: isNovel,
           hasRelatedWorks:
-              widget.controller.relatedCache[widget.artwork.id]?.isNotEmpty ==
+              widget
+                  .controller
+                  .relatedCache[widget.artwork.detailCacheKey]
+                  ?.isNotEmpty ==
               true,
           settingsStore: store,
           onTogglePinned: _handleTogglePinned,
@@ -662,10 +711,12 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
               : () => widget.onHandoffWorks!(
                   PtiloReaderWorks(
                     title: context.t.ptilo.detail_related,
-                    items: widget.controller.relatedCache[widget.artwork.id]!,
+                    items: widget
+                        .controller
+                        .relatedCache[widget.artwork.detailCacheKey]!,
                     cursor: widget
                         .controller
-                        .relatedNextCursorCache[widget.artwork.id],
+                        .relatedNextCursorCache[widget.artwork.detailCacheKey],
                     loadPage: widget.controller.captureReaderRelatedPages(
                       widget.artwork,
                     ),
@@ -742,6 +793,8 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
                 key: _inspectorKey,
                 child: _wrapDetailWithMultiTabs(
                   context,
+                  strip: strip,
+                  mode: mode,
                   placement: placement,
                   body: Stack(
                     fit: StackFit.expand,
@@ -790,8 +843,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
                     predictiveEnabled: widget.predictiveBackAnimated,
                     showDestinationScrim: !hostOwnsPredictiveBack,
                     onBack: widget.onClose,
-                    background:
-                        hostOwnsPredictiveBack ? widget.background : null,
+                    background: hostOwnsPredictiveBack
+                        ? widget.background
+                        : null,
                     child: overlayCore,
                   )
                 : overlayCore;
@@ -810,91 +864,135 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     );
   }
 
+  List<VenireSideDetailTabMenuAction> _detailTabMenuActions(
+    BuildContext context, {
+    required VenireSideDetailTab tab,
+    required int index,
+  }) {
+    final total = widget.detailTabs.length;
+    final close = widget.onCloseDetailTab;
+    final closeOthers = widget.onCloseOtherDetailTabs;
+    final closeToRight = widget.onCloseDetailTabsToRight;
+    final closeAll = widget.onCloseAllDetailTabs;
+    final strings = context.detailStrings;
+    return [
+      if (close != null)
+        VenireSideDetailTabMenuAction(
+          id: 'close',
+          label: strings.tabClose,
+          icon: Icons.close_rounded,
+          onInvoke: () => close(tab.id),
+        ),
+      if (closeOthers != null && total > 1)
+        VenireSideDetailTabMenuAction(
+          id: 'close_others',
+          label: strings.tabCloseOthers,
+          icon: Icons.close_fullscreen_rounded,
+          dividerBefore: true,
+          onInvoke: () => closeOthers(tab.id),
+        ),
+      if (closeToRight != null && index < total - 1)
+        VenireSideDetailTabMenuAction(
+          id: 'close_right',
+          label: strings.tabCloseToRight,
+          icon: Icons.keyboard_tab_rounded,
+          onInvoke: () => closeToRight(tab.id),
+        ),
+      if (closeAll != null && total > 1)
+        VenireSideDetailTabMenuAction(
+          id: 'close_all',
+          label: strings.tabCloseAll,
+          icon: Icons.tab_unselected_rounded,
+          danger: true,
+          dividerBefore: true,
+          onInvoke: closeAll,
+        ),
+    ];
+  }
+
+  Widget? _buildTabStrip(BuildContext context) {
+    final select = widget.onSelectDetailTab;
+    final tabs = widget.detailTabs;
+    if (select == null ||
+        tabs.isEmpty ||
+        (tabs.length == 1 && !widget.showSingleDetailTab)) {
+      return null;
+    }
+    final cfg = _resolvedZoneConfig;
+    final maxTabWidth = cfg.effectiveTabsMaxWidth;
+    return VenireSideDetailTabStrip(
+      stripKey:
+          widget.detailStripKey ??
+          const ValueKey('ptilo_detail_multi_tab_strip'),
+      tabs: tabs,
+      activeTabId: widget.activeDetailTabId,
+      onSelectTab: select,
+      onCloseTab: widget.onCloseDetailTab,
+      closeTooltip: context.detailStrings.tabClose,
+      tabMenuActionsOf: (tab, index) =>
+          _detailTabMenuActions(context, tab: tab, index: index),
+      onReorderTabs: widget.onReorderDetailTabs,
+      leading: widget.detailTabLeading,
+      height: 48,
+      maxTabWidth: maxTabWidth,
+      maxLabelWidth: (maxTabWidth - 36).clamp(48, 240).toDouble(),
+      tabStyle: switch (cfg.tabsStyle) {
+        PtiloDetailTabsStyle.compact => VenireSideDetailTabStyle.compact,
+        PtiloDetailTabsStyle.coverOnly => VenireSideDetailTabStyle.coverOnly,
+        PtiloDetailTabsStyle.labelOnly => VenireSideDetailTabStyle.labelOnly,
+        PtiloDetailTabsStyle.standard => VenireSideDetailTabStyle.standard,
+      },
+      trailing: [
+        if (widget.onCloseAllDetailTabs != null)
+          IconButton(
+            key: const ValueKey('ptilo_detail_close_all_tabs'),
+            tooltip: '${context.t.ptilo.detail_close} (${tabs.length})',
+            onPressed: widget.onCloseAllDetailTabs,
+            icon: Badge.count(
+              count: tabs.length,
+              child: const GlyphIcon(AppGlyphs.close),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _wrapDetailWithMultiTabs(
     BuildContext context, {
     required PtiloDetailPlacement placement,
     required Widget body,
+    required Widget? strip,
+    required PtiloDetailTabsMode mode,
   }) {
-    if (widget.detailTabs.length <= 1 || widget.onSelectDetailTab == null) {
-      return body;
-    }
-    final scheme = Theme.of(context).colorScheme;
-    final stripPadding = switch (placement) {
-      PtiloDetailPlacement.dockedRight => const EdgeInsets.only(
-        left: 14,
-        right: 8,
-      ),
-      PtiloDetailPlacement.dockedLeft => const EdgeInsets.only(
-        left: 8,
-        right: 14,
-      ),
-      PtiloDetailPlacement.center ||
-      PtiloDetailPlacement.dome => EdgeInsets.symmetric(
-        horizontal: widget.isPhone ? 10 : 16,
-      ),
-      PtiloDetailPlacement.floatingRight ||
-      PtiloDetailPlacement.floatingLeft => const EdgeInsets.symmetric(
-        horizontal: 10,
-      ),
-    };
-    final shell = VenireSideDetailShell(
-      stripKey: const ValueKey('ptilo_detail_multi_tab_strip'),
-      tabs: widget.detailTabs,
-      activeTabId: widget.activeDetailTabId,
-      onSelectTab: widget.onSelectDetailTab,
-      onCloseTab: widget.onCloseDetailTab,
-      stripHeight: widget.isPhone ? 40 : 42,
-      maxTabWidth: widget.isPhone ? 152 : 176,
-      stripPadding: stripPadding,
-      backgroundColor: Colors.transparent,
-      trailing: [
-        if (widget.onCloseAllDetailTabs != null)
-          Tooltip(
-            message:
-                '${context.t.ptilo.detail_close} (${widget.detailTabs.length})',
-            child: InkWell(
-              key: const ValueKey('ptilo_detail_close_all_tabs'),
-              onTap: widget.onCloseAllDetailTabs,
-              borderRadius: BorderRadius.circular(999),
-              child: Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.22),
-                    width: 0.8,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '${widget.detailTabs.length}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 3),
-                    GlyphIcon(
-                      AppGlyphs.close,
-                      size: 14,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    final inline = mode == PtiloDetailTabsMode.inline;
+    final hover = mode == PtiloDetailTabsMode.hover;
+    return SafeArea(
+      top:
+          strip != null &&
+          (inline || hover) &&
+          widget.isPhone &&
+          placement == PtiloDetailPlacement.center,
+      bottom: false,
+      left: false,
+      right: false,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Column(
+            children: [
+              if (inline && strip != null) strip,
+              Expanded(key: const ValueKey('detail_body'), child: body),
+            ],
           ),
-      ],
-      body: body,
+          if (hover && strip != null)
+            VenireHoverDetailTabs(
+              strip: strip,
+              count: widget.detailTabs.length,
+              showLabel: context.detailStrings.workTabs,
+              hideLabel: context.detailStrings.hideWorkTabs,
+            ),
+        ],
+      ),
     );
-    if (widget.isPhone && placement == PtiloDetailPlacement.center) {
-      return SafeArea(bottom: false, child: shell);
-    }
-    return shell;
   }
 }

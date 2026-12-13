@@ -46,6 +46,42 @@ class Translations$ptilo$zh_CN {
 
 	// Translations
 
+	/// zh-CN: '多标签'
+	String get workTabs => '多标签';
+
+	/// zh-CN: '切换已打开的作品'
+	String get workTabsHint => '切换已打开的作品';
+
+	/// zh-CN: '内联显示'
+	String get tabsInline => '内联显示';
+
+	/// zh-CN: '悬停显示'
+	String get tabsHover => '悬停显示';
+
+	/// zh-CN: '图片下方'
+	String get tabsBelow => '图片下方';
+
+	/// zh-CN: '作为模块排序'
+	String get tabsModule => '作为模块排序';
+
+	/// zh-CN: '作品墙'
+	String get workWall => '作品墙';
+
+	/// zh-CN: '收起多标签'
+	String get hideWorkTabs => '收起多标签';
+
+	/// zh-CN: '关闭标签页'
+	String get tabClose => '关闭标签页';
+
+	/// zh-CN: '关闭其他标签页'
+	String get tabCloseOthers => '关闭其他标签页';
+
+	/// zh-CN: '关闭右侧标签页'
+	String get tabCloseToRight => '关闭右侧标签页';
+
+	/// zh-CN: '关闭全部标签页'
+	String get tabCloseAll => '关闭全部标签页';
+
 	/// zh-CN: '翻译详情'
 	String get translate => '翻译详情';
 
@@ -214,6 +250,18 @@ class Translations$ptilo$zh_CN {
 extension on Translations {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'ptilo.workTabs' => '多标签',
+			'ptilo.workTabsHint' => '切换已打开的作品',
+			'ptilo.tabsInline' => '内联显示',
+			'ptilo.tabsHover' => '悬停显示',
+			'ptilo.tabsBelow' => '图片下方',
+			'ptilo.tabsModule' => '作为模块排序',
+			'ptilo.workWall' => '作品墙',
+			'ptilo.hideWorkTabs' => '收起多标签',
+			'ptilo.tabClose' => '关闭标签页',
+			'ptilo.tabCloseOthers' => '关闭其他标签页',
+			'ptilo.tabCloseToRight' => '关闭右侧标签页',
+			'ptilo.tabCloseAll' => '关闭全部标签页',
 			'ptilo.translate' => '翻译详情',
 			'ptilo.translating' => '翻译中',
 			'ptilo.original' => '显示原文',

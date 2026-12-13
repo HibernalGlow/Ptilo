@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
@@ -166,6 +167,76 @@ void main() {
       expect(find.byType(PtiloIllustInspectorPlaceholder), findsOneWidget);
     },
   );
+
+  testWidgets('tab context menu closes other and right-side tabs', (
+    tester,
+  ) async {
+    await _start(tester, width: 1280.0);
+    final artA = PtiloWorkspaceController.catalog[0];
+    final artB = PtiloWorkspaceController.catalog[1];
+    final artC = PtiloWorkspaceController.catalog[2];
+
+    void openFromDetail(PtiloArtworkItem art) {
+      tester
+          .widget<PtiloIllustInspectorPane>(
+            find.byType(PtiloIllustInspectorPane),
+          )
+          .onOpenArtwork(art);
+    }
+
+    Finder tabOf(PtiloArtworkItem art) =>
+        find.byKey(ValueKey('ptilo_detail_tab_${art.sourceId}_${art.id}'));
+
+    PtiloLiveDetailHost host() =>
+        tester.widget<PtiloLiveDetailHost>(find.byType(PtiloLiveDetailHost));
+
+    tester
+        .widget<PtiloDiscoverView>(find.byType(PtiloDiscoverView))
+        .onOpenDetail(artA);
+    await tester.pumpAndSettle();
+    openFromDetail(artB);
+    await tester.pumpAndSettle();
+    openFromDetail(artC);
+    await tester.pumpAndSettle();
+    expect(host().detailTabs.length, 3);
+
+    // 右键 B：关闭其他标签页 -> 只保留 B。
+    final tabB = tabOf(artB);
+    await tester.ensureVisible(tabB);
+    await tester.pumpAndSettle();
+    await tester.tap(tabB, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('关闭其他标签页'));
+    await tester.pumpAndSettle();
+    expect(host().artwork.id, artB.id);
+    expect(host().detailTabs.length, 1);
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_multi_tab_strip')),
+      findsNothing,
+    );
+
+    // 从 B 继续打开 C、A，右键 C：关闭右侧标签页 -> [B, C]。
+    openFromDetail(artC);
+    await tester.pumpAndSettle();
+    openFromDetail(artA);
+    await tester.pumpAndSettle();
+    expect(host().detailTabs.length, 3);
+
+    final tabC = tabOf(artC);
+    await tester.ensureVisible(tabC);
+    await tester.pumpAndSettle();
+    await tester.tap(tabC, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('关闭右侧标签页'));
+    await tester.pumpAndSettle();
+    expect(host().artwork.id, artC.id);
+    expect(host().detailTabs.map((tab) => tab.id).toList(), [
+      '${artB.sourceId}:${artB.id}',
+      '${artC.sourceId}:${artC.id}',
+    ]);
+
+    expect(host().artwork.id, artC.id);
+  });
 }
 
 Future<void> _start(WidgetTester tester, {double width = 1280.0}) async {

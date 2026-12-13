@@ -104,8 +104,14 @@ abstract final class PtiloDetailToolbarActionIds {
   };
 }
 
+enum PtiloDetailTabsMode { inline, hover, belowImage, module }
+
+/// 详情多标签的外观：封面/标题组合与密度。
+enum PtiloDetailTabsStyle { standard, compact, coverOnly, labelOnly }
+
 /// 图片详情页可自定义排序的 Bento 模块 ID。
 abstract final class PtiloDetailModuleIds {
+  static const String tabs = 'tabs';
   static const String identity = 'identity';
   static const String tags = 'tags';
   static const String comments = 'comments';
@@ -121,6 +127,8 @@ abstract final class PtiloDetailModuleIds {
     related,
     stats,
   ];
+
+  static const withTabs = [tabs, ...defaultOrder];
 
   static String labelOf(String id) => switch (id) {
     identity => '标题与作者操作',
@@ -155,9 +163,17 @@ class PtiloDetailZoneConfig {
     this.narrowWidthFallbackStyle = PtiloDetailPresentationStyle.floatingCenter,
     this.compactButtons = false,
     this.showDragHandle = true,
+    this.showDragOut = false,
     this.toolbarActions = defaultToolbarActions,
+    this.tabsMode = PtiloDetailTabsMode.inline,
+    this.tabsStyle = PtiloDetailTabsStyle.standard,
+    this.tabsMaxWidth = defaultTabsMaxWidth,
     this.moduleOrder = PtiloDetailModuleIds.defaultOrder,
   });
+
+  static const double defaultTabsMaxWidth = 176;
+  static const double minTabsMaxWidth = 120;
+  static const double maxTabsMaxWidth = 280;
 
   final PtiloDetailPresentationStyle presentationStyle;
   final PtiloDetailSidebarSide sidebarSide;
@@ -167,8 +183,16 @@ class PtiloDetailZoneConfig {
   final PtiloDetailPresentationStyle narrowWidthFallbackStyle;
   final bool compactButtons;
   final bool showDragHandle;
+  final bool showDragOut;
   final List<PtiloHeaderItemRule> toolbarActions;
   final List<String> moduleOrder;
+  final PtiloDetailTabsMode tabsMode;
+  final PtiloDetailTabsStyle tabsStyle;
+  final double tabsMaxWidth;
+
+  /// 标签最大宽度（限制在 [minTabsMaxWidth]–[maxTabsMaxWidth]）。
+  double get effectiveTabsMaxWidth =>
+      tabsMaxWidth.clamp(minTabsMaxWidth, maxTabsMaxWidth).toDouble();
 
   static const List<PtiloHeaderItemRule> defaultToolbarActions = [
     PtiloHeaderItemRule(
@@ -217,8 +241,12 @@ class PtiloDetailZoneConfig {
     PtiloDetailPresentationStyle? narrowWidthFallbackStyle,
     bool? compactButtons,
     bool? showDragHandle,
+    bool? showDragOut,
     List<PtiloHeaderItemRule>? toolbarActions,
     List<String>? moduleOrder,
+    PtiloDetailTabsMode? tabsMode,
+    PtiloDetailTabsStyle? tabsStyle,
+    double? tabsMaxWidth,
   }) => PtiloDetailZoneConfig(
     presentationStyle: presentationStyle ?? this.presentationStyle,
     sidebarSide: sidebarSide ?? this.sidebarSide,
@@ -230,14 +258,32 @@ class PtiloDetailZoneConfig {
         narrowWidthFallbackStyle ?? this.narrowWidthFallbackStyle,
     compactButtons: compactButtons ?? this.compactButtons,
     showDragHandle: showDragHandle ?? this.showDragHandle,
+    showDragOut: showDragOut ?? this.showDragOut,
     toolbarActions: toolbarActions ?? this.toolbarActions,
     moduleOrder: moduleOrder ?? this.moduleOrder,
+    tabsMode: tabsMode ?? this.tabsMode,
+    tabsStyle: tabsStyle ?? this.tabsStyle,
+    tabsMaxWidth: (tabsMaxWidth ?? this.tabsMaxWidth)
+        .clamp(minTabsMaxWidth, maxTabsMaxWidth)
+        .toDouble(),
   );
 
+  // Keep the saved slot even while the tab row is outside the module editor.
+  PtiloDetailZoneConfig reorderModules(List<String> order) {
+    final slot = moduleOrder.indexOf(PtiloDetailModuleIds.tabs);
+    if (tabsMode == PtiloDetailTabsMode.module || slot < 0) {
+      return copyWith(moduleOrder: order);
+    }
+    final next = List.of(order)
+      ..insert(slot.clamp(0, order.length), PtiloDetailModuleIds.tabs);
+    return copyWith(moduleOrder: next);
+  }
+
   /// 规范化模块顺序：过滤无效/重复项并补全所有默认模块。
-  List<String> normalizedModuleOrder({
-    List<String> availableIds = PtiloDetailModuleIds.defaultOrder,
-  }) {
+  List<String> normalizedModuleOrder({List<String>? availableIds}) {
+    availableIds ??= tabsMode == PtiloDetailTabsMode.module
+        ? PtiloDetailModuleIds.withTabs
+        : PtiloDetailModuleIds.defaultOrder;
     final valid = availableIds.toSet();
     final out = <String>[];
     final seen = <String>{};
@@ -246,8 +292,14 @@ class PtiloDetailZoneConfig {
         out.add(id);
       }
     }
+    if (valid.contains(PtiloDetailModuleIds.tabs) &&
+        seen.add(PtiloDetailModuleIds.tabs)) {
+      out.insert(0, PtiloDetailModuleIds.tabs);
+    }
     for (final id in availableIds) {
-      if (seen.add(id)) { out.add(id); }
+      if (seen.add(id)) {
+        out.add(id);
+      }
     }
     return out;
   }
@@ -287,8 +339,16 @@ class PtiloDetailZoneConfig {
     'narrowWidthFallbackStyle': narrowWidthFallbackStyle.name,
     'compactButtons': compactButtons,
     'showDragHandle': showDragHandle,
+    'showDragOut': showDragOut,
     'toolbarActions': [for (final r in toolbarActions) r.toJson()],
-    'moduleOrder': normalizedModuleOrder(),
+    'tabsMode': tabsMode.name,
+    'tabsStyle': tabsStyle.name,
+    'tabsMaxWidth': effectiveTabsMaxWidth.round(),
+    'moduleOrder': normalizedModuleOrder(
+      availableIds: moduleOrder.contains(PtiloDetailModuleIds.tabs)
+          ? PtiloDetailModuleIds.withTabs
+          : null,
+    ),
   };
 
   factory PtiloDetailZoneConfig.fromJson(Map<String, Object?> json) {
@@ -327,7 +387,7 @@ class PtiloDetailZoneConfig {
     List<String> moduleOrder = PtiloDetailModuleIds.defaultOrder;
     final rawOrder = json['moduleOrder'];
     if (rawOrder is List) {
-      final valid = PtiloDetailModuleIds.defaultOrder.toSet();
+      final valid = PtiloDetailModuleIds.withTabs.toSet();
       final parsedOrder = <String>[];
       final seenOrder = <String>{};
       for (final item in rawOrder.whereType<String>()) {
@@ -349,7 +409,23 @@ class PtiloDetailZoneConfig {
       narrowWidthFallbackStyle: fallbackStyle,
       compactButtons: json['compactButtons'] as bool? ?? false,
       showDragHandle: json['showDragHandle'] as bool? ?? true,
+      showDragOut: json['showDragOut'] as bool? ?? false,
       toolbarActions: rules,
+      tabsMode:
+          PtiloDetailTabsMode.values
+              .where((mode) => mode.name == json['tabsMode'])
+              .firstOrNull ??
+          PtiloDetailTabsMode.inline,
+      tabsStyle:
+          PtiloDetailTabsStyle.values
+              .where((style) => style.name == json['tabsStyle'])
+              .firstOrNull ??
+          PtiloDetailTabsStyle.standard,
+      tabsMaxWidth: switch (json['tabsMaxWidth']) {
+        num n =>
+          n.toDouble().clamp(minTabsMaxWidth, maxTabsMaxWidth).toDouble(),
+        _ => defaultTabsMaxWidth,
+      },
       moduleOrder: moduleOrder,
     );
   }
@@ -445,6 +521,10 @@ class PtiloDetailZoneConfig {
       other.narrowWidthFallbackStyle == narrowWidthFallbackStyle &&
       other.compactButtons == compactButtons &&
       other.showDragHandle == showDragHandle &&
+      other.showDragOut == showDragOut &&
+      other.tabsMode == tabsMode &&
+      other.tabsStyle == tabsStyle &&
+      other.tabsMaxWidth == tabsMaxWidth &&
       listEquals(other.toolbarActions, toolbarActions) &&
       listEquals(other.moduleOrder, moduleOrder);
 
@@ -458,6 +538,10 @@ class PtiloDetailZoneConfig {
     narrowWidthFallbackStyle,
     compactButtons,
     showDragHandle,
+    showDragOut,
+    tabsMode,
+    tabsStyle,
+    tabsMaxWidth,
     Object.hashAll(toolbarActions),
     Object.hashAll(moduleOrder),
   );

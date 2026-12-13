@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
@@ -164,6 +163,8 @@ Future<PtiloWorkspaceController> _start(
   );
   await tester.pumpAndSettle();
   final dynamic state = tester.state(find.byType(PtiloInteractiveWorkspace));
+  state.selectTabForTest(PtiloTab.discover);
+  await tester.pumpAndSettle();
   return state.controllerForTest as PtiloWorkspaceController;
 }
 

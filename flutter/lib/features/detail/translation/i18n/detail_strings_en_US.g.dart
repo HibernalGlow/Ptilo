@@ -34,7 +34,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<DetailTranslat
 
 	late final TranslationsEnUs _root = this; // ignore: unused_field
 
-	@override
+	@override 
 	TranslationsEnUs $copyWith({TranslationMetadata<DetailTranslationLocale, Translations>? meta}) => TranslationsEnUs(meta: meta ?? this.$meta);
 
 	// Translations
@@ -48,6 +48,18 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	final TranslationsEnUs _root; // ignore: unused_field
 
 	// Translations
+	@override String get workTabs => 'Artwork tabs';
+	@override String get workTabsHint => 'Switch between open works';
+	@override String get tabsInline => 'Inline';
+	@override String get tabsHover => 'On hover';
+	@override String get tabsBelow => 'Below image';
+	@override String get tabsModule => 'Reorder as a module';
+	@override String get workWall => 'Gallery';
+	@override String get hideWorkTabs => 'Collapse tabs';
+	@override String get tabClose => 'Close tab';
+	@override String get tabCloseOthers => 'Close other tabs';
+	@override String get tabCloseToRight => 'Close tabs to the right';
+	@override String get tabCloseAll => 'Close all tabs';
 	@override String get translate => 'Translate details';
 	@override String get translating => 'Translating';
 	@override String get original => 'Show original';
@@ -111,6 +123,18 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 extension on TranslationsEnUs {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'ptilo.workTabs' => 'Artwork tabs',
+			'ptilo.workTabsHint' => 'Switch between open works',
+			'ptilo.tabsInline' => 'Inline',
+			'ptilo.tabsHover' => 'On hover',
+			'ptilo.tabsBelow' => 'Below image',
+			'ptilo.tabsModule' => 'Reorder as a module',
+			'ptilo.workWall' => 'Gallery',
+			'ptilo.hideWorkTabs' => 'Collapse tabs',
+			'ptilo.tabClose' => 'Close tab',
+			'ptilo.tabCloseOthers' => 'Close other tabs',
+			'ptilo.tabCloseToRight' => 'Close tabs to the right',
+			'ptilo.tabCloseAll' => 'Close all tabs',
 			'ptilo.translate' => 'Translate details',
 			'ptilo.translating' => 'Translating',
 			'ptilo.original' => 'Show original',
