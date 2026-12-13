@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -51,7 +51,7 @@ final class PtiloDirectSiteEntry {
   Color? get accentColor =>
       accentColorArgb != 0 ? Color(accentColorArgb) : null;
 
-  VenireSidebarWorkspaceItem toSidebarItem({double pixivLogoSize = 24}) =>
+  VenireSidebarWorkspaceItem toSidebarItem({double logoSize = 24}) =>
       VenireSidebarWorkspaceItem(
         id: targetId,
         name: name,
@@ -60,7 +60,7 @@ final class PtiloDirectSiteEntry {
         badgeText: badgeText,
         accentColor: accentColor,
         pinned: pinned,
-        leading: isPixiv ? PtiloBrandLogo(size: pixivLogoSize) : null,
+        leading: ptiloSiteLogo(canonicalKey, size: logoSize),
       );
 
   /// 将虚拟直达站点物化为单站 [PtiloWorkspaceDef]。

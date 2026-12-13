@@ -65,6 +65,7 @@ flutter:
       fonts:
         - asset: asset/fonts/JetBrainsMonoNL-Regular.ttf
   assets:
+    - packages/ptilo_flutter/site_icons/
     - path: asset/image/app_icon.ico
       platforms: [windows, linux, macos]
     - path: asset/image/app-icon.png

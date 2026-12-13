@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
+import 'package:ptilo_flutter/workspace/ptilo_rust_external_sources.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+void main() {
+  test('templates and public sources have local marks', () {
+    for (final id in [
+      for (final template in kPtiloQuickSiteTemplates) template.instanceId,
+      for (final source in ptiloRustExternalDescriptors)
+        if (!source.capabilities.requiresCredentials) source.id,
+      'prisma.coomer',
+      'booru.e621',
+      'booru.realbooru',
+      'pawarchive',
+    ]) {
+      final key = ptiloCanonicalSiteKey(id);
+      final item = PtiloDirectSiteEntry(
+        targetId: 'site:$key',
+        canonicalKey: key,
+        instanceId: id,
+        providerId: key,
+        name: key,
+        iconText: 'XX',
+        subtitle: '',
+        badgeText: '',
+        archetype: resolvePtiloSiteArchetypeForInstance(id),
+        isPixiv: key == 'pixiv',
+      ).toSidebarItem();
+      expect(item.leading, isNotNull, reason: id);
+      if (key == 'pixiv') expect(item.leading, isA<PtiloBrandLogo>());
+    }
+    expect(ptiloSiteLogo('multi:wallhaven', size: 24), isNull);
+    expect(ptiloSiteLogo('unknown', size: 24), isNull);
+  });
+
+  for (final width in [360.0, 1280.0]) {
+    testWidgets('switcher keeps active and alternate site logos at $width', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(theme: ThemeData.dark(), home: const Scaffold()),
+      );
+      final context = tester.element(find.byType(Scaffold));
+      final items = [
+        for (final key in ['wallhaven', 'pawchive', 'danbooru', 'gelbooru'])
+          VenireSidebarWorkspaceItem(
+            id: key,
+            name: key,
+            iconText: 'XX',
+            leading: ptiloSiteLogo(key, size: 24),
+          ),
+      ];
+      final show = width < 600
+          ? showVenireMobileWorkspaceSheet
+          : showVenireWorkspaceSwitcher;
+      final result = show(
+        context,
+        workspaces: items,
+        activeWorkspaceId: 'wallhaven',
+        activeLeading: ptiloSiteLogo('wallhaven', size: 36),
+      );
+      await tester.pumpAndSettle();
+      for (final key in ['wallhaven', 'pawchive']) {
+        expect(
+          find.image(AssetImage('packages/ptilo_flutter/site_icons/$key.png')),
+          findsWidgets,
+        );
+      }
+      expect(find.text('XX'), findsNothing);
+      await tester.tap(find.text('pawchive').first);
+      await tester.pumpAndSettle();
+      expect((await result)?.selectedWorkspaceId, 'pawchive');
+    });
+  }
+
+  testWidgets('every bundled mark decodes inside the shared emblem', (
+    tester,
+  ) async {
+    const prefix = 'packages/ptilo_flutter/site_icons/';
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final files = manifest.listAssets().where((f) => f.startsWith(prefix));
+    expect(files, contains('${prefix}wallhaven.png'));
+    expect(files, contains('${prefix}danbooru.svg'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: Wrap(
+            children: [
+              for (final file in files)
+                VenireWorkspaceEmblem(
+                  id: file,
+                  iconText: 'XX',
+                  accentColor: Colors.blue,
+                  leading: ptiloSiteLogo(
+                    file.substring(prefix.length).split('.').first,
+                    size: 24,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('XX'), findsNothing);
+    expect(find.byType(SvgPicture), findsNWidgets(4));
+    final images = tester.widgetList<Image>(find.byType(Image));
+    expect(images.length, files.length - 4);
+    for (final image in images) {
+      final provider = image.image as AssetImage;
+      expect(files, contains(provider.keyName));
+      final data = await rootBundle.load(provider.keyName);
+      final decoded = await tester.runAsync(
+        () => decodeImageFromList(Uint8List.sublistView(data)),
+      );
+      expect(decoded!.width, greaterThanOrEqualTo(16));
+      decoded.dispose();
+    }
+  });
+}
