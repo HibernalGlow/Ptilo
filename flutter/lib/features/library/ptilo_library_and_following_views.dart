@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -10,6 +12,8 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/library/ptilo_bookmark_mirror_panel.dart';
+import 'ptilo_similarity_page.dart';
+import '../../shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
@@ -104,11 +108,14 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
   final _layoutBtnKey = GlobalKey();
   final TextEditingController _muteTagController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _historySearchController = TextEditingController();
 
   int _mirrorRestrict = 0;
   bool _novelMarkersOnly = false;
   bool _lockToActiveSite = true;
   String _searchQuery = '';
+  String _historySearchQuery = '';
+  int _historyViewMode = 0; // 0: 画廊网格, 1: 列表
   String? _selectedTag;
   String _keepSort = 'recent';
   String _watchLaterSort = 'recent';
@@ -125,7 +132,14 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       _sectionIndex = _initialSection;
       _rustMatchedIds = null;
       _lastFilterSig = -1;
+      if (_sectionIndex == 3) {
+        unawaited(widget.controller.loadBookmarksAndHistory(refresh: true));
+      }
     }
+  }
+
+  void _updateState(VoidCallback fn) {
+    if (mounted) setState(fn);
   }
 
   String get _destinationForSection =>
@@ -179,6 +193,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
     _r18Back.dispose();
     _muteTagController.dispose();
     _searchController.dispose();
+    _historySearchController.dispose();
     super.dispose();
   }
 
@@ -307,6 +322,14 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                 setState(() => _novelMarkersOnly = !_novelMarkersOnly),
           ),
         PtiloHeaderActionSpec(
+          id: 'bookmarkSimilarity',
+          key: const ValueKey('ptilo_library_bookmark_similarity'),
+          label: siteStrings(context).similarTitle,
+          buttonLabel: isPhone ? null : Text(siteStrings(context).similarTitle),
+          icon: const Icon(Icons.compare_rounded, size: 18),
+          onPressed: () => showBookmarkSimilarity(context, c),
+        ),
+        PtiloHeaderActionSpec(
           id: 'mirrorSheet',
           key: const ValueKey('ptilo_library_open_mirror_sheet_btn'),
           label: '本地书签镜像 & 跨源书签',
@@ -340,6 +363,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       if (_sectionIndex == 0 ||
           _sectionIndex == 1 ||
           _sectionIndex == 2 ||
+          _sectionIndex == 3 ||
           _sectionIndex == 9)
         PtiloHeaderActionSpec(
           id: 'layout',
@@ -436,54 +460,50 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         ),
       ],
     ];
+    final sectionHeaderTitle = switch (_sectionIndex) {
+      0 => site.isExternal ? '${site.displayName} 收藏' : t.ptilo.tab_library,
+      9 => t.ptilo.image_host_mirror,
+      1 => t.ptilo.local_keep,
+      2 => t.ptilo.watch_later,
+      3 => t.ptilo.browse_history_c_browsehistory_length(
+        ph1: siteHistory.length,
+      ),
+      4 => t.ptilo.mute_management_c_mutedtags_length(
+        ph1: c.mutedTags.length,
+      ),
+      5 => t.ptilo.official_favorite_tags_followed_artists,
+      6 => t.ptilo.novels,
+      7 => t.ptilo.recommendation_pool,
+      8 => t.ptilo.r18_channel,
+      _ => t.ptilo.tab_library,
+    };
     final showBrandBack = isPhone && hasBrandHost;
-    final libraryTitleLeading = Flexible(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(end: 8),
+    final libraryTitleLeading = Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: PtiloWorkspaceTitleAnchor(
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!showBrandBack && widget.showBackButton && widget.onBack != null) ...[
-              IconButton.filledTonal(
-                key: const ValueKey('ptilo_top_bar_back_button'),
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                padding: EdgeInsets.zero,
-                onPressed: widget.onBack,
-                icon: const GlyphIcon(AppGlyphs.arrowBack, size: 17),
-                tooltip: t.ptilo.back,
+            M3EShapeContainer(
+              kind: M3EShapeKind.clover4Leaf,
+              width: 28,
+              height: 28,
+              color: scheme.primaryContainer,
+              child: GlyphIcon(
+                AppGlyphs.book,
+                fill: 1.0,
+                size: 16,
+                color: scheme.onPrimaryContainer,
               ),
-              const SizedBox(width: 8),
-            ],
+            ),
+            const SizedBox(width: 8),
             Flexible(
-              child: PtiloWorkspaceTitleAnchor(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    M3EShapeContainer(
-                      kind: M3EShapeKind.clover4Leaf,
-                      width: 28,
-                      height: 28,
-                      color: scheme.primaryContainer,
-                      child: GlyphIcon(
-                        AppGlyphs.book,
-                        fill: 1.0,
-                        size: 16,
-                        color: scheme.onPrimaryContainer,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        t.ptilo.bookmarks_local_keep_watch_later_muted,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: (isPhone ? textTheme.titleMedium : textTheme.titleLarge)
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
+              child: Text(
+                sectionHeaderTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: (isPhone ? textTheme.titleMedium : textTheme.titleLarge)
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -497,7 +517,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       slivers: [
         if (!widget.hideSectionHeader)
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(padH, isPhone ? 10 : 16, padH, 10),
+            padding: EdgeInsets.fromLTRB(padH, isPhone ? 10 : kPtiloDesktopHeaderInset, padH, 10),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -550,6 +570,9 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                                   _rustMatchedIds = null;
                                 }
                               });
+                              if (next == 3) {
+                                unawaited(c.loadBookmarksAndHistory(refresh: true));
+                              }
                             },
                             options: sectionTabOptions,
                           )
@@ -570,6 +593,9 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                                   _rustMatchedIds = null;
                                 }
                               });
+                              if (next == 3) {
+                                unawaited(c.loadBookmarksAndHistory(refresh: true));
+                              }
                             },
                             options: [
                               for (final opt in sectionTabOptions)

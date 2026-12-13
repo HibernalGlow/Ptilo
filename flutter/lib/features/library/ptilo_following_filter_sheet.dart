@@ -9,6 +9,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+export 'ptilo_following_quick_filter_strip.dart';
+
 /// 关注动态第三行中段快捷栏的可自定义内容模式。
 enum PtiloFollowingQuickBarMode {
   groupAndArtists('分组 + 画师', '按画师分组与活跃画师头像快捷条', Icons.groups_rounded),
@@ -148,33 +150,54 @@ void showFollowingQuickBarCustomizer(
   VenireAdaptiveSheet.show<void>(
     context: context,
     title: '自定义快捷栏',
-    builder: (sheetContext, scrollController) => ListView(
-      controller: scrollController,
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      children: [
-        for (final mode in PtiloFollowingQuickBarMode.values)
-          ListTile(
-            key: ValueKey('following_quick_bar_mode_${mode.name}'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            selected: mode == current,
-            leading: VenireAutoGlyphIcon.fromIconData(mode.icon),
-            title: Text(
-              mode.label,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(mode.description),
-            trailing: mode == current ? const GlyphIcon(AppGlyphs.check) : null,
-            onTap: () {
-              onSelect(mode);
+    builder: (sheetContext, scrollController) {
+      final modes = PtiloFollowingQuickBarMode.values;
+      final scheme = Theme.of(sheetContext).colorScheme;
+      return ListView(
+        controller: scrollController,
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        children: [
+          M3EList(
+            itemCount: modes.length,
+            outerRadius: 20,
+            innerRadius: 4,
+            onTap: (index) {
+              onSelect(modes[index]);
               Navigator.of(sheetContext).pop();
             },
+            itemBuilder: (context, index) {
+              final mode = modes[index];
+              final selected = mode == current;
+              return M3EListItem(
+                key: ValueKey('following_quick_bar_mode_${mode.name}'),
+                selected: selected,
+                leading: VenireTonalIconBadge(
+                  active: selected,
+                  child: VenireAutoGlyphIcon.fromIconData(
+                    mode.icon,
+                    size: 18,
+                    color: VenireTonalIconBadge.foregroundColorOf(
+                      context,
+                      active: selected,
+                    ),
+                  ),
+                ),
+                headline: mode.label,
+                supportingText: mode.description,
+                trailing: selected
+                    ? GlyphIcon(
+                        AppGlyphs.check,
+                        size: 18,
+                        color: scheme.primary,
+                      )
+                    : null,
+              );
+            },
           ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 }
 
@@ -222,6 +245,12 @@ class PtiloFollowingFilterButton extends StatelessWidget {
     _ => t.ptilo.all,
   };
 
+  static IconData restrictIcon(String v) => switch (v) {
+    'public' => Icons.public_rounded,
+    'private' => Icons.visibility_off_outlined,
+    _ => Icons.people_outline_rounded,
+  };
+
   String _summary(List<PtiloFollowingActiveArtist> artists) {
     final parts = <String>[restrictLabel(restrict)];
     if (selectedArtistId != null) {
@@ -248,590 +277,527 @@ class PtiloFollowingFilterButton extends StatelessWidget {
       label: _summary(artists),
       icon: Icons.filter_alt_outlined,
       activeIcon: Icons.filter_alt_rounded,
+      trailingIcon: Icons.keyboard_arrow_down_rounded,
       active: active,
       sheetTitle: '筛选关注动态',
       sheetBuilder: (sheetContext, scrollController) =>
-          _buildSheetContent(sheetContext, scrollController, artists),
-    );
-  }
-
-  Widget _buildSheetContent(
-    BuildContext sheetContext,
-    ScrollController? scrollController,
-    List<PtiloFollowingActiveArtist> artists,
-  ) {
-    var localRestrict = restrict;
-    var localArtist = selectedArtistId;
-    var localGroup = groupByArtist;
-    var localHideBookmarked = hideBookmarked;
-    var localHideAi = hideAi;
-    var localQuickBarMode = quickBarMode;
-    var query = '';
-    return StatefulBuilder(
-      builder: (context, setState) {
-        final q = query.trim().toLowerCase();
-        final shown = q.isEmpty
-            ? artists
-            : artists
-                  .where((a) => a.name.toLowerCase().contains(q))
-                  .toList(growable: false);
-        return ListView(
-          controller: scrollController,
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          children: [
-            ConnectedButtonGroup.singleSelect<String>(
-              key: const ValueKey('following_restrict_group'),
-              equalWidth: true,
-              size: ConnectedButtonSize.s,
-              selected: localRestrict,
-              options: [
-                for (final v in const ['all', 'public', 'private'])
-                  ConnectedButtonOption<String>(
-                    key: ValueKey('following_restrict_$v'),
-                    value: v,
-                    label: Text(restrictLabel(v), maxLines: 1),
-                  ),
-              ],
-              onChanged: (v) {
-                setState(() => localRestrict = v);
-                onSelectRestrict(v);
-              },
-            ),
-            const SizedBox(height: 4),
-            VenireSwitchListTile(
-              key: const ValueKey('following_group_by_artist_switch'),
-              contentPadding: EdgeInsets.zero,
-              secondary: const GlyphIcon(AppGlyphs.apps, fill: 1.0),
-              title: const Text('按画师分组'),
-              value: localGroup,
-              onChanged: (_) {
-                setState(() => localGroup = !localGroup);
-                onToggleGroupByArtist();
-              },
-            ),
-            if (onToggleHideBookmarked != null)
-              VenireSwitchListTile(
-                key: const ValueKey('following_hide_bookmarked_switch'),
-                contentPadding: EdgeInsets.zero,
-                secondary: const GlyphIcon(AppGlyphs.bookmark),
-                title: const Text('仅看未收藏'),
-                value: localHideBookmarked,
-                onChanged: (_) {
-                  setState(() => localHideBookmarked = !localHideBookmarked);
-                  onToggleHideBookmarked!();
-                },
-              ),
-            if (onToggleHideAi != null)
-              VenireSwitchListTile(
-                key: const ValueKey('following_hide_ai_switch'),
-                contentPadding: EdgeInsets.zero,
-                secondary: const GlyphIcon(AppGlyphs.sparkle),
-                title: const Text('隐藏 AI 作品'),
-                value: localHideAi,
-                onChanged: (_) {
-                  setState(() => localHideAi = !localHideAi);
-                  onToggleHideAi!();
-                },
-              ),
-            if (onSelectQuickBarMode != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                '快捷栏内容',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final mode in PtiloFollowingQuickBarMode.values)
-                    VenireAnimatedPill(
-                      key: ValueKey('following_sheet_quick_mode_${mode.name}'),
-                      icon: mode.icon,
-                      label: mode.label,
-                      selected: localQuickBarMode == mode,
-                      onTap: () {
-                        setState(() => localQuickBarMode = mode);
-                        onSelectQuickBarMode!(mode);
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-            ],
-            if (artists.isNotEmpty) ...[
-              TextField(
-                key: const ValueKey('following_artist_search'),
-                onChanged: (v) => setState(() => query = v),
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  fillColor: Theme.of(
-                    context,
-                  ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                  hintText: '搜索画师（共 ${artists.length} 位）',
-                  prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
-                ),
-              ),
-              const SizedBox(height: 4),
-              ListTile(
-                key: const ValueKey('following_rail_all_artists'),
-                contentPadding: EdgeInsets.zero,
-                leading: M3ERadio<String?>(
-                  value: null,
-                  groupValue: localArtist,
-                  onChanged: (_) {
-                    setState(() => localArtist = null);
-                    onSelectArtistFilter(null);
-                  },
-                ),
-                title: Text('${t.ptilo.all} (${artists.length})'),
-                onTap: () {
-                  setState(() => localArtist = null);
-                  onSelectArtistFilter(null);
-                },
-              ),
-              for (final a in shown)
-                ListTile(
-                  key: ValueKey('following_rail_artist_${a.id}'),
-                  contentPadding: EdgeInsets.zero,
-                  selected: localArtist == a.id,
-                  leading: PtiloAvatarImage(
-                    url: a.avatarUrl,
-                    name: a.name,
-                    client: controller.client,
-                    size: 32,
-                  ),
-                  title: Text(
-                    a.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: Text('${a.count}'),
-                  onTap: () {
-                    final next = localArtist == a.id ? null : a.id;
-                    setState(() => localArtist = next);
-                    onSelectArtistFilter(next);
-                  },
-                  onLongPress: () {
-                    Navigator.of(sheetContext).pop();
-                    onOpenArtistBubble(a.id, a.name);
-                  },
-                ),
-            ],
-          ],
-        );
-      },
+          _FollowingFilterSheetBody(
+            sheetContext: sheetContext,
+            scrollController: scrollController,
+            controller: controller,
+            artists: artists,
+            restrict: restrict,
+            selectedArtistId: selectedArtistId,
+            groupByArtist: groupByArtist,
+            hideBookmarked: hideBookmarked,
+            hideAi: hideAi,
+            quickBarMode: quickBarMode,
+            onSelectRestrict: onSelectRestrict,
+            onSelectArtistFilter: onSelectArtistFilter,
+            onToggleGroupByArtist: onToggleGroupByArtist,
+            onToggleHideBookmarked: onToggleHideBookmarked,
+            onToggleHideAi: onToggleHideAi,
+            onSelectQuickBarMode: onSelectQuickBarMode,
+            onOpenArtistBubble: onOpenArtistBubble,
+          ),
     );
   }
 }
 
-/// 关注动态筛选栏中段快捷条：
-/// 支持按 [mode] 切换展示内容（分组+画师头像 / 仅画师头像 / 关注范围 / 快捷开关 / 留空），
-/// 并自动为缺失头像的活跃画师后台补拉 Pixiv 资料头像。
-class PtiloFollowingQuickFilterStrip extends StatefulWidget {
-  const PtiloFollowingQuickFilterStrip({
-    super.key,
+class _FollowingFilterSheetBody extends StatefulWidget {
+  const _FollowingFilterSheetBody({
+    required this.sheetContext,
+    required this.scrollController,
     required this.controller,
-    required this.items,
-    required this.mode,
+    required this.artists,
     required this.restrict,
     required this.selectedArtistId,
     required this.groupByArtist,
     required this.hideBookmarked,
     required this.hideAi,
+    required this.quickBarMode,
     required this.onSelectRestrict,
     required this.onSelectArtistFilter,
     required this.onToggleGroupByArtist,
     required this.onToggleHideBookmarked,
     required this.onToggleHideAi,
+    required this.onSelectQuickBarMode,
     required this.onOpenArtistBubble,
-    required this.onSelectMode,
   });
 
+  final BuildContext sheetContext;
+  final ScrollController? scrollController;
   final PtiloWorkspaceController controller;
-  final List<PtiloArtworkItem> items;
-  final PtiloFollowingQuickBarMode mode;
+  final List<PtiloFollowingActiveArtist> artists;
   final String restrict;
   final String? selectedArtistId;
   final bool groupByArtist;
   final bool hideBookmarked;
   final bool hideAi;
+  final PtiloFollowingQuickBarMode quickBarMode;
   final ValueChanged<String> onSelectRestrict;
   final ValueChanged<String?> onSelectArtistFilter;
   final VoidCallback onToggleGroupByArtist;
-  final VoidCallback onToggleHideBookmarked;
-  final VoidCallback onToggleHideAi;
+  final VoidCallback? onToggleHideBookmarked;
+  final VoidCallback? onToggleHideAi;
+  final ValueChanged<PtiloFollowingQuickBarMode>? onSelectQuickBarMode;
   final void Function(String artistId, String artistName) onOpenArtistBubble;
-  final ValueChanged<PtiloFollowingQuickBarMode> onSelectMode;
 
   @override
-  State<PtiloFollowingQuickFilterStrip> createState() =>
-      _PtiloFollowingQuickFilterStripState();
+  State<_FollowingFilterSheetBody> createState() =>
+      _FollowingFilterSheetBodyState();
 }
 
-class _PtiloFollowingQuickFilterStripState
-    extends State<PtiloFollowingQuickFilterStrip> {
-  final Set<String> _requestedArtistIds = <String>{};
+class _FollowingFilterSheetBodyState extends State<_FollowingFilterSheetBody> {
+  late String _restrict = widget.restrict;
+  late String? _artist = widget.selectedArtistId;
+  late bool _group = widget.groupByArtist;
+  late bool _hideBookmarked = widget.hideBookmarked;
+  late bool _hideAi = widget.hideAi;
+  late PtiloFollowingQuickBarMode _quickBarMode = widget.quickBarMode;
+  late final TextEditingController _searchController = TextEditingController();
+  String _query = '';
 
   @override
-  void initState() {
-    super.initState();
-    _prefetchMissingAvatars();
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _resetFilters() {
+    if (_restrict != 'all') {
+      _restrict = 'all';
+      widget.onSelectRestrict('all');
+    }
+    if (_artist != null) {
+      _artist = null;
+      widget.onSelectArtistFilter(null);
+    }
+    if (_group) {
+      _group = false;
+      widget.onToggleGroupByArtist();
+    }
+    if (_hideBookmarked && widget.onToggleHideBookmarked != null) {
+      _hideBookmarked = false;
+      widget.onToggleHideBookmarked!();
+    }
+    if (_hideAi && widget.onToggleHideAi != null) {
+      _hideAi = false;
+      widget.onToggleHideAi!();
+    }
+    setState(() {});
   }
 
   @override
-  void didUpdateWidget(covariant PtiloFollowingQuickFilterStrip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.items != widget.items || oldWidget.mode != widget.mode) {
-      _prefetchMissingAvatars();
-    }
-  }
-
-  bool get _showsArtists =>
-      widget.mode == PtiloFollowingQuickBarMode.groupAndArtists ||
-      widget.mode == PtiloFollowingQuickBarMode.artistsOnly;
-
-  void _prefetchMissingAvatars() {
-    if (!_showsArtists || !widget.controller.isLiveBackend) return;
-    final artists = extractFollowingActiveArtists(
-      widget.controller,
-      widget.items,
-    );
-    final pending = <({String id, int uid})>[];
-    for (final artist in artists.take(16)) {
-      if (artist.avatarUrl.isNotEmpty) continue;
-      if (_requestedArtistIds.contains(artist.id)) continue;
-      final raw = artist.id.startsWith('artist:')
-          ? artist.id.substring('artist:'.length)
-          : artist.id;
-      final uid = int.tryParse(raw);
-      if (uid == null || uid <= 0) continue;
-      _requestedArtistIds.add(artist.id);
-      pending.add((id: artist.id, uid: uid));
-    }
-    if (pending.isEmpty) return;
-    unawaited(_loadProfilesInBatches(pending));
-  }
-
-  Future<void> _loadProfilesInBatches(
-    List<({String id, int uid})> pending,
-  ) async {
-    const batchSize = 4;
-    for (var i = 0; i < pending.length; i += batchSize) {
-      if (!mounted) return;
-      final slice = pending.skip(i).take(batchSize).toList(growable: false);
-      var updated = false;
-      await Future.wait([
-        for (final entry in slice)
-          () async {
-            try {
-              final profile = await widget.controller.client.getUserProfile(
-                entry.uid,
-              );
-              if (profile.avatarUrl.trim().isNotEmpty) {
-                widget.controller.artistProfileCache[entry.id] = profile;
-                updated = true;
-              }
-            } catch (_) {
-              // 单个画师资料拉取失败时静默回退首字头像。
-            }
-          }(),
-      ]);
-      if (mounted && updated) {
-        setState(() {});
-      }
-    }
-  }
-
-  Widget _buildToggleChip({
-    required Key key,
-    required bool selected,
-    required IconData icon,
-    required String label,
-    required VoidCallback onPressed,
-  }) => Center(
-    child: VenireAnimatedPill(
-      key: key,
-      icon: icon,
-      label: label,
-      selected: selected,
-      minHeight: 38,
-      onTap: onPressed,
-    ),
-  );
-
-  Widget _buildCustomizeButton(BuildContext context) {
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Tooltip(
-        message: '自定义快捷栏',
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: const ValueKey('following_quick_bar_customize_btn'),
-            customBorder: const CircleBorder(),
-            onTap: () => showFollowingQuickBarCustomizer(
+    final textTheme = Theme.of(context).textTheme;
+    final artists = widget.artists;
+    final q = _query.trim().toLowerCase();
+    final shown = q.isEmpty
+        ? artists
+        : artists
+              .where((a) => a.name.toLowerCase().contains(q))
+              .toList(growable: false);
+    final hasActiveFilter =
+        _restrict != 'all' ||
+        _artist != null ||
+        _group ||
+        _hideBookmarked ||
+        _hideAi;
+
+    final toggles = <VenireSettingToggle>[
+      VenireSettingToggle(
+        key: const ValueKey('following_group_by_artist_switch'),
+        title: '按画师分组',
+        description: '聚合同一画师的近期投稿',
+        leading: VenireTonalIconBadge(
+          active: _group,
+          child: GlyphIcon(
+            AppGlyphs.apps,
+            fill: _group ? 1.0 : 0.0,
+            size: 18,
+            color: VenireTonalIconBadge.foregroundColorOf(
               context,
-              current: widget.mode,
-              onSelect: widget.onSelectMode,
+              active: _group,
             ),
-            child: SizedBox.square(
-              dimension: 36,
-              child: Center(
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.surfaceContainerHigh,
-                    border: Border.all(
-                      color: scheme.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+        value: _group,
+        onChanged: (_) {
+          setState(() => _group = !_group);
+          widget.onToggleGroupByArtist();
+        },
+      ),
+      if (widget.onToggleHideBookmarked != null)
+        VenireSettingToggle(
+          key: const ValueKey('following_hide_bookmarked_switch'),
+          title: '仅看未收藏',
+          description: '隐藏已收藏作品，专注浏览新图',
+          leading: VenireTonalIconBadge(
+            active: _hideBookmarked,
+            child: GlyphIcon(
+              AppGlyphs.bookmark,
+              fill: _hideBookmarked ? 1.0 : 0.0,
+              size: 18,
+              color: VenireTonalIconBadge.foregroundColorOf(
+                context,
+                active: _hideBookmarked,
+              ),
+            ),
+          ),
+          value: _hideBookmarked,
+          onChanged: (_) {
+            setState(() => _hideBookmarked = !_hideBookmarked);
+            widget.onToggleHideBookmarked!();
+          },
+        ),
+      if (widget.onToggleHideAi != null)
+        VenireSettingToggle(
+          key: const ValueKey('following_hide_ai_switch'),
+          title: '隐藏 AI 作品',
+          description: '自动过滤标记为 AI 生成的投稿',
+          leading: VenireTonalIconBadge(
+            active: _hideAi,
+            child: GlyphIcon(
+              AppGlyphs.sparkle,
+              fill: _hideAi ? 1.0 : 0.0,
+              size: 18,
+              color: VenireTonalIconBadge.foregroundColorOf(
+                context,
+                active: _hideAi,
+              ),
+            ),
+          ),
+          value: _hideAi,
+          onChanged: (_) {
+            setState(() => _hideAi = !_hideAi);
+            widget.onToggleHideAi!();
+          },
+        ),
+    ];
+
+    return ListView(
+      controller: widget.scrollController,
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      children: [
+        VenireSheetSectionHeader(
+          title: '关注范围',
+          trailing: hasActiveFilter
+              ? M3EButton.tonal(
+                  key: const ValueKey('following_filter_reset_btn'),
+                  shape: M3EButtonShape.round,
+                  size: M3EButtonSize.xs,
+                  onPressed: _resetFilters,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GlyphIcon(AppGlyphs.refresh, size: 13),
+                      SizedBox(width: 4),
+                      Text('重置'),
+                    ],
+                  ),
+                )
+              : null,
+        ),
+        const SizedBox(height: 8),
+        ConnectedButtonGroup.singleSelect<String>(
+          key: const ValueKey('following_restrict_group'),
+          equalWidth: true,
+          size: ConnectedButtonSize.s,
+          selected: _restrict,
+          options: [
+            for (final v in const ['all', 'public', 'private'])
+              ConnectedButtonOption<String>(
+                key: ValueKey('following_restrict_$v'),
+                value: v,
+                icon: VenireAutoGlyphIcon.fromIconData(
+                  PtiloFollowingFilterButton.restrictIcon(v),
+                  size: 16,
+                ),
+                label: Text(
+                  PtiloFollowingFilterButton.restrictLabel(v),
+                  maxLines: 1,
+                ),
+              ),
+          ],
+          onChanged: (v) {
+            setState(() => _restrict = v);
+            widget.onSelectRestrict(v);
+          },
+        ),
+        const SizedBox(height: 18),
+        const VenireSheetSectionHeader(title: '筛选与展示'),
+        const SizedBox(height: 8),
+        VenireSettingsToggleList(toggles: toggles),
+        if (widget.onSelectQuickBarMode != null) ...[
+          const SizedBox(height: 18),
+          const VenireSheetSectionHeader(title: '快捷栏内容'),
+          const SizedBox(height: 8),
+          _FollowingQuickBarModeBentoGrid(
+            selected: _quickBarMode,
+            onSelect: (mode) {
+              setState(() => _quickBarMode = mode);
+              widget.onSelectQuickBarMode!(mode);
+            },
+          ),
+          const SizedBox(height: 8),
+          AnimatedSwitcher(
+            duration: context.venireMotionDuration(VenireMotion.fastEffects),
+            child: Container(
+              key: ValueKey(_quickBarMode.name),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  VenireAutoGlyphIcon.fromIconData(
+                    _quickBarMode.icon,
+                    size: 15,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _quickBarMode.description,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                  child: GlyphIcon(AppGlyphs.sliders, size: 16, color: scheme.onSurfaceVariant),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (artists.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          VenireSheetSectionHeader(
+            title: '按画师筛选',
+            badge: VenireBadge(
+              label: '${artists.length} 位',
+              tone: VenireTone.secondary,
+              compact: true,
+            ),
+            trailing: _artist != null
+                ? M3EButton.text(
+                    size: M3EButtonSize.xs,
+                    onPressed: () {
+                      setState(() => _artist = null);
+                      widget.onSelectArtistFilter(null);
+                    },
+                    child: const Text('清除'),
+                  )
+                : null,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('following_artist_search'),
+            controller: _searchController,
+            onChanged: (v) => setState(() => _query = v),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: scheme.surfaceContainerHigh,
+              hintText: '搜索画师（共 ${artists.length} 位）',
+              prefixIcon: const Padding(
+                padding: EdgeInsets.only(left: 12, right: 8),
+                child: GlyphIcon(AppGlyphs.search, size: 18),
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 38,
+                minHeight: 38,
+              ),
+              suffixIcon: _query.isNotEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: M3EIconButton(
+                        variant: M3EIconButtonVariant.standard,
+                        size: M3EIconButtonSize.xs,
+                        shape: M3EIconButtonShapeVariant.round,
+                        tooltip: '清空搜索',
+                        icon: const GlyphIcon(AppGlyphs.close, size: 15),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+                    )
+                  : null,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          M3EList(
+            itemCount: shown.length + 1,
+            outerRadius: 18,
+            innerRadius: 4,
+            onTap: (index) {
+              if (index == 0) {
+                setState(() => _artist = null);
+                widget.onSelectArtistFilter(null);
+                return;
+              }
+              final artist = shown[index - 1];
+              final next = _artist == artist.id ? null : artist.id;
+              setState(() => _artist = next);
+              widget.onSelectArtistFilter(next);
+            },
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                final allSelected = _artist == null;
+                return M3EListItem(
+                  key: const ValueKey('following_rail_all_artists'),
+                  selected: allSelected,
+                  leading: M3ERadio<String?>(
+                    value: null,
+                    groupValue: _artist,
+                    onChanged: (_) {
+                      setState(() => _artist = null);
+                      widget.onSelectArtistFilter(null);
+                    },
+                  ),
+                  headline: '${t.ptilo.all} (${artists.length})',
+                );
+              }
+              final a = shown[index - 1];
+              final selected = _artist == a.id;
+              return GestureDetector(
+                onLongPress: () {
+                  Navigator.of(widget.sheetContext).pop();
+                  widget.onOpenArtistBubble(a.id, a.name);
+                },
+                child: M3EListItem(
+                  key: ValueKey('following_rail_artist_${a.id}'),
+                  selected: selected,
+                  leading: PtiloAvatarImage(
+                    url: a.avatarUrl,
+                    name: a.name,
+                    client: widget.controller.client,
+                    size: 32,
+                  ),
+                  headline: a.name,
+                  trailing: VenireBadge(
+                    label: '${a.count}',
+                    tone: selected ? VenireTone.primary : VenireTone.neutral,
+                    compact: true,
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.mode == PtiloFollowingQuickBarMode.none) {
-      return const SizedBox.shrink();
-    }
-
-    final children = <Widget>[];
-    switch (widget.mode) {
-      case PtiloFollowingQuickBarMode.groupAndArtists:
-        children.add(
-          _buildToggleChip(
-            key: const ValueKey('following_quick_group_by_artist_chip'),
-            selected: widget.groupByArtist,
-            icon: widget.groupByArtist
-                ? Icons.workspaces_rounded
-                : Icons.view_stream_outlined,
-            label: '按画师分组',
-            onPressed: widget.onToggleGroupByArtist,
-          ),
-        );
-        final artists = extractFollowingActiveArtists(
-          widget.controller,
-          widget.items,
-        );
-        for (final artist in artists) {
-          final selected = widget.selectedArtistId == artist.id;
-          children.add(
-            Center(
-              child: _FollowingQuickArtistAvatar(
-                key: ValueKey('following_quick_artist_${artist.id}'),
-                controller: widget.controller,
-                artist: artist,
-                selected: selected,
-                onTap: () =>
-                    widget.onSelectArtistFilter(selected ? null : artist.id),
-                onLongPress: () =>
-                    widget.onOpenArtistBubble(artist.id, artist.name),
-              ),
-            ),
-          );
-        }
-      case PtiloFollowingQuickBarMode.artistsOnly:
-        final artists = extractFollowingActiveArtists(
-          widget.controller,
-          widget.items,
-        );
-        for (final artist in artists) {
-          final selected = widget.selectedArtistId == artist.id;
-          children.add(
-            Center(
-              child: _FollowingQuickArtistAvatar(
-                key: ValueKey('following_quick_artist_${artist.id}'),
-                controller: widget.controller,
-                artist: artist,
-                selected: selected,
-                onTap: () =>
-                    widget.onSelectArtistFilter(selected ? null : artist.id),
-                onLongPress: () =>
-                    widget.onOpenArtistBubble(artist.id, artist.name),
-              ),
-            ),
-          );
-        }
-      case PtiloFollowingQuickBarMode.restrictTabs:
-        for (final v in const ['all', 'public', 'private']) {
-          children.add(
-            _buildToggleChip(
-              key: ValueKey('following_quick_restrict_$v'),
-              selected: widget.restrict == v,
-              icon: switch (v) {
-                'public' => Icons.public_rounded,
-                'private' => Icons.visibility_off_outlined,
-                _ => Icons.people_outline_rounded,
-              },
-              label: PtiloFollowingFilterButton.restrictLabel(v),
-              onPressed: () => widget.onSelectRestrict(v),
-            ),
-          );
-        }
-      case PtiloFollowingQuickBarMode.quickToggles:
-        children.addAll([
-          _buildToggleChip(
-            key: const ValueKey('following_quick_group_by_artist_chip'),
-            selected: widget.groupByArtist,
-            icon: widget.groupByArtist
-                ? Icons.workspaces_rounded
-                : Icons.view_stream_outlined,
-            label: '按画师分组',
-            onPressed: widget.onToggleGroupByArtist,
-          ),
-          _buildToggleChip(
-            key: const ValueKey('following_quick_hide_bookmarked_chip'),
-            selected: widget.hideBookmarked,
-            icon: widget.hideBookmarked
-                ? Icons.bookmark_remove_rounded
-                : Icons.bookmark_remove_outlined,
-            label: '仅看未收藏',
-            onPressed: widget.onToggleHideBookmarked,
-          ),
-          _buildToggleChip(
-            key: const ValueKey('following_quick_hide_ai_chip'),
-            selected: widget.hideAi,
-            icon: widget.hideAi
-                ? Icons.auto_awesome_rounded
-                : Icons.auto_awesome_outlined,
-            label: '隐藏 AI',
-            onPressed: widget.onToggleHideAi,
-          ),
-        ]);
-      case PtiloFollowingQuickBarMode.none:
-        break;
-    }
-
-    children.add(_buildCustomizeButton(context));
-
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        key: const ValueKey('following_quick_filter_strip'),
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        itemCount: children.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 6),
-        itemBuilder: (_, index) => children[index],
-      ),
+        ],
+      ],
     );
   }
 }
 
-class _FollowingQuickArtistAvatar extends StatelessWidget {
-  const _FollowingQuickArtistAvatar({
-    super.key,
-    required this.controller,
-    required this.artist,
+
+
+class _FollowingQuickBarModeBentoGrid extends StatelessWidget {
+  const _FollowingQuickBarModeBentoGrid({
     required this.selected,
-    required this.onTap,
-    required this.onLongPress,
+    required this.onSelect,
   });
 
-  final PtiloWorkspaceController controller;
-  final PtiloFollowingActiveArtist artist;
-  final bool selected;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
+  final PtiloFollowingQuickBarMode selected;
+  final ValueChanged<PtiloFollowingQuickBarMode> onSelect;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildTile(BuildContext context, PtiloFollowingQuickBarMode mode) {
     final scheme = Theme.of(context).colorScheme;
-    final label = '${artist.name} (${artist.count})';
-    return Tooltip(
-      message: label,
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: label,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            onLongPress: onLongPress,
-            child: SizedBox.square(
-              dimension: 40,
-              child: Center(
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: selected
-                            ? scheme.primaryContainer.withValues(alpha: 0.45)
-                            : Colors.transparent,
-                        border: Border.all(
-                          color: selected
-                              ? scheme.primary
-                              : scheme.outlineVariant.withValues(alpha: 0.7),
-                          width: selected ? 2.0 : 1.0,
-                        ),
-                      ),
-                      child: PtiloAvatarImage(
-                        url: artist.avatarUrl,
-                        name: artist.name,
-                        client: controller.client,
-                        size: 32,
-                      ),
-                    ),
-                    if (artist.count > 1)
-                      Positioned(
-                        right: -2,
-                        bottom: -2,
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 16),
-                          height: 15,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? scheme.primary
-                                : scheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: scheme.surface,
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Text(
-                            '${artist.count}',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              height: 1.0,
-                              fontWeight: FontWeight.w800,
-                              color: selected
-                                  ? scheme.onPrimary
-                                  : scheme.onSurface,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+    final energy = Theme.of(context).extension<VenireEnergyTheme>();
+    final isSelected = mode == selected;
+    final isEnergySelected = energy != null && isSelected;
+    final bg = isEnergySelected
+        ? scheme.primary
+        : (isSelected
+              ? scheme.primaryContainer
+              : (energy != null
+                    ? scheme.surfaceContainer
+                    : scheme.surfaceContainerHigh));
+    final fg = isEnergySelected
+        ? scheme.onPrimary
+        : (isSelected ? scheme.onPrimaryContainer : scheme.onSurface);
+    final iconColor = isEnergySelected
+        ? scheme.onPrimary
+        : (isSelected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant);
+
+    return VenireInteractiveSurface(
+      key: ValueKey('following_sheet_quick_mode_${mode.name}'),
+      onTap: () => onSelect(mode),
+      radius: isSelected ? 22 : 14,
+      pressedRadius: 10,
+      color: bg,
+      side: energy != null && !isSelected
+          ? BorderSide(color: scheme.outlineVariant)
+          : BorderSide.none,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      child: Row(
+        children: [
+          VenireAutoGlyphIcon.fromIconData(
+            mode.icon,
+            size: 17,
+            color: iconColor,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              mode.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: fg,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
               ),
             ),
           ),
-        ),
+          if (isSelected) ...[
+            const SizedBox(width: 4),
+            GlyphIcon(AppGlyphs.check, size: 15, color: fg),
+          ],
+        ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const modes = PtiloFollowingQuickBarMode.values;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(child: _buildTile(context, modes[0])),
+            const SizedBox(width: 8),
+            Expanded(child: _buildTile(context, modes[1])),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: _buildTile(context, modes[2])),
+            const SizedBox(width: 8),
+            Expanded(child: _buildTile(context, modes[3])),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: _buildTile(context, modes[4]),
+        ),
+      ],
     );
   }
 }

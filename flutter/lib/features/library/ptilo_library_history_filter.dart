@@ -34,22 +34,34 @@ extension _PtiloLibraryHistoryFilter on _PtiloLibraryViewState {
     ];
   }
 
-  /// 经过统一筛选后的历史条目，保持原有访问时间顺序，并按当前站点作用域过滤。
-  List<PtiloBrowseHistoryItem> _filteredHistory(PtiloWorkspaceController c) {
+  /// 经过搜索与统一筛选/排序后的历史条目（保留统一筛选返回的排序顺序，不再用 Set 冲掉排序）。
+  List<PtiloBrowseHistoryItem> _filteredHistory(
+    PtiloWorkspaceController c, {
+    String query = '',
+  }) {
     final site = PtiloActiveSiteScope.of(context);
-    final scoped = c.historyForSite(site, lockedToSite: _lockToActiveSite);
+    var scoped = c.historyForSite(site, lockedToSite: _lockToActiveSite);
     if (scoped.isEmpty) return const [];
-    final kept = widget.controller
-        .filterCollectionWithUnified(
-          scope: 'library',
-          scopeKey: 'library:history',
-          items: _historyAsArtworks(c, scoped),
-        )
-        .map((a) => a.id)
-        .toSet();
+    final q = query.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      scoped = [
+        for (final h in scoped)
+          if (h.title.toLowerCase().contains(q) ||
+              h.authorName.toLowerCase().contains(q) ||
+              h.workId.toString().contains(q) ||
+              h.tags.any((t) => t.toLowerCase().contains(q)))
+            h,
+      ];
+      if (scoped.isEmpty) return const [];
+    }
+    final filteredArtworks = widget.controller.filterCollectionWithUnified(
+      scope: 'library',
+      scopeKey: 'library:history',
+      items: _historyAsArtworks(c, scoped),
+    );
+    final byId = {for (final h in scoped) h.workId.toString(): h};
     return [
-      for (final h in scoped)
-        if (kept.contains(h.workId.toString())) h,
+      for (final a in filteredArtworks) ?byId[a.id],
     ];
   }
 }

@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 
 /// 通用外站关注创作者列表（自动订阅 [PtiloActiveSiteScope]，支持 Pawchive / Kemono / Coomer 等）。
 /// 点击条目复用现有画师气泡（`openArtistBubble`），统一使用 [VenireRecommendedCreatorCard] 展示代表作预览图。
@@ -14,11 +20,19 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
     required this.onOpenArtist,
     required this.title,
     required this.emptyLabel,
+    this.settingsStore,
     this.showBackButton = false,
     this.onBack,
     this.onRefresh,
     this.client,
     this.previewUrlsForArtist,
+    this.topBarBubble,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenSearch,
+    this.onSubmitSearch,
+    this.onOpenQuickReview,
+    this.desktopMoreMenu,
   });
 
   static const handlePrefix = 'booru:pawchive:';
@@ -27,11 +41,19 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
   final void Function(String artistId, String artistName) onOpenArtist;
   final String title;
   final String emptyLabel;
+  final PtiloSettingsStore? settingsStore;
   final bool showBackButton;
   final VoidCallback? onBack;
   final VoidCallback? onRefresh;
   final PtiloCoreClient? client;
   final List<String> Function(String artistHandle)? previewUrlsForArtist;
+  final Widget? topBarBubble;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenSearch;
+  final ValueChanged<String>? onSubmitSearch;
+  final VoidCallback? onOpenQuickReview;
+  final Widget? desktopMoreMenu;
 
   static ({String service, String id})? parse(String handle) {
     if (!handle.toLowerCase().startsWith('booru:')) return null;
@@ -48,7 +70,7 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final site = PtiloActiveSiteScope.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final isCompact = VenireViewportScope.isCompactOf(context);
     final text = Theme.of(context).textTheme;
     final creators = [
       for (final h in followedArtistIds)
@@ -57,67 +79,72 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
     ];
     final heading = site.isExternal ? '${site.displayName} · $title' : title;
     final baseUrl = site.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final titleRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            heading,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+        const SizedBox(width: 8),
+        VenireBadge(
+          label: '${creators.length}',
+          tone: VenireTone.secondary,
+          compact: true,
+        ),
+      ],
+    );
+    final pageActionSpecs = <PtiloHeaderActionSpec>[
+      if (onRefresh != null)
+        PtiloHeaderActionSpec(
+          id: 'syncFollows',
+          key: const ValueKey('ptilo_creators_sync_btn'),
+          label: '同步关注',
+          tooltip: '同步关注',
+          icon: const GlyphIcon(AppGlyphs.refresh, size: 17),
+          buttonLabel: isCompact ? null : const Text('同步关注'),
+          onPressed: onRefresh,
+        ),
+    ];
+
     return CustomScrollView(
       key: const ValueKey('ptilo_pawchive_creators_page'),
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+          padding: EdgeInsets.fromLTRB(
+            isCompact ? 12 : 16,
+            isCompact ? 10 : kPtiloDesktopHeaderInset,
+            isCompact ? 12 : 16,
+            10,
+          ),
           sliver: SliverToBoxAdapter(
-            child: Row(
-              children: [
-                if (showBackButton && onBack != null) ...[
-                  IconButton.filledTonal(
-                    key: const ValueKey('ptilo_top_bar_back_button'),
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 36,
-                      height: 36,
+            child: PtiloTopBarPageHost<void>(
+              pageId: PtiloTopBarPageIds.archiveFollowing,
+              settingsStore: settingsStore,
+              brandTitle: heading,
+              showBrandBar: isCompact,
+              showBackButton: showBackButton,
+              onBack: onBack,
+              brandLeading: titleRow,
+              desktopLeading: isCompact
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: PtiloWorkspaceTitleAnchor(child: titleRow),
                     ),
-                    padding: EdgeInsets.zero,
-                    style: IconButton.styleFrom(
-                      backgroundColor: scheme.surfaceContainerHigh,
-                      foregroundColor: scheme.onSurface,
-                    ),
-                    onPressed: onBack,
-                    icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
-                    tooltip: '返回',
-                  ),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          heading,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      VenireBadge(
-                        label: '${creators.length}',
-                        tone: VenireTone.secondary,
-                        compact: true,
-                      ),
-                    ],
-                  ),
-                ),
-                if (onRefresh != null)
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('ptilo_creators_sync_btn'),
-                    onPressed: onRefresh,
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      shape: const StadiumBorder(),
-                    ),
-                    icon: const GlyphIcon(AppGlyphs.refresh, size: 16),
-                    label: const Text('同步关注'),
-                  ),
-              ],
+              desktopTrailing: isCompact ? null : desktopMoreMenu,
+              topBarBubble: topBarBubble,
+              onSync: onSync,
+              onOpenSettings: onOpenSettings,
+              onOpenSearch: onOpenSearch,
+              onSubmitSearch: onSubmitSearch,
+              onOpenQuickReview: onOpenQuickReview,
+              onRefresh: onRefresh,
+              pageActionSpecs: pageActionSpecs,
             ),
           ),
         ),

@@ -12,6 +12,8 @@ import 'package:venire_widget_grid/venire_widget_grid.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
+import 'package:ptilo_flutter/features/library/ptilo_similarity_page.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
@@ -23,6 +25,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_site_login_dialog.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+part 'ptilo_me_account_header.dart';
 
 /// 1:1 复刻原版 `PtiloMePage.kt`（Material 3 Expressive「我的」小组件控制台）：
 /// - 顶部精简 Expressive 账号条（头像、登录态胶囊、主页/切换账号弹窗入口）；
@@ -152,6 +156,13 @@ class _PtiloMePageState extends State<PtiloMePage> {
                   settingsStore: widget.settingsStore,
                 ),
               );
+        final similarityTile = _MeQuickActionBentoTile(
+          tileKey: const ValueKey('me_bookmark_similarity'),
+          isPhone: isPhone,
+          icon: Icons.compare_rounded,
+          label: siteStrings(context).similarTitle,
+          onTap: () => showBookmarkSimilarity(context, widget.controller),
+        );
         final settingsTile = _MeQuickActionBentoTile(
           tileKey: const ValueKey('me_settings_entry_bento_tile'),
           isPhone: isPhone,
@@ -203,22 +214,49 @@ class _PtiloMePageState extends State<PtiloMePage> {
                       Expanded(child: settingsTile),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  similarityTile,
                 ] else ...[
                   Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: PtiloWorkspaceTitleAnchor(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const PtiloBrandLogo(size: 26),
-                          const SizedBox(width: 8),
-                          Text(
-                            PtiloTab.me.label,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w800),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.showBackButton && widget.onBack != null) ...[
+                          IconButton.filledTonal(
+                            key: const ValueKey('ptilo_top_bar_back_button'),
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 34,
+                              height: 34,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: widget.onBack,
+                            icon: const GlyphIcon(
+                              AppGlyphs.arrowBack,
+                              size: 17,
+                            ),
+                            tooltip: t.ptilo.back,
                           ),
+                          const SizedBox(width: 8),
                         ],
-                      ),
+                        PtiloWorkspaceTitleAnchor(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const PtiloBrandLogo(size: 26),
+                              const SizedBox(width: 8),
+                              Text(
+                                PtiloTab.me.label,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -228,11 +266,42 @@ class _PtiloMePageState extends State<PtiloMePage> {
                       children: [
                         Expanded(flex: 3, child: accountHeader),
                         const SizedBox(width: 12),
-                        Expanded(flex: 1, child: recommendHistoryTile),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: recommendHistoryTile),
+                              const SizedBox(height: 10),
+                              Expanded(child: similarityTile),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ],
+                const SizedBox(height: 12),
+                _MeDirectEntriesStrip(
+                  isPhone: isPhone,
+                  bookmarkCount: widget.controller
+                      .bookmarksForSite(activeSite)
+                      .length,
+                  keepCount: widget.controller.keptCountForSite(
+                    activeSite,
+                    lockedToSite: true,
+                  ),
+                  watchLaterCount: widget.controller.watchLaterItems.length,
+                  historyCount: widget.controller
+                      .historyForSite(activeSite, lockedToSite: true)
+                      .length,
+                  onOpenBookmarks: () => widget.onNavigateTab(PtiloTab.library),
+                  onOpenKeep: () => widget.onNavigateTab(PtiloTab.keep),
+                  onOpenWatchLater: () =>
+                      widget.onNavigateTab(PtiloTab.watchLater),
+                  onOpenHistory: () => widget.onOpenLibrarySection != null
+                      ? widget.onOpenLibrarySection!(3)
+                      : widget.onNavigateTab(PtiloTab.library),
+                ),
                 SizedBox(height: isPhone ? 16 : 18),
                 VenireWidgetBoardHeader(
                   title: '我的工作台',
@@ -474,283 +543,6 @@ class _PtiloMePageState extends State<PtiloMePage> {
   }
 }
 
-class _MeCompactAccountHeader extends StatelessWidget {
-  const _MeCompactAccountHeader({
-    required this.controller,
-    required this.site,
-    required this.isPhone,
-    required this.onOpenAuth,
-    required this.onOpenProfile,
-    required this.onOpenSettings,
-  });
-
-  final PtiloWorkspaceController controller;
-  final PtiloActiveSiteContext site;
-  final bool isPhone;
-  final VoidCallback onOpenAuth;
-  final VoidCallback onOpenProfile;
-  final VoidCallback onOpenSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isExternal = site.isExternal;
-    final accent = site.accentColor ?? scheme.primary;
-    final profile = controller.resolvedActiveAccountProfile;
-    final isAuthenticated = isExternal
-        ? site.hasCredentials
-        : profile.authenticated;
-    final displayName = isExternal ? site.displayName : profile.displayName;
-    final statusLabel = isExternal
-        ? (site.hasCredentials ? '已配置凭据' : '匿名浏览')
-        : (isAuthenticated ? t.ptilo.signed_in : t.ptilo.not_signed_in);
-    final subtitleText = isExternal
-        ? '${site.subtitle} · ${site.credentialSummary}'
-        : (isAuthenticated
-              ? (profile.accountHandle.isNotEmpty
-                    ? '@${profile.accountHandle} · UID ${profile.userId ?? ''}'
-                    : (profile.userId != null
-                          ? 'UID ${profile.userId}'
-                          : t.ptilo.pixiv_user))
-              : t.ptilo
-                    .shares_multi_account_sign_in_with_desktop_cli_controller_client_transport_transportname(
-                      ph1: controller.client.transport.transportName,
-                    ));
-
-    return Material(
-      key: const ValueKey('me_compact_account_header'),
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(28),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.28)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned(
-            right: -22,
-            top: -28,
-            child: IgnorePointer(
-              child: M3EShapeContainer(
-                kind: M3EShapeKind.flower,
-                width: isPhone ? 116 : 148,
-                height: isPhone ? 116 : 148,
-                color: scheme.primaryContainer.withValues(alpha: 0.24),
-                child: const SizedBox.shrink(),
-              ),
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isPhone ? 16 : 22,
-              vertical: isPhone ? 16 : 20,
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    GestureDetector(
-                      onTap: isAuthenticated ? onOpenProfile : onOpenAuth,
-                      child: M3EShapeContainer(
-                        kind: M3EShapeKind.cookie9Sided,
-                        width: isPhone ? 54 : 60,
-                        height: isPhone ? 54 : 60,
-                        color: isExternal
-                            ? accent.withValues(alpha: 0.18)
-                            : scheme.primaryContainer,
-                        child: isExternal
-                            ? Center(
-                                child: Text(
-                                  displayName
-                                      .substring(
-                                        0,
-                                        displayName.length.clamp(0, 2),
-                                      )
-                                      .toUpperCase(),
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(
-                                        color: accent,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                ),
-                              )
-                            : PtiloAvatarImage(
-                                url: profile.avatarUrl,
-                                name: isAuthenticated
-                                    ? profile.displayName
-                                    : t.ptilo.guest,
-                                client: controller.client,
-                                size: isPhone ? 54 : 60,
-                              ),
-                      ),
-                    ),
-                    SizedBox(width: isPhone ? 12 : 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  displayName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style:
-                                      (isPhone
-                                              ? Theme.of(context)
-                                                    .textTheme
-                                                    .titleMedium
-                                              : Theme.of(context)
-                                                    .textTheme
-                                                    .titleLarge)
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isAuthenticated
-                                      ? scheme.primaryContainer
-                                      : scheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  statusLabel,
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: isAuthenticated
-                                            ? scheme.onPrimaryContainer
-                                            : scheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitleText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!isPhone) ...[
-                      const SizedBox(width: 12),
-                      FilledButton.tonalIcon(
-                        key: const ValueKey('me_header_settings_button'),
-                        onPressed: onOpenSettings,
-                        style: FilledButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                        ),
-                        icon: const GlyphIcon(AppGlyphs.settings, fill: 1.0, size: 16),
-                        label: Text(t.ptilo.settings),
-                      ),
-                      const SizedBox(width: 8),
-                      if (!isExternal || site.baseUrl.isNotEmpty)
-                        FilledButton.tonalIcon(
-                          onPressed: onOpenProfile,
-                          style: FilledButton.styleFrom(
-                            shape: const StadiumBorder(),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                          ),
-                          icon: GlyphIcon(
-                            isExternal
-                                ? AppGlyphs.openExternal
-                                : AppGlyphs.account,
-                            size: 16,
-                          ),
-                          label: Text(isExternal ? '原站主页' : t.ptilo.homepage),
-                        ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        key: const ValueKey('me_header_auth_button'),
-                        onPressed: onOpenAuth,
-                        style: FilledButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 10,
-                          ),
-                        ),
-                        child: Text(
-                          isExternal
-                              ? (isAuthenticated ? '站点凭据' : '配置凭据')
-                              : (isAuthenticated
-                                    ? t.ptilo.switch_account
-                                    : t.ptilo.sign_in_now),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (isPhone) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.tonalIcon(
-                          onPressed: onOpenProfile,
-                          style: FilledButton.styleFrom(
-                            shape: const StadiumBorder(),
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                          ),
-                          icon: GlyphIcon(
-                            isExternal
-                                ? AppGlyphs.openExternal
-                                : AppGlyphs.account,
-                            size: 16,
-                          ),
-                          label: Text(isExternal ? '原站主页' : '个人主页'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          key: const ValueKey('me_header_auth_button'),
-                          onPressed: onOpenAuth,
-                          style: FilledButton.styleFrom(
-                            shape: const StadiumBorder(),
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                          ),
-                          child: Text(
-                            isExternal
-                                ? (isAuthenticated ? '站点凭据' : '配置凭据')
-                                : (isAuthenticated
-                                      ? t.ptilo.switch_account
-                                      : t.ptilo.sign_in_now),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _MeQuickActionBentoTile extends StatelessWidget {
   const _MeQuickActionBentoTile({
     required this.tileKey,
@@ -793,8 +585,7 @@ class _MeQuickActionBentoTile extends StatelessWidget {
             horizontal: isPhone ? 12 : 18,
             vertical: isPhone ? 12 : 16,
           ),
-          child: isPhone
-              ? Row(
+          child: Row(
                   children: [
                     M3EShapeContainer(
                       kind: M3EShapeKind.clover4Leaf,
@@ -816,37 +607,168 @@ class _MeQuickActionBentoTile extends StatelessWidget {
                     ),
                     GlyphIcon(AppGlyphs.chevronForward, size: 18, color: scheme.onSurfaceVariant),
                   ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        M3EShapeContainer(
-                          kind: M3EShapeKind.clover4Leaf,
-                          width: 36,
-                          height: 36,
-                          color: badgeBg,
-                          child: VenireAutoGlyphIcon.fromIconData(icon, size: 18, color: badgeFg),
-                        ),
-                        const Spacer(),
-                        GlyphIcon(AppGlyphs.chevronForward, size: 18, color: scheme.onSurfaceVariant),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
                 ),
         ),
       ),
+    );
+  }
+}
+
+class _MeDirectEntriesStrip extends StatelessWidget {
+  const _MeDirectEntriesStrip({
+    required this.isPhone,
+    required this.bookmarkCount,
+    required this.keepCount,
+    required this.watchLaterCount,
+    required this.historyCount,
+    required this.onOpenBookmarks,
+    required this.onOpenKeep,
+    required this.onOpenWatchLater,
+    required this.onOpenHistory,
+  });
+
+  final bool isPhone;
+  final int bookmarkCount;
+  final int keepCount;
+  final int watchLaterCount;
+  final int historyCount;
+  final VoidCallback onOpenBookmarks;
+  final VoidCallback onOpenKeep;
+  final VoidCallback onOpenWatchLater;
+  final VoidCallback onOpenHistory;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    Widget buildEntry({
+      required Key key,
+      required Glyph glyph,
+      required String label,
+      required int count,
+      required Color containerColor,
+      required Color onContainerColor,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: Material(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            key: key,
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isPhone ? 10 : 14,
+                vertical: isPhone ? 10 : 12,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: isPhone ? 30 : 34,
+                    height: isPhone ? 30 : 34,
+                    decoration: BoxDecoration(
+                      color: containerColor,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    alignment: Alignment.center,
+                    child: GlyphIcon(
+                      glyph,
+                      fill: 1.0,
+                      size: isPhone ? 16 : 18,
+                      color: onContainerColor,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '$count',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final bookmarks = buildEntry(
+      key: const ValueKey('me_direct_entry_bookmarks'),
+      glyph: AppGlyphs.bookmark,
+      label: t.ptilo.tab_library,
+      count: bookmarkCount,
+      containerColor: scheme.primaryContainer,
+      onContainerColor: scheme.onPrimaryContainer,
+      onTap: onOpenBookmarks,
+    );
+    final keep = buildEntry(
+      key: const ValueKey('me_direct_entry_keep'),
+      glyph: AppGlyphs.box,
+      label: t.ptilo.local_keep,
+      count: keepCount,
+      containerColor: scheme.secondaryContainer,
+      onContainerColor: scheme.onSecondaryContainer,
+      onTap: onOpenKeep,
+    );
+    final watchLater = buildEntry(
+      key: const ValueKey('me_direct_entry_watch_later'),
+      glyph: AppGlyphs.clock,
+      label: '收件',
+      count: watchLaterCount,
+      containerColor: scheme.tertiaryContainer,
+      onContainerColor: scheme.onTertiaryContainer,
+      onTap: onOpenWatchLater,
+    );
+    final history = buildEntry(
+      key: const ValueKey('me_direct_entry_history'),
+      glyph: AppGlyphs.history,
+      label: '历史',
+      count: historyCount,
+      containerColor: scheme.surfaceContainerHighest,
+      onContainerColor: scheme.onSurfaceVariant,
+      onTap: onOpenHistory,
+    );
+
+    if (isPhone) {
+      return Column(
+        children: [
+          Row(children: [bookmarks, const SizedBox(width: 8), keep]),
+          const SizedBox(height: 8),
+          Row(children: [watchLater, const SizedBox(width: 8), history]),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        bookmarks,
+        const SizedBox(width: 10),
+        keep,
+        const SizedBox(width: 10),
+        watchLater,
+        const SizedBox(width: 10),
+        history,
+      ],
     );
   }
 }

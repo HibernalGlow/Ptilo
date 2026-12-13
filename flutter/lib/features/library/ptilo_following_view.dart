@@ -330,7 +330,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
                   hPad,
-                  isCompact ? 12 : 18,
+                  isCompact ? 12 : kPtiloDesktopHeaderInset,
                   hPad,
                   items.isEmpty && c.loadingFollowing ? 108 : spacing + 2,
                 ),
@@ -349,10 +349,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                         desktopLeading: isCompact
                             ? null
                             : Padding(
-                                padding: const EdgeInsets.only(
-                                  top: 4,
-                                  right: 12,
-                                ),
+                                padding: const EdgeInsetsDirectional.only(end: 12),
                                 child: PtiloWorkspaceTitleAnchor(
                                   child: followingTitleRow,
                                 ),

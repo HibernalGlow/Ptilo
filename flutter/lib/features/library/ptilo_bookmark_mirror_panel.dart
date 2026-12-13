@@ -401,6 +401,7 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
                                               sourceId: art.sourceId,
                                               nativeId: art.id,
                                             );
+                                        widget.controller.similarity.change(art, remove: true);
                                         _loadAll();
                                       },
                                     )
