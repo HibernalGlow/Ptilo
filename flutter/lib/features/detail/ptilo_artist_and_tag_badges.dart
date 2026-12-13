@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venire_native_drag_drop/venire_native_drag_drop.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 /// 1:1 移植自 Ptilo `PtiloExpressiveArtistAndTagBadges.kt`：
@@ -351,8 +352,15 @@ class PtiloTagPill extends StatelessWidget {
       ),
     );
 
+    Widget draggable(Widget child) => NativeDragSource(
+      payload: DragPayload(
+        text: tag.name,
+        custom: {'net.venire.ptilo.tag': tag.name},
+      ),
+      child: child,
+    );
     if (onTap == null) {
-      return DecoratedBox(
+      return draggable(DecoratedBox(
         decoration: ShapeDecoration(
           color: bg,
           shape: RoundedRectangleBorder(
@@ -361,10 +369,10 @@ class PtiloTagPill extends StatelessWidget {
           ),
         ),
         child: Padding(padding: tagPadding, child: tagText),
-      );
+      ));
     }
 
-    return M3EButton(
+    return draggable(M3EButton(
       style: M3EButtonStyle.tonal,
       shape: M3EButtonShape.square,
       onPressed: onTap,
@@ -378,6 +386,6 @@ class PtiloTagPill extends StatelessWidget {
         tapTargetSize: venireCompactM3ETapTarget,
       ),
       child: tagText,
-    );
+    ));
   }
 }

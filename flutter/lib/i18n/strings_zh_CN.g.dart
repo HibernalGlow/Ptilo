@@ -470,6 +470,12 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '阅读'
 	String get detail_read => '阅读';
 
+	/// zh-CN: '拖出'
+	String get drag_out => '拖出';
+
+	/// zh-CN: '按住「拖出」拖到 Finder 或编辑器，松手取消'
+	String get drag_out_hint => '按住「拖出」拖到 Finder 或编辑器，松手取消';
+
 	/// zh-CN: '+ 关注'
 	String get detail_follow => '+ 关注';
 
@@ -4020,6 +4026,8 @@ extension on Translations {
 			'ptilo.detail_artist_related' => '作者·推荐',
 			'ptilo.detail_related' => '相关作品推荐',
 			'ptilo.detail_read' => '阅读',
+			'ptilo.drag_out' => '拖出',
+			'ptilo.drag_out_hint' => '按住「拖出」拖到 Finder 或编辑器，松手取消',
 			'ptilo.detail_follow' => '+ 关注',
 			'ptilo.detail_restore_image' => '展开主图',
 			'ptilo.detail_restore_panels' => '展开详情面板',
@@ -4391,10 +4399,10 @@ extension on Translations {
 			'ptilo.following_feed_loaded_controller_activefollowinglist_length' => ({required Object ph1}) => '已载入关注流作品：${ph1} 项',
 			'ptilo.follows_the_pixez_flutter_adr_0010_routing_policy' => '遵循 PixEz-Flutter / ADR-0010 路由策略',
 			'ptilo.fontsize_sp_grid_wheel' => ({required Object ph1}) => '${ph1}sp · 九宫格与轮盘',
-			'ptilo.footprint_history_bookmarks_bookmarked_filter' => '足迹历史、收藏与已收藏过滤',
-			'ptilo.footprints_bookmarks' => '足迹与收藏',
 			_ => null,
 		} ?? switch (path) {
+			'ptilo.footprint_history_bookmarks_bookmarked_filter' => '足迹历史、收藏与已收藏过滤',
+			'ptilo.footprints_bookmarks' => '足迹与收藏',
 			'ptilo.for_artwork_titles_artist_names_tags_and_comments_supports_direct_replacement_or_bilingual_comparison' => '针对作品标题、画师名、标签与评论，支持直接替换或双语对照',
 			'ptilo.force_hide' => '强制隐藏',
 			'ptilo.force_show' => '强制显示',
@@ -4905,10 +4913,10 @@ extension on Translations {
 			'ptilo.reader_controls' => '阅读器与操作',
 			'ptilo.multi_image_viewer_engine_reading_direction_action_bindings_and_novel_reader_typography' => '多图查看引擎、阅读方向、操作绑定与小说阅读器排版',
 			'ptilo.browse_filter_2' => '浏览与过滤',
-			'ptilo.footprint_history_private_bookmarks_bookmarked_filter_waterfall_checkpoint_memory_and_novel_comment_filter' => '足迹历史、私密收藏、已收藏过滤、瀑布流断点记忆与小说评论过滤',
-			'ptilo.quick_review_2' => '快速回顾',
 			_ => null,
 		} ?? switch (path) {
+			'ptilo.footprint_history_private_bookmarks_bookmarked_filter_waterfall_checkpoint_memory_and_novel_comment_filter' => '足迹历史、私密收藏、已收藏过滤、瀑布流断点记忆与小说评论过滤',
+			'ptilo.quick_review_2' => '快速回顾',
 			'ptilo.browse_layout_artwork_source_unread_filter_batch_size_and_read_record_reset' => '浏览布局、作品来源、未读过滤、批次数量与已读记录重置',
 			'ptilo.card_stack_review_2' => '卡片栈回顾',
 			'ptilo.card_stack_spatial_review_switch_dual_threshold_expand_and_spring_damping_parameters' => '卡片栈空间回顾开关、双阈值展开与弹簧物理阻尼参数',

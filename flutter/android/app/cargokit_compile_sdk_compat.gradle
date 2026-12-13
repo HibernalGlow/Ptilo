@@ -1,0 +1,87 @@
+// cargokit 兼容层：super_native_extensions 0.9.1 / irondash_engine_context 0.5.5 的
+// gradle/plugin.gradle 无法在 AGP 9 + Gradle 9 下运行：
+//   1. `plugin.project.android.compileSdkVersion.substring(8) as int` 假定 "android-36"，
+//      AGP 9 返回 "android-37.2" → NumberFormatException；
+//   2. 任务体用已被 Gradle 9 移除的 Project.exec(Closure)。
+// 这两处都在 pub cache 里，仓库无法直接改。这里提前用同名任务占位，让 cargokit 的
+// `if (project.tasks.findByName(taskName)) return` 直接跳过自建任务与 SDK 解析，
+// 再由本脚本按 CargoKitBuildTask 的同一套环境变量调用 cargokit 的 run_build_tool.sh。
+//
+// 另：两个插件项目自带的 android/build.gradle 停留 compileSdkVersion 31，
+// checkReleaseAarMetadata 会因 device_info_plus / androidx 要求 36+ 而失败，统一提升到 37。
+
+def cargokitPlugins = [
+    'super_native_extensions'       : [libname: 'super_native_extensions', manifestDir: '../rust'],
+    'irondash_engine_context'       : [libname: 'irondash_engine_context_native', manifestDir: 'rust'],
+]
+
+def abiToCargokitPlatform = [
+    'arm64-v8a'  : 'android-arm64',
+    'armeabi-v7a': 'android-arm',
+    'x86_64'     : 'android-x64',
+    'x86'        : 'android-x86',
+]
+
+def requestedAbis = (project.findProperty('target-platform') as String ?: 'android-arm64')
+    .split(',')
+    .collect { it.trim() }
+    .findAll { it }
+    .collect { it.replaceFirst(/^android-/, '') }
+def targetPlatforms = requestedAbis.collect { abiToCargokitPlatform[it] }.findAll { it }
+if (targetPlatforms.isEmpty()) {
+    targetPlatforms = ['android-arm64']
+}
+
+gradle.afterProject { evaluated ->
+    def config = cargokitPlugins[evaluated.name]
+    if (config == null) {
+        return
+    }
+    def pluginProject = evaluated
+    def androidExt = pluginProject.extensions.getByName('android')
+    // cargokit 插件项目编译 SDK 提升到 app 的 37，避免 AAR metadata 校验失败。
+    androidExt.compileSdkVersion = 37
+
+    def cargokitDir = new File(pluginProject.projectDir, 'cargokit')
+    def manifestDir = new File(pluginProject.projectDir, config.manifestDir)
+    def pluginBuildDir = pluginProject.layout.buildDirectory.get().asFile
+    def appAndroidExt = rootProject.findProject(':app').extensions.getByName('android')
+
+    ['debug', 'profile', 'release'].each { mode ->
+        def taskName = "cargokitCargoBuild${config.libname.capitalize()}${mode.capitalize()}"
+        if (pluginProject.tasks.findByName(taskName) == null) {
+            def outputDir = new File(pluginBuildDir, "jniLibs/${mode}")
+            pluginProject.tasks.create(taskName, Exec) {
+                group = 'cargokit'
+                description = "Builds ${config.libname} Rust library for Android (${mode})."
+                workingDir = pluginProject.projectDir
+                executable = 'bash'
+                args = [new File(cargokitDir, 'run_build_tool.sh').absolutePath, 'build-gradle']
+                environment 'CARGOKIT_ROOT_PROJECT_DIR', rootProject.projectDir.absolutePath
+                environment 'CARGOKIT_TOOL_TEMP_DIR', new File(pluginBuildDir, 'build_tool').absolutePath
+                environment 'CARGOKIT_MANIFEST_DIR', manifestDir.absolutePath
+                environment 'CARGOKIT_CONFIGURATION', mode
+                environment 'CARGOKIT_TARGET_TEMP_DIR', new File(pluginBuildDir, 'build').absolutePath
+                environment 'CARGOKIT_OUTPUT_DIR', outputDir.absolutePath
+                environment 'CARGOKIT_NDK_VERSION', androidExt.ndkVersion ?: appAndroidExt.ndkVersion
+                environment 'CARGOKIT_SDK_DIR', appAndroidExt.sdkDirectory.absolutePath
+                environment 'CARGOKIT_COMPILE_SDK_VERSION', '37'
+                environment 'CARGOKIT_MIN_SDK_VERSION', appAndroidExt.defaultConfig.minSdkVersion.apiLevel
+                environment 'CARGOKIT_TARGET_PLATFORMS', targetPlatforms.join(',')
+                environment 'CARGOKIT_JAVA_HOME', System.getProperty('java.home')
+                if (System.getenv('FLUTTER_ROOT')) {
+                    environment 'FLUTTER_ROOT', System.getenv('FLUTTER_ROOT')
+                }
+                outputs.dir outputDir
+            }
+        }
+    }
+
+    pluginProject.tasks.configureEach { candidate ->
+        def matcher = candidate.name =~ /^merge(Debug|Profile|Release)NativeLibs$/
+        if (matcher.matches()) {
+            def mode = matcher.group(1).toLowerCase()
+            candidate.dependsOn "cargokitCargoBuild${config.libname.capitalize()}${mode.capitalize()}"
+        }
+    }
+}

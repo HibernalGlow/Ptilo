@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_native_drag_drop/venire_native_drag_drop.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'translation/ptilo_detail_translation_scope.dart';
@@ -9,6 +10,8 @@ import 'translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_glyph_icons.dart';
+import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_download_feedback.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -232,12 +235,14 @@ class PtiloDetailIdentityActionCard extends StatefulWidget {
     this.isWatchLater = false,
     this.onToggleWatchLater,
     this.showCompactHeader = true,
+    this.showDragOut = false,
   });
 
   final PtiloArtworkItem artwork;
   final PtiloWorkspaceController controller;
   final bool isBookmarked, isKept, isFollowed, isWatchLater;
   final bool showCompactHeader;
+  final bool showDragOut;
   final VoidCallback onOpenArtist,
       onToggleFollow,
       onDownload,
@@ -598,6 +603,11 @@ class _PtiloDetailIdentityActionCardState
                             ],
                           ),
                           PtiloDetailTranslateAction(height: height),
+                          if (widget.showDragOut)
+                            _PtiloDetailDragAction(
+                              artwork: artwork,
+                              controller: controller,
+                            ),
                         ],
                       ),
                       PtiloDetailDownloadProgressBanner(
@@ -720,6 +730,64 @@ class PtiloDetailFloatingTopMiniHeader extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// 详情页拖出入口：放在动作区，不覆盖主图。
+class _PtiloDetailDragAction extends StatelessWidget {
+  const _PtiloDetailDragAction({
+    required this.artwork,
+    required this.controller,
+  });
+
+  final PtiloArtworkItem artwork;
+  final PtiloWorkspaceController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!nativeDragSupported) return const SizedBox.shrink();
+    final payload = artworkDragPayload(artwork, controller.client);
+    if (payload == null) return const SizedBox.shrink();
+
+    final thumbUrl = artwork.cardThumbnailUrl.isNotEmpty
+        ? artwork.cardThumbnailUrl
+        : artwork.previewUrl;
+    final preview = thumbUrl.isEmpty
+        ? null
+        : SizedBox(
+            width: 132,
+            height: 132,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: PtiloAsyncImage(
+                url: thumbUrl,
+                client: controller.client,
+                headers: artwork.mediaHeaders,
+                isThumbnail: true,
+                fit: BoxFit.cover,
+                decodeLogicalWidth: 264,
+                fallbackTopColor: artwork.topColor,
+                fallbackBottomColor: artwork.bottomColor,
+              ),
+            ),
+          );
+    final l10n = context.t.ptilo;
+    return NativeDragSource(
+      payload: payload,
+      dragPreview: preview,
+      child: PtiloStandaloneActionPill(
+        icon: Icons.open_with_rounded,
+        label: l10n.drag_out,
+        onTap: () {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(l10n.drag_out_hint),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        },
+      ),
     );
   }
 }

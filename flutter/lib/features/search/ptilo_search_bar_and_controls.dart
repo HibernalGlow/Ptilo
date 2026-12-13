@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_search/venire_search.dart';
@@ -448,6 +449,20 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
             widget.onSavePreset != null ||
             widget.leadingTrayChips.isNotEmpty);
 
+    return PtiloSearchDrop(
+      onDraft: (text) {
+        widget.queryTextController.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+        widget.onDraftChanged(text);
+      },
+      child: _buildContents(context, scheme, energy, textTheme, visibleChips, shouldShowChipTray),
+    );
+  }
+
+  Widget _buildContents(BuildContext context, ColorScheme scheme, VenireEnergyTheme? energy,
+      TextTheme textTheme, List<String> visibleChips, bool shouldShowChipTray) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

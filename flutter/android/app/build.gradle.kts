@@ -47,6 +47,9 @@ fun flutterPlatformToAbi(platform: String): String = when (platform) {
 // 仍会按全部 ABI 进包，Flutter Gradle Plugin 在 apply 阶段也会把 defaultConfig.ndk.abiFilters
 // 重置为全量 ABI 列表。这里按同一个 target-platform 参数重建 abiFilters（本文件在插件 apply
 // 之后执行，故能覆盖），保证 APK 只含被请求的 ABI；未传参数时保留 Flutter 默认行为。
+// cargokit 无法解析 AGP 9 的 minor API level 编译 SDK，见该文件注释。
+apply(from = "cargokit_compile_sdk_compat.gradle")
+
 val ptiloRequestedAbis: List<String> = (project.findProperty("target-platform") as String?)
     ?.split(',')
     ?.map { it.trim() }

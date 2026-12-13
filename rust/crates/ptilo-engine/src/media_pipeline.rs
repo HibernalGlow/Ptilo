@@ -301,6 +301,26 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn native_drag_lazy_cache_and_cancel_before_request() {
+        let pipeline = MediaPipeline::new();
+        let transport = Arc::new(PixivDirectTransport::new());
+        let cfg = EffectiveNetworkConfig::default();
+        let url = "https://i.pximg.net/img-original/42_p0.png";
+        let dir = std::env::temp_dir().join(format!("ptilo_drag_{}", std::process::id()));
+        let path = dir.join(MediaPipeline::stable_cache_filename(url));
+        let request = || pipeline.fetch_to_cache(&transport, url, &dir, &cfg, false);
+        drop(request());
+        assert!(pipeline.in_flight.lock().await.is_empty());
+        assert!(!path.exists());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, b"original").unwrap();
+        assert_eq!(request().await.unwrap(), (path.clone(), 8, true));
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn disk_cache_stats_prune_and_clear_work() {
         let dir = std::env::temp_dir().join(format!("ptilo_media_lru_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

@@ -189,6 +189,8 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get detail_artist_related => 'Artist & related';
 	@override String get detail_related => 'Related artwork';
 	@override String get detail_read => 'Read';
+	@override String get drag_out => 'Drag out';
+	@override String get drag_out_hint => 'Press and drag to Finder or an editor; release to cancel';
 	@override String get detail_follow => '+ Follow';
 	@override String get detail_restore_image => 'Restore artwork';
 	@override String get detail_restore_panels => 'Restore details';
@@ -1478,6 +1480,8 @@ extension on TranslationsEnUs {
 			'ptilo.detail_artist_related' => 'Artist & related',
 			'ptilo.detail_related' => 'Related artwork',
 			'ptilo.detail_read' => 'Read',
+			'ptilo.drag_out' => 'Drag out',
+			'ptilo.drag_out_hint' => 'Press and drag to Finder or an editor; release to cancel',
 			'ptilo.detail_follow' => '+ Follow',
 			'ptilo.detail_restore_image' => 'Restore artwork',
 			'ptilo.detail_restore_panels' => 'Restore details',
@@ -1849,10 +1853,10 @@ extension on TranslationsEnUs {
 			'ptilo.following_feed_loaded_controller_activefollowinglist_length' => ({required Object ph1}) => 'Following feed loaded: ${ph1}',
 			'ptilo.follows_the_pixez_flutter_adr_0010_routing_policy' => 'Follows the PixEz-Flutter / ADR-0010 routing policy',
 			'ptilo.fontsize_sp_grid_wheel' => ({required Object ph1}) => '${ph1}sp · grid & wheel',
-			'ptilo.footprint_history_bookmarks_bookmarked_filter' => 'Footprint history, bookmarks & bookmarked filter',
-			'ptilo.footprints_bookmarks' => 'Footprints & Bookmarks',
 			_ => null,
 		} ?? switch (path) {
+			'ptilo.footprint_history_bookmarks_bookmarked_filter' => 'Footprint history, bookmarks & bookmarked filter',
+			'ptilo.footprints_bookmarks' => 'Footprints & Bookmarks',
 			'ptilo.for_artwork_titles_artist_names_tags_and_comments_supports_direct_replacement_or_bilingual_comparison' => 'For artwork titles, artist names, tags and comments; supports direct replacement or bilingual comparison',
 			'ptilo.force_hide' => 'Force hide',
 			'ptilo.force_show' => 'Force show',
@@ -2363,10 +2367,10 @@ extension on TranslationsEnUs {
 			'ptilo.reader_controls' => 'Reader & Controls',
 			'ptilo.multi_image_viewer_engine_reading_direction_action_bindings_and_novel_reader_typography' => 'Multi-image viewer engine, reading direction, action bindings and novel reader typography',
 			'ptilo.browse_filter_2' => 'Browse & Filter',
-			'ptilo.footprint_history_private_bookmarks_bookmarked_filter_waterfall_checkpoint_memory_and_novel_comment_filter' => 'Footprint history, private bookmarks, bookmarked filter, waterfall checkpoint memory and novel comment filter',
-			'ptilo.quick_review_2' => 'Quick Review',
 			_ => null,
 		} ?? switch (path) {
+			'ptilo.footprint_history_private_bookmarks_bookmarked_filter_waterfall_checkpoint_memory_and_novel_comment_filter' => 'Footprint history, private bookmarks, bookmarked filter, waterfall checkpoint memory and novel comment filter',
+			'ptilo.quick_review_2' => 'Quick Review',
 			'ptilo.browse_layout_artwork_source_unread_filter_batch_size_and_read_record_reset' => 'Browse layout, artwork source, unread filter, batch size and read-record reset',
 			'ptilo.card_stack_review_2' => 'Card Stack Review',
 			'ptilo.card_stack_spatial_review_switch_dual_threshold_expand_and_spring_damping_parameters' => 'Card-stack spatial review switch, dual-threshold expand and spring damping parameters',

@@ -140,6 +140,8 @@
     "detail_artist_related": "Artist & related",
     "detail_related": "Related artwork",
     "detail_read": "Read",
+    "drag_out": "Drag out",
+    "drag_out_hint": "Press and drag to Finder or an editor; release to cancel",
     "detail_follow": "+ Follow",
     "detail_restore_image": "Restore artwork",
     "detail_restore_panels": "Restore details",

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
@@ -536,8 +537,9 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         ),
       ),
     );
+    final draggable = isPreviewing ? wrappedCard : wrapArtworkDrag(art, widget.client, wrappedCard);
     if (!widget.enableHoverMagnifier || !cardInfo.masonryHoverMagnifier) {
-      return wrappedCard;
+      return draggable;
     }
     return VenireMagneticLensItem(
       itemKey: '${widget.sourcePrefix}:${art.id}',
@@ -562,7 +564,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         onToggleMuteTag: widget.onToggleMuteTag,
         onSearchTagFromMenu: widget.onSearchTagFromMenu,
       ),
-      child: wrappedCard,
+      child: draggable,
     );
   }
 }

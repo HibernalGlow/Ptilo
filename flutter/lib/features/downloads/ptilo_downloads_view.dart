@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide WidgetSpan;
+import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -769,7 +770,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                   ),
                   itemBuilder: (context, idx) {
                     final task = filteredTasks[idx];
-                    return PtiloDownloadTaskCard(
+                    final card = PtiloDownloadTaskCard(
                       task: task,
                       client: c.client,
                       onOpenDetail: () => _openTaskDetail(task),
@@ -791,6 +792,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                         anchorPosition: anchorPosition,
                       ),
                     );
+                    return wrapDownloadDrag(task.status, task.outputPath, card);
                   },
                 ),
             ],

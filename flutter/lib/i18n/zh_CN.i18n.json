@@ -140,6 +140,8 @@
     "detail_artist_related": "作者·推荐",
     "detail_related": "相关作品推荐",
     "detail_read": "阅读",
+    "drag_out": "拖出",
+    "drag_out_hint": "按住「拖出」拖到 Finder 或编辑器，松手取消",
     "detail_follow": "+ 关注",
     "detail_restore_image": "展开主图",
     "detail_restore_panels": "展开详情面板",
