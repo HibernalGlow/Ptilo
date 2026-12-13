@@ -10,6 +10,8 @@ import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_source_scope_sheet.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
+import '../../shell/ptilo_site_strings.dart';
+
 part 'ptilo_search_scope_controls.dart';
 
 /// 1:1 复刻原版 `PtiloSearchBar.kt` + `PtiloSearchAutocompleteDropdown.kt`：
@@ -766,65 +768,52 @@ class PtiloSearchModeTabs extends StatelessWidget {
     super.key,
     required this.selectedMode,
     required this.onSelectMode,
+    this.compact = false,
   });
 
   final int selectedMode;
   final ValueChanged<int> onSelectMode;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    if (Theme.of(context).extension<VenireEnergyTheme>() != null) {
-      // 宽屏结果行里本组件直接位于 Row 中（无界宽度），expand 会让内部 flex 子项
-      // 在无界约束下布局失败，连锁触发 semantics.parentDataDirty 并导致搜索结果页黑屏。
+    final s = siteStrings(context);
+    final options = [
+      (s.worksMode, Icons.palette_rounded),
+      (s.artist, Icons.person_rounded),
+      (t.ptilo.novel, Icons.menu_book_rounded),
+    ];
+    if (compact || context.isVenireEnergyTheme) {
       return LayoutBuilder(
         builder: (context, constraints) => VenireSegmentedTabs<int>(
+          compact: compact,
           expand: constraints.hasBoundedWidth,
           selected: selectedMode,
           onSelected: onSelectMode,
-          items: const [
-            VenireSegmentItem(
-              value: 0,
-              label: '插画',
-              icon: Icons.palette_rounded,
-            ),
-            VenireSegmentItem(
-              value: 1,
-              label: '画师',
-              icon: Icons.person_rounded,
-            ),
-            VenireSegmentItem(
-              value: 2,
-              label: '小说',
-              icon: Icons.menu_book_rounded,
-            ),
+          items: [
+            for (final (index, option) in options.indexed)
+              VenireSegmentItem(
+                value: index,
+                label: option.$1,
+                icon: compact ? null : option.$2,
+              ),
           ],
         ),
       );
     }
-    // 窄槽位（如与筛选按钮同行、约 200dp）下自然宽度可能略超，
-    // 横向可滚动以避免 RenderFlex 溢出，与 PtiloBooruFeedModeStrip 一致。
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: ConnectedButtonGroup.singleSelect<int>(
         size: ConnectedButtonSize.xs,
         height: kPtiloConnectedTabHeight,
         selected: selectedMode,
-        options: const [
-          ConnectedButtonOption<int>(
-            value: 0,
-            icon: GlyphIcon(AppGlyphs.palette, fill: 1.0, size: 16),
-            label: Text('插画'),
-          ),
-          ConnectedButtonOption<int>(
-            value: 1,
-            icon: GlyphIcon(AppGlyphs.account, fill: 1.0, size: 16),
-            label: Text('画师'),
-          ),
-          ConnectedButtonOption<int>(
-            value: 2,
-            icon: GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 16),
-            label: Text('小说'),
-          ),
+        options: [
+          for (final (index, option) in options.indexed)
+            ConnectedButtonOption<int>(
+              value: index,
+              icon: VenireAutoGlyphIcon.fromIconData(option.$2, size: 16),
+              label: Text(option.$1),
+            ),
         ],
         onChanged: onSelectMode,
       ),

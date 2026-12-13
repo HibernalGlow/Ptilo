@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ptilo_flutter/ptilo_app.dart';
+import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_view.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -176,7 +179,147 @@ Widget _wrapSearchApp(
   );
 }
 
+Finder _key(String id) => find.byKey(ValueKey(id));
+
+Future<void> _tap(WidgetTester tester, String id) async {
+  final target = _key(id);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<PtiloWorkspaceController> _pumpResults(
+  WidgetTester tester,
+  _FakeLiveSearchTransport transport,
+  double width, {
+  String query = 'sky',
+  VoidCallback? handoff,
+}) async {
+  await tester.binding.setSurfaceSize(Size(width, 890));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final c = PtiloWorkspaceController(
+    client: PtiloCoreClient(transport: transport),
+  );
+  addTearDown(c.dispose);
+  c.setSearchDraft(query);
+  await c.executeRemoteSearch();
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: VenireTheme.build(
+        brightness: width == 400 ? Brightness.light : Brightness.dark,
+      ),
+      supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      locale: width == 400
+          ? const Locale('en', 'US')
+          : const Locale('zh', 'CN'),
+      home: Scaffold(
+        body: ListenableBuilder(
+          listenable: c,
+          builder: (_, _) => PtiloSearchView(
+            controller: c,
+            onOpenDetail: (_) {},
+            onHandoffWorks: (works) {
+              expect(works.title, query);
+              handoff?.call();
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return c;
+}
+
 void main() {
+  for (final width in [360.0, 400.0, 626.0, 640.0, 1080.0]) {
+    testWidgets('Pixiv results keep a usable input and one toolbar at $width', (
+      tester,
+    ) async {
+      var handoffs = 0;
+      await _pumpResults(
+        tester,
+        _FakeLiveSearchTransport(),
+        width,
+        handoff: () => handoffs++,
+      );
+      expect(tester.takeException(), isNull);
+      for (final key in [
+        'ptilo_search_input',
+        'ptilo_search_submit_btn',
+        'ptilo_source_selector_dropdown',
+        'ptilo_pixiv_filters',
+        'ptilo_pixiv_sort',
+        'ptilo_search_save_preset_chip',
+        'ptilo_search_layout_toggle_btn',
+        'ptilo_search_quick_review_btn',
+        'ptilo_search_handoff_rossi',
+        'ptilo_search_results_title',
+      ]) {
+        expect(_key(key).hitTestable(), findsOneWidget, reason: key);
+      }
+      final input = tester.getRect(_key('ptilo_search_input'));
+      expect(input.width, greaterThan(width - 250));
+      expect(
+        tester.getTopLeft(find.byType(PtiloSearchModeTabs)).dy,
+        greaterThan(input.bottom),
+      );
+      expect(find.byType(PtiloSearchSourceScopeStrip), findsNothing);
+      expect(find.byType(InputChip), findsNothing);
+      expect(_key('ptilo_search_media_novel'), findsNothing);
+      expect(
+        tester.getTopLeft(find.byType(PtiloOverlayArtworkCard).first).dy,
+        lessThan(300),
+      );
+      await _tap(tester, 'ptilo_search_handoff_rossi');
+      expect(handoffs, 1);
+      await _tap(tester, 'ptilo_source_selector_dropdown');
+      expect(_key('ptilo_src_pixiv'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Pixiv scopes separate local operations from remote requests', (
+    tester,
+  ) async {
+    final transport = _FakeLiveSearchTransport();
+    final c = await _pumpResults(tester, transport, 626, query: 'sky night');
+    final calls = transport.calls.where(
+      (call) => call.method == 'search.illustrations',
+    );
+    expect(calls, hasLength(1));
+    expect(find.byType(InputChip), findsNWidgets(2));
+    await _tap(tester, 'ptilo_remove_term_night');
+    expect(calls.last.params['query'], 'sky');
+    expect(calls, hasLength(2));
+    expect(find.byType(InputChip), findsNothing);
+    await _tap(tester, 'ptilo_pixiv_sort');
+    await _tap(tester, 'ptilo_collection_sort_search_refine_views_desc');
+    expect(c.searchRefineFilter.effectiveSortRules.single.field, 'views');
+    expect(_key('ptilo_collection_chip_search_refine_sort'), findsNothing);
+    await _tap(tester, 'ptilo_pixiv_filters');
+    expect(_key('ptilo_search_filter_sheet_btn'), findsOneWidget);
+    expect(_key('ptilo_search_media_novel'), findsNothing);
+    final strings = siteStrings(tester.element(_key('ptilo_pixiv_filters')));
+    await _tap(tester, 'ptilo_collection_filter_btn_search_refine');
+    expect(find.text(strings.filterResults), findsWidgets);
+    expect(calls, hasLength(2));
+    Navigator.of(tester.element(_key('ptilo_pixiv_filters'))).pop();
+    await tester.pumpAndSettle();
+    await _tap(tester, 'ptilo_pixiv_filters');
+    await _tap(tester, 'ptilo_search_media_manga');
+    expect(c.searchMediaType, PtiloMediaLens.manga);
+    expect(calls, hasLength(3));
+    expect(_key('ptilo_pixiv_active_media'), findsOneWidget);
+    await _tap(tester, 'ptilo_pixiv_filters');
+    await _tap(tester, 'ptilo_search_media_all');
+    expect(c.searchMediaType, PtiloMediaLens.all);
+    expect(calls, hasLength(4));
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'reader continuation uses the original Pixiv query and filters',
     () async {
@@ -429,7 +572,9 @@ void main() {
     expect(find.text('译：庄方宜 二创'), findsOneWidget);
 
     // 点击直达搜索行，立即触发检索
-    await tester.tap(find.byKey(const ValueKey('ptilo_search_direct_query_row')));
+    await tester.tap(
+      find.byKey(const ValueKey('ptilo_search_direct_query_row')),
+    );
     await tester.pumpAndSettle();
 
     final illustCall = transport.calls.lastWhere(

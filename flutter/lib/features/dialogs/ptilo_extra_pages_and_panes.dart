@@ -853,59 +853,6 @@ class _PtiloNovelRecommendationCardStreamState
   }
 }
 
-class PtiloOfficialFavoritesPane extends StatelessWidget {
-  const PtiloOfficialFavoritesPane({
-    super.key,
-    required this.controller,
-    required this.onOpenArtist,
-  });
-
-  final PtiloWorkspaceController controller;
-  final void Function(String artistId, String artistName) onOpenArtist;
-
-  @override
-  Widget build(BuildContext context) {
-    final artists = <String, String>{
-      for (final a in controller.activeFollowingList) a.artistId: a.artistName,
-    };
-    return ListView(
-      key: const ValueKey('ptilo_official_favorites_pane'),
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
-      children: [
-        Text(
-          t.ptilo.official_favorite_tags_followed_artists,
-          style: Theme.of(context).textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final tag in controller.favoriteTags)
-              Chip(label: Text('#$tag')),
-          ],
-        ),
-        const SizedBox(height: 14),
-        for (final e in artists.entries)
-          VenireSurfaceCard(
-            padding: EdgeInsets.zero,
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              title: Text(e.value),
-              subtitle: Text('UID ${e.key}'),
-              trailing: FilledButton.tonal(
-                onPressed: () => onOpenArtist(e.key, e.value),
-                child: Text(t.ptilo.artist_homepage),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// 1:1 对齐原版 `PtiloStatsWidgets.kt`：统计趋势条形摘要卡片。
 class PtiloStatsSummaryWidgets extends StatelessWidget {
   const PtiloStatsSummaryWidgets({super.key, required this.controller});
 
