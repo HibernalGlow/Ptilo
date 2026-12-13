@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
@@ -65,10 +66,7 @@ Widget _wrapShellApp({
       ),
       home: Localizations(
         locale: const Locale('zh', 'CN'),
-        delegates: const [
-          DefaultMaterialLocalizations.delegate,
-          DefaultWidgetsLocalizations.delegate,
-        ],
+        delegates: GlobalMaterialLocalizations.delegates,
         child: VenireExpressiveThemeBridge(
           child: VenireResponsiveContainer(inSwimlane: embedded, child: child),
         ),

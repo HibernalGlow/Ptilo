@@ -3,13 +3,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
-import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -53,10 +54,7 @@ Widget _wrapPtiloApp({
   required String keyTag,
   VenirePalettePreset preset = VenirePalettePreset.energy,
 }) {
-  final baseTheme = VenireTheme.build(
-    brightness: brightness,
-    preset: preset,
-  );
+  final baseTheme = VenireTheme.build(brightness: brightness, preset: preset);
   final themed = baseTheme.copyWith(
     splashFactory: InkRipple.splashFactory,
     textTheme: baseTheme.textTheme.apply(fontFamily: _goldenFontFamily),
@@ -83,6 +81,15 @@ Future<void> _settle(WidgetTester tester, {int frames = 10}) async {
   }
 }
 
+void _expectPageBadge(WidgetTester tester, PtiloTab tab) {
+  final badge = find.byWidgetPredicate(
+    (widget) => widget is PtiloPageBadge && widget.pageId == tab.name,
+  );
+  expect(badge, findsOneWidget);
+  final mark = find.descendant(of: badge, matching: find.byType(VenirePageBadge));
+  expect(tester.widget<VenirePageBadge>(mark).family, tab.energyFamily);
+}
+
 void main() {
   setUpAll(() async {
     await LocaleSettings.setLocale(AppLocale.zhCn);
@@ -99,12 +106,15 @@ void main() {
     addTearDown(store.dispose);
     await tester.pumpWidget(
       _wrapPtiloApp(
-        viewport: size, brightness: Brightness.light, keyTag: 'nav_picker',
+        viewport: size,
+        brightness: Brightness.light,
+        keyTag: 'nav_picker',
         child: const Scaffold(body: SizedBox.expand()),
       ),
     );
     showPtiloDockCustomizationDialog(
-      tester.element(find.byType(Scaffold)), settingsStore: store,
+      tester.element(find.byType(Scaffold)),
+      settingsStore: store,
     );
     await tester.pumpAndSettle();
     for (final (mode, key) in [
@@ -113,9 +123,14 @@ void main() {
     ]) {
       await tester.tap(find.byKey(ValueKey(key)));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('layers/done')).hitTestable(), findsOneWidget);
-      await expectLater(find.byType(MaterialApp),
-        matchesGoldenFile('goldens/navigation/picker_$mode.png'));
+      expect(
+        find.byKey(const ValueKey('layers/done')).hitTestable(),
+        findsOneWidget,
+      );
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/navigation/picker_$mode.png'),
+      );
     }
   });
 
@@ -140,8 +155,18 @@ void main() {
       );
       await _settle(tester);
 
-      // The initial workspace may open on recommendations.
       final sidebar = find.byType(VenireSidebar);
+      _expectPageBadge(tester, PtiloTab.recommend);
+      expect(
+        find.descendant(of: sidebar, matching: find.byType(PtiloBrandLogo)),
+        findsWidgets,
+      );
+      if (brightness == Brightness.dark) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/page_badges/recommend_desktop.png'),
+        );
+      }
       Future<void> selectTab(String label) async {
         await tester.tap(
           find.descendant(of: sidebar, matching: find.text(label)),
@@ -152,6 +177,7 @@ void main() {
       }
 
       await selectTab(t.ptilo.tab_discover);
+      _expectPageBadge(tester, PtiloTab.discover);
       expect(find.byType(VenireEnergyHeaderHorizon), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
@@ -159,6 +185,7 @@ void main() {
       );
 
       await selectTab(t.ptilo.tab_search);
+      _expectPageBadge(tester, PtiloTab.search);
       final nav = tester.widget<VenireSidebar>(sidebar);
       expect(
         nav.destinations[nav.selectedIndex].energyFamily,
@@ -189,12 +216,14 @@ void main() {
       );
       await _settle(tester);
       final dock = find.byType(VenireFloatingNavigation);
+      _expectPageBadge(tester, PtiloTab.recommend);
       final discover = find.descendant(
         of: dock,
         matching: find.bySemanticsLabel(t.ptilo.tab_discover),
       );
       await tester.tap(discover);
       await _settle(tester);
+      _expectPageBadge(tester, PtiloTab.discover);
       final nav = tester.widget<VenireFloatingNavigation>(dock);
       expect(
         nav.destinations[nav.selectedIndex!].energyFamily,
@@ -227,21 +256,39 @@ void main() {
       );
       await _settle(tester);
       final mobile = width < 600;
-      final nav = find.byType(mobile ? VenireFloatingNavigation : VenireSidebar);
-      await tester.tap(find.descendant(
-        of: nav,
-        matching: mobile
-            ? find.bySemanticsLabel(t.ptilo.tab_discover)
-            : find.text(t.ptilo.tab_discover),
-      ));
+      _expectPageBadge(tester, PtiloTab.recommend);
+      if (width == 360) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/page_badges/recommend_mobile.png'),
+        );
+      }
+      final nav = find.byType(
+        mobile ? VenireFloatingNavigation : VenireSidebar,
+      );
+      await tester.tap(
+        find.descendant(
+          of: nav,
+          matching: mobile
+              ? find.bySemanticsLabel(t.ptilo.tab_discover)
+              : find.text(t.ptilo.tab_discover),
+        ),
+      );
       await _settle(tester);
       expect(find.byType(VenireNavigationMark), findsNothing);
+      _expectPageBadge(tester, PtiloTab.discover);
       if (mobile) {
         final dock = tester.widget<VenireFloatingNavigation>(nav);
-        expect(dock.destinations[dock.selectedIndex!].layers, PtiloTab.discover.defaultLayers);
+        expect(
+          dock.destinations[dock.selectedIndex!].layers,
+          PtiloTab.discover.defaultLayers,
+        );
       } else {
         final sidebar = tester.widget<VenireSidebar>(nav);
-        expect(sidebar.destinations[sidebar.selectedIndex].layers, PtiloTab.discover.defaultLayers);
+        expect(
+          sidebar.destinations[sidebar.selectedIndex].layers,
+          PtiloTab.discover.defaultLayers,
+        );
       }
       expect(tester.getRect(nav).right, lessThanOrEqualTo(size.width));
       await expectLater(
