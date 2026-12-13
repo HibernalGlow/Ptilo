@@ -11,6 +11,7 @@ import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
@@ -210,18 +211,7 @@ class _PtiloWatchLaterViewState extends State<PtiloWatchLaterView> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            M3EShapeContainer(
-              kind: M3EShapeKind.clover4Leaf,
-              width: 28,
-              height: 28,
-              color: scheme.tertiaryContainer,
-              child: GlyphIcon(
-                AppGlyphs.clock,
-                fill: 1.0,
-                size: 16,
-                color: scheme.onTertiaryContainer,
-              ),
-            ),
+            const PtiloPageBadge(PtiloTopBarPageIds.watchLater),
             const SizedBox(width: 8),
             Flexible(
               child: Text(

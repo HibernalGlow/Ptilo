@@ -7,6 +7,7 @@ import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
@@ -82,6 +83,8 @@ class PtiloPawchiveCreatorsView extends StatelessWidget {
     final titleRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        const PtiloPageBadge(PtiloTopBarPageIds.archiveFollowing),
+        const SizedBox(width: 8),
         Flexible(
           child: Text(
             heading,

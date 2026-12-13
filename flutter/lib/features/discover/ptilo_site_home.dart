@@ -5,6 +5,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
@@ -231,12 +232,21 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
     final name =
         c.sourceRegistry.byId(widget.sourceId)?.descriptor.displayName ??
         widget.sourceId;
-    final titleText = Text(
-      name,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.titleLarge
-          ?.copyWith(fontWeight: FontWeight.w800),
+    final titleRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PtiloPageBadge(pageId),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
     );
     final feedTabs = widget.feeds.length > 1
         ? [
@@ -346,12 +356,12 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
               showBrandBar: isCompact,
               showBackButton: widget.onBack != null,
               onBack: widget.onBack,
-              brandLeading: titleText,
+              brandLeading: titleRow,
               desktopLeading: isCompact
                   ? null
                   : Padding(
                       padding: const EdgeInsets.only(right: 12),
-                      child: PtiloWorkspaceTitleAnchor(child: titleText),
+                      child: PtiloWorkspaceTitleAnchor(child: titleRow),
                     ),
               desktopTrailing: isCompact ? null : widget.desktopMoreMenu,
               topBarBubble: widget.topBarBubble,

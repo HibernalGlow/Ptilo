@@ -11,6 +11,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -133,13 +134,7 @@ class PtiloRankingView extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  M3EShapeContainer(
-                    kind: M3EShapeKind.clover4Leaf,
-                    width: 10,
-                    height: 10,
-                    color: scheme.primary,
-                    child: const SizedBox.shrink(),
-                  ),
+                  const PtiloPageBadge(PtiloTopBarPageIds.ranking),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Column(

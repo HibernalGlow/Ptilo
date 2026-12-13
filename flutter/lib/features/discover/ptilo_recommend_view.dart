@@ -15,6 +15,7 @@ import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
@@ -308,7 +309,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const PtiloBrandLogo(size: 24),
+                              const PtiloPageBadge(PtiloTopBarPageIds.recommend),
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(

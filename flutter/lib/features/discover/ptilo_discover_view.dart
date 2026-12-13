@@ -12,6 +12,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets.dart';
@@ -703,7 +704,9 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                 onOpenQuickReview: widget.onOpenQuickReview,
                 onRefresh: c.hydrateFromBackend,
                 pageActionSpecs: discoverPageSpecs,
-                maxVisibleActions: isCompact ? 4 : (isMedium ? 4 : 5),
+                maxVisibleActions: isCompact && availableWidth < 390
+                    ? 3
+                    : (isExpanded ? 5 : 4),
                 actionHeight: kPtiloActionButtonSize,
                 desktopLeading: Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
@@ -711,21 +714,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (Theme.of(context).extension<VenireEnergyTheme>() !=
-                            null)
-                          VenireEnergyOverlapBadge(
-                            icon: Icons.auto_awesome_rounded,
-                            family: PtiloTab.discover.energyFamily,
-                            size: 26,
-                          )
-                        else
-                          M3EShapeContainer(
-                            kind: M3EShapeKind.clover4Leaf,
-                            width: 10,
-                            height: 10,
-                            color: scheme.primary,
-                            child: const SizedBox.shrink(),
-                          ),
+                        const PtiloPageBadge(PtiloTopBarPageIds.discover),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(

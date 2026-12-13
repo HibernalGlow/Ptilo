@@ -50,8 +50,8 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
           .map((e) => e['tag'])
           .whereType<String>()
           .toList(growable: false);
-      if (!mounted) return;
-      setState(() {
+      if (!mounted || sig != _lastFilterSig || _shelf != null) return;
+      _updateState(() {
         _rustMatchedIds = ids;
         _rustTopTags = tags;
       });
@@ -163,7 +163,7 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
             ? t.ptilo.reset
             : null,
         onAction: () {
-          setState(() {
+          _updateState(() {
             _searchQuery = '';
             _searchController.clear();
             _selectedTag = null;

@@ -44,8 +44,9 @@ class _Mirror implements PtiloCoreTransport {
         final limit = params['limit'] as int;
         final search = filter['keyword']=='tail';
         data={'totalCount':search?1:total,'items':[
-          for (int i=offset;i<total && i<offset+limit;i++)
-            if(!search || i==120) <String,Object?>{'targetId':private?888:1000+i,'title':'row $i','width':900,'height':1200},
+          for (final i in List.generate(total, (i) => i)
+              .where((i)=>!search || i==120).skip(offset).take(limit))
+            <String,Object?>{'targetId':private?888:1000+i,'title':i==120?'tail':'row $i','width':900,'height':1200},
         ]};
       case 'bookmark.list':
         data={'items':[for(int i=0;i<30;i++) <String,Object?>{'id':2000+i,'title':'online','width':900,'height':1200}]};
@@ -112,6 +113,7 @@ void main(){
     await t.tap(key('refresh'));
     await t.pumpAndSettle();
     await t.enterText(key('search'),'tail');
+    await t.pump();
     await t.pump(const Duration(milliseconds:250));
     await t.pumpAndSettle();
     expect(c.bookmarkedIds,contains('1120'));
