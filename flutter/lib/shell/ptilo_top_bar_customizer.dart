@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -339,6 +339,7 @@ class _PtiloTopBarCustomizerSheetState
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: _LivePreviewCard(
+              pageId: widget.pageId,
               config: cfg,
               bubblePlacement: _draftBubblePlacement,
               brandTitle: widget.brandTitle,
@@ -544,6 +545,7 @@ class _PtiloTopBarCustomizerSheetState
 
 class _LivePreviewCard extends StatelessWidget {
   const _LivePreviewCard({
+    required this.pageId,
     required this.config,
     required this.bubblePlacement,
     required this.brandTitle,
@@ -556,6 +558,7 @@ class _LivePreviewCard extends StatelessWidget {
     required this.onSelectTab,
   });
 
+  final String pageId;
   final PtiloTopBarZoneConfig config;
   final MobileBubblePlacement bubblePlacement;
   final String brandTitle;
@@ -627,7 +630,7 @@ class _LivePreviewCard extends StatelessWidget {
               leading: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const PtiloBrandLogo(size: 26),
+                  PtiloPageBadge(pageId),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(

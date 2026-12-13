@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -234,7 +234,7 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
   /// 点击品牌顶栏行内返回按钮的回调。
   final VoidCallback? onBack;
 
-  /// 品牌顶栏左侧内容；缺省时自动渲染 `PtiloBrandLogo + 页面标题`。
+  /// 品牌顶栏左侧内容。默认使用页面徽标和标题，返回按钮优先。
   final Widget? brandLeading;
 
   /// 非品牌顶栏模式下（如桌面端）控制行左侧的标题/锚点组件。
@@ -345,8 +345,14 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              inlineBackButton ?? const PtiloBrandLogo(size: 30),
-              const SizedBox(width: 8),
+              if (inlineBackButton != null) ...[
+                inlineBackButton,
+                const SizedBox(width: 8),
+              ] else if (desktopLeading == null &&
+                  pageId != PtiloTopBarPageIds.quickReview) ...[
+                PtiloPageBadge(pageId, size: 30),
+                const SizedBox(width: 8),
+              ],
               Flexible(
                 child: Text(
                   resolvedBrandTitle,
@@ -394,7 +400,9 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
       PtiloTopBarPageIds.keep ||
       PtiloTopBarPageIds.watchLater ||
       PtiloTopBarPageIds.downloads => 144.0,
-      _ => 72.0,
+      PtiloTopBarPageIds.following ||
+      PtiloTopBarPageIds.stats => 144.0,
+      _ => 96.0,
     };
     final minLeadingWidth = titleWidth + (leadingInlineBack == null ? 0 : 42);
     if (hasControlRow) {

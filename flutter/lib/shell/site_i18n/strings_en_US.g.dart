@@ -38,12 +38,62 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	TranslationsEnUs $copyWith({TranslationMetadata<AppLocale, Translations>? meta}) => TranslationsEnUs(meta: meta ?? this.$meta);
 
 	// Translations
+	@override String get tagFavorites => 'Favorite tags';
+	@override String get tagMutes => 'Muted tags';
+	@override String get tagInput => 'Filter or add a tag';
+	@override String get tagSync => 'Preview tag sync';
+	@override String get tagLocal => 'Merge locally';
+	@override String get tagNoMatch => 'Review';
+	@override String get tagWiki => 'Look up on Danbooru Wiki';
+	@override String get tagSaved => 'Saved';
+	@override String get tagFailed => 'Could not complete. Check your connection or account.';
+	@override String get tagRemote => 'Save searches on Danbooru';
+	@override String get tagAccount => 'Website account';
+	@override String get tagManual => 'Copy matched tags to save them manually on this site';
+	@override String get tagLogin => 'Configure a Danbooru account and API key first';
+	@override String get tagMatch => 'Target tag';
+	@override String get tagSame => 'Already local';
+	@override String get tagDone => 'Merged';
+	@override String get tagCopy => 'Copy tags';
+	@override String get tagEmpty => 'No matching tags';
+	@override String get tagSummary => 'Manage favorite tags and mute rules by site';
+	@override String get tagSelect => 'Select tags to sync';
+	@override String get tagSearch => 'Search tag';
+	@override String get tagError => 'Save unconfirmed. Check your account before retrying.';
+	@override String get mirrorLocal => 'Local mirror';
+	@override String get mirrorCloud => 'Online';
+	@override String get mirrorPrivate => 'Private';
+	@override String get mirrorPublic => 'Public';
+	@override String get mirrorSecret => 'Private';
+	@override String mirrorFull({required Object count}) => 'Checking all · ${count} reviewed';
+	@override String mirrorChecking({required Object count}) => 'Checking updates · ${count} reviewed';
+	@override String mirrorReady({required Object count}) => 'Up to date · ${count} local';
+	@override String mirrorLast({required Object time}) => 'Last synced ${time}';
+	@override String mirrorIdle({required Object count}) => 'Not synced · ${count} local';
+	@override String mirrorOnlineCount({required Object count}) => 'Online · ${count} loaded';
+	@override String mirrorFailed({required Object count}) => 'Sync failed · ${count} kept · Retry';
+	@override String mirrorPending({required Object count}) => 'Confirming empty list · ${count} kept';
+	@override String mirrorPartial({required Object count}) => 'Incomplete · ${count} local';
+	@override String get mirrorBusy => 'Loading bookmarks…';
+	@override String get mirrorReadError => 'Load failed. Refresh to retry.';
+	@override String get mirrorLogin => 'Sign in to view Pixiv bookmarks';
+	@override String get mirrorNoResults => 'No matching bookmarks';
+	@override String get mirrorEmpty => 'No bookmarks';
+	@override String get mirrorMore => 'Load more';
+	@override String get mirrorNewest => 'Newest';
+	@override String get mirrorOldest => 'Oldest';
+	@override String get mirrorHint => 'Search title, artist, tag or ID';
+	@override String get mirrorFullRefresh => 'Sync all bookmarks';
+	@override String mirrorSiteCount({required Object site, required Object count, required Object total}) => '${site} · ${count} / ${total} bookmarks';
+	@override String mirrorSwitch({required Object mode}) => 'Switch to ${mode}';
+	@override String mirrorMatched({required Object count}) => '${count} matches';
 	@override String get navLayeredIcons => 'Layered icons';
 	@override String get navSingleShape => 'Single';
 	@override String get navDoubleShape => 'Overlap';
 	@override String get navLayerBack => 'Back';
 	@override String get navLayerFront => 'Front';
 	@override String get navLayerShuffle => 'Shuffle shapes';
+	@override String get navRandomOnSelect => 'Randomize on selection';
 	@override String get navLayerEdit => 'Background shapes';
 	@override String get similarTitle => 'Similar bookmarks';
 	@override String get similarReview => 'Review';
@@ -158,6 +208,11 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override String get clearDate => 'Clear date';
 	@override String get filter => 'Filter';
 	@override String get filterResults => 'Filter results';
+	@override String get worksMode => 'Works';
+	@override String get pixivFilter => 'Pixiv filters';
+	@override String get pixivFilterHint => 'Search Pixiv again with new criteria';
+	@override String get searchBoard => 'Back to search dashboard';
+	@override String get openBrowser => 'Open in browser';
 	@override String get filterSubtitle => 'Applies to loaded works';
 	@override String get moreActions => 'More actions';
 	@override String get openSite => 'Open site';
@@ -239,12 +294,62 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 extension on TranslationsEnUs {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'tagFavorites' => 'Favorite tags',
+			'tagMutes' => 'Muted tags',
+			'tagInput' => 'Filter or add a tag',
+			'tagSync' => 'Preview tag sync',
+			'tagLocal' => 'Merge locally',
+			'tagNoMatch' => 'Review',
+			'tagWiki' => 'Look up on Danbooru Wiki',
+			'tagSaved' => 'Saved',
+			'tagFailed' => 'Could not complete. Check your connection or account.',
+			'tagRemote' => 'Save searches on Danbooru',
+			'tagAccount' => 'Website account',
+			'tagManual' => 'Copy matched tags to save them manually on this site',
+			'tagLogin' => 'Configure a Danbooru account and API key first',
+			'tagMatch' => 'Target tag',
+			'tagSame' => 'Already local',
+			'tagDone' => 'Merged',
+			'tagCopy' => 'Copy tags',
+			'tagEmpty' => 'No matching tags',
+			'tagSummary' => 'Manage favorite tags and mute rules by site',
+			'tagSelect' => 'Select tags to sync',
+			'tagSearch' => 'Search tag',
+			'tagError' => 'Save unconfirmed. Check your account before retrying.',
+			'mirrorLocal' => 'Local mirror',
+			'mirrorCloud' => 'Online',
+			'mirrorPrivate' => 'Private',
+			'mirrorPublic' => 'Public',
+			'mirrorSecret' => 'Private',
+			'mirrorFull' => ({required Object count}) => 'Checking all · ${count} reviewed',
+			'mirrorChecking' => ({required Object count}) => 'Checking updates · ${count} reviewed',
+			'mirrorReady' => ({required Object count}) => 'Up to date · ${count} local',
+			'mirrorLast' => ({required Object time}) => 'Last synced ${time}',
+			'mirrorIdle' => ({required Object count}) => 'Not synced · ${count} local',
+			'mirrorOnlineCount' => ({required Object count}) => 'Online · ${count} loaded',
+			'mirrorFailed' => ({required Object count}) => 'Sync failed · ${count} kept · Retry',
+			'mirrorPending' => ({required Object count}) => 'Confirming empty list · ${count} kept',
+			'mirrorPartial' => ({required Object count}) => 'Incomplete · ${count} local',
+			'mirrorBusy' => 'Loading bookmarks…',
+			'mirrorReadError' => 'Load failed. Refresh to retry.',
+			'mirrorLogin' => 'Sign in to view Pixiv bookmarks',
+			'mirrorNoResults' => 'No matching bookmarks',
+			'mirrorEmpty' => 'No bookmarks',
+			'mirrorMore' => 'Load more',
+			'mirrorNewest' => 'Newest',
+			'mirrorOldest' => 'Oldest',
+			'mirrorHint' => 'Search title, artist, tag or ID',
+			'mirrorFullRefresh' => 'Sync all bookmarks',
+			'mirrorSiteCount' => ({required Object site, required Object count, required Object total}) => '${site} · ${count} / ${total} bookmarks',
+			'mirrorSwitch' => ({required Object mode}) => 'Switch to ${mode}',
+			'mirrorMatched' => ({required Object count}) => '${count} matches',
 			'navLayeredIcons' => 'Layered icons',
 			'navSingleShape' => 'Single',
 			'navDoubleShape' => 'Overlap',
 			'navLayerBack' => 'Back',
 			'navLayerFront' => 'Front',
 			'navLayerShuffle' => 'Shuffle shapes',
+			'navRandomOnSelect' => 'Randomize on selection',
 			'navLayerEdit' => 'Background shapes',
 			'similarTitle' => 'Similar bookmarks',
 			'similarReview' => 'Review',
@@ -359,6 +464,11 @@ extension on TranslationsEnUs {
 			'clearDate' => 'Clear date',
 			'filter' => 'Filter',
 			'filterResults' => 'Filter results',
+			'worksMode' => 'Works',
+			'pixivFilter' => 'Pixiv filters',
+			'pixivFilterHint' => 'Search Pixiv again with new criteria',
+			'searchBoard' => 'Back to search dashboard',
+			'openBrowser' => 'Open in browser',
 			'filterSubtitle' => 'Applies to loaded works',
 			'moreActions' => 'More actions',
 			'openSite' => 'Open site',

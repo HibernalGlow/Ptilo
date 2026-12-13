@@ -417,7 +417,14 @@ class PtiloNavigationShell extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => VenireNavigationLayerBuilder(
+    activeId: activeTab.name,
+    workspaceId: workspaceConfig?.activeWorkspaceId,
+    layers: layers,
+    builder: _buildNavigation,
+  );
+
+  Widget _buildNavigation(BuildContext context, Map<String, VenireNavigationLayers> resolvedLayers) {
     final width = VenireViewportScope.widthOf(context);
     final isPhone = VenireViewportScope.isCompactOf(context);
     final isTablet = !isPhone && width < 1024;
@@ -425,7 +432,7 @@ class PtiloNavigationShell extends StatelessWidget {
 
     if (isPhone) {
       return _PhoneBottomDockScaffold(
-        layers: layers,
+        layers: resolvedLayers,
         layeredIcons: layeredIcons,
         activeTab: activeTab,
         visibleTabs: mobileVisibleTabs ?? visibleTabs,
@@ -463,6 +470,7 @@ class PtiloNavigationShell extends StatelessWidget {
 
     final sidebar = _buildSharedSidebar(
       context,
+      resolvedLayers: resolvedLayers,
       isTablet: isTablet,
       effectiveExpanded: effectiveExpanded,
       windowControls: fuseIntoSidebar ? trafficLightsArea : Size.zero,
@@ -543,6 +551,7 @@ class PtiloNavigationShell extends StatelessWidget {
 
   Widget _buildSharedSidebar(
     BuildContext context, {
+    required Map<String, VenireNavigationLayers> resolvedLayers,
     required bool isTablet,
     required bool effectiveExpanded,
     Size windowControls = Size.zero,
@@ -597,6 +606,7 @@ class PtiloNavigationShell extends StatelessWidget {
         _toDestination(
           context,
           specById[id]!,
+          resolvedLayers: resolvedLayers,
           tab: tabByName[id],
           resolvedGroup: resolveGroupFor(id),
           showGroup: showSemanticGroups,
@@ -697,6 +707,7 @@ class PtiloNavigationShell extends StatelessWidget {
   VenireSidebarDestination _toDestination(
     BuildContext context,
     VenireNavigationEntrySpec spec, {
+    required Map<String, VenireNavigationLayers> resolvedLayers,
     PtiloTab? tab,
     String? resolvedGroup,
     required bool showGroup,
@@ -714,7 +725,7 @@ class PtiloNavigationShell extends StatelessWidget {
       selectedIcon: spec.selectedIcon,
       glyph: spec.glyph,
       energyFamily: tab?.energyFamily,
-      layers: tab == null ? null : layers[tab.name] ?? tab.defaultLayers,
+      layers: tab == null ? null : resolvedLayers[tab.name] ?? tab.defaultLayers,
       layeredIcon: layeredIcons,
       group: showGroup ? (resolvedGroup ?? spec.group) : null,
       tooltip: displayLabel,

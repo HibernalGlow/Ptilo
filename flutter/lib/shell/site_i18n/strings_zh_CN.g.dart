@@ -36,6 +36,153 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	// Translations
 
+	/// zh-CN: '收藏标签'
+	String get tagFavorites => '收藏标签';
+
+	/// zh-CN: '屏蔽标签'
+	String get tagMutes => '屏蔽标签';
+
+	/// zh-CN: '筛选或添加标签'
+	String get tagInput => '筛选或添加标签';
+
+	/// zh-CN: '跨站同步预览'
+	String get tagSync => '跨站同步预览';
+
+	/// zh-CN: '合并到本地'
+	String get tagLocal => '合并到本地';
+
+	/// zh-CN: '待确认'
+	String get tagNoMatch => '待确认';
+
+	/// zh-CN: '查询 Danbooru Wiki'
+	String get tagWiki => '查询 Danbooru Wiki';
+
+	/// zh-CN: '已保存'
+	String get tagSaved => '已保存';
+
+	/// zh-CN: '操作未完成，请检查连接或账号后重试'
+	String get tagFailed => '操作未完成，请检查连接或账号后重试';
+
+	/// zh-CN: '写入 Danbooru 保存搜索'
+	String get tagRemote => '写入 Danbooru 保存搜索';
+
+	/// zh-CN: '网站账号'
+	String get tagAccount => '网站账号';
+
+	/// zh-CN: '此站需手动保存，可复制匹配结果'
+	String get tagManual => '此站需手动保存，可复制匹配结果';
+
+	/// zh-CN: '请先配置 Danbooru 账号和 API Key'
+	String get tagLogin => '请先配置 Danbooru 账号和 API Key';
+
+	/// zh-CN: '目标标签'
+	String get tagMatch => '目标标签';
+
+	/// zh-CN: '本地已有'
+	String get tagSame => '本地已有';
+
+	/// zh-CN: '已合并'
+	String get tagDone => '已合并';
+
+	/// zh-CN: '复制标签'
+	String get tagCopy => '复制标签';
+
+	/// zh-CN: '没有匹配的标签'
+	String get tagEmpty => '没有匹配的标签';
+
+	/// zh-CN: '按站点管理收藏标签和屏蔽规则'
+	String get tagSummary => '按站点管理收藏标签和屏蔽规则';
+
+	/// zh-CN: '选择要同步的标签'
+	String get tagSelect => '选择要同步的标签';
+
+	/// zh-CN: '搜索标签'
+	String get tagSearch => '搜索标签';
+
+	/// zh-CN: '保存结果未确认，请先核对网站账号'
+	String get tagError => '保存结果未确认，请先核对网站账号';
+
+	/// zh-CN: '收藏镜像'
+	String get mirrorLocal => '收藏镜像';
+
+	/// zh-CN: '在线列表'
+	String get mirrorCloud => '在线列表';
+
+	/// zh-CN: '私密收藏'
+	String get mirrorPrivate => '私密收藏';
+
+	/// zh-CN: '公开'
+	String get mirrorPublic => '公开';
+
+	/// zh-CN: '私密'
+	String get mirrorSecret => '私密';
+
+	/// zh-CN: '全量校准中 · 已核对 ${count} 件'
+	String mirrorFull({required Object count}) => '全量校准中 · 已核对 ${count} 件';
+
+	/// zh-CN: '检查新增 · 已核对 ${count} 件'
+	String mirrorChecking({required Object count}) => '检查新增 · 已核对 ${count} 件';
+
+	/// zh-CN: '已校准 · 本地 ${count} 件'
+	String mirrorReady({required Object count}) => '已校准 · 本地 ${count} 件';
+
+	/// zh-CN: '上次同步 ${time}'
+	String mirrorLast({required Object time}) => '上次同步 ${time}';
+
+	/// zh-CN: '尚未校准 · 本地 ${count} 件'
+	String mirrorIdle({required Object count}) => '尚未校准 · 本地 ${count} 件';
+
+	/// zh-CN: '在线 · 已加载 ${count} 件'
+	String mirrorOnlineCount({required Object count}) => '在线 · 已加载 ${count} 件';
+
+	/// zh-CN: '同步失败 · 保留 ${count} 件 · 点刷新重试'
+	String mirrorFailed({required Object count}) => '同步失败 · 保留 ${count} 件 · 点刷新重试';
+
+	/// zh-CN: '空列表待确认 · 保留 ${count} 件'
+	String mirrorPending({required Object count}) => '空列表待确认 · 保留 ${count} 件';
+
+	/// zh-CN: '未校准完 · 本地 ${count} 件'
+	String mirrorPartial({required Object count}) => '未校准完 · 本地 ${count} 件';
+
+	/// zh-CN: '正在读取收藏…'
+	String get mirrorBusy => '正在读取收藏…';
+
+	/// zh-CN: '读取失败，请刷新重试'
+	String get mirrorReadError => '读取失败，请刷新重试';
+
+	/// zh-CN: '登录 Pixiv 后查看收藏'
+	String get mirrorLogin => '登录 Pixiv 后查看收藏';
+
+	/// zh-CN: '没有匹配的收藏'
+	String get mirrorNoResults => '没有匹配的收藏';
+
+	/// zh-CN: '暂无收藏'
+	String get mirrorEmpty => '暂无收藏';
+
+	/// zh-CN: '加载更多'
+	String get mirrorMore => '加载更多';
+
+	/// zh-CN: '最近收藏'
+	String get mirrorNewest => '最近收藏';
+
+	/// zh-CN: '最早收藏'
+	String get mirrorOldest => '最早收藏';
+
+	/// zh-CN: '搜索标题、画师、标签或作品 / 画师 ID'
+	String get mirrorHint => '搜索标题、画师、标签或作品 / 画师 ID';
+
+	/// zh-CN: '全量校准收藏镜像'
+	String get mirrorFullRefresh => '全量校准收藏镜像';
+
+	/// zh-CN: '${site} 收藏 · ${count} / ${total} 件'
+	String mirrorSiteCount({required Object site, required Object count, required Object total}) => '${site} 收藏 · ${count} / ${total} 件';
+
+	/// zh-CN: '切换到${mode}'
+	String mirrorSwitch({required Object mode}) => '切换到${mode}';
+
+	/// zh-CN: '匹配 ${count} 件'
+	String mirrorMatched({required Object count}) => '匹配 ${count} 件';
+
 	/// zh-CN: '图标叠色'
 	String get navLayeredIcons => '图标叠色';
 
@@ -53,6 +200,9 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// zh-CN: '随机换形'
 	String get navLayerShuffle => '随机换形';
+
+	/// zh-CN: '每次选中时随机'
+	String get navRandomOnSelect => '每次选中时随机';
 
 	/// zh-CN: '背景形状'
 	String get navLayerEdit => '背景形状';
@@ -396,6 +546,21 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// zh-CN: '结果内筛选'
 	String get filterResults => '结果内筛选';
 
+	/// zh-CN: '作品'
+	String get worksMode => '作品';
+
+	/// zh-CN: 'Pixiv 搜索条件'
+	String get pixivFilter => 'Pixiv 搜索条件';
+
+	/// zh-CN: '按新条件重新搜索'
+	String get pixivFilterHint => '按新条件重新搜索';
+
+	/// zh-CN: '返回搜索看板'
+	String get searchBoard => '返回搜索看板';
+
+	/// zh-CN: '在浏览器中打开'
+	String get openBrowser => '在浏览器中打开';
+
 	/// zh-CN: '仅筛选已加载的作品'
 	String get filterSubtitle => '仅筛选已加载的作品';
 
@@ -618,12 +783,62 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 extension on Translations {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'tagFavorites' => '收藏标签',
+			'tagMutes' => '屏蔽标签',
+			'tagInput' => '筛选或添加标签',
+			'tagSync' => '跨站同步预览',
+			'tagLocal' => '合并到本地',
+			'tagNoMatch' => '待确认',
+			'tagWiki' => '查询 Danbooru Wiki',
+			'tagSaved' => '已保存',
+			'tagFailed' => '操作未完成，请检查连接或账号后重试',
+			'tagRemote' => '写入 Danbooru 保存搜索',
+			'tagAccount' => '网站账号',
+			'tagManual' => '此站需手动保存，可复制匹配结果',
+			'tagLogin' => '请先配置 Danbooru 账号和 API Key',
+			'tagMatch' => '目标标签',
+			'tagSame' => '本地已有',
+			'tagDone' => '已合并',
+			'tagCopy' => '复制标签',
+			'tagEmpty' => '没有匹配的标签',
+			'tagSummary' => '按站点管理收藏标签和屏蔽规则',
+			'tagSelect' => '选择要同步的标签',
+			'tagSearch' => '搜索标签',
+			'tagError' => '保存结果未确认，请先核对网站账号',
+			'mirrorLocal' => '收藏镜像',
+			'mirrorCloud' => '在线列表',
+			'mirrorPrivate' => '私密收藏',
+			'mirrorPublic' => '公开',
+			'mirrorSecret' => '私密',
+			'mirrorFull' => ({required Object count}) => '全量校准中 · 已核对 ${count} 件',
+			'mirrorChecking' => ({required Object count}) => '检查新增 · 已核对 ${count} 件',
+			'mirrorReady' => ({required Object count}) => '已校准 · 本地 ${count} 件',
+			'mirrorLast' => ({required Object time}) => '上次同步 ${time}',
+			'mirrorIdle' => ({required Object count}) => '尚未校准 · 本地 ${count} 件',
+			'mirrorOnlineCount' => ({required Object count}) => '在线 · 已加载 ${count} 件',
+			'mirrorFailed' => ({required Object count}) => '同步失败 · 保留 ${count} 件 · 点刷新重试',
+			'mirrorPending' => ({required Object count}) => '空列表待确认 · 保留 ${count} 件',
+			'mirrorPartial' => ({required Object count}) => '未校准完 · 本地 ${count} 件',
+			'mirrorBusy' => '正在读取收藏…',
+			'mirrorReadError' => '读取失败，请刷新重试',
+			'mirrorLogin' => '登录 Pixiv 后查看收藏',
+			'mirrorNoResults' => '没有匹配的收藏',
+			'mirrorEmpty' => '暂无收藏',
+			'mirrorMore' => '加载更多',
+			'mirrorNewest' => '最近收藏',
+			'mirrorOldest' => '最早收藏',
+			'mirrorHint' => '搜索标题、画师、标签或作品 / 画师 ID',
+			'mirrorFullRefresh' => '全量校准收藏镜像',
+			'mirrorSiteCount' => ({required Object site, required Object count, required Object total}) => '${site} 收藏 · ${count} / ${total} 件',
+			'mirrorSwitch' => ({required Object mode}) => '切换到${mode}',
+			'mirrorMatched' => ({required Object count}) => '匹配 ${count} 件',
 			'navLayeredIcons' => '图标叠色',
 			'navSingleShape' => '单形',
 			'navDoubleShape' => '双形叠加',
 			'navLayerBack' => '后层',
 			'navLayerFront' => '前层',
 			'navLayerShuffle' => '随机换形',
+			'navRandomOnSelect' => '每次选中时随机',
 			'navLayerEdit' => '背景形状',
 			'similarTitle' => '收藏查重',
 			'similarReview' => '待核对',
@@ -738,6 +953,11 @@ extension on Translations {
 			'clearDate' => '清除日期',
 			'filter' => '筛选',
 			'filterResults' => '结果内筛选',
+			'worksMode' => '作品',
+			'pixivFilter' => 'Pixiv 搜索条件',
+			'pixivFilterHint' => '按新条件重新搜索',
+			'searchBoard' => '返回搜索看板',
+			'openBrowser' => '在浏览器中打开',
 			'filterSubtitle' => '仅筛选已加载的作品',
 			'moreActions' => '更多操作',
 			'openSite' => '打开原站',
