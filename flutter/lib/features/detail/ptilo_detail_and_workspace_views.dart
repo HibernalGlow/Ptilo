@@ -57,7 +57,8 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-export 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart' show PtiloNovelHandoffCallback;
+export 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart'
+    show PtiloNovelHandoffCallback;
 
 part 'ptilo_bubble_workspace_host.dart';
 part 'ptilo_artist_hero_banner.dart';
@@ -68,8 +69,6 @@ part 'ptilo_artist_workspace_grid.dart';
 part 'ptilo_artist_workspace_profile.dart';
 part 'ptilo_artist_mix_source_bar.dart';
 part 'ptilo_artist_mix_controls.dart';
-
-
 
 /// 1:1 复刻原版 Ptilo `PtiloIllustInspectorPane`（便当详情页）：
 /// - 真实多图居中轮播 + `InteractiveViewer` 无极缩放 + 多图底部缩略图条 + Rossi 阅读器无损移交；
@@ -198,7 +197,9 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
         if (tag.trim().isNotEmpty)
           DanmakuEntry(text: '#$tag', source: DanmakuSource.tags),
       if (art.artistName.trim().isNotEmpty &&
-          (comments.isNotEmpty || localComments.isNotEmpty || art.tags.isNotEmpty))
+          (comments.isNotEmpty ||
+              localComments.isNotEmpty ||
+              art.tags.isNotEmpty))
         DanmakuEntry(
           text: t.ptilo.art_artistname_artworks(ph1: art.artistName),
           source: DanmakuSource.artistWorks,
@@ -269,65 +270,57 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                     fit: StackFit.expand,
                     children: [
                       PtiloAsyncImage(
-                              url: url,
-                              thumbnailUrl: index == 0
-                                  ? art.cardThumbnailUrl
-                                  : null,
-                              priority: active
-                                  ? PtiloImageLoadPriority.focused
-                                  : PtiloImageLoadPriority.high,
-                              client: c.client,
-                              fit: BoxFit.contain,
-                              headers: art.mediaHeaders.isEmpty
-                                  ? null
-                                  : art.mediaHeaders,
-                              fallbackTopColor: art.topColor.withValues(
-                                alpha: active ? 0.85 : 0.45,
-                              ),
-                              fallbackBottomColor: art.bottomColor.withValues(
-                                alpha: active ? 0.92 : 0.55,
-                              ),
-                              allowRetry: true,
-                            ),
-                          if (url.isEmpty && active)
-                            Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
+                        url: url,
+                        thumbnailUrl: index == 0 ? art.cardThumbnailUrl : null,
+                        priority: active
+                            ? PtiloImageLoadPriority.focused
+                            : PtiloImageLoadPriority.high,
+                        client: c.client,
+                        fit: BoxFit.contain,
+                        headers: art.mediaHeaders.isEmpty
+                            ? null
+                            : art.mediaHeaders,
+                        fallbackTopColor: art.topColor.withValues(
+                          alpha: active ? 0.85 : 0.45,
+                        ),
+                        fallbackBottomColor: art.bottomColor.withValues(
+                          alpha: active ? 0.92 : 0.55,
+                        ),
+                        allowRetry: true,
+                      ),
+                      if (url.isEmpty && active)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const GlyphIcon(
+                                  AppGlyphs.photos,
+                                  size: 46,
+                                  color: Colors.white70,
                                 ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const GlyphIcon(
-                                      AppGlyphs.photos,
-                                      size: 46,
-                                      color: Colors.white70,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      '${art.displayTitle(c.translationStyle, c.translationEnabled)} (${index + 1}/$totalPages)',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(color: Colors.white),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${art.artistName} · ${totalPages}P',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.copyWith(color: Colors.white70),
-                                    ),
-                                  ],
+                                const SizedBox(height: 8),
+                                Text(
+                                  '${art.displayTitle(c.translationStyle, c.translationEnabled)} (${index + 1}/$totalPages)',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(color: Colors.white),
                                 ),
-                              ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${art.artistName} · ${totalPages}P',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelMedium
+                                      ?.copyWith(color: Colors.white70),
+                                ),
+                              ],
                             ),
+                          ),
+                        ),
                     ],
                   );
                   return InteractiveViewer(
@@ -336,7 +329,12 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                     child: ColoredBox(
                       color: Colors.black.withValues(alpha: 0.28),
                       child: index == 0
-                          ? ptiloDetailPreview(art, c, preview, settingsStore: mediaStore)
+                          ? ptiloDetailPreview(
+                              art,
+                              c,
+                              preview,
+                              settingsStore: mediaStore,
+                            )
                           : preview,
                     ),
                   );
@@ -439,25 +437,34 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                   children: [
                     FilledButton.icon(
                       onPressed: () => c.toggleBookmark(art),
-                      icon: VenireAutoGlyphIcon.fromIconData(isBookmarked
+                      icon: VenireAutoGlyphIcon.fromIconData(
+                        isBookmarked
                             ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded, size: 16),
+                            : Icons.favorite_border_rounded,
+                        size: 16,
+                      ),
                       label: Text(
                         isBookmarked ? t.ptilo.bookmarked : t.ptilo.bookmark,
                       ),
                     ),
                     FilledButton.tonalIcon(
                       onPressed: () => c.toggleKeep(art),
-                      icon: VenireAutoGlyphIcon.fromIconData(isKept
+                      icon: VenireAutoGlyphIcon.fromIconData(
+                        isKept
                             ? Icons.bookmark_added_rounded
-                            : Icons.bookmark_add_outlined, size: 16),
+                            : Icons.bookmark_add_outlined,
+                        size: 16,
+                      ),
                       label: Text(isKept ? t.ptilo.kept : t.ptilo.keep),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => c.toggleWatchLater(art),
-                      icon: VenireAutoGlyphIcon.fromIconData(isWatchLater
+                      icon: VenireAutoGlyphIcon.fromIconData(
+                        isWatchLater
                             ? Icons.watch_later_rounded
-                            : Icons.watch_later_outlined, size: 16),
+                            : Icons.watch_later_outlined,
+                        size: 16,
+                      ),
                       label: Text(
                         isWatchLater
                             ? t.ptilo.added_to_watch_later
@@ -481,11 +488,8 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                             ? '重试下载'
                             : t.ptilo.download_original;
                         return OutlinedButton.icon(
-                          onPressed: () => triggerPtiloDetailDownload(
-                            context,
-                            c,
-                            art,
-                          ),
+                          onPressed: () =>
+                              triggerPtiloDetailDownload(context, c, art),
                           icon: PtiloDetailDownloadButtonIcon(
                             task: dlTask,
                             size: 16,
@@ -498,10 +502,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                 ),
               ),
             ),
-            PtiloDetailDownloadProgressBanner(
-              controller: c,
-              artwork: art,
-            ),
+            PtiloDetailDownloadProgressBanner(controller: c, artwork: art),
             const SizedBox(height: 6),
             // 4. 三态高亮标签（点击直达搜索）
             VenireSurfaceCard(
@@ -775,9 +776,12 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                     key: const ValueKey('ptilo_detail_danmaku_btn'),
                     tooltip: '弹幕控制',
                     onPressed: () => showPtiloDanmakuControlSheet(context, c),
-                    icon: VenireAutoGlyphIcon.fromIconData(_showDanmaku
+                    icon: VenireAutoGlyphIcon.fromIconData(
+                      _showDanmaku
                           ? Icons.subtitles_rounded
-                          : Icons.subtitles_off_rounded, size: 18),
+                          : Icons.subtitles_off_rounded,
+                      size: 18,
+                    ),
                   ),
                   const SizedBox(width: 4),
                   VenireMoreMenuButton(
@@ -843,7 +847,13 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                         onPressed: () => showPtiloReverseSearchDialog(
                           context,
                           artworkTitle: art.title,
-                          imageUrl: art.previewUrl,
+                          controller: c,
+                          onOpenArtwork: (work) => widget.onOpenArtwork(work, page: 0),
+                          authorName: art.artistName,
+                          dimensions: '${art.width} × ${art.height}',
+                          imageUrl: _currentPage >= 0 && _currentPage < pageUrls.length
+                              ? pageUrls[_currentPage]
+                              : art.previewUrl,
                         ),
                       ),
                       VenireMoreMenuItem(
