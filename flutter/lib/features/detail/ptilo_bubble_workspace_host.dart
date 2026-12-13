@@ -39,6 +39,15 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
   final _detailStackKeys = <String, GlobalKey>{};
   final _backgroundKeys = <String, GlobalKey>{};
   final _visited = <String>{};
+  final _searches = <String, PtiloWorkspaceController>{};
+
+  @override
+  void dispose() {
+    for (final search in _searches.values) {
+      search.dispose();
+    }
+    super.dispose();
+  }
   final _retainedDetailIdsByWorkspace = <String, List<String>>{};
   final _placeholderClosedWorkspaces = <String>{};
   final _placeholderWidths = <String, double>{};
@@ -82,6 +91,13 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
           ws.workspaceId,
     };
     _artistTabs.removeWhere((id, _) => !ids.contains(id));
+    _searches.removeWhere((id, search) {
+      if (liveIds.contains(id) && search.workspace == widget.controller) {
+        return false;
+      }
+      search.dispose();
+      return true;
+    });
     _backgroundKeys.removeWhere((id, _) => !liveIds.contains(id));
     _detailStackKeys.removeWhere((id, _) => !liveIds.contains(id));
     _retainedDetailIdsByWorkspace.removeWhere((id, _) => !liveIds.contains(id));
@@ -230,23 +246,16 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         (current.kind == WorkspaceBubbleKind.specialPanel &&
             (current.specialPanelKind == SpecialPanelKind.search ||
                 current.specialPanelKind == SpecialPanelKind.localRanking))) {
-      if (isPinnedSearchBubble) {
-        final savedQuery = current.metadata['query'] ?? '';
-        final savedSource = current.metadata['sourceId'] ?? '';
-        if (savedSource.isNotEmpty && c.activeSearchSourceId != savedSource) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            c.selectSearchSource(savedSource);
-          });
-        }
-        if (savedQuery.isNotEmpty && c.searchQuery != savedQuery) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            c.setSearchQuery(savedQuery, triggerExternal: false);
-            c.executeRemoteSearch(refresh: true);
-          });
-        }
-      }
-      final body = PtiloSearchView(
-        controller: c,
+      final search = isPinnedSearchBubble
+          ? _searches.putIfAbsent(current.workspaceId, () {
+              final session = c.createBubbleSearch(current);
+              WidgetsBinding.instance.addPostFrameCallback((_) => session.startBubbleSearch());
+              return session;
+            })
+          : c;
+      search.syncSearchWorkspace();
+      Widget buildSearch() => PtiloSearchView(
+        controller: search,
         onHandoffWorks: widget.onHandoffWorks,
         settingsStore: widget.settingsStore,
         initialLocalTab:
@@ -259,7 +268,10 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         onToggleFloating: c.bubbles.toggleFloatingMode,
         isFloatingWindow: isFloatingWindow,
       );
-      return _withLocalDetail(context, current, body, c.knownArtworksPool);
+      final body = isPinnedSearchBubble
+          ? ListenableBuilder(listenable: search, builder: (_, _) => buildSearch())
+          : buildSearch();
+      return _withLocalDetail(context, current, body, search.knownArtworksPool);
     }
     if (current.kind == WorkspaceBubbleKind.specialPanel &&
         current.specialPanelKind == SpecialPanelKind.settings) {
@@ -411,22 +423,12 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
                               nextArt,
                               page: page,
                             ),
-                        onOpenTagSearch: (tag) {
-                          c.setSearchQuery(tag);
-                          c.executeRemoteSearch(refresh: true);
-                          c.openSpecialPanelBubble(
-                            SpecialPanelKind.search,
-                            initialWindowMode: WorkspaceWindowMode.floating,
-                          );
-                        },
-                        onSearchTagFromMenu: (tag) {
-                          c.setSearchQuery(tag);
-                          c.executeRemoteSearch(refresh: true);
-                          c.openSpecialPanelBubble(
-                            SpecialPanelKind.search,
-                            initialWindowMode: WorkspaceWindowMode.floating,
-                          );
-                        },
+                        onOpenTagSearch: (tag) =>
+                            (_searches[current.workspaceId] ?? c)
+                                .openDetailTagSearch(tag, detailArt),
+                        onSearchTagFromMenu: (tag) =>
+                            (_searches[current.workspaceId] ?? c)
+                                .openDetailTagSearch(tag, detailArt),
                         onHandoffToRossi: widget.onHandoffToRossi,
                         onHandoffWorks: widget.onHandoffWorks,
                         onHandoffNovel:

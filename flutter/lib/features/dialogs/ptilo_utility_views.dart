@@ -19,6 +19,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart'
 import 'package:ptilo_flutter/features/dialogs/ptilo_stats_widgets.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -372,13 +373,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  M3EShapeContainer(
-                    kind: M3EShapeKind.clover4Leaf,
-                    width: 14,
-                    height: 14,
-                    color: scheme.primary,
-                    child: const SizedBox.shrink(),
-                  ),
+                  const PtiloPageBadge(PtiloTopBarPageIds.stats),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Column(

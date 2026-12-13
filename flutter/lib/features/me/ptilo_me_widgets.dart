@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
@@ -407,6 +408,11 @@ class PtiloExpressiveEmptyCard extends StatelessWidget {
 class PtiloMirrorControlBar extends StatelessWidget {
   const PtiloMirrorControlBar({
     super.key,
+    required this.local,
+    required this.status,
+    required this.lastSync,
+    required this.onSwitch,
+    required this.busy,
     required this.restrictIndex,
     required this.onRestrictChanged,
     required this.totalCount,
@@ -422,6 +428,11 @@ class PtiloMirrorControlBar extends StatelessWidget {
   });
 
   final int restrictIndex;
+  final bool local;
+  final bool busy;
+  final String status;
+  final String? lastSync;
+  final VoidCallback? onSwitch;
   final ValueChanged<int> onRestrictChanged;
   final int totalCount;
   final int matchedCount;
@@ -439,6 +450,14 @@ class PtiloMirrorControlBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final compact = VenireViewportScope.widthOf(context) < 520;
+    final s = siteStrings(context);
+    final destination = local ? s.mirrorCloud : s.mirrorLocal;
+    final summary = Text(
+      showRestrict ? status : s.mirrorSiteCount(site:siteLabel ?? '',count:matchedCount,total:totalCount),
+      key:const ValueKey('ptilo_mirror_status'),
+      maxLines:2,overflow:TextOverflow.ellipsis,
+      style:textTheme.labelMedium?.copyWith(color:scheme.onSurfaceVariant),
+    );
 
     return Material(
       key: const ValueKey('ptilo_mirror_control_bar'),
@@ -459,49 +478,46 @@ class PtiloMirrorControlBar extends StatelessWidget {
                     options: [
                       ConnectedButtonOption<int>(
                         value: 0,
-                        label: Text(compact ? '公开' : t.ptilo.public_bookmark),
+                        label: Text(compact ? s.mirrorPublic : t.ptilo.public_bookmark),
                       ),
                       ConnectedButtonOption<int>(
                         value: 1,
-                        label: Text(compact ? '悄悄' : t.ptilo.private_follow),
+                        key:const ValueKey('ptilo_mirror_private'),
+                        label: Text(compact ? s.mirrorSecret : s.mirrorPrivate),
                       ),
                     ],
                     onChanged: onRestrictChanged,
                   ),
                   const SizedBox(width: 8),
                 ],
-                Expanded(
-                  child: Text(
-                    showRestrict
-                        ? (compact
-                              ? '$matchedCount / $totalCount'
-                              : '正在全量校准 · 已同步 $totalCount 件')
-                        : '${siteLabel ?? '当前站点'} 收藏 · $matchedCount / $totalCount 件',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                if (showRestrict)
+                if(compact && showRestrict) const Spacer() else Expanded(child:summary),
+                if (showRestrict && onSwitch != null && compact)
+                  IconButton(
+                    key:const ValueKey('ptilo_mirror_switch'),
+                    onPressed:onSwitch,
+                    tooltip:s.mirrorSwitch(mode:destination),
+                    icon:Icon(local ? Icons.cloud_outlined : Icons.bookmarks_outlined,size:18),
+                  )
+                else if (showRestrict && onSwitch != null)
                   TextButton(
-                    onPressed: onRefresh,
+                    key:const ValueKey('ptilo_mirror_switch'),
+                    onPressed: onSwitch,
                     style: TextButton.styleFrom(
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
                     child: Text(
-                      compact ? '在线' : '在线列表',
+                      destination,
                       style: textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                 IconButton.filledTonal(
-                  onPressed: onRefresh,
+                  key:const ValueKey('ptilo_mirror_refresh'),
+                  onPressed: busy ? null : onRefresh,
                   icon: const GlyphIcon(AppGlyphs.refresh, size: 16),
-                  tooltip: t.ptilo.refresh_mirror,
+                  tooltip: local ? s.mirrorFullRefresh : t.ptilo.refresh,
                   constraints: const BoxConstraints.tightFor(
                     width: 30,
                     height: 30,
@@ -510,19 +526,15 @@ class PtiloMirrorControlBar extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: SizedBox(
-                height: 2,
-                child: M3EProgressIndicator.linear(value: totalCount > 0 ? 0.52 : 0.0, trackColor: scheme.surfaceContainerHighest),
-              ),
-            ),
+            if(compact && showRestrict) summary,
+            if(lastSync != null && local && !busy) Text(lastSync!,style:textTheme.labelSmall?.copyWith(color:scheme.onSurfaceVariant)),
+            if (busy) const LinearProgressIndicator(key: ValueKey('ptilo_mirror_progress'),minHeight:2),
             const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
                   child: TextField(
+                    key:const ValueKey('ptilo_mirror_search'),
                     controller: searchController,
                     onChanged: onSearchChanged,
                     decoration: InputDecoration(
@@ -530,9 +542,7 @@ class PtiloMirrorControlBar extends StatelessWidget {
                       filled: true,
                       fillColor: scheme.surfaceContainerHigh,
                       prefixIcon: const GlyphIcon(AppGlyphs.search, size: 18),
-                      hintText: compact
-                          ? '搜索镜像 / 标签 / ID...'
-                          : '搜索标题、画师、标签或作品/画师 ID...',
+                      hintText: s.mirrorHint,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 8,
@@ -553,7 +563,7 @@ class PtiloMirrorControlBar extends StatelessWidget {
                       vertical: 8,
                     ),
                   ),
-                  child: Text(sortValue == 'recent' ? '最近收藏' : '最早收藏'),
+                  child: Text(sortValue == 'recent' ? s.mirrorNewest : s.mirrorOldest),
                 ),
                 const SizedBox(width: 6),
                 FilledButton.tonalIcon(

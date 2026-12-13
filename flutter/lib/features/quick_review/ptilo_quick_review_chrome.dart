@@ -103,16 +103,7 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                   tooltip: t.ptilo.back,
                 )
               else
-                Container(
-                  width: isPhone ? 36 : 38,
-                  height: isPhone ? 36 : 38,
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: GlyphIcon(AppGlyphs.play, fill: 1.0, size: 18, color: scheme.onPrimaryContainer),
-                ),
+                PtiloPageBadge(PtiloTopBarPageIds.quickReview, size: isPhone ? 36 : 38),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(

@@ -539,6 +539,7 @@ Future<void> showPtiloDockCustomizationDialog(
     saveFailed: t.ptilo.nav_customize_save_failed,
     done: t.ptilo.done,
     shuffle: strings.navLayerShuffle,
+    randomOnSelect: strings.navRandomOnSelect,
     layeredIcons: strings.navLayeredIcons,
     editLayers: strings.navLayerEdit,
     back: strings.navLayerBack,

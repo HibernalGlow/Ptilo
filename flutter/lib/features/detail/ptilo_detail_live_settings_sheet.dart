@@ -383,7 +383,9 @@ class _PtiloDetailLiveSettingsBodyState
                             kPtiloDetailImageLoadFrameStyleKey: 'auto',
                             kPtiloDetailImageLoadFrameCenterIndicatorKey: true,
                             kPtiloDetailImageLoadFrameIndicatorStyleKey:
-                                'wavy_ring',
+                                encodePtiloImageLoadIndicatorStyle(
+                                  const VenireImageLoadFrameConfig().indicatorStyle,
+                                ),
                             kPtiloDetailImageLoadFrameShowPercentageKey: true,
                           });
                         } else {
@@ -852,9 +854,10 @@ class _LiveDetailToolbarPreview extends StatelessWidget {
     return Column(
       children: [
         SizedBox(
-          height: 76,
+          height: 100,
           width: double.infinity,
           child: VenireImageLoadFrame(
+            showBadgeWhenDisabled: true,
             enabled: imageLoadFrame.enabled,
             style: imageLoadFrame.style,
             showCenterIndicator: imageLoadFrame.showCenterIndicator,

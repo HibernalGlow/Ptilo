@@ -4,7 +4,6 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_batch_actions.dart';
 import 'package:ptilo_flutter/features/downloads/ptilo_download_center_tools.dart';
@@ -15,6 +14,7 @@ import 'package:ptilo_flutter/features/reader/ptilo_novel_download_studio.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
@@ -417,7 +417,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!widget.showBackButton || widget.onBack == null) ...[
-          PtiloBrandLogo(size: isPhone ? 28 : 26),
+          PtiloPageBadge(PtiloTopBarPageIds.downloads, size: isPhone ? 28 : 26),
           const SizedBox(width: 8),
         ],
         Flexible(

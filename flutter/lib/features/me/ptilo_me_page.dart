@@ -10,12 +10,12 @@ import 'package:venire_widget_board/venire_widget_board.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/features/library/ptilo_similarity_page.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
@@ -244,7 +244,7 @@ class _PtiloMePageState extends State<PtiloMePage> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const PtiloBrandLogo(size: 26),
+                              const PtiloPageBadge(PtiloTopBarPageIds.me),
                               const SizedBox(width: 8),
                               Text(
                                 PtiloTab.me.label,

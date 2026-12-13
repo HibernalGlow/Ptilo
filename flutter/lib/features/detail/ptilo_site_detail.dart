@@ -20,12 +20,10 @@ Widget buildSiteTags(
         tags: values,
         title: title ?? s.tags,
         onTapTag: onTap,
-        favoriteTags: c.favoriteTags,
-        mutedTags: c.mutedTags.toSet(),
-        onToggleFavoriteTag: c.toggleFavoriteTag,
-        onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-            ? c.removeMuteTag(tag)
-            : c.addMuteTag(tag),
+        favoriteTags: c.tagsForSite(art.sourceId),
+        mutedTags: c.tagsForSite(art.sourceId, muted: true),
+        onToggleFavoriteTag: (tag) => c.toggleSiteTag(art.sourceId, tag),
+        onToggleMuteTag: (tag) => c.toggleSiteTag(art.sourceId, tag, muted: true),
         onSearchTagFromMenu: onSearch,
         client: c.client,
       );
