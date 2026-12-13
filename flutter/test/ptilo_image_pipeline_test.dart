@@ -12,6 +12,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_manga_reader_view.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart' show TranslationProvider;
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
@@ -475,7 +476,9 @@ void main() {
         expect(pixivReq.coverUrl, pixivArt.cardThumbnailUrl);
         expect(pixivReq.headers, PtiloAsyncImage.pixivHeaders);
         expect(
-          await pixivReq.imageFileResolver!(pixivArt.resolvedMediaUrls.first),
+          await tester.runAsync(
+            () => pixivReq.imageFileResolver!(pixivArt.resolvedMediaUrls.first),
+          ),
           isNull,
         );
         expect(transport.fetchedUrls, [pixivArt.resolvedMediaUrls.first]);
@@ -485,7 +488,9 @@ void main() {
         expect(pawReq.coverUrl, pawchiveArt.cardThumbnailUrl);
         expect(pawReq.headers, pawchiveArt.mediaHeaders);
         expect(
-          await pawReq.imageFileResolver!(pawchiveArt.resolvedMediaUrls.first),
+          await tester.runAsync(
+            () => pawReq.imageFileResolver!(pawchiveArt.resolvedMediaUrls.first),
+          ),
           isNull,
         );
         expect(transport.fetchedUrls, hasLength(1));
@@ -630,17 +635,19 @@ void main() {
         addTearDown(() => debugNetworkImageHttpClientProvider = null);
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: _testTheme(),
-            home: Scaffold(
-              body: PtiloBentoDetailView(
-                artwork: art,
-                controller: controller,
-                initialPage: 0,
-                onClose: () {},
-                onOpenArtwork: (_, {int page = 0}) {},
-                onOpenTagSearch: (_) {},
-                onHandoffToRossi: (_, {int page = 0}) {},
+          TranslationProvider(
+            child: MaterialApp(
+              theme: _testTheme(),
+              home: Scaffold(
+                body: PtiloBentoDetailView(
+                  artwork: art,
+                  controller: controller,
+                  initialPage: 0,
+                  onClose: () {},
+                  onOpenArtwork: (_, {int page = 0}) {},
+                  onOpenTagSearch: (_) {},
+                  onHandoffToRossi: (_, {int page = 0}) {},
+                ),
               ),
             ),
           ),

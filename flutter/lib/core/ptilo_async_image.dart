@@ -3,7 +3,7 @@ import 'dart:collection';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, mapEquals;
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -42,7 +42,14 @@ final class PtiloImageCacheCoordinator {
   static const _maxFocusedConcurrentLoads = _maxConcurrentLoads + 2;
   final _pathByUrl = LinkedHashMap<String, String>();
   final Map<String, Future<String?>> _inFlight = {};
+  final Map<String, ValueNotifier<double?>> _progressByUrl = {};
   final _failedAtByUrl = LinkedHashMap<String, DateTime>();
+
+  /// 返回指定 URL 当前下载进度的只读监听源（0.0..1.0，未知总字节数时为 null）。
+  ValueListenable<double?> progressListenableFor(String url) {
+    final trimmed = url.trim();
+    return _progressByUrl.putIfAbsent(trimmed, () => ValueNotifier<double?>(null));
+  }
   int _activeLoads = 0;
   final Queue<_PtiloLoadWaiter> _focusedWaiters = Queue<_PtiloLoadWaiter>();
   final Queue<_PtiloLoadWaiter> _highWaiters = Queue<_PtiloLoadWaiter>();
@@ -260,13 +267,38 @@ final class PtiloImageCacheCoordinator {
           }
           final tmp = File('${file.path}.part');
           final sink = tmp.openWrite();
-          await response.pipe(sink);
+          final totalBytes = response.contentLength;
+          final progressNotifier = _progressByUrl.putIfAbsent(
+            trimmed,
+            () => ValueNotifier<double?>(null),
+          );
+          var receivedBytes = 0;
+          double? lastReported;
+          try {
+            await for (final chunk in response) {
+              sink.add(chunk);
+              receivedBytes += chunk.length;
+              if (totalBytes > 0) {
+                final ratio = (receivedBytes / totalBytes).clamp(0.0, 1.0);
+                if (lastReported == null ||
+                    (ratio - lastReported).abs() >= 0.01 ||
+                    ratio >= 1.0) {
+                  lastReported = ratio;
+                  progressNotifier.value = ratio;
+                }
+              }
+            }
+            await sink.flush();
+          } finally {
+            await sink.close();
+          }
           if (await tmp.length() == 0) {
             await tmp.delete();
             _remember(_failedAtByUrl, trimmed, DateTime.now());
             return null;
           }
           await tmp.rename(file.path);
+          progressNotifier.value = 1.0;
           _failedAtByUrl.remove(trimmed);
           _remember(_pathByUrl, trimmed, file.path);
           return file.path;
@@ -275,7 +307,10 @@ final class PtiloImageCacheCoordinator {
         _remember(_failedAtByUrl, trimmed, DateTime.now());
         return null;
       } finally {
-        if (identical(_inFlight[trimmed], future)) _inFlight.remove(trimmed);
+        if (identical(_inFlight[trimmed], future)) {
+          _inFlight.remove(trimmed);
+          _progressByUrl.remove(trimmed);
+        }
       }
     }();
     _inFlight[trimmed] = future;
@@ -313,6 +348,7 @@ final class PtiloImageCacheCoordinator {
   void resetForTest() {
     _pathByUrl.clear();
     _inFlight.clear();
+    _progressByUrl.clear();
     _failedAtByUrl.clear();
     _pendingWaiterByUrl.clear();
     _activeLoads = 0;
@@ -442,6 +478,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
   int _loadGeneration = 0;
   int _retryAttempt = 0;
   ImageProvider? _lastProvider;
+  ValueListenable<double?>? _downloadProgress;
 
   String get _normalizedUrl => widget.url.trim();
   String get _normalizedThumbUrl => (widget.thumbnailUrl ?? '').trim();
@@ -575,13 +612,18 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     }
 
     final generation = ++_loadGeneration;
+    final progressListenable = !widget.isThumbnail
+        ? PtiloImageCacheCoordinator.instance.progressListenableFor(url)
+        : null;
     if (fromBuildLifecycle) {
       _loading = true;
       _kotlinCacheFailed = false;
+      _downloadProgress = progressListenable;
     } else if (mounted) {
       setState(() {
         _loading = true;
         _kotlinCacheFailed = false;
+        _downloadProgress = progressListenable;
       });
     }
 
@@ -601,6 +643,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       _localPath = path;
       _loading = false;
       _kotlinCacheFailed = path == null;
+      _downloadProgress = null;
     });
   }
 
@@ -618,12 +661,28 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     _kickoffLoad();
   }
 
+  bool get _isAnimatedImageSource {
+    bool hasAnimatedExt(String raw) {
+      final path = (Uri.tryParse(raw)?.path ?? raw).toLowerCase();
+      return path.endsWith('.gif') ||
+          path.endsWith('.webp') ||
+          path.endsWith('.apng');
+    }
+
+    if (_localPath != null && hasAnimatedExt(_localPath!)) return true;
+    return hasAnimatedExt(_normalizedUrl);
+  }
+
   ImageProvider _decodeProvider(
     BuildContext context,
     double logicalWidth,
     ImageProvider source, {
     required bool efficient,
   }) {
+    // 非缩略图的动图原图跳过 ResizeImage，防止动图在详情画布被静态截断或重复重采样。
+    if (!widget.isThumbnail && _isAnimatedImageSource) {
+      return source;
+    }
     final dpr =
         MediaQuery.maybeDevicePixelRatioOf(context) ??
         View.maybeOf(context)?.devicePixelRatio ??
@@ -688,7 +747,11 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     );
   }
 
-  Widget? _buildThumbnailUnderlay(BuildContext context, {bool showBadge = false}) {
+  Widget? _buildThumbnailUnderlay(
+    BuildContext context, {
+    bool showBadge = false,
+    double? progress,
+  }) {
     if (!_hasDistinctThumbnail) return null;
     final thumbPath = _thumbnailLocalPath;
     final ImageProvider<Object>? thumbProvider = thumbPath != null
@@ -717,18 +780,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
           Positioned(
             right: 12,
             bottom: 12,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.52),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: const SizedBox(
-                width: 16,
-                height: 16,
-                child: LoadingIndicatorM3E(color: Colors.white),
-              ),
-            ),
+            child: VenireImageLoadProgressBadge(progress: progress),
           ),
       ],
     );
@@ -742,14 +794,28 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
         (localPath == null &&
             (_shouldUseKotlinCache || _shouldUseDiskCache) &&
             !_kotlinCacheFailed)) {
-      // 详情原图：Kotlin 缓存下载期间若启用了边框动效则用公共边框动效替代角标（无字节进度 → 循环）。
+      // 详情原图：下载期间联动字节进度（若可用）渲染公共加载边框与进度指示器；关闭边框时回退右下角进度角标。
       final showFrame = !widget.isThumbnail && _loading && frameConfig.enabled;
-      final thumb = _buildThumbnailUnderlay(
-        context,
-        showBadge: _loading && !showFrame,
-      );
-      final base = thumb ?? _buildFallback(context);
-      return showFrame ? VenireImageLoadFrame(child: base) : base;
+      Widget buildLoadingState(double? progress) {
+        final thumb = _buildThumbnailUnderlay(
+          context,
+          showBadge: _loading && !showFrame,
+          progress: progress,
+        );
+        final base = thumb ?? _buildFallback(context);
+        return showFrame
+            ? VenireImageLoadFrame(progress: progress, child: base)
+            : base;
+      }
+
+      final progressListenable = _downloadProgress;
+      if (_loading && progressListenable != null) {
+        return ValueListenableBuilder<double?>(
+          valueListenable: progressListenable,
+          builder: (context, progress, _) => buildLoadingState(progress),
+        );
+      }
+      return buildLoadingState(null);
     }
 
     final efficient =
@@ -794,17 +860,27 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
             child: child,
           );
         },
-        // 仅详情原图走网络且启用了边框动效时订阅字节进度；瀑布流缩略图保持只看首帧。
-        loadingBuilder:
-            (!widget.isThumbnail && localPath == null && frameConfig.enabled)
+        // 仅详情原图走网络时订阅字节进度；瀑布流缩略图保持只看首帧。
+        loadingBuilder: (!widget.isThumbnail && localPath == null)
             ? (context, child, event) {
                 if (event == null) return child;
                 final total = event.expectedTotalBytes;
-                return VenireImageLoadFrame(
-                  progress: (total == null || total <= 0)
-                      ? null
-                      : event.cumulativeBytesLoaded / total,
-                  child: child,
+                final progress = (total == null || total <= 0)
+                    ? null
+                    : event.cumulativeBytesLoaded / total;
+                if (frameConfig.enabled) {
+                  return VenireImageLoadFrame(progress: progress, child: child);
+                }
+                return Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    child,
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: VenireImageLoadProgressBadge(progress: progress),
+                    ),
+                  ],
                 );
               }
             : null,
@@ -861,8 +937,10 @@ class _PtiloUnderlayRevealState extends State<_PtiloUnderlayReveal> {
         widget.underlay,
         AnimatedOpacity(
           opacity: widget.loaded ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+          duration: context
+              .venireMotionRole(VenireMotionRole.microEffect)
+              .duration,
+          curve: context.venireMotionRole(VenireMotionRole.microEffect).curve,
           onEnd: () {
             if (widget.loaded && !_underlayRemoved && mounted) {
               setState(() => _underlayRemoved = true);

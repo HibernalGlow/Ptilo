@@ -58,28 +58,33 @@ class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
                   child: Row(
                     children: [
                       SizedBox(
-                        width: 112,
-                        height: 72,
+                        width: 136,
+                        height: 82,
                         child: VenireImageLoadFrame(
                           key: const ValueKey('ptilo_image_load_frame_preview'),
                           enabled: config.enabled,
                           style: config.style,
                           showCenterIndicator: config.showCenterIndicator,
+                          indicatorStyle: config.indicatorStyle,
+                          showPercentage: config.showPercentage,
+                          progress: 0.68,
                           borderRadius: 14,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: scheme.surfaceContainerHigh,
                               borderRadius: BorderRadius.circular(14),
                             ),
-                            child: Center(
-                              child: Icon(
-                                Icons.image_outlined,
-                                size: 22,
-                                color: scheme.onSurfaceVariant.withValues(
-                                  alpha: 0.72,
-                                ),
-                              ),
-                            ),
+                            child: config.enabled && config.showCenterIndicator
+                                ? const SizedBox.expand()
+                                : Center(
+                                    child: Icon(
+                                      Icons.image_outlined,
+                                      size: 22,
+                                      color: scheme.onSurfaceVariant.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                    ),
+                                  ),
                           ),
                         ),
                       ),
@@ -184,16 +189,16 @@ class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
                 PtiloSegmentedSwitchTile(
                   key: const ValueKey('detail_image_load_frame_center_switch'),
                   index: 0,
-                  count: 1,
+                  count: config.showCenterIndicator ? 2 : 1,
                   title: ptiloL10n(
                     context,
-                    '叠加中心加载指示器',
-                    'Show Center Loading Indicator',
+                    '叠加加载进度指示器',
+                    'Show Loading Progress Overlay',
                   ),
                   subtitle: ptiloL10n(
                     context,
-                    '在加载边框内部居中显示 M3E 形状指示器',
-                    'Overlay an M3E contained loading indicator at center',
+                    '默认叠加波浪进度条、环形进度条与数字百分比',
+                    'Defaults to wavy bar, circular ring, and numeric percentage',
                   ),
                   value: config.showCenterIndicator,
                   onChanged: (v) => store.setValue(
@@ -201,6 +206,72 @@ class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
                     v,
                   ),
                 ),
+                if (config.showCenterIndicator) ...[
+                  PtiloSegmentedSwitchTile(
+                    key: const ValueKey(
+                      'detail_image_load_frame_percent_switch',
+                    ),
+                    index: 1,
+                    count: 2,
+                    title: ptiloL10n(context, '显示数字百分比', 'Show Percentage'),
+                    subtitle: ptiloL10n(
+                      context,
+                      '实时展示原图加载百分比数字',
+                      'Display numeric loading percentage alongside progress',
+                    ),
+                    value: config.showPercentage,
+                    onChanged: (v) => store.setValue(
+                      kPtiloDetailImageLoadFrameShowPercentageKey,
+                      v,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    ptiloL10n(context, '进度指示器样式', 'Progress Indicator Style'),
+                    style: tt.labelMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  PtiloConnectedPillGroup<VenireImageLoadIndicatorStyle>(
+                    keyPrefix: 'detail_image_load_indicator_style',
+                    expand: false,
+                    selectedValue: config.indicatorStyle,
+                    onSelected: (style) => store.setValue(
+                      kPtiloDetailImageLoadFrameIndicatorStyleKey,
+                      encodePtiloImageLoadIndicatorStyle(style),
+                    ),
+                    options: [
+                      (
+                        value: VenireImageLoadIndicatorStyle
+                            .wavyAndCircularPercent,
+                        label: ptiloL10n(context, '波浪 + 环形', 'Wavy + Ring'),
+                        icon: null,
+                      ),
+                      (
+                        value: VenireImageLoadIndicatorStyle.wavyBar,
+                        label: ptiloL10n(context, '波浪进度条', 'Wavy Bar'),
+                        icon: null,
+                      ),
+                      (
+                        value: VenireImageLoadIndicatorStyle.circularRing,
+                        label: ptiloL10n(context, '环形进度条', 'Circular'),
+                        icon: null,
+                      ),
+                      (
+                        value: VenireImageLoadIndicatorStyle.percentOnly,
+                        label: ptiloL10n(context, '仅百分比', 'Percent Only'),
+                        icon: null,
+                      ),
+                      (
+                        value: VenireImageLoadIndicatorStyle.morphShape,
+                        label: ptiloL10n(context, '循环形状', 'Morph Shape'),
+                        icon: null,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ],
           ),
@@ -216,31 +287,65 @@ class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
     if (!config.enabled) {
       return ptiloL10n(
         context,
-        '关闭后加载原图不再显示外框动画，保留轻量角标',
-        'No animated frame while loading; falls back to subtle badge',
+        '关闭后加载原图不再显示外框动画，保留右下角进度角标',
+        'No animated frame while loading; falls back to bottom-right progress badge',
       );
     }
-    return switch (config.style) {
+    final borderDesc = switch (config.style) {
       VenireImageLoadFrameStyle.auto => ptiloL10n(
         context,
-        '能量主题显示流光拖尾，Expressive 主题显示 M3E 波浪弧段',
-        'Energy sweep on EnergyUI, M3E wavy border on Expressive',
+        '能量主题流光拖尾 / Expressive 波浪边框',
+        'Energy sweep on EnergyUI / M3E wavy border on Expressive',
       ),
       VenireImageLoadFrameStyle.energy => ptiloL10n(
         context,
-        '始终使用全光谱能量流光环绕拖尾',
-        'Always use directional energy sweep around the image',
+        '全光谱能量流光环绕',
+        'Directional energy sweep around the image',
       ),
       VenireImageLoadFrameStyle.expressive => ptiloL10n(
         context,
-        '始终使用 Material 3 Expressive 波浪进度描边',
-        'Always use Material 3 Expressive wavy progress stroke',
+        'M3E 波浪进度描边',
+        'Material 3 Expressive wavy progress stroke',
       ),
       VenireImageLoadFrameStyle.staticBorder => ptiloL10n(
         context,
-        '仅保留静态圆角描边，减少视觉干扰与功耗',
-        'Static rounded border only with no ticker animation',
+        '静态圆角描边',
+        'Static rounded border',
       ),
     };
+    if (!config.showCenterIndicator) return borderDesc;
+    final indicatorDesc = switch (config.indicatorStyle) {
+      VenireImageLoadIndicatorStyle.wavyAndCircularPercent => ptiloL10n(
+        context,
+        '波浪 + 环形进度条',
+        'Wavy + Circular progress',
+      ),
+      VenireImageLoadIndicatorStyle.wavyBar => ptiloL10n(
+        context,
+        '波浪进度条',
+        'Wavy progress bar',
+      ),
+      VenireImageLoadIndicatorStyle.circularRing => ptiloL10n(
+        context,
+        '环形进度条',
+        'Circular progress ring',
+      ),
+      VenireImageLoadIndicatorStyle.percentOnly => ptiloL10n(
+        context,
+        '数字百分比',
+        'Numeric percentage',
+      ),
+      VenireImageLoadIndicatorStyle.morphShape => ptiloL10n(
+        context,
+        '循环形状',
+        'Morph shape',
+      ),
+    };
+    final pctSuffix =
+        config.showPercentage &&
+            config.indicatorStyle != VenireImageLoadIndicatorStyle.percentOnly
+        ? ptiloL10n(context, ' + 百分比', ' + %')
+        : '';
+    return '$borderDesc · $indicatorDesc$pctSuffix';
   }
 }
