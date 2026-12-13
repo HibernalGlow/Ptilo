@@ -98,10 +98,10 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
       final parsedFacets = <({String tag, int count})>[
         if (rawFacets is List)
           for (final e in rawFacets.whereType<Map>())
-            if ((e['tag'] ?? e['name']) != null)
+            if ((e['tagName'] ?? e['tag'] ?? e['name']) != null)
               (
-                tag: (e['tag'] ?? e['name']).toString(),
-                count: (e['count'] as num?)?.toInt() ?? 1,
+                tag: (e['tagName'] ?? e['tag'] ?? e['name']).toString(),
+                count: ((e['hitCount'] ?? e['count']) as num?)?.toInt() ?? 1,
               ),
       ];
       final rawMirror = queryData['items'];

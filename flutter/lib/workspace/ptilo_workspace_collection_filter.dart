@@ -272,7 +272,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
       if (hideBookmarked) bookmarkedIds.length,
       applyMutes,
       if (applyMutes) ...[
-        mutedTags.length,
+        Object.hashAll(workspace.mutedTags),
+        workspace._tagGeneration,
         mutedUserIds.length,
         mutedWorkIds.length,
       ],
@@ -346,8 +347,13 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
     List<PtiloSortRule> sortRules = const [],
     PtiloFormulaWeights? formulaWeights,
   }) async {
+    final scopedMutes = applyMutes &&
+        items.any((art) => !sourceCapabilities.isPixivBacked(art.sourceId));
+    final candidates = scopedMutes
+        ? await workspace.filterArtworksWithRustMute(scope, items)
+        : items;
     final payload = [
-      for (final art in items)
+      for (final art in candidates)
         <String, Object?>{
           'id': art.id,
           'numericId': art.numericId,
@@ -390,8 +396,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         aiTagAssist: aiTagAssist,
         mediaType: mediaType,
         hideBookmarked: hideBookmarked,
-        applyMutes: applyMutes,
-        mutedTags: applyMutes ? mutedTags : const [],
+        applyMutes: applyMutes && !scopedMutes,
+        mutedTags: applyMutes && !scopedMutes ? workspace.mutedTags : const [],
         mutedUserIds: applyMutes
             ? mutedUserIds.toList(growable: false)
             : const [],

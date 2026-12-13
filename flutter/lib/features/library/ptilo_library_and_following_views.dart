@@ -400,9 +400,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         value: 0,
         label: site.isExternal
             ? '${site.displayName} 收藏 (${bookmarked.length})'
-            : t.ptilo.cloud_bookmarks_bookmarked_length(
-                ph1: bookmarked.length,
-              ),
+            : strings.mirrorCloud,
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.bookmark, fill: 1.0),
       ),
       if (!site.isExternal && mirrorEnabled)

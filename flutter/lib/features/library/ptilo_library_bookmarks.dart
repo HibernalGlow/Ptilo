@@ -4,11 +4,11 @@ extension _LibraryShelfSelection on _PtiloLibraryViewState {
   _LibraryBookmarks? _selectShelf(bool external, bool enabled) {
     final c = widget.controller;
     final account = c.activeAccountId;
+    if (!enabled && _sectionIndex == 9) _sectionIndex = 0;
     final active = !external && (_sectionIndex == 0 || _sectionIndex == 9) &&
         account > 0 && TickerMode.valuesOf(context).enabled;
     if (active) {
       if (_sectionIndex == 0 && _preferLocal && enabled) _sectionIndex = 9;
-      if (!enabled) _sectionIndex = 0;
     }
     final _ShelfKey? key = !active ? null : (
       controller:c, account:account, local:_sectionIndex==9,
@@ -59,6 +59,7 @@ class _LibraryBookmarks {
   int offset = 0;
   int? next;
   int _request = 0;
+  int _stateRequest = 0;
   String query = '';
   String sort = 'recent';
   Timer? _debounce;
@@ -100,10 +101,11 @@ class _LibraryBookmarks {
   }
 
   Future<void> _readState() async {
+    final request = ++_stateRequest;
     final value = await client.getBookmarkMirrorState(
       shelfKey: shelf, accountId: key.account,
     );
-    if (!current) return;
+    if (!current || request != _stateRequest) return;
     if (value['status'] == null) throw const FormatException('Missing mirror status');
     state = value;
   }
@@ -154,11 +156,18 @@ class _LibraryBookmarks {
       if (!current) return;
       final result = (report['shelves'] as List?)?.whereType<Map>().firstOrNull;
       failed = result == null || result['action'] == 'error';
+      if (result?['action'] == 'fresh' && !readError && state['status'] == 'READY') {
+        // The initial SQLite result is current. Don't reset pagination on re-entry.
+        _timer?.cancel();
+        syncing = false;
+        changed();
+        return;
+      }
     } catch (_) {
       failed = true;
     } finally {
       _timer?.cancel();
-      if (current) {
+      if (current && syncing) {
         syncing = false;
         await reload();
         if (current) changed();

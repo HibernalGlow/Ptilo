@@ -706,7 +706,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
                       ),
                       'search_favorite_tags' =>
                         PtiloSearchFavoriteTagsWidgetCard(
-                          tags: c.favoriteTags.toList(growable: false),
+                          tags: c.tagsForSite(c.activeSearchSourceId).toList(growable: false),
                           onSearchTag: _searchWithTerm,
                           isEditing: _isEditingBoard,
                         ),
