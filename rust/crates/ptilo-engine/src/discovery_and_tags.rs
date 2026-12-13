@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS ptilo_subscriptions (
 );
 "#;
 
-const BOORU_TO_PIXIV_JA: &[(&str, &str)] = &[
+pub(crate) const BOORU_TO_PIXIV_JA: &[(&str, &str)] = &[
     ("blue_eyes", "青い目"),
     ("red_eyes", "赤い目"),
     ("golden_eyes", "金瞳"),
@@ -74,7 +74,7 @@ const BOORU_TO_PIXIV_JA: &[(&str, &str)] = &[
     ("wallpaper", "壁紙"),
 ];
 
-const ZH_TO_BOORU: &[(&str, &str)] = &[
+pub(crate) const ZH_TO_BOORU: &[(&str, &str)] = &[
     ("蓝瞳", "blue_eyes"),
     ("红瞳", "red_eyes"),
     ("金瞳", "golden_eyes"),

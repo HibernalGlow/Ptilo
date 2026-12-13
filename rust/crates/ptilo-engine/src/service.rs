@@ -679,24 +679,7 @@ impl VendorPixivService {
                 let data = unwrap_api_data(resp, method)?;
                 Ok(envelope(mapper::map_ugoira_metadata(&data)))
             }
-            "bookmark.list" => {
-                let max_id = params.get("maxBookmarkId").and_then(Value::as_u64);
-                let resp = self
-                    .call_with_refresh(async |api| {
-                        let uid = api
-                            .user_id()
-                            .await
-                            .ok_or_else(|| PixivError::Auth("not authenticated".into()))?;
-                        api.user_bookmarks_illust(uid, Some("public"), max_id, None)
-                            .await
-                    })
-                    .await?;
-                let data = unwrap_api_data(resp, method)?;
-                Ok(envelope(mapper::map_paged_illusts(
-                    &data.illusts,
-                    data.next_url.as_deref(),
-                )))
-            }
+            "bookmark.list" => self.bookmark_list(params).await,
             "bookmark.add"
             | "bookmark.remove"
             | "novel.bookmarks.add"

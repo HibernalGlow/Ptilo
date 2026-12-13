@@ -1,3 +1,5 @@
+mod image_origins;
+
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
@@ -13,8 +15,8 @@ use tokio::sync::RwLock;
 use url::Url;
 
 use crate::direct_config::{
-    EffectiveNetworkConfig, IMAGE_HOST, ImageHostMode, PixivNetworkMode, PixivNetworkTarget,
-    TransportStrategy, is_official_image_host, is_official_pixiv_host, rewrite_image_url,
+    EffectiveNetworkConfig, ImageHostMode, PixivNetworkMode, PixivNetworkTarget, TransportStrategy,
+    is_official_image_host, is_official_pixiv_host, rewrite_image_url,
 };
 use crate::direct_dns::{
     DirectDnsService, EchFrontResolver, OriginImageResolver, PixivDirectResolver,
@@ -39,6 +41,7 @@ type TierClientCacheKey = (
 
 pub struct PixivDirectTransport {
     dns: Arc<DirectDnsService>,
+    origins: image_origins::OriginCache,
     image_router: Arc<ImageHostRouter>,
     tuner: Arc<AutoTuner>,
     clients: RwLock<HashMap<ClientCacheKey, (reqwest::Client, String)>>,
@@ -56,6 +59,7 @@ impl PixivDirectTransport {
     pub fn new() -> Self {
         Self {
             dns: Arc::new(DirectDnsService::new()),
+            origins: image_origins::OriginCache::default(),
             image_router: Arc::new(ImageHostRouter::new()),
             tuner: Arc::new(AutoTuner::new()),
             clients: RwLock::new(HashMap::new()),
@@ -85,6 +89,7 @@ impl PixivDirectTransport {
     }
 
     pub fn bump_settings_version(&self) {
+        self.origins.clear();
         self.settings_version.fetch_add(1, Ordering::AcqRel);
         if let Ok(mut guard) = self.clients.try_write() {
             guard.clear();
@@ -99,6 +104,7 @@ impl PixivDirectTransport {
     pub async fn on_network_change(&self) {
         crate::direct_config::interface::invalidate();
         self.tuner.reset();
+        self.origins.clear();
         self.dns.clear_caches().await;
         self.clients.write().await.clear();
         self.tier_clients.write().await.clear();
@@ -144,12 +150,8 @@ impl PixivDirectTransport {
             front_ips = fronts;
             ech_gen = generation;
         }
-        // ref/pixez-flutter: DoH on the real image host, else single origin fallback.
-        let image_origins: Vec<IpAddr> = if tier.uses_no_sni() && pinned_origin_ip.is_none() {
-            {
-                let ips = self.dns.resolve_image_origin_ips(IMAGE_HOST, cfg).await;
-                crate::direct_origin_verify::keep_verified_origins(ips, cfg).await
-            }
+        let image_origins = if tier.uses_no_sni() && pinned_origin_ip.is_none() {
+            self.origins.candidates(&self.dns, cfg)
         } else {
             Vec::new()
         };
@@ -582,84 +584,23 @@ impl PixivDirectTransport {
             let tiers = self
                 .tuner
                 .ordered_tiers(PixivNetworkTarget::Image, &cfg_for_url);
-            // ref/pixez-flutter: DoH on the real image host, else single origin fallback.
-            let default_origins: Vec<IpAddr> = self
-                .dns
-                .resolve_image_origin_ips(IMAGE_HOST, &cfg_for_url)
-                .await;
-            let default_origins =
-                crate::direct_origin_verify::keep_verified_origins(default_origins, &cfg_for_url)
-                    .await;
             let mut last_err_msg = String::new();
 
             for tier in tiers {
                 if tier.uses_no_sni() {
-                    use crate::direct_origin_race::{
-                        ORIGIN_RACE_STAGGER, OriginAttempt, RaceOutcome, race_origins,
-                    };
-                    let candidate_ips = self.tuner.origin_book().order_ips(&default_origins);
-                    // Staggered race (pipixiv RacingOriginDnsResolver / Happy Eyeballs): a stalled
-                    // IP no longer burns the full connect timeout before the healthy one is tried.
-                    let start = Instant::now();
-                    let cfg_ref = &cfg_for_url;
-                    let url_ref = &rewritten;
-                    let send_ref = &send_once;
-                    let outcome =
-                        race_origins(candidate_ips, ORIGIN_RACE_STAGGER, |ip| async move {
-                            let (client, label, _) = match self
-                                .client_for_tier(PixivNetworkTarget::Image, tier, cfg_ref, Some(ip))
-                                .await
-                            {
-                                Ok(v) => v,
-                                Err(e) => return OriginAttempt::Failed(e.to_string()),
-                            };
-                            match send_ref(client, url_ref.clone()).await {
-                                Ok(bytes) => OriginAttempt::Done((bytes, label)),
-                                // 421 Misdirected: this origin IP doesn't serve the host; rotate.
-                                Err(ImageFetchErr::Http(421)) => {
-                                    OriginAttempt::Failed("HTTP 421".into())
-                                }
-                                Err(ImageFetchErr::Http(code)) if (400..500).contains(&code) => {
-                                    OriginAttempt::Abort(format!("HTTP {code}"))
-                                }
-                                Err(err) => OriginAttempt::Failed(err.to_string()),
-                            }
-                        })
-                        .await;
-                    let failures = match outcome {
-                        RaceOutcome::Won {
-                            ip,
-                            value: (bytes, label),
-                            failures,
-                        } => {
-                            for (bad, _) in &failures {
-                                self.tuner.origin_book().record_failure(*bad);
-                            }
-                            let ms = (start.elapsed().as_millis() as u64).max(1);
-                            self.tuner.origin_book().record_success(ip);
-                            self.tuner
-                                .record_success(PixivNetworkTarget::Image, tier, ms);
-                            return Ok((bytes, format!("{label} ({ip})")));
-                        }
-                        RaceOutcome::Aborted { ip, reason, .. } => {
-                            eprintln!("[ptilo-image] {tier:?} {ip}: {reason} (abort)");
+                    use image_origins::OriginResult;
+                    match self
+                        .fetch_from_origins(&rewritten, tier, &cfg_for_url)
+                        .await
+                    {
+                        OriginResult::Image(bytes, label) => return Ok((bytes, label)),
+                        OriginResult::Exhausted(reason) => last_err_msg = reason,
+                        OriginResult::Abort(reason) => {
                             return Err(PtiloError::Internal {
                                 message: format!("image fetch failed: {reason}"),
                             });
                         }
-                        RaceOutcome::AllFailed(f) => f,
-                    };
-                    for (bad, reason) in &failures {
-                        self.tuner.origin_book().record_failure(*bad);
-                        eprintln!("[ptilo-image] {tier:?} {bad}: {reason}");
-                        last_err_msg = format!("{bad}: {reason}");
                     }
-                    self.tuner.record_failure(
-                        PixivNetworkTarget::Image,
-                        tier,
-                        last_err_msg.to_ascii_lowercase().contains("timed out"),
-                        Some(last_err_msg.clone()),
-                    );
                     continue;
                 }
 

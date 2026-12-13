@@ -8,6 +8,9 @@ use tokio::task::JoinHandle;
 
 use crate::{LocalEngine, VendorPixivService};
 
+#[path = "pixiv_regression_mirror.rs"]
+mod mirror;
+
 struct Fixture {
     path: PathBuf,
     config: Config,
