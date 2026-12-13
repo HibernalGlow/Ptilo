@@ -45,18 +45,21 @@ class _PanelState extends State<PtiloSiteTagPanel> {
       if (art != null) {
         _fetched['$account:$tag'] = art;
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(siteStrings(context).tagEmpty)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(siteStrings(context).tagEmpty)));
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(siteStrings(context).tagFailed)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(siteStrings(context).tagFailed)));
       }
     } finally {
       if (mounted) setState(() => _loading.remove(tag));
     }
   }
+
   @override
   void dispose() {
     input.dispose();
@@ -241,9 +244,13 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                 itemBuilder: (context, index) {
                   final tag = visible[index];
                   final fetched = _fetched['${c.activeAccountId}:$tag'];
-                  final art = covers[tag.toLowerCase()] ??
-                      (fetched != null && !c.isArtworkMuted(fetched) &&
-                       !c.isBlockedByAiShield(fetched) ? fetched : null);
+                  final art =
+                      covers[tag.toLowerCase()] ??
+                      (fetched != null &&
+                              !c.isArtworkMuted(fetched) &&
+                              !c.isBlockedByAiShield(fetched)
+                          ? fetched
+                          : null);
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -254,7 +261,9 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                               ? IconButton.filledTonal(
                                   key: ValueKey('tag_preview_$tag'),
                                   tooltip: s.tagSearch,
-                                  onPressed: _loading.contains(tag) ? null : () => _loadCover(tag),
+                                  onPressed: _loading.contains(tag)
+                                      ? null
+                                      : () => _loadCover(tag),
                                   icon: _loading.contains(tag)
                                       ? const CircularProgressIndicator()
                                       : const Icon(Icons.image_search_rounded),

@@ -15,14 +15,22 @@ String tagSourceKey(String source) {
 extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
   Future<PtiloArtworkItem?> pixivTagCover(String tag) async {
     final page = await client.searchIllustrations(
-      query: tag, searchTarget: 'exact_match_for_tags',
-      sort: 'date_desc', r18Mode: 'exclude', limit: 10,
+      query: tag,
+      searchTarget: 'exact_match_for_tags',
+      sort: 'date_desc',
+      r18Mode: 'exclude',
+      limit: 10,
     );
-    return _mapSummaries(page.items).where((art) =>
-      art.previewUrl.isNotEmpty && !art.isR18 &&
-      !isArtworkMuted(art) && !isBlockedByAiShield(art) &&
-      art.tags.any((name) => name.toLowerCase() == tag.toLowerCase())
-    ).firstOrNull;
+    return _mapSummaries(page.items)
+        .where(
+          (art) =>
+              art.previewUrl.isNotEmpty &&
+              !art.isR18 &&
+              !isArtworkMuted(art) &&
+              !isBlockedByAiShield(art) &&
+              art.tags.any((name) => name.toLowerCase() == tag.toLowerCase()),
+        )
+        .firstOrNull;
   }
 
   Map<String, String> get tagSites => {
