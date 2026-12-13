@@ -19,6 +19,17 @@ pub(super) fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
         .map_err(sql_err)?;
     conn.execute_batch(crate::booru_download_and_diag::BOORU_DOWNLOAD_TABLES_SQL)
         .map_err(sql_err)?;
+    let has_referer: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('ptilo_booru_downloads') WHERE name='mediaReferer')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(sql_err)?;
+    if !has_referer {
+        conn.execute_batch("ALTER TABLE ptilo_booru_downloads ADD COLUMN mediaReferer TEXT;")
+            .map_err(sql_err)?;
+    }
     conn.execute_batch(crate::desktop_storage_ext::DESKTOP_STORAGE_EXT_SQL)
         .map_err(sql_err)?;
     conn.execute_batch(crate::p1_domains::P1_DOMAINS_SQL)
