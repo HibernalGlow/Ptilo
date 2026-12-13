@@ -143,7 +143,10 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const PtiloBrandLogo(size: 30),
+                                  const PtiloPageBadge(
+                                    PtiloTopBarPageIds.recommend,
+                                    size: 30,
+                                  ),
                                   const SizedBox(width: 8),
                                   Flexible(
                                     child: Text(
@@ -164,7 +167,10 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                           : Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const PtiloBrandLogo(size: 30),
+                                const PtiloPageBadge(
+                                  PtiloTopBarPageIds.recommend,
+                                  size: 30,
+                                ),
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(

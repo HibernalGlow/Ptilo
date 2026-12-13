@@ -119,8 +119,15 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         }
         await (wasBookmarked
             ? client.removeBookmark(art.numericId)
-            : client.addBookmark(art.numericId, restrict: restrict));
+            : client.addBookmark(art.numericId, restrict: restrict, summary: {
+                'title': art.title, 'authorId': art.numericArtistId,
+                'authorName':art.artistName,'previewUrl':art.previewUrl,
+                'width':art.width,'height':art.height,'pageCount':art.pageCount,
+                'tags':art.tags,'isAi':art.isAi,'isR18':art.isR18,
+                'type':art.mediaType.apiValue,'totalBookmarks':art.bookmarkCount,
+              }));
         persisted = true;
+        if (!_disposed && scope == similarity.scope) bookmarkChanges.value++;
       });
     } else if (isLiveBackend && art.id.trim().isNotEmpty) {
       final engine =

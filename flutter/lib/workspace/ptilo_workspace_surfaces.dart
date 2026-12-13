@@ -310,8 +310,18 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
                   page: page,
                   preserveExistingTabs: true,
                 ),
-                onOpenTagSearch: _openTagSearch,
-                onSearchTagFromMenu: _openTagSearchInBubble,
+                onOpenTagSearch: entry.key == PtiloTab.search
+                    ? (tag) => _controller.openDetailTagSearch(
+                        tag,
+                        entry.value.active.artwork,
+                      )
+                    : _openTagSearch,
+                onSearchTagFromMenu: entry.key == PtiloTab.search
+                    ? (tag) => _controller.openDetailTagSearch(
+                        tag,
+                        entry.value.active.artwork,
+                      )
+                    : _openTagSearchInBubble,
                 onHandoffToRossi: _handoffToRossiReader,
                 onHandoffWorks: _handoffWorks,
                 onHandoffNovel: handoffNovelForTest,

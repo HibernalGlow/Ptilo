@@ -117,6 +117,11 @@ extension PtiloWorkspaceStateBridge on PtiloWorkspaceController {
 
   bool isArtworkMuted(PtiloArtworkItem art) {
     final pixiv = sourceCapabilities.isPixivBacked(art.sourceId);
+    if (!pixiv) {
+      final muted = tagsForSite(art.sourceId, muted: true)
+          .map((tag) => tag.toLowerCase()).toSet();
+      return art.tags.any((tag) => muted.contains(tag.trim().toLowerCase()));
+    }
     if (stateStore.revision > 0 &&
         stateStore.current.libraryGuard.accountId != null) {
       return stateStore.current.libraryGuard.isArtworkMuted(
@@ -150,6 +155,8 @@ extension PtiloWorkspaceStateBridge on PtiloWorkspaceController {
       for (var i = 0; i < items.length; i++)
         {
           'idx': i,
+          'sourceId': sourceCapabilities.isPixivBacked(items[i].sourceId)
+              ? 'pixiv' : tagSourceKey(items[i].sourceId),
           'id': sourceCapabilities.isPixivBacked(items[i].sourceId)
               ? items[i].numericId
               : 0,

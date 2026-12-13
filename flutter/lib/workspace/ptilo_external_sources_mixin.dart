@@ -33,6 +33,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
   bool get searchHideAi;
   String get searchSort;
   List<String> get mutedTags;
+  List<String> externalMutedTags(String source) => const [];
   Map<String, PtiloIllustDetail> get detailCache;
   Map<String, List<PtiloIllustComment>> get commentsCache;
   Map<String, List<PtiloArtworkItem>> get relatedCache;
@@ -565,7 +566,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
             deduplicateByMd5: prismaDeduplicateByMd5,
             interleave: true,
             softRetry: true,
-            blacklistRules: mutedTags,
+            blacklistRules: const [],
           );
           if (!isCurrent()) return;
           final works = mapPtiloRustExternalItems(
@@ -584,11 +585,13 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           }
           activeExternalBlacklistHiddenCount =
               (res['hiddenCount'] as num?)?.toInt() ?? 0;
+          final filtered = await _applyRustBlacklistIfNeeded(works, isCurrent: isCurrent);
+          if (!isCurrent()) return;
           activeExternalPage = targetPage;
           activeExternalHasNextPage = res['hasNextPage'] == true;
           activeExternalWorks = loadMore
-              ? [...activeExternalWorks, ...works]
-              : works;
+              ? [...activeExternalWorks, ...filtered]
+              : filtered;
           notifyListeners();
           return;
         } catch (e) {
@@ -633,9 +636,22 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     bool Function()? isCurrent,
     bool countSearchHidden = true,
   }) async {
-    if (!isLiveBackend || mutedTags.isEmpty || works.isEmpty) {
+    if (!isLiveBackend || works.isEmpty) {
       return works;
     }
+    final sources = works.map((w) => w.sourceId).toSet();
+    if (sources.length > 1) {
+      final kept = <MediaWork>{};
+      for (final source in sources) {
+        kept.addAll(await _applyRustBlacklistIfNeeded(
+          works.where((w) => w.sourceId == source).toList(),
+          isCurrent: isCurrent, countSearchHidden: countSearchHidden,
+        ));
+      }
+      return works.where(kept.contains).toList();
+    }
+    final rules = externalMutedTags(sources.single);
+    if (rules.isEmpty) return works;
     try {
       final payload = [
         for (final w in works)
@@ -650,7 +666,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           },
       ];
       final res = await client.evaluateExternalBlacklistRust(
-        rules: mutedTags,
+        rules: rules,
         posts: payload,
       );
       final hiddenCount = (res['hiddenCount'] as num?)?.toInt() ?? 0;

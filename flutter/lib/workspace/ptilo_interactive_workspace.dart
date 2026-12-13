@@ -42,6 +42,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
@@ -398,7 +399,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       _settingsStore,
     );
     unawaited(PtiloQuickReviewControlConfigStore.instance.ensureHydrated());
-    final settingsHydration = _settingsStore.hydrate().then((_) {
+    final settingsHydration = _settingsStore.ensureHydrated().then((_) {
       if (!mounted) return;
       applyHydratedSettingsToController(
         settingsStore: _settingsStore,

@@ -29,6 +29,14 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
   void hydrateCollectionFiltersFromJson(String rawJson) {
     final trimmed = rawJson.trim();
     if (trimmed == _cfState.lastHydratedJson) return;
+    final id = activeSearchPresetId;
+    final previous = collectionFilterFor('local_ranking:$id');
+    void refreshRanking() {
+      if (id != null && previous != collectionFilterFor('local_ranking:$id')) {
+        unawaited(_requestLocalRankingPage(id));
+      }
+    }
+
     if (trimmed.isEmpty) {
       _cfState.lastHydratedJson = '';
       if (_cfState.filters.isEmpty) return;
@@ -40,6 +48,7 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
       _cfState.filters.clear();
       _cfState.results.clear();
       _cfState.pending.clear();
+      refreshRanking();
       _notifyWorkspaceListeners();
       return;
     }
@@ -66,7 +75,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
       }
       if (changed) {
         for (final oldKey in _cfState.filters.keys) {
-          if (oldKey.startsWith('artist:') && !nextFilters.containsKey(oldKey)) {
+          if (oldKey.startsWith('artist:') &&
+              !nextFilters.containsKey(oldKey)) {
             artistActiveTagFilter.remove(oldKey);
           }
         }
@@ -84,6 +94,7 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
           ..addAll(nextFilters);
         _cfState.results.clear();
         _cfState.pending.clear();
+        refreshRanking();
         _notifyWorkspaceListeners();
       }
     } catch (_) {
@@ -134,16 +145,9 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
     }
     _persistCollectionFilters();
     _notifyWorkspaceListeners();
-    // 本地热度榜的时间窗口 / 排序链需由 Rust 在分页前作用于全量作品，变更后重新拉取。
-    if (scopeKey.startsWith('local_ranking:')) {
-      final presetId = scopeKey.substring('local_ranking:'.length);
-      final rankingChanged = prev.timeRange != filter.timeRange ||
-          prev.startDate != filter.startDate ||
-          prev.endDate != filter.endDate ||
-          !_sameSortRules(prev.effectiveSortRules, filter.effectiveSortRules);
-      if (rankingChanged && presetId == activeSearchPresetId) {
-        unawaited(loadLocalRankingForPreset(presetId));
-      }
+    final id = activeSearchPresetId;
+    if (id != null && scopeKey == 'local_ranking:$id') {
+      unawaited(_requestLocalRankingPage(id));
     }
   }
 
@@ -388,8 +392,12 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         hideBookmarked: hideBookmarked,
         applyMutes: applyMutes,
         mutedTags: applyMutes ? mutedTags : const [],
-        mutedUserIds: applyMutes ? mutedUserIds.toList(growable: false) : const [],
-        mutedWorkIds: applyMutes ? mutedWorkIds.toList(growable: false) : const [],
+        mutedUserIds: applyMutes
+            ? mutedUserIds.toList(growable: false)
+            : const [],
+        mutedWorkIds: applyMutes
+            ? mutedWorkIds.toList(growable: false)
+            : const [],
         sort: sort,
         sortRules: [for (final r in sortRules) r.toJson()],
         formulaWeights: formulaWeights?.toJson(),
@@ -436,12 +444,4 @@ extension PtiloSearchRefine on PtiloWorkspaceController {
         items: items,
         filter: searchRefineFilter,
       );
-}
-
-bool _sameSortRules(List<PtiloSortRule> a, List<PtiloSortRule> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
 }

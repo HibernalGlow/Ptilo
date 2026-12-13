@@ -126,6 +126,7 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
   }) async {
     if (_disposed || collectingLocalRanking || !isLiveBackend) return;
     final driver = _rankingCollection = _RankingCollection(presetId);
+    var collected = false;
     final account = activeAccountId;
     bool running() =>
         !_disposed && !driver.stopped && activeAccountId == account;
@@ -157,10 +158,9 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
         if (visible()) localRankingRun = run;
         if (res['skipped'] == true) break;
         final count = (res['totalCount'] as num?)?.toInt() ?? 0;
+        collected = true;
         if (visible()) {
-          localRankingTotalCount = count;
-          localRankingItems = _mapLocalRankingItems(res['items']);
-          syncSpecialPanelAvatar(SpecialPanelKind.localRanking);
+          _rankingPages.collected = count;
         }
         final idx = searchPresets.indexWhere((p) => p.id == presetId);
         if (idx >= 0) {
@@ -176,6 +176,13 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     } catch (e) {
       if (running() && visible()) lastLocalRankingError = '$e';
     } finally {
+      // The collection response is only a preview in default order.
+      if (collected && !_disposed && activeAccountId == account && visible()) {
+        await _requestLocalRankingPage(presetId);
+        if (!_disposed && visible()) {
+          syncSpecialPanelAvatar(SpecialPanelKind.localRanking);
+        }
+      }
       _rankingCollection = null;
       if (!_disposed) _notifyWorkspaceListeners();
     }

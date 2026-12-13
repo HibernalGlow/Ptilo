@@ -100,6 +100,7 @@ extension _PtiloWorkspaceHydration on PtiloWorkspaceController {
       browseHistory =
           await _safeCall(() => client.listBrowseHistory()) ?? browseHistory;
       await hydrateSearchAndPresetsFromBackend();
+      await _safeCall(loadSiteTags);
       // 站点登录凭据只存钥匙串，启动时回灌 registry（对齐 Prisma CredentialStore）。
       await _safeCall(() => siteCredentialVault.hydrate());
       await hydrateExternalFollowsAndBookmarks();

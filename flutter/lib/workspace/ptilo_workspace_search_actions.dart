@@ -49,8 +49,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
         activeSearchPresetId = searchPresets.first.id;
       } else if (searchPresets.isEmpty) {
         activeSearchPresetId = null;
-        localRankingItems = [];
-        localRankingTotalCount = 0;
+        _resetLocalRankingPages();
       }
     }
 
@@ -414,8 +413,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       activeSearchPresetId = searchPresets.isNotEmpty
           ? searchPresets.first.id
           : null;
-      localRankingItems = [];
-      localRankingTotalCount = 0;
+      _resetLocalRankingPages();
     }
     _notifyWorkspaceListeners();
     if (isLiveBackend) {
@@ -436,6 +434,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     lastLocalRankingError = null;
 
     if (!isLiveBackend) {
+      _resetLocalRankingPages();
       final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
       final q = (preset?.query ?? '').trim().toLowerCase();
       final kw = localRankingKeyword.trim().toLowerCase();
@@ -453,31 +452,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       return;
     }
 
-    loadingLocalRanking = true;
-    _notifyWorkspaceListeners();
-    try {
-      await _safeCall(() => client.markSearchPresetReadRust(presetId));
-      final f = collectionFilterFor('local_ranking:$presetId');
-      final res = await client.listLocalRankingWorksRust(
-        presetId: presetId,
-        sort: localRankingSort,
-        keyword: localRankingKeyword,
-        limit: 80,
-        timeRange: f.timeRange,
-        startDate: f.startDate,
-        endDate: f.endDate,
-        sortRules: [for (final r in f.effectiveSortRules) r.toJson()],
-      );
-      if (_disposed || activeSearchPresetId != presetId) return;
-      localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
-      localRankingItems = _mapLocalRankingItems(res['items']);
-      unawaited(refreshLocalRankingRun(presetId, resumePending: true));
-    } catch (e) {
-      lastLocalRankingError = '$e';
-    } finally {
-      loadingLocalRanking = false;
-      _notifyWorkspaceListeners();
-    }
+    await _requestLocalRankingPage(presetId, open: true);
   }
 
   /// 从 Pixiv 按日期窗口增量采集指定搜索预设的全部作品并持久化至本地热度榜库。
@@ -498,8 +473,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
       await _safeCall(() => client.clearLocalRankingPresetRust(presetId));
     }
     if (activeSearchPresetId == presetId) {
-      localRankingItems = [];
-      localRankingTotalCount = 0;
+      _resetLocalRankingPages();
     }
     final idx = searchPresets.indexWhere((p) => p.id == presetId);
     if (idx >= 0) {
@@ -707,7 +681,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
             : nextCursor;
       }
       lastSearchError = null;
-      syncSpecialPanelAvatar(SpecialPanelKind.search);
+      if (_owner == null) syncSpecialPanelAvatar(SpecialPanelKind.search);
     } catch (e) {
       if (_disposed || gen != _searchGeneration) return;
       lastSearchError = '$e';

@@ -51,7 +51,10 @@ part 'ptilo_workspace_user_actions.dart';
 part 'ptilo_workspace_collection_loads.dart';
 part 'ptilo_workspace_quick_review_actions.dart';
 part 'ptilo_workspace_search_actions.dart';
+part 'ptilo_workspace_search_bubbles.dart';
+part 'ptilo_workspace_preview.dart';
 part 'ptilo_workspace_local_ranking_run_actions.dart';
+part 'ptilo_workspace_local_ranking_pages.dart';
 part 'ptilo_workspace_reader_sources.dart';
 part 'ptilo_workspace_bubble_loads.dart';
 part 'ptilo_workspace_collection_filter.dart';
@@ -61,6 +64,7 @@ part 'ptilo_workspace_external_artist_loads.dart';
 part 'ptilo_workspace_artist_mix_loads.dart';
 part 'ptilo_workspace_preset_gallery_actions.dart';
 part 'ptilo_workspace_state_bridge.dart';
+part 'ptilo_workspace_site_tags.dart';
 part 'ptilo_workspace_browser_actions.dart';
 
 final class PtiloWorkspaceController extends ChangeNotifier
@@ -73,7 +77,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
     ContentSourceRegistry? sourceRegistry,
     PtiloSiteCredentialVault? siteCredentialVault,
     this.dispatcher,
-  }) : client = client ?? PtiloCoreClient(),
+  }) : _owner = null,
+       client = client ?? PtiloCoreClient(),
        sourceRegistry = sourceRegistry ?? ContentSourceRegistry.instance {
     this.siteCredentialVault =
         siteCredentialVault ??
@@ -97,67 +102,20 @@ final class PtiloWorkspaceController extends ChangeNotifier
         notifyListeners();
       }
     };
-    if (!this.client.isLiveKotlinDaemon) {
-      bookmarkedIds.addAll([
-        for (final art in catalog)
-          if (art.initialBookmarked) art.id,
-      ]);
-      keptIds.add(120002);
-      keptKeys.add('pixiv:120002');
-      mutedTags = ['R-18G'];
-      followedArtistIds.addAll(const [
-        'artist:ptilopsis',
-        'artist:ink_leaf',
-        'artist:maki',
-      ]);
-      favoriteTags.addAll([
-        t.ptilo.ptilopsis,
-        t.ptilo.impasto,
-        t.ptilo.landscape_2,
-      ]);
-      pinnedKeywords.addAll([
-        t.ptilo.ptilopsis,
-        t.ptilo.impasto,
-        t.ptilo.rainy_night,
-      ]);
-      searchHistory.addAll([
-        t.ptilo.arknights,
-        t.ptilo.landscape_2,
-        t.ptilo.manga,
-      ]);
-      searchPresets.addAll(const [
-        PtiloSearchPreset(
-          id: 'preset_ptilopsis',
-          name: '白面鸮 · 1000+',
-          query: '白面鸮',
-          unreadNewCount: 3,
-          collectedCount: 128,
-        ),
-        PtiloSearchPreset(
-          id: 'preset_arknights_landscape',
-          name: '明日方舟 风景',
-          query: '明日方舟 风景',
-          autoCheckEnabled: false,
-        ),
-      ]);
-      bubbles.openOrFocus(
-        WorkspaceBubbleItem(
-          workspaceId: 'artist:ptilopsis',
-          displayTitle: t.ptilo.ptilopsis_artist,
-          kind: WorkspaceBubbleKind.artist,
-          itemCount: 18,
-        ),
-      );
-      bubbles.openOrFocus(
-        WorkspaceBubbleItem(
-          workspaceId: 'novel:fuyunjian',
-          displayTitle: t.ptilo.fuyun_jian_artbook,
-          kind: WorkspaceBubbleKind.novel,
-          progress: 0.64,
-        ),
-      );
-      bubbles.unfocusToMain();
-    }
+    if (!this.client.isLiveKotlinDaemon) _seedPreview();
+  }
+
+  final PtiloWorkspaceController? _owner;
+  PtiloWorkspaceController get workspace => _owner ?? this;
+
+  // A search surface owns its requests, never the app's global hosts or stores.
+  PtiloWorkspaceController._search(PtiloWorkspaceController owner)
+    : _owner = owner,
+      client = owner.client,
+      dispatcher = owner.dispatcher,
+      sourceRegistry = owner.sourceRegistry {
+    siteCredentialVault = owner.siteCredentialVault;
+    attachExternalSourceListener();
   }
 
   final CapabilityDispatcher? dispatcher;
@@ -210,6 +168,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   @override
   void notifyListeners() {
+    if (_disposed) return;
     _notifyGeneration++;
     _knownPoolCache = null;
     super.notifyListeners();
@@ -217,7 +176,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
 
   @override
   final ContentSourceRegistry sourceRegistry;
-  late final WorkspaceBubbleController bubbles = WorkspaceBubbleController(
+  late final WorkspaceBubbleController bubbles = _owner?.bubbles ?? WorkspaceBubbleController(
     retentionConfig: const WorkspaceRetentionConfig(
       maxLiveWorkspaces: 4,
       maxRetainedCacheBytes: 48 * 1024 * 1024,
@@ -260,11 +219,11 @@ final class PtiloWorkspaceController extends ChangeNotifier
   String? rankingNextCursor;
   bool loadingRanking = false;
   int _rankingLoadGeneration = 0;
+  final _rankingPages = _LocalRankingPages();
   List<PtiloArtworkItem> localRankingItems = [];
   int localRankingTotalCount = 0;
   String localRankingSort = 'bookmarks';
   String localRankingKeyword = '';
-  bool loadingLocalRanking = false;
   _RankingCollection? _rankingCollection;
   String? lastLocalRankingError;
 
@@ -350,14 +309,23 @@ final class PtiloWorkspaceController extends ChangeNotifier
   }
 
   // ── 收藏 / Keep / 稍后再看 / 屏蔽 / 本地标签池 / 账号 / 手势 ──
-  final Set<String> bookmarkedIds = {};
+  late final Set<String> bookmarkedIds = _owner?.bookmarkedIds ?? {};
+  late final ValueNotifier<int> bookmarkChanges =
+      _owner?.bookmarkChanges ?? ValueNotifier<int>(0);
   final Set<int> keptIds = {};
   final Set<String> keptKeys = {};
   List<PtiloWatchLaterItem> watchLaterItems = [];
   @override
   List<String> mutedTags = [];
-  final Set<int> mutedUserIds = {};
-  final Set<int> mutedWorkIds = {};
+  final _siteTags = <String, Map<String, Set<String>>>{};
+  int _tagGeneration = 0;
+  Future<void> _tagWrites = Future.value();
+
+  @override
+  List<String> externalMutedTags(String source) =>
+      tagsForSite(source, muted: true).toList();
+  late final Set<int> mutedUserIds = _owner?.mutedUserIds ?? {};
+  late final Set<int> mutedWorkIds = _owner?.mutedWorkIds ?? {};
   List<PtiloLocalPoolSummary> localPools = [];
   List<PtiloAccountSummary> accounts = [];
   late final PtiloGestureBackend gestureBackend = PtiloGestureBackend(
@@ -373,7 +341,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   final Set<String> followedArtistIds = {};
   PtiloPawchiveAccountController? pawchiveAccount;
   VoidCallback? onFollowFailure;
-  final Set<String> favoriteTags = {};
+  late final Set<String> favoriteTags = _owner?.favoriteTags ?? {};
 
   PtiloMediaLens mediaLens = PtiloMediaLens.all;
   PtiloRankingDimension activeRanking = PtiloRankingDimension.day;
@@ -978,22 +946,25 @@ final class PtiloWorkspaceController extends ChangeNotifier
     pawchiveAccount?.settingsStore.removeListener(_applyCreatorFavorites);
     pawchiveAccount?.dispose();
     _coalescedNotifyTimer?.cancel();
-    VenireCreatorPageHost.registerWorkOpener(null);
-    VenireCreatorPageHost.registerWorksDownloader(null);
     _autocompleteDebounce?.cancel();
     _bubbleSaveTimer?.cancel();
     _quickReviewAutoSyncDebounce?.cancel();
     _cloudAutoSyncDebounce?.cancel();
     _periodicCloudSyncTimer?.cancel();
     detachExternalSourceListener();
-    gestureStore.removeListener(_notifyWorkspaceListeners);
-    gestureStore.dispose();
-    bubbles.removeListener(_discardClosedBubbleLoads);
-    bubbles.dispose();
+    if (_owner == null) {
+      bookmarkChanges.dispose();
+      VenireCreatorPageHost.registerWorkOpener(null);
+      VenireCreatorPageHost.registerWorksDownloader(null);
+      gestureStore.removeListener(_notifyWorkspaceListeners);
+      gestureStore.dispose();
+      bubbles.removeListener(_discardClosedBubbleLoads);
+      bubbles.dispose();
+      unawaited(_stateStoreSub?.cancel());
+      unawaited(stateStore.dispose());
+    }
     quickReview.dispose();
     bookmarkCue.dispose();
-    unawaited(_stateStoreSub?.cancel());
-    unawaited(stateStore.dispose());
     super.dispose();
   }
 }
