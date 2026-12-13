@@ -15,6 +15,7 @@ pub(super) fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
     crate::search_presets_and_ranking::ensure_favorite_tags_schema(conn)?;
     conn.execute_batch(crate::bookmark_mirror::BOOKMARK_MIRROR_TABLES_SQL)
         .map_err(sql_err)?;
+    crate::bookmark_mirror::ensure_sync_state_columns(conn)?;
     conn.execute_batch(crate::discovery_and_tags::DISCOVERY_AND_SUBSCRIPTIONS_SQL)
         .map_err(sql_err)?;
     conn.execute_batch(crate::booru_download_and_diag::BOORU_DOWNLOAD_TABLES_SQL)

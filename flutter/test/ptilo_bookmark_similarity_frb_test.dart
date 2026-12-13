@@ -99,6 +99,21 @@ void main() {
         controller.similarity.onFailure = () => failures++;
         expect(await db.exists(), reopen);
         await transport.connect();
+        final notice = await controller.similarity.request('cached', {
+          'source': 'pixiv',
+          'work': 'unavailable',
+          'paths': ['/common/images/limit_unknown_360.png', '/normal.png'],
+        });
+        expect(notice['pages'], isEmpty);
+        expect(notice['skippedPages'], [0]);
+        final skipped = await controller.similarity.request('index', {
+          'source': 'pixiv',
+          'work': 'unavailable',
+          'page': 0,
+          'path': '/common/images/limit_unknown_360.png',
+        });
+        expect(skipped['skipped'], 'placeholder');
+        transport.calls.clear();
         if (!reopen) {
           await image.writeAsBytes(base64Decode(_sample));
           for (final id in ['83941001', '83941002']) {

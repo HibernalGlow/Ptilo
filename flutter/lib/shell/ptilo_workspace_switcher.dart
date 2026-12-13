@@ -3,9 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_editor_dialog.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -24,6 +24,14 @@ const List<({int argb, String label})> kPtiloWorkspaceAccentSwatches = [
   (argb: 0xFF0E7490, label: '深海青碧'),
 ];
 
+Widget? _activeLogo(PtiloWorkspaceDef? active, double size) {
+  if (active == null || !active.isSingleSite) return null;
+  final key = ptiloCanonicalSiteKey(
+    active.resolveDefaultSearchInstanceId() ?? active.id,
+  );
+  return ptiloSiteLogo(key, size: size);
+}
+
 /// 将 [PtiloWorkspaceRegistryController] 转换为共享 Rossi 侧栏组件 [VenireSidebar]
 /// 的原生 [VenireSidebarWorkspaceConfig] 配置，使桌面侧栏与 CMP 工作空间系统深度融合。
 VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
@@ -39,15 +47,9 @@ VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
     workspaceController: workspaceController,
   );
   final resolvedActiveId = resolveActiveDirectSiteId(directEntries, registry);
-  final active = registry.activeWorkspace;
-  final useBrandLogo =
-      active == null ||
-      active.id == 'ptilo' ||
-      (active.isSingleSite && active.hasPixiv);
-
   return VenireSidebarWorkspaceConfig(
     workspaces: [
-      for (final entry in directEntries) entry.toSidebarItem(pixivLogoSize: 22),
+      for (final entry in directEntries) entry.toSidebarItem(logoSize: 22),
     ],
     activeWorkspaceId: resolvedActiveId,
     menuTitle: '切换站点',
@@ -55,7 +57,7 @@ VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
     currentBadgeLabel: t.ptilo.ws_current_badge,
     showQuickSwitchStrip: showQuickSwitchStrip,
     showHeader: showHeader,
-    activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 30) : null,
+    activeLeading: _activeLogo(registry.activeWorkspace, 30),
     onSelectWorkspace: (targetId) {
       if (targetId == resolvedActiveId) return;
       onSwitchWorkspace(targetId);
@@ -92,9 +94,9 @@ class PtiloMobileWorkspacePill extends StatelessWidget {
         ? registry.orderedWorkspaces
         : registry.workspaces;
     final activeIndex = ordered.indexWhere((w) => w.id == active.id);
-    final badge = active.id == 'ptilo'
-        ? const PtiloBrandLogo(size: 22)
-        : VenireWorkspaceEmblem(
+    final badge =
+        _activeLogo(active, 22) ??
+        VenireWorkspaceEmblem(
             id: active.id,
             iconText: active.icon,
             accentColor: accent,
@@ -174,13 +176,8 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
     );
     final resolvedActiveId = resolveActiveDirectSiteId(directEntries, registry);
     final active = registry.activeWorkspace;
-    final useBrandLogo =
-        active == null ||
-        active.id == 'ptilo' ||
-        (active.isSingleSite && active.hasPixiv);
-
     final items = [
-      for (final entry in directEntries) entry.toSidebarItem(pixivLogoSize: 24),
+      for (final entry in directEntries) entry.toSidebarItem(),
     ];
     final isPhone = MediaQuery.sizeOf(context).width < 600;
     final result = isPhone
@@ -192,7 +189,7 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
             manageLabel: t.ptilo.ws_manage_entry,
             currentBadgeLabel: t.ptilo.ws_current_badge,
             showManageAction: true,
-            activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 32) : null,
+            activeLeading: _activeLogo(active, 32),
           )
         : await showVenireWorkspaceSwitcher(
             context,
@@ -204,7 +201,7 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
             manageLabel: t.ptilo.ws_manage_entry,
             currentBadgeLabel: t.ptilo.ws_current_badge,
             showManageAction: true,
-            activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 36) : null,
+            activeLeading: _activeLogo(active, 36),
           );
 
     if (!context.mounted || result == null) return;
@@ -409,25 +406,18 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                         directEntries,
                         registry,
                       );
-                      final activeWs = registry.activeWorkspace;
-                      final useBrandLogo =
-                          activeWs == null ||
-                          activeWs.id == 'ptilo' ||
-                          (activeWs.isSingleSite && activeWs.hasPixiv);
                       final result = await showVenireWorkspaceSwitcher(
                         context,
                         workspaces: [
                           for (final entry in directEntries)
-                            entry.toSidebarItem(pixivLogoSize: 24),
+                            entry.toSidebarItem(),
                         ],
                         activeWorkspaceId: resolvedActiveId,
                         initialMode: VenireWorkspaceSwitcherMode.fullscreen,
                         menuTitle: t.ptilo.ws_switch_title,
                         manageLabel: t.ptilo.ws_manage_entry,
                         currentBadgeLabel: t.ptilo.ws_current_badge,
-                        activeLeading: useBrandLogo
-                            ? const PtiloBrandLogo(size: 36)
-                            : null,
+                        activeLeading: _activeLogo(registry.activeWorkspace, 36),
                       );
                       if (!context.mounted || result == null) return;
                       if (result.manageRequested) {
@@ -516,23 +506,17 @@ class PtiloWorkspaceSwitcherWidget extends StatelessWidget {
           directEntries,
           registry,
         );
-        final active = registry.activeWorkspace;
-        final useBrandLogo =
-            active == null ||
-            active.id == 'ptilo' ||
-            (active.isSingleSite && active.hasPixiv);
-
         return VenireWorkspaceSwitcherWidget(
           workspaces: [
             for (final entry in directEntries)
-              entry.toSidebarItem(pixivLogoSize: 22),
+              entry.toSidebarItem(logoSize: 22),
           ],
           activeWorkspaceId: resolvedActiveId,
           density: density,
           title: '切换站点',
           manageLabel: t.ptilo.ws_manage_entry,
           currentBadgeLabel: t.ptilo.ws_current_badge,
-          activeLeading: useBrandLogo ? const PtiloBrandLogo(size: 30) : null,
+          activeLeading: _activeLogo(registry.activeWorkspace, 30),
           isEditing: isEditing,
           borderless: borderless,
           onSelectWorkspace: (id) {

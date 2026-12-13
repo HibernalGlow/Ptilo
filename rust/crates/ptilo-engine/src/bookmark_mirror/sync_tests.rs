@@ -7,7 +7,7 @@ fn conn() -> Connection {
     let c = Connection::open_in_memory().unwrap();
     c.execute_batch(super::super::BOOKMARK_MIRROR_TABLES_SQL)
         .unwrap();
-    ensure_sync_state_columns(&c);
+    ensure_sync_state_columns(&c).unwrap();
     c
 }
 

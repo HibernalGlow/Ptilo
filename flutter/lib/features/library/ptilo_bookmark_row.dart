@@ -9,7 +9,7 @@ PtiloArtworkItem ptiloBookmarkRowToArtwork(
   ColorScheme scheme, {
   String fallbackSourceId = '',
 }) {
-  final id = (row['workId'] ?? row['nativeId'] ?? row['id'] ?? '0').toString();
+  final id = (row['workId'] ?? row['nativeId'] ?? row['targetId'] ?? row['id'] ?? '0').toString();
   final title = (row['title'] ?? 'Artwork #$id').toString();
   final artistId =
       (row['authorId'] ?? row['artistId'] ?? row['authorTag'] ?? '0')

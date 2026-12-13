@@ -26,7 +26,6 @@ pub(super) fn try_dispatch(
     if !method.starts_with("mirror.sync_") {
         return Ok(None);
     }
-    ensure_sync_state_columns(conn);
     let shelf = shelf_key(params);
     let out = match method {
         "mirror.sync_begin" => {
@@ -40,12 +39,24 @@ pub(super) fn try_dispatch(
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            let written = apply_page(conn, &shelf, &items, now_ms)?;
+            let tx = conn.unchecked_transaction().map_err(sql_err)?;
+            let written = apply_page(&tx, &shelf, &items, now_ms)?;
+            let next = params["nextBookmarkId"].as_u64().map(|id| id.to_string());
+            tx.execute(
+                "UPDATE bookmark_mirror_state_table SET scannedCount=scannedCount+?2,
+                 pages=pages+1, nextBookmarkId=?3,
+                 totalCount=(SELECT COUNT(*) FROM bookmark_mirror_table WHERE shelfKey=?1)
+                 WHERE shelfKey=?1",
+                params![shelf, written as i64, next],
+            ).map_err(sql_err)?;
+            tx.commit().map_err(sql_err)?;
             json!({ "ok": true, "data": { "shelfKey": shelf, "upserted": written } })
         }
         "mirror.sync_finish" => {
             let outcome = FinishInput::from_json(params);
-            let report = finish(conn, &shelf, &outcome, now_ms)?;
+            let tx = conn.unchecked_transaction().map_err(sql_err)?;
+            let report = finish(&tx, &shelf, &outcome, now_ms)?;
+            tx.commit().map_err(sql_err)?;
             json!({ "ok": true, "data": report })
         }
         _ => return Ok(None),
@@ -110,15 +121,25 @@ impl FinishInput {
     }
 }
 
-/// 迁移：在既有状态表上追加同步游标列（重复执行由 SQLite 报错吞掉）。
-pub(crate) fn ensure_sync_state_columns(conn: &Connection) {
-    for ddl in [
-        "ALTER TABLE bookmark_mirror_state_table ADD COLUMN emptyStreak INTEGER NOT NULL DEFAULT 0;",
-        "ALTER TABLE bookmark_mirror_state_table ADD COLUMN scanStartedAt INTEGER NOT NULL DEFAULT 0;",
-        "ALTER TABLE bookmark_mirror_state_table ADD COLUMN syncMode TEXT NOT NULL DEFAULT '';",
+pub(crate) fn ensure_sync_state_columns(conn: &Connection) -> Result<(), PtiloError> {
+    let mut stmt = conn.prepare("PRAGMA table_info(bookmark_mirror_state_table)").map_err(sql_err)?;
+    let names = stmt.query_map([], |r| r.get::<_, String>(1)).map_err(sql_err)?
+        .collect::<Result<HashSet<_>,_>>().map_err(sql_err)?;
+    for (name, kind) in [
+        ("emptyStreak", "INTEGER NOT NULL DEFAULT 0"),
+        ("scanStartedAt", "INTEGER NOT NULL DEFAULT 0"),
+        ("syncMode", "TEXT NOT NULL DEFAULT ''"),
+        ("firstCompletedAt", "INTEGER NOT NULL DEFAULT 0"),
+        ("lastFullSweepAt", "INTEGER NOT NULL DEFAULT 0"),
+        ("scannedCount", "INTEGER NOT NULL DEFAULT 0"),
+        ("pages", "INTEGER NOT NULL DEFAULT 0"),
+        ("nextBookmarkId", "TEXT"),
     ] {
-        let _ = conn.execute(ddl, []);
+        if !names.contains(name) {
+            conn.execute(&format!("ALTER TABLE bookmark_mirror_state_table ADD COLUMN {name} {kind}"), []).map_err(sql_err)?;
+        }
     }
+    Ok(())
 }
 
 pub(crate) fn begin(
@@ -130,8 +151,11 @@ pub(crate) fn begin(
     conn.execute(
         "INSERT INTO bookmark_mirror_state_table (shelfKey, status, scanStartedAt, syncMode, lastError) \
          VALUES (?1, 'SYNCING', ?2, ?3, '') \
-         ON CONFLICT(shelfKey) DO UPDATE SET status = 'SYNCING', scanStartedAt = ?2, \
-         syncMode = ?3, lastError = '';",
+         ON CONFLICT(shelfKey) DO UPDATE SET status = 'SYNCING', lastError = '',
+         scannedCount = CASE WHEN ?3='full' AND nextBookmarkId IS NOT NULL THEN scannedCount ELSE 0 END,
+         pages = CASE WHEN ?3='full' AND nextBookmarkId IS NOT NULL THEN pages ELSE 0 END,
+         scanStartedAt = CASE WHEN ?3='full' AND nextBookmarkId IS NOT NULL THEN scanStartedAt ELSE ?2 END,
+         nextBookmarkId = CASE WHEN ?3='full' THEN nextBookmarkId END, syncMode = ?3;",
         params![shelf, now_ms, mode.as_str()],
     )
     .map_err(sql_err)?;
@@ -196,13 +220,13 @@ pub(crate) fn finish(
     let (mode, scan_started, streak) = load_sync_state(conn, shelf)?;
     if !input.error.is_empty() {
         conn.execute(
-            "UPDATE bookmark_mirror_state_table SET status = 'ERROR', lastError = ?2 WHERE shelfKey = ?1;",
+            "UPDATE bookmark_mirror_state_table SET status = 'ERROR', lastError = ?2, emptyStreak = 0 WHERE shelfKey = ?1;",
             params![shelf, input.error],
         )
         .map_err(sql_err)?;
-        return Ok(report(shelf, "error", 0, streak));
+        return Ok(report(shelf, "error", 0, 0));
     }
-    let (action, removed, streak) = if input.empty_response {
+    let (action, removed, streak) = if input.empty_response && input.complete {
         let streak = streak + 1;
         if streak >= EMPTY_STREAK_TO_CLEAR {
             ("cleared", clear_rows(conn, shelf)?, streak)
@@ -237,10 +261,20 @@ pub(crate) fn finish(
             |r| r.get(0),
         )
         .map_err(sql_err)?;
+    let full = matches!(action, "full_sweep" | "cleared");
+    let status = match action {
+        "partial_no_delete" | "order_mismatch_skipped" => "PARTIAL",
+        "empty_pending" => "EMPTY_PENDING",
+        _ => "READY",
+    };
     conn.execute(
-        "UPDATE bookmark_mirror_state_table SET status = 'READY', lastError = '', emptyStreak = ?2, \
-         totalCount = ?3, lastSyncedAt = ?4 WHERE shelfKey = ?1;",
-        params![shelf, streak, total, now_ms],
+        "UPDATE bookmark_mirror_state_table SET status = ?5, lastError = '', emptyStreak = ?2,
+         totalCount = ?3, lastSyncedAt = CASE WHEN ?5='READY' THEN ?4 ELSE lastSyncedAt END,
+         firstCompletedAt=CASE WHEN ?6 AND firstCompletedAt=0 THEN ?4 ELSE firstCompletedAt END,
+         lastFullSweepAt=CASE WHEN ?6 THEN ?4 ELSE lastFullSweepAt END,
+         nextBookmarkId=CASE WHEN ?5='PARTIAL' THEN nextBookmarkId END
+         WHERE shelfKey = ?1;",
+        params![shelf, streak, total, now_ms, status, full],
     )
     .map_err(sql_err)?;
     Ok(report(shelf, action, removed, streak))
@@ -423,14 +457,24 @@ fn load_sync_state(conn: &Connection, shelf: &str) -> Result<(SyncMode, i64, i64
     Ok((mode, started, streak))
 }
 
-fn state_json(conn: &Connection, shelf: &str) -> Result<Value, PtiloError> {
-    let (mode, started, streak) = load_sync_state(conn, shelf)?;
-    Ok(json!({
-        "shelfKey": shelf,
-        "syncMode": mode.as_str(),
-        "scanStartedAt": started,
-        "emptyStreak": streak,
-    }))
+pub(super) fn state_json(conn: &Connection, shelf: &str) -> Result<Value, PtiloError> {
+    conn.query_row(
+        "SELECT totalCount,lastSyncedAt,status,lastError,syncMode,scanStartedAt,
+         emptyStreak,firstCompletedAt,lastFullSweepAt,scannedCount,pages,nextBookmarkId
+         FROM bookmark_mirror_state_table WHERE shelfKey=?1", [shelf], |r| {
+            Ok(json!({
+                "shelfKey": shelf, "totalCount": r.get::<_, i64>(0)?,
+                "lastSyncedAt": r.get::<_, i64>(1)?, "status": r.get::<_, String>(2)?,
+                "lastError": r.get::<_, String>(3)?, "syncMode": r.get::<_, String>(4)?,
+                "scanStartedAt": r.get::<_, i64>(5)?, "emptyStreak": r.get::<_, i64>(6)?,
+                "firstCompletedAt": r.get::<_, i64>(7)?, "lastFullSweepAt": r.get::<_, i64>(8)?,
+                "scannedCount": r.get::<_, i64>(9)?, "pages": r.get::<_, i64>(10)?,
+                "nextBookmarkId": r.get::<_, Option<String>>(11)?.and_then(|s| s.parse::<u64>().ok()),
+            }))
+        }).optional().map_err(sql_err).map(|v| v.unwrap_or_else(|| json!({
+            "shelfKey":shelf,"totalCount":0,"status":"IDLE","lastSyncedAt":0,
+            "lastError":"","firstCompletedAt":0,"lastFullSweepAt":0,"scannedCount":0,"pages":0,
+        })))
 }
 
 #[cfg(test)]

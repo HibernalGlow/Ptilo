@@ -13,6 +13,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/library/ptilo_bookmark_mirror_panel.dart';
 import 'ptilo_similarity_page.dart';
+import 'ptilo_site_tag_panel.dart';
 import '../../shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
@@ -27,6 +28,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
@@ -36,6 +38,7 @@ export 'package:ptilo_flutter/features/library/ptilo_following_view.dart'
     show PtiloFollowingView;
 
 part 'ptilo_library_filter_and_grid.dart';
+part 'ptilo_library_bookmarks.dart';
 part 'ptilo_library_history_filter.dart';
 part 'ptilo_library_sections.dart';
 part 'ptilo_library_keep_section.dart';
@@ -106,11 +109,12 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
 
   final _sectionScrollStorage = PageStorageBucket();
   final _layoutBtnKey = GlobalKey();
-  final TextEditingController _muteTagController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _historySearchController = TextEditingController();
 
   int _mirrorRestrict = 0;
+  _LibraryBookmarks? _shelf;
+  bool _preferLocal = true;
   bool _novelMarkersOnly = false;
   bool _lockToActiveSite = true;
   String _searchQuery = '';
@@ -189,9 +193,9 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
 
   @override
   void dispose() {
+    _shelf?.dispose();
     _section.dispose();
     _r18Back.dispose();
-    _muteTagController.dispose();
     _searchController.dispose();
     _historySearchController.dispose();
     super.dispose();
@@ -214,11 +218,17 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
     final textTheme = Theme.of(context).textTheme;
     final isPhone = VenireViewportScope.isCompactOf(context);
     final padH = isPhone ? 12.0 : 22.0;
-    if (site.isExternal && const {5, 6, 7, 8, 9}.contains(_sectionIndex)) {
+    if (site.isExternal && const {6, 7, 8, 9}.contains(_sectionIndex)) {
       _sectionIndex = 0;
     }
 
-    final bookmarked = _lockToActiveSite
+    final strings = siteStrings(context);
+    final mirrorEnabled = widget.settingsStore?.boolValue('shaftNative.bookmarkMirrorEnabled', true) ?? true;
+    final shelf = _selectShelf(site.isExternal, mirrorEnabled);
+    final local = _sectionIndex == 9;
+    final bookmarked = shelf != null
+        ? [ ...shelf.items, if (!_lockToActiveSite) ...c.externalBookmarkItems ]
+        : local && !site.isExternal ? <PtiloArtworkItem>[] : _lockToActiveSite
         ? c.bookmarksForSite(site)
         : () {
             final seen = <String>{};
@@ -246,10 +256,9 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       2 => _watchLaterSort,
       _ => _mirrorSort,
     };
-    if (_sectionIndex == 0 ||
+    if ((_sectionIndex == 0 && shelf == null) ||
         _sectionIndex == 1 ||
-        _sectionIndex == 2 ||
-        _sectionIndex == 9) {
+        _sectionIndex == 2) {
       final secName = switch (_sectionIndex) {
         1 => 'keep',
         2 => 'watch_later',
@@ -259,9 +268,11 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       _syncRustLibraryFilter(activeSource, secName, activeSort);
     }
 
-    final filteredBookmarks = _applyFilterAndSort(
+    final filteredBookmarks = shelf != null && local && _lockToActiveSite
+        ? c.filterCollectionWithUnified(scope:'library', scopeKey:'library:bookmarks', items:bookmarked)
+        : _applyFilterAndSort(
       bookmarked,
-      _mirrorSort,
+      local ? 'recent' : _mirrorSort,
       scopeKey: 'library:bookmarks',
     );
     final filteredKeep = _applyFilterAndSort(
@@ -283,11 +294,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         widget.onSync != null ||
         widget.onOpenSettings != null ||
         widget.topBarBubble != null;
-    final headerConfig = store != null
-        ? loadPtiloTopBarCustomization(store)
-              .resolveForPage(PtiloTopBarPageIds.library)
-        : null;
     Future<void> refreshLibrary() async {
+      if (shelf != null) return shelf.refresh();
       if (site.isExternal) {
         await c.hydrateExternalFollowsAndBookmarks(sourceId: site.sourceId);
         return;
@@ -397,11 +405,11 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
               ),
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.bookmark, fill: 1.0),
       ),
-      if (!site.isExternal)
+      if (!site.isExternal && mirrorEnabled)
         PtiloHeaderTabOption<int>(
           value: 9,
           key: const ValueKey('ptilo_library_mirror_chip'),
-          label: t.ptilo.image_host_mirror,
+          label: strings.mirrorLocal,
           iconBuilder: (_) => const GlyphIcon(AppGlyphs.cloudDone, fill: 1.0),
         ),
       PtiloHeaderTabOption<int>(
@@ -429,17 +437,17 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         value: 4,
         key: const ValueKey('ptilo_library_mute_chip'),
         label: t.ptilo.mute_management_c_mutedtags_length(
-          ph1: c.mutedTags.length,
+          ph1: c.tagsForSite(site.sourceId, muted: true).length,
         ),
         iconBuilder: (_) => const GlyphIcon(AppGlyphs.block),
       ),
-      if (!site.isExternal) ...[
         PtiloHeaderTabOption<int>(
           value: 5,
           key: const ValueKey('ptilo_library_official_fav_chip'),
-          label: t.ptilo.official_favorite_tags_followed_artists,
+          label: siteStrings(context).tagFavorites,
           iconBuilder: (_) => const GlyphIcon(AppGlyphs.star, fill: 1.0),
         ),
+      if (!site.isExternal) ...[
         PtiloHeaderTabOption<int>(
           value: 6,
           key: const ValueKey('ptilo_library_novel_rec_chip'),
@@ -460,23 +468,6 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         ),
       ],
     ];
-    final sectionHeaderTitle = switch (_sectionIndex) {
-      0 => site.isExternal ? '${site.displayName} 收藏' : t.ptilo.tab_library,
-      9 => t.ptilo.image_host_mirror,
-      1 => t.ptilo.local_keep,
-      2 => t.ptilo.watch_later,
-      3 => t.ptilo.browse_history_c_browsehistory_length(
-        ph1: siteHistory.length,
-      ),
-      4 => t.ptilo.mute_management_c_mutedtags_length(
-        ph1: c.mutedTags.length,
-      ),
-      5 => t.ptilo.official_favorite_tags_followed_artists,
-      6 => t.ptilo.novels,
-      7 => t.ptilo.recommendation_pool,
-      8 => t.ptilo.r18_channel,
-      _ => t.ptilo.tab_library,
-    };
     final showBrandBack = isPhone && hasBrandHost;
     final libraryTitleLeading = Padding(
       padding: const EdgeInsetsDirectional.only(end: 8),
@@ -484,26 +475,35 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            M3EShapeContainer(
-              kind: M3EShapeKind.clover4Leaf,
-              width: 28,
-              height: 28,
-              color: scheme.primaryContainer,
-              child: GlyphIcon(
-                AppGlyphs.book,
-                fill: 1.0,
-                size: 16,
-                color: scheme.onPrimaryContainer,
-              ),
-            ),
+            const PtiloPageBadge(PtiloTopBarPageIds.library),
             const SizedBox(width: 8),
             Flexible(
-              child: Text(
-                sectionHeaderTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: (isPhone ? textTheme.titleMedium : textTheme.titleLarge)
-                    ?.copyWith(fontWeight: FontWeight.w700),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<int>(
+                  key: const ValueKey('ptilo_library_section_select'),
+                  isExpanded: true,
+                  value: _sectionIndex,
+                  style: (isPhone ? textTheme.titleMedium : textTheme.titleLarge)
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                  items: [
+                    for (final option in sectionTabOptions)
+                      DropdownMenuItem(
+                        key: option.key,
+                        value: option.value,
+                        child: Text(option.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (next) {
+                    if (next == null || next == _sectionIndex) return;
+                    setState(() {
+                      if (next == 8) _r18BackSection = _sectionIndex;
+                      if (next == 0 || next == 9) _preferLocal = next == 9;
+                      _sectionIndex = next;
+                      _rustMatchedIds = null;
+                    });
+                    if (next == 3) unawaited(c.loadBookmarksAndHistory(refresh: true));
+                  },
+                ),
               ),
             ),
           ],
@@ -512,8 +512,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
     );
 
     final library = CustomScrollView(
-      key: PageStorageKey<int>(_sectionIndex),
-      restorationId: 'collection_${_sectionIndex}_scroll',
+      key: PageStorageKey((_sectionIndex, shelf?.key)),
+      restorationId: 'collection_${_sectionIndex}_${c.activeAccountId}_${_mirrorRestrict}_scroll',
       slivers: [
         if (!widget.hideSectionHeader)
           SliverPadding(
@@ -543,73 +543,11 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                     onOpenQuickReview: widget.onOpenQuickReview,
                     onRefresh: () => refreshLibrary(),
                     desktopLeading: libraryTitleLeading,
-                    tabs: sectionTabOptions.take(4).toList(growable: false),
                     pageActionSpecs: libraryActionSpecs,
                     actionSize: ConnectedButtonSize.xs,
                     actionHeight: 36,
                   ),
-                  const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: headerConfig != null
-                        ? PtiloAdaptiveSegmentedTabs<int>(
-                            size: ConnectedButtonSize.s,
-                            mode: headerConfig.tabDisplayMode,
-                            selected: _sectionIndex,
-                            onChanged: (next) {
-                              if (next == _sectionIndex) return;
-                              setState(() {
-                                if (next == 8) {
-                                  _r18BackSection = _sectionIndex;
-                                }
-                                _sectionIndex = next;
-                                if (next == 0 ||
-                                    next == 1 ||
-                                    next == 2 ||
-                                    next == 9) {
-                                  _rustMatchedIds = null;
-                                }
-                              });
-                              if (next == 3) {
-                                unawaited(c.loadBookmarksAndHistory(refresh: true));
-                              }
-                            },
-                            options: sectionTabOptions,
-                          )
-                        : ConnectedButtonGroup.singleSelect<int>(
-                            size: ConnectedButtonSize.s,
-                            selected: _sectionIndex,
-                            onChanged: (next) {
-                              if (next == _sectionIndex) return;
-                              setState(() {
-                                if (next == 8) {
-                                  _r18BackSection = _sectionIndex;
-                                }
-                                _sectionIndex = next;
-                                if (next == 0 ||
-                                    next == 1 ||
-                                    next == 2 ||
-                                    next == 9) {
-                                  _rustMatchedIds = null;
-                                }
-                              });
-                              if (next == 3) {
-                                unawaited(c.loadBookmarksAndHistory(refresh: true));
-                              }
-                            },
-                            options: [
-                              for (final opt in sectionTabOptions)
-                                ConnectedButtonOption<int>(
-                                  key: opt.key,
-                                  value: opt.value,
-                                  icon: opt.iconBuilder(
-                                    opt.value == _sectionIndex,
-                                  ),
-                                  label: Text(opt.label),
-                                ),
-                            ],
-                          ),
-                  ),
+
                 ],
               ),
             ),
@@ -636,6 +574,14 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   PtiloMirrorControlBar(
+                    local: local,
+                    busy: shelf?.busy ?? false,
+                    status: shelf?.status(context) ?? strings.mirrorLogin,
+                    lastSync: shelf?.lastSync(context),
+                    onSwitch: shelf == null || !mirrorEnabled ? null : () => setState(() {
+                      _preferLocal = !local;
+                      _sectionIndex = local ? 0 : 9;
+                    }),
                     restrictIndex: _mirrorRestrict,
                     onRestrictChanged: (v) =>
                         setState(() => _mirrorRestrict = v),
@@ -698,20 +644,30 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
             ),
           ),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(padH, 0, padH, 96),
+            padding: EdgeInsets.fromLTRB(padH, 0, padH, shelf?.hasMore == true ? 12 : 96),
             sliver: _buildMasonrySliverSection(
               context,
               filteredBookmarks,
               _sectionIndex == 9 ? 'mirror' : 'bookmark',
               site.isExternal
                   ? '暂无 ${site.displayName} 收藏作品，在作品卡片或详情页点击心形即可本地保存并同步'
-                  : t
-                        .ptilo
-                        .no_bookmarked_artworks_yet_cloud_bookmarks_sync_after_signing_in_to_pixiv,
-              site.isExternal ? '刷新外站收藏' : t.ptilo.refresh_mirror,
+                  : shelf == null ? strings.mirrorLogin
+                  : shelf.readError || shelf.failed ? shelf.status(context)
+                  : shelf.busy ? strings.mirrorBusy
+                  : _searchQuery.isNotEmpty || bookmarked.isNotEmpty ? strings.mirrorNoResults : strings.mirrorEmpty,
+              site.isExternal ? t.ptilo.refresh : local ? strings.mirrorLocal : strings.mirrorCloud,
               destination: 'library',
             ),
           ),
+          if (shelf != null && shelf.hasMore)
+            SliverToBoxAdapter(child: Padding(
+              padding: const EdgeInsets.only(bottom:96),
+              child: Center(child: OutlinedButton.icon(
+                key: const ValueKey('ptilo_mirror_more'),
+                onPressed: shelf.reading ? null : () => shelf.load(append:true),
+                icon: const Icon(Icons.expand_more), label: Text(strings.mirrorMore),
+              )),
+            )),
         ],
         if (_sectionIndex == 1)
           ..._buildKeepSlivers(
@@ -929,15 +885,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         key: const ValueKey('ptilo_library_page'),
         bucket: _sectionScrollStorage,
         child: VenireTopEdgeRefresh(
-          onRefresh: () async {
-            if (_sectionIndex == 0 ||
-                _sectionIndex == 9 ||
-                _sectionIndex == 3) {
-              await c.loadBookmarksAndHistory();
-            } else {
-              await c.hydrateFromBackend();
-            }
-          },
+          onRefresh: refreshLibrary,
           child: library,
         ),
       ),

@@ -397,65 +397,17 @@ extension _PtiloLibrarySections on _PtiloLibraryViewState {
                   ),
           ),
       ],
-      if (_sectionIndex == 4)
+      if (_sectionIndex == 4 || _sectionIndex == 5)
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(padH, 0, padH, 96),
+          padding: EdgeInsets.fromLTRB(padH, 0, padH, 110),
           sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('ptilo_mute_tag_input'),
-                        controller: _muteTagController,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: t
-                              .ptilo
-                              .enter_tags_to_mute_auto_synced_to_the_kotlin_backend,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      key: const ValueKey('ptilo_mute_tag_add_btn'),
-                      onPressed: () async {
-                        await c.addMuteTag(_muteTagController.text);
-                        _muteTagController.clear();
-                      },
-                      child: Text(t.ptilo.add_mute),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final tag in c.mutedTags)
-                      InputChip(
-                        label: Text(t.ptilo.muted_tag(ph1: tag)),
-                        onDeleted: () => c.removeMuteTag(tag),
-                      ),
-                  ],
-                ),
-              ],
+            child: PtiloSiteTagPanel(
+              key: ValueKey((_sectionIndex, site.sourceId)),
+              controller: c,
+              initialMuted: _sectionIndex == 4,
+              onOpenDetail: widget.onOpenDetail,
+              onSearch: widget.onSubmitSearch,
             ),
-          ),
-        ),
-      if (_sectionIndex == 5)
-        SliverFillRemaining(
-          child: PtiloOfficialFavoritesPane(
-            controller: c,
-            onOpenArtist: (id, name) {
-              if (widget.onOpenArtist != null) {
-                widget.onOpenArtist!(id, name);
-              } else {
-                c.openArtistBubble(id, name);
-              }
-            },
           ),
         ),
       if (_sectionIndex == 6)

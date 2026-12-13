@@ -124,6 +124,15 @@ pub fn map_illust_summary(illust: &Illust) -> Value {
 
     let page_urls = extract_page_urls(illust);
     let preview_url = preview_url_from_image_urls(illust.image_urls.as_ref());
+    // Keep the same page order and skip the same empty entries as extract_page_urls.
+    let page_previews: Vec<String> = illust
+        .meta_pages
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|page| preview_url_from_image_urls(page.image_urls.as_ref()))
+        .filter(|url| !url.is_empty())
+        .collect();
 
     json!({
         "id": illust.id,
@@ -142,6 +151,7 @@ pub fn map_illust_summary(illust: &Illust) -> Value {
         "tagDetails": tag_details,
         "previewUrl": preview_url,
         "pageUrls": page_urls,
+        "pagePreviewUrls": page_previews,
         "seriesId": illust.series.as_ref().map(|s| s.id),
         "seriesTitle": illust.series.as_ref().map(|s| s.title.as_str()),
         "type": work_type,
@@ -413,4 +423,24 @@ pub fn build_search_options(params: &Value) -> SearchOptions {
             .and_then(Value::as_str)
             .map(ToOwned::to_owned),
     }
+}
+
+#[test]
+fn page_previews_stay_aligned_with_originals() {
+    let illust: Illust = serde_json::from_value(json!({
+        "id": 42, "title": "multi", "type": "illust", "page_count": 3,
+        "meta_pages": [
+            {"image_urls": {"original": "p0.png", "large": "p0.jpg"}},
+            {"image_urls": {}},
+            {"image_urls": {"original": "p1.png", "medium": "p1.jpg"}},
+            {"image_urls": {"original": "p2.png"}}
+        ]
+    }))
+    .unwrap();
+    let mapped = map_illust_summary(&illust);
+    assert_eq!(
+        mapped["pagePreviewUrls"],
+        json!(["p0.jpg", "p1.jpg", "p2.png"])
+    );
+    assert_eq!(mapped["pageUrls"], json!(["p0.png", "p1.png", "p2.png"]));
 }

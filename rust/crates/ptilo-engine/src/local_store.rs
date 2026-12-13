@@ -144,6 +144,9 @@ const SUPPORTED_METHODS: &[&str] = &[
     "search.presets.mark_read",
     "tags.favorites.list",
     "tags.favorites.toggle",
+    "tags.sites.list",
+    "tags.sites.set",
+    "tags.sites.merge",
     "local_ranking.list",
     "local_ranking.collect",
     "local_ranking.clear",
@@ -174,6 +177,7 @@ const SUPPORTED_METHODS: &[&str] = &[
     "mirror.query",
     "mirror.facets",
     "mirror.state",
+    "mirror.sync",
     "mirror.clear",
     "mirror.remove_target",
     "mirror.reconcile_window",
@@ -259,6 +263,7 @@ const SUPPORTED_METHODS: &[&str] = &[
 /// Self-owned Rust local engine backing SQLite persistence (Room v14 compatible),
 /// gesture recognition, secondary ranking filter, and Booru query planning.
 pub struct LocalEngine {
+    pub(crate) mirror_run: tokio::sync::Mutex<()>,
     facade: PtiloCoreFacade,
     conn: Mutex<Connection>,
     network_settings_version: AtomicU64,
@@ -282,6 +287,7 @@ impl LocalEngine {
             let conn = Connection::open_in_memory().expect("open in-memory sqlite");
             let _ = init_schema(&conn);
             Self {
+                mirror_run: Default::default(),
                 facade: PtiloCoreFacade::new(),
                 conn: Mutex::new(conn),
                 network_settings_version: AtomicU64::new(1),
@@ -313,6 +319,7 @@ impl LocalEngine {
         }
         let hlc_watermark = local_extended::load_sync_hlc_watermark(&conn).unwrap_or(0);
         Ok(Self {
+            mirror_run: Default::default(),
             facade,
             conn: Mutex::new(conn),
             network_settings_version: AtomicU64::new(1),

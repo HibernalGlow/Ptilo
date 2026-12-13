@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/library/ptilo_bookmark_row.dart';
@@ -20,6 +21,9 @@ final class _Transport implements PtiloCoreTransport {
   final calls = <(String, SimilarityRow)>[];
   String decision = 'pending';
   bool failWrite = false;
+  int pairs = 1;
+  bool unavailable = false;
+  bool stale = false;
   List<int> cachedPages = [];
   @override
   bool get isConnected => true;
@@ -39,6 +43,7 @@ final class _Transport implements PtiloCoreTransport {
       throw StateError('write failed');
     }
     if (method == 'bookmark_similarity.decide') {
+      if (stale) throw StateError('pair no longer exists');
       decision = params['decision'] as String;
     }
     if (method == 'mirror.sync' ||
@@ -63,7 +68,9 @@ final class _Transport implements PtiloCoreTransport {
                       (params['filter'] as Map)['shelfKey'] == 'illust_public'
                       ? 1
                       : 2,
-                  'coverUrl': 'https://example.org/p.png',
+                  'coverUrl': unavailable
+                      ? 'https://s.pximg.net/common/images/limit_unknown_360.png'
+                      : 'https://example.org/p.png',
                 }
               else
                 {
@@ -90,6 +97,7 @@ final class _Transport implements PtiloCoreTransport {
       'page': 1,
       'image': sample,
     };
+    final offset = params['offset'] as int? ?? 0;
     return PtiloBridgeResponse(
       id: '1',
       ok: true,
@@ -98,8 +106,13 @@ final class _Transport implements PtiloCoreTransport {
         'data': {
           'matches': 1,
           if (method == 'bookmark_similarity.cached') 'pages': cachedPages,
+          if (method == 'bookmark_similarity.cached' &&
+              unavailable &&
+              params['source'] == 'pixiv')
+            'skippedPages': [0],
+          'hasNext': show && offset + 12 < pairs,
           'indexed': 2,
-          'pending': decision == 'pending' ? 1 : 0,
+          'pending': decision == 'pending' ? pairs : 0,
           'items': [
             if (params['mode'] == 'library' && decision == 'group')
               {
@@ -107,12 +120,13 @@ final class _Transport implements PtiloCoreTransport {
                 'members': [1, 2],
               },
             if (params['mode'] == 'members') ...[image, image],
-            if (show)
+            for (int i = offset; show && i < pairs && i < offset + 12; i++)
               {
                 'left': image,
                 'right': image,
-                'a': 1,
-                'b': 2,
+                'distance': i == 0 ? 0 : 1,
+                'a': 2 * i + 1,
+                'b': 2 * i + 2,
                 'decision': decision,
               },
           ],
@@ -124,6 +138,123 @@ final class _Transport implements PtiloCoreTransport {
 
 void main() {
   setUpAll(() => LocaleSettings.setLocale(AppLocale.enUs));
+  test(
+    'Pixiv unavailable pages do not fetch or fail, then retry on recovery',
+    () async {
+      final t = _Transport()..unavailable = true;
+      final reads = <String>[];
+      final service = PtiloBookmarkSimilarity(
+        PtiloCoreClient(transport: t),
+        () => 5,
+        readImage: (url) async {
+          reads.add(url);
+          return sample;
+        },
+      );
+      // Only the partial shelf contributes a failure.
+      expect(await service.backfill(active: () => true, progress: (_) {}), 1);
+      expect(reads, [
+        'https://example.org/x.png',
+        'https://example.org/second.png',
+      ]);
+      expect(
+        t.calls.where(
+          (x) =>
+              x.$1 == 'bookmark_similarity.index' && x.$2['source'] == 'pixiv',
+        ),
+        isEmpty,
+      );
+      t.unavailable = false;
+      await service.backfill(active: () => true, progress: (_) {});
+      expect(reads.where((url) => url.endsWith('/p.png')), hasLength(2));
+    },
+  );
+  for (final width in [360.0, 400.0, 1280.0]) {
+    testWidgets('Expressive previews and all decisions at $width', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final t = _Transport();
+      final s = siteStringsForLanguage('en');
+      final service = PtiloBookmarkSimilarity(
+        PtiloCoreClient(transport: t),
+        () => 1,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: VenireTheme.build(
+            brightness: width >= 1000 ? Brightness.dark : Brightness.light,
+            preset: VenirePalettePreset.ptiloSage,
+          ),
+          home: PtiloSimilarityPage(service: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ConnectedButtonGroup), findsOneWidget);
+      expect(find.byType(M3ECard), findsNWidgets(2));
+      expect(find.text(s.similarSameHash), findsOneWidget);
+      await tester.tap(find.byType(Image).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.zoom_in_rounded).last);
+      await tester.pumpAndSettle();
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      for (final action in ['left', 'right', 'both', 'unrelated', 'group']) {
+        final target = find.byKey(ValueKey('similar-$action-1-2'));
+        expect(target.hitTestable(), findsOneWidget);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(t.decision, action);
+        await tester.tap(find.text(s.similarDone));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(s.similarUndo));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(s.similarReview));
+        await tester.pumpAndSettle();
+        expect(t.decision, 'pending');
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('keyboard pages, stale decision refresh and tab navigation', (
+    tester,
+  ) async {
+    final t = _Transport()..pairs = 13;
+    final s = siteStringsForLanguage('en');
+    final service = PtiloBookmarkSimilarity(
+      PtiloCoreClient(transport: t),
+      () => 1,
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: PtiloSimilarityPage(service: service)),
+    );
+    await tester.pumpAndSettle();
+    for (int i = 0; i < 12; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    expect(t.calls.last.$2['offset'], 12);
+    expect(find.text(s.similarCloseHash), findsOneWidget);
+    expect(find.byKey(const ValueKey('similar-group-25-26')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(t.calls.last.$2['offset'], 0);
+    t.stale = true;
+    await tester.tap(find.byKey(const ValueKey('similar-group-23-24')));
+    await tester.pumpAndSettle();
+    expect(find.text(s.similarSavingError), findsOneWidget);
+    await tester.tap(find.text(s.similarRetry));
+    await tester.pumpAndSettle();
+    expect(t.calls.last.$1, 'bookmark_similarity.list');
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pumpAndSettle();
+    expect(t.calls.last.$2['mode'], 'library');
+  });
   test('failed bookmark write does not enqueue an image', () async {
     final t = _Transport()..failWrite = true;
     final controller = PtiloWorkspaceController(

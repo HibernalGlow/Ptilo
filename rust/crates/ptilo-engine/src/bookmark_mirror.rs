@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 mod maintenance;
 mod sync;
+pub(crate) use sync::ensure_sync_state_columns;
 
 /// SQLite schema for the Local Bookmark Mirror Bookshelf (aligned with Ptilo `2e39a27de`).
 pub const BOOKMARK_MIRROR_TABLES_SQL: &str = r#"
@@ -67,6 +68,44 @@ pub fn try_dispatch_bookmark_mirror(
     params: &Value,
     now_ms: i64,
 ) -> Result<Option<Value>, PtiloError> {
+    if !method.starts_with("mirror.") || method == "mirror.filter_library" {
+        return Ok(None);
+    }
+    // Old unscoped rows have no trustworthy owner. Leave them intact and
+    // backfill the signed-in shelf from Pixiv instead of guessing ownership.
+    let owner = conn.query_row(
+        "SELECT userId FROM ptilo_accounts WHERE isActive = 1 LIMIT 1",
+        [], |row| row.get::<_, i64>(0),
+    ).optional().map_err(sql_err)?.unwrap_or(0);
+    let mut scoped = params.clone();
+    let filter = matches!(method, "mirror.query" | "mirror.facets") && params["filter"].is_object();
+    let request = if filter { &mut scoped["filter"] } else { &mut scoped };
+    if params["accountId"].as_i64().or_else(|| request["accountId"].as_i64())
+        .is_some_and(|expected| expected != owner) {
+        return Err(PtiloError::InvalidArgument { message: "Mirror account changed".into() });
+    }
+    let key = shelf_key(request);
+    let physical_key = format!("{owner}:{key}");
+    request["shelfKey"] = json!(physical_key);
+    if method == "mirror.remove_target" {
+        scoped["contentType"] = json!(format!("{owner}:{}", params["contentType"].as_str().unwrap_or("illust")));
+    }
+    let mut result = dispatch_scoped(conn, method, &scoped, now_ms)?;
+    if let Some(out) = &mut result {
+        if out["data"]["shelfKey"].is_string() {
+            out["data"]["shelfKey"] = json!(key);
+        }
+        out["data"]["accountId"] = json!(owner);
+    }
+    Ok(result)
+}
+
+fn dispatch_scoped(
+    conn: &Connection,
+    method: &str,
+    params: &Value,
+    now_ms: i64,
+) -> Result<Option<Value>, PtiloError> {
     let out = match method {
         "mirror.upsert_batch" => {
             let shelf = shelf_key(params);
@@ -84,10 +123,9 @@ pub fn try_dispatch_bookmark_mirror(
                 )
                 .map_err(sql_err)?;
             conn.execute(
-                "INSERT OR REPLACE INTO bookmark_mirror_state_table \
-                 (shelfKey, totalCount, lastSyncedAt, status, lastError) \
-                 VALUES (?1, ?2, ?3, 'READY', '');",
-                params![shelf, total, now_ms],
+                "INSERT INTO bookmark_mirror_state_table (shelfKey, totalCount) VALUES (?1, ?2)
+                 ON CONFLICT(shelfKey) DO UPDATE SET totalCount=excluded.totalCount;",
+                params![shelf, total],
             )
             .map_err(sql_err)?;
             json!({
@@ -138,27 +176,7 @@ pub fn try_dispatch_bookmark_mirror(
         }
         "mirror.state" => {
             let shelf = shelf_key(params);
-            let row: Option<(i64, i64, String, String)> = conn
-                .query_row(
-                    "SELECT totalCount, lastSyncedAt, status, lastError \
-                     FROM bookmark_mirror_state_table WHERE shelfKey = ?1;",
-                    params![shelf],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-                )
-                .optional()
-                .map_err(sql_err)?;
-            let (total, synced_at, status, err) =
-                row.unwrap_or_else(|| (0, 0, "IDLE".to_string(), String::new()));
-            json!({
-                "ok": true,
-                "data": {
-                    "shelfKey": shelf,
-                    "totalCount": total,
-                    "lastSyncedAt": synced_at,
-                    "status": status,
-                    "lastError": err,
-                }
-            })
+            json!({"ok": true, "data": sync::state_json(conn, &shelf)?})
         }
         "mirror.clear" => {
             let shelf = shelf_key(params);
@@ -489,6 +507,7 @@ fn upsert_mirror_batch(
             .unwrap_or(now_ms - idx as i64);
         let work_type = item
             .get("workType")
+            .or_else(|| item.get("type"))
             .and_then(Value::as_str)
             .unwrap_or("illust");
         let title = item.get("title").and_then(Value::as_str).unwrap_or("");
@@ -524,8 +543,8 @@ fn upsert_mirror_batch(
                 }
             });
         let page_count = item.get("pageCount").and_then(Value::as_i64).unwrap_or(1);
-        let ai_type = item.get("aiType").and_then(Value::as_i64).unwrap_or(1);
-        let x_restrict = item.get("xRestrict").and_then(Value::as_i64).unwrap_or(0);
+        let ai_type = item.get("aiType").and_then(Value::as_i64).unwrap_or(if item["isAi"] == true { 2 } else { 1 });
+        let x_restrict = item.get("xRestrict").and_then(Value::as_i64).unwrap_or(i64::from(item["isR18"] == true));
         let is_visible = i64::from(
             item.get("isVisible")
                 .and_then(Value::as_bool)
@@ -535,7 +554,7 @@ fn upsert_mirror_batch(
             .get("totalBookmarks")
             .and_then(Value::as_i64)
             .unwrap_or(0);
-        let total_view = item.get("totalView").and_then(Value::as_i64).unwrap_or(0);
+        let total_view = item.get("totalView").or_else(|| item.get("totalViews")).and_then(Value::as_i64).unwrap_or(0);
         let text_length = item.get("textLength").and_then(Value::as_i64).unwrap_or(0);
         let series_id = item.get("seriesId").and_then(Value::as_i64).unwrap_or(0);
         let series_title = item
@@ -545,6 +564,7 @@ fn upsert_mirror_batch(
         let create_date_ms = item
             .get("createDateMs")
             .and_then(Value::as_i64)
+            .or_else(|| chrono::DateTime::parse_from_rfc3339(item["createDate"].as_str()?).ok().map(|d| d.timestamp_millis()))
             .unwrap_or(0);
 
         let tags_val = item.get("tags").cloned().unwrap_or_else(|| json!([]));

@@ -70,9 +70,9 @@ class _PtiloBookmarkMirrorSheetState extends State<PtiloBookmarkMirrorSheet> {
     final client = widget.controller.client;
     final query = _queryCtrl.text.trim();
     final filter = <String, Object?>{
-      if (query.isNotEmpty) 'query': query,
+      if (query.isNotEmpty) 'keyword': query,
       if (_activeFacetTag != null && _activeFacetTag!.isNotEmpty)
-        'tag': _activeFacetTag,
+        'tagNames': [_activeFacetTag],
     };
     try {
       final results = await Future.wait([

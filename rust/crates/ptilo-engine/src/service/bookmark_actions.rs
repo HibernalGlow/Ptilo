@@ -9,6 +9,7 @@ impl VendorPixivService {
         match method {
             "bookmark.add" => {
                 let illust_id = required_u64(params, "illustId")?;
+                let owner = self.local.load_active_account()?.map(|a| a.user_id);
                 let restrict = params
                     .get("restrict")
                     .and_then(Value::as_str)
@@ -20,7 +21,7 @@ impl VendorPixivService {
                         .await
                 })
                 .await?;
-                // 服务端确认后就地插到镜像表头（对齐 Shaft onIllustBookmarked）；完整元数据由下次回填补齐。
+                // Preserve the visible work immediately, including before the next head scan.
                 let shelf = if restrict == "private" {
                     "illust_private"
                 } else {
@@ -30,9 +31,12 @@ impl VendorPixivService {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_millis() as i64)
                     .unwrap_or(0);
+                let mut row = params.get("summary").filter(|v| v.is_object()).cloned().unwrap_or(json!({}));
+                row["targetId"] = json!(illust_id);
+                row["bookmarkSeq"] = json!(now);
                 let _ = self.local.try_dispatch(
                     "mirror.upsert_batch",
-                    &json!({ "shelfKey": shelf, "items": [{ "targetId": illust_id, "bookmarkSeq": now }] }),
+                    &json!({ "shelfKey": shelf, "accountId":owner, "items": [row] }),
                 );
                 self.cache
                     .invalidate_prefix(&format!("illust:{illust_id}:"))
@@ -43,12 +47,13 @@ impl VendorPixivService {
             }
             "bookmark.remove" => {
                 let illust_id = required_u64(params, "illustId")?;
+                let owner = self.local.load_active_account()?.map(|a| a.user_id);
                 self.call_with_refresh(async |api| api.illust_bookmark_delete(illust_id).await)
                     .await?;
                 // 服务端确认后跨公开/悄悄两架删除（对齐 Shaft onUnbookmarked）。
                 let _ = self.local.try_dispatch(
                     "mirror.remove_target",
-                    &json!({ "contentType": "illust", "targetId": illust_id }),
+                    &json!({ "contentType": "illust", "targetId": illust_id, "accountId":owner }),
                 );
                 self.cache
                     .invalidate_prefix(&format!("illust:{illust_id}:"))
