@@ -1,5 +1,28 @@
 part of 'ptilo_workspace_controller.dart';
 
+class _RankingCollection {
+  _RankingCollection(this.presetId);
+  final String presetId;
+  bool stopped = false;
+  Timer? _timer;
+  Completer<void>? _wake;
+
+  Future<void> waitUntil(int deadline) async {
+    final wait = deadline - DateTime.now().millisecondsSinceEpoch;
+    if (wait <= 0 || stopped) return;
+    final wake = _wake = Completer<void>();
+    _timer = Timer(Duration(milliseconds: wait), wake.complete);
+    await wake.future;
+    _wake = null;
+  }
+
+  void stop() {
+    stopped = true;
+    _timer?.cancel();
+    if (_wake?.isCompleted == false) _wake!.complete();
+  }
+}
+
 /// 本地热度榜采集任务控制（对齐 CMP `PresetRankingHost` 的暂停 / 取消 / 续采 / 补采 / 历史版本）。
 /// 全部经 Rust `local_ranking.run.*` / `local_ranking.revisions.list` 真后端执行。
 extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
@@ -16,7 +39,11 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
 
   /// 任务处于可续采 / 可控制状态。
   bool get localRankingRunControllable =>
-      _activeStatuses.contains(localRankingRunStatus);
+      _activeStatuses.contains(localRankingRunStatus) &&
+      !(localRankingRunStatus == 'PARTIAL' &&
+          localRankingRun?['autoResume'] == false);
+
+  bool get collectingLocalRanking => _rankingCollection != null;
 
   /// 主按钮文案：对齐 CMP `primaryLabel`。
   String localRankingPrimaryLabel(PtiloSearchPreset preset) {
@@ -25,14 +52,32 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     return '立即更新';
   }
 
-  Future<void> refreshLocalRankingRun(String presetId) async {
+  bool collectingRankingFor(String presetId) =>
+      _rankingCollection?.presetId == presetId;
+
+  Future<void> refreshLocalRankingRun(
+    String presetId, {
+    bool resumePending = false,
+  }) async {
     if (!isLiveBackend) return;
+    final account = activeAccountId;
     final res = await _safeCall(
       () => client.localRankingRunStatusRust(presetId),
     );
-    final run = res?['run'];
+    if (_disposed ||
+        activeAccountId != account ||
+        activeSearchPresetId != presetId ||
+        res == null) {
+      return;
+    }
+    final run = res['run'];
     localRankingRun = run is Map ? run.cast<String, Object?>() : null;
     _notifyWorkspaceListeners();
+    if (resumePending &&
+        localRankingRun?['autoResume'] == true &&
+        localRankingRun?['id'] is String) {
+      await _driveLocalRankingCollect(presetId, pending: localRankingRun);
+    }
   }
 
   /// action: `pause` / `resume` / `cancel`。
@@ -41,6 +86,13 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     final res = await _safeCall(
       () => client.controlLocalRankingRunRust(presetId, action),
     );
+    if (_disposed) return;
+    if (res?['changed'] == true &&
+        action != 'resume' &&
+        collectingRankingFor(presetId)) {
+      _rankingCollection?.stop();
+    }
+    if (activeSearchPresetId != presetId) return;
     final run = res?['run'];
     if (run is Map) localRankingRun = run.cast<String, Object?>();
     _notifyWorkspaceListeners();
@@ -62,8 +114,7 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     resumeFirst: false,
   );
 
-  /// 自动续采驱动（对齐 CMP 调度）：PARTIAL/page_budget 立即续采；
-  /// PAUSED + retryAt 等到点后续采；其余终态或用户手动暂停/取消即停止。
+  /// Rust decides which checkpoint is safe to continue. Waits are interruptible.
   Future<void> _driveLocalRankingCollect(
     String presetId, {
     String mode = 'INCREMENTAL',
@@ -71,16 +122,25 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     String? toDate,
     bool unrestricted = false,
     bool resumeFirst = true,
-    int maxRounds = 50,
+    Map<String, Object?>? pending,
   }) async {
-    if (collectingLocalRanking || !isLiveBackend) return;
-    collectingLocalRanking = true;
+    if (_disposed || collectingLocalRanking || !isLiveBackend) return;
+    final driver = _rankingCollection = _RankingCollection(presetId);
+    final account = activeAccountId;
+    bool running() =>
+        !_disposed && !driver.stopped && activeAccountId == account;
+    bool visible() => activeSearchPresetId == presetId;
     lastLocalRankingError = null;
     _notifyWorkspaceListeners();
     try {
       final preset = searchPresets.where((p) => p.id == presetId).firstOrNull;
-      var resume = resumeFirst;
-      for (var round = 0; round < maxRounds; round++) {
+      var next = pending;
+      while (running()) {
+        final retryAt = (next?['retryAt'] as num?)?.toInt();
+        if (retryAt != null) {
+          await driver.waitUntil(retryAt);
+          if (!running()) break;
+        }
         final res = await client.collectLocalRankingPresetRust(
           presetId: presetId,
           query: preset?.query,
@@ -88,45 +148,36 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
           fromDate: fromDate,
           toDate: toDate,
           unrestricted: unrestricted,
-          resume: resume,
+          resume: next != null || resumeFirst,
+          autoResumeRunId: next?['id'] as String?,
         );
-        resume = true;
-        localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
-        localRankingItems = _mapLocalRankingItems(res['items']);
-        syncSpecialPanelAvatar(SpecialPanelKind.localRanking);
-        final run = res['run'];
-        if (run is Map) localRankingRun = run.cast<String, Object?>();
-        _notifyWorkspaceListeners();
-        final status = localRankingRun?['status'] as String?;
-        final reason = localRankingRun?['reason'] as String?;
-        if (status == 'PARTIAL' && reason == 'page_budget') continue;
-        final retryAt = (localRankingRun?['retryAt'] as num?)?.toInt();
-        if (status == 'PAUSED' && retryAt != null) {
-          final wait = retryAt - DateTime.now().millisecondsSinceEpoch;
-          if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
-          // 等待期间用户可能手动暂停/取消：以最新状态为准。
-          await refreshLocalRankingRun(presetId);
-          final latest = localRankingRun;
-          if (latest?['status'] != 'PAUSED' ||
-              (latest?['retryAt'] as num?)?.toInt() != retryAt) {
-            break;
-          }
-          continue;
+        if (!running()) break;
+        final raw = res['run'];
+        final run = raw is Map ? raw.cast<String, Object?>() : null;
+        if (visible()) localRankingRun = run;
+        if (res['skipped'] == true) break;
+        final count = (res['totalCount'] as num?)?.toInt() ?? 0;
+        if (visible()) {
+          localRankingTotalCount = count;
+          localRankingItems = _mapLocalRankingItems(res['items']);
+          syncSpecialPanelAvatar(SpecialPanelKind.localRanking);
         }
-        break;
-      }
-      final idx = searchPresets.indexWhere((p) => p.id == presetId);
-      if (idx >= 0) {
-        searchPresets[idx] = searchPresets[idx].copyWith(
-          collectedCount: localRankingTotalCount,
-          unreadNewCount: 0,
-        );
+        final idx = searchPresets.indexWhere((p) => p.id == presetId);
+        if (idx >= 0) {
+          searchPresets[idx] = searchPresets[idx].copyWith(
+            collectedCount: count,
+            unreadNewCount: 0,
+          );
+        }
+        _notifyWorkspaceListeners();
+        if (run?['autoResume'] != true || run?['id'] is! String) break;
+        next = run;
       }
     } catch (e) {
-      lastLocalRankingError = '$e';
+      if (running() && visible()) lastLocalRankingError = '$e';
     } finally {
-      collectingLocalRanking = false;
-      _notifyWorkspaceListeners();
+      _rankingCollection = null;
+      if (!_disposed) _notifyWorkspaceListeners();
     }
   }
 

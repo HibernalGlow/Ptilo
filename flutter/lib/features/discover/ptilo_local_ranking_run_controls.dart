@@ -4,20 +4,20 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/dialogs/ptilo_expressive_datetime_range_dialog.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_local_ranking_config_sheet.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-/// 本地热度榜摘要与可视化采集控制面板（1:1 对齐并优化 CMP `PresetRankingSummary`）：
-/// - 顶部标题 + 实时运行状态胶囊 + 作品总数/筛选计数
-/// - 实时榜单统计条（已采集总数、中位收藏、总浏览、均收藏率、上次同步日期）
-/// - 直接可视化的核心操作区：主按钮（首次补采/继续采集/立即更新）、进行中暂停/取消、
-///   直接打开 Expressive 日期范围弹窗的「自定义补采」、直接打开「采集设置」、以及次级 `⋮` 导出与版本菜单
-/// - 采集进度条、断点续采提示、异常提示条
+import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_strip.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_preset_edit_dialog.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
+
 class PtiloLocalRankingRunControls extends StatelessWidget {
   const PtiloLocalRankingRunControls({
     super.key,
     required this.controller,
     required this.preset,
     required this.total,
+    this.onBackToList,
     this.rawCount,
     this.filteredCount,
   });
@@ -25,36 +25,28 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
   final PtiloWorkspaceController controller;
   final PtiloSearchPreset preset;
   final int total;
+  final VoidCallback? onBackToList;
   final int? rawCount;
   final int? filteredCount;
 
   static String _fmtDate(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  static String _fmtCompact(int value) {
-    if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
-    if (value >= 10000) return '${(value / 10000).toStringAsFixed(1)}w';
-    if (value >= 1000) return '${(value / 1000).toStringAsFixed(1)}k';
-    return '$value';
-  }
-
-  void _notice(BuildContext context, String text) => CalmToast.show(
-    context,
-    title: text,
-    tone: CalmTone.info,
-  );
+  void _notice(BuildContext context, String text) =>
+      CalmToast.show(context, title: text, tone: CalmTone.info);
 
   Future<void> _openBackfill(BuildContext context) async {
+    final s = siteStrings(context);
     final result = await showPtiloExpressiveDateTimeRangeDialog(
       context,
-      title: '自定义采集范围',
-      subtitle: '选择投稿日期区间，或开启「不限时间」全量补采「${preset.name}」',
+      title: s.rankRange,
+      subtitle: preset.name,
       includeTime: false,
       allowUnrestricted: true,
       initialUnrestricted: false,
       initialStart: DateTime.now().subtract(const Duration(days: 30)),
       initialEnd: DateTime.now(),
-      confirmLabel: '开始补采',
+      confirmLabel: s.rankConfirm,
     );
     if (result == null || !context.mounted) return;
     if (result.unrestricted) {
@@ -72,6 +64,7 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
   }
 
   Future<void> _openVersions(BuildContext context) async {
+    final s = siteStrings(context);
     final items = await controller.listLocalRankingRevisions(preset.id);
     if (!context.mounted) return;
     String day(Object? ms) => ms is num
@@ -79,11 +72,11 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
         : '—';
     await showVenireDialog<void>(
       context: context,
-      title: '采集历史版本 · ${preset.name}',
+      title: s.rankRevisions,
       icon: Icons.history_rounded,
       maxWidth: 420,
       builder: (_) => items.isEmpty
-          ? const Text('暂无历史版本')
+          ? Text(s.rankNone)
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -98,403 +91,303 @@ class PtiloLocalRankingRunControls extends StatelessWidget {
                     ),
                     title: Text(
                       v['archivedAt'] == null
-                          ? '当前版本'
-                          : '归档 · ${day(v['archivedAt'])}',
+                          ? s.rankCurrent
+                          : s.rankArchived(day: day(v['archivedAt'])),
                     ),
-                    subtitle: Text('创建于 ${day(v['createdAt'])}'),
+                    subtitle: Text(s.rankCreated(day: day(v['createdAt']))),
                   ),
               ],
             ),
       actionsBuilder: (c) => [
-        TextButton(
-          onPressed: () => Navigator.pop(c),
-          child: const Text('关闭'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(s.rankClose)),
       ],
     );
   }
 
-  (String, Color, Color) _statusBadge(ColorScheme scheme) {
-    final run = controller.localRankingRun;
-    final status = controller.localRankingRunStatus;
-    final pages = (run?['pages'] as num?)?.toInt() ?? 0;
-    if (controller.collectingLocalRanking || status == 'DISCOVERING') {
-      return (
-        pages > 0 ? '发现作品中 · $pages页' : '发现作品中',
-        scheme.primaryContainer,
-        scheme.onPrimaryContainer,
-      );
-    }
-    return switch (status) {
-      'UPDATING' => (
-        '更新热度中',
-        scheme.primaryContainer,
-        scheme.onPrimaryContainer,
-      ),
-      'QUEUED' => (
-        '等待采集中',
-        scheme.secondaryContainer,
-        scheme.onSecondaryContainer,
-      ),
-      'PAUSED' => (
-        '已暂停',
-        scheme.tertiaryContainer,
-        scheme.onTertiaryContainer,
-      ),
-      'PARTIAL' => (
-        '部分完成',
-        scheme.tertiaryContainer,
-        scheme.onTertiaryContainer,
-      ),
-      'FAILED' => ('上次失败', scheme.errorContainer, scheme.onErrorContainer),
-      _ when total > 0 => (
-        '已同步',
-        scheme.secondaryContainer,
-        scheme.onSecondaryContainer,
-      ),
-      _ => ('未采集', scheme.surfaceContainerHigh, scheme.onSurfaceVariant),
-    };
-  }
-
-  String _statsLine() {
+  Future<void> _openStats(BuildContext context) async {
+    final s = siteStrings(context);
     final items = controller.localRankingItems;
-    final run = controller.localRankingRun;
-    final updatedMs = (run?['updatedAt'] as num?)?.toInt();
-    String? updatedPart;
-    if (updatedMs != null && updatedMs > 0) {
-      final d = DateTime.fromMillisecondsSinceEpoch(updatedMs);
-      updatedPart =
-          '${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')} 更新';
-    }
-    if (items.isEmpty) {
-      return '离线采集并自动纳入云同步 · 支持自定义时间范围补采与多维排序';
-    }
-    final bms = [for (final a in items) a.bookmarkCount]..sort();
-    final medianBm = bms[bms.length ~/ 2];
-    var totalViews = 0;
-    var rateSum = 0.0;
-    var rateCount = 0;
-    for (final a in items) {
-      totalViews += a.totalViews;
-      if (a.totalViews > 0) {
-        rateSum += a.bookmarkCount / a.totalViews;
-        rateCount++;
+    if (items.isEmpty) return;
+    final bookmarks = [for (final art in items) art.bookmarkCount]..sort();
+    var views = 0;
+    var rates = 0.0;
+    var samples = 0;
+    for (final art in items) {
+      views += art.totalViews;
+      if (art.totalViews > 0) {
+        rates += art.bookmarkCount / art.totalViews;
+        samples++;
       }
     }
-    final avgRatePct = rateCount > 0 ? (rateSum / rateCount) * 100.0 : 0.0;
-    return [
-      '已采集 $total 篇',
-      '中位 ${_fmtCompact(medianBm)} 藏',
-      '总览 ${_fmtCompact(totalViews)}',
-      '均收藏率 ${avgRatePct.toStringAsFixed(1)}%',
-      ?updatedPart,
-    ].join(' · ');
+    final average = samples == 0
+        ? '—'
+        : '${(100 * rates / samples).toStringAsFixed(1)}%';
+    final updated = (controller.localRankingRun?['updatedAt'] as num?)?.toInt();
+    await showVenireDialog<void>(
+      context: context,
+      title: s.rankStats,
+      icon: Icons.bar_chart_rounded,
+      maxWidth: 380,
+      builder: (_) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (label, value) in [
+            (s.rankAvailable(count: items.length), ''),
+            (s.median, '${bookmarks[items.length ~/ 2]}'),
+            (s.viewsTotal, '$views'),
+            (s.avgRate, average),
+            if (updated != null && updated > 0)
+              (
+                s.rankUpdated(
+                  day: _fmtDate(DateTime.fromMillisecondsSinceEpoch(updated)),
+                ),
+                '',
+              ),
+          ])
+            ListTile(dense: true, title: Text(label), trailing: Text(value)),
+        ],
+      ),
+      actionsBuilder: (c) => [
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(s.rankClose)),
+      ],
+    );
+  }
+
+  Widget _menu(BuildContext context) {
+    final s = siteStrings(context);
+    return VenireMoreMenuButton(
+      key: const ValueKey('ptilo_local_ranking_actions'),
+      tooltip: s.rankMore,
+      size: 44,
+      itemsBuilder: (_) => [
+        if (!controller.collectingLocalRanking)
+          VenireMoreMenuItem(
+            key: const ValueKey('ptilo_local_ranking_backfill_btn'),
+            icon: Icons.calendar_month_rounded,
+            label: s.rankBackfill,
+            onPressed: () => _openBackfill(context),
+          ),
+        VenireMoreMenuItem(
+          key: const ValueKey('ptilo_local_ranking_settings_btn'),
+          icon: Icons.tune_rounded,
+          label: s.rankConfig,
+          onPressed: () => showPtiloLocalRankingConfigSheet(
+            context,
+            controller: controller,
+            preset: preset,
+          ),
+        ),
+        if (controller.collectingRankingFor(preset.id) ||
+            controller.localRankingRunControllable)
+          VenireMoreMenuItem(
+            key: const ValueKey('ptilo_local_ranking_cancel_btn'),
+            icon: Icons.stop_circle_outlined,
+            label: s.rankStop,
+            danger: true,
+            onPressed: () =>
+                controller.controlLocalRankingRun(preset.id, 'cancel'),
+          ),
+        VenireMoreMenuItem(
+          dividerBefore: true,
+          icon: Icons.edit_outlined,
+          label: s.editPreset,
+          onPressed: () =>
+              showPtiloSearchPresetEditDialog(context, controller, preset),
+        ),
+        if (controller.searchQuery.trim().isNotEmpty)
+          VenireMoreMenuItem(
+            icon: Icons.sync_rounded,
+            label: s.saveCurrent,
+            onPressed: () => controller.saveSearchPreset(
+              name: preset.name,
+              query: controller.searchQuery,
+              autoCheck: preset.autoCheckEnabled,
+              updatePresetId: preset.id,
+            ),
+          ),
+        if (onBackToList != null)
+          VenireMoreMenuItem(
+            key: const ValueKey('ptilo_local_ranking_all_presets'),
+            icon: Icons.dashboard_outlined,
+            label: s.presetList,
+            onPressed: onBackToList,
+          ),
+        if (controller.localRankingItems.isNotEmpty) ...[
+          VenireMoreMenuItem(
+            dividerBefore: true,
+            key: const ValueKey('ptilo_local_ranking_stats'),
+            icon: Icons.bar_chart_rounded,
+            label: s.rankStats,
+            onPressed: () => _openStats(context),
+          ),
+          for (final format in ['CSV', 'JSON'])
+            VenireMoreMenuItem(
+              icon: format == 'CSV'
+                  ? Icons.table_chart_outlined
+                  : Icons.data_object_rounded,
+              label: s.rankCopy(format: format),
+              onPressed: () async {
+                final count = controller.localRankingItems.length;
+                await Clipboard.setData(
+                  ClipboardData(
+                    text: format == 'CSV'
+                        ? controller.exportLocalRankingCsv()
+                        : controller.exportLocalRankingJson(),
+                  ),
+                );
+                if (context.mounted) {
+                  _notice(context, s.rankCopied(count: count));
+                }
+              },
+            ),
+        ],
+        VenireMoreMenuItem(
+          icon: Icons.history_rounded,
+          label: s.rankRevisions,
+          onPressed: () => _openVersions(context),
+        ),
+        if (total > 0 && !controller.collectingRankingFor(preset.id))
+          VenireMoreMenuItem(
+            dividerBefore: true,
+            danger: true,
+            icon: Icons.delete_sweep_outlined,
+            label: s.rankClear,
+            onPressed: () => controller.clearLocalRankingForPreset(preset.id),
+          ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = siteStrings(context);
     final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final busy = controller.collectingLocalRanking;
+    final busy = controller.collectingRankingFor(preset.id);
+    final other = !busy && controller.collectingLocalRanking;
     final run = controller.localRankingRun;
     final status = controller.localRankingRunStatus;
-    final controllable = controller.localRankingRunControllable;
-    final paused = status == 'PAUSED';
-    final isActive =
-        busy ||
-        status == 'DISCOVERING' ||
-        status == 'UPDATING' ||
-        status == 'QUEUED';
-    final label = busy ? '采集中' : controller.localRankingPrimaryLabel(preset);
-    final (badgeText, badgeBg, badgeFg) = _statusBadge(scheme);
+    final retryAt = (run?['retryAt'] as num?)?.toInt();
+    final retrying = busy && status == 'PAUSED' && retryAt != null;
+    final resume = controller.localRankingRunControllable;
+    final label = busy
+        ? s.rankPause
+        : resume
+        ? s.rankResume
+        : total > 0
+        ? s.rankRefresh
+        : s.rankStart;
+    final icon = busy
+        ? Icons.pause_rounded
+        : resume
+        ? Icons.play_arrow_rounded
+        : total > 0
+        ? Icons.refresh_rounded
+        : Icons.download_rounded;
+    final statusText = switch (status) {
+      _ when retrying =>
+        '${s.retry} · ${TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(retryAt)).format(context)}',
+      'PAUSED' when !busy =>
+        run?['reason'] == 'check_account' ? t.ptilo.sign_in_now : s.rankPaused,
+      'UPDATING' => s.rankUpdating,
+      'QUEUED' => s.rankWaiting,
+      _ when busy || status == 'DISCOVERING' => s.rankScanning,
+      'FAILED' => s.rankFailed,
+      'PARTIAL' => s.rankPartial,
+      _ => null,
+    };
     final pages = (run?['pages'] as num?)?.toInt() ?? 0;
-    final newWorks = (run?['newWorks'] as num?)?.toInt() ?? 0;
-    final updatedWorks = (run?['updatedWorks'] as num?)?.toInt() ?? 0;
-    final reason = (run?['reason'] as String?)?.trim() ?? '';
-    final effectiveRaw = rawCount ?? controller.localRankingItems.length;
-    final effectiveFiltered = filteredCount ?? effectiveRaw;
-    final countText = effectiveFiltered == effectiveRaw
-        ? '$effectiveFiltered 项'
-        : '$effectiveFiltered/$effectiveRaw 项';
+    final added = (run?['newWorks'] as num?)?.toInt() ?? 0;
+    final changed = (run?['updatedWorks'] as num?)?.toInt() ?? 0;
+    final error = controller.lastLocalRankingError;
+    final details = [
+      if (other) s.rankOther,
+      if (statusText != null && error == null) statusText,
+      if (busy || resume) ...[
+        if (pages > 0) s.rankScanned(pages: pages),
+        if (added > 0) s.rankAdded(count: added),
+        if (changed > 0) s.rankChanged(count: changed),
+      ],
+      if (filteredCount != null && filteredCount != rawCount)
+        s.rankShown(count: filteredCount!),
+    ];
+    void primaryAction() {
+      if (busy) {
+        controller.controlLocalRankingRun(preset.id, 'pause');
+      } else {
+        controller.collectLocalRankingForPreset(preset.id);
+      }
+    }
 
-    return Container(
+    return Column(
       key: const ValueKey('ptilo_local_ranking_run_controls'),
-      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.35),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final compact =
+                constraints.maxWidth <
+                420 * MediaQuery.textScalerOf(context).scale(1);
+            final key = ValueKey(
+              busy
+                  ? 'ptilo_local_ranking_pause_btn'
+                  : 'ptilo_local_ranking_collect_btn',
+            );
+            return Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: PtiloLocalRankingPresetStrip(
+                    controller: controller,
+                    selected: preset,
+                    total: total,
+                  ),
+                ),
+                if (!other)
+                  if (compact)
+                    IconButton.filled(
+                      key: key,
+                      tooltip: label,
+                      onPressed: primaryAction,
+                      icon: VenireAutoGlyphIcon.fromIconData(icon, size: 21),
+                    )
+                  else
+                    FilledButton.icon(
+                      key: key,
+                      onPressed: primaryAction,
+                      icon: VenireAutoGlyphIcon.fromIconData(icon, size: 18),
+                      label: Text(label),
+                    ),
+                _menu(context),
+              ],
+            );
+          },
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 标题 + 状态胶囊 + 当前列表计数
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: scheme.tertiaryContainer,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                alignment: Alignment.center,
-                child: GlyphIcon(AppGlyphs.fire, fill: 1.0, size: 20, color: scheme.onTertiaryContainer),
+        if (details.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 2),
+            child: Text(
+              details.join(' · '),
+              key: const ValueKey('ptilo_local_ranking_status'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: busy ? scheme.primary : scheme.onSurfaceVariant,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          '本地热度榜 · ${preset.name}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badgeBg,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            badgeText,
-                            style: tt.labelSmall?.copyWith(
-                              color: badgeFg,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _statsLine(),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  countText,
-                  style: tt.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 12),
-          // 直接可视化的核心采集操作区（不再全部藏进 ⋮ 弹出菜单）
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilledButton.icon(
-                key: const ValueKey('ptilo_local_ranking_collect_btn'),
-                onPressed: busy
-                    ? null
-                    : () => controller.collectLocalRankingForPreset(preset.id),
-                icon: busy
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: LoadingIndicatorM3E(),
-                      )
-                    : VenireAutoGlyphIcon.fromIconData(controllable
-                            ? Icons.play_arrow_rounded
-                            : Icons.download_for_offline_rounded, size: 17),
-                label: Text(label),
-              ),
-              if (controllable && !paused)
-                FilledButton.tonalIcon(
-                  onPressed: () =>
-                      controller.controlLocalRankingRun(preset.id, 'pause'),
-                  icon: const GlyphIcon(AppGlyphs.pause, size: 17),
-                  label: const Text('暂停'),
-                ),
-              if (controllable)
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      controller.controlLocalRankingRun(preset.id, 'cancel'),
-                  icon: const GlyphIcon(AppGlyphs.stopCircle, fill: 1.0, size: 17),
-                  label: const Text('取消任务'),
-                ),
-              FilledButton.tonalIcon(
-                key: const ValueKey('ptilo_local_ranking_backfill_btn'),
-                onPressed: busy ? null : () => _openBackfill(context),
-                icon: const GlyphIcon(AppGlyphs.calendar, size: 17),
-                label: const Text('自定义补采'),
-              ),
-              FilledButton.tonalIcon(
-                key: const ValueKey('ptilo_local_ranking_settings_btn'),
-                onPressed: () => showPtiloLocalRankingConfigSheet(
-                  context,
-                  controller: controller,
-                  preset: preset,
-                ),
-                icon: const GlyphIcon(AppGlyphs.sliders, size: 17),
-                label: const Text('采集设置'),
-              ),
-              VenireMoreMenuButton(
-                tooltip: '更多采集操作',
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const GlyphIcon(AppGlyphs.moreCircle, size: 18),
-                ),
-                itemsBuilder: (menuContext) => [
-                  if (controller.localRankingItems.isNotEmpty) ...[
-                    VenireMoreMenuItem(
-                      icon: Icons.table_chart_outlined,
-                      label: '复制排行榜 CSV',
-                      onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(
-                            text: controller.exportLocalRankingCsv(),
-                          ),
-                        );
-                        if (context.mounted) {
-                          _notice(
-                            context,
-                            '已复制 ${controller.localRankingItems.length} 条排行数据为 CSV',
-                          );
-                        }
-                      },
-                    ),
-                    VenireMoreMenuItem(
-                      icon: Icons.data_object_rounded,
-                      label: '复制排行榜 JSON',
-                      onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(
-                            text: controller.exportLocalRankingJson(),
-                          ),
-                        );
-                        if (context.mounted) {
-                          _notice(
-                            context,
-                            '已复制 ${controller.localRankingItems.length} 条排行数据为 JSON',
-                          );
-                        }
-                      },
-                    ),
-                  ],
-                  VenireMoreMenuItem(
-                    icon: Icons.history_rounded,
-                    label: '历史版本',
-                    onPressed: () => _openVersions(context),
-                  ),
-                  if (total > 0)
-                    VenireMoreMenuItem(
-                      icon: Icons.delete_sweep_outlined,
-                      label: '清空本预设本地榜',
-                      onPressed: () =>
-                          controller.clearLocalRankingForPreset(preset.id),
-                    ),
-                ],
-              ),
-            ],
+        if (busy && !retrying)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: M3EProgressIndicator.linear(strokeWidth: 3),
           ),
-          // 实时进度条
-          if (isActive) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: const M3EProgressIndicator.linear(strokeWidth: 5),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              error,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.error),
             ),
-            if (pages > 0 || newWorks > 0 || updatedWorks > 0) ...[
-              const SizedBox(height: 4),
-              Text(
-                '已扫描 $pages 页 · 新增 $newWorks 篇 · 更新 $updatedWorks 篇',
-                style: tt.labelSmall?.copyWith(color: scheme.primary),
-              ),
-            ],
-          ],
-          // 断点 / 部分完成提示
-          if ((paused || status == 'PARTIAL') && reason.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: scheme.tertiaryContainer.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: [
-                  GlyphIcon(AppGlyphs.info, size: 16, color: scheme.onTertiaryContainer),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '断点已保留：$reason · 点击「继续采集」可续跑',
-                      style: tt.bodySmall?.copyWith(
-                        color: scheme.onTertiaryContainer,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          // 错误提示
-          if (controller.lastLocalRankingError != null) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: scheme.errorContainer.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: [
-                  GlyphIcon(AppGlyphs.error, size: 16, color: scheme.onErrorContainer),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '采集/加载失败：${controller.lastLocalRankingError}',
-                      style: tt.bodySmall?.copyWith(
-                        color: scheme.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

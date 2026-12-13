@@ -1,24 +1,22 @@
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_selector.dart';
-import 'package:ptilo_flutter/features/search/ptilo_search_preset_edit_dialog.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
-/// 选中预设后的紧凑切换条（对齐 CMP `LocalRankingPresetStrip`）：
-/// 胶囊显示预设名 / 篇数 / +未读 / 序号，点击弹出预设列表切换；
-/// 右侧：回到完整列表、用当前搜索更新、编辑预设。
+
 class PtiloLocalRankingPresetStrip extends StatelessWidget {
   const PtiloLocalRankingPresetStrip({
     super.key,
     required this.controller,
     required this.selected,
-    required this.onBackToList,
+    required this.total,
   });
 
   final PtiloWorkspaceController controller;
   final PtiloSearchPreset selected;
-  final VoidCallback onBackToList;
+  final int total;
 
   Future<void> _openPicker(BuildContext context) {
     return VenireAdaptiveSheet.show<void>(
@@ -40,76 +38,58 @@ class PtiloLocalRankingPresetStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final presets = controller.searchPresets;
-    final index = presets.indexWhere((p) => p.id == selected.id);
-    final count = controller.localRankingTotalCount > 0
-        ? controller.localRankingTotalCount
-        : (selected.collectedCount ?? 0);
+    final s = siteStrings(context);
     final meta = [
-      '$count篇',
+      s.rankCount(count: total),
       if (selected.unreadNewCount > 0) '+${selected.unreadNewCount}',
-      if (presets.length > 1) '${index + 1}/${presets.length}',
     ].join(' · ');
-    return Row(
+    return Tooltip(
       key: const ValueKey('local_ranking_preset_strip'),
-      children: [
-        Expanded(
-          child: FilledButton.tonal(
-            key: const ValueKey('local_ranking_preset_strip_switch'),
-            onPressed: () => _openPicker(context),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(42),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.centerLeft,
+      message: '${s.pickPreset} · ${selected.name} · $meta',
+      child: FilledButton.tonal(
+        key: const ValueKey('local_ranking_preset_strip_switch'),
+        onPressed: () => _openPicker(context),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          backgroundColor: scheme.surfaceContainerHigh,
+          foregroundColor: scheme.onSurface,
+        ),
+        child: Row(
+          children: [
+            GlyphIcon(
+              AppGlyphs.bookmark,
+              fill: 1,
+              size: 16,
+              color: scheme.primary,
             ),
-            child: Row(
-              children: [
-                GlyphIcon(AppGlyphs.bookmark, fill: 1.0, size: 16, color: scheme.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    selected.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 3,
+              child: Text(
+                selected.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              flex: 2,
+              child: Text(
+                meta,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
-                Text(meta, style: text.labelSmall),
-                const SizedBox(width: 4),
-                Semantics(
-                  label: '切换本地热度预设',
-                  child: const GlyphIcon(AppGlyphs.chevronDown, size: 18),
-                ),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(width: 4),
+            const GlyphIcon(AppGlyphs.chevronDown, size: 18),
+          ],
         ),
-        const SizedBox(width: 6),
-        IconButton.filledTonal(
-          tooltip: '返回预设列表',
-          onPressed: onBackToList,
-          icon: const GlyphIcon(AppGlyphs.dashboard, fill: 1.0, size: 18),
-        ),
-        if (controller.searchQuery.trim().isNotEmpty)
-          IconButton.filledTonal(
-            tooltip: '用当前搜索条件更新',
-            onPressed: () => controller.saveSearchPreset(
-              name: selected.name,
-              query: controller.searchQuery,
-              autoCheck: selected.autoCheckEnabled,
-              updatePresetId: selected.id,
-            ),
-            icon: const GlyphIcon(AppGlyphs.sync, size: 18),
-          ),
-        IconButton.filledTonal(
-          tooltip: '编辑预设',
-          onPressed: () =>
-              showPtiloSearchPresetEditDialog(context, controller, selected),
-          icon: const GlyphIcon(AppGlyphs.edit, size: 18),
-        ),
-      ],
+      ),
     );
   }
 }

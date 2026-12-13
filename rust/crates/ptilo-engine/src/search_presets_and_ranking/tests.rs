@@ -13,6 +13,41 @@ fn call(engine: &LocalEngine, method: &str, params: Value) -> Value {
 }
 
 #[test]
+fn ranking_filters_the_entire_preset_before_paging() {
+    let engine = mem_engine();
+    let works: Vec<_> = (1..=2000)
+        .map(|id| json!({
+            "id": id, "title": "daylight", "totalBookmarks": 2001 - id,
+            "totalViews": id, "authorId": id, "tags": [if id > 1800 { "tail" } else { "head" }],
+        }))
+        .collect();
+    engine.upsert_collected_works_for_preset("large", &works).unwrap();
+    let page = |offset, filter: Value| {
+        call(&engine, "local_ranking.list", json!({
+            "presetId": "large", "limit": 80, "offset": offset, "collectionFilter": filter
+        }))["data"].take()
+    };
+    assert_eq!(page(1920, json!({}))["items"][79]["id"], 2000);
+    let filter = json!({
+        "tag": "tail", "query": "daylight", "hideBookmarked": true,
+        "bookmarkedIds": ["2000"], "applyMutes": true, "mutedUserIds": [1999],
+        "sortRules": [{"field": "formula", "descending": true}],
+        "formulaWeights": {"views": 1, "bookmarks": 0, "rate": 0}
+    });
+    let mut ids = Vec::new();
+    for offset in [0, 80, 160] {
+        let result = page(offset, filter.clone());
+        assert_eq!(result["totalCount"], 198);
+        assert_eq!(result["collectedCount"], 2000);
+        ids.extend(result["items"].as_array().unwrap().iter().map(|a| a["id"].as_i64().unwrap()));
+    }
+    assert_eq!(ids, (1801..=1998).rev().collect::<Vec<_>>());
+    let empty = page(0, json!({"tag": "missing"}));
+    assert_eq!(empty["totalCount"], 0);
+    assert_eq!(empty["items"], json!([]));
+}
+
+#[test]
 fn presets_favorites_and_local_ranking_crud_and_sorting() {
     let engine = mem_engine();
 
