@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -37,6 +38,81 @@ void _expectRestored(PtiloSettingsStore store) {
 }
 
 void main() {
+  testWidgets('site background modes survive restart independently of the icon switch', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const site = PtiloWorkspaceDef(id: 'sample', name: 'Sample');
+    final snapshot = <String, Object?>{
+      'navigation': <String, Object>{
+        'siteDockLayouts': {
+          'sample': {'extra': 42},
+          'other': {'extra': 17},
+        },
+      },
+    };
+    Future<PtiloSettingsStore> restart() async {
+      final store = PtiloSettingsStore(client: PtiloCoreClient(transport: _SnapshotTransport(snapshot)));
+      addTearDown(store.dispose);
+      await store.hydrate();
+      return store;
+    }
+    Future<void> open(PtiloSettingsStore store, {PtiloWorkspaceDef? workspace}) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: VenireTheme.build(brightness: Brightness.light, preset: VenirePalettePreset.energy),
+        home: const Scaffold(body: SizedBox.expand()),
+      ));
+      showPtiloDockCustomizationDialog(
+        tester.element(find.byType(Scaffold)), settingsStore: store, workspace: workspace,
+      );
+      await tester.pumpAndSettle();
+    }
+    Future<void> tap(String key) async {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+    Future<void> save() async {
+      await tester.tap(find.widgetWithText(FilledButton, t.ptilo.nav_customize_save));
+      await tester.pumpAndSettle();
+      expect(find.byType(VenireNavigationCustomizationDialog), findsNothing);
+    }
+    final first = await restart();
+    expect(PtiloDockConfig.fromSettings(first).layeredIcons, isFalse);
+    expect(PtiloTab.values.every((tab) => !tab.defaultLayers.overlap), isTrue);
+    await open(first);
+    await tap('desktop/layers/recommend');
+    await tap('layers/shape/arch');
+    await tap('layers/done');
+    await tap('navigation/layeredIcons');
+    await save();
+    final second = await restart();
+    expect(PtiloDockConfig.fromSettings(second).layeredIcons, isTrue);
+    expect(PtiloDockConfig.fromSettings(second).layers['recommend']!.overlap, isFalse);
+    await open(second, workspace: site);
+    await tester.tap(find.text(t.ptilo.nav_customize_mobile_tab));
+    await tester.pumpAndSettle();
+    await tap('mobile/layers/recommend');
+    await tap('layers/double');
+    await tap('layers/front');
+    await tap('layers/shape/oval');
+    await tap('layers/done');
+    await tap('navigation/layeredIcons');
+    await save();
+    final third = await restart();
+    final global = PtiloDockConfig.fromSettings(third);
+    final scoped = PtiloDockConfig.fromSettings(third, workspace: site);
+    expect(global.layeredIcons, isFalse);
+    expect(scoped.layeredIcons, isFalse);
+    expect(global.layers['recommend']!.back, M3EShapeKind.arch);
+    expect(global.layers['recommend']!.overlap, isFalse);
+    expect(scoped.layers['recommend']!.front, M3EShapeKind.oval);
+    expect(scoped.layers['recommend']!.overlap, isTrue);
+    final saved = jsonDecode(third.stringValue(kPtiloSiteDockLayoutsKey, '')) as Map;
+    expect(saved['sample']['extra'], 42);
+    expect(saved['other']['extra'], 17);
+  });
+
   test(
     'cold hydrate restores typed arrays and explicit empty shortcuts',
     () async {

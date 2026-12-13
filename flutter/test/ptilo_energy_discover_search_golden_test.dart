@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -84,6 +87,36 @@ void main() {
   setUpAll(() async {
     await LocaleSettings.setLocale(AppLocale.zhCn);
     await _ensureGoldenFontsLoaded();
+  });
+
+  testWidgets('Ptilo navigation background options at 360dp', (tester) async {
+    const size = Size(360, 800);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = PtiloSettingsStore(client: PtiloCoreClient());
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      _wrapPtiloApp(
+        viewport: size, brightness: Brightness.light, keyTag: 'nav_picker',
+        child: const Scaffold(body: SizedBox.expand()),
+      ),
+    );
+    showPtiloDockCustomizationDialog(
+      tester.element(find.byType(Scaffold)), settingsStore: store,
+    );
+    await tester.pumpAndSettle();
+    for (final (mode, key) in [
+      ('single', 'desktop/layers/discover'),
+      ('double', 'layers/double'),
+    ]) {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('layers/done')).hitTestable(), findsOneWidget);
+      await expectLater(find.byType(MaterialApp),
+        matchesGoldenFile('goldens/navigation/picker_$mode.png'));
+    }
   });
 
   for (final brightness in [Brightness.dark, Brightness.light]) {
