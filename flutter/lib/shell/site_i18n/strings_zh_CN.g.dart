@@ -39,8 +39,11 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// zh-CN: '图标叠色'
 	String get navLayeredIcons => '图标叠色';
 
-	/// zh-CN: '点图标更换选中背景的形状，拖动手柄调整顺序。'
-	String get navLayerHint => '点图标更换选中背景的形状，拖动手柄调整顺序。';
+	/// zh-CN: '单形'
+	String get navSingleShape => '单形';
+
+	/// zh-CN: '双形叠加'
+	String get navDoubleShape => '双形叠加';
 
 	/// zh-CN: '后层'
 	String get navLayerBack => '后层';
@@ -90,8 +93,35 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// zh-CN: '同步与索引收藏'
 	String get similarSync => '同步与索引收藏';
 
-	/// zh-CN: '此处暂无记录'
-	String get similarEmpty => '此处暂无记录';
+	/// zh-CN: '已全部核对'
+	String get similarEmpty => '已全部核对';
+
+	/// zh-CN: '还没有索引图片'
+	String get similarStart => '还没有索引图片';
+
+	/// zh-CN: '还没有处理记录'
+	String get similarNoHistory => '还没有处理记录';
+
+	/// zh-CN: '暂无可显示的图片'
+	String get similarNoLibrary => '暂无可显示的图片';
+
+	/// zh-CN: '上一对'
+	String get similarPrevious => '上一对';
+
+	/// zh-CN: '下一对'
+	String get similarNext => '下一对';
+
+	/// zh-CN: '图片指纹相同'
+	String get similarSameHash => '图片指纹相同';
+
+	/// zh-CN: '图片指纹相近'
+	String get similarCloseHash => '图片指纹相近';
+
+	/// zh-CN: '放大查看 $label'
+	String similarZoom({required Object label}) => '放大查看 ${label}';
+
+	/// zh-CN: '未能保存处理结果，请刷新后核对'
+	String get similarSavingError => '未能保存处理结果，请刷新后核对';
 
 	/// zh-CN: '部分图片未能索引，请稍后重试'
 	String get similarFailure => '部分图片未能索引，请稍后重试';
@@ -589,7 +619,8 @@ extension on Translations {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
 			'navLayeredIcons' => '图标叠色',
-			'navLayerHint' => '点图标更换选中背景的形状，拖动手柄调整顺序。',
+			'navSingleShape' => '单形',
+			'navDoubleShape' => '双形叠加',
 			'navLayerBack' => '后层',
 			'navLayerFront' => '前层',
 			'navLayerShuffle' => '随机换形',
@@ -606,7 +637,16 @@ extension on Translations {
 			'similarUndo' => '重新核对',
 			'similarFound' => '发现相似收藏',
 			'similarSync' => '同步与索引收藏',
-			'similarEmpty' => '此处暂无记录',
+			'similarEmpty' => '已全部核对',
+			'similarStart' => '还没有索引图片',
+			'similarNoHistory' => '还没有处理记录',
+			'similarNoLibrary' => '暂无可显示的图片',
+			'similarPrevious' => '上一对',
+			'similarNext' => '下一对',
+			'similarSameHash' => '图片指纹相同',
+			'similarCloseHash' => '图片指纹相近',
+			'similarZoom' => ({required Object label}) => '放大查看 ${label}',
+			'similarSavingError' => '未能保存处理结果，请刷新后核对',
 			'similarFailure' => '部分图片未能索引，请稍后重试',
 			'similarRetry' => '重试',
 			'similarScan' => ({required Object count}) => '正在索引 ${count} 件',

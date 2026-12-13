@@ -39,7 +39,8 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 
 	// Translations
 	@override String get navLayeredIcons => 'Layered icons';
-	@override String get navLayerHint => 'Tap an icon to change its selection background. Drag handles to reorder.';
+	@override String get navSingleShape => 'Single';
+	@override String get navDoubleShape => 'Overlap';
 	@override String get navLayerBack => 'Back';
 	@override String get navLayerFront => 'Front';
 	@override String get navLayerShuffle => 'Shuffle shapes';
@@ -56,13 +57,22 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override String get similarUndo => 'Reopen';
 	@override String get similarFound => 'Similar bookmark found';
 	@override String get similarSync => 'Sync and index bookmarks';
-	@override String get similarEmpty => 'No records here';
+	@override String get similarEmpty => 'All caught up';
+	@override String get similarStart => 'No indexed images yet';
+	@override String get similarNoHistory => 'No decisions yet';
+	@override String get similarNoLibrary => 'No images to show';
+	@override String get similarPrevious => 'Previous pair';
+	@override String get similarNext => 'Next pair';
+	@override String get similarSameHash => 'Matching fingerprints';
+	@override String get similarCloseHash => 'Similar fingerprints';
+	@override String similarZoom({required Object label}) => 'Enlarge ${label}';
+	@override String get similarSavingError => 'Could not save the decision. Refresh the pair.';
 	@override String get similarFailure => 'Some images could not be indexed. Try again later.';
 	@override String get similarRetry => 'Retry';
 	@override String similarScan({required Object count}) => 'Indexing ${count} works';
 	@override String similarCount({required Object count, required Object pending}) => 'Indexed ${count} · ${pending} to review';
 	@override String similarPage({required Object number}) => 'Page ${number}';
-	@override String get similarLocal => 'Local library only. Cloud bookmarks stay unchanged.';
+	@override String get similarLocal => 'Only the local library changes. Cloud bookmarks are unaffected.';
 	@override String similarMembers({required Object count}) => 'Group · ${count} images';
 	@override String get similarError => 'Could not load similar bookmarks';
 	@override String similarComplete({required Object count}) => 'Processed ${count} works';
@@ -230,7 +240,8 @@ extension on TranslationsEnUs {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
 			'navLayeredIcons' => 'Layered icons',
-			'navLayerHint' => 'Tap an icon to change its selection background. Drag handles to reorder.',
+			'navSingleShape' => 'Single',
+			'navDoubleShape' => 'Overlap',
 			'navLayerBack' => 'Back',
 			'navLayerFront' => 'Front',
 			'navLayerShuffle' => 'Shuffle shapes',
@@ -247,13 +258,22 @@ extension on TranslationsEnUs {
 			'similarUndo' => 'Reopen',
 			'similarFound' => 'Similar bookmark found',
 			'similarSync' => 'Sync and index bookmarks',
-			'similarEmpty' => 'No records here',
+			'similarEmpty' => 'All caught up',
+			'similarStart' => 'No indexed images yet',
+			'similarNoHistory' => 'No decisions yet',
+			'similarNoLibrary' => 'No images to show',
+			'similarPrevious' => 'Previous pair',
+			'similarNext' => 'Next pair',
+			'similarSameHash' => 'Matching fingerprints',
+			'similarCloseHash' => 'Similar fingerprints',
+			'similarZoom' => ({required Object label}) => 'Enlarge ${label}',
+			'similarSavingError' => 'Could not save the decision. Refresh the pair.',
 			'similarFailure' => 'Some images could not be indexed. Try again later.',
 			'similarRetry' => 'Retry',
 			'similarScan' => ({required Object count}) => 'Indexing ${count} works',
 			'similarCount' => ({required Object count, required Object pending}) => 'Indexed ${count} · ${pending} to review',
 			'similarPage' => ({required Object number}) => 'Page ${number}',
-			'similarLocal' => 'Local library only. Cloud bookmarks stay unchanged.',
+			'similarLocal' => 'Only the local library changes. Cloud bookmarks are unaffected.',
 			'similarMembers' => ({required Object count}) => 'Group · ${count} images',
 			'similarError' => 'Could not load similar bookmarks',
 			'similarComplete' => ({required Object count}) => 'Processed ${count} works',

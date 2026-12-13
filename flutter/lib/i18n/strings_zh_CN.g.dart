@@ -53,6 +53,123 @@ class Translations$ptilo$zh_CN {
 
 	// Translations
 
+	/// zh-CN: '并发任务'
+	String get stage_queue => '并发任务';
+
+	/// zh-CN: '输出示例'
+	String get stage_output => '输出示例';
+
+	/// zh-CN: '默认目录'
+	String get stage_folder => '默认目录';
+
+	/// zh-CN: '覆盖'
+	String get stage_overwrite => '覆盖';
+
+	/// zh-CN: '跳过'
+	String get stage_skip => '跳过';
+
+	/// zh-CN: '另存'
+	String get stage_rename => '另存';
+
+	/// zh-CN: '路径模板'
+	String get stage_path => '路径模板';
+
+	/// zh-CN: '本机'
+	String get stage_device => '本机';
+
+	/// zh-CN: '已授予'
+	String get stage_granted => '已授予';
+
+	/// zh-CN: '无需申请'
+	String get stage_unavailable => '无需申请';
+
+	/// zh-CN: '尚未读取'
+	String get stage_pending => '尚未读取';
+
+	/// zh-CN: '未授予'
+	String get stage_denied => '未授予';
+
+	/// zh-CN: '文件'
+	String get stage_files => '文件';
+
+	/// zh-CN: '媒体'
+	String get stage_media => '媒体';
+
+	/// zh-CN: '通知'
+	String get stage_notify => '通知';
+
+	/// zh-CN: '后台'
+	String get stage_battery => '后台';
+
+	/// zh-CN: '安装'
+	String get stage_install => '安装';
+
+	/// zh-CN: '网络路径'
+	String get stage_route => '网络路径';
+
+	/// zh-CN: '测试直连'
+	String get stage_diagnostics => '测试直连';
+
+	/// zh-CN: '手动'
+	String get stage_manual => '手动';
+
+	/// zh-CN: '同步内容'
+	String get stage_domains => '同步内容';
+
+	/// zh-CN: '页码'
+	String get stage_pages => '页码';
+
+	/// zh-CN: '目标刷新率'
+	String get stage_rate => '目标刷新率';
+
+	/// zh-CN: '同步方向'
+	String get stage_peers => '同步方向';
+
+	/// zh-CN: '站点设置'
+	String get stage_source_settings => '站点设置';
+
+	/// zh-CN: '登录账号'
+	String get stage_login => '登录账号';
+
+	/// zh-CN: '导入过盾 Cookie'
+	String get stage_import_cookie => '导入过盾 Cookie';
+
+	/// zh-CN: '引线'
+	String get settings_callout => '引线';
+
+	/// zh-CN: '画布'
+	String get settings_canvas => '画布';
+
+	/// zh-CN: '列表'
+	String get settings_list => '列表';
+
+	/// zh-CN: '图层拆解'
+	String get settings_layers => '图层拆解';
+
+	/// zh-CN: '换形'
+	String get settings_shuffle => '换形';
+
+	/// zh-CN: '定制布局'
+	String get settings_edit_layout => '定制布局';
+
+	/// zh-CN: '实时预览'
+	String get settings_preview => '实时预览';
+
+	/// zh-CN: '存储与文件访问'
+	String get settings_storage => '存储与文件访问';
+
+	/// zh-CN: '系统与后台运行'
+	String get settings_background => '系统与后台运行';
+
+	/// zh-CN: '图源'
+	String get settings_sites => '图源';
+
+	/// zh-CN: 'Night 电子书阅读器'
+	String get settings_night => 'Night 电子书阅读器';
+
+	/// zh-CN: '刷新率'
+	String get settings_profile => '刷新率';
+
 	/// zh-CN: '视频播放器'
 	String get video_player_backend => '视频播放器';
 
@@ -3341,8 +3458,8 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '拖动调整顺序，默认与设置首页一致。'
 	String get settings_sidebar_order_hint => '拖动调整顺序，默认与设置首页一致。';
 
-	/// zh-CN: 'Dock 与导航定制'
-	String get nav_customize_title => 'Dock 与导航定制';
+	/// zh-CN: '导航定制'
+	String get nav_customize_title => '导航定制';
 
 	/// zh-CN: '拖动调整顺序，点击隐藏或移动快捷动作。'
 	String get nav_customize_hint => '拖动调整顺序，点击隐藏或移动快捷动作。';
@@ -3389,8 +3506,8 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '快捷中枢'
 	String get nav_action_quick_hub => '快捷中枢';
 
-	/// zh-CN: '自定义导航'
-	String get nav_action_customize => '自定义导航';
+	/// zh-CN: '定制导航'
+	String get nav_action_customize => '定制导航';
 
 	/// zh-CN: '切换侧栏形态'
 	String get nav_action_switch_style => '切换侧栏形态';
@@ -3764,6 +3881,45 @@ class Translations$novelDownloadStudio$zh_CN {
 extension on Translations {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'ptilo.stage_queue' => '并发任务',
+			'ptilo.stage_output' => '输出示例',
+			'ptilo.stage_folder' => '默认目录',
+			'ptilo.stage_overwrite' => '覆盖',
+			'ptilo.stage_skip' => '跳过',
+			'ptilo.stage_rename' => '另存',
+			'ptilo.stage_path' => '路径模板',
+			'ptilo.stage_device' => '本机',
+			'ptilo.stage_granted' => '已授予',
+			'ptilo.stage_unavailable' => '无需申请',
+			'ptilo.stage_pending' => '尚未读取',
+			'ptilo.stage_denied' => '未授予',
+			'ptilo.stage_files' => '文件',
+			'ptilo.stage_media' => '媒体',
+			'ptilo.stage_notify' => '通知',
+			'ptilo.stage_battery' => '后台',
+			'ptilo.stage_install' => '安装',
+			'ptilo.stage_route' => '网络路径',
+			'ptilo.stage_diagnostics' => '测试直连',
+			'ptilo.stage_manual' => '手动',
+			'ptilo.stage_domains' => '同步内容',
+			'ptilo.stage_pages' => '页码',
+			'ptilo.stage_rate' => '目标刷新率',
+			'ptilo.stage_peers' => '同步方向',
+			'ptilo.stage_source_settings' => '站点设置',
+			'ptilo.stage_login' => '登录账号',
+			'ptilo.stage_import_cookie' => '导入过盾 Cookie',
+			'ptilo.settings_callout' => '引线',
+			'ptilo.settings_canvas' => '画布',
+			'ptilo.settings_list' => '列表',
+			'ptilo.settings_layers' => '图层拆解',
+			'ptilo.settings_shuffle' => '换形',
+			'ptilo.settings_edit_layout' => '定制布局',
+			'ptilo.settings_preview' => '实时预览',
+			'ptilo.settings_storage' => '存储与文件访问',
+			'ptilo.settings_background' => '系统与后台运行',
+			'ptilo.settings_sites' => '图源',
+			'ptilo.settings_night' => 'Night 电子书阅读器',
+			'ptilo.settings_profile' => '刷新率',
 			'ptilo.video_player_backend' => '视频播放器',
 			'ptilo.video_player_backend_description' => 'WebView 直接在内嵌网页中播放网络视频，不启动 mpv。',
 			'ptilo.video_player_fushi' => 'Fushi',
@@ -4237,6 +4393,8 @@ extension on Translations {
 			'ptilo.fontsize_sp_grid_wheel' => ({required Object ph1}) => '${ph1}sp · 九宫格与轮盘',
 			'ptilo.footprint_history_bookmarks_bookmarked_filter' => '足迹历史、收藏与已收藏过滤',
 			'ptilo.footprints_bookmarks' => '足迹与收藏',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.for_artwork_titles_artist_names_tags_and_comments_supports_direct_replacement_or_bilingual_comparison' => '针对作品标题、画师名、标签与评论，支持直接替换或双语对照',
 			'ptilo.force_hide' => '强制隐藏',
 			'ptilo.force_show' => '强制显示',
@@ -4276,8 +4434,6 @@ extension on Translations {
 			'ptilo.illustration_card' => '插画卡片',
 			'ptilo.illustration_cards_frame_customization' => '插画卡片与画框定制',
 			'ptilo.illustrations' => '插画作品',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.illustrations_manga' => '插画·漫画',
 			'ptilo.illustrations_manga_illustcount' => ({required Object ph1}) => '插画·漫画 ${ph1}',
 			'ptilo.illustrations_profile_totalillusts_manga_profile_totalmanga_novels_profile_totalnovels_follows_profile_totalfollowusers' => ({required Object ph1, required Object ph2, required Object ph3, required Object ph4}) => '插画 ${ph1} · 漫画 ${ph2} · 小说 ${ph3} · 关注 ${ph4}',
@@ -4751,6 +4907,8 @@ extension on Translations {
 			'ptilo.browse_filter_2' => '浏览与过滤',
 			'ptilo.footprint_history_private_bookmarks_bookmarked_filter_waterfall_checkpoint_memory_and_novel_comment_filter' => '足迹历史、私密收藏、已收藏过滤、瀑布流断点记忆与小说评论过滤',
 			'ptilo.quick_review_2' => '快速回顾',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.browse_layout_artwork_source_unread_filter_batch_size_and_read_record_reset' => '浏览布局、作品来源、未读过滤、批次数量与已读记录重置',
 			'ptilo.card_stack_review_2' => '卡片栈回顾',
 			'ptilo.card_stack_spatial_review_switch_dual_threshold_expand_and_spring_damping_parameters' => '卡片栈空间回顾开关、双阈值展开与弹簧物理阻尼参数',
@@ -4790,8 +4948,6 @@ extension on Translations {
 			'ptilo.collapse_sidebar_long_press_right_click_to_switch_forms' => '收起侧栏（长按/右键切换三形态）',
 			'ptilo.expand_sidebar_long_press_right_click_to_switch_forms' => '展开侧栏（长按/右键切换三形态）',
 			'ptilo.no_readable_image_pages_yet' => '暂无可阅读图片页',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.right_open_rtl' => '右开 RTL',
 			'ptilo.left_open_ltr' => '左开 LTR',
 			'ptilo.rossi_viewer' => 'Rossi 看图',
@@ -4864,7 +5020,7 @@ extension on Translations {
 			'ptilo.expand' => '展开',
 			'ptilo.settings_sidebar_order_title' => '设置侧栏顺序',
 			'ptilo.settings_sidebar_order_hint' => '拖动调整顺序，默认与设置首页一致。',
-			'ptilo.nav_customize_title' => 'Dock 与导航定制',
+			'ptilo.nav_customize_title' => '导航定制',
 			'ptilo.nav_customize_hint' => '拖动调整顺序，点击隐藏或移动快捷动作。',
 			'ptilo.nav_customize_desktop_tab' => '桌面侧栏',
 			'ptilo.nav_customize_mobile_tab' => '移动端 Dock',
@@ -4880,7 +5036,7 @@ extension on Translations {
 			'ptilo.nav_customize_save' => '保存',
 			'ptilo.nav_customize_save_failed' => '无法保存导航设置，请重试。',
 			'ptilo.nav_action_quick_hub' => '快捷中枢',
-			'ptilo.nav_action_customize' => '自定义导航',
+			'ptilo.nav_action_customize' => '定制导航',
 			'ptilo.nav_action_switch_style' => '切换侧栏形态',
 			'ptilo.confirm' => '确定',
 			'ptilo.select_all' => '全选',

@@ -50,6 +50,45 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	final TranslationsEnUs _root; // ignore: unused_field
 
 	// Translations
+	@override String get stage_queue => 'Parallel tasks';
+	@override String get stage_output => 'Example output';
+	@override String get stage_folder => 'Default folder';
+	@override String get stage_overwrite => 'Overwrite';
+	@override String get stage_skip => 'Skip';
+	@override String get stage_rename => 'Rename';
+	@override String get stage_path => 'Path template';
+	@override String get stage_device => 'Device';
+	@override String get stage_granted => 'Granted';
+	@override String get stage_unavailable => 'Not required';
+	@override String get stage_pending => 'Unknown';
+	@override String get stage_denied => 'Not granted';
+	@override String get stage_files => 'Files';
+	@override String get stage_media => 'Media';
+	@override String get stage_notify => 'Alerts';
+	@override String get stage_battery => 'Background';
+	@override String get stage_install => 'Install';
+	@override String get stage_route => 'Network path';
+	@override String get stage_diagnostics => 'Test connection';
+	@override String get stage_manual => 'Manual';
+	@override String get stage_domains => 'Sync data';
+	@override String get stage_pages => 'Page numbers';
+	@override String get stage_rate => 'Target refresh rate';
+	@override String get stage_peers => 'Sync direction';
+	@override String get stage_source_settings => 'Site settings';
+	@override String get stage_login => 'Sign in';
+	@override String get stage_import_cookie => 'Import clearance cookie';
+	@override String get settings_callout => 'Callouts';
+	@override String get settings_canvas => 'Canvas';
+	@override String get settings_list => 'List';
+	@override String get settings_layers => 'Layers';
+	@override String get settings_shuffle => 'Shapes';
+	@override String get settings_edit_layout => 'Customize';
+	@override String get settings_preview => 'Live preview';
+	@override String get settings_storage => 'Storage & File Access';
+	@override String get settings_background => 'System & Background';
+	@override String get settings_sites => 'Sources';
+	@override String get settings_night => 'Night ebook reader';
+	@override String get settings_profile => 'Refresh rate';
 	@override String get video_player_backend => 'Video player';
 	@override String get video_player_backend_description => 'WebView plays network videos in the embedded web page without starting mpv.';
 	@override String get video_player_fushi => 'Fushi';
@@ -1146,7 +1185,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get expand => 'Expand';
 	@override String get settings_sidebar_order_title => 'Settings Sidebar Order';
 	@override String get settings_sidebar_order_hint => 'Drag to reorder. The default follows the settings home layout.';
-	@override String get nav_customize_title => 'Customize Dock & Navigation';
+	@override String get nav_customize_title => 'Customize Navigation';
 	@override String get nav_customize_hint => 'Drag to reorder, or hide and move quick actions.';
 	@override String get nav_customize_desktop_tab => 'Desktop Sidebar';
 	@override String get nav_customize_mobile_tab => 'Mobile Dock';
@@ -1162,7 +1201,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get nav_customize_save => 'Save';
 	@override String get nav_customize_save_failed => 'Could not save navigation settings. Please try again.';
 	@override String get nav_action_quick_hub => 'Quick Hub';
-	@override String get nav_action_customize => 'Customize Navigation';
+	@override String get nav_action_customize => 'Customize';
 	@override String get nav_action_switch_style => 'Switch Sidebar Style';
 	@override String get confirm => 'Confirm';
 	@override String get select_all => 'Select all';
@@ -1300,6 +1339,45 @@ class _Translations$novelDownloadStudio$en_US extends Translations$novelDownload
 extension on TranslationsEnUs {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'ptilo.stage_queue' => 'Parallel tasks',
+			'ptilo.stage_output' => 'Example output',
+			'ptilo.stage_folder' => 'Default folder',
+			'ptilo.stage_overwrite' => 'Overwrite',
+			'ptilo.stage_skip' => 'Skip',
+			'ptilo.stage_rename' => 'Rename',
+			'ptilo.stage_path' => 'Path template',
+			'ptilo.stage_device' => 'Device',
+			'ptilo.stage_granted' => 'Granted',
+			'ptilo.stage_unavailable' => 'Not required',
+			'ptilo.stage_pending' => 'Unknown',
+			'ptilo.stage_denied' => 'Not granted',
+			'ptilo.stage_files' => 'Files',
+			'ptilo.stage_media' => 'Media',
+			'ptilo.stage_notify' => 'Alerts',
+			'ptilo.stage_battery' => 'Background',
+			'ptilo.stage_install' => 'Install',
+			'ptilo.stage_route' => 'Network path',
+			'ptilo.stage_diagnostics' => 'Test connection',
+			'ptilo.stage_manual' => 'Manual',
+			'ptilo.stage_domains' => 'Sync data',
+			'ptilo.stage_pages' => 'Page numbers',
+			'ptilo.stage_rate' => 'Target refresh rate',
+			'ptilo.stage_peers' => 'Sync direction',
+			'ptilo.stage_source_settings' => 'Site settings',
+			'ptilo.stage_login' => 'Sign in',
+			'ptilo.stage_import_cookie' => 'Import clearance cookie',
+			'ptilo.settings_callout' => 'Callouts',
+			'ptilo.settings_canvas' => 'Canvas',
+			'ptilo.settings_list' => 'List',
+			'ptilo.settings_layers' => 'Layers',
+			'ptilo.settings_shuffle' => 'Shapes',
+			'ptilo.settings_edit_layout' => 'Customize',
+			'ptilo.settings_preview' => 'Live preview',
+			'ptilo.settings_storage' => 'Storage & File Access',
+			'ptilo.settings_background' => 'System & Background',
+			'ptilo.settings_sites' => 'Sources',
+			'ptilo.settings_night' => 'Night ebook reader',
+			'ptilo.settings_profile' => 'Refresh rate',
 			'ptilo.video_player_backend' => 'Video player',
 			'ptilo.video_player_backend_description' => 'WebView plays network videos in the embedded web page without starting mpv.',
 			'ptilo.video_player_fushi' => 'Fushi',
@@ -1773,6 +1851,8 @@ extension on TranslationsEnUs {
 			'ptilo.fontsize_sp_grid_wheel' => ({required Object ph1}) => '${ph1}sp · grid & wheel',
 			'ptilo.footprint_history_bookmarks_bookmarked_filter' => 'Footprint history, bookmarks & bookmarked filter',
 			'ptilo.footprints_bookmarks' => 'Footprints & Bookmarks',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.for_artwork_titles_artist_names_tags_and_comments_supports_direct_replacement_or_bilingual_comparison' => 'For artwork titles, artist names, tags and comments; supports direct replacement or bilingual comparison',
 			'ptilo.force_hide' => 'Force hide',
 			'ptilo.force_show' => 'Force show',
@@ -1812,8 +1892,6 @@ extension on TranslationsEnUs {
 			'ptilo.illustration_card' => 'Illustration card',
 			'ptilo.illustration_cards_frame_customization' => 'Illustration cards & frame customization',
 			'ptilo.illustrations' => 'Illustrations',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.illustrations_manga' => 'Illustrations & Manga',
 			'ptilo.illustrations_manga_illustcount' => ({required Object ph1}) => 'Illustrations & Manga ${ph1}',
 			'ptilo.illustrations_profile_totalillusts_manga_profile_totalmanga_novels_profile_totalnovels_follows_profile_totalfollowusers' => ({required Object ph1, required Object ph2, required Object ph3, required Object ph4}) => 'Illustrations ${ph1} · Manga ${ph2} · Novels ${ph3} · Follows ${ph4}',
@@ -2287,6 +2365,8 @@ extension on TranslationsEnUs {
 			'ptilo.browse_filter_2' => 'Browse & Filter',
 			'ptilo.footprint_history_private_bookmarks_bookmarked_filter_waterfall_checkpoint_memory_and_novel_comment_filter' => 'Footprint history, private bookmarks, bookmarked filter, waterfall checkpoint memory and novel comment filter',
 			'ptilo.quick_review_2' => 'Quick Review',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.browse_layout_artwork_source_unread_filter_batch_size_and_read_record_reset' => 'Browse layout, artwork source, unread filter, batch size and read-record reset',
 			'ptilo.card_stack_review_2' => 'Card Stack Review',
 			'ptilo.card_stack_spatial_review_switch_dual_threshold_expand_and_spring_damping_parameters' => 'Card-stack spatial review switch, dual-threshold expand and spring damping parameters',
@@ -2326,8 +2406,6 @@ extension on TranslationsEnUs {
 			'ptilo.collapse_sidebar_long_press_right_click_to_switch_forms' => 'Collapse sidebar (long-press/right-click to switch forms)',
 			'ptilo.expand_sidebar_long_press_right_click_to_switch_forms' => 'Expand sidebar (long-press/right-click to switch forms)',
 			'ptilo.no_readable_image_pages_yet' => 'No readable image pages yet',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.right_open_rtl' => 'Right-open RTL',
 			'ptilo.left_open_ltr' => 'Left-open LTR',
 			'ptilo.rossi_viewer' => 'Rossi viewer',
@@ -2400,7 +2478,7 @@ extension on TranslationsEnUs {
 			'ptilo.expand' => 'Expand',
 			'ptilo.settings_sidebar_order_title' => 'Settings Sidebar Order',
 			'ptilo.settings_sidebar_order_hint' => 'Drag to reorder. The default follows the settings home layout.',
-			'ptilo.nav_customize_title' => 'Customize Dock & Navigation',
+			'ptilo.nav_customize_title' => 'Customize Navigation',
 			'ptilo.nav_customize_hint' => 'Drag to reorder, or hide and move quick actions.',
 			'ptilo.nav_customize_desktop_tab' => 'Desktop Sidebar',
 			'ptilo.nav_customize_mobile_tab' => 'Mobile Dock',
@@ -2416,7 +2494,7 @@ extension on TranslationsEnUs {
 			'ptilo.nav_customize_save' => 'Save',
 			'ptilo.nav_customize_save_failed' => 'Could not save navigation settings. Please try again.',
 			'ptilo.nav_action_quick_hub' => 'Quick Hub',
-			'ptilo.nav_action_customize' => 'Customize Navigation',
+			'ptilo.nav_action_customize' => 'Customize',
 			'ptilo.nav_action_switch_style' => 'Switch Sidebar Style',
 			'ptilo.confirm' => 'Confirm',
 			'ptilo.select_all' => 'Select all',
