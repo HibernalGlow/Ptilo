@@ -60,7 +60,10 @@ Future<void> showPtiloSeriesDialog(
                         width: 52,
                         height: 52,
                         color: scheme.tertiaryContainer,
-                        child: GlyphIcon(AppGlyphs.refresh, color: scheme.onTertiaryContainer),
+                        child: GlyphIcon(
+                          AppGlyphs.refresh,
+                          color: scheme.onTertiaryContainer,
+                        ),
                       ),
                       const SizedBox(height: 14),
                       Text(
@@ -175,7 +178,11 @@ Future<void> showPtiloMuteDialog(
               color: scheme.errorContainer,
               shape: BoxShape.circle,
             ),
-            child: GlyphIcon(AppGlyphs.gavel, size: 18, color: scheme.onErrorContainer),
+            child: GlyphIcon(
+              AppGlyphs.gavel,
+              size: 18,
+              color: scheme.onErrorContainer,
+            ),
           ),
           title: ptiloL10n(ctx, '快捷屏蔽规则', 'Quick Mute Rules'),
           maxWidth: 520,
@@ -349,11 +356,7 @@ Future<void> showPtiloMuteDialog(
               ),
               const VenireDivider(height: 22),
               Text(
-                ptiloL10n(
-                  ctx,
-                  '标签屏蔽 (点击加入/移出黑名单)',
-                  'Tag Mute (Tap to toggle)',
-                ),
+                ptiloL10n(ctx, '标签屏蔽 (点击加入/移出黑名单)', 'Tag Mute (Tap to toggle)'),
                 style: tt.labelLarge?.copyWith(
                   color: scheme.primary,
                   fontWeight: FontWeight.w800,
@@ -368,7 +371,8 @@ Future<void> showPtiloMuteDialog(
                     Builder(
                       builder: (_) {
                         final muted = controller.mutedTags.any(
-                          (m) => m.trim().toLowerCase() ==
+                          (m) =>
+                              m.trim().toLowerCase() ==
                               tag.trim().toLowerCase(),
                         );
                         return VenireAnimatedPill(
@@ -400,11 +404,7 @@ Future<void> showPtiloMuteDialog(
                           horizontal: 16,
                           vertical: 12,
                         ),
-                        hintText: ptiloL10n(
-                          ctx,
-                          '输入自定义标签...',
-                          'Custom tag...',
-                        ),
+                        hintText: ptiloL10n(ctx, '输入自定义标签...', 'Custom tag...'),
                       ),
                     ),
                   ),
@@ -438,7 +438,7 @@ Future<void> showPtiloReverseSearchDialog(
   ValueChanged<PtiloArtworkItem>? onOpenArtwork,
   String authorName = '街子まき',
   String dimensions = '1000x1480',
-}) {
+}) async {
   final encoded = Uri.encodeComponent(imageUrl);
   final engines = [
     (
@@ -506,8 +506,8 @@ Future<void> showPtiloReverseSearchDialog(
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: scheme.surfaceBright,
-                borderRadius: BorderRadius.circular(18),
+                color: scheme.primaryContainer,
+                shape: BoxShape.circle,
               ),
               child: GlyphIcon(
                 AppGlyphs.globe,
@@ -515,104 +515,55 @@ Future<void> showPtiloReverseSearchDialog(
                 color: scheme.onPrimaryContainer,
               ),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: FilledButton.tonalIcon(
-                onPressed: () {
-                  Clipboard.setData(
-                    ClipboardData(text: engines.map((e) => e.url).join('\n')),
-                  );
-                  VenireToast.show(
-                    ctx,
-                    ptiloL10n(
-                      ctx,
-                      '已复制全网 6 大引擎检索链接',
-                      'Copied all 6 reverse search URLs',
-                    ),
-                    tone: VenireTone.success,
-                  );
-                },
-                icon: const GlyphIcon(AppGlyphs.openExternal, size: 16),
-                label: Text(
-                  ptiloL10n(
-                    ctx,
-                    '一键全搜（打开全部 6 大引擎）',
-                    'Search All 6 Engines',
-                  ),
-                ),
-              ),
+            title: ptiloL10n(
+              ctx,
+              '以图搜图 (Reverse Search)',
+              'Reverse Image Search',
             ),
-            const SizedBox(height: 14),
-            VenireDivider(
-              height: 1,
-              color: scheme.outlineVariant.withValues(alpha: 0.45),
+            subtitle: ptiloL10n(
+              ctx,
+              '跨 6 大主流引擎一键反向溯源',
+              'Reverse search across 6 major engines',
             ),
-            const SizedBox(height: 12),
-            Text(
-              ptiloL10n(ctx, '独立引擎检索', 'Individual Engines'),
-              style: tt.labelLarge?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 10),
-            for (var i = 0; i < engines.length; i++)
-              Padding(
-                padding: EdgeInsets.only(
-                  bottom: i < engines.length - 1 ? 8 : 0,
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
+            maxWidth: isWide ? 1120 : 540,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: scheme.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(16),
+                    color: scheme.surfaceBright,
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: Row(
                     children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: scheme.tertiaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: GlyphIcon(
+                          AppGlyphs.search,
+                          color: scheme.onTertiaryContainer,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Wrap(
-                              spacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  engines[i].name,
-                                  style: tt.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: scheme.tertiaryContainer,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    engines[i].badge,
-                                    style: tt.labelSmall?.copyWith(
-                                      fontSize: 10,
-                                      color: scheme.onTertiaryContainer,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
                             Text(
                               artworkTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              style: tt.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${ptiloL10n(ctx, '作者', 'Artist')}: $authorName · $dimensions',
                               style: tt.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -620,45 +571,183 @@ Future<void> showPtiloReverseSearchDialog(
                           ],
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      FilledButton.tonal(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: engines[i].url));
-                          VenireToast.show(
-                            ctx,
-                            t.ptilo.copied_e_1_search_link(
-                              ph1: engines[i].name,
-                            ),
-                            tone: VenireTone.success,
-                          );
-                        },
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 34),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                        ),
-                        child: Text(ptiloSettingTranslations(ctx).ptilo.copy),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: engines[i].url));
-                        },
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 34),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                        ),
-                        icon: const GlyphIcon(AppGlyphs.openExternal, size: 15),
-                        label: Text(ptiloL10n(ctx, '搜图', 'Search')),
-                      ),
                     ],
                   ),
                 ),
-              ),
-          ],
-        ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: FilledButton.tonalIcon(
+                    onPressed: () async {
+                      for (final engine in engines) {
+                        await openInBrowser(engine.url);
+                      }
+                      if (!ctx.mounted) return;
+                      VenireToast.show(
+                        ctx,
+                        ptiloL10n(
+                          ctx,
+                          '已在浏览器中打开全网 6 大引擎检索页面',
+                          'Opened all 6 reverse search pages in the browser',
+                        ),
+                        tone: VenireTone.success,
+                      );
+                    },
+                    icon: const GlyphIcon(AppGlyphs.openExternal, size: 16),
+                    label: Text(
+                      ptiloL10n(
+                        ctx,
+                        '一键全搜（打开全部 6 大引擎）',
+                        'Search All 6 Engines',
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                VenireDivider(
+                  height: 1,
+                  color: scheme.outlineVariant.withValues(alpha: 0.45),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  ptiloL10n(ctx, '独立引擎检索', 'Individual Engines'),
+                  style: tt.labelLarge?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (var i = 0; i < engines.length; i++)
+                  if (engines[i].name == 'IQDB' && controller != null)
+                    ListTile(
+                      title: const Text('IQDB'),
+                      subtitle: Text(iqdbText(ctx).notice),
+                      trailing: FilledButton.icon(
+                        key: const ValueKey('ptilo_iqdb_search'),
+                        icon: const Icon(Icons.image_search_rounded),
+                        label: Text(iqdbText(ctx).search),
+                        onPressed: imageUrl.isEmpty
+                            ? null
+                            : () => update(() => searching = true),
+                      ),
+                    )
+                  else
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: i < engines.length - 1 ? 8 : 0,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        engines[i].name,
+                                        style: tt.titleSmall?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: scheme.tertiaryContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          engines[i].badge,
+                                          style: tt.labelSmall?.copyWith(
+                                            fontSize: 10,
+                                            color: scheme.onTertiaryContainer,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    engines[i].desc,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tt.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            FilledButton.tonal(
+                              onPressed: () {
+                                Clipboard.setData(
+                                  ClipboardData(text: engines[i].url),
+                                );
+                                VenireToast.show(
+                                  ctx,
+                                  t.ptilo.copied_e_1_search_link(
+                                    ph1: engines[i].name,
+                                  ),
+                                  tone: VenireTone.success,
+                                );
+                              },
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                              ),
+                              child: Text(
+                                ptiloSettingTranslations(ctx).ptilo.copy,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.icon(
+                              onPressed: () => openInBrowser(engines[i].url),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                              ),
+                              icon: const GlyphIcon(
+                                AppGlyphs.openExternal,
+                                size: 15,
+                              ),
+                              label: Text(ptiloL10n(ctx, '搜图', 'Search')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          );
+        },
       );
     },
   );
+  if (context.mounted && selected != null) onOpenArtwork?.call(selected);
 }
 
 /// 1:1 对齐原版 `PtiloTagWorkspaceDialog.kt`：收藏标签、黑名单与一键检索。
@@ -689,9 +778,8 @@ Future<void> showPtiloTagWorkspaceDialog(
             t.ptilo.favorite_tags_controller_favoritetags_length(
               ph1: controller.favoriteTags.length,
             ),
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -724,9 +812,8 @@ Future<void> showPtiloTagWorkspaceDialog(
             t.ptilo.muted_tags_controller_mutedtags_length(
               ph1: controller.mutedTags.length,
             ),
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           if (controller.mutedTags.isEmpty)
@@ -747,7 +834,6 @@ Future<void> showPtiloTagWorkspaceDialog(
       ),
     ),
   );
-  if (context.mounted && selected != null) onOpenArtwork?.call(selected);
 }
 
 /// 1:1 对齐原版 `PtiloSubscriptionCenterDialog.kt` & `PtiloFollowingExportSheet.kt`。
@@ -781,10 +867,9 @@ Future<void> showPtiloSubscriptionCenterDialog(
           ),
           const SizedBox(height: 6),
           Text(
-            t.ptilo
-                .following_feed_loaded_controller_activefollowinglist_length(
-                  ph1: controller.activeFollowingList.length,
-                ),
+            t.ptilo.following_feed_loaded_controller_activefollowinglist_length(
+              ph1: controller.activeFollowingList.length,
+            ),
           ),
           const SizedBox(height: 12),
           FilledButton.tonalIcon(
