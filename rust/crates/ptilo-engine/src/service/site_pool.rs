@@ -1,4 +1,5 @@
 use super::*;
+mod tag_exchange;
 use ptilo_storage::{LocalCollectedArtworkRow, SqliteLocalPoolRepository};
 use rusqlite::OptionalExtension;
 use std::collections::{BTreeMap, HashSet};
@@ -11,6 +12,12 @@ impl VendorPixivService {
     ) -> Result<Value, PtiloError> {
         if method == "pool.collect" && params.get("items").is_some() {
             return collect(&self.local, params).map(envelope);
+        }
+        if method == "booru.tag_candidates" {
+            return tag_exchange::candidates(params).await.map(envelope);
+        }
+        if method == "booru.save_tag_search" {
+            return tag_exchange::save(params).await.map(envelope);
         }
         self.dispatch_media_and_tools(method, params).await
     }

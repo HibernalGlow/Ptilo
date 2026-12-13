@@ -250,10 +250,29 @@ pub fn try_dispatch_reader_and_mute(
                 })));
             }
             let (muted_tags, muted_users, muted_works) = load_mute_sets(conn)?;
+            let mut by_source = std::collections::HashMap::new();
+            let empty_ids = HashSet::new();
             let mut kept = Vec::with_capacity(items.len());
             let mut hidden = 0usize;
             for item in items {
-                if is_work_muted(&item, &muted_tags, &muted_users, &muted_works) {
+                let source = item["sourceId"].as_str().unwrap_or("pixiv");
+                let muted = if source.is_empty() || source == "pixiv" {
+                    is_work_muted(&item, &muted_tags, &muted_users, &muted_works)
+                } else {
+                    let tags = match by_source.entry(source.to_owned()) {
+                        std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                        std::collections::hash_map::Entry::Vacant(e) => e.insert(
+                            crate::search_presets_and_ranking::site_tags::load(
+                                conn, source, "muted",
+                            )?
+                            .into_iter()
+                            .map(|s| s.to_lowercase())
+                            .collect(),
+                        ),
+                    };
+                    is_work_muted(&item, tags, &empty_ids, &empty_ids)
+                };
+                if muted {
                     hidden += 1;
                 } else {
                     kept.push(item);
