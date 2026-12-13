@@ -28,6 +28,32 @@ final class _Wave3MockLiveTransport implements PtiloCoreTransport {
     result: {'ok': true, 'data': data},
   );
 
+  PtiloBridgeResponse _blacklistEval(Map<String, Object?> params) {
+    final rules = (params['rules'] as List? ?? const [])
+        .map((rule) => '$rule')
+        .toSet();
+    final posts = params['posts'] as List? ?? const [];
+    final kept = <Map<String, Object?>>[];
+    final hidden = <Map<String, Object?>>[];
+    for (final post in posts.whereType<Map>()) {
+      final tags = (post['tags'] as List? ?? const [])
+          .map((tag) => '$tag')
+          .toSet();
+      final matched = tags.where(rules.contains).toList();
+      if (matched.isEmpty) {
+        kept.add({'id': '${post['id']}'});
+      } else {
+        hidden.add({'id': '${post['id']}', 'matchedRules': matched});
+      }
+    }
+    return _ok({
+      'kept': kept,
+      'hidden': hidden,
+      'hiddenCount': hidden.length,
+      'keptCount': kept.length,
+    });
+  }
+
   @override
   Future<PtiloBridgeResponse> invoke(
     String method, [
@@ -94,18 +120,11 @@ final class _Wave3MockLiveTransport implements PtiloCoreTransport {
         ],
         'hasNextPage': true,
       }),
-      'booru.blacklist_eval' => _ok({
-        'kept': [
-          {'id': '9001'},
-        ],
-        'hidden': [
-          {
-            'id': '9002',
-            'matchedRules': ['bad_tag'],
-          },
-        ],
-        'hiddenCount': 1,
-        'keptCount': 1,
+      'booru.blacklist_eval' => _blacklistEval(params),
+      'tags.sites.set' => _ok({
+        'sourceId': params['sourceId'],
+        'kind': params['kind'],
+        'tags': params['enabled'] == true ? [params['tag']] : const <Object?>[],
       }),
       'booru.fanout_search' => _ok({
         'items': [
@@ -387,6 +406,7 @@ void main() {
       );
       addTearDown(controller.dispose);
       controller.mutedTags = ['bad_tag'];
+      await controller.setSiteTag('danbooru', 'bad_tag', muted: true);
 
       await controller.selectSearchSource('danbooru');
       final suggestions = await controller.autocompleteExternalTags('pt');
