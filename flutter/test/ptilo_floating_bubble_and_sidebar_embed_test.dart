@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -204,6 +205,111 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(activeTab, PtiloTab.search);
+    },
+  );
+
+  testWidgets(
+    'right-click context menu on sidebar bubbles supports close above, close below, close others, and close all',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final bubbles = WorkspaceBubbleController();
+      addTearDown(bubbles.dispose);
+      for (var i = 1; i <= 5; i++) {
+        bubbles.openArtist(
+          artistId: '$i',
+          artistName: '画师 $i',
+          initialWindowMode: WorkspaceWindowMode.floating,
+        );
+      }
+
+      await tester.pumpWidget(
+        _wrap(
+          PtiloNavigationShell(
+            activeTab: PtiloTab.discover,
+            sidebarExpanded: true,
+            bubbleController: bubbles,
+            embedBubblesInSidebar: true,
+            onTabSelect: (_) {},
+            onToggleSidebarExpand: () {},
+            onCustomizeNavigation: () {},
+            onSelectBubble: bubbles.selectWorkspace,
+            onDismissBubble: bubbles.dismissWorkspace,
+            body: const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 当前列表顺序：artist:5, artist:4, artist:3, artist:2, artist:1（最近打开在前）
+      final midId = bubbles.workspaces[2].workspaceId;
+      final midFinder = find.byKey(
+        ValueKey('sidebar_workspace_bubble_$midId'),
+      );
+      expect(midFinder, findsOneWidget);
+
+      // 右键中间气泡 -> 关闭上方（应关闭前 2 个）
+      await tester.tap(midFinder, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('bubble_ctx_close_before')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('bubble_ctx_close_after')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('bubble_ctx_close_others')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('bubble_ctx_close_all')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('bubble_ctx_close_before')));
+      await tester.pumpAndSettle();
+      expect(bubbles.workspaces.length, 3);
+      expect(bubbles.workspaces.first.workspaceId, midId);
+
+      // 右键第一个气泡 -> 关闭下方（应关闭后 2 个，仅剩当前气泡）
+      await tester.tap(midFinder, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('bubble_ctx_close_after')));
+      await tester.pumpAndSettle();
+      expect(bubbles.workspaces.map((w) => w.workspaceId), [midId]);
+
+      // 再打开两个气泡并验证关闭其他与关闭全部
+      bubbles.openArtist(
+        artistId: '10',
+        artistName: '画师 10',
+        initialWindowMode: WorkspaceWindowMode.floating,
+      );
+      bubbles.openArtist(
+        artistId: '11',
+        artistName: '画师 11',
+        initialWindowMode: WorkspaceWindowMode.floating,
+      );
+      await tester.pumpAndSettle();
+      expect(bubbles.workspaces.length, 3);
+
+      await tester.tap(midFinder, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('bubble_ctx_close_others')));
+      await tester.pumpAndSettle();
+      expect(bubbles.workspaces.map((w) => w.workspaceId), [midId]);
+
+      await tester.tap(midFinder, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('bubble_ctx_close_all')));
+      await tester.pumpAndSettle();
+      expect(bubbles.workspaces, isEmpty);
     },
   );
 }

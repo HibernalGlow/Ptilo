@@ -73,6 +73,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
   }
 
   Future<void> toggleBookmark(PtiloArtworkItem art) async {
+    final scope = similarity.scope;
     final wasBookmarked = bookmarkedIds.contains(art.id);
     if (wasBookmarked && !bookmarkAllowUnbookmark) {
       return;
@@ -107,17 +108,19 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         _safeCall(() => stateStore.setBookmarked(art.id, !wasBookmarked)),
       );
     }
+    var persisted = false;
     if (art.numericId > 0 && sourceCapabilities.isPixivBacked(art.sourceId)) {
-      await _safeCall(() {
+      await _safeCall(() async {
         final restrict = bookmarkPrivateByDefault ? 'private' : 'public';
         if (art.mediaType == PtiloMediaLens.novel) {
           return wasBookmarked
               ? client.removeNovelBookmark(art.numericId)
               : client.addNovelBookmark(art.numericId, restrict: restrict);
         }
-        return wasBookmarked
+        await (wasBookmarked
             ? client.removeBookmark(art.numericId)
-            : client.addBookmark(art.numericId, restrict: restrict);
+            : client.addBookmark(art.numericId, restrict: restrict));
+        persisted = true;
       });
     } else if (isLiveBackend && art.id.trim().isNotEmpty) {
       final engine =
@@ -128,35 +131,85 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
       final baseUrl = creds.customBaseUrl.trim().isNotEmpty
           ? creds.customBaseUrl.trim()
           : source?.descriptor.baseUrl;
-      await _safeCall(
-        () => client.syncToggleSourceBookmarkRust(
-          canonicalKey: '${art.sourceId}:${art.id}',
-          bookmarked: !wasBookmarked,
-          sourceId: art.sourceId,
-          nativeId: art.id,
-          engine: engine,
-          baseUrl: baseUrl,
-          sourceDisplayName: source?.descriptor.displayName ?? art.sourceId,
-          title: art.title,
-          authorName: art.artistName,
-          authorTag: art.artistId,
-          width: art.width,
-          height: art.height,
-          pageCount: art.pageCount,
-          previewUrl: art.previewUrl,
-          pageUrls: art.resolvedMediaUrls,
-          tags: art.tags,
-          rating: art.isR18 ? 'e' : 's',
-          score: art.bookmarkCount,
-          favoriteCount: art.bookmarkCount,
-          sourceUrl: externalExtrasCache[art.id]?.sourceUrl,
-          mediaType: art.mediaType.apiValue,
-          mediaHeaders: art.mediaHeaders,
-          cookie: creds.cookie,
-          apiKey: creds.apiKey,
-          login: creds.username,
-        ),
-      );
+      if (PtiloQjsSiteBridge.supports(art.sourceId, 'toggleFavorite') &&
+          creds.cookie.trim().isNotEmpty &&
+          PtiloQjsSiteBridge.canHandle(art.sourceId)) {
+        final key = '${art.sourceId}:${art.id}';
+        final local = await _safeCall(
+          () => wasBookmarked
+              ? client.removeLocalSourceBookmark(canonicalKey: key)
+              : client.addLocalSourceBookmark({
+                  'canonicalKey': key,
+                  'sourceId': art.sourceId,
+                  'nativeId': art.id,
+                  'sourceDisplayName':
+                      source?.descriptor.displayName ?? art.sourceId,
+                  'title': art.title,
+                  'authorName': art.artistName,
+                  'authorTag': art.artistId,
+                  'width': art.width,
+                  'height': art.height,
+                  'pageCount': art.pageCount,
+                  'previewUrl': art.previewUrl,
+                  'pageUrls': art.resolvedMediaUrls,
+                  'tags': art.tags,
+                  'rating': art.isR18 ? 'e' : 's',
+                  'score': art.bookmarkCount,
+                  'favoriteCount': art.bookmarkCount,
+                  'sourceUrl': externalExtrasCache[art.id]?.sourceUrl,
+                  'mediaType': art.mediaType.apiValue,
+                  'mediaHeaders': art.mediaHeaders,
+                }),
+        );
+        persisted = local != null;
+        await _safeCall(
+          () => PtiloQjsSiteBridge.invokeCapability(
+            sourceId: art.sourceId,
+            credentials: creds,
+            baseUrl: baseUrl,
+            method: 'toggleFavorite',
+            arguments: {'postId': art.id, 'favorite': !wasBookmarked},
+          ),
+        );
+      } else {
+        final local = await _safeCall(
+          () => client.syncToggleSourceBookmarkRust(
+            canonicalKey: '${art.sourceId}:${art.id}',
+            bookmarked: !wasBookmarked,
+            sourceId: art.sourceId,
+            nativeId: art.id,
+            engine: engine,
+            baseUrl: baseUrl,
+            sourceDisplayName: source?.descriptor.displayName ?? art.sourceId,
+            title: art.title,
+            authorName: art.artistName,
+            authorTag: art.artistId,
+            width: art.width,
+            height: art.height,
+            pageCount: art.pageCount,
+            previewUrl: art.previewUrl,
+            pageUrls: art.resolvedMediaUrls,
+            tags: art.tags,
+            rating: art.isR18 ? 'e' : 's',
+            score: art.bookmarkCount,
+            favoriteCount: art.bookmarkCount,
+            sourceUrl: externalExtrasCache[art.id]?.sourceUrl,
+            mediaType: art.mediaType.apiValue,
+            mediaHeaders: art.mediaHeaders,
+            cookie: creds.cookie,
+            apiKey: creds.apiKey,
+            login: creds.username,
+          ),
+        );
+        persisted = local != null;
+      }
+    }
+    if (!_disposed &&
+        persisted &&
+        isLiveBackend &&
+        scope == similarity.scope &&
+        bookmarkedIds.contains(art.id) != wasBookmarked) {
+      similarity.change(art, remove: wasBookmarked);
     }
     if (!wasBookmarked) {
       if (bookmarkAutoFollowAfterStar &&
@@ -203,11 +256,48 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     }
   }
 
+  void bindCreatorFavorites(PtiloPawchiveAccountController account) {
+    pawchiveAccount = account;
+    account.bindWorkspace();
+    account.settingsStore.addListener(_applyCreatorFavorites);
+    _applyCreatorFavorites();
+  }
+
+  void _applyCreatorFavorites() {
+    final account = pawchiveAccount;
+    if (_disposed ||
+        account == null ||
+        !account.settingsStore.hasKey(ptiloPawchiveCreatorsKey)) {
+      return;
+    }
+    final next = account.creatorHandles.toSet();
+    final old = followedArtistIds
+        .where((id) => id.startsWith('booru:pawchive:'))
+        .toSet();
+    if (old.length == next.length && old.containsAll(next)) return;
+    followedArtistIds
+      ..removeAll(old)
+      ..addAll(next);
+    _notifyWorkspaceListeners();
+  }
+
   Future<void> toggleFollowArtist(
     String artistId, {
     String? artistName,
     String? avatarUrl,
   }) async {
+    if (artistId.trim().isEmpty) return;
+    final account = pawchiveAccount;
+    final creator = externalCreatorHandle(artistId);
+    if (account != null && creator?.engine == 'pawchive') {
+      final success = await account.toggleCreatorFavorite(
+        service: creator!.service,
+        id: creator.creatorId,
+        name: artistName ?? '',
+      );
+      if (!_disposed && !success) onFollowFailure?.call();
+      return;
+    }
     final wasFollowed = followedArtistIds.contains(artistId);
     if (wasFollowed) {
       followedArtistIds.remove(artistId);
@@ -259,22 +349,111 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
       final baseUrl = creds.customBaseUrl.trim().isNotEmpty
           ? creds.customBaseUrl.trim()
           : source?.descriptor.baseUrl;
-      await _safeCall(
-        () => client.toggleSourceFollowRemoteRust(
-          canonicalKey: artistId,
-          following: !wasFollowed,
-          sourceId: sourceId,
-          engine: engine,
-          baseUrl: baseUrl,
-          service: service.isNotEmpty ? service : null,
-          artistId: rawArtistId,
-          artistName: artistName,
-          avatarUrl: avatarUrl,
-          cookie: creds.cookie,
-          apiKey: creds.apiKey,
-          login: creds.username,
-        ),
+      if (PtiloQjsSiteBridge.supports(sourceId, 'toggleFollow') &&
+          service.isNotEmpty &&
+          creds.cookie.trim().isNotEmpty &&
+          PtiloQjsSiteBridge.canHandle(sourceId)) {
+        await _safeCall(
+          () => client.transport.invoke(
+            wasFollowed ? 'source_follow.remove' : 'source_follow.add',
+            {
+              'canonicalKey': artistId,
+              'sourceId': sourceId,
+              'service': service,
+              'artistId': rawArtistId,
+              'artistName': artistName,
+              'avatarUrl': avatarUrl,
+            },
+          ),
+        );
+        await _safeCall(
+          () => PtiloQjsSiteBridge.invokeCapability(
+            sourceId: sourceId,
+            credentials: creds,
+            baseUrl: baseUrl,
+            method: 'toggleFollow',
+            arguments: {
+              'service': service,
+              'creatorId': rawArtistId,
+              'following': !wasFollowed,
+            },
+          ),
+        );
+      } else {
+        await _safeCall(
+          () => client.toggleSourceFollowRemoteRust(
+            canonicalKey: artistId,
+            following: !wasFollowed,
+            sourceId: sourceId,
+            engine: engine,
+            baseUrl: baseUrl,
+            service: service.isNotEmpty ? service : null,
+            artistId: rawArtistId,
+            artistName: artistName,
+            avatarUrl: avatarUrl,
+            cookie: creds.cookie,
+            apiKey: creds.apiKey,
+            login: creds.username,
+          ),
+        );
+      }
+    }
+  }
+
+  String? uploaderSite(String sourceId) {
+    final site = VenireQjsSitePluginRegistry.instance
+        .bySourceId(sourceId)
+        ?.sourceId;
+    return site == 'gelbooru' || site == 'danbooru' ? site : null;
+  }
+
+  Future<bool> toggleUploaderFollow(String sourceId, String name) async {
+    final site = uploaderSite(sourceId);
+    name = name.trim();
+    if (site == null || name.isEmpty || _disposed) return false;
+    final key = (site, name.toLowerCase());
+    if (!pendingUploaderFollows.add(key)) return false;
+    final following = !followedUploaders.containsKey(key);
+    _notifyWorkspaceListeners();
+    try {
+      await client.setLocalUploaderFollow(
+        sourceId: site,
+        name: name,
+        following: following,
       );
+      if (_disposed) return false;
+      uploaderFollowRevision++;
+      if (following) {
+        followedUploaders[key] = name;
+      } else {
+        followedUploaders.remove(key);
+      }
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      pendingUploaderFollows.remove(key);
+      if (!_disposed) _notifyWorkspaceListeners();
+    }
+  }
+
+  Future<void> searchUploader(
+    String sourceId,
+    String name, {
+    ValueChanged<String>? openSearch,
+  }) async {
+    if (uploaderSite(sourceId) == null || name.trim().isEmpty) return;
+    if (activeSearchSourceId != sourceId ||
+        activeExternalPopularRange != null) {
+      await selectSearchSource(sourceId, refresh: false);
+    }
+    if (_disposed || activeSearchSourceId != sourceId) return;
+    final query = 'user:${name.trim().replaceAll(RegExp(r'\s+'), '_')}';
+    if (openSearch != null) {
+      openSearch(query);
+    } else {
+      setSearchQuery(query, triggerExternal: false);
+      await executeRemoteSearch(refresh: true);
     }
   }
 
@@ -294,7 +473,9 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         cleanSource,
       );
       final creds = sourceRegistry.credentialsFor(cleanSource);
-      if ((engine == 'pawchive' || engine == 'creator_archive') &&
+      if (engine == 'pawchive' && pawchiveAccount != null) {
+        await pawchiveAccount!.restore();
+      } else if ((engine == 'pawchive' || engine == 'creator_archive') &&
           creds.cookie.trim().isNotEmpty) {
         final source = sourceRegistry.byId(cleanSource);
         final baseUrl = creds.customBaseUrl.trim().isNotEmpty
@@ -310,21 +491,48 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         );
       }
     }
+    final revision = uploaderFollowRevision;
+    final followSource = uploaderSite(cleanSource ?? '') ?? cleanSource;
     final results = await Future.wait([
-      _safeCall(() => client.listSourceFollowsRust(sourceId: cleanSource)),
+      _safeCall(() => client.listSourceFollowsRust(sourceId: followSource)),
       _safeCall(() => client.listSourceBookmarksRust(sourceId: cleanSource)),
     ]);
+    if (_disposed) return;
     var changed = false;
     final followsMap = results[0];
     final followItems = followsMap?['items'];
     if (followItems is List) {
+      final restored = <(String, String), String>{};
       for (final raw in followItems) {
         if (raw is Map) {
           final key = (raw['canonicalKey'] as String?)?.trim() ?? '';
+          if (key.startsWith('uploader:')) {
+            final site = uploaderSite(raw['sourceId'] as String? ?? '');
+            final name = (raw['artistName'] as String? ?? '').trim();
+            if (site != null &&
+                name.isNotEmpty &&
+                raw['service'] == 'uploader') {
+              restored[(site, name.toLowerCase())] = name;
+            }
+            continue;
+          }
+          if (key.startsWith('booru:pawchive:') &&
+              pawchiveAccount?.settingsStore.hasKey(ptiloPawchiveCreatorsKey) ==
+                  true) {
+            continue;
+          }
           if (key.isNotEmpty && followedArtistIds.add(key)) {
             changed = true;
           }
         }
+      }
+      if (revision == uploaderFollowRevision) {
+        final old = followedUploaders.length;
+        followedUploaders.removeWhere(
+          (k, _) => followSource == null || k.$1 == followSource,
+        );
+        followedUploaders.addAll(restored);
+        changed |= old != followedUploaders.length || restored.isNotEmpty;
       }
     }
     final bookmarksMap = results[1];

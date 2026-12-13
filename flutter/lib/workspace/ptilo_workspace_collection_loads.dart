@@ -32,7 +32,7 @@ extension PtiloWorkspaceCollectionLoads on PtiloWorkspaceController {
         _bookmarkHistoryRequest?.token == token;
     final results = await Future.wait([
       _safeCall(() => client.listBookmarks(limit: 40)),
-      _safeCall(() => client.listBrowseHistory(limit: 60)),
+      _safeCall(() => client.listBrowseHistory(limit: 200)),
       _safeCall(() => client.listWatchLater(accountId: accountId)),
     ]);
     if (!current()) return;
@@ -70,5 +70,57 @@ extension PtiloWorkspaceCollectionLoads on PtiloWorkspaceController {
   void _invalidateBookmarkHistory() {
     _loadedBookmarkHistoryAccount = null;
     _bookmarkHistoryRequest = null;
+  }
+
+  /// 记录作品浏览历史：先即时置顶更新内存列表并刷新 UI，再异步持久化至 Rust SQLite。
+  Future<void> recordBrowseHistory(PtiloArtworkItem art) async {
+    if (_disposed) return;
+    final workId = art.numericId;
+    if (workId <= 0) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final item = PtiloBrowseHistoryItem(
+      workId: workId,
+      title: art.title,
+      authorId: art.numericArtistId,
+      authorName: art.artistName,
+      coverUrl: art.previewUrl,
+      workType: art.mediaType.apiValue,
+      visitedAt: nowMs,
+      pageCount: art.pageCount < 1 ? 1 : art.pageCount,
+      tags: List<String>.from(art.tags),
+      sourceId: art.sourceId.isEmpty ? 'pixiv' : art.sourceId,
+    );
+    final updated = <PtiloBrowseHistoryItem>[
+      item,
+      for (final h in browseHistory)
+        if (!(h.workId == workId && h.sourceId == item.sourceId)) h,
+    ];
+    browseHistory = updated.length > 200 ? updated.sublist(0, 200) : updated;
+    _notifyWorkspaceListeners();
+    if (!isLiveBackend) return;
+    await _safeCall(
+      () => client.addBrowseHistory(
+        workId: workId,
+        workType: item.workType,
+        title: item.title,
+        authorId: item.authorId,
+        authorName: item.authorName,
+        coverUrl: item.coverUrl,
+        pageCount: item.pageCount,
+        tags: item.tags,
+        sourceId: item.sourceId,
+      ),
+    );
+    if (!_disposed) scheduleDebouncedCloudAutoSync();
+  }
+
+  /// 清空浏览历史并同步清理 Rust SQLite 记录。
+  Future<void> clearBrowseHistory() async {
+    if (_disposed) return;
+    browseHistory = const [];
+    _notifyWorkspaceListeners();
+    if (!isLiveBackend) return;
+    await _safeCall(() => client.clearBrowseHistory());
+    if (!_disposed) scheduleDebouncedCloudAutoSync();
   }
 }

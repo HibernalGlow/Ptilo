@@ -38,6 +38,16 @@ final class PtiloSortRule {
 
   Map<String, Object?> toJson() => {'field': field, 'descending': descending};
 
+  static PtiloSortRule? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final field = raw['field']?.toString().trim() ?? '';
+    if (field.isEmpty) return null;
+    return PtiloSortRule(
+      field: field,
+      descending: raw['descending'] is bool ? raw['descending'] as bool : true,
+    );
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PtiloSortRule &&
@@ -96,6 +106,15 @@ final class PtiloFormulaWeights {
     'views': views,
     'rate': rate,
   };
+
+  factory PtiloFormulaWeights.fromJson(Object? raw) {
+    if (raw is! Map) return PtiloFormulaWeights.balanced;
+    return PtiloFormulaWeights(
+      bookmarks: (raw['bookmarks'] as num?)?.toDouble() ?? 1.0,
+      views: (raw['views'] as num?)?.toDouble() ?? 0.01,
+      rate: (raw['rate'] as num?)?.toDouble() ?? 100.0,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -387,6 +406,63 @@ final class PtiloUnifiedFilter {
     hideBookmarked: hideBookmarked ?? this.hideBookmarked,
     applyMutes: applyMutes ?? this.applyMutes,
   );
+
+  Map<String, Object?> toJson() => {
+    if (query.isNotEmpty) 'query': query,
+    if (tag != null && tag!.isNotEmpty) 'tag': tag,
+    if (sort != 'default' && sort.isNotEmpty) 'sort': sort,
+    if (sortRules.isNotEmpty)
+      'sortRules': [for (final r in sortRules) r.toJson()],
+    if (formulaWeights != PtiloFormulaWeights.balanced)
+      'formulaWeights': formulaWeights.toJson(),
+    if (usersThreshold != 'none') 'usersThreshold': usersThreshold,
+    if (minBookmarks != null) 'minBookmarks': minBookmarks,
+    if (maxBookmarks != null) 'maxBookmarks': maxBookmarks,
+    if (timeRange != 'all') 'timeRange': timeRange,
+    if (startDate != null && startDate!.isNotEmpty) 'startDate': startDate,
+    if (endDate != null && endDate!.isNotEmpty) 'endDate': endDate,
+    if (ratioPattern != 'all') 'ratioPattern': ratioPattern,
+    if (resolutionBucket != 'all') 'resolutionBucket': resolutionBucket,
+    if (workType != 'all') 'workType': workType,
+    if (aiMode != 'all') 'aiMode': aiMode,
+    if (r18Mode != 'all') 'r18Mode': r18Mode,
+    if (hideBookmarked) 'hideBookmarked': true,
+    if (applyMutes) 'applyMutes': true,
+  };
+
+  factory PtiloUnifiedFilter.fromJson(Object? raw) {
+    if (raw is! Map) return PtiloUnifiedFilter.empty;
+    final rawRules = raw['sortRules'];
+    final rules = <PtiloSortRule>[];
+    if (rawRules is List) {
+      for (final entry in rawRules) {
+        final parsed = PtiloSortRule.fromJson(entry);
+        if (parsed != null) rules.add(parsed);
+      }
+    }
+    return PtiloUnifiedFilter(
+      query: raw['query']?.toString() ?? '',
+      tag: raw['tag']?.toString(),
+      sort: raw['sort']?.toString() ?? 'default',
+      sortRules: rules,
+      formulaWeights: raw['formulaWeights'] != null
+          ? PtiloFormulaWeights.fromJson(raw['formulaWeights'])
+          : PtiloFormulaWeights.balanced,
+      usersThreshold: raw['usersThreshold']?.toString() ?? 'none',
+      minBookmarks: (raw['minBookmarks'] as num?)?.toInt(),
+      maxBookmarks: (raw['maxBookmarks'] as num?)?.toInt(),
+      timeRange: raw['timeRange']?.toString() ?? 'all',
+      startDate: raw['startDate']?.toString(),
+      endDate: raw['endDate']?.toString(),
+      ratioPattern: raw['ratioPattern']?.toString() ?? 'all',
+      resolutionBucket: raw['resolutionBucket']?.toString() ?? 'all',
+      workType: raw['workType']?.toString() ?? 'all',
+      aiMode: raw['aiMode']?.toString() ?? 'all',
+      r18Mode: raw['r18Mode']?.toString() ?? 'all',
+      hideBookmarked: raw['hideBookmarked'] == true,
+      applyMutes: raw['applyMutes'] == true,
+    );
+  }
 
   static bool _rulesEqual(List<PtiloSortRule> a, List<PtiloSortRule> b) {
     if (identical(a, b)) return true;

@@ -31,7 +31,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   void _onSelectTab(PtiloTab tab, {bool asRoot = false, bool prepare = true}) {
     _controller.bubbles.unfocusToMain();
     final isChangingTab = tab != _activeTab;
-    setState(() {
+    _updateWorkspace(() {
       if (asRoot) {
         _tabHistory.clear();
       } else if (isChangingTab) {
@@ -43,9 +43,83 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     if (isChangingTab && prepare) _prepareTab(tab);
   }
 
-  void _prepareTab(PtiloTab tab) {
+  Widget _withWorkspaceGestures(BuildContext context, Widget shellContent) =>
+PtiloGestureCommandLayer(
+          store: _controller.gestureStore,
+          controller: _controller,
+          activeArtwork: _selectedDetail,
+          onScrollToTop: () {
+            final primary = PrimaryScrollController.maybeOf(context);
+            if (primary != null && primary.hasClients) {
+              primary.animateTo(
+                0,
+                duration: VenireMotion.defaultEffects,
+                curve: VenireMotion.standardSpatialCurve,
+              );
+            }
+          },
+          onNavigateBack: () {
+            final action = _currentBackAction();
+            if (action != null) {
+              _dispatchStructuredBack(action);
+            } else {
+              _backToPreviousTab();
+            }
+          },
+          onRefreshCurrent: () {
+            switch (_activeTab) {
+              case PtiloTab.discover:
+                unawaited(_controller.refreshDiscoverShelves());
+              case PtiloTab.recommend:
+                if (_workspaceRegistry.activeWorkspace?.hasPluginHome ??
+                    false) {
+                  _siteHomeKey.currentState?.refresh();
+                } else {
+                  unawaited(_controller.loadRecommendFeed(refresh: true));
+                }
+              case PtiloTab.ranking:
+                unawaited(
+                  _controller.loadRankingFeed(
+                    _controller.activeRanking,
+                    refresh: true,
+                  ),
+                );
+              case PtiloTab.following:
+                if (_workspaceRegistry.activeWorkspace?.resolveDefaultSearchInstanceId() == 'pawchive') {
+                  unawaited(_controller.pawchiveAccount?.restore());
+                } else {
+                  unawaited(_controller.loadFollowingFeed(refresh: true));
+                }
+              case PtiloTab.library:
+              case PtiloTab.keep:
+              case PtiloTab.watchLater:
+                unawaited(_controller.loadBookmarksAndHistory(refresh: true));
+              default:
+                unawaited(_controller.hydrateFromBackend());
+            }
+          },
+          onOpenSearch: () => _openSpecialPanelOrTab(
+            PtiloTab.search,
+            SpecialPanelKind.search,
+            'navigation.searchInBubble',
+          ),
+          onOpenSettings: () => _openSpecialPanelOrTab(
+            PtiloTab.settings,
+            SpecialPanelKind.settings,
+            'navigation.settingsInBubble',
+          ),
+          child: shellContent,
+        );
+
+  void _prepareTab(PtiloTab tab, {bool restorePawchive = true}) {
     switch (tab) {
       case PtiloTab.following:
+        if (_workspaceRegistry.activeWorkspace?.resolveDefaultSearchInstanceId() == 'pawchive') {
+          if (restorePawchive) {
+            unawaited(_controller.pawchiveAccount?.restore());
+          }
+          return;
+        }
         _controller.loadAuxiliaryRecommendations(
           PtiloRecommendationType.artist,
           onEnter: true,
@@ -54,6 +128,8 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
           _controller.loadFollowingFeed(refresh: true);
         }
       case PtiloTab.library:
+      case PtiloTab.keep:
+      case PtiloTab.watchLater:
         _controller.loadBookmarksAndHistory(refresh: false);
       case PtiloTab.ranking:
         if (_controller.rankingItems.isEmpty) {
@@ -122,7 +198,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
   }) async {
     final session =
         preloadedSession ?? await _workspaceRegistry.getSession(active.id);
-    if (!mounted) return;
+    if (!mounted || active.id != _workspaceRegistry.activeWorkspaceId) return;
 
     // 1. 无损恢复搜索词与默认/上次图源（严格受目标空间绑定实例约束）
     final savedQuery = session['searchQuery']?.toString();
@@ -137,7 +213,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
         (scope != PtiloWorkspaceGalleryScopes.single && enabledIds.length > 1)
         ? 'all_prisma'
         : active.resolveDefaultSearchInstanceId();
-    final targetSrc =
+    final requestedSrc =
         (savedSrc != null &&
             savedSrc.isNotEmpty &&
             (enabledIds.isEmpty ||
@@ -145,6 +221,9 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
                 (savedSrc == 'all_prisma' && enabledIds.length > 1)))
         ? savedSrc
         : scopeDefault;
+    final targetSrc = requestedSrc != null && active.hasPluginHome
+        ? PtiloSiteProtocol.resolveInstance(_controller.sourceRegistry, requestedSrc)
+        : requestedSrc;
     final savedFeedMode = (session['activeExternalFeedMode'] as num?)?.toInt();
     if (targetSrc != null &&
         targetSrc.isNotEmpty &&
@@ -204,7 +283,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
       }
     }
     if (target == null || target == _activeTab) return;
-    setState(() => _activeTab = target!);
+    _updateWorkspace(() => _activeTab = target!);
     _persistActiveTab();
   }
 
@@ -212,6 +291,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     final active = _workspaceRegistry.activeWorkspace;
     final dockConfig = PtiloDockConfig.fromSettings(
       _settingsStore,
+      workspace: active,
       fallbackExpanded: _sidebarExpanded,
     );
     final allowedMobile = [
@@ -242,16 +322,17 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
     }
     target ??= _resolveFallbackHomeTab();
     if (target == _activeTab) return;
-    setState(() => _activeTab = target!);
+    _updateWorkspace(() => _activeTab = target!);
     _persistActiveTab();
   }
 
-  void _openRecommendR18() => setState(() {
+  void _openRecommendR18() => _updateWorkspace(() {
     _visitedRecommendR18 = true;
     _showRecommendR18 = true;
   });
 
-  void _closeRecommendR18() => setState(() => _showRecommendR18 = false);
+  void _closeRecommendR18() =>
+      _updateWorkspace(() => _showRecommendR18 = false);
 
   PtiloStructuralBackAction? _currentBackAction() =>
       resolvePtiloStructuralBackAction(
@@ -259,7 +340,10 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
         isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
         hasModalDetail: _selectedDetail != null,
         hasQuickHub: _quickHubOpen,
-        hasRecommendR18: _activeTab == PtiloTab.recommend && _showRecommendR18,
+        hasRecommendR18:
+            _activeTab == PtiloTab.recommend &&
+            _showRecommendR18 &&
+            !(_workspaceRegistry.activeWorkspace?.hasPluginHome ?? false),
         hasTabHistory: _tabHistory.isNotEmpty,
         confirmExitEnabled:
             !widget.embedded &&
@@ -283,7 +367,7 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
       if (!mounted || wasConsumed) return;
       switch (action) {
         case PtiloStructuralBackAction.closeQuickHub:
-          setState(() => _quickHubOpen = false);
+          _updateWorkspace(() => _quickHubOpen = false);
         case PtiloStructuralBackAction.collapseBubbleBar:
           _controller.bubbles.setBarState(BubbleBarVisualState.collapsed);
         case PtiloStructuralBackAction.navigateBackInWorkspace:

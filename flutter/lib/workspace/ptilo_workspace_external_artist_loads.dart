@@ -79,19 +79,32 @@ extension PtiloWorkspaceExternalArtistLoads on PtiloWorkspaceController {
         PtiloExternalArtistSection.announcements =>
           'pawchive.creator_announcements',
       };
-      final resp = await _safeCall(
-        () => client.transport.invoke(method, {
-          'engine': handle.engine,
-          'sourceId': handle.engine,
-          'service': handle.service,
-          'artistId': handle.creatorId,
-        }),
+      final result = await PtiloQjsSiteBridge.creator(
+        sourceRegistry,
+        handle.engine,
+        service: handle.service,
+        creatorId: handle.creatorId,
+        method: switch (section) {
+          PtiloExternalArtistSection.tags => 'creatorTags',
+          PtiloExternalArtistSection.links => 'creatorLinks',
+          PtiloExternalArtistSection.announcements => 'creatorAnnouncements',
+        },
       );
+      final resp = result?['items'] is List
+          ? null
+          : await _safeCall(
+              () => client.transport.invoke(method, {
+                'engine': handle.engine,
+                'sourceId': handle.engine,
+                'service': handle.service,
+                'artistId': handle.creatorId,
+              }),
+            );
       if (_disposed) return;
       final raw = resp?.result is Map
           ? ((resp!.result as Map)['data'] ?? resp.result)
           : null;
-      final items = raw is Map ? raw['items'] : raw;
+      final items = result?['items'] ?? (raw is Map ? raw['items'] : raw);
       if (items is List) {
         cache[artistId] = [
           for (final m in items.whereType<Map>()) Map<String, Object?>.from(m),

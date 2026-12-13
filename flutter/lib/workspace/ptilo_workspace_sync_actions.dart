@@ -27,7 +27,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     if (!isLiveBackend) return;
     await hydrateSearchAndPresetsFromBackend();
     final results = await Future.wait([
-      _safeCall(() => client.listBrowseHistory()),
+      _safeCall(() => client.listBrowseHistory(limit: 200)),
       _safeCall(() => client.listWatchLater(accountId: activeAccountId)),
       _safeCall(() => client.getMutes()),
       _safeCall(() => client.listLocalPools()),
@@ -297,6 +297,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     String artistName, {
     WorkspaceWindowMode? initialWindowMode,
   }) {
+    if (artistId.trim().isEmpty) return;
     bookmarkCue.dismiss();
     var resolvedMode = initialWindowMode;
     if (resolvedMode == null) {
@@ -339,6 +340,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     PtiloArtworkItem novel, {
     WorkspaceWindowMode initialWindowMode = WorkspaceWindowMode.floating,
   }) {
+    unawaited(recordBrowseHistory(novel));
     final workspaceId = novel.id.startsWith('novel:')
         ? novel.id
         : 'novel:${novel.id}';

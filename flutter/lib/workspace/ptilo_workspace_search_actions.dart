@@ -457,7 +457,6 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
     try {
       await _safeCall(() => client.markSearchPresetReadRust(presetId));
-      unawaited(refreshLocalRankingRun(presetId));
       final f = collectionFilterFor('local_ranking:$presetId');
       final res = await client.listLocalRankingWorksRust(
         presetId: presetId,
@@ -469,8 +468,10 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
         endDate: f.endDate,
         sortRules: [for (final r in f.effectiveSortRules) r.toJson()],
       );
+      if (_disposed || activeSearchPresetId != presetId) return;
       localRankingTotalCount = (res['totalCount'] as num?)?.toInt() ?? 0;
       localRankingItems = _mapLocalRankingItems(res['items']);
+      unawaited(refreshLocalRankingRun(presetId, resumePending: true));
     } catch (e) {
       lastLocalRankingError = '$e';
     } finally {
@@ -493,6 +494,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
 
   Future<void> clearLocalRankingForPreset(String presetId) async {
     if (isLiveBackend) {
+      await controlLocalRankingRun(presetId, 'cancel');
       await _safeCall(() => client.clearLocalRankingPresetRust(presetId));
     }
     if (activeSearchPresetId == presetId) {

@@ -2,6 +2,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 
 import 'dart:async';
+import 'ptilo_bookmark_similarity.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_site_credential_vault.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -28,19 +30,21 @@ import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_presentation_settings.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommend_history_controller.dart';
-import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart'
-    show buildPtiloMediaRequest;
 import 'package:ptilo_flutter/core/ptilo_lru_cache.dart';
 import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 import 'package:ptilo_flutter/workspace/ptilo_rust_external_sources.dart';
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_download_opener.dart';
 
 export 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 export 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 
 part 'ptilo_workspace_controller_actions.dart';
+part 'ptilo_workspace_download_enqueue.dart';
+part 'ptilo_workspace_hydration.dart';
 part 'ptilo_workspace_download_notify.dart';
 part 'ptilo_workspace_sync_actions.dart';
 part 'ptilo_workspace_user_actions.dart';
@@ -78,13 +82,14 @@ final class PtiloWorkspaceController extends ChangeNotifier
           registry: this.sourceRegistry,
         );
     registerPtiloRustSources(this.sourceRegistry);
+    PtiloQjsSiteBridge.ensureBuiltInPluginsRegistered();
     attachExternalSourceListener();
     // 唯一作品打开与下载入口：任何创作者页点作品/批量下载都进 Ptilo 详情页与下载队列。
     VenireCreatorPageHost.registerWorkOpener(_openHostedWork);
     VenireCreatorPageHost.registerWorksDownloader(_downloadHostedWorks);
     gestureStore.addListener(_notifyWorkspaceListeners);
     bubbles.addListener(_discardClosedBubbleLoads);
-    bubbles.addListener(() => this._scheduleBubbleSave());
+    bubbles.addListener(_scheduleBubbleSave);
     _stateStoreSub = stateStore.stream.listen(_onCruxStateSnapshot);
     quickReview.onPersistError = (accountId, error) {
       if (!_disposed && _activeReviewAccountId == accountId) {
@@ -156,11 +161,13 @@ final class PtiloWorkspaceController extends ChangeNotifier
   }
 
   final CapabilityDispatcher? dispatcher;
+  @override
   final PtiloCoreClient client;
   late final VenireStateStore stateStore = client.createVenireStateStore();
   StreamSubscription<VenireStateSnapshot>? _stateStoreSub;
   List<VenireShadowDiff> lastStateShadowDiffs = const [];
   bool _disposed = false;
+  late final similarity = PtiloBookmarkSimilarity(client, () => _disposed ? null : activeAccountId);
   int _quickReviewLoadGeneration = 0;
   int? _quickReviewLoadedAccountId;
   int _bubbleLoadGeneration = 0;
@@ -258,7 +265,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   String localRankingSort = 'bookmarks';
   String localRankingKeyword = '';
   bool loadingLocalRanking = false;
-  bool collectingLocalRanking = false;
+  _RankingCollection? _rankingCollection;
   String? lastLocalRankingError;
 
   /// 最近一次采集任务（Rust `local_ranking.run.*`）。
@@ -295,11 +302,14 @@ final class PtiloWorkspaceController extends ChangeNotifier
   List<PtiloBrowseHistoryItem> browseHistory = [];
 
   // ── 详情页与气泡工作区实时数据（有界 LRU，防止长时间看图/开气泡后 Heap 无限膨胀）──
+  @override
   final PtiloLruMap<String, PtiloIllustDetail> detailCache = PtiloLruMap(
     maxEntries: 100,
   );
+  @override
   final PtiloLruMap<String, List<PtiloIllustComment>> commentsCache =
       PtiloLruMap(maxEntries: 80);
+  @override
   final PtiloLruMap<String, List<PtiloArtworkItem>> relatedCache = PtiloLruMap(
     maxEntries: 80,
   );
@@ -319,7 +329,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
   final PtiloLruMap<String, List<PtiloArtworkItem>> artistNovelsCache =
       PtiloLruMap(maxEntries: 24);
   final externalArtistCaches = PtiloExternalArtistCaches();
-  final PtiloLruMap<String, List<({String name, String? translatedName, int count})>>
+  final PtiloLruMap<
+    String,
+    List<({String name, String? translatedName, int count})>
+  >
   artistTagsCache = PtiloLruMap(maxEntries: 40);
   final PtiloLruMap<String, List<PtiloUserSearchSummary>> artistRelatedCache =
       PtiloLruMap(maxEntries: 40);
@@ -341,6 +354,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   final Set<int> keptIds = {};
   final Set<String> keptKeys = {};
   List<PtiloWatchLaterItem> watchLaterItems = [];
+  @override
   List<String> mutedTags = [];
   final Set<int> mutedUserIds = {};
   final Set<int> mutedWorkIds = {};
@@ -357,6 +371,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
   List<PtiloGestureTemplate> gestureTemplates = [];
   PtiloGestureRecognition? lastGestureResult;
   final Set<String> followedArtistIds = {};
+  PtiloPawchiveAccountController? pawchiveAccount;
+  VoidCallback? onFollowFailure;
   final Set<String> favoriteTags = {};
 
   PtiloMediaLens mediaLens = PtiloMediaLens.all;
@@ -367,9 +383,11 @@ final class PtiloWorkspaceController extends ChangeNotifier
   bool secondaryHideBookmarked = false;
   int? secondaryMinBookmarks;
 
+  @override
   String searchQuery = '';
   int searchMode = 0; // 0: 插画, 1: 画师, 2: 小说
   PtiloMediaLens searchMediaType = PtiloMediaLens.all;
+  @override
   String searchSort = 'popular_desc';
   String searchTarget = 'partial';
   String searchUsersThreshold = 'none';
@@ -377,7 +395,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
   String searchTimeRange = 'all';
   String searchRatioPattern = 'all';
   String searchResolutionBucket = 'all';
+  @override
   bool searchHideAi = false;
+  @override
   bool searchHideR18 = false;
   bool searchHideBookmarked = false;
   bool searchApplyMutes = true;
@@ -444,6 +464,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   Future<void> Function()? beforeCloudSyncFlush;
   Future<void> Function()? onCloudSyncApplied;
 
+  @override
   bool get isLiveBackend => client.isLiveKotlinDaemon;
 
   List<PtiloArtworkItem> _mapNovelSummaries(List<PtiloNovelSummary> list) {
@@ -481,127 +502,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
   }
 
   /// 初始化并从纯血 Kotlin 后端拉取真实账号、发现货架、推荐流、本地存储状态。
-  Future<void> hydrateFromBackend() async {
-    isBootstrapping = true;
-    lastBackendError = null;
-    notifyListeners();
-
-    try {
-      await client.connect();
-      capabilities = await client.getCapabilities();
-      await _safeCall(() => sourceCapabilities.load(client));
-      authStatus = await _safeCall(() => client.getAuthStatus());
-      final loadedAccounts = await _safeCall(() => client.listAccounts());
-      accounts = loadedAccounts ?? accounts;
-      if (loadedAccounts != null) await syncQuickReviewForActiveAccount();
-      final activeAid = activeAccountId;
-      final remoteKeepKeys = await _safeCall(
-        () => client.listKeptKeys(accountId: activeAid),
-      );
-      keptKeys.clear();
-      keptIds.clear();
-      if (remoteKeepKeys != null) {
-        keptKeys.addAll(remoteKeepKeys);
-        for (final key in remoteKeepKeys) {
-          if (key.startsWith('pixiv:')) {
-            final parsed = int.tryParse(key.substring('pixiv:'.length));
-            if (parsed != null) keptIds.add(parsed);
-          }
-        }
-      }
-      final remoteWatchLater = await _safeCall(
-        () => client.listWatchLater(accountId: activeAid),
-      );
-      watchLaterItems = remoteWatchLater ?? const [];
-      for (final dest in const [
-        'discover',
-        'following',
-        'artist',
-        'library',
-        'watchLater',
-        'r18',
-        'search',
-        'ranking',
-        'recommendations',
-        'recommendationHistory',
-        'localRankingPresets',
-      ]) {
-        final layoutRes = await _safeCall(
-          () => client.getFeedLayoutModeRust(dest),
-        );
-        final modeName = layoutRes?['layoutMode'] as String?;
-        if (modeName != null) {
-          for (final m in PtiloFeedLayoutMode.values) {
-            if (m.name == modeName) {
-              // 旧版本持久化的 grid：除本地热度榜预设列表外一律回落为瀑布流。
-              layoutModesByDestination[dest] =
-                  dest == kPtiloPresetGalleryDestination ? m : m.normalized;
-              break;
-            }
-          }
-        }
-      }
-      final timelineRes = await _safeCall(() => client.getTimelineConfigRust());
-      final rawTimelineConfigs = timelineRes?['byDestination'];
-      if (rawTimelineConfigs is Map) {
-        for (final entry in rawTimelineConfigs.entries) {
-          final dest = '${entry.key}'.trim();
-          final val = entry.value;
-          if (dest.isNotEmpty && val is Map) {
-            final parsed = VenireTimelineConfig.fromJson(
-              val.map((k, v) => MapEntry('$k', v)),
-            );
-            timelineConfigsByDestination[dest] = parsed.normalizeFor(
-              timelineCapabilitiesFor(dest),
-            );
-          }
-        }
-      }
-      final mutes = await _safeCall(() => client.getMutes());
-      if (mutes != null) {
-        mutedTags = mutes.tags;
-        mutedUserIds
-          ..clear()
-          ..addAll(mutes.userIds);
-        mutedWorkIds
-          ..clear()
-          ..addAll(mutes.workIds);
-      }
-      localPools = await _safeCall(() => client.listLocalPools()) ?? localPools;
-      gestureTemplates =
-          await _safeCall(() => client.listGestureTemplates()) ??
-          gestureTemplates;
-      await _safeCall(() => gestureStore.hydrate());
-      defaultDownloadDir =
-          await _safeCall(() => client.getDefaultDownloadDir()) ??
-          defaultDownloadDir;
-      downloadTasks =
-          await _safeCall(() => client.listDownloadTasks()) ?? downloadTasks;
-      browseHistory =
-          await _safeCall(() => client.listBrowseHistory()) ?? browseHistory;
-      await hydrateSearchAndPresetsFromBackend();
-      // 站点登录凭据只存钥匙串，启动时回灌 registry（对齐 Prisma CredentialStore）。
-      await _safeCall(() => siteCredentialVault.hydrate());
-      await hydrateExternalFollowsAndBookmarks();
-      await _safeCall(() => stateStore.hydrate());
-      await _safeCall(syncCruxStateShadow);
-
-      if (isLiveBackend) {
-        await Future.wait([
-          restoreRecommendations(),
-          _loadDiscoverShelves(),
-          loadRankingFeed(activeRanking, refresh: true),
-          if (authStatus?.authenticated == true)
-            loadBookmarksAndHistory(refresh: true),
-        ]);
-      }
-    } catch (e) {
-      lastBackendError = '$e';
-    } finally {
-      isBootstrapping = false;
-      notifyListeners();
-    }
-  }
+  Future<void> hydrateFromBackend() => _hydrateWorkspace();
 
   /// 解析当前活跃账号的完整显示资料（优先 authStatus，缺失字段自动回退已登录账号表，避免空白与问号占位）。
   ({
@@ -611,7 +512,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
     String accountHandle,
     String avatarUrl,
     bool isPremium,
-  }) get resolvedActiveAccountProfile {
+  })
+  get resolvedActiveAccountProfile {
     final auth = authStatus;
     final authenticated = auth?.authenticated == true;
     final uid = auth?.activeUserId;
@@ -977,7 +879,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
         (remoteSearchItems.length << 20) ^
         (remoteBookmarkItems.length << 24);
     final cached = _knownPoolCache;
-    if (cached != null && cached.$1 == _notifyGeneration && cached.$2 == countSig) {
+    if (cached != null &&
+        cached.$1 == _notifyGeneration &&
+        cached.$2 == countSig) {
       return cached.$3;
     }
     final map = <String, PtiloArtworkItem>{};
@@ -1043,17 +947,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
   }
 
   @override
-  Future<void> createLocalPool({
-    required String sourceId,
-    required String seedQuery,
-    required String name,
-  }) async {
-    await client.createLocalPool(
-      sourceId: sourceId,
-      seedQuery: seedQuery,
-      name: name,
-    );
+  Future<void> refreshSitePools() async {
     localPools = await client.listLocalPools();
+    if (_disposed) return;
     notifyListeners();
     scheduleDebouncedCloudAutoSync();
   }
@@ -1078,6 +974,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
   @override
   void dispose() {
     _disposed = true;
+    _rankingCollection?.stop();
+    pawchiveAccount?.settingsStore.removeListener(_applyCreatorFavorites);
+    pawchiveAccount?.dispose();
     _coalescedNotifyTimer?.cancel();
     VenireCreatorPageHost.registerWorkOpener(null);
     VenireCreatorPageHost.registerWorksDownloader(null);

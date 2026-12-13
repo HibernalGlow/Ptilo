@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart' show MediaWork;
 
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 
@@ -182,6 +183,7 @@ final class PtiloArtworkItem {
     this.sourceId = 'pixiv',
     this.mediaHeaders = const {},
     this.videoUrls = const {},
+    this.externalWork,
   });
 
   factory PtiloArtworkItem.fromSummary(
@@ -331,6 +333,7 @@ final class PtiloArtworkItem {
   final String artistId;
   final String artistName;
   final String translatedArtistName;
+  final MediaWork? externalWork;
   final int width;
   final int height;
   final int pageCount;

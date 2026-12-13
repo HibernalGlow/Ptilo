@@ -1,11 +1,15 @@
 part of 'ptilo_workspace_controller.dart';
 
+/// 持久化各局部集合统一筛选与排序条件的设置键。
+const kPtiloCollectionFiltersStorageKey = 'collection.unifiedFiltersJson';
+
 /// 集合内筛选的异步结果缓存与各场景统一筛选状态（Rust `collection.filter` 为唯一真源）。
 final class _CollectionFilterState {
   final Map<String, ({int signature, List<PtiloArtworkItem> items})> results =
       {};
   final Map<String, int> pending = {};
   final Map<String, PtiloUnifiedFilter> filters = {};
+  String lastHydratedJson = '';
 }
 
 final _collectionFilterStates = Expando<_CollectionFilterState>(
@@ -21,7 +25,96 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
   PtiloUnifiedFilter collectionFilterFor(String scopeKey) =>
       _cfState.filters[scopeKey] ?? PtiloUnifiedFilter.empty;
 
-  /// 设置指定场景的统一筛选条件。
+  /// 从持久化 JSON 恢复各局部集合的筛选与排序条件（支持云同步下拉后的新增、更新与清除）。
+  void hydrateCollectionFiltersFromJson(String rawJson) {
+    final trimmed = rawJson.trim();
+    if (trimmed == _cfState.lastHydratedJson) return;
+    if (trimmed.isEmpty) {
+      _cfState.lastHydratedJson = '';
+      if (_cfState.filters.isEmpty) return;
+      for (final scopeKey in _cfState.filters.keys) {
+        if (scopeKey.startsWith('artist:')) {
+          artistActiveTagFilter.remove(scopeKey);
+        }
+      }
+      _cfState.filters.clear();
+      _cfState.results.clear();
+      _cfState.pending.clear();
+      _notifyWorkspaceListeners();
+      return;
+    }
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is! Map) return;
+      _cfState.lastHydratedJson = trimmed;
+      final nextFilters = <String, PtiloUnifiedFilter>{};
+      for (final entry in decoded.entries) {
+        final scopeKey = entry.key.toString().trim();
+        if (scopeKey.isEmpty) continue;
+        final parsed = PtiloUnifiedFilter.fromJson(entry.value);
+        if (!parsed.isActive) continue;
+        nextFilters[scopeKey] = parsed;
+      }
+      var changed = nextFilters.length != _cfState.filters.length;
+      if (!changed) {
+        for (final entry in nextFilters.entries) {
+          if (_cfState.filters[entry.key] != entry.value) {
+            changed = true;
+            break;
+          }
+        }
+      }
+      if (changed) {
+        for (final oldKey in _cfState.filters.keys) {
+          if (oldKey.startsWith('artist:') && !nextFilters.containsKey(oldKey)) {
+            artistActiveTagFilter.remove(oldKey);
+          }
+        }
+        for (final entry in nextFilters.entries) {
+          if (!entry.key.startsWith('artist:')) continue;
+          final tag = entry.value.tag?.trim();
+          if (tag == null || tag.isEmpty) {
+            artistActiveTagFilter.remove(entry.key);
+          } else {
+            artistActiveTagFilter[entry.key] = tag;
+          }
+        }
+        _cfState.filters
+          ..clear()
+          ..addAll(nextFilters);
+        _cfState.results.clear();
+        _cfState.pending.clear();
+        _notifyWorkspaceListeners();
+      }
+    } catch (_) {
+      // 忽略损坏的旧数据，保持默认筛选。
+    }
+  }
+
+  String _encodeCollectionFiltersJson() {
+    final entries = _cfState.filters.entries
+        .where((e) => e.value.isActive)
+        .toList(growable: false);
+    final capped = entries.length > 64
+        ? entries.sublist(entries.length - 64)
+        : entries;
+    return jsonEncode({for (final e in capped) e.key: e.value.toJson()});
+  }
+
+  void _persistCollectionFilters() {
+    final encoded = _encodeCollectionFiltersJson();
+    _cfState.lastHydratedJson = encoded;
+    if (!isLiveBackend) return;
+    unawaited(
+      _safeCall(
+        () => client.setSetting(kPtiloCollectionFiltersStorageKey, encoded),
+      ).then((_) {
+        if (!_disposed) scheduleDebouncedCloudAutoSync();
+      }),
+    );
+  }
+
+  /// 设置指定场景的统一筛选条件（自动持久化至本地设置表）。
   void setCollectionFilter(String scopeKey, PtiloUnifiedFilter filter) {
     final prev = collectionFilterFor(scopeKey);
     if (prev == filter) return;
@@ -39,6 +132,7 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         artistActiveTagFilter[scopeKey] = tag;
       }
     }
+    _persistCollectionFilters();
     _notifyWorkspaceListeners();
     // 本地热度榜的时间窗口 / 排序链需由 Rust 在分页前作用于全量作品，变更后重新拉取。
     if (scopeKey.startsWith('local_ranking:')) {

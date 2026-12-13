@@ -4,6 +4,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_ranking_and_search_views.d
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_strings.dart';
 
 final class _MockPrismaSource implements ContentSource, WorkCommentProvider {
   _MockPrismaSource({
@@ -192,7 +193,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('方言转译：'), findsOneWidget);
     expect(find.textContaining('Fanbox 白面鸮差分包'), findsOneWidget);
-    expect(find.textContaining('1 附件'), findsOneWidget);
+    final labels = siteStrings(tester.element(find.byType(PtiloSearchView)));
+    expect(find.textContaining(labels.attachments(count: 1)), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('ptilo_prisma_to_pool_btn')));
     await tester.pumpAndSettle();

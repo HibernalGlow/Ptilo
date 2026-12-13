@@ -121,8 +121,10 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     PtiloArtworkItem artwork, {
     int page = 0,
   }) {
-    if (!bubbles.workspaces.any((item) => item.workspaceId == workspaceId))
+    if (!bubbles.workspaces.any((item) => item.workspaceId == workspaceId)) {
       return;
+    }
+    unawaited(recordBrowseHistory(artwork));
     _bubbleDetails[(workspaceId, artwork.id)] = (artwork: artwork, page: page);
     bubbles.openLocalDetail(workspaceId, artwork.id);
     _reportBubbleUsage(workspaceId);
@@ -173,10 +175,30 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
           : artistId.replaceFirst('booru:', '');
       if (artistTag.trim().isEmpty) return;
       // Pawchive-family creators (`booru:<engine>:<service>:<creatorId>`) go
-      // straight to the Rust creator feed instead of a tag-search fallback.
+      // through the creator feed, preserving service and native IDs.
       final creator = _pawchiveCreatorHandle(engine, parts);
       final request = _beginBubbleLoad(artistId);
       try {
+        if (creator != null) {
+          final result = await PtiloQjsSiteBridge.creator(
+            sourceRegistry,
+            engine,
+            service: creator.service,
+            creatorId: creator.creatorId,
+            method: 'creatorPosts',
+          );
+          if (result?['items'] is List) {
+            if (_isCurrentBubbleLoad(artistId, request)) {
+              artistIllustsCache[artistId] = PtiloQjsSiteBridge.creatorWorks(
+                sourceRegistry,
+                result!['items'],
+                engine,
+              ).map(externalWorkToArtworkItem).toList();
+              _notifyWorkspaceListeners();
+            }
+            return;
+          }
+        }
         final resp = await _safeCall(
           () => creator != null
               ? client.transport.invoke('pawchive.creator_posts', {
@@ -434,9 +456,7 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
         if (rawItems is List && !_disposed) {
           artistRelatedCache[artistId] = [
             for (final entry in rawItems.whereType<Map>())
-              PtiloUserSearchSummary.fromJson(
-                entry.cast<String, Object?>(),
-              ),
+              PtiloUserSearchSummary.fromJson(entry.cast<String, Object?>()),
           ];
         }
       } finally {

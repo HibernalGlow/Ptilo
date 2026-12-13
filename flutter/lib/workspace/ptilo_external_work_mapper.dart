@@ -9,6 +9,10 @@ String _externalArtistHandle(String sid, Map<String, Object?> m) {
   final raw = '${m['authorNativeId'] ?? m['authorId'] ?? 'unknown'}';
   final service = (m['creatorService'] as String?)?.trim() ?? '';
   final engine = ptiloResolveRustEngineForSource(sid);
+  if (engine == 'gelbooru' || engine == 'danbooru') {
+    if (raw.isEmpty || raw == 'unknown') return '';
+    return raw.startsWith('booru:') ? raw : 'booru:$engine:$raw';
+  }
   const pawchiveEngines = {'pawchive', 'pawarchive', 'kemono', 'coomer'};
   if (engine != null &&
       pawchiveEngines.contains(engine.toLowerCase()) &&
@@ -34,6 +38,7 @@ List<MediaWork> mapPtiloRustExternalItems(
     final sid = (m['sourceId'] as String?) ?? fallbackSourceId;
     final srcDesc = sourceRegistry.byId(sid)?.descriptor;
     final displayName = srcDesc?.displayName ?? fallbackDisplayName;
+    final artistHandle = _externalArtistHandle(sid, m);
     final nativeId = '${m['nativeId'] ?? m['id'] ?? ''}';
     if (nativeId.isEmpty) continue;
     final w = (m['width'] as num?)?.toDouble() ?? 900.0;
@@ -73,12 +78,31 @@ List<MediaWork> mapPtiloRustExternalItems(
         title: ((m['title'] as String?) ?? '').isNotEmpty
             ? m['title'] as String
             : '$displayName #$nativeId',
-        artistId: _externalArtistHandle(sid, m),
+        artistId: artistHandle,
         artistName: ((m['authorName'] as String?) ?? '').isNotEmpty
             ? m['authorName'] as String
+            : artistHandle.isEmpty
+            ? ''
             : displayName,
         artistAvatarUrl: (m['authorAvatarUrl'] as String?) ?? '',
         tags: tags,
+        tagGroups: {
+          if (m['tagGroups'] case final Map groups)
+            for (final entry in groups.entries)
+              if (entry.value case final List values)
+                entry.key.toString(): values
+                    .whereType<String>()
+                    .where((s) => s.isNotEmpty)
+                    .toSet()
+                    .toList(),
+        },
+        width: (m['width'] as num?)?.toInt(),
+        height: (m['height'] as num?)?.toInt(),
+        fileSize: (m['fileSize'] as num?)?.toInt(),
+        originUrl: m['originUrl'] as String? ?? '',
+        uploaderName: m['uploaderName'] as String? ?? '',
+        publishedAt: DateTime.tryParse('${m['publishedAt'] ?? ''}'),
+        isAi: m['isAi'] == true || tags.contains('ai-generated'),
         aspectRatio: ratio,
         pageCount: (m['pageCount'] as num?)?.toInt() ?? 1,
         score: (m['score'] as num?)?.toInt() ?? 0,

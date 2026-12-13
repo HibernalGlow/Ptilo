@@ -3,6 +3,7 @@ import 'package:venire_media_player/venire_media_player.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 import '../core/ptilo_workspace_models.dart';
+import 'ptilo_qjs_site_bridge.dart';
 
 List<CreatorPostAttachment> ptiloExternalAttachments(Object? raw) => [
   if (raw is List)
@@ -41,7 +42,8 @@ Set<String> _externalVideoUrls({
 }) =>
     {
       for (final attachment in attachments)
-        if (attachment.kind == 'video') attachment.url,
+        if (attachment.kind == 'video' && !attachment.previewOnly)
+          attachment.url,
       if (primaryFileType == 'video' &&
           (attachments.isEmpty ||
               attachments.any(
@@ -121,6 +123,7 @@ final class PtiloExternalDetailMedia {
 Future<
   ({
     PtiloIllustDetail detail,
+    Map<String, Object?> payload,
     PtiloExternalDetailMedia media,
     String? sourceUrl,
   })?
@@ -132,23 +135,41 @@ ptiloFetchRustExternalDetail({
   required SourceSiteCredentials credentials,
   required String? baseUrl,
 }) async {
-  final payload = await client.fetchExternalPostDetailRust(
-    engine: engine,
+  final site = await PtiloQjsSiteBridge.invokeCapability(
     sourceId: artwork.sourceId,
+    credentials: credentials,
     baseUrl: baseUrl,
-    postId: artwork.id,
-    apiKey: credentials.apiKey,
-    userId: credentials.userId,
-    login: credentials.username,
-    cookie: credentials.cookie,
+    method: 'getDetail',
+    arguments: {'postId': artwork.id},
   );
+  final payload = site?['nativeId'] == artwork.id
+      ? site!
+      : await client.fetchExternalPostDetailRust(
+          engine: engine,
+          sourceId: artwork.sourceId,
+          baseUrl: baseUrl,
+          postId: artwork.id,
+          apiKey: credentials.apiKey,
+          userId: credentials.userId,
+          login: credentials.username,
+          cookie: credentials.cookie,
+        );
   if (payload['nativeId'] != artwork.id) return null;
+  // The shared summary has numeric IDs. Keep site handles in the raw payload.
+  int summaryId(Object? id, int fallback) => switch (id) {
+    num value => value.toInt(),
+    String value => int.tryParse(value) ?? fallback,
+    _ => fallback,
+  };
   final summary = PtiloIllustSummary.fromJson({
     ...payload,
+    'id': summaryId(payload['id'], artwork.numericId),
+    'authorId': summaryId(payload['authorId'], artwork.numericArtistId),
     if (payload['tags'] case List tags when tags.isEmpty) 'tags': artwork.tags,
   });
   final media = PtiloExternalDetailMedia.fromJson(payload, summary.pageUrls);
   return (
+    payload: payload,
     detail: PtiloIllustDetail(
       summary: summary,
       caption: (payload['caption'] as String?) ?? artwork.caption,

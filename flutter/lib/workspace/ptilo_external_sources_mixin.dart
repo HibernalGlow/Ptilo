@@ -12,6 +12,10 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_engine_resolver.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_video_metadata.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_work_mapper.dart';
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
+
+part 'ptilo_external_detail_loads.dart';
+part 'ptilo_external_collection.dart';
 
 /// 为 `PtiloWorkspaceController` 注入跨模块共享内容源（继承自 `module_prisma` 的全 13+ 站点适配），
 /// 并在 Wave 3 中全面接线至 `ptilo-engine::external_sites` 单一 Rust 内核：
@@ -37,9 +41,21 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     required String sourceId,
     required String seedQuery,
     required String name,
-  });
+  }) async {
+    await client.createLocalPool(
+      sourceId: sourceId,
+      seedQuery: seedQuery,
+      name: name,
+    );
+    await refreshSitePools();
+  }
+
+  Future<void> refreshSitePools() async {}
 
   String activeSearchSourceId = 'pixiv';
+  final followedUploaders = <(String, String), String>{};
+  final pendingUploaderFollows = <(String, String)>{};
+  int uploaderFollowRevision = 0;
   CreatorArchiveService activeCreatorService = CreatorArchiveService.all;
   bool prismaDeduplicateByMd5 = true;
   int activeExternalFeedMode = 0; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
@@ -71,7 +87,12 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     sourceRegistry.removeListener(_onSourceRegistryChanged);
   }
 
-  void _onSourceRegistryChanged() => notifyListeners();
+  void _onSourceRegistryChanged() {
+    _resolvedWorks.clear();
+    _externalDetailMedia.clear();
+    _sourceEpoch++;
+    notifyListeners();
+  }
 
   Future<void> onSearchSourceSelected(String sourceId) async {}
 
@@ -153,7 +174,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   Future<void> setExternalSort(String sort) async {
     final normalized = sort.trim().isEmpty ? 'date_desc' : sort.trim();
-    if (activeExternalSort == normalized && activeExternalPopularRange == null) {
+    if (activeExternalSort == normalized &&
+        activeExternalPopularRange == null) {
       return;
     }
     activeExternalSort = normalized;
@@ -203,9 +225,18 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
   }
 
   List<String> get _resolvedExternalRatings {
+    if (safeBooruSearch) return const ['safe'];
     if (activeExternalRating != 'all') return [activeExternalRating];
     return searchHideR18 ? const ['safe'] : const <String>[];
   }
+
+  bool get safeBooruSearch =>
+      const {
+        'danbooru',
+        'gelbooru',
+      }.contains(resolveRustEngineForSource(activeSearchSourceId)) &&
+      (searchHideR18 ||
+          !sourceRegistry.credentialsFor(activeSearchSourceId).allowNsfw);
 
   Future<List<String>> autocompleteExternalTags(String word) async {
     final trimmed = word.trim();
@@ -226,6 +257,15 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       final baseUrl = creds.customBaseUrl.trim().isNotEmpty
           ? creds.customBaseUrl.trim()
           : source?.descriptor.baseUrl;
+      try {
+        final qjsTags = await PtiloQjsSiteBridge.autocompleteTags(
+          sourceId: activeSearchSourceId,
+          credentials: creds,
+          query: trimmed,
+          baseUrl: baseUrl,
+        );
+        if (qjsTags != null) return qjsTags;
+      } catch (_) {}
       try {
         final res = await client.autocompleteExternalTagsRust(
           engine: engine,
@@ -274,6 +314,114 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     }
   }
 
+  /// Read a single page without changing the active search session.
+  Future<({List<MediaWork> items, bool hasNextPage})?> readExternalPage({
+    required String sourceId,
+    required int page,
+    required bool Function() isCurrent,
+    required List<String> ratings,
+    String query = '',
+    String sort = 'date_desc',
+    String? popularRange,
+    String? popularDate,
+    String? creatorService,
+    String? taskGroupKey,
+    bool countSearchHidden = false,
+  }) async {
+    final source = sourceRegistry.byId(sourceId);
+    final creds = sourceRegistry.credentialsFor(sourceId);
+    final baseUrl = creds.customBaseUrl.trim().isNotEmpty
+        ? creds.customBaseUrl.trim()
+        : source?.descriptor.baseUrl;
+    if (!creds.enabled) throw StateError('Source disabled');
+    ({List<MediaWork> items, bool hasNextPage})? result;
+    try {
+      result = await PtiloQjsSiteBridge.searchOrPopular(
+        sourceRegistry: sourceRegistry,
+        sourceId: sourceId,
+        credentials: creds,
+        page: page,
+        query: query,
+        sort: sort,
+        ratings: ratings,
+        baseUrl: baseUrl,
+        popularRange: popularRange,
+        popularDate: popularDate,
+        creatorService: creatorService,
+        taskGroupKey: taskGroupKey,
+      );
+    } on PtiloTagLimitException {
+      rethrow;
+    } catch (_) {
+      // A failed read may use the native engine. A successful empty page stands.
+    }
+    if (!isCurrent()) return null;
+    if (result == null) {
+      final engine = resolveRustEngineForSource(sourceId);
+      if (!isLiveBackend || engine == null) {
+        throw StateError('External engine unavailable');
+      }
+      final res = popularRange != null
+          ? await client.fetchExternalPopularPostsRust(
+              engine: engine,
+              sourceId: sourceId,
+              baseUrl: baseUrl,
+              range: popularRange,
+              date: popularDate,
+              page: page,
+              ratings: ratings,
+              apiKey: creds.apiKey,
+              userId: creds.userId,
+              login: creds.username,
+              cookie: creds.cookie,
+            )
+          : await client.searchExternalSiteRust(
+              engine: engine,
+              sourceId: sourceId,
+              baseUrl: baseUrl,
+              query: query,
+              page: page,
+              sort: sort,
+              creatorService: creatorService,
+              ratings: ratings,
+              apiKey: creds.apiKey,
+              userId: creds.userId,
+              login: creds.username,
+              cookie: creds.cookie,
+            );
+      if (!isCurrent()) return null;
+      if (res['items'] is! List) throw const FormatException('External items');
+      final mapped = mapPtiloRustExternalItems(
+        sourceRegistry,
+        res['items'],
+        fallbackSourceId: sourceId,
+        fallbackDisplayName: source?.descriptor.displayName ?? sourceId,
+      );
+      result = (items: mapped, hasNextPage: res['hasNextPage'] == true);
+    }
+    // Popular endpoints and explicit rating metatags may ignore the UI filter.
+    final booru = const {
+      'danbooru',
+      'gelbooru',
+    }.contains(resolveRustEngineForSource(sourceId));
+    final items = await _applyRustBlacklistIfNeeded(
+      booru && ratings.isNotEmpty
+          ? result.items
+                .where(
+                  (work) =>
+                      ratings.contains(work.rating.name) ||
+                      (ratings.contains('safe') &&
+                          work.rating == ContentRating.general),
+                )
+                .toList()
+          : result.items,
+      isCurrent: isCurrent,
+      countSearchHidden: countSearchHidden,
+    );
+    if (!isCurrent()) return null;
+    return (items: items, hasNextPage: result.hasNextPage);
+  }
+
   Future<void> refreshExternalSearch({bool loadMore = false}) async {
     if (activeSearchSourceId == 'pixiv') return;
     final revision = ++_externalSearchRevision;
@@ -292,64 +440,28 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     final source = sourceRegistry.byId(activeSearchSourceId);
     final engine = resolveRustEngineForSource(activeSearchSourceId);
     final creds = sourceRegistry.credentialsFor(activeSearchSourceId);
-    final effectiveBaseUrl = creds.customBaseUrl.trim().isNotEmpty
-        ? creds.customBaseUrl.trim()
-        : source?.descriptor.baseUrl;
-
     if (isLiveBackend && engine != null) {
-      final sourceId = activeSearchSourceId;
-      final query = searchQuery.trim();
-      final popularRange = activeExternalPopularRange;
-      final popularDate = activeExternalPopularDate;
-      final ratings = _resolvedExternalRatings;
       final targetPage = loadMore ? activeExternalPage + 1 : 1;
       try {
-        final res = popularRange != null
-            ? await client.fetchExternalPopularPostsRust(
-                engine: engine,
-                sourceId: sourceId,
-                baseUrl: effectiveBaseUrl,
-                range: popularRange,
-                date: popularDate,
-                page: targetPage,
-                ratings: ratings,
-                apiKey: creds.apiKey,
-                userId: creds.userId,
-                login: creds.username,
-                cookie: creds.cookie,
-              )
-            : await client.searchExternalSiteRust(
-                engine: engine,
-                sourceId: sourceId,
-                baseUrl: effectiveBaseUrl,
-                query: query,
-                page: targetPage,
-                sort: activeExternalSort,
-                creatorService:
-                    activeCreatorService == CreatorArchiveService.all
-                    ? null
-                    : activeCreatorService.name,
-                ratings: ratings,
-                apiKey: creds.apiKey,
-                userId: creds.userId,
-                login: creds.username,
-                cookie: creds.cookie,
-              );
-        if (!isCurrent()) return;
-        final mapped = mapPtiloRustExternalItems(
-          sourceRegistry,
-          res['items'],
-          fallbackSourceId: sourceId,
-          fallbackDisplayName: source?.descriptor.displayName ?? sourceId,
-        );
-        final filtered = await _applyRustBlacklistIfNeeded(
-          mapped,
+        final result = await readExternalPage(
+          sourceId: activeSearchSourceId,
+          page: targetPage,
           isCurrent: isCurrent,
+          ratings: _resolvedExternalRatings,
+          query: searchQuery.trim(),
+          sort: activeExternalSort,
+          popularRange: activeExternalPopularRange,
+          popularDate: activeExternalPopularDate,
+          creatorService: activeCreatorService == CreatorArchiveService.all
+              ? null
+              : activeCreatorService.name,
+          countSearchHidden: true,
         );
-        if (!isCurrent()) return;
+        if (!isCurrent() || result == null) return;
+        final filtered = result.items;
         activeTranslatedQuery = null;
         activeExternalPage = targetPage;
-        activeExternalHasNextPage = res['hasNextPage'] == true;
+        activeExternalHasNextPage = result.hasNextPage;
         activeExternalWorks = loadMore
             ? [...activeExternalWorks, ...filtered]
             : filtered;
@@ -519,6 +631,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
   Future<List<MediaWork>> _applyRustBlacklistIfNeeded(
     List<MediaWork> works, {
     bool Function()? isCurrent,
+    bool countSearchHidden = true,
   }) async {
     if (!isLiveBackend || mutedTags.isEmpty || works.isEmpty) {
       return works;
@@ -541,7 +654,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
         posts: payload,
       );
       final hiddenCount = (res['hiddenCount'] as num?)?.toInt() ?? 0;
-      if (isCurrent?.call() ?? true) {
+      if (countSearchHidden && (isCurrent?.call() ?? true)) {
         activeExternalBlacklistHiddenCount += hiddenCount;
       }
       final kept = res['kept'];
@@ -560,266 +673,24 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   final _externalDetailMedia =
       PtiloLruMap<(String, String), PtiloExternalDetailMedia>(maxEntries: 100);
+  final _resolvedWorks = PtiloLruMap<(String, String), MediaWork>(
+    maxEntries: 200,
+  );
+  final _pendingWorks = <(String, String, int), Future<MediaWork>>{};
+  int _sourceEpoch = 0;
+  bool collectingSiteWorks = false;
+  PtiloArtworkItem detailedArtwork(PtiloArtworkItem art) {
+    final work = _resolvedWorks[(art.sourceId, art.id)];
+    return work == null ? art : externalWorkToArtworkItem(work);
+  }
 
   PtiloExternalDetailMedia? externalDetailMedia(PtiloArtworkItem art) =>
       _externalDetailMedia[(art.sourceId, art.id)];
 
-  Future<void> loadExternalArtworkDetailExtras(PtiloArtworkItem art) async {
-    final source = sourceRegistry.byId(art.sourceId);
-    String captionText = art.caption;
-    String? sourceUrl;
+  void _notifyExternalChange() => notifyListeners();
 
-    final engine = resolveRustEngineForSource(art.sourceId);
-    final creds = sourceRegistry.credentialsFor(art.sourceId);
-    final baseUrl = creds.customBaseUrl.trim().isNotEmpty
-        ? creds.customBaseUrl.trim()
-        : source?.descriptor.baseUrl;
-    var loadedRustDetail = false;
-
-    if (isLiveBackend && engine != null) {
-      try {
-        final result = await ptiloFetchRustExternalDetail(
-          client: client,
-          engine: engine,
-          artwork: art,
-          credentials: creds,
-          baseUrl: baseUrl,
-        );
-        if (result != null) {
-          captionText = result.detail.caption;
-          sourceUrl = result.sourceUrl;
-          _externalDetailMedia[(art.sourceId, art.id)] = result.media;
-          detailCache[art.id] = result.detail;
-          loadedRustDetail = true;
-          notifyListeners();
-        }
-      } catch (_) {
-        // The search item remains usable if the post was removed or the host is unavailable.
-      }
-    }
-    if (!loadedRustDetail && source != null) {
-      try {
-        final detailed = await source.fetchWorkDetail(art.id);
-        List<SourceWorkComment> comments = detailed?.comments ?? const [];
-        if (comments.isEmpty && source is WorkCommentProvider) {
-          comments = await (source as WorkCommentProvider).fetchWorkComments(
-            art.id,
-            credentials: sourceRegistry.credentialsFor(art.sourceId),
-          );
-        }
-        if (detailed != null) {
-          captionText = detailed.description.isNotEmpty
-              ? detailed.description
-              : captionText;
-          sourceUrl = detailed.sourceUrl;
-          final resolvedPages = detailed.resolvedPageUrls.isNotEmpty
-              ? detailed.resolvedPageUrls
-              : art.resolvedMediaUrls;
-          final media = PtiloExternalDetailMedia.fromWork(
-            detailed,
-            resolvedPages,
-          );
-          _externalDetailMedia[(art.sourceId, art.id)] = media;
-          detailCache[art.id] = PtiloIllustDetail(
-            summary: PtiloIllustSummary(
-              id: art.numericId,
-              title: detailed.title,
-              authorId: art.numericArtistId,
-              authorName: detailed.artistName,
-              width: art.width,
-              height: art.height,
-              pageCount: resolvedPages.isNotEmpty
-                  ? resolvedPages.length
-                  : detailed.pageCount,
-              totalBookmarks: detailed.bookmarkCount,
-              tags: detailed.tags,
-              previewUrl: detailed.previewUrl.isNotEmpty
-                  ? detailed.previewUrl
-                  : art.previewUrl,
-              pageUrls: resolvedPages,
-              authorAvatarUrl: detailed.artistAvatarUrl.isNotEmpty
-                  ? detailed.artistAvatarUrl
-                  : art.authorAvatarUrl,
-              createDate: detailed.publishedAt?.toIso8601String() ?? '',
-            ),
-            caption: detailed.description,
-            pageUrls: media.imagePages,
-          );
-        }
-        if (comments.isNotEmpty) {
-          commentsCache[art.id] = [
-            for (var i = 0; i < comments.length; i++)
-              PtiloIllustComment(
-                id: int.tryParse(comments[i].id) ?? (i + 1),
-                comment: comments[i].body,
-                date: comments[i].publishedAt?.toIso8601String() ?? '',
-                userId: 0,
-                userName: comments[i].authorName,
-              ),
-          ];
-        }
-      } catch (_) {}
-    }
-
-    // Wave 3: 并发拉取 Rust 翻译注释、相似/关联作品、全引擎评论、画师说明、DText 与云盘外链
-    if (isLiveBackend && engine != null) {
-      Future<Map<String, Object?>?> safeMap(
-        Future<Map<String, Object?>> Function() fn,
-      ) async {
-        try {
-          return await fn();
-        } catch (_) {
-          return null;
-        }
-      }
-
-      final results = await Future.wait([
-        safeMap(
-          () => client.fetchExternalPostNotesRust(
-            engine: engine,
-            sourceId: art.sourceId,
-            baseUrl: baseUrl,
-            postId: art.id,
-            apiKey: creds.apiKey,
-            login: creds.username,
-            cookie: creds.cookie,
-          ),
-        ),
-        safeMap(
-          () => client.fetchExternalRelatedPostsRust(
-            engine: engine,
-            sourceId: art.sourceId,
-            baseUrl: baseUrl,
-            postId: art.id,
-            tags: art.tags.take(3).toList(growable: false),
-            limit: 12,
-            apiKey: creds.apiKey,
-            userId: creds.userId,
-            login: creds.username,
-            cookie: creds.cookie,
-          ),
-        ),
-        if ((commentsCache[art.id] ?? const []).isEmpty)
-          safeMap(
-            () => client.fetchExternalPostCommentsRust(
-              engine: engine,
-              sourceId: art.sourceId,
-              baseUrl: baseUrl,
-              postId: art.id,
-            ),
-          )
-        else
-          Future<Map<String, Object?>?>.value(null),
-        safeMap(
-          () => client.fetchExternalArtistCommentaryRust(
-            engine: engine,
-            sourceId: art.sourceId,
-            baseUrl: baseUrl,
-            postId: art.id,
-            apiKey: creds.apiKey,
-            login: creds.username,
-            cookie: creds.cookie,
-          ),
-        ),
-        if (captionText.trim().isNotEmpty ||
-            (sourceUrl != null && sourceUrl.isNotEmpty))
-          safeMap(
-            () => client.extractCloudLinksRust(
-              content: captionText,
-              source: sourceUrl,
-            ),
-          )
-        else
-          Future<Map<String, Object?>?>.value(null),
-        if (captionText.trim().isNotEmpty)
-          safeMap(
-            () => client.parseDtextRust(text: captionText, baseUrl: baseUrl),
-          )
-        else
-          Future<Map<String, Object?>?>.value(null),
-      ]);
-
-      final notesMap = results[0];
-      final notes = <PtiloExternalPostNote>[
-        if (notesMap?['items'] is List)
-          for (final n in notesMap!['items'] as List)
-            if (n is Map)
-              PtiloExternalPostNote.fromJson(n.cast<String, Object?>()),
-      ];
-
-      final relatedMap = results[1];
-      if (relatedMap?['items'] is List) {
-        final works = mapPtiloRustExternalItems(
-          sourceRegistry,
-          relatedMap!['items'],
-          fallbackSourceId: art.sourceId,
-          fallbackDisplayName: source?.descriptor.displayName ?? art.sourceId,
-        );
-        if (works.isNotEmpty) {
-          relatedCache[art.id] = [
-            for (final w in works) externalWorkToArtworkItem(w),
-          ];
-        }
-      }
-
-      final commentsMap = results[2];
-      if (commentsMap?['items'] is List) {
-        final rawComments = commentsMap!['items'] as List;
-        if (rawComments.isNotEmpty) {
-          commentsCache[art.id] = [
-            for (var i = 0; i < rawComments.length; i++)
-              if (rawComments[i] is Map)
-                PtiloIllustComment(
-                  id:
-                      int.tryParse('${(rawComments[i] as Map)['id'] ?? ''}') ??
-                      (i + 1),
-                  comment:
-                      ((rawComments[i] as Map)['markdownBody'] as String?) ??
-                      ((rawComments[i] as Map)['body'] as String?) ??
-                      '',
-                  date:
-                      ((rawComments[i] as Map)['publishedAt'] as String?) ?? '',
-                  userId: 0,
-                  userName:
-                      ((rawComments[i] as Map)['authorName'] as String?) ??
-                      'anonymous',
-                ),
-          ];
-        }
-      }
-
-      final commentaryMap = results[3];
-      final rawCommentary = commentaryMap?['commentary'];
-      final commentary = rawCommentary is Map
-          ? PtiloArtistCommentary.fromJson(
-              rawCommentary.cast<String, Object?>(),
-            )
-          : null;
-
-      final cloudMap = results[4];
-      final cloudLinks = <PtiloCloudLinkItem>[
-        if (cloudMap?['items'] is List)
-          for (final c in cloudMap!['items'] as List)
-            if (c is Map)
-              PtiloCloudLinkItem.fromJson(c.cast<String, Object?>()),
-      ];
-      final cleanedCaption = cloudMap?['cleanedText'] as String?;
-
-      final dtextMap = results[5];
-      final dtextMd = dtextMap?['markdown'] as String?;
-
-      externalExtrasCache[art.id] = PtiloExternalDetailExtras(
-        notes: notes,
-        cloudLinks: cloudLinks,
-        commentary: commentary,
-        dtextCaptionMarkdown: dtextMd,
-        cleanedCaption: cleanedCaption,
-        sourceUrl: sourceUrl,
-      );
-    }
-
-    notifyListeners();
-  }
+  Future<void> loadExternalArtworkDetailExtras(PtiloArtworkItem art) =>
+      _loadExternalExtras(art);
 
   void toggleExternalSiteEnabled(String sourceId, bool enabled) {
     final curr = sourceRegistry.credentialsFor(sourceId);
@@ -846,6 +717,14 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     final baseUrl = creds.customBaseUrl.trim().isNotEmpty
         ? creds.customBaseUrl.trim()
         : source?.descriptor.baseUrl;
+    final links = await PtiloQjsSiteBridge.invokeCapability(
+      sourceId: art.sourceId,
+      credentials: creds,
+      baseUrl: baseUrl,
+      method: 'buildWebLinks',
+      arguments: {'postId': art.id, 'artist': art.artistId, 'tag': tag},
+    );
+    if (links != null) return links;
     return client.fetchCanonicalWebLinksRust(
       engine: engine,
       sourceId: art.sourceId,
@@ -864,19 +743,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     String conflictPolicy = 'skip',
   }) async {
     if (!isLiveBackend || artworks.isEmpty) return null;
-    final items = [
-      for (final art in artworks)
-        {
-          'sourceId': art.sourceId,
-          'nativeId': art.id,
-          'title': art.title,
-          'authorName': art.artistName,
-          'rating': art.isR18 ? 'e' : 's',
-          'mediaUrl': art.resolvedMediaUrls.isNotEmpty
-              ? art.resolvedMediaUrls.first
-              : art.previewUrl,
-        },
-    ];
+    final items = await externalDownloadItems(artworks);
     return client.planBulkDownloadRust(
       items: items,
       rootDir: rootDir,
@@ -943,18 +810,24 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       _ => PtiloMediaLens.illust,
     };
     final safeRatio = work.aspectRatio > 0 ? work.aspectRatio : 0.75;
-    final width = 900;
-    final height = (width / safeRatio).round().clamp(480, 2000);
+    final width = (work.width ?? 0) > 0 ? work.width! : 900;
+    final height = (work.height ?? 0) > 0
+        ? work.height!
+        : (width / safeRatio).round().clamp(480, 2000);
     final videoUrls = ptiloExternalVideoUrls(work);
     final resolvedPageUrls = work.resolvedPageUrls;
+    String artistLabel(String name) =>
+        name.trim().isEmpty ? '' : '${name.trim()} [${work.sourceDisplayName}]';
     return PtiloArtworkItem(
       id: work.id,
+      externalWork: work,
       title: work.title,
       translatedTitle: work.translatedTitle ?? work.title,
       artistId: work.artistId,
-      artistName: '${work.artistName} [${work.sourceDisplayName}]',
-      translatedArtistName:
-          '${work.translatedArtistName ?? work.artistName} [${work.sourceDisplayName}]',
+      artistName: artistLabel(work.artistName),
+      translatedArtistName: artistLabel(
+        work.translatedArtistName ?? work.artistName,
+      ),
       width: width,
       height: height,
       pageCount: work.pageCount,

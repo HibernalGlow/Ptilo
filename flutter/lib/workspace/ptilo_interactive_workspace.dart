@@ -1,4 +1,8 @@
+import '../features/discover/ptilo_site_home.dart';
+import 'ptilo_site_protocol.dart';
 import 'dart:async';
+import '../features/library/ptilo_similarity_page.dart';
+import '../shell/ptilo_site_strings.dart';
 import 'dart:ui' show AppExitType;
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +17,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
@@ -28,8 +33,10 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_extra_pages_and_panes.dart'
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/gesture/ptilo_gesture_commands.dart';
+import 'package:ptilo_flutter/features/library/ptilo_keep_view.dart';
 import 'package:ptilo_flutter/features/library/ptilo_library_and_following_views.dart';
 import 'package:ptilo_flutter/features/library/ptilo_pawchive_creators_view.dart';
+import 'package:ptilo_flutter/features/library/ptilo_watch_later_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
@@ -50,6 +57,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_pag
 import 'package:ptilo_flutter/features/discover/ptilo_recommended_artists_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
 import 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
@@ -69,6 +77,7 @@ import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 
 part 'ptilo_mobile_recommend_feed.dart';
 part 'ptilo_workspace_navigation.dart';
+part 'ptilo_workspace_frame.dart';
 part 'ptilo_workspace_surfaces.dart';
 part 'ptilo_workspace_reader_presentation.dart';
 part 'ptilo_quick_hub_overlay.dart';
@@ -140,14 +149,16 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   final _recommendR18 = RestorableBool(false);
   bool get _showRecommendR18 => _recommendR18.value;
   set _showRecommendR18(bool value) => _recommendR18.value = value;
+  final _siteHomeKey = GlobalKey<PtiloSiteHomeState>();
   bool _showingExitConfirmation = false;
   bool _nestedBackConsumed = false;
   bool _sidebarExpanded = true;
   final _mobileSegment = RestorableInt(0);
   int get _mobileSegmentIndex => _mobileSegment.value;
   set _mobileSegmentIndex(int value) => _mobileSegment.value = value;
-  final _tabDetails = <PtiloTab, ({PtiloArtworkItem artwork, int page})>{};
-  PtiloArtworkItem? get _selectedDetail => _tabDetails[_activeTab]?.artwork;
+  final _tabDetails = <PtiloTab, _PtiloTabDetailStack>{};
+  PtiloArtworkItem? get _selectedDetail =>
+      _tabDetails[_activeTab]?.active.artwork;
   bool _detailSidebarPlaceholderClosed = false;
   double? _placeholderSidebarWidth;
 
@@ -158,12 +169,81 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     PtiloTab.following ||
     PtiloTab.search ||
     PtiloTab.library ||
+    PtiloTab.keep ||
+    PtiloTab.watchLater ||
     PtiloTab.quickReview ||
     PtiloTab.downloads => true,
     PtiloTab.stats || PtiloTab.me || PtiloTab.settings => false,
   };
 
-  void _closeTabDetail(PtiloTab tab) => setState(() => _tabDetails.remove(tab));
+  void _updateWorkspace(VoidCallback update) => setState(update);
+
+  void _closeTabDetail(PtiloTab tab) => _closeActiveTabDetail(tab);
+
+  void _closeActiveTabDetail(PtiloTab tab) => setState(() {
+    final stack = _tabDetails[tab];
+    if (stack == null) return;
+    if (stack.closeActive()) {
+      _tabDetails.remove(tab);
+    }
+  });
+
+  void _closeAllTabDetails(PtiloTab tab) =>
+      setState(() => _tabDetails.remove(tab));
+
+  void _selectTabDetailById(PtiloTab tab, String tabId) => setState(() {
+    _tabDetails[tab]?.selectById(tabId);
+  });
+
+  void _closeTabDetailById(PtiloTab tab, String tabId) => setState(() {
+    final stack = _tabDetails[tab];
+    if (stack == null) return;
+    if (stack.closeById(tabId)) {
+      _tabDetails.remove(tab);
+    }
+  });
+
+  void _updateActiveTabDetailPage(PtiloTab tab, int page) {
+    _tabDetails[tab]?.updateActivePage(page);
+  }
+
+  PtiloArtworkItem? _resolveAdjacentTabDetailArtwork(PtiloTab tab, int delta) {
+    final stack = _tabDetails[tab];
+    if (stack == null || delta == 0) return null;
+    if (stack.tabs.length > 1) {
+      final targetIdx = stack.activeIndex + delta;
+      if (targetIdx < 0 || targetIdx >= stack.tabs.length) return null;
+      return stack.tabs[targetIdx].artwork;
+    }
+    final current = stack.active.artwork;
+    final pool = _controller.knownArtworksPool
+        .where((item) => item.mediaType != PtiloMediaLens.novel)
+        .toList(growable: false);
+    final currentIdx = pool.indexWhere(
+      (item) => item.id == current.id && item.sourceId == current.sourceId,
+    );
+    if (currentIdx < 0) return null;
+    final targetIdx = currentIdx + delta;
+    if (targetIdx < 0 || targetIdx >= pool.length) return null;
+    return pool[targetIdx];
+  }
+
+  bool _canStepTabDetail(PtiloTab tab, int delta) =>
+      _resolveAdjacentTabDetailArtwork(tab, delta) != null;
+
+  void _stepTabDetail(PtiloTab tab, int delta) {
+    final stack = _tabDetails[tab];
+    if (stack == null || delta == 0) return;
+    if (stack.tabs.length > 1) {
+      final targetIdx = stack.activeIndex + delta;
+      if (targetIdx < 0 || targetIdx >= stack.tabs.length) return;
+      setState(() => stack.activeIndex = targetIdx);
+      return;
+    }
+    final nextArt = _resolveAdjacentTabDetailArtwork(tab, delta);
+    if (nextArt == null) return;
+    _openDetailInTab(tab, nextArt, preserveExistingTabs: false);
+  }
 
   void _updatePlaceholderSidebarWidth(double delta, double fallbackWidth) {
     setState(() {
@@ -179,6 +259,14 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   int _reviewIndex = 0;
 
   void _openLibrarySection(int sectionIndex) {
+    if (sectionIndex == 1) {
+      _onSelectTab(PtiloTab.keep);
+      return;
+    }
+    if (sectionIndex == 2) {
+      _onSelectTab(PtiloTab.watchLater);
+      return;
+    }
     setState(() => _libraryTargetSection = sectionIndex);
     _onSelectTab(PtiloTab.library);
   }
@@ -262,6 +350,29 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
     _settingsStore =
         widget.settingsStore ?? PtiloSettingsStore(client: _controller.client);
+    _controller.bindCreatorFavorites(
+      PtiloPawchiveAccountController(settingsStore: _settingsStore),
+    );
+    _controller.similarity.onMatch = () {
+      if (!mounted) return;
+      final s = siteStrings(context);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(s.similarFound),
+        action: SnackBarAction(label: s.similarReview, onPressed: () {
+          if (mounted) showBookmarkSimilarity(context, _controller);
+        }),
+      ));
+    };
+    _controller.similarity.onFailure = () {
+      if (mounted) VenireToast.show(context, siteStrings(context).similarFailure);
+    };
+    _controller.onFollowFailure = () {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(context.t.ptilo.failed)),
+        );
+      }
+    };
     _controller.gestureBackend.attachSettingsStore(_settingsStore);
     _workspaceRegistry = PtiloWorkspaceRegistryController(
       client: _controller.client,
@@ -306,8 +417,16 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     ]).then((_) {
       if (!mounted) return;
       _applyStartupHomeTab();
+      // The ad-hoc macOS debug build can prompt for the login keychain
+      // after a rebuild. Restore on account access or refresh instead.
+      final deferPawchive = kDebugMode &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.macOS;
+      if (!deferPawchive) {
+        unawaited(_controller.pawchiveAccount!.restore());
+      }
       setState(() => _viewportIdentityReady = true);
-      _prepareTab(_activeTab);
+      _prepareTab(_activeTab, restorePawchive: false);
       unawaited(
         _controller.refreshCloudSyncSchedule().then((_) {
           if (mounted) {
@@ -408,7 +527,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     int page = 0,
     MediaReaderCollection? collection,
     PtiloIllustDetail? detail,
-  }) => handoffIllustToRossi(
+  }) {
+    unawaited(_controller.recordBrowseHistory(art));
+    return handoffIllustToRossi(
     context: context,
     dispatcher: widget.dispatcher,
     art: art,
@@ -430,7 +551,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       art,
       onOpenTag: _openTagSearch,
     ),
-  );
+    );
+  }
 
   /// 测试入口：直接驱动小说打开 Fushi 小说阅读器组件（自动挂载 Rust 缓存与会话委托）。
   @visibleForTesting
@@ -476,7 +598,16 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
   }
 
-  void _openDetail(PtiloArtworkItem art, {int page = 0}) {
+  void _openDetail(PtiloArtworkItem art, {int page = 0}) =>
+      _openDetailInTab(_activeTab, art, page: page);
+
+  void _openDetailInTab(
+    PtiloTab tab,
+    PtiloArtworkItem art, {
+    int page = 0,
+    bool preserveExistingTabs = false,
+  }) {
+    unawaited(_controller.recordBrowseHistory(art));
     if (art.mediaType == PtiloMediaLens.novel &&
         _settingsStore.boolValue(
           'novelReader.novelListDirectToReader',
@@ -495,7 +626,14 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     VenireImageReaderHost.prewarm(context);
     setState(() {
       _detailSidebarPlaceholderClosed = false;
-      _tabDetails[_activeTab] = (artwork: art, page: page);
+      final existing = _tabDetails[tab];
+      if (existing == null) {
+        _tabDetails[tab] = _PtiloTabDetailStack(art, page: page);
+      } else if (preserveExistingTabs || existing.tabs.length > 1) {
+        existing.openOrReuse(art, page: page);
+      } else {
+        _tabDetails[tab] = _PtiloTabDetailStack(art, page: page);
+      }
     });
   }
 
@@ -576,759 +714,15 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
           child: UnmanagedRestorationScope(
             bucket: bucket,
             child: PtiloUiStringsScope(
-              child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+              child: VenireSharedOriginScope(
+                child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+              ),
             ),
           ),
         ),
       ),
     ),
   );
-
-  Widget _buildWorkspace() {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        _controller,
-        _controller.bubbles,
-        _settingsStore,
-        _workspaceRegistry,
-        PtiloQuickReviewControlConfigStore.instance,
-      ]),
-      builder: (context, _) {
-        final dockConfig = PtiloDockConfig.fromSettings(
-          _settingsStore,
-          fallbackExpanded: _sidebarExpanded,
-        );
-        final effectiveSidebarExpanded = dockConfig.sidebarExpanded;
-        final backEnabled = TickerMode.valuesOf(context).enabled;
-        final backAction = backEnabled ? _currentBackAction() : null;
-        final childBackEnabled =
-            backEnabled &&
-            !_quickHubOpen &&
-            !_controller.bubbles.isWorkspaceFocused &&
-            _controller.bubbles.barState != BubbleBarVisualState.expanded &&
-            _selectedDetail == null;
-        final resolvedTier = VenireMotionTier.resolveFromSettings(
-          rawTier: _settingsStore.stringValue('appearance.motionTier', ''),
-          legacyReducedMotion: _settingsStore.boolValue(
-            'appearance.reducedMotion',
-            false,
-          ),
-        );
-        final reduceMotionSetting = _settingsStore.boolValue(
-          'appearance.reducedMotion',
-          false,
-        );
-        final hasMotionScope = VenireMotionScope.maybeOf(context) != null;
-        final reduceDockMotion =
-            (hasMotionScope
-                ? VenireMotionScope.isOff(context)
-                : resolvedTier.isOff) ||
-            reduceMotionSetting;
-        final uiLayoutMode = _uiLayoutMode;
-        final mobileBubblePlacement = MobileBubblePlacement.fromSetting(
-          _settingsStore.stringValue(
-            'navigation.mobileBubblePlacement',
-            MobileBubblePlacement.floatingAboveDock.settingValue,
-          ),
-        );
-        final activeSite = PtiloActiveSiteContext.resolve(
-          workspace: _workspaceRegistry.activeWorkspace,
-          controller: _controller,
-        );
-        final shellContent = PtiloActiveSiteScope(
-          site: activeSite,
-          child: PtiloWorkspaceSwitcherScope(
-          registry: _workspaceRegistry,
-          workspaceController: _controller,
-          onSwitchWorkspace: _switchActiveWorkspace,
-          onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
-          onCrossSiteReSearch: _crossSiteReSearch,
-          child: PopScope(
-          canPop: backAction == null,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && backAction != null) {
-              _dispatchStructuredBack(backAction);
-            }
-          },
-          child: VenireResponsiveContainer(
-            inSwimlane: widget.embedded,
-            viewportClassResolver: uiLayoutMode.resolveViewportClassOverride,
-            child: Builder(
-              builder: (viewportContext) {
-                final viewportWidth = VenireViewportScope.widthOf(viewportContext);
-                _lastViewportWidth = viewportWidth;
-                final isPhoneViewport = VenireViewportScope.isCompactOf(viewportContext);
-                final workspaceEntryPlacement =
-                    resolvePtiloWorkspaceEntryPlacement(
-                      _settingsStore,
-                      mobile: isPhoneViewport,
-                    );
-                final mobileBubbleDecision = resolveMobileBubblePlacement(
-                  isPhone: isPhoneViewport,
-                  hasWorkspaces: _controller.bubbles.workspaces.isNotEmpty,
-                  placement: mobileBubblePlacement,
-                  barState: _controller.bubbles.barState,
-                  isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
-                );
-                final effectiveMobileTabs = [
-                  for (final tab in dockConfig.mobileVisibleTabs)
-                    if (_workspaceRegistry.activeWorkspace?.allowsTabName(
-                          tab.name,
-                        ) ??
-                        true)
-                      tab,
-                ];
-                final bottomDockVisible = shouldShowPtiloBottomDock(
-                  activeTab: _activeTab,
-                  bottomDockTabs: effectiveMobileTabs,
-                  hasModalDetail: _selectedDetail != null,
-                  isWorkspaceFocused: _controller.bubbles.isWorkspaceFocused,
-                  isQuickHubOpen: _quickHubOpen,
-                  hideForExpandedBubbles: mobileBubbleDecision.hideBottomDock,
-                );
-                final toggleShortcut = SingleActivator(
-                  LogicalKeyboardKey.keyM,
-                  shift: true,
-                  meta: !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS,
-                  control: kIsWeb || defaultTargetPlatform != TargetPlatform.macOS,
-                );
-                return CallbackShortcuts(
-                  bindings: {
-                    toggleShortcut: () => _quickToggleUiLayoutMode(viewportWidth),
-                  },
-                  child: PtiloUiModeScope(
-                    mode: uiLayoutMode,
-                    isMobileUi: isPhoneViewport,
-                    onQuickToggle: () => _quickToggleUiLayoutMode(viewportWidth),
-                    onSelectMode: (next) => _setUiLayoutMode(next),
-                    child: PtiloWorkspaceEntryScope(
-                      showHeaderEntry: workspaceEntryPlacement.showsHeader,
-                      child: PtiloNavigationShell(
-                      activeTab: _activeTab,
-                      brandLabel: _workspaceRegistry.activeWorkspace?.name,
-                      activeArchetype:
-                          _workspaceRegistry.activeWorkspace?.archetype ??
-                          PtiloSiteArchetype.pixiv,
-                      workspaceConfig: buildPtiloSidebarWorkspaceConfig(
-                        context: viewportContext,
-                        registry: _workspaceRegistry,
-                        workspaceController: _controller,
-                        onSwitchWorkspace: _switchActiveWorkspace,
-                        showHeader: workspaceEntryPlacement.showsHeader,
-                        showQuickSwitchStrip: workspaceEntryPlacement.showsHeader,
-                      ),
-                      brandWrapper: (ctx, brand) =>
-                          workspaceEntryPlacement.showsHeader
-                          ? PtiloWorkspaceSwitcherAnchor(
-                              registry: _workspaceRegistry,
-                              workspaceController: _controller,
-                              onWorkspaceSwitched: (active) =>
-                                  _applySwitchedWorkspace(active),
-                              child: brand,
-                            )
-                          : brand,
-                      visibleTabs: [
-                        for (final tab in dockConfig.visibleTabs)
-                          if (_workspaceRegistry.activeWorkspace?.allowsTabName(
-                                tab.name,
-                              ) ??
-                              true)
-                            tab,
-                      ],
-                      hasCustomTabOrder: dockConfig.hasCustomOrder,
-                      labelDisplayMode: dockConfig.labelDisplayMode,
-                      mainEntryIds: [
-                        for (final id in dockConfig.mainEntryIds)
-                          if (_workspaceRegistry.activeWorkspace?.allowsTabName(id) ??
-                              true)
-                            id,
-                      ],
-                      bottomActionIds: dockConfig.desktopActionIds,
-                      mobileVisibleTabs: effectiveMobileTabs,
-                      dockStyle: dockConfig.dockStyle,
-                      bottomDockVisible: bottomDockVisible,
-                      hideBottomDockOnScroll: _settingsStore.boolValue(
-                        'navigation.bottomBarHideOnScroll',
-                        true,
-                      ),
-                      showBottomDockBubble: mobileBubbleDecision.showInBottomDock,
-                      showWorkspaceDockEntry: workspaceEntryPlacement.showsDock,
-                      embedBubblesInSidebar:
-                          _settingsStore.stringValue(
-                            'navigation.floatingStageStyle',
-                            'floating',
-                          ) ==
-                          'sidebar',
-                      autoCompactNav: _settingsStore.boolValue(
-                        'navigation.sidebarAutoCompactNav',
-                        false,
-                      ),
-                      onToggleAutoCompactNav: () {
-                        final cur = _settingsStore.boolValue(
-                          'navigation.sidebarAutoCompactNav',
-                          false,
-                        );
-                        unawaited(
-                          _settingsStore.setValue(
-                            'navigation.sidebarAutoCompactNav',
-                            !cur,
-                          ),
-                        );
-                      },
-                      bubbleImageBuilder: _buildBubbleAvatarImage,
-                      onInvokeAction: _handleSidebarAction,
-                      reduceDockMotion: reduceDockMotion,
-                      sidebarExpanded: effectiveSidebarExpanded,
-                      embedded: widget.embedded,
-                      bubbleController: _controller.bubbles,
-                      onTabSelect: (tab) => _onSelectTab(tab, asRoot: true),
-                      onToggleSidebarExpand: () =>
-                          _toggleSidebarExpanded(effectiveSidebarExpanded),
-                      onCustomizeNavigation: () => showPtiloDockCustomizationDialog(
-                        viewportContext,
-                        settingsStore: _settingsStore,
-                      ),
-                      onSelectBubble: (id) {
-                        _controller.bubbles.selectWorkspace(id);
-                        if (id.startsWith('artist:'))
-                          _controller.loadArtistWorkspace(id);
-                        if (id.startsWith('novel:')) _controller.loadNovelContent(id);
-                      },
-                      onDismissBubble: (id) => _controller.bubbles.dismissWorkspace(id),
-                      body: KeyedSubtree(
-                        key: _workspaceBodyKey,
-                        child: Builder(
-                          builder: (context) {
-                          final isPhone = VenireViewportScope.isCompactOf(context);
-                  final liveReview =
-                      _controller.client.isLiveKotlinDaemon &&
-                      activeSite.isPixiv;
-                  final reviewPool =
-                      _controller.quickReviewPoolForSite(activeSite);
-
-                  final reduceMotion =
-                      VenireMotionScope.isOff(context) ||
-                      _settingsStore.boolValue(
-                        'appearance.reducedMotion',
-                        false,
-                      );
-                  bool needsMobileBack(PtiloTab tab) =>
-                      isPhone && !effectiveMobileTabs.contains(tab);
-                  final baseContent = _buildMainTabs(
-                    reduceMotion: reduceMotion,
-                    children: [
-                      _buildRecommendSurface(
-                        isPhone,
-                        showBackButton: needsMobileBack(PtiloTab.recommend),
-                      ),
-                      PtiloDiscoverView(
-                        controller: _controller,
-                        shelfCheckpointId: _discoverShelfCheckpointId,
-                        active:
-                            _activeTab == PtiloTab.discover &&
-                            _selectedDetail == null &&
-                            !_controller.bubbles.isWorkspaceFocused &&
-                            !_quickHubOpen,
-                        settingsStore: _settingsStore,
-                        onOpenDetail: _openDetail,
-                        onOpenArtist: _controller.openArtistBubble,
-                        onOpenTagSearch: _openTagSearch,
-                        onOpenRecommend: () => _onSelectTab(PtiloTab.recommend),
-                        onOpenRanking: () => _onSelectTab(PtiloTab.ranking),
-                        onOpenSearch: () => _openSpecialPanelOrTab(
-                          PtiloTab.search,
-                          SpecialPanelKind.search,
-                          'navigation.searchInBubble',
-                        ),
-                        onOpenQuickReview: () => _openSpecialPanelOrTab(
-                          PtiloTab.quickReview,
-                          SpecialPanelKind.quickReview,
-                          'navigation.quickReviewInBubble',
-                        ),
-                        onOpenSettings: () => _openSpecialPanelOrTab(
-                          PtiloTab.settings,
-                          SpecialPanelKind.settings,
-                          'navigation.settingsInBubble',
-                        ),
-                        onOpenLayoutPopover: _showLayoutDensityPopover,
-                        showBackButton: needsMobileBack(PtiloTab.discover),
-                        onBack: _backToPreviousTab,
-                        onSync: _controller.triggerCloudSync,
-                        topBarBubble: _buildMobileTopBarBubble(),
-                        desktopMoreMenu: isPhone
-                            ? null
-                            : _buildDesktopMoreMenu(),
-                      ),
-                      PtiloRankingView(
-                        controller: _controller,
-                        settingsStore: _settingsStore,
-                        onOpenDetail: _openDetail,
-                        onOpenArtist: _controller.openArtistBubble,
-                        showBackButton: needsMobileBack(PtiloTab.ranking),
-                        onBack: _backToPreviousTab,
-                        onSync: _controller.triggerCloudSync,
-                        onOpenSettings: () => _openSpecialPanelOrTab(
-                          PtiloTab.settings,
-                          SpecialPanelKind.settings,
-                          'navigation.settingsInBubble',
-                        ),
-                        onOpenSearch: () => _openSpecialPanelOrTab(
-                          PtiloTab.search,
-                          SpecialPanelKind.search,
-                          'navigation.searchInBubble',
-                        ),
-                        onSubmitSearch: _openTagSearch,
-                        onOpenQuickReview: () => _openSpecialPanelOrTab(
-                          PtiloTab.quickReview,
-                          SpecialPanelKind.quickReview,
-                          'navigation.quickReviewInBubble',
-                        ),
-                        topBarBubble: _buildMobileTopBarBubble(),
-                      ),
-                      _buildFollowingSurface(
-                        showBackButton: needsMobileBack(PtiloTab.following),
-                      ),
-                      PtiloSearchView(
-                        allowSystemBack:
-                            childBackEnabled && _activeTab == PtiloTab.search,
-                        controller: _controller,
-                        settingsStore: _settingsStore,
-                        onOpenDetail: _openDetail,
-                        onOpenArtist: _controller.openArtistBubble,
-                        onHandoffWorks: _handoffWorks,
-                        showBackButton: needsMobileBack(PtiloTab.search),
-                        onBack: _backToPreviousTab,
-                        onSync: _controller.triggerCloudSync,
-                        onOpenSettings: () => _openSpecialPanelOrTab(
-                          PtiloTab.settings,
-                          SpecialPanelKind.settings,
-                          'navigation.settingsInBubble',
-                        ),
-                        onOpenQuickReview: () => _openSpecialPanelOrTab(
-                          PtiloTab.quickReview,
-                          SpecialPanelKind.quickReview,
-                          'navigation.quickReviewInBubble',
-                        ),
-                        topBarBubble: _buildMobileTopBarBubble(),
-                        onPopOutToBubble: () {
-                          if (_activeTab == PtiloTab.search) {
-                            _backToPreviousTab();
-                          }
-                          _controller.openSpecialPanelBubble(
-                            SpecialPanelKind.search,
-                            initialWindowMode: WorkspaceWindowMode.floating,
-                          );
-                        },
-                        onPopOutLocalRankingToBubble: () {
-                          if (_activeTab == PtiloTab.search) {
-                            _backToPreviousTab();
-                          }
-                          _controller.openSpecialPanelBubble(
-                            SpecialPanelKind.localRanking,
-                            initialWindowMode: WorkspaceWindowMode.floating,
-                          );
-                        },
-                      ),
-                      PtiloLibraryView(
-                        allowSystemBack:
-                            childBackEnabled && _activeTab == PtiloTab.library,
-                        initialSectionIndex: _libraryTargetSection,
-                        controller: _controller,
-                        settingsStore: _settingsStore,
-                        onOpenDetail: _openDetail,
-                        onOpenArtist: _controller.openArtistBubble,
-                        showBackButton: needsMobileBack(PtiloTab.library),
-                        onBack: _backToPreviousTab,
-                        onSync: _controller.triggerCloudSync,
-                        onOpenSettings: () => _openSpecialPanelOrTab(
-                          PtiloTab.settings,
-                          SpecialPanelKind.settings,
-                          'navigation.settingsInBubble',
-                        ),
-                        onOpenSearch: () => _openSpecialPanelOrTab(
-                          PtiloTab.search,
-                          SpecialPanelKind.search,
-                          'navigation.searchInBubble',
-                        ),
-                        onSubmitSearch: _openTagSearch,
-                        onOpenQuickReview: () => _openSpecialPanelOrTab(
-                          PtiloTab.quickReview,
-                          SpecialPanelKind.quickReview,
-                          'navigation.quickReviewInBubble',
-                        ),
-                        topBarBubble: _buildMobileTopBarBubble(),
-                      ),
-                      PtiloQuickReviewPage(
-                        onOpenInBubble: (art) =>
-                            _controller.pinArtworkToBubble(art),
-                        onHandoffWorks: _handoffWorks,
-                        artworks: reviewPool,
-                        ready: !liveReview || _controller.quickReviewReady,
-                        active:
-                            _activeTab == PtiloTab.quickReview &&
-                            _controller.bubbles.activeWorkspace == null,
-                        settingsStore: liveReview ? _settingsStore : null,
-                        topBarSettingsStore: _settingsStore,
-                        workspaceController: _controller,
-                        showBackButton: needsMobileBack(PtiloTab.quickReview),
-                        onBack: _backToPreviousTab,
-                        onSync: _controller.triggerCloudSync,
-                        onOpenSettings: () => _openSpecialPanelOrTab(
-                          PtiloTab.settings,
-                          SpecialPanelKind.settings,
-                          'navigation.settingsInBubble',
-                        ),
-                        onOpenSearch: () => _openSpecialPanelOrTab(
-                          PtiloTab.search,
-                          SpecialPanelKind.search,
-                          'navigation.searchInBubble',
-                        ),
-                        onSubmitSearch: _openTagSearch,
-                        topBarBubble: _buildMobileTopBarBubble(),
-                        onOpenDetailPage: _openDetail,
-                        onOpenBubbles: _controller.bubbles.toggleBarExpanded,
-                        bubbleCount: _controller.bubbles.workspaces.length,
-                        onOpenLayoutPopover: _showLayoutDensityPopover,
-                        enableDragFollow: _controller.cardDragFollow,
-                        onRetryRestore: liveReview
-                            ? _controller.syncQuickReviewForActiveAccount
-                            : null,
-                        onRestoreBatch: liveReview
-                            ? _controller.restoreQuickReviewWorks
-                            : null,
-                        onSavePreferences: liveReview
-                            ? _controller.saveQuickReviewPreferences
-                            : null,
-                        onPreviousBatch: liveReview
-                            ? _controller.previousQuickReviewFromRust
-                            : null,
-                        onCompleteBatch: liveReview
-                            ? _controller.completeQuickReviewFromRust
-                            : null,
-                        onStartBatch: liveReview
-                            ? ({bool refresh = false}) => _controller
-                                  .startQuickReviewFromRust(refresh: refresh)
-                            : null,
-                        onAdvanceBatch: liveReview
-                            ? _controller.advanceQuickReviewFromRust
-                            : null,
-                        controller: _controller.quickReview,
-                        currentIndex: _reviewIndex,
-                        client: _controller.client,
-                        bookmarkedIds: _controller.bookmarkedIds,
-                        keptIds: _controller.keptIds,
-                        hasAccount:
-                            _controller.authStatus?.authenticated ?? true,
-                        onAdvanceIndex: (next) =>
-                            setState(() => _reviewIndex = next),
-                        onOpenDetail: _openDetail,
-                        onToggleBookmark: _controller.toggleBookmark,
-                        onToggleKeep: _controller.toggleKeep,
-                        onOpenArtist: _controller.openArtistBubble,
-                        onTogglePresentation: () {
-                          if (_activeTab == PtiloTab.quickReview) {
-                            _backToPreviousTab();
-                          }
-                          _controller.openSpecialPanelBubble(
-                            SpecialPanelKind.quickReview,
-                            initialWindowMode: WorkspaceWindowMode.floating,
-                          );
-                        },
-                      ),
-                      PtiloStatsView(
-                        controller: _controller,
-                        settingsStore: _settingsStore,
-                        onOpenDetail: _openDetail,
-                        onOpenTagSearch: _openTagSearch,
-                        onSync: _controller.triggerCloudSync,
-                        onOpenSettings: () => _openSpecialPanelOrTab(
-                          PtiloTab.settings,
-                          SpecialPanelKind.settings,
-                          'navigation.settingsInBubble',
-                        ),
-                        onOpenSearch: () => _openSpecialPanelOrTab(
-                          PtiloTab.search,
-                          SpecialPanelKind.search,
-                          'navigation.searchInBubble',
-                        ),
-                        onSubmitSearch: _openTagSearch,
-                        onOpenQuickReview: () => _openSpecialPanelOrTab(
-                          PtiloTab.quickReview,
-                          SpecialPanelKind.quickReview,
-                          'navigation.quickReviewInBubble',
-                        ),
-                        topBarBubble: _buildMobileTopBarBubble(),
-                        showBackButton: needsMobileBack(PtiloTab.stats),
-                        onBack: _backToPreviousTab,
-                      ),
-                      PtiloMePage(
-                        controller: _controller,
-                        settingsStore: _settingsStore,
-                        sidebarExpanded: effectiveSidebarExpanded,
-                        onToggleSidebarExpanded: () =>
-                            _toggleSidebarExpanded(effectiveSidebarExpanded),
-                        onNavigateTab: _onSelectTab,
-                        onOpenLibrarySection: _openLibrarySection,
-                        onOpenDetail: _openDetail,
-                        showBackButton: needsMobileBack(PtiloTab.me),
-                        onBack: _backToPreviousTab,
-                        topBarBubble: _buildMobileTopBarBubble(),
-                      ),
-                      PtiloDownloadsView(
-                        controller: _controller,
-                        settingsStore: _settingsStore,
-                        onOpenDetail: _openDetail,
-                        onSync: _controller.triggerCloudSync,
-                        onOpenSettings: () => _openSpecialPanelOrTab(
-                          PtiloTab.settings,
-                          SpecialPanelKind.settings,
-                          'navigation.settingsInBubble',
-                        ),
-                        onOpenSearch: () => _openSpecialPanelOrTab(
-                          PtiloTab.search,
-                          SpecialPanelKind.search,
-                          'navigation.searchInBubble',
-                        ),
-                        onSubmitSearch: _openTagSearch,
-                        onOpenQuickReview: () => _openSpecialPanelOrTab(
-                          PtiloTab.quickReview,
-                          SpecialPanelKind.quickReview,
-                          'navigation.quickReviewInBubble',
-                        ),
-                        topBarBubble: _buildMobileTopBarBubble(),
-                        showBackButton: needsMobileBack(PtiloTab.downloads),
-                        onBack: _backToPreviousTab,
-                      ),
-                      PtiloSettingsView(
-                        allowSystemBack:
-                            childBackEnabled && _activeTab == PtiloTab.settings,
-                        controller: _controller,
-                        settingsStore: _settingsStore,
-                        sidebarExpanded: effectiveSidebarExpanded,
-                        onToggleSidebarExpanded: () =>
-                            _toggleSidebarExpanded(effectiveSidebarExpanded),
-                        showBackButton: isPhone,
-                        onBack: isPhone ? _backToPreviousTab : null,
-                        onPopOutToBubble: () {
-                          if (_activeTab == PtiloTab.settings) {
-                            _backToPreviousTab();
-                          }
-                          _controller.openSpecialPanelBubble(
-                            SpecialPanelKind.settings,
-                            initialWindowMode: WorkspaceWindowMode.floating,
-                          );
-                        },
-                      ),
-                    ],
-                  );
-
-                  final predictiveBackEnabled = _settingsStore.boolValue(
-                    'navigation.predictiveBackEnabled',
-                    true,
-                  );
-                  return Stack(
-                    children: [
-                      _buildRetainedSurfaces(
-                        baseContent: baseContent,
-                        isPhone: isPhone,
-                        reduceMotion: reduceMotion,
-                        predictiveBackEnabled: predictiveBackEnabled,
-                        effectiveSidebarExpanded: effectiveSidebarExpanded,
-                        backAction: backAction,
-                      ),
-                      if (!widget.embedded &&
-                          _controller.bubbles.windowMode !=
-                              WorkspaceWindowMode.floating)
-                        Padding(
-                          padding: EdgeInsets.only(
-                            bottom:
-                                (isPhone &&
-                                    _controller.bubbles.barState ==
-                                        BubbleBarVisualState.expanded)
-                                ? 74.0
-                                : 0.0,
-                          ),
-                          child: WorkspaceBubbleBarOverlay(
-                            controller: _controller.bubbles,
-                            isPhone: isPhone,
-                            hasSideRail: !isPhone,
-                            sideRailInset: _sidebarExpanded ? 244.0 : 96.0,
-                            hideCollapsedPhoneBubble:
-                                !mobileBubbleDecision.showFloatingCapsule ||
-                                (_activeTab == PtiloTab.quickReview &&
-                                    isPhone &&
-                                    PtiloQuickReviewControlConfigStore
-                                        .instance
-                                        .usesRightDialOnPhone),
-                            mobileBubblePlacement: mobileBubblePlacement,
-                            predictiveBackEnabled: predictiveBackEnabled,
-                            imageBuilder: _buildBubbleAvatarImage,
-                            onSelectWorkspace: _selectAndHydrateBubble,
-                            onDismissWorkspace:
-                                _controller.bubbles.dismissWorkspace,
-                            onOpenDiscoverFeed: () =>
-                                _onSelectTab(PtiloTab.discover),
-                          ),
-                        ),
-                      if (_quickHubOpen)
-                        VenirePredictiveBackContainer(
-                          enabled: true,
-                          predictiveEnabled: predictiveBackEnabled,
-                          showDestinationScrim: false,
-                          onBack: () => setState(() => _quickHubOpen = false),
-                          child: _PtiloQuickHubOverlay(
-                            controller: _controller,
-                            isPhone: isPhone,
-                            activeLayout: _quickHubLayout,
-                            onChangeLayout: (layout) =>
-                                setState(() => _quickHubLayout = layout),
-                            onSelectWorkspace: (id) {
-                              setState(() => _quickHubOpen = false);
-                              _controller.bubbles.selectWorkspace(
-                                id,
-                                collapseBar: true,
-                              );
-                              if (id.startsWith('artist:')) {
-                                _controller.loadArtistWorkspace(id);
-                              } else if (id.startsWith('novel:')) {
-                                _controller.loadNovelContent(id);
-                              }
-                            },
-                            onDismissWorkspace:
-                                _controller.bubbles.dismissWorkspace,
-                            onOpenDiscoverFeed: () {
-                              setState(() => _quickHubOpen = false);
-                              _onSelectTab(PtiloTab.discover);
-                            },
-                            onDismiss: () =>
-                                setState(() => _quickHubOpen = false),
-                          ),
-                        ),
-                      if (_settingsStore.boolValue(
-                            'navigation.pulseHubEnabled',
-                            true,
-                          ) &&
-                          !_dismissedTopNotice &&
-                          _controller.lastSyncStatus != null)
-                        Positioned(
-                          top: 12,
-                          left: 16,
-                          right: 16,
-                          child: Center(
-                            child: FadeScaleEnterBox(
-                              child: PtiloTopNotificationOverlay(
-                                message: _controller.lastSyncStatus,
-                                onDismiss: () =>
-                                    setState(() => _dismissedTopNotice = true),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (_settingsStore.boolValue(
-                            'navigation.pulseHubEnabled',
-                            true,
-                          ) &&
-                          !isPhone &&
-                          (_controller.downloadTasks.isNotEmpty ||
-                              _controller.lastSyncStatus != null))
-                        Positioned(
-                          right: 16,
-                          bottom: 16,
-                          width: 240,
-                          child: FadeScaleEnterBox(
-                            child: PtiloGlobalHubOverlay(
-                              activeTasks: _controller.downloadTasks.length,
-                              syncStatus: _controller.lastSyncStatus,
-                              onOpenDownloads: () =>
-                                  _onSelectTab(PtiloTab.downloads),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                  },
-                ),
-              ),
-            ),
-                  ),
-                ),
-              );
-              },
-            ),
-          ),
-          ),
-          ),
-        );
-        final gestureWrapped = PtiloGestureCommandLayer(
-          store: _controller.gestureStore,
-          controller: _controller,
-          activeArtwork: _selectedDetail,
-          onScrollToTop: () {
-            final primary = PrimaryScrollController.maybeOf(context);
-            if (primary != null && primary.hasClients) {
-              primary.animateTo(
-                0,
-                duration: VenireMotion.defaultEffects,
-                curve: VenireMotion.standardSpatialCurve,
-              );
-            }
-          },
-          onNavigateBack: () {
-            final action = _currentBackAction();
-            if (action != null) {
-              _dispatchStructuredBack(action);
-            } else {
-              _backToPreviousTab();
-            }
-          },
-          onRefreshCurrent: () {
-            switch (_activeTab) {
-              case PtiloTab.discover:
-                unawaited(_controller.refreshDiscoverShelves());
-              case PtiloTab.recommend:
-                unawaited(_controller.loadRecommendFeed(refresh: true));
-              case PtiloTab.ranking:
-                unawaited(
-                  _controller.loadRankingFeed(
-                    _controller.activeRanking,
-                    refresh: true,
-                  ),
-                );
-              case PtiloTab.following:
-                unawaited(_controller.loadFollowingFeed(refresh: true));
-              case PtiloTab.library:
-                unawaited(_controller.loadBookmarksAndHistory(refresh: true));
-              default:
-                unawaited(_controller.hydrateFromBackend());
-            }
-          },
-          onOpenSearch: () => _openSpecialPanelOrTab(
-            PtiloTab.search,
-            SpecialPanelKind.search,
-            'navigation.searchInBubble',
-          ),
-          onOpenSettings: () => _openSpecialPanelOrTab(
-            PtiloTab.settings,
-            SpecialPanelKind.settings,
-            'navigation.settingsInBubble',
-          ),
-          child: shellContent,
-        );
-        final nestedBackContent = PtiloNestedBackScope(
-          onConsume: _consumeNestedBack,
-          child: VenireMagneticLensScope(
-            enabled: _settingsStore.boolValue(
-              'cards.masonryHoverMagnifier',
-              false,
-            ),
-            child: gestureWrapped,
-          ),
-        );
-        if (hasMotionScope) return nestedBackContent;
-        return VenireMotionScope(tier: resolvedTier, child: nestedBackContent);
-      },
-    );
-  }
 
   Widget _buildDesktopMoreMenu() {
     return VenireMoreMenuButton(
@@ -1347,10 +741,11 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         VenireMoreMenuItem(
           key: const ValueKey('ptilo_more_menu_customize_nav'),
           icon: Icons.tune_rounded,
-          label: t.ptilo.nav_customize_title,
+          label: t.ptilo.nav_action_customize,
           onPressed: () => showPtiloDockCustomizationDialog(
             context,
             settingsStore: _settingsStore,
+            workspace: _workspaceRegistry.activeWorkspace,
           ),
         ),
         VenireMoreMenuItem(
@@ -1374,6 +769,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         showPtiloDockCustomizationDialog(
           context,
           settingsStore: _settingsStore,
+          workspace: _workspaceRegistry.activeWorkspace,
         );
     }
   }
@@ -1428,5 +824,91 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     if (index != _mobileSegmentIndex) {
       setState(() => _mobileSegmentIndex = index);
     }
+  }
+}
+
+typedef _PtiloDetailTabEntry = ({PtiloArtworkItem artwork, int page});
+
+/// 主工作台单个导航 Tab 内的多详情页标签栈：
+/// - 从详情页内推荐图片/相关作品跳转时保留既有标签页；
+/// - 若目标作品已在标签页中则直接复用切换，不重复新建；
+/// - 切换标签页时保留每个标签的当前页码。
+class _PtiloTabDetailStack {
+  _PtiloTabDetailStack(PtiloArtworkItem artwork, {int page = 0})
+    : tabs = [(artwork: artwork, page: page)],
+      activeIndex = 0;
+
+  final List<_PtiloDetailTabEntry> tabs;
+  int activeIndex;
+
+  _PtiloDetailTabEntry get active => tabs[activeIndex];
+
+  static String tabIdOf(PtiloArtworkItem art) => '${art.sourceId}:${art.id}';
+
+  static bool _sameArtwork(PtiloArtworkItem a, PtiloArtworkItem b) =>
+      a.id == b.id && a.sourceId == b.sourceId;
+
+  int indexOfArtwork(PtiloArtworkItem art) =>
+      tabs.indexWhere((entry) => _sameArtwork(entry.artwork, art));
+
+  int indexOfTabId(String tabId) =>
+      tabs.indexWhere((entry) => tabIdOf(entry.artwork) == tabId);
+
+  void openOrReuse(PtiloArtworkItem artwork, {int page = 0}) {
+    final existingIdx = indexOfArtwork(artwork);
+    if (existingIdx >= 0) {
+      tabs[existingIdx] = (
+        artwork: artwork,
+        page: page != 0 ? page : tabs[existingIdx].page,
+      );
+      activeIndex = existingIdx;
+      return;
+    }
+    tabs.add((artwork: artwork, page: page));
+    activeIndex = tabs.length - 1;
+  }
+
+  void updateActivePage(int page) {
+    if (tabs.isEmpty) return;
+    final cur = tabs[activeIndex];
+    if (cur.page != page) {
+      tabs[activeIndex] = (artwork: cur.artwork, page: page);
+    }
+  }
+
+  bool selectById(String tabId) {
+    final idx = indexOfTabId(tabId);
+    if (idx < 0) return false;
+    activeIndex = idx;
+    return true;
+  }
+
+  bool closeById(String tabId) {
+    final idx = indexOfTabId(tabId);
+    if (idx < 0) return tabs.isEmpty;
+    tabs.removeAt(idx);
+    if (tabs.isEmpty) {
+      activeIndex = 0;
+      return true;
+    }
+    if (activeIndex >= tabs.length) {
+      activeIndex = tabs.length - 1;
+    } else if (idx < activeIndex) {
+      activeIndex -= 1;
+    }
+    return false;
+  }
+
+  bool closeActive() {
+    if (tabs.isEmpty) return true;
+    tabs.removeAt(activeIndex);
+    if (tabs.isEmpty) {
+      activeIndex = 0;
+      return true;
+    }
+    if (activeIndex >= tabs.length) {
+      activeIndex = tabs.length - 1;
+    }
+    return false;
   }
 }

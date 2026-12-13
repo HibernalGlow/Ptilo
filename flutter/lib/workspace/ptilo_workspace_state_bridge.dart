@@ -72,6 +72,10 @@ extension PtiloWorkspaceStateBridge on PtiloWorkspaceController {
         final colon = fullKey.indexOf(':');
         if (colon > 0 && colon + 1 < fullKey.length) {
           final aid = fullKey.substring(colon + 1);
+          if (aid.startsWith('booru:pawchive:') &&
+              pawchiveAccount?.settingsStore.hasKey(ptiloPawchiveCreatorsKey) == true) {
+            continue;
+          }
           if (followedArtistIds.add(aid)) changed = true;
         }
       }
