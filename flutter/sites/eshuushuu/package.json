@@ -1,0 +1,15 @@
+{
+  "name": "ptilo-site-eshuushuu",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "build": "node ../build.cjs",
+    "check": "node ../build.cjs --check",
+    "test": "pnpm run check && node --test site.test.cjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "ptilo-plugin-kit": "workspace:*"
+  }
+}

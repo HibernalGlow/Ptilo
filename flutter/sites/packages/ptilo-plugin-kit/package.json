@@ -1,0 +1,9 @@
+{
+  "name": "ptilo-plugin-kit",
+  "private": true,
+  "version": "0.1.0",
+  "types": "index.d.ts",
+  "dependencies": {
+    "breeze-plugin-kit": "0.22.0"
+  }
+}
