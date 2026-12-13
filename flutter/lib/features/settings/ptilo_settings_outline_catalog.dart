@@ -225,7 +225,7 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
       VenireSettingSectionSpec(
         id: 'pulseHub.notifications',
         title: ptiloL10n(context, '应用内通知', 'In-App Notifications'),
-        icon: Icons.bolt_rounded,
+        icon: Icons.notifications_active_rounded,
         keywords: const ['通知', '侧栏', '顶栏', 'notification', 'capsule'],
       ),
       VenireSettingSectionSpec(
@@ -348,13 +348,13 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
       VenireSettingSectionSpec(
         id: 'download.basics',
         title: ptiloL10n(context, '基础与命名模板', 'Basics & Naming'),
-        icon: Icons.bolt_rounded,
+        icon: Icons.download_rounded,
         keywords: const ['下载目录', '命名模板', '并发', 'download', 'template', 'path'],
       ),
       VenireSettingSectionSpec(
         id: 'download.conflict',
         title: ptiloL10n(context, '同名与页码', 'Conflict & Page Index'),
-        icon: Icons.tag_rounded,
+        icon: Icons.checklist_rounded,
         keywords: const ['同名', '页码', 'conflict', 'page'],
       ),
       VenireSettingSectionSpec(
@@ -380,13 +380,13 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
       VenireSettingSectionSpec(
         id: 'network.doh',
         title: t.ptilo.direct_doh_timeout,
-        icon: Icons.public_rounded,
+        icon: Icons.dns_outlined,
         keywords: const ['DoH', 'DNS', '超时', 'SNI', 'timeout', 'dns'],
       ),
       VenireSettingSectionSpec(
         id: 'network.imageHost',
         title: t.ptilo.image_host_mirror,
-        icon: Icons.grid_view_rounded,
+        icon: Icons.photo_library_rounded,
         keywords: const ['图床', '镜像', 'pximg', 'pixiv.cat', 'pixiv.re', 'host'],
       ),
       VenireSettingSectionSpec(
@@ -408,7 +408,7 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
       VenireSettingSectionSpec(
         id: 'backup.export',
         title: t.ptilo.s_export,
-        icon: Icons.backup_rounded,
+        icon: Icons.exit_to_app_rounded,
         keywords: const ['导出', 'ZIP', '小组件', 'export', 'zip', 'backup'],
       ),
       VenireSettingSectionSpec(
@@ -420,7 +420,7 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
       VenireSettingSectionSpec(
         id: 'backup.sync',
         title: t.ptilo.sync_config,
-        icon: Icons.public_rounded,
+        icon: Icons.cloud_sync_rounded,
         keywords: const [
           'WebDAV',
           'GitHub',

@@ -143,7 +143,7 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
                   label: '筛选作品',
                   tooltip: '筛选作品与标签',
                   selected: activeFilter.isActive,
-                  icon: const GlyphIcon(AppGlyphs.sliders, size: 17),
+                  icon: const GlyphIcon(AppGlyphs.filter, size: 17),
                   onPressed: () => showPtiloCollectionFilterSheet(
                     context,
                     initialFilter: activeFilter,
@@ -169,7 +169,7 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
                     key: const ValueKey('ptilo_artist_quick_review_btn'),
                     label: labels.quick_review,
                     tooltip: labels.quick_review,
-                    icon: const GlyphIcon(AppGlyphs.paintbrush, size: 17),
+                    icon: const GlyphIcon(AppGlyphs.play, size: 17),
                     onPressed: () => openPtiloScopedQuickReview(
                       context,
                       controller: c,
@@ -238,7 +238,7 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
                 key: const ValueKey('ptilo_artist_related_btn'),
                 label: labels.artist_related_title,
                 tooltip: labels.artist_related_title,
-                icon: const GlyphIcon(AppGlyphs.account, fill: 1.0, size: 17),
+                icon: const GlyphIcon(AppGlyphs.people, fill: 1.0, size: 17),
                 defaultPlacement: PtiloHeaderItemPlacement.overflow,
                 onPressed: () => showPtiloRelatedArtistsSheet(
                   context,

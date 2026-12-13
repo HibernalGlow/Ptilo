@@ -172,7 +172,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                           label: '筛选',
                           tooltip: '筛选推荐流',
                           selected: c.collectionFilterFor('recommend').isActive,
-                          icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
+                          icon: const GlyphIcon(AppGlyphs.filter, size: 18),
                           onPressed: () => showPtiloCollectionFilterSheet(
                             context,
                             initialFilter: c.collectionFilterFor('recommend'),

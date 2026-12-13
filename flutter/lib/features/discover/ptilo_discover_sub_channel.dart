@@ -140,6 +140,20 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
                               for (final ch in PtiloDiscoverChannel.values)
                                 ConnectedButtonOption(
                                   value: ch,
+                                  icon: GlyphIcon(
+                                    switch (ch) {
+                                      PtiloDiscoverChannel.recommend =>
+                                        AppGlyphs.sparkle,
+                                      PtiloDiscoverChannel.ranking =>
+                                        AppGlyphs.leaderboard,
+                                      PtiloDiscoverChannel.following =>
+                                        AppGlyphs.dynamicFeed,
+                                      PtiloDiscoverChannel.latest =>
+                                        AppGlyphs.clock,
+                                    },
+                                    fill: channel == ch ? 1.0 : 0.0,
+                                    size: 16,
+                                  ),
                                   label: Text(ch.label),
                                 ),
                             ],
@@ -311,6 +325,22 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
                             for (final p in PtiloDiscoverRankingPeriod.values)
                               ConnectedButtonOption(
                                 value: p,
+                                icon: GlyphIcon(
+                                  switch (p) {
+                                    PtiloDiscoverRankingPeriod.day =>
+                                      AppGlyphs.calendarDay,
+                                    PtiloDiscoverRankingPeriod.week =>
+                                      AppGlyphs.calendarWeek,
+                                    PtiloDiscoverRankingPeriod.month =>
+                                      AppGlyphs.calendarMonth,
+                                    PtiloDiscoverRankingPeriod.original =>
+                                      AppGlyphs.paintbrush,
+                                    PtiloDiscoverRankingPeriod.rookie =>
+                                      AppGlyphs.badgeNew,
+                                  },
+                                  fill: _rankingPeriod == p ? 1.0 : 0.0,
+                                  size: 16,
+                                ),
                                 label: Text(p.label),
                               ),
                           ],

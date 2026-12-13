@@ -90,7 +90,7 @@ class PtiloRankingView extends StatelessWidget {
           id: 'clearDate',
           key: const ValueKey('ptilo_ranking_date_clear_btn'),
           label: '重置为今日',
-          icon: const GlyphIcon(AppGlyphs.calendar, size: 18),
+          icon: const GlyphIcon(AppGlyphs.reset, size: 18),
           onPressed: () => controller.setRankingDate(null),
         ),
       PtiloHeaderActionSpec(

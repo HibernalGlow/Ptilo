@@ -25,9 +25,9 @@ enum PtiloSettingSection {
     Icons.notifications_active_rounded,
   ),
   cards('画框与卡片', '画框比例、信息叠层、密度、多图轮播与推荐画师配置', Icons.grid_view_rounded),
-  reader('阅读器与操作', '多图查看引擎、阅读方向、操作绑定与小说阅读器排版', Icons.bolt_rounded),
+  reader('阅读器与操作', '多图查看引擎、阅读方向、操作绑定与小说阅读器排版', Icons.menu_book_rounded),
   browse('浏览与过滤', '足迹历史、私密收藏、已收藏过滤、瀑布流断点记忆与小说评论过滤', Icons.bookmark_rounded),
-  quickReview('快速回顾', '浏览布局、作品来源、未读过滤、批次数量与已读记录重置', Icons.refresh_rounded),
+  quickReview('快速回顾', '浏览布局、作品来源、未读过滤、批次数量与已读记录重置', Icons.play_arrow_rounded),
   stackReview('卡片栈回顾', '卡片栈空间回顾开关、双阈值展开与弹簧物理阻尼参数', Icons.layers_rounded),
   gestureCommands(
     '手势命令',
