@@ -36,13 +36,14 @@ VenireImageLoadFrameConfig loadPtiloImageLoadFrameConfig(
   );
   final indicatorStyle = switch (store.stringValue(
     kPtiloDetailImageLoadFrameIndicatorStyleKey,
-    'wavy_ring',
+    '',
   )) {
+    'wavy_ring' => VenireImageLoadIndicatorStyle.wavyAndCircularPercent,
     'wavy' => VenireImageLoadIndicatorStyle.wavyBar,
     'circular' => VenireImageLoadIndicatorStyle.circularRing,
     'percent' => VenireImageLoadIndicatorStyle.percentOnly,
     'morph' => VenireImageLoadIndicatorStyle.morphShape,
-    _ => VenireImageLoadIndicatorStyle.wavyAndCircularPercent,
+    _ => VenireImageLoadIndicatorStyle.wavyRing,
   };
   final showPercentage = store.boolValue(
     kPtiloDetailImageLoadFrameShowPercentageKey,
@@ -70,6 +71,7 @@ String encodePtiloImageLoadFrameStyle(VenireImageLoadFrameStyle style) =>
 String encodePtiloImageLoadIndicatorStyle(
   VenireImageLoadIndicatorStyle style,
 ) => switch (style) {
+  VenireImageLoadIndicatorStyle.wavyRing => 'circular_wavy',
   VenireImageLoadIndicatorStyle.wavyAndCircularPercent => 'wavy_ring',
   VenireImageLoadIndicatorStyle.wavyBar => 'wavy',
   VenireImageLoadIndicatorStyle.circularRing => 'circular',
