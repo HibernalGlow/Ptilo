@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -179,64 +178,38 @@ _readLocalAppearancePrefs() async {
 /// 色板、明暗模式与纯黑开关，确保切换即自动持久化，冷启动不闪回默认 Expressive。
 Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
   required PtiloCoreClient client,
+  PtiloSettingsStore? settingsStore,
   VenirePalettePreset fallbackPreset = VenirePalettePreset.system,
   ThemeMode fallbackThemeMode = ThemeMode.dark,
 }) async {
   final local = await _readLocalAppearancePrefs();
   try {
-    await client.connect();
-    Future<String?> read(String key) async {
-      try {
-        final v = await client.getSetting(key);
-        return (v != null && v.trim().isNotEmpty) ? v : null;
-      } catch (e) {
-        debugPrint('Ptilo appearance read failed ($key): $e');
-        return null;
-      }
+    final store = settingsStore ?? PtiloSettingsStore(client: client);
+    await store.ensureHydrated();
+    String? read(String key) {
+      final value = store.stringValue(key, '');
+      return value.trim().isEmpty ? null : value;
     }
 
-    final presetRaw = await read('appearance.activeThemePresetId');
-    final packRaw = await read('appearance.themePackId');
-    final modeRaw = await read('ui.theme') ?? await read('appearance.appTheme');
-    final blackRaw = await read('appearance.blackTheme');
-    final dynamicRaw = await read('appearance.useDynamicColor');
-    final tierRaw = await read('appearance.motionTier');
-    final reducedRaw = await read('appearance.reducedMotion');
-    final refreshStyleRaw = await read('appearance.refreshStyle');
-    // Rust SQLite (`ptilo_settings_kv`) is the single source of truth.
-    Map? appearance;
-    if (presetRaw == null ||
-        packRaw == null ||
-        modeRaw == null ||
-        blackRaw == null ||
-        refreshStyleRaw == null ||
-        (tierRaw == null && reducedRaw == null)) {
-      try {
-        final snapshot = jsonDecode(await client.exportSettingsJson());
-        if (snapshot is Map) {
-          final grouped = snapshot['appearance'];
-          appearance = grouped is Map ? grouped : null;
-        }
-      } catch (e) {
-        debugPrint('Ptilo appearance export failed: $e');
-      }
-    }
-    String? fromSnapshot(String field) {
-      final raw = appearance?[field]?.toString();
-      return (raw != null && raw.trim().isNotEmpty) ? raw : null;
-    }
-
+    final presetRaw = read('appearance.activeThemePresetId');
+    final packRaw = read('appearance.themePackId');
+    final modeRaw = read('ui.theme') ?? read('appearance.appTheme');
+    final blackRaw = read('appearance.blackTheme');
+    final dynamicRaw = read('appearance.useDynamicColor');
+    final tierRaw = read('appearance.motionTier');
+    final reducedRaw = read('appearance.reducedMotion');
+    final refreshStyleRaw = read('appearance.refreshStyle');
     final legacyReduced =
-        (reducedRaw ?? fromSnapshot('reducedMotion'))?.trim().toLowerCase() ==
+        reducedRaw?.trim().toLowerCase() ==
         'true';
     final resolvedPreset = resolveVenirePalettePreset(
-      presetRaw ?? fromSnapshot('activeThemePresetId') ?? local.presetId,
+      presetRaw ?? local.presetId,
       fallback: fallbackPreset,
     );
     final resolvedPackRaw =
-        packRaw ?? fromSnapshot('themePackId') ?? local.themePackId;
-    final resolvedBlackRaw = blackRaw ?? fromSnapshot('blackTheme');
-    final resolvedDynamicRaw = dynamicRaw ?? fromSnapshot('useDynamicColor');
+        packRaw ?? local.themePackId;
+    final resolvedBlackRaw = blackRaw;
+    final resolvedDynamicRaw = dynamicRaw;
     return (
       preset: resolvedPreset,
       themePackId: resolveVenireThemePackId(
@@ -244,7 +217,7 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
         preset: resolvedPreset,
       ),
       themeMode: resolveVenireThemeMode(
-        modeRaw ?? fromSnapshot('appTheme') ?? local.themeMode,
+        modeRaw ?? local.themeMode,
         fallback: fallbackThemeMode,
       ),
       amoledBlack: resolvedBlackRaw != null
@@ -254,11 +227,11 @@ Future<PtiloSavedAppearance> loadSavedPtiloAppearance({
           ? resolvedDynamicRaw.trim().toLowerCase() != 'false'
           : (local.useDynamicColor ?? true),
       motionTier: VenireMotionTier.resolveFromSettings(
-        rawTier: tierRaw ?? fromSnapshot('motionTier') ?? local.motionTier,
+        rawTier: tierRaw ?? local.motionTier,
         legacyReducedMotion: legacyReduced,
       ),
       refreshStyle: VenireRefreshStyle.parse(
-        refreshStyleRaw ?? fromSnapshot('refreshStyle') ?? local.refreshStyle,
+        refreshStyleRaw ?? local.refreshStyle,
       ),
     );
   } catch (e) {

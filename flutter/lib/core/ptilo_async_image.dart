@@ -612,7 +612,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     }
 
     final generation = ++_loadGeneration;
-    final progressListenable = !widget.isThumbnail
+    final progressListenable = !widget.isThumbnail && !useKotlin
         ? PtiloImageCacheCoordinator.instance.progressListenableFor(url)
         : null;
     if (fromBuildLifecycle) {
@@ -732,7 +732,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
                 onPressed: _handleRetry,
                 icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
               )
-            : _loading
+            : _loading && widget.isThumbnail
             ? SizedBox(
                 width: 24,
                 height: 24,
@@ -747,11 +747,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     );
   }
 
-  Widget? _buildThumbnailUnderlay(
-    BuildContext context, {
-    bool showBadge = false,
-    double? progress,
-  }) {
+  Widget? _buildThumbnailUnderlay(BuildContext context) {
     if (!_hasDistinctThumbnail) return null;
     final thumbPath = _thumbnailLocalPath;
     final ImageProvider<Object>? thumbProvider = thumbPath != null
@@ -766,56 +762,41 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
               )
             : null);
     if (thumbProvider == null) return null;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Image(
-          image: thumbProvider,
-          key: const ValueKey('ptilo_async_image_thumbnail_underlay'),
-          fit: widget.fit,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => _buildFallback(context),
-        ),
-        if (showBadge)
-          Positioned(
-            right: 12,
-            bottom: 12,
-            child: VenireImageLoadProgressBadge(progress: progress),
-          ),
-      ],
+    return SizedBox.expand(
+      child: Image(
+        image: thumbProvider,
+        key: const ValueKey('ptilo_async_image_thumbnail_underlay'),
+        fit: widget.fit,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => _buildFallback(context),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final frameConfig = VenireImageLoadFrameScope.of(context);
     final localPath = _localPath;
     if (!_hasRemoteUrl ||
         (localPath == null &&
             (_shouldUseKotlinCache || _shouldUseDiskCache) &&
             !_kotlinCacheFailed)) {
       // 详情原图：下载期间联动字节进度（若可用）渲染公共加载边框与进度指示器；关闭边框时回退右下角进度角标。
-      final showFrame = !widget.isThumbnail && _loading && frameConfig.enabled;
-      Widget buildLoadingState(double? progress) {
-        final thumb = _buildThumbnailUnderlay(
-          context,
-          showBadge: _loading && !showFrame,
-          progress: progress,
-        );
-        final base = thumb ?? _buildFallback(context);
-        return showFrame
-            ? VenireImageLoadFrame(progress: progress, child: base)
-            : base;
-      }
+      final base = _buildThumbnailUnderlay(context) ?? _buildFallback(context);
+      if (!_loading || widget.isThumbnail) return base;
 
       final progressListenable = _downloadProgress;
-      if (_loading && progressListenable != null) {
-        return ValueListenableBuilder<double?>(
-          valueListenable: progressListenable,
-          builder: (context, progress, _) => buildLoadingState(progress),
-        );
+      if (progressListenable == null) {
+        return VenireImageLoadFrame(showBadgeWhenDisabled: true, child: base);
       }
-      return buildLoadingState(null);
+      return ValueListenableBuilder<double?>(
+        valueListenable: progressListenable,
+        child: base,
+        builder: (context, progress, child) => VenireImageLoadFrame(
+          showBadgeWhenDisabled: true,
+          progress: progress,
+          child: child,
+        ),
+      );
     }
 
     final efficient =
@@ -823,7 +804,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
     final ImageProvider<Object> source = localPath != null
         ? FileImage(File(localPath))
         : NetworkImage(_normalizedUrl, headers: _effectiveNetworkHeaders);
-    final thumbUnderlay = _buildThumbnailUnderlay(context, showBadge: false);
+    final thumbUnderlay = _buildThumbnailUnderlay(context);
     Widget imageForWidth(BuildContext context, double logicalWidth) {
       final provider = _lastProvider = _decodeProvider(
         context,
@@ -868,19 +849,10 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
                 final progress = (total == null || total <= 0)
                     ? null
                     : event.cumulativeBytesLoaded / total;
-                if (frameConfig.enabled) {
-                  return VenireImageLoadFrame(progress: progress, child: child);
-                }
-                return Stack(
-                  fit: StackFit.passthrough,
-                  children: [
-                    child,
-                    Positioned(
-                      right: 12,
-                      bottom: 12,
-                      child: VenireImageLoadProgressBadge(progress: progress),
-                    ),
-                  ],
+                return VenireImageLoadFrame(
+                  showBadgeWhenDisabled: true,
+                  progress: progress,
+                  child: child,
                 );
               }
             : null,

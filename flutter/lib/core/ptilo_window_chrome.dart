@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart';
 
 /// Ptilo 桌面标题栏设置的两个持久化键。
@@ -22,22 +23,14 @@ const VenireTitleBarStyle defaultPtiloTitleBarStyle = VenireTitleBarStyle.native
 /// [VenireWindowChrome.apply]（真正改窗口的那一步）。
 Future<VenireTitleBarStyle> loadPtiloTitleBarStyle({
   required PtiloCoreClient client,
+  PtiloSettingsStore? settingsStore,
 }) async {
   try {
-    await client.connect();
-    Future<bool> read(String key) async {
-      try {
-        final raw = await client.getSetting(key);
-        return raw?.trim().toLowerCase() == 'true';
-      } catch (error) {
-        debugPrint('Ptilo title bar read failed ($key): $error');
-        return false;
-      }
-    }
-
+    final store = settingsStore ?? PtiloSettingsStore(client: client);
+    await store.ensureHydrated();
     return resolveVenireTitleBarStyle(
-      transparent: await read(ptiloTransparentTitleBarKey),
-      fused: await read(ptiloTransparentTitleBarFusedKey),
+      transparent: store.boolValue(ptiloTransparentTitleBarKey, false),
+      fused: store.boolValue(ptiloTransparentTitleBarFusedKey, false),
     );
   } catch (error) {
     debugPrint('Ptilo title bar load fallback: $error');
