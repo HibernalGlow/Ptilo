@@ -5,7 +5,123 @@
 use std::cmp::Ordering;
 
 use chrono::{Duration, NaiveDate, Utc};
-use serde_json::Value;
+use serde_json::{Value, json};
+
+pub(super) fn list_page(
+    conn: &rusqlite::Connection,
+    params: &Value,
+) -> Result<Value, ptilo_contracts::PtiloError> {
+    let preset_id = params
+        .get("presetId")
+        .or_else(|| params.get("id"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let sort = params
+        .get("sort")
+        .and_then(Value::as_str)
+        .unwrap_or("bookmarks");
+    let keyword = params
+        .get("keyword")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    let hide_ai = params
+        .get("hideAi")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let hide_r18 = params
+        .get("hideR18")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let min_bookmarks = params
+        .get("minBookmarks")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let media_type = params
+        .get("mediaType")
+        .and_then(Value::as_str)
+        .unwrap_or("all")
+        .to_lowercase();
+    let limit = params
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(60)
+        .clamp(1, 500) as usize;
+    let offset = params.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+
+    let all = super::load_collected_works_for_preset(conn, preset_id)?;
+    let collected_count = all.len();
+    let mut filtered: Vec<Value> = all
+        .into_iter()
+        .filter(|item| {
+            if hide_ai && item.get("isAi").and_then(Value::as_bool).unwrap_or(false) {
+                return false;
+            }
+            if hide_r18 && item.get("isR18").and_then(Value::as_bool).unwrap_or(false) {
+                return false;
+            }
+            if min_bookmarks > 0
+                && item
+                    .get("totalBookmarks")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    < min_bookmarks
+            {
+                return false;
+            }
+            if media_type != "all"
+                && !media_type.is_empty()
+                && item
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("illust")
+                    .to_lowercase()
+                    != media_type
+            {
+                return false;
+            }
+            if !keyword.is_empty() {
+                let hay = format!(
+                    "{} {} {}",
+                    item.get("title").and_then(Value::as_str).unwrap_or(""),
+                    item.get("authorName").and_then(Value::as_str).unwrap_or(""),
+                    item.get("tags").map(Value::to_string).unwrap_or_default()
+                )
+                .to_lowercase();
+                if !hay.contains(&keyword) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+
+    if let Some(window) = parse_time_window(params, today_utc()) {
+        filtered.retain(|item| in_window(item, &window));
+    }
+    let rules = parse_sort_rules(params, sort);
+    sort_by_rules(&mut filtered, &rules);
+
+    if let Some(filter) = params.get("collectionFilter").filter(|f| f.is_object()) {
+        // Keep the stable preset order as the tie-breaker for custom ranking rules.
+        let features =
+            crate::collection_filter::CollectionFilterFeatures::for_scope("local_ranking");
+        filtered = crate::collection_filter::filter_items(filter, filtered, &features);
+    }
+    let total_count = filtered.len();
+    let page: Vec<Value> = filtered.into_iter().skip(offset).take(limit).collect();
+    Ok(json!({
+        "ok": true,
+        "data": {
+            "presetId": preset_id,
+            "collectedCount": collected_count,
+            "totalCount": total_count,
+            "items": page,
+        }
+    }))
+}
 
 /// 单条排序规则（与 Flutter `PtiloSortRule` 契约一致）。
 #[derive(Debug, Clone, PartialEq)]

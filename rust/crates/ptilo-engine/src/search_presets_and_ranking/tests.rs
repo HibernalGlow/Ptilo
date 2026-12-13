@@ -16,16 +16,25 @@ fn call(engine: &LocalEngine, method: &str, params: Value) -> Value {
 fn ranking_filters_the_entire_preset_before_paging() {
     let engine = mem_engine();
     let works: Vec<_> = (1..=2000)
-        .map(|id| json!({
-            "id": id, "title": "daylight", "totalBookmarks": 2001 - id,
-            "totalViews": id, "authorId": id, "tags": [if id > 1800 { "tail" } else { "head" }],
-        }))
+        .map(|id| {
+            json!({
+                "id": id, "title": "daylight", "totalBookmarks": 2001 - id,
+                "totalViews": id, "authorId": id, "tags": [if id > 1800 { "tail" } else { "head" }],
+            })
+        })
         .collect();
-    engine.upsert_collected_works_for_preset("large", &works).unwrap();
+    engine
+        .upsert_collected_works_for_preset("large", &works)
+        .unwrap();
     let page = |offset, filter: Value| {
-        call(&engine, "local_ranking.list", json!({
-            "presetId": "large", "limit": 80, "offset": offset, "collectionFilter": filter
-        }))["data"].take()
+        call(
+            &engine,
+            "local_ranking.list",
+            json!({
+                "presetId": "large", "limit": 80, "offset": offset, "collectionFilter": filter
+            }),
+        )["data"]
+            .take()
     };
     assert_eq!(page(1920, json!({}))["items"][79]["id"], 2000);
     let filter = json!({
@@ -39,7 +48,13 @@ fn ranking_filters_the_entire_preset_before_paging() {
         let result = page(offset, filter.clone());
         assert_eq!(result["totalCount"], 198);
         assert_eq!(result["collectedCount"], 2000);
-        ids.extend(result["items"].as_array().unwrap().iter().map(|a| a["id"].as_i64().unwrap()));
+        ids.extend(
+            result["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| a["id"].as_i64().unwrap()),
+        );
     }
     assert_eq!(ids, (1801..=1998).rev().collect::<Vec<_>>());
     let empty = page(0, json!({"tag": "missing"}));
