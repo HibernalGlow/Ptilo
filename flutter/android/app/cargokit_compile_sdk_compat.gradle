@@ -42,7 +42,9 @@ gradle.afterProject { evaluated ->
     // cargokit 插件项目编译 SDK 提升到 app 的 37，避免 AAR metadata 校验失败。
     androidExt.compileSdkVersion = 37
 
-    def cargokitDir = new File(pluginProject.projectDir, 'cargokit')
+    // Flutter 把插件的 android/ 目录当作 Gradle project，cargokit 与 rust 目录都在其上一层/同级。
+    def packageDir = pluginProject.projectDir.parentFile
+    def cargokitDir = new File(packageDir, 'cargokit')
     def manifestDir = new File(pluginProject.projectDir, config.manifestDir)
     def pluginBuildDir = pluginProject.layout.buildDirectory.get().asFile
     def appAndroidExt = rootProject.findProject(':app').extensions.getByName('android')
