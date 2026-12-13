@@ -770,6 +770,94 @@ class _PtiloDetailLiveSettingsBodyState
                     '位置、封面与标题组合、标签最大宽度都按当前作用域保存',
                     'Placement, cover/label style and max width persist per scope',
                   ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final mode in PtiloDetailTabsMode.values)
+                            VenireAnimatedPill(
+                              key: ValueKey('detail_tabs_mode_${mode.name}'),
+                              selected: cfg.tabsMode == mode,
+                              label: switch (mode) {
+                                PtiloDetailTabsMode.inline =>
+                                  context.detailStrings.tabsInline,
+                                PtiloDetailTabsMode.hover =>
+                                  context.detailStrings.tabsHover,
+                                PtiloDetailTabsMode.belowImage =>
+                                  context.detailStrings.tabsBelow,
+                                PtiloDetailTabsMode.module =>
+                                  context.detailStrings.tabsModule,
+                              },
+                              onTap: () => _mutateConfig(
+                                customization,
+                                (c) => c.copyWith(tabsMode: mode),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        ptiloL10n(context, '标签外观', 'Tab Style'),
+                        style: tt.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      PtiloConnectedPillGroup<PtiloDetailTabsStyle>(
+                        keyPrefix: 'detail_tabs_style',
+                        expand: false,
+                        selectedValue: cfg.tabsStyle,
+                        onSelected: (style) => _mutateConfig(
+                          customization,
+                          (c) => c.copyWith(tabsStyle: style),
+                        ),
+                        options: [
+                          (
+                            value: PtiloDetailTabsStyle.standard,
+                            label: ptiloL10n(context, '封面+标题', 'Cover + title'),
+                            icon: Icons.photo_library_rounded,
+                          ),
+                          (
+                            value: PtiloDetailTabsStyle.compact,
+                            label: ptiloL10n(context, '紧凑', 'Compact'),
+                            icon: Icons.compress_rounded,
+                          ),
+                          (
+                            value: PtiloDetailTabsStyle.coverOnly,
+                            label: ptiloL10n(context, '仅封面', 'Cover only'),
+                            icon: Icons.image_rounded,
+                          ),
+                          (
+                            value: PtiloDetailTabsStyle.labelOnly,
+                            label: ptiloL10n(context, '仅标题', 'Title only'),
+                            icon: Icons.text_fields_rounded,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      PtiloLabeledSliderRow(
+                        label: ptiloL10n(context, '标签最大宽度', 'Max Tab Width'),
+                        valueText: '${cfg.effectiveTabsMaxWidth.round()}dp',
+                        value: cfg.effectiveTabsMaxWidth,
+                        min: PtiloDetailZoneConfig.minTabsMaxWidth,
+                        max: PtiloDetailZoneConfig.maxTabsMaxWidth,
+                        divisions: 8,
+                        sliderKey: const ValueKey('detail_tabs_max_width'),
+                        onChanged: (v) => _mutateConfig(
+                          customization,
+                          (c) => c.copyWith(tabsMaxWidth: v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                PtiloSettingsGroupCard(
+                  title: ptiloL10n(context, '详情页模块顺序', 'Detail Module Order'),
                   subtitle: ptiloL10n(
                     context,
                     '拖拽或点击上下箭头调整「标题作者 / 标签 / 评论 / 画师作品 / 相关推荐 / 统计与原网址」的排列顺序',
