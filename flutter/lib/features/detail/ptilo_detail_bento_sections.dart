@@ -402,10 +402,15 @@ class _DetailExpressiveTagChip extends StatefulWidget {
 }
 
 class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
-  bool _hovered = false;
+  final LayerLink _layerLink = LayerLink();
+  final OverlayPortalController _popoverController = OverlayPortalController();
+  bool _chipHovered = false;
+  bool _bubbleHovered = false;
   bool _pressed = false;
   bool _justCopied = false;
+  bool _showBelow = false;
   Timer? _copyTimer;
+  Timer? _hoverExitTimer;
 
   String get _cleanTag =>
       widget.rawTag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
@@ -415,10 +420,51 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
     return trimmed.replaceFirst(RegExp(r'^#+\s*'), '');
   }
 
+  bool get _shouldShowPopover =>
+      (!widget.selectable && (_chipHovered || _bubbleHovered)) || _justCopied;
+
+  @override
+  void didUpdateWidget(covariant _DetailExpressiveTagChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectable && _popoverController.isShowing) {
+      _chipHovered = false;
+      _bubbleHovered = false;
+      _justCopied = false;
+      _copyTimer?.cancel();
+      _hoverExitTimer?.cancel();
+      _popoverController.hide();
+    }
+  }
+
   @override
   void dispose() {
     _copyTimer?.cancel();
+    _hoverExitTimer?.cancel();
     super.dispose();
+  }
+
+  void _syncPopover() {
+    if (!mounted) return;
+    if (_shouldShowPopover) {
+      final box = context.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) {
+        final topLeft = box.localToGlobal(Offset.zero);
+        _showBelow = topLeft.dy < 64.0;
+      }
+      if (!_popoverController.isShowing) {
+        _popoverController.show();
+      }
+    } else if (_popoverController.isShowing) {
+      _popoverController.hide();
+    }
+  }
+
+  void _scheduleHoverCheck() {
+    _hoverExitTimer?.cancel();
+    _hoverExitTimer = Timer(const Duration(milliseconds: 90), () {
+      if (!mounted) return;
+      _syncPopover();
+    });
   }
 
   void _copyTag() {
@@ -426,12 +472,102 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
     if (clean.isEmpty) return;
     unawaited(Clipboard.setData(ClipboardData(text: clean)));
     setState(() => _justCopied = true);
+    _syncPopover();
     _copyTimer?.cancel();
     _copyTimer = Timer(const Duration(milliseconds: 1400), () {
       if (mounted) {
         setState(() => _justCopied = false);
+        _syncPopover();
       }
     });
+  }
+
+  Widget _buildFloatingCopyBubble(
+    BuildContext context,
+    Color fg,
+    Color accent,
+    String cleanTag,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return CompositedTransformFollower(
+      link: _layerLink,
+      showWhenUnlinked: false,
+      targetAnchor: _showBelow ? Alignment.bottomCenter : Alignment.topCenter,
+      followerAnchor: _showBelow ? Alignment.topCenter : Alignment.bottomCenter,
+      offset: Offset(0, _showBelow ? 6 : -6),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) {
+          _hoverExitTimer?.cancel();
+          if (!_bubbleHovered) {
+            setState(() => _bubbleHovered = true);
+          }
+          _syncPopover();
+        },
+        onExit: (_) {
+          if (_bubbleHovered) {
+            setState(() => _bubbleHovered = false);
+          }
+          _scheduleHoverCheck();
+        },
+        child: TweenAnimationBuilder<double>(
+          duration: reduceMotion ? Duration.zero : VenireMotion.fastEffects,
+          curve: VenireMotion.fastSpatialCurve,
+          tween: Tween(begin: 0.92, end: 1.0),
+          builder: (context, scale, child) => Transform.scale(
+            scale: scale,
+            alignment: _showBelow
+                ? Alignment.topCenter
+                : Alignment.bottomCenter,
+            child: child,
+          ),
+          child: Material(
+            color: scheme.surfaceContainerHigh,
+            elevation: 4,
+            shadowColor: scheme.shadow.withValues(alpha: 0.24),
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: _justCopied
+                    ? accent.withValues(alpha: 0.65)
+                    : scheme.outlineVariant.withValues(alpha: 0.65),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: ValueKey('ptilo_tag_hover_copy_$cleanTag'),
+              onTap: _copyTag,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    VenireAutoGlyphIcon.fromIconData(
+                      _justCopied
+                          ? Icons.check_rounded
+                          : Icons.content_copy_rounded,
+                      size: 13,
+                      color: _justCopied ? accent : scheme.onSurface,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _justCopied ? '已复制' : '复制',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: _justCopied ? accent : scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -479,7 +615,7 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
             ),
     };
 
-    final bgColor = _hovered
+    final bgColor = (_chipHovered || _bubbleHovered)
         ? Color.alphaBlend(fg.withValues(alpha: 0.08), baseBg)
         : baseBg;
 
@@ -499,125 +635,115 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
       fontWeight: FontWeight.w600,
     );
     final cleanTag = _cleanTag;
-    final showHoverCopy = (!widget.selectable && _hovered) || _justCopied;
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) {
-        if (!_hovered) setState(() => _hovered = true);
-      },
-      onExit: (_) {
-        if (_hovered) setState(() => _hovered = false);
-      },
-      child: Listener(
-        onPointerDown: (_) {
-          if (!_pressed) setState(() => _pressed = true);
-        },
-        onPointerUp: (_) {
-          if (_pressed) setState(() => _pressed = false);
-        },
-        onPointerCancel: (_) {
-          if (_pressed) setState(() => _pressed = false);
-        },
-        child: AnimatedContainer(
-          key: ValueKey('ptilo_detail_tag_chip_$cleanTag'),
-          duration: shapeDuration,
-          curve: VenireMotion.fastSpatialCurve,
-          constraints: BoxConstraints(
-            minHeight: widget.selectable ? 40.0 : 0.0,
-          ),
-          decoration: ShapeDecoration(
-            color: bgColor,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(targetRadius),
-              side: borderSide,
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              switch (widget.kind) {
-                TagHighlightKind.favorite => GlyphIcon(AppGlyphs.heart, fill: 1.0, key: ValueKey('ptilo_tag_mark_fav_$cleanTag'), size: 13, color: fg),
-                TagHighlightKind.blocked => GlyphIcon(AppGlyphs.block, fill: 1.0, key: ValueKey('ptilo_tag_mark_blocked_$cleanTag'), size: 13, color: fg),
-                TagHighlightKind.normal => ExcludeSemantics(
-                  child: Text('#', style: labelStyle),
-                ),
-              },
-              const SizedBox(width: 3),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 160),
-                child: Text(
-                  _cleanDisplayLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: labelStyle,
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: OverlayPortal(
+        controller: _popoverController,
+        overlayChildBuilder: (overlayContext) => Align(
+          alignment: Alignment.topLeft,
+          child: _buildFloatingCopyBubble(overlayContext, fg, accent, cleanTag),
+        ),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) {
+            _hoverExitTimer?.cancel();
+            if (!_chipHovered) setState(() => _chipHovered = true);
+            _syncPopover();
+          },
+          onExit: (_) {
+            if (_chipHovered) setState(() => _chipHovered = false);
+            _scheduleHoverCheck();
+          },
+          child: Listener(
+            onPointerDown: (_) {
+              if (!_pressed) setState(() => _pressed = true);
+            },
+            onPointerUp: (_) {
+              if (_pressed) setState(() => _pressed = false);
+            },
+            onPointerCancel: (_) {
+              if (_pressed) setState(() => _pressed = false);
+            },
+            child: AnimatedContainer(
+              key: ValueKey('ptilo_detail_tag_chip_$cleanTag'),
+              duration: shapeDuration,
+              curve: VenireMotion.fastSpatialCurve,
+              constraints: BoxConstraints(
+                minHeight: widget.selectable ? 40.0 : 0.0,
+              ),
+              decoration: ShapeDecoration(
+                color: bgColor,
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(targetRadius),
+                  side: borderSide,
                 ),
               ),
-              AnimatedSize(
-                duration: effectDuration,
-                curve: VenireMotion.fastSpatialCurve,
-                child: AnimatedSwitcher(
-                  duration: effectDuration,
-                  switchInCurve: VenireMotion.fastSpatialCurve,
-                  switchOutCurve: VenireMotion.fastSpatialCurve,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(scale: animation, child: child),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  switch (widget.kind) {
+                    TagHighlightKind.favorite => GlyphIcon(
+                      AppGlyphs.heart,
+                      fill: 1.0,
+                      key: ValueKey('ptilo_tag_mark_fav_$cleanTag'),
+                      size: 13,
+                      color: fg,
+                    ),
+                    TagHighlightKind.blocked => GlyphIcon(
+                      AppGlyphs.block,
+                      fill: 1.0,
+                      key: ValueKey('ptilo_tag_mark_blocked_$cleanTag'),
+                      size: 13,
+                      color: fg,
+                    ),
+                    TagHighlightKind.normal => ExcludeSemantics(
+                      child: Text('#', style: labelStyle),
+                    ),
+                  },
+                  const SizedBox(width: 3),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(
+                      _cleanDisplayLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: labelStyle,
+                    ),
                   ),
-                  child: checked
-                      ? Padding(
-                          key: ValueKey('ptilo_tag_selected_check_$cleanTag'),
-                          padding: const EdgeInsets.only(left: 4),
-                          child: GlyphIcon(AppGlyphs.check, size: 13, color: fg),
-                        )
-                      : const SizedBox.shrink(
-                          key: ValueKey('ptilo_tag_selected_check_empty'),
-                        ),
-                ),
-              ),
-              AnimatedSize(
-                duration: effectDuration,
-                curve: VenireMotion.fastSpatialCurve,
-                child: AnimatedSwitcher(
-                  duration: effectDuration,
-                  switchInCurve: VenireMotion.fastSpatialCurve,
-                  switchOutCurve: VenireMotion.fastSpatialCurve,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(scale: animation, child: child),
-                  ),
-                  child: showHoverCopy
-                      ? Padding(
-                          key: ValueKey(
-                            'ptilo_tag_hover_copy_wrap_${cleanTag}_$_justCopied',
-                          ),
-                          padding: const EdgeInsets.only(left: 4),
-                          child: GestureDetector(
-                            key: ValueKey('ptilo_tag_hover_copy_$cleanTag'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _copyTag,
-                            child: Tooltip(
-                              message: _justCopied ? '已复制' : '复制标签',
-                              child: SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: Center(
-                                  child: VenireAutoGlyphIcon.fromIconData(_justCopied
-                                        ? Icons.check_rounded
-                                        : Icons.content_copy_rounded, size: 12, color: _justCopied ? accent : fg),
-                                ),
+                  AnimatedSize(
+                    duration: effectDuration,
+                    curve: VenireMotion.fastSpatialCurve,
+                    child: AnimatedSwitcher(
+                      duration: effectDuration,
+                      switchInCurve: VenireMotion.fastSpatialCurve,
+                      switchOutCurve: VenireMotion.fastSpatialCurve,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(scale: animation, child: child),
+                      ),
+                      child: checked
+                          ? Padding(
+                              key: ValueKey(
+                                'ptilo_tag_selected_check_$cleanTag',
                               ),
+                              padding: const EdgeInsets.only(left: 4),
+                              child: GlyphIcon(
+                                AppGlyphs.check,
+                                size: 13,
+                                color: fg,
+                              ),
+                            )
+                          : const SizedBox.shrink(
+                              key: ValueKey('ptilo_tag_selected_check_empty'),
                             ),
-                          ),
-                        )
-                      : const SizedBox.shrink(
-                          key: ValueKey('ptilo_tag_hover_copy_empty'),
-                        ),
-                ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
