@@ -24,8 +24,7 @@ use crate::direct_dns::{
 use crate::direct_tuner::{AutoTuner, RouteTier, TransportFailureKind, classify_reqwest_error};
 use crate::image_router::ImageHostRouter;
 
-/// Overall per-image deadline (pixiv-shaft uses 30s for Cronet); caps Auto host × tier × IP walks.
-const IMAGE_FETCH_DEADLINE_SECS: u64 = 25;
+use image_origins::ImageDeadline;
 
 pub use crate::direct_tls_config::*;
 
@@ -283,12 +282,17 @@ impl PixivDirectTransport {
         };
         let mut builder = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(timeout_secs))
             .tcp_nodelay(true)
             .pool_max_idle_per_host(16)
             .pool_idle_timeout(Duration::from_secs(90))
             .user_agent(DEFAULT_PIXIV_UA);
 
+        let timeout = Duration::from_secs(timeout_secs);
+        builder = if target == PixivNetworkTarget::Image && pinned_origin_ip.is_some() {
+            builder.read_timeout(timeout)
+        } else {
+            builder.timeout(timeout)
+        };
         match tier {
             RouteTier::EchFront => {
                 let bytes = ech_bytes.ok_or_else(|| PtiloError::Internal {
@@ -469,30 +473,17 @@ impl PixivDirectTransport {
         raw_url: &str,
         cfg: &EffectiveNetworkConfig,
     ) -> Result<(Vec<u8>, String), PtiloError> {
-        // pixiv-shaft keeps a hard 30s Cronet deadline; without an overall cap the Auto host
-        // walk × tier ladder × origin IPs can stack connect/read timeouts into minutes.
-        match tokio::time::timeout(
-            Duration::from_secs(IMAGE_FETCH_DEADLINE_SECS),
-            self.fetch_image_bytes_inner(raw_url, cfg),
-        )
-        .await
-        {
-            Ok(res) => res,
-            Err(_) => {
-                eprintln!(
-                    "[ptilo-image] deadline {IMAGE_FETCH_DEADLINE_SECS}s exceeded: {raw_url}"
-                );
-                Err(PtiloError::Internal {
-                    message: format!("image fetch timed out after {IMAGE_FETCH_DEADLINE_SECS}s"),
-                })
-            }
-        }
+        let deadline = ImageDeadline::new(cfg);
+        deadline
+            .run(self.fetch_image_bytes_inner(raw_url, cfg, &deadline))
+            .await
     }
 
     async fn fetch_image_bytes_inner(
         &self,
         raw_url: &str,
         cfg: &EffectiveNetworkConfig,
+        deadline: &ImageDeadline,
     ) -> Result<(Vec<u8>, String), PtiloError> {
         if cfg.image_host_mode == ImageHostMode::Auto {
             let candidates = self.image_router.ordered_candidates();
@@ -501,10 +492,7 @@ impl PixivDirectTransport {
                 let mut attempt_cfg = cfg.clone();
                 attempt_cfg.image_host_mode = mode;
                 let start = std::time::Instant::now();
-                match self
-                    .fetch_image_bytes_single_host(raw_url, &attempt_cfg)
-                    .await
-                {
+                match self.fetch_host(raw_url, &attempt_cfg, deadline).await {
                     Ok((bytes, label)) => {
                         let ms = (start.elapsed().as_millis() as u64).max(1);
                         self.image_router.record_success(mode, ms, bytes.len());
@@ -522,7 +510,7 @@ impl PixivDirectTransport {
             }));
         }
         let start = std::time::Instant::now();
-        let res = self.fetch_image_bytes_single_host(raw_url, cfg).await;
+        let res = self.fetch_host(raw_url, cfg, deadline).await;
         match &res {
             Ok((bytes, _)) => {
                 let ms = (start.elapsed().as_millis() as u64).max(1);
@@ -542,6 +530,16 @@ impl PixivDirectTransport {
         &self,
         raw_url: &str,
         cfg: &EffectiveNetworkConfig,
+    ) -> Result<(Vec<u8>, String), PtiloError> {
+        let deadline = ImageDeadline::new(cfg);
+        deadline.run(self.fetch_host(raw_url, cfg, &deadline)).await
+    }
+
+    async fn fetch_host(
+        &self,
+        raw_url: &str,
+        cfg: &EffectiveNetworkConfig,
+        deadline: &ImageDeadline,
     ) -> Result<(Vec<u8>, String), PtiloError> {
         let rewritten = rewrite_image_url(raw_url, cfg.image_host_mode, &cfg.custom_image_host);
         let parsed = Url::parse(rewritten.trim()).map_err(|e| PtiloError::InvalidArgument {
@@ -590,7 +588,7 @@ impl PixivDirectTransport {
                 if tier.uses_no_sni() {
                     use image_origins::OriginResult;
                     match self
-                        .fetch_from_origins(&rewritten, tier, &cfg_for_url)
+                        .fetch_from_origins(&rewritten, tier, &cfg_for_url, deadline)
                         .await
                     {
                         OriginResult::Image(bytes, label) => return Ok((bytes, label)),

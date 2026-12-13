@@ -13,6 +13,51 @@ use crate::direct_dns::{DirectDnsService, FALLBACK_IMAGE_IPS};
 use crate::direct_origin_race::{ORIGIN_RACE_STAGGER, OriginAttempt, RaceOutcome, race_origins};
 use crate::direct_origin_verify::keep_verified_origins;
 use crate::direct_tuner::RouteTier;
+use ptilo_contracts::PtiloError;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// All hosts and retries share one startup budget. Only bytes from the selected
+/// response extend it, up to an absolute bound even for a trickling peer.
+pub(super) struct ImageDeadline {
+    start: tokio::time::Instant,
+    idle: Duration,
+    limit_ms: AtomicU64,
+}
+
+impl ImageDeadline {
+    pub(super) fn new(cfg: &EffectiveNetworkConfig) -> Self {
+        Self {
+            start: tokio::time::Instant::now(),
+            idle: Duration::from_secs(cfg.image_read_timeout_secs),
+            limit_ms: AtomicU64::new(25_000),
+        }
+    }
+
+    fn advance(&self, elapsed: Duration) {
+        let next = (elapsed + self.idle).as_millis().min(120_000) as u64;
+        self.limit_ms.fetch_max(next, Ordering::Relaxed);
+    }
+
+    pub(super) async fn run<T>(
+        &self,
+        work: impl Future<Output = Result<T, PtiloError>>,
+    ) -> Result<T, PtiloError> {
+        tokio::pin!(work);
+        loop {
+            let ms = self.limit_ms.load(Ordering::Relaxed);
+            if let Ok(result) =
+                tokio::time::timeout_at(self.start + Duration::from_millis(ms), &mut work).await
+            {
+                return result;
+            }
+            if ms == self.limit_ms.load(Ordering::Relaxed) {
+                return Err(PtiloError::Internal {
+                    message: format!("image fetch timed out after {}s", ms / 1000),
+                });
+            }
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct OriginCache(Mutex<Option<Entry>>);
@@ -154,6 +199,7 @@ impl PixivDirectTransport {
         url: &str,
         tier: RouteTier,
         cfg: &EffectiveNetworkConfig,
+        deadline: &ImageDeadline,
     ) -> OriginResult {
         let book = self.tuner.origin_book();
         let mut ips = book.order_ips(&self.origins.candidates(&self.dns, cfg));
@@ -182,6 +228,7 @@ impl PixivDirectTransport {
             // The other requests have been dropped. Discard a partial body on error
             // and allow previously cancelled origins to compete for the retry.
             loop {
+                deadline.advance(deadline.start.elapsed());
                 match image.response.chunk().await {
                     Ok(Some(chunk)) => image.bytes.extend_from_slice(&chunk),
                     Ok(None) => {
@@ -290,12 +337,32 @@ mod tests {
         );
         let transport = PixivDirectTransport::new();
         let result = transport
-            .fetch_from_origins(&url, RouteTier::NoSniOriginInsecureHttp1, &cfg)
+            .fetch_from_origins(
+                &url,
+                RouteTier::NoSniOriginInsecureHttp1,
+                &cfg,
+                &ImageDeadline::new(&cfg),
+            )
             .await;
         let OriginResult::Image(bytes, _) = result else {
             panic!("retry failed")
         };
         assert_eq!(bytes, b"second");
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn only_body_progress_extends_the_shared_budget_with_a_hard_cap() {
+        let cfg = EffectiveNetworkConfig {
+            image_read_timeout_secs: 10,
+            ..Default::default()
+        };
+        let deadline = ImageDeadline::new(&cfg);
+        deadline.advance(Duration::from_secs(1));
+        assert_eq!(deadline.limit_ms.load(Ordering::Relaxed), 25_000);
+        deadline.advance(Duration::from_secs(22));
+        assert_eq!(deadline.limit_ms.load(Ordering::Relaxed), 32_000);
+        deadline.advance(Duration::from_secs(116));
+        assert_eq!(deadline.limit_ms.load(Ordering::Relaxed), 120_000);
     }
 }
