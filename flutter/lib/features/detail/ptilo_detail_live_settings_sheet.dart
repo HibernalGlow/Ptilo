@@ -388,9 +388,12 @@ class _PtiloDetailLiveSettingsBodyState
                             kPtiloDetailImageLoadFrameCenterIndicatorKey: true,
                             kPtiloDetailImageLoadFrameIndicatorStyleKey:
                                 encodePtiloImageLoadIndicatorStyle(
-                                  const VenireImageLoadFrameConfig().indicatorStyle,
+                                  const VenireImageLoadFrameConfig()
+                                      .indicatorStyle,
                                 ),
                             kPtiloDetailImageLoadFrameShowPercentageKey: true,
+                            kPtiloDetailImageWheelHorizontalScrollKey: true,
+                            kPtiloDetailSwipeSwitchArtworkKey: false,
                           });
                         } else {
                           savePtiloDetailCustomization(
@@ -416,6 +419,65 @@ class _PtiloDetailLiveSettingsBodyState
                   showPreview: false,
                 ),
                 const SizedBox(height: 14),
+                PtiloSettingsGroupCard(
+                  title: ptiloL10n(context, '图片交互', 'Image Interaction'),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PtiloSegmentedSwitchTile(
+                        tileKey: const ValueKey(
+                          'detail_live_image_wheel_horizontal',
+                        ),
+                        index: 0,
+                        count: 2,
+                        icon: Icons.swap_horiz_rounded,
+                        title: ptiloL10n(
+                          context,
+                          '图片上滚轮横向滚动',
+                          'Horizontal Wheel Scroll on Image',
+                        ),
+                        subtitle: ptiloL10n(
+                          context,
+                          '开启时，在多图画布上滚动滚轮横向翻页；在图片外仍滚动详情页',
+                          'Scroll wheel over the image scrolls horizontally; outside scrolls the detail page',
+                        ),
+                        value: loadPtiloDetailImageWheelHorizontalScroll(
+                          widget.settingsStore,
+                        ),
+                        onChanged: (v) => widget.settingsStore.setValue(
+                          kPtiloDetailImageWheelHorizontalScrollKey,
+                          v,
+                        ),
+                      ),
+                      PtiloSegmentedSwitchTile(
+                        tileKey: const ValueKey(
+                          'detail_live_swipe_switch_artwork',
+                        ),
+                        index: 1,
+                        count: 2,
+                        icon: Icons.swipe_rounded,
+                        title: ptiloL10n(
+                          context,
+                          '左右滑动切换作品',
+                          'Swipe to Switch Artwork',
+                        ),
+                        subtitle: ptiloL10n(
+                          context,
+                          '开启后，在单图画布上左右滑动可切换上一/下一作品（默认关闭）',
+                          'Swipe horizontally on a single-page image to switch artworks (off by default)',
+                        ),
+                        value: loadPtiloDetailSwipeSwitchArtwork(
+                          widget.settingsStore,
+                        ),
+                        onChanged: (v) => widget.settingsStore.setValue(
+                          kPtiloDetailSwipeSwitchArtworkKey,
+                          v,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
                 PtiloUgoiraSettings(store: widget.settingsStore),
                 const SizedBox(height: 14),
 
@@ -425,9 +487,8 @@ class _PtiloDetailLiveSettingsBodyState
                   subtitle: context.t.ptilo.video_player_backend_description,
                   child: PtiloConnectedPillGroup<MediaPlayerBackendKind>(
                     keyPrefix: 'detail_live_player_backend',
-                    selectedValue: PtiloMediaPreferences(
-                      widget.settingsStore,
-                    ).backend,
+                    selectedValue: PtiloMediaPreferences(widget.settingsStore)
+                        .backend,
                     onSelected: (kind) {
                       widget.settingsStore.setValue(
                         PtiloMediaPreferences.backendKey,

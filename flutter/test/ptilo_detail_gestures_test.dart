@@ -7,6 +7,8 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
@@ -153,11 +155,14 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final controller = PtiloWorkspaceController();
     addTearDown(controller.dispose);
+    final settingsStore = PtiloSettingsStore(client: controller.client);
+    addTearDown(settingsStore.dispose);
     await tester.pumpWidget(
       _wrapTest(
         PtiloIllustInspectorPane(
           artwork: _fixture(width: 2600, height: 800),
           controller: controller,
+          settingsStore: settingsStore,
           presentationStyle: PtiloDetailPresentationStyle.floatingCenter,
           sidebarSide: PtiloDetailSidebarSide.right,
           sidebarPinned: false,
@@ -193,6 +198,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // 默认开启「图片上滚轮横向滚动」：多图画布上滚动纵向滚轮改为横向翻页，不触发详情页垂直展开；图片外（dock）仍滚动详情页
+    expect(find.text('1/3'), findsOneWidget);
+    await wheel(canvas, const Offset(0, 200));
+    expect(tester.getSize(canvas).height, closeTo(initial, .1));
+    expect(find.text('1/3'), findsNothing);
+
+    await wheel(dock, const Offset(0, 120));
+    expect(tester.getSize(canvas).height, lessThan(initial));
+    await wheel(dock, const Offset(0, -120));
+    expect(tester.getSize(canvas).height, closeTo(initial, .1));
+
+    // 关闭「图片上滚轮横向滚动」后，图片上滚轮恢复纵向展开详情页
+    await settingsStore.setValue(kPtiloDetailImageWheelHorizontalScrollKey, false);
+    await tester.pumpAndSettle();
     await wheel(canvas, const Offset(0, 120));
     expect(tester.getSize(canvas).height, lessThan(initial));
     await wheel(canvas, const Offset(0, -120));

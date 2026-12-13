@@ -118,6 +118,22 @@ VenireThumbnailBarSettings loadPtiloThumbnailBarSettings(
   );
 }
 
+/// 详情页图片区域滚轮横向滚动开关（开启时：图片上滚轮横向滚动，图片外滚轮滚动详情页）。
+const String kPtiloDetailImageWheelHorizontalScrollKey =
+    'appearance.detailImageWheelHorizontalScroll';
+
+/// 读取详情页图片滚轮横向滚动开关（默认开启）。
+bool loadPtiloDetailImageWheelHorizontalScroll(PtiloSettingsStore? store) =>
+    store?.boolValue(kPtiloDetailImageWheelHorizontalScrollKey, true) ?? true;
+
+/// 详情页单图画布左右滑动切换上一/下一作品开关（默认关闭）。
+const String kPtiloDetailSwipeSwitchArtworkKey =
+    'appearance.detailSwipeSwitchArtwork';
+
+/// 读取详情页单图左右滑动切换作品开关（默认关闭）。
+bool loadPtiloDetailSwipeSwitchArtwork(PtiloSettingsStore? store) =>
+    store?.boolValue(kPtiloDetailSwipeSwitchArtworkKey, false) ?? false;
+
 /// 从 [PtiloSettingsStore] 读取侧栏多图切换模式、标签位置与图片加载边框配置。
 VenireSideDetailConfig loadPtiloSideDetailConfig(
   PtiloSettingsStore? store, {
@@ -141,5 +157,6 @@ VenireSideDetailConfig loadPtiloSideDetailConfig(
     mediaMode: mode,
     tabsPlacement: placement,
     imageLoadFrame: loadPtiloImageLoadFrameConfig(store),
+    wheelScrollsHorizontally: loadPtiloDetailImageWheelHorizontalScroll(store),
   );
 }
