@@ -438,7 +438,11 @@ class _PtiloInlineSearchPillState extends State<PtiloInlineSearchPill> {
         ),
         textStyle: WidgetStatePropertyAll(textStyle),
         hintStyle: WidgetStatePropertyAll(hintStyle),
-        leading: GlyphIcon(AppGlyphs.search, size: 16, color: scheme.onSurfaceVariant),
+        leading: GlyphIcon(
+          AppGlyphs.search,
+          size: 16,
+          color: scheme.onSurfaceVariant,
+        ),
         trailing: [
           if (canType && _hasText)
             IconButton(
@@ -567,9 +571,7 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
       if (beforeVisible.isNotEmpty) {
         trailingWidgets.add(
           PtiloCustomizableActionGroup(
-            specs: [
-              for (final r in beforeVisible) specById[r.id]!,
-            ],
+            specs: [for (final r in beforeVisible) specById[r.id]!],
             rules: beforeVisible,
             size: ConnectedButtonSize.xs,
             height: kPtiloTopBarActionSize,
@@ -597,7 +599,8 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
       }
     }
 
-    final effectiveLeading = (!previewOnly && leading is! PtiloWorkspaceSwitcherAnchor)
+    final effectiveLeading =
+        (!previewOnly && leading is! PtiloWorkspaceSwitcherAnchor)
         ? PtiloWorkspaceTitleAnchor(child: leading)
         : leading;
 
@@ -609,10 +612,7 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
             child: effectiveLeading,
           ),
         ),
-        for (final w in trailingWidgets) ...[
-          const SizedBox(width: 6),
-          w,
-        ],
+        for (final w in trailingWidgets) ...[const SizedBox(width: 6), w],
       ],
     );
 
@@ -626,35 +626,44 @@ class PtiloMobileBrandTopBar extends StatelessWidget {
   }
 }
 
-/// 统一的页面控制栏：按配置决定将「分段 Tab 组」与「页面连续动作按钮组」合并为单行或拆分为双行。
+/// 统一的页面控制栏：按实测宽度自动决定将「标题 / 分段 Tab 组 / 页面连续动作按钮组 / 尾部控件」
+/// 合并为单行或对齐拆分为多行，彻底消除硬编码 480dp 断点造成的空白浪费与跨行错位。
 class PtiloUnifiedControlRow<T> extends StatelessWidget {
   const PtiloUnifiedControlRow({
     super.key,
     required this.config,
     required this.actionSpecs,
+    this.leading,
+    this.trailing,
     this.tabs,
     this.selectedTab,
     this.onTabChanged,
     this.extraOverflowItems = const [],
+    this.overflowKey,
     this.onOpenCustomize,
     this.tabHeight = kPtiloConnectedTabHeight,
     this.actionHeight = kPtiloConnectedTabHeight,
     this.actionSize = ConnectedButtonSize.s,
     this.maxVisibleActions,
+    this.minLeadingWidth = 72,
     this.spacing = 8,
   });
 
   final PtiloTopBarZoneConfig config;
   final List<PtiloHeaderActionSpec> actionSpecs;
+  final Widget? leading;
+  final Widget? trailing;
   final List<PtiloHeaderTabOption<T>>? tabs;
   final T? selectedTab;
   final ValueChanged<T>? onTabChanged;
   final List<VenireMoreMenuItem> extraOverflowItems;
+  final Key? overflowKey;
   final VoidCallback? onOpenCustomize;
   final double tabHeight;
   final double actionHeight;
   final ConnectedButtonSize actionSize;
   final int? maxVisibleActions;
+  final double minLeadingWidth;
   final double spacing;
 
   @override
@@ -664,75 +673,56 @@ class PtiloUnifiedControlRow<T> extends StatelessWidget {
         tabs!.isNotEmpty &&
         selectedTab != null &&
         onTabChanged != null;
+    final hasActions =
+        actionSpecs.isNotEmpty || extraOverflowItems.isNotEmpty;
 
     final tabWidget = hasTabs
-        ? PtiloAdaptiveSegmentedTabs<T>(
-            options: tabs!,
-            selected: selectedTab as T,
-            onChanged: onTabChanged!,
-            mode: config.tabDisplayMode,
-            height: tabHeight,
+        ? SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: PtiloAdaptiveSegmentedTabs<T>(
+              options: tabs!,
+              selected: selectedTab as T,
+              onChanged: onTabChanged!,
+              mode: config.tabDisplayMode,
+              height: tabHeight,
+            ),
           )
         : null;
 
-    final rawActionWidget = PtiloCustomizableActionGroup(
-      specs: actionSpecs,
-      rules: config.pageActions,
-      extraOverflowItems: extraOverflowItems,
-      onOpenCustomize: onOpenCustomize,
-      size: actionSize,
-      height: actionHeight,
-      autoOverflow: config.pageActions.isEmpty,
-      maxVisibleItems: config.pageActions.isEmpty ? maxVisibleActions : null,
-    );
-    final actionWidget = config.pageActions.isNotEmpty
+    final actionWidget = hasActions
         ? SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: rawActionWidget,
+            child: PtiloCustomizableActionGroup(
+              specs: actionSpecs,
+              rules: config.pageActions,
+              extraOverflowItems: extraOverflowItems,
+              overflowKey: overflowKey,
+              onOpenCustomize: onOpenCustomize,
+              size: actionSize,
+              height: actionHeight,
+              autoOverflow: config.pageActions.isEmpty,
+              maxVisibleItems: config.pageActions.isEmpty
+                  ? maxVisibleActions
+                  : null,
+            ),
           )
-        : rawActionWidget;
+        : null;
 
-    if (tabWidget == null) {
-      return Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: actionWidget,
-      );
-    }
-
-    if (config.mergeHeaderRows) {
-      return Row(
-        children: [
-          Flexible(
-            flex: 0,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: tabWidget,
+    return VenireAdaptiveMergeBar(
+      leading: leading == null
+          ? null
+          : DefaultTextStyle.merge(
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              child: leading!,
             ),
-          ),
-          SizedBox(width: spacing),
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: actionWidget,
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: tabWidget,
-        ),
-        SizedBox(height: spacing),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: actionWidget,
-        ),
-      ],
+      primary: tabWidget,
+      secondary: actionWidget,
+      minLeadingWidth: minLeadingWidth,
+      trailing: trailing,
+      mergeRows: config.mergeHeaderRows,
+      spacing: spacing,
+      runSpacing: spacing,
     );
   }
 }

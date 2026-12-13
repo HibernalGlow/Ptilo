@@ -9,6 +9,8 @@ import 'package:ptilo_flutter/shell/ptilo_top_bar_customizer.dart';
 import 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+const double kPtiloDesktopHeaderInset = 6;
+
 /// 页面顶部功能区的静态上下文元数据，集中管理各页面的标题、合并行能力与默认品牌标题。
 ///
 /// 新增页面或全局能力只需在此登记或扩展 [PtiloTopBarPageHost]，避免各页面散落重复样板代码。
@@ -42,6 +44,16 @@ abstract final class PtiloTopBarContextRegistry {
     PtiloTopBarPageIds.search: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.search,
     ),
+    PtiloTopBarPageIds.archiveHome: PtiloTopBarPageDescriptor(
+      pageId: PtiloTopBarPageIds.archiveHome,
+    ),
+    PtiloTopBarPageIds.archiveFollowing: PtiloTopBarPageDescriptor(
+      pageId: PtiloTopBarPageIds.archiveFollowing,
+      supportsMergeRows: false,
+    ),
+    PtiloTopBarPageIds.booruHome: PtiloTopBarPageDescriptor(
+      pageId: PtiloTopBarPageIds.booruHome,
+    ),
     PtiloTopBarPageIds.quickReview: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.quickReview,
       supportsMergeRows: false,
@@ -51,6 +63,12 @@ abstract final class PtiloTopBarContextRegistry {
     ),
     PtiloTopBarPageIds.library: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.library,
+    ),
+    PtiloTopBarPageIds.keep: PtiloTopBarPageDescriptor(
+      pageId: PtiloTopBarPageIds.keep,
+    ),
+    PtiloTopBarPageIds.watchLater: PtiloTopBarPageDescriptor(
+      pageId: PtiloTopBarPageIds.watchLater,
     ),
     PtiloTopBarPageIds.stats: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.stats,
@@ -62,6 +80,10 @@ abstract final class PtiloTopBarContextRegistry {
     ),
     PtiloTopBarPageIds.me: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.me,
+      supportsMergeRows: false,
+    ),
+    PtiloTopBarPageIds.settings: PtiloTopBarPageDescriptor(
+      pageId: PtiloTopBarPageIds.settings,
       supportsMergeRows: false,
     ),
     PtiloTopBarPageIds.artist: PtiloTopBarPageDescriptor(
@@ -353,33 +375,62 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
         : null;
 
     Widget? controlRowWidget;
+    final leadingInlineBack = !showBrandBar ? inlineBackButton : null;
+    final Widget? mergedLeading = switch ((leadingInlineBack, desktopLeading)) {
+      (final Widget back, final Widget lead) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          back,
+          const SizedBox(width: 8),
+          Flexible(child: lead),
+        ],
+      ),
+      (final Widget back, null) => back,
+      (null, final Widget lead) => lead,
+      (null, null) => null,
+    };
+
+    final titleWidth = switch (pageId) {
+      PtiloTopBarPageIds.keep ||
+      PtiloTopBarPageIds.watchLater ||
+      PtiloTopBarPageIds.downloads => 144.0,
+      _ => 72.0,
+    };
+    final minLeadingWidth = titleWidth + (leadingInlineBack == null ? 0 : 42);
     if (hasControlRow) {
-      final unifiedRow = PtiloUnifiedControlRow<T>(
+      // 当页面动作组已存在且桌面尾部也是「更多操作」菜单按钮时，自动合并进单一溢出菜单，
+      // 消除并排两个「···」「⋮」更多操作按钮，并保留原 key 以兼容测试与无障碍定位。
+      final trailingMoreButton =
+          hasPageActions && desktopTrailing is VenireMoreMenuButton
+          ? desktopTrailing! as VenireMoreMenuButton
+          : null;
+      final mergedOverflowItems = trailingMoreButton != null
+          ? <VenireMoreMenuItem>[
+              ...extraOverflowItems,
+              ...trailingMoreButton.itemsBuilder(context),
+            ]
+          : extraOverflowItems;
+      final effectiveTrailing = trailingMoreButton != null
+          ? null
+          : desktopTrailing;
+
+      controlRowWidget = PtiloUnifiedControlRow<T>(
         config: config,
         actionSpecs: pageActionSpecs,
+        leading: mergedLeading,
+        minLeadingWidth: minLeadingWidth,
+        trailing: effectiveTrailing,
         tabs: hasTabs ? tabs : null,
         selectedTab: hasTabs ? selectedTab : null,
         onTabChanged: hasTabs ? onTabChanged : null,
-        extraOverflowItems: extraOverflowItems,
+        extraOverflowItems: mergedOverflowItems,
+        overflowKey: trailingMoreButton?.key,
         onOpenCustomize: openCustomize,
         tabHeight: tabHeight,
         actionHeight: actionHeight,
         actionSize: actionSize,
         maxVisibleActions: maxVisibleActions,
       );
-      controlRowWidget = (desktopLeading != null || desktopTrailing != null)
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ?desktopLeading,
-                Expanded(child: unifiedRow),
-                if (desktopTrailing != null) ...[
-                  const SizedBox(width: 6),
-                  desktopTrailing!,
-                ],
-              ],
-            )
-          : unifiedRow;
       if (openCustomize != null) {
         controlRowWidget = GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -388,10 +439,13 @@ class PtiloTopBarPageHost<T> extends StatelessWidget {
           child: controlRowWidget,
         );
       }
-    } else if (desktopLeading != null) {
-      controlRowWidget = Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: desktopLeading!,
+    } else if (mergedLeading != null || desktopTrailing != null) {
+      controlRowWidget = VenireAdaptiveMergeBar(
+        leading: mergedLeading,
+        minLeadingWidth: minLeadingWidth,
+        trailing: desktopTrailing,
+        mergeRows: true,
+        spacing: 8,
       );
     }
 

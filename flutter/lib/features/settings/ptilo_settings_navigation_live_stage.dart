@@ -6,14 +6,20 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.d
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 import 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
 import 'package:ptilo_flutter/shell/ptilo_virtual_top_bar_settings_page.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_entry_placement.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
+
+part 'ptilo_settings_navigation_glyphs.dart';
+part 'ptilo_settings_navigation_workspaces.dart';
 
 /// 导航与 Dock 实时预览舞台：
 /// 直接复用真实底栏组件 [VenireFloatingNavigation]、真实品牌标识 [PtiloBrandLogo]
@@ -38,33 +44,58 @@ class PtiloNavigationLiveStage extends StatefulWidget {
 class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
   PtiloSettingsStore get _store => widget.settingsStore;
 
-  void _onChanged() {
-    if (mounted) setState(() {});
-  }
+  PtiloNavigationEntry? _openEntry;
+
+  VenireSettingPageScrollSpyController? _spy;
 
   @override
-  void initState() {
-    super.initState();
-    _store.addListener(_onChanged);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final spy = VenireSettingScrollSpyScope.maybeOf(context);
+    if (identical(spy, _spy)) return;
+    _spy?.highlightedSectionId.removeListener(_jumpToEntry);
+    _spy = spy;
+    _spy?.highlightedSectionId.addListener(_jumpToEntry);
+    _openEntry = _highlightedEntry ?? _openEntry;
   }
 
-  @override
-  void didUpdateWidget(PtiloNavigationLiveStage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.settingsStore, widget.settingsStore)) {
-      oldWidget.settingsStore.removeListener(_onChanged);
-      widget.settingsStore.addListener(_onChanged);
-    }
+  PtiloNavigationEntry? get _highlightedEntry {
+    final id = _spy?.highlightedSectionId.value;
+    return PtiloNavigationEntry.values.where((e) => e.id == id).firstOrNull;
+  }
+
+  void _jumpToEntry() {
+    final entry = _highlightedEntry;
+    if (entry != null) setState(() => _openEntry = entry);
+  }
+
+  void _toggleEntry(PtiloNavigationEntry id) {
+    setState(() => _openEntry = _openEntry == id ? null : id);
   }
 
   @override
   void dispose() {
-    _store.removeListener(_onChanged);
+    _spy?.highlightedSectionId.removeListener(_jumpToEntry);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final workspace = PtiloWorkspaceSwitcherScope.maybeOf(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([_store, workspace?.registry]),
+      builder: (context, _) => _buildStage(context, workspace),
+    );
+  }
+
+  Widget _buildStage(
+    BuildContext context,
+    PtiloWorkspaceSwitcherScope? workspace,
+  ) {
+    final shell = VenireShellScope.maybeOf(context);
+    final switcher = shell != null && shell.modules.length > 1 ? shell : null;
+    final host = VenireHostSettings.maybeBuild(context);
+    final showVenire = switcher != null || host != null;
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final strings = ptiloSettingTranslations(context).ptilo;
@@ -145,207 +176,173 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       ),
     );
 
-    final stageCanvas = SizedBox(
-      height: 238,
-      child: Stack(
-        children: [
-          Column(
+    final stageCanvas = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        if (showVenire) _venireTarget(context, switcher),
+        _navigationHeader(
+          context,
+          workspace: workspace,
+          compact: compactTopBar,
+          showBubble: mobileBubblePlacement == MobileBubblePlacement.inTopBar,
+        ),
+        SizedBox(
+          height: 194,
+          child: Stack(
             children: [
-              VenirePreviewTarget(
-                id: 'top_bar',
-                child: Container(
-                  height: compactTopBar ? 28 : 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: ShapeDecoration(
-                    color: scheme.surfaceBright,
-                    shape: RoundedSuperellipseBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(
-                        color: scheme.outlineVariant.withValues(alpha: 0.35),
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      PtiloBrandLogo(size: compactTopBar ? 18 : 22),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          compactTopBar
-                              ? ptiloL10n(
-                                  context,
-                                  'Ptilo · 紧凑顶栏',
-                                  'Ptilo · Compact',
-                                )
-                              : ptiloL10n(
-                                  context,
-                                  'Ptilo · 标准顶栏',
-                                  'Ptilo · Standard',
+              Column(
+                children: [
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (isSideRail) ...[
+                          VenirePreviewTarget(
+                            id: 'dock_style',
+                            child: Container(
+                              width: widget.sidebarExpanded ? 76 : 40,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 8,
+                              ),
+                              decoration: ShapeDecoration(
+                                color: scheme.surfaceContainerHigh,
+                                shape: RoundedSuperellipseBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    railStyle == 'CLASSIC_RAIL' ? 10 : 18,
+                                  ),
                                 ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (mobileBubblePlacement ==
-                          MobileBubblePlacement.inTopBar)
-                        Container(
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            color: scheme.tertiary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (isSideRail) ...[
-                      VenirePreviewTarget(
-                        id: 'dock_style',
-                        child: Container(
-                          width: widget.sidebarExpanded ? 76 : 40,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 8,
-                          ),
-                          decoration: ShapeDecoration(
-                            color: scheme.surfaceContainerHigh,
-                            shape: RoundedSuperellipseBorder(
-                              borderRadius: BorderRadius.circular(
-                                railStyle == 'CLASSIC_RAIL' ? 10 : 18,
+                              ),
+                              child: Column(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  for (var i = 0; i < 3; i++)
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        PtiloVectorIcon(
+                                          sampleTabs[i].icon,
+                                          size: 16,
+                                          filled: i == 0,
+                                          color: i == 0
+                                              ? scheme.primary
+                                              : scheme.onSurfaceVariant,
+                                        ),
+                                        if (widget.sidebarExpanded) ...[
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              sampleTabs[i].labelT,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: tt.labelSmall?.copyWith(
+                                                fontSize: 10,
+                                                fontWeight: i == 0
+                                                    ? FontWeight.w800
+                                                    : FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                ],
                               ),
                             ),
                           ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Row(
                             children: [
-                              for (var i = 0; i < 3; i++)
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    PtiloVectorIcon(
-                                      sampleTabs[i].icon,
-                                      size: 16,
-                                      filled: i == 0,
-                                      color: i == 0
-                                          ? scheme.primary
-                                          : scheme.onSurfaceVariant,
-                                    ),
-                                    if (widget.sidebarExpanded) ...[
-                                      const SizedBox(width: 4),
-                                      Flexible(
-                                        child: Text(
-                                          sampleTabs[i].labelT,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: tt.labelSmall?.copyWith(
-                                            fontSize: 10,
-                                            fontWeight: i == 0
-                                                ? FontWeight.w800
-                                                : FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
+                              Expanded(
+                                child: PtiloRealArtworkPreviewCard(
+                                  store: _store,
+                                  infoStyle: PtiloCardInfoStyle.minimal,
+                                  aspectMode: PtiloCardAspectMode.square,
+                                  artwork: ptiloSamplePreviewArtwork,
+                                  maxWidth: 184,
+                                  minWidth: 104,
+                                  height: 140,
+                                  centered: false,
                                 ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: PtiloRealArtworkPreviewCard(
+                                  store: _store,
+                                  infoStyle: PtiloCardInfoStyle.minimal,
+                                  aspectMode: PtiloCardAspectMode.square,
+                                  artwork: ptiloSamplePreviewArtworkClean,
+                                  bookmarked: false,
+                                  maxWidth: 184,
+                                  minWidth: 104,
+                                  height: 140,
+                                  centered: false,
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: PtiloRealArtworkPreviewCard(
-                              store: _store,
-                              infoStyle: PtiloCardInfoStyle.minimal,
-                              aspectMode: PtiloCardAspectMode.square,
-                              artwork: ptiloSamplePreviewArtwork,
-                              maxWidth: 184,
-                              minWidth: 104,
-                              height: 140,
-                              centered: false,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: PtiloRealArtworkPreviewCard(
-                              store: _store,
-                              infoStyle: PtiloCardInfoStyle.minimal,
-                              aspectMode: PtiloCardAspectMode.square,
-                              artwork: ptiloSamplePreviewArtworkClean,
-                              bookmarked: false,
-                              maxWidth: 184,
-                              minWidth: 104,
-                              height: 140,
-                              centered: false,
-                            ),
-                          ),
-                        ],
-                      ),
+                      ],
+                    ),
+                  ),
+                  if (isDockedBottom) ...[
+                    const SizedBox(height: 6),
+                    VenirePreviewTarget(
+                      id: 'dock_style',
+                      child: realBottomDock,
                     ),
                   ],
-                ),
+                ],
               ),
-              if (isDockedBottom) ...[
-                const SizedBox(height: 6),
-                VenirePreviewTarget(id: 'dock_style', child: realBottomDock),
-              ],
-            ],
-          ),
-          if (!isSideRail && !isDockedBottom)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: VenirePreviewTarget(
-                id: 'dock_style',
-                child: realBottomDock,
-              ),
-            ),
-          Positioned(
-            right: 6,
-            bottom: isSideRail ? 6 : 64,
-            child: VenirePreviewTarget(
-              id: 'bubbles',
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
+              if (!isSideRail && !isDockedBottom)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: VenirePreviewTarget(
+                    id: 'dock_style',
+                    child: realBottomDock,
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: quickReviewInBubble
-                      ? scheme.tertiaryContainer
-                      : scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  quickReviewInBubble
-                      ? ptiloL10n(context, '气泡开', 'Bubble On')
-                      : ptiloL10n(context, '气泡关', 'Bubble Off'),
-                  style: tt.labelSmall?.copyWith(
-                    fontSize: 10,
-                    color: quickReviewInBubble
-                        ? scheme.onTertiaryContainer
-                        : scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
+              Positioned(
+                right: 6,
+                bottom: isSideRail ? 6 : 64,
+                child: VenirePreviewTarget(
+                  id: 'bubbles',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: quickReviewInBubble
+                          ? scheme.tertiaryContainer
+                          : scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      quickReviewInBubble
+                          ? ptiloL10n(context, '气泡开', 'Bubble On')
+                          : ptiloL10n(context, '气泡关', 'Bubble Off'),
+                      style: tt.labelSmall?.copyWith(
+                        fontSize: 10,
+                        color: quickReviewInBubble
+                            ? scheme.onTertiaryContainer
+                            : scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
 
     return VenireSettingsLivePreview(
@@ -359,6 +356,8 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
         tapToToggle: ptiloL10n(context, '点击开关', 'Tap to toggle'),
       ),
       items: [
+        if (workspace != null) _workspaceItem(context, workspace),
+        if (showVenire) _venireItem(context, switcher, host),
         VenireLivePreviewItem(
           id: 'ui_layout_mode',
           label: ptiloL10n(
@@ -615,7 +614,10 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                   ),
                   PtiloExpressiveToggleChip(
                     label: ptiloL10n(context, '搜索气泡', 'Search Bubble'),
-                    selected: _store.boolValue('navigation.searchInBubble', false),
+                    selected: _store.boolValue(
+                      'navigation.searchInBubble',
+                      false,
+                    ),
                     accentColor: scheme.tertiary,
                     onTap: () => unawaited(
                       _store.setValue(
@@ -626,7 +628,10 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                   ),
                   PtiloExpressiveToggleChip(
                     label: ptiloL10n(context, '标签搜索气泡', 'Tag Search'),
-                    selected: _store.boolValue('navigation.tagSearchInBubble', true),
+                    selected: _store.boolValue(
+                      'navigation.tagSearchInBubble',
+                      true,
+                    ),
                     accentColor: scheme.primary,
                     onTap: () => unawaited(
                       _store.setValue(
@@ -644,9 +649,18 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   for (final p in [
-                    (MobileBubblePlacement.inTopBar, ptiloL10n(context, '顶栏', 'Top')),
-                    (MobileBubblePlacement.inBottomDock, ptiloL10n(context, '底栏', 'Dock')),
-                    (MobileBubblePlacement.floatingAboveDock, ptiloL10n(context, '悬浮', 'Float')),
+                    (
+                      MobileBubblePlacement.inTopBar,
+                      ptiloL10n(context, '顶栏', 'Top'),
+                    ),
+                    (
+                      MobileBubblePlacement.inBottomDock,
+                      ptiloL10n(context, '底栏', 'Dock'),
+                    ),
+                    (
+                      MobileBubblePlacement.floatingAboveDock,
+                      ptiloL10n(context, '悬浮', 'Float'),
+                    ),
                   ])
                     PtiloVisualOptionTile(
                       height: 34,
@@ -700,11 +714,7 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
         ),
         VenireLivePreviewItem(
           id: 'workspace_entry_desktop',
-          label: ptiloL10n(
-            context,
-            '桌面端工作空间入口',
-            'Desktop Workspace Entry',
-          ),
+          label: ptiloL10n(context, '桌面端工作空间入口', 'Desktop Workspace Entry'),
           importance: 2,
           bentoWeight: 2.0,
           visible: true,
@@ -799,14 +809,8 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
             ? ptiloL10n(context, '底栏右侧', 'Dock Right')
             : ptiloL10n(context, '右下角', 'Corner'),
       ),
-      (
-        PtiloWorkspaceEntryPlacement.both,
-        ptiloL10n(context, '两者', 'Both'),
-      ),
-      (
-        PtiloWorkspaceEntryPlacement.hidden,
-        ptiloL10n(context, '关闭', 'Off'),
-      ),
+      (PtiloWorkspaceEntryPlacement.both, ptiloL10n(context, '两者', 'Both')),
+      (PtiloWorkspaceEntryPlacement.hidden, ptiloL10n(context, '关闭', 'Off')),
     ];
     return Wrap(
       spacing: 6,
@@ -823,236 +827,10 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
               placement: option.$1,
               selected: selected == option.$1,
             ),
-            onTap: () => unawaited(
-              _store.setValue(key, option.$1.storageValue),
-            ),
+            onTap: () =>
+                unawaited(_store.setValue(key, option.$1.storageValue)),
           ),
       ],
-    );
-  }
-}
-
-class _MiniWorkspaceEntryGlyph extends StatelessWidget {
-  const _MiniWorkspaceEntryGlyph({
-    required this.placement,
-    required this.selected,
-  });
-
-  final PtiloWorkspaceEntryPlacement placement;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final accent = selected ? scheme.primary : scheme.onSurfaceVariant;
-    final showHeader = placement.showsHeader;
-    final showDock = placement.showsDock;
-    return Container(
-      width: 20,
-      height: 16,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: selected ? accent : scheme.outlineVariant,
-          width: selected ? 1.2 : 0.9,
-        ),
-      ),
-      child: Stack(
-        children: [
-          if (showHeader)
-            Align(
-              alignment: Alignment.topLeft,
-              child: _dot(accent),
-            ),
-          if (showDock)
-            Align(
-              alignment: Alignment.bottomRight,
-              child: _dot(accent),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _dot(Color accent) => Container(
-    width: 5.5,
-    height: 5.5,
-    decoration: BoxDecoration(
-      color: accent.withValues(alpha: selected ? 0.95 : 0.6),
-      shape: BoxShape.circle,
-    ),
-  );
-}
-
-class _MiniDockMorphGlyph extends StatelessWidget {
-  const _MiniDockMorphGlyph({required this.style, required this.selected});
-
-  final PtiloDockStyle style;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final accent = selected ? scheme.primary : scheme.onSurfaceVariant;
-    return Container(
-      width: 24,
-      height: 18,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: selected ? accent : scheme.outlineVariant,
-          width: selected ? 1.2 : 0.9,
-        ),
-      ),
-      child: switch (style) {
-        PtiloDockStyle.floatingBottom => Align(
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              width: 14,
-              height: 4.5,
-              margin: const EdgeInsets.only(bottom: 1),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: selected ? 0.9 : 0.55),
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-          ),
-        PtiloDockStyle.dockedBottom => Align(
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              width: double.infinity,
-              height: 4.5,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: selected ? 0.9 : 0.55),
-                borderRadius: BorderRadius.circular(1.5),
-              ),
-            ),
-          ),
-        PtiloDockStyle.sideRail => Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              width: 5,
-              height: double.infinity,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: selected ? 0.9 : 0.55),
-                borderRadius: BorderRadius.circular(1.5),
-              ),
-            ),
-          ),
-      },
-    );
-  }
-}
-
-class _MiniBubblePlacementGlyph extends StatelessWidget {
-  const _MiniBubblePlacementGlyph({
-    required this.placement,
-    required this.selected,
-  });
-
-  final MobileBubblePlacement placement;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final accent = selected ? scheme.secondary : scheme.onSurfaceVariant;
-    final align = switch (placement) {
-      MobileBubblePlacement.inTopBar => Alignment.topRight,
-      MobileBubblePlacement.inBottomDock => Alignment.bottomCenter,
-      MobileBubblePlacement.floatingAboveDock => Alignment.centerRight,
-    };
-    return Container(
-      width: 20,
-      height: 16,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: selected ? accent : scheme.outlineVariant,
-          width: selected ? 1.2 : 0.9,
-        ),
-      ),
-      child: Align(
-        alignment: align,
-        child: Container(
-          width: 5.5,
-          height: 5.5,
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: selected ? 0.95 : 0.6),
-            shape: BoxShape.circle,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniStageStyleGlyph extends StatelessWidget {
-  const _MiniStageStyleGlyph({required this.mode, required this.selected});
-
-  final String mode;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final accent = selected ? scheme.tertiary : scheme.onSurfaceVariant;
-    final fused = mode == 'fused';
-    final sidebar = mode == 'sidebar';
-    return Container(
-      width: 20,
-      height: 16,
-      padding: EdgeInsets.all(fused ? 1 : (sidebar ? 1.5 : 2.5)),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: selected ? accent : scheme.outlineVariant,
-          width: selected ? 1.2 : 0.9,
-        ),
-      ),
-      child: sidebar
-          ? Row(
-              children: [
-                Container(
-                  width: 4.5,
-                  height: double.infinity,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: selected ? 0.92 : 0.6),
-                    borderRadius: BorderRadius.circular(1.5),
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: selected ? 0.28 : 0.14),
-                      borderRadius: BorderRadius.circular(2.5),
-                      border: Border.all(
-                        color: accent.withValues(alpha: selected ? 0.75 : 0.4),
-                        width: 0.8,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : Container(
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: selected ? 0.45 : 0.25),
-                borderRadius: BorderRadius.circular(fused ? 1.5 : 3.5),
-                border: Border.all(
-                  color: accent.withValues(alpha: selected ? 0.9 : 0.5),
-                  width: 0.9,
-                ),
-              ),
-            ),
     );
   }
 }

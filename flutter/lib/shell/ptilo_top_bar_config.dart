@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 
 /// 顶部功能区持久化键名。
 const String kPtiloTopBarCustomizationKey = 'navigation.topBarCustomization';
@@ -12,12 +13,18 @@ abstract final class PtiloTopBarPageIds {
   static const String discover = 'discover';
   static const String following = 'following';
   static const String search = 'search';
+  static const String archiveHome = 'archiveHome';
+  static const String archiveFollowing = 'archiveFollowing';
+  static const String booruHome = 'booruHome';
   static const String quickReview = 'quickReview';
   static const String ranking = 'ranking';
   static const String library = 'library';
+  static const String keep = 'keep';
+  static const String watchLater = 'watchLater';
   static const String stats = 'stats';
   static const String downloads = 'downloads';
   static const String me = 'me';
+  static const String settings = 'settings';
   static const String artist = 'artist';
 
   static const List<String> all = [
@@ -25,26 +32,46 @@ abstract final class PtiloTopBarPageIds {
     discover,
     following,
     search,
+    archiveHome,
+    archiveFollowing,
+    booruHome,
     quickReview,
     ranking,
     library,
+    keep,
+    watchLater,
     stats,
     downloads,
     me,
+    settings,
     artist,
   ];
+
+  /// 按站点原型解析外站首页上下文 ID：同类网站（Archive 一类 / Booru 一类）共享同一页配置。
+  static String siteHomeForArchetype(PtiloSiteArchetype archetype) =>
+      switch (archetype) {
+        PtiloSiteArchetype.creatorArchive => archiveHome,
+        PtiloSiteArchetype.booru => booruHome,
+        PtiloSiteArchetype.pixiv => recommend,
+      };
 
   static String labelOf(String pageId) => switch (pageId) {
     recommend => '推荐',
     discover => '发现',
     following => '关注动态',
     search => '搜索',
+    archiveHome => '归档首页',
+    archiveFollowing => '归档关注',
+    booruHome => 'Booru 首页',
     quickReview => '快速回顾',
     ranking => '榜单',
     library => '收藏',
+    keep => '本地留存',
+    watchLater => '收件 · 稍后再看',
     stats => '数据中心',
     downloads => '下载中心',
     me => '我的',
+    settings => '设置',
     artist => '画师主页',
     _ => pageId,
   };

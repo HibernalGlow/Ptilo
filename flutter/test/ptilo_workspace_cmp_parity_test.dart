@@ -344,6 +344,9 @@ void main() {
           find.byKey(const ValueKey('settings_ws_reset_presets_btn')),
         );
         await tester.pumpAndSettle();
+        // Let the success toast expire before the overlay is disposed.
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
         expect(registry.activeWorkspaceId, 'ptilo');
         expect(registry.workspaces.map((w) => w.id), contains('ptilo'));
       },

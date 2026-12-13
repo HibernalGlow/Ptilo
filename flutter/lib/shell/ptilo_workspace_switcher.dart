@@ -121,12 +121,14 @@ class PtiloMobileWorkspacePill extends StatelessWidget {
             children: [
               SizedBox(width: 22, height: 22, child: Center(child: badge)),
               const SizedBox(width: 6),
-              Text(
-                active.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: accent, fontWeight: FontWeight.w800),
+              Flexible(
+                child: Text(
+                  active.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: accent, fontWeight: FontWeight.w800),
+                ),
               ),
               const SizedBox(width: 2),
               GlyphIcon(AppGlyphs.unfold, size: 14, color: accent),
@@ -352,7 +354,7 @@ class PtiloWorkspaceTitleAnchor extends StatelessWidget {
   }
 }
 
-/// 设置内「工作空间切换与预设恢复」保底入口卡片（导航与气泡 / 关于 Ptilo 共用）。
+/// Workspace controls expanded from Navigation settings.
 class PtiloSettingsWorkspaceCard extends StatelessWidget {
   const PtiloSettingsWorkspaceCard({super.key});
 
@@ -361,67 +363,37 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
     final scope = PtiloWorkspaceSwitcherScope.maybeOf(context);
     if (scope == null) return const SizedBox.shrink();
     final registry = scope.registry;
-    final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
     return ListenableBuilder(
       listenable: registry,
       builder: (context, _) {
         final ordered = registry.orderedWorkspaces.isNotEmpty
             ? registry.orderedWorkspaces
             : registry.workspaces;
-        final active = registry.activeWorkspace;
-
-        return Container(
+        return Column(
           key: const ValueKey('ptilo_settings_workspace_card'),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  GlyphIcon(AppGlyphs.apps, fill: 1.0, size: 18, color: scheme.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '工作空间切换与恢复预设',
-                          style: tt.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: scheme.primary,
-                          ),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            LayoutBuilder(
+              builder: (context, box) {
+                final paired = box.maxWidth >= 560 && MediaQuery.textScalerOf(context).scale(14) <= 18;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final ws in ordered)
+                      SizedBox(
+                        width: paired ? (box.maxWidth - 8) / 2 : box.maxWidth,
+                        child: _SettingsWorkspaceTile(
+                          ws: ws,
+                          isActive: ws.id == registry.activeWorkspaceId,
+                          onSelect: () => scope.onSwitchWorkspace(ws.id),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          active != null
-                              ? '当前空间：${active.name}${active.subtitle.isNotEmpty ? ' · ${active.subtitle}' : ''}'
-                              : '切换 Ptilo 内部工作空间，或一键恢复默认预设',
-                          style: tt.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              for (final ws in ordered)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _SettingsWorkspaceTile(
-                    ws: ws,
-                    isActive: ws.id == registry.activeWorkspaceId,
-                    onSelect: () => scope.onSwitchWorkspace(ws.id),
-                  ),
-                ),
-              const SizedBox(height: 4),
+                      ),
+                  ],
+                );
+              },
+            ),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -450,7 +422,7 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                         ],
                         activeWorkspaceId: resolvedActiveId,
                         initialMode: VenireWorkspaceSwitcherMode.fullscreen,
-                        menuTitle: '切换站点',
+                        menuTitle: t.ptilo.ws_switch_title,
                         manageLabel: t.ptilo.ws_manage_entry,
                         currentBadgeLabel: t.ptilo.ws_current_badge,
                         activeLeading: useBrandLogo
@@ -472,7 +444,7 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                       }
                     },
                     icon: const GlyphIcon(AppGlyphs.fullscreen, size: 16),
-                    label: const Text('全屏切换舞台'),
+                    label: Text(t.ptilo.ws_switch_title),
                   ),
                   FilledButton.tonalIcon(
                     key: const ValueKey('settings_ws_manage_btn'),
@@ -496,18 +468,17 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                       if (context.mounted) {
                         VenireToast.show(
                           context,
-                          '已恢复默认工作空间预设并切换至 Ptilo',
+                          t.ptilo.current_widget_currentbinding(ph1: registry.activeWorkspace?.name ?? targetId),
                           tone: VenireTone.success,
                         );
                       }
                     },
                     icon: const GlyphIcon(AppGlyphs.reset, size: 16),
-                    label: const Text('恢复默认工作空间'),
+                    label: Text(t.ptilo.restore_defaults),
                   ),
                 ],
               ),
-            ],
-          ),
+          ],
         );
       },
     );

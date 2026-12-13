@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -62,8 +63,15 @@ Widget _wrapShellApp({
         brightness: Brightness.dark,
         preset: VenirePalettePreset.ptiloSage,
       ),
-      home: VenireExpressiveThemeBridge(
-        child: VenireResponsiveContainer(inSwimlane: embedded, child: child),
+      home: Localizations(
+        locale: const Locale('zh', 'CN'),
+        delegates: const [
+          DefaultMaterialLocalizations.delegate,
+          DefaultWidgetsLocalizations.delegate,
+        ],
+        child: VenireExpressiveThemeBridge(
+          child: VenireResponsiveContainer(inSwimlane: embedded, child: child),
+        ),
       ),
     ),
   );
@@ -140,8 +148,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(longPressed, isFalse);
 
-      // Rossi 底部「自定义导航」行打开定制弹窗
-      await tester.tap(find.text(t.ptilo.nav_customize_title));
+      // Rossi 底部「定制导航」行打开定制弹窗
+      await tester.tap(find.text(t.ptilo.nav_action_customize));
       await tester.pumpAndSettle();
       expect(longPressed, isTrue);
       expect(tester.takeException(), isNull);
@@ -280,6 +288,85 @@ void main() {
         PtiloTab.following,
         PtiloTab.me,
       ]);
+    });
+
+    testWidgets('showPtiloDockCustomizationDialog 跟随站点筛选条目、文案并按站点独立持久化', (
+      tester,
+    ) async {
+      final kv = <String, String>{};
+      final store = PtiloSettingsStore(
+        client: PtiloCoreClient(transport: _RecordingTransport(kv)),
+      );
+      addTearDown(store.dispose);
+      await store.hydrate();
+
+      final pawchive = PtiloWorkspaceDef.defaultPresets().firstWhere(
+        (w) => w.id == 'pawchive',
+      );
+      final pixiv = PtiloWorkspaceDef.defaultPresets().firstWhere(
+        (w) => w.id == 'ptilo',
+      );
+
+      await tester.pumpWidget(
+        _wrapShellApp(
+          child: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () => showPtiloDockCustomizationDialog(
+                  context,
+                  settingsStore: store,
+                  workspace: pawchive,
+                ),
+                child: const Text('定制 Pawchive'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('定制 Pawchive'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Pawchive · ${t.ptilo.nav_customize_title}'),
+        findsOneWidget,
+      );
+      expect(find.text('首页'), findsOneWidget);
+      expect(find.text('关注创作者'), findsOneWidget);
+      expect(find.text('投稿与搜索'), findsOneWidget);
+      expect(find.text('发现'), findsNothing);
+      expect(find.text('榜单'), findsNothing);
+      expect(find.text('本地留存'), findsNothing);
+      expect(find.text('稍后再看'), findsNothing);
+
+      // 隐藏 Pawchive 的「关注创作者」并保存
+      final followingRow = find.byKey(const ValueKey('desktop/main/following'));
+      await tester.tap(
+        find.descendant(
+          of: followingRow,
+          matching: find.byTooltip(t.ptilo.nav_customize_hide),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      // 只写入按站点布局键，不污染 Pixiv 全局键
+      expect(kv.containsKey(kPtiloSiteDockLayoutsKey), isTrue);
+      expect(kv.containsKey('navigation.dockTabOrder'), isFalse);
+      expect(kv.containsKey('navigation.dockHiddenTabs'), isFalse);
+
+      final pawchiveCfg = PtiloDockConfig.fromSettings(
+        store,
+        workspace: pawchive,
+      );
+      expect(pawchiveCfg.visibleTabs, isNot(contains(PtiloTab.following)));
+      expect(pawchiveCfg.visibleTabs, contains(PtiloTab.recommend));
+      expect(pawchiveCfg.visibleTabs, contains(PtiloTab.search));
+
+      final pixivCfg = PtiloDockConfig.fromSettings(store, workspace: pixiv);
+      expect(pixivCfg.visibleTabs, contains(PtiloTab.following));
+      expect(pixivCfg.visibleTabs, contains(PtiloTab.discover));
     });
   });
 }

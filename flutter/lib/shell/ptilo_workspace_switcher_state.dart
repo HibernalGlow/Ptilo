@@ -1,3 +1,5 @@
+import '../workspace/ptilo_site_protocol.dart';
+
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
@@ -187,7 +189,9 @@ final class PtiloWorkspaceDef {
         PtiloWorkspaceFeatureIds.booruPools,
       ],
     },
-    homeTabName: tpl.archetype.defaultHomeTabName,
+    homeTabName: PtiloSiteProtocol.forSource(tpl.instanceId).home.isNotEmpty
+        ? 'RECOMMEND'
+        : tpl.archetype.defaultHomeTabName,
     defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
     defaultSearchInstanceId: tpl.instanceId,
     accentColorArgb: tpl.accentColorArgb,
@@ -208,9 +212,19 @@ final class PtiloWorkspaceDef {
   /// - 站点浏览 Tab 由 [archetype] 决定（消灭硬编码站名 if-else）；
   /// - 若用户在高级设置里显式指定了 `visibleTabNames`，优先按白名单过滤；
   /// - 兼容旧版多源工作空间的 `features` 门控。
+  bool get hasPluginHome =>
+      isSingleSite &&
+      PtiloSiteProtocol.forSource(resolveDefaultSearchInstanceId())
+          .home
+          .isNotEmpty;
+
   bool allowsTabName(String tabName) {
     final upper = tabName.toUpperCase();
     final arch = archetype;
+    if (upper == 'RECOMMEND' && hasPluginHome) {
+      return visibleTabNames.isEmpty ||
+          visibleTabNames.any((t) => t.toUpperCase() == upper);
+    }
     if (providers.isNotEmpty &&
         !arch.allowsTabName(upper, allowDiscoverForLegacy: !isSingleSite)) {
       return false;
@@ -421,7 +435,7 @@ final class PtiloWorkspaceDef {
         PtiloWorkspaceFeatureIds.history,
         PtiloWorkspaceFeatureIds.pixivFollowing,
       ],
-      homeTabName: 'SEARCH',
+      homeTabName: 'RECOMMEND',
       defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
       defaultSearchInstanceId: 'pawchive',
       accentColorArgb: 0xFFC05621,

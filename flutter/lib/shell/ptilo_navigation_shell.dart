@@ -1,3 +1,5 @@
+import 'ptilo_site_strings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -9,6 +11,9 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_dock_customization_dialog.d
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
+
+part 'ptilo_floating_bottom_dock.dart';
 
 /// 1:1 对齐 Ptilo `SidebarMetrics` 几何常量，并兼容第 3 种 Fushi Expressive 侧栏。
 abstract final class PtiloSidebarMetrics {
@@ -31,8 +36,6 @@ abstract final class PtiloSidebarMetrics {
   }) => edge + width(expanded: expanded, isTablet: isTablet) + 8.0;
 }
 
-
-
 /// 1:1 对齐原版 `PtiloNavigationDock.kt` 的全部 Tab 与原生 XML 矢量图标。
 enum PtiloTab {
   recommend('推荐', PtiloVectorIconData.recommend),
@@ -45,6 +48,8 @@ enum PtiloTab {
   following('动态', PtiloVectorIconData.viewDay),
   search('搜索', PtiloVectorIconData.search),
   library('收藏', PtiloVectorIconData.favorite),
+  keep('留存', PtiloVectorIconData.localKeep),
+  watchLater('收件', PtiloVectorIconData.watchLater),
   quickReview('回顾', PtiloVectorIconData.play),
   stats(
     '数据',
@@ -77,6 +82,8 @@ enum PtiloTab {
     PtiloTab.following => t.ptilo.tab_following,
     PtiloTab.search => t.ptilo.tab_search,
     PtiloTab.library => t.ptilo.tab_library,
+    PtiloTab.keep => t.ptilo.local_keep,
+    PtiloTab.watchLater => t.ptilo.watch_later,
     PtiloTab.quickReview => t.ptilo.tab_review,
     PtiloTab.stats => t.ptilo.tab_data,
     PtiloTab.me => t.ptilo.tab_me,
@@ -101,6 +108,8 @@ enum PtiloTab {
   bool get isLibraryGroup =>
       this == following ||
       this == library ||
+      this == keep ||
+      this == watchLater ||
       this == quickReview ||
       this == stats ||
       this == me;
@@ -115,13 +124,34 @@ enum PtiloTab {
     PtiloTab.following => VenireEnergyAccentFamily.cyan,
     PtiloTab.search => VenireEnergyAccentFamily.yellow,
     PtiloTab.library => VenireEnergyAccentFamily.violet,
+    PtiloTab.keep => VenireEnergyAccentFamily.green,
+    PtiloTab.watchLater => VenireEnergyAccentFamily.yellow,
     PtiloTab.quickReview => VenireEnergyAccentFamily.red,
     PtiloTab.stats => VenireEnergyAccentFamily.cyan,
     PtiloTab.me => VenireEnergyAccentFamily.violet,
     PtiloTab.downloads => VenireEnergyAccentFamily.green,
     PtiloTab.settings => VenireEnergyAccentFamily.blue,
   };
+
+  /// Stable silhouettes, shared by the live navigation and its editor.
+  VenireNavigationLayers get defaultLayers => _tabLayers[this]!;
 }
+
+final _tabLayers = {
+  for (final tab in PtiloTab.values) tab: switch (tab) {
+    PtiloTab.recommend => const VenireNavigationLayers(
+      M3EShapeKind.square, M3EShapeKind.circle),
+    PtiloTab.discover => const VenireNavigationLayers(
+      M3EShapeKind.clover4Leaf, M3EShapeKind.cookie6Sided),
+    PtiloTab.search => const VenireNavigationLayers(
+      M3EShapeKind.diamond, M3EShapeKind.circle),
+    PtiloTab.following => const VenireNavigationLayers(
+      M3EShapeKind.arch, M3EShapeKind.flower),
+    PtiloTab.me => const VenireNavigationLayers(
+      M3EShapeKind.softBurst, M3EShapeKind.circle),
+    _ => VenireNavigationLayers.forId(tab.name),
+  },
+};
 
 /// 1:1 对齐原版 `DockStyle`（`core/domain/.../Models.kt`）。
 ///
@@ -167,6 +197,8 @@ final class PtiloDockConfig {
     this.mainEntryIds = const [],
     this.desktopActionIds = kDefaultPtiloDesktopActionIds,
     this.mobileVisibleTabs = const [],
+    this.layers = const {},
+    this.layeredIcons = false,
   });
 
   final List<PtiloTab> visibleTabs;
@@ -180,21 +212,28 @@ final class PtiloDockConfig {
   final List<String> mainEntryIds;
   final List<String> desktopActionIds;
   final List<PtiloTab> mobileVisibleTabs;
+  final Map<String, VenireNavigationLayers> layers;
+  final bool layeredIcons;
 
   factory PtiloDockConfig.fromSettings(
     PtiloSettingsStore store, {
+    PtiloWorkspaceDef? workspace,
     bool fallbackExpanded = true,
   }) {
-    final ordered = resolvePtiloDockTabOrder(store);
+    final allowedTabs = allowedPtiloTabsForWorkspace(workspace);
+    final ordered = resolvePtiloDockTabOrder(store, workspace: workspace);
     var hasCustomOrder = false;
-    for (var i = 0; i < PtiloTab.values.length; i++) {
-      if (ordered[i] != PtiloTab.values[i]) {
+    for (var i = 0; i < allowedTabs.length && i < ordered.length; i++) {
+      if (ordered[i] != allowedTabs[i]) {
         hasCustomOrder = true;
         break;
       }
     }
 
-    final visibleTabs = resolvePtiloDockVisibleTabs(store);
+    final visibleTabs = resolvePtiloDockVisibleTabs(
+      store,
+      workspace: workspace,
+    );
     final legacyRaw = store.stringValue('navigation.dockStyle', '');
     // 底栏风格读新键；旧键若存的是 DockStyle 值则作为迁移回退。
     final dockRaw = store.hasKey('navigation.dock.style')
@@ -212,11 +251,22 @@ final class PtiloDockConfig {
       'ICON_ONLY' => 'none',
       _ => store.stringValue('navigation.labelDisplayMode', 'always'),
     };
-    final mainEntryIds = resolvePtiloDesktopMainEntryIds(store);
-    final desktopActionIds = resolvePtiloDesktopActionIds(store);
-    final mobileVisibleTabs = resolvePtiloMobileVisibleTabs(store);
+    final mainEntryIds = resolvePtiloDesktopMainEntryIds(
+      store,
+      workspace: workspace,
+    );
+    final desktopActionIds = resolvePtiloDesktopActionIds(
+      store,
+      workspace: workspace,
+    );
+    final mobileVisibleTabs = resolvePtiloMobileVisibleTabs(
+      store,
+      workspace: workspace,
+    );
 
     return PtiloDockConfig(
+      layers: resolvePtiloNavigationLayers(store, workspace: workspace),
+      layeredIcons: store.boolValue('navigation.layeredIcons', false),
       visibleTabs: visibleTabs,
       hasCustomOrder: hasCustomOrder,
       sidebarExpanded: expanded,
@@ -274,6 +324,8 @@ class PtiloNavigationShell extends StatelessWidget {
     this.mainEntryIds,
     this.bottomActionIds,
     this.mobileVisibleTabs,
+    this.layers = const {},
+    this.layeredIcons = false,
     this.onInvokeAction,
     this.dockStyle = PtiloDockStyle.floatingBottom,
     this.bottomDockVisible = true,
@@ -307,6 +359,8 @@ class PtiloNavigationShell extends StatelessWidget {
   final List<String>? mainEntryIds;
   final List<String>? bottomActionIds;
   final List<PtiloTab>? mobileVisibleTabs;
+  final Map<String, VenireNavigationLayers> layers;
+  final bool layeredIcons;
   final ValueChanged<String>? onInvokeAction;
 
   /// 底栏风格（原版 `DockStyle`）。
@@ -371,6 +425,8 @@ class PtiloNavigationShell extends StatelessWidget {
 
     if (isPhone) {
       return _PhoneBottomDockScaffold(
+        layers: layers,
+        layeredIcons: layeredIcons,
         activeTab: activeTab,
         visibleTabs: mobileVisibleTabs ?? visibleTabs,
         hasCustomTabOrder: mobileVisibleTabs != null || hasCustomTabOrder,
@@ -391,18 +447,27 @@ class PtiloNavigationShell extends StatelessWidget {
       );
     }
 
+    // 唯一形态：Rossi 自定义侧栏（单栏 + 圆角内容面板），不再提供形态切换。
+    final scheme = Theme.of(context).colorScheme;
+    final chrome = VenireWindowChromeScope.maybeOf(context);
+    final chromeTopInset = chrome?.topInset ?? 0;
+    final contentUnderTitleBar = chrome?.contentUnderTitleBar ?? false;
+    final trafficLightsArea = chrome?.trafficLightsArea ?? Size.zero;
+    // 参考 FlClash：
+    // - 内嵌标题栏（fused）：内容顶到窗口最上方，侧栏通过 `windowControls` 自行
+    //   为红绿灯让位并补回顶部拖拽区，右侧内容区顶部也叠加透传拖拽条；
+    // - 透明标题栏（transparent）：顶部保留一整行无底色的拖拽条，侧栏与内容区
+    //   统一落在其下方；
+    // - 原生标题栏（native）：不做任何让位。
+    final fuseIntoSidebar = chromeTopInset > 0 && contentUnderTitleBar;
+
     final sidebar = _buildSharedSidebar(
       context,
       isTablet: isTablet,
       effectiveExpanded: effectiveExpanded,
+      windowControls: fuseIntoSidebar ? trafficLightsArea : Size.zero,
     );
 
-    // 唯一形态：Rossi 自定义侧栏（单栏 + 圆角内容面板），不再提供形态切换。
-    final scheme = Theme.of(context).colorScheme;
-    // 内嵌标题栏（fused）下内容顶到窗口最上方，macOS 红绿灯会浮在内容之上：
-    // 把整块内容下移一个红绿灯高度，让出来的那条保持外壳底色，
-    // 红绿灯就落在它上面（与 FlClash 的 windowControlsOverSidebar 同一做法）。
-    final chromeTopInset = VenireWindowChromeScope.topInsetOf(context);
     final workspaceConfigValue = workspaceConfig;
     final showDesktopWorkspaceOrb =
         showWorkspaceDockEntry &&
@@ -426,30 +491,49 @@ class PtiloNavigationShell extends StatelessWidget {
             ],
           )
         : body;
+    final Widget rightPane = Padding(
+      padding: const EdgeInsets.only(right: 10, bottom: 10),
+      child: Material(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: panelBody,
+      ),
+    );
     final content = Row(
       children: [
         sidebar,
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
-            child: Material(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(24),
-              clipBehavior: Clip.antiAlias,
-              child: panelBody,
-            ),
-          ),
+          child: fuseIntoSidebar
+              ? Stack(
+                  children: [
+                    Positioned.fill(child: rightPane),
+                    // 内嵌标题栏下允许从内容面板最顶部边缘拖拽窗口，同时关闭双击
+                    // 识别器以避免给顶栏按钮单击引入延迟。
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: chromeTopInset,
+                      child: VenireTitleBarDragArea(
+                        doubleTapEnabled: false,
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  ],
+                )
+              : rightPane,
         ),
       ],
     );
     return Scaffold(
       resizeToAvoidBottomInset: false,
       backgroundColor: scheme.surfaceContainer,
-      body: chromeTopInset <= 0
+      body: (chromeTopInset <= 0 || fuseIntoSidebar)
           ? content
           : Column(
               children: [
-                // 红绿灯让位条：同时是拖拽区，双击遵循系统偏好。
+                // 透明标题栏的独立顶栏拖拽区：红绿灯落在其左侧，双击遵循系统偏好。
                 VenireTrafficLightsSpacer(height: chromeTopInset),
                 Expanded(child: content),
               ],
@@ -461,6 +545,7 @@ class PtiloNavigationShell extends StatelessWidget {
     BuildContext context, {
     required bool isTablet,
     required bool effectiveExpanded,
+    Size windowControls = Size.zero,
   }) {
     final specs = buildPtiloNavigationEntrySpecs();
     final specById = {for (final spec in specs) spec.id: spec};
@@ -484,7 +569,7 @@ class PtiloNavigationShell extends StatelessWidget {
       if (activeArchetype == PtiloSiteArchetype.pixiv) return spec.group;
       final tab = tabByName[id];
       if (tab == null) return spec.group;
-      if (activeArchetype.isSiteBrowseTab(tab)) {
+      if (activeArchetype.isSiteBrowseTab(tab) || tab == PtiloTab.recommend) {
         final siteTitle = (brandLabel != null && brandLabel!.trim().isNotEmpty)
             ? brandLabel!.trim()
             : activeArchetype.shortBadge;
@@ -510,6 +595,7 @@ class PtiloNavigationShell extends StatelessWidget {
     final destinations = [
       for (final id in displayIds)
         _toDestination(
+          context,
           specById[id]!,
           tab: tabByName[id],
           resolvedGroup: resolveGroupFor(id),
@@ -519,9 +605,7 @@ class PtiloNavigationShell extends StatelessWidget {
 
     final resolvedBottomIds = [
       for (final id in (bottomActionIds ?? const <String>[]))
-        if (!resolvedMainIds.contains(id) &&
-            specById[id]?.isAction == true)
-          id,
+        if (!resolvedMainIds.contains(id) && specById[id]?.isAction == true) id,
     ];
     final actions = [
       for (final id in resolvedBottomIds)
@@ -551,6 +635,10 @@ class PtiloNavigationShell extends StatelessWidget {
           destinations: destinations,
           selectedIndex: selectedIndex,
           expanded: effectiveExpanded,
+          windowControls: windowControls,
+          topSpacerBuilder: windowControls.height > 0
+              ? (_, height) => VenireTrafficLightsSpacer(height: height)
+              : null,
           compactWidth: PtiloSidebarMetrics.collapsedWidth,
           expandedWidth: isTablet
               ? PtiloSidebarMetrics.expandedTabletWidth
@@ -566,9 +654,9 @@ class PtiloNavigationShell extends StatelessWidget {
           toggleTooltip: effectiveExpanded ? t.ptilo.collapse : t.ptilo.expand,
           showToggleLabelWhenExpanded: true,
           onToggle: (embedded && isTablet) ? null : onToggleSidebarExpand,
-          // Rossi：底部「自定义导航」行打开自定义弹窗。
+          // Rossi：底部「定制导航」行打开自定义弹窗。
           onCustomize: onCustomizeNavigation,
-          customizeLabel: t.ptilo.nav_customize_title,
+          customizeLabel: t.ptilo.nav_action_customize,
           onSelected: (index) {
             final id = displayIds[index];
             final tab = tabByName[id];
@@ -607,12 +695,16 @@ class PtiloNavigationShell extends StatelessWidget {
   }
 
   VenireSidebarDestination _toDestination(
+    BuildContext context,
     VenireNavigationEntrySpec spec, {
     PtiloTab? tab,
     String? resolvedGroup,
     required bool showGroup,
   }) {
-    final displayLabel = tab != null
+    final displayLabel =
+        tab == PtiloTab.recommend && activeArchetype != PtiloSiteArchetype.pixiv
+        ? siteStrings(context).home
+        : tab != null
         ? activeArchetype.tabLabel(tab)
         : spec.label;
     return VenireSidebarDestination(
@@ -621,6 +713,9 @@ class PtiloNavigationShell extends StatelessWidget {
       icon: spec.icon,
       selectedIcon: spec.selectedIcon,
       glyph: spec.glyph,
+      energyFamily: tab?.energyFamily,
+      layers: tab == null ? null : layers[tab.name] ?? tab.defaultLayers,
+      layeredIcon: layeredIcons,
       group: showGroup ? (resolvedGroup ?? spec.group) : null,
       tooltip: displayLabel,
       isAction: spec.isAction,
@@ -690,6 +785,8 @@ class _PtiloSidebarBrand extends StatelessWidget {
 
 class _PhoneBottomDockScaffold extends StatefulWidget {
   const _PhoneBottomDockScaffold({
+    required this.layers,
+    required this.layeredIcons,
     required this.activeTab,
     required this.visibleTabs,
     required this.hasCustomTabOrder,
@@ -717,6 +814,8 @@ class _PhoneBottomDockScaffold extends StatefulWidget {
   final VenireDockLabelMode labelMode;
   final bool bottomDockVisible;
   final bool hideOnScroll;
+  final Map<String, VenireNavigationLayers> layers;
+  final bool layeredIcons;
   final bool showBottomDockBubble;
   final bool showWorkspaceDockEntry;
   final WorkspaceBubbleController bubbleController;
@@ -783,6 +882,8 @@ class _PhoneBottomDockScaffoldState extends State<_PhoneBottomDockScaffold> {
           right: 0,
           bottom: 0,
           child: _PtiloFloatingBottomDock(
+            layers: widget.layers,
+            layeredIcons: widget.layeredIcons,
             activeTab: widget.activeTab,
             visibleTabs: widget.visibleTabs,
             hasCustomTabOrder: widget.hasCustomTabOrder,
@@ -821,116 +922,6 @@ class _PhoneBottomDockScaffoldState extends State<_PhoneBottomDockScaffold> {
                 Expanded(child: stack),
               ],
             ),
-    );
-  }
-}
-
-/// Ptilo 底栏：把原版 `DockStyle` 交给共享 [VenireFloatingNavigation] 的
-/// 多风格渲染器（`expressiveFloating` 复刻 `HorizontalFloatingToolbar`
-/// 饱满悬浮胶囊，`expressiveDocked` 复刻 `DOCKED_BOTTOM` 24dp 通栏），
-/// 并在多站点启用时紧邻底栏挂载 Arc 风格 × M3E 单手站点切换球。
-class _PtiloFloatingBottomDock extends StatelessWidget {
-  const _PtiloFloatingBottomDock({
-    required this.activeTab,
-    required this.visibleTabs,
-    required this.hasCustomTabOrder,
-    required this.reduceMotion,
-    required this.onTabSelect,
-    this.visible = true,
-    this.style = VenireDockStyle.expressiveFloating,
-    this.labelMode = VenireDockLabelMode.selectedOnly,
-    this.activeArchetype = PtiloSiteArchetype.pixiv,
-    this.workspaceConfig,
-    this.showWorkspaceDockEntry = false,
-  });
-
-  final PtiloTab activeTab;
-  final List<PtiloTab> visibleTabs;
-  final bool hasCustomTabOrder;
-  final bool reduceMotion;
-  final bool visible;
-  final ValueChanged<PtiloTab> onTabSelect;
-  final VenireDockStyle style;
-  final VenireDockLabelMode labelMode;
-  final PtiloSiteArchetype activeArchetype;
-  final VenireSidebarWorkspaceConfig? workspaceConfig;
-  final bool showWorkspaceDockEntry;
-
-  static const _defaultMobileTabs = [
-    PtiloTab.recommend,
-    PtiloTab.discover,
-    PtiloTab.following,
-    PtiloTab.me,
-  ];
-
-  List<PtiloTab> get _preferredMobileTabs => switch (activeArchetype) {
-    PtiloSiteArchetype.pixiv => _defaultMobileTabs,
-    PtiloSiteArchetype.creatorArchive => const [
-      PtiloTab.search,
-      PtiloTab.following,
-      PtiloTab.library,
-      PtiloTab.me,
-    ],
-    PtiloSiteArchetype.booru => const [
-      PtiloTab.search,
-      PtiloTab.library,
-      PtiloTab.downloads,
-      PtiloTab.me,
-    ],
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final List<PtiloTab> finalTabs;
-    if (hasCustomTabOrder) {
-      finalTabs = visibleTabs.take(5).toList(growable: false);
-    } else {
-      final preferred = _preferredMobileTabs;
-      final mobileTabs = [
-        for (final tab in preferred)
-          if (visibleTabs.contains(tab)) tab,
-      ];
-      finalTabs = mobileTabs.isNotEmpty
-          ? mobileTabs
-          : (visibleTabs.isNotEmpty
-                ? visibleTabs.take(4).toList()
-                : preferred);
-    }
-    final selected = finalTabs.indexOf(activeTab);
-    final showSpaceOrb =
-        showWorkspaceDockEntry &&
-        workspaceConfig != null &&
-        workspaceConfig!.workspaces.length >= 2;
-    final isDocked = style == VenireDockStyle.expressiveDocked;
-    return VenireFloatingNavigation(
-      reduceMotion: reduceMotion,
-      visible: visible,
-      selectedIndex: selected < 0 ? null : selected,
-      style: style,
-      labelMode: labelMode,
-      hub: showSpaceOrb
-          ? VenireMobileWorkspaceDockButton(
-              config: workspaceConfig!,
-              compact: isDocked,
-            )
-          : null,
-      hubAnchor: isDocked
-          ? VenireDockAnchor.bottomEnd
-          : VenireDockAnchor.floatingBeside,
-      onDestinationSelected: (index) => onTabSelect(finalTabs[index]),
-      destinations: [
-        for (final tab in finalTabs)
-          VenireFloatingDestination(
-            label: activeArchetype.tabLabel(tab),
-            glyph: tab.glyph,
-            icon: PtiloVectorIcon(tab.icon, size: 24, filled: false),
-            selectedIcon: PtiloVectorIcon(
-              tab.selectedIcon,
-              size: 24,
-              filled: true,
-            ),
-          ),
-      ],
     );
   }
 }

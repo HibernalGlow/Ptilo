@@ -100,7 +100,7 @@ void main() {
 
       await tester.pumpWidget(app(store));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(t.ptilo.nav_customize_title));
+      await tester.tap(find.byTooltip(t.ptilo.nav_action_customize));
       await tester.pumpAndSettle();
       final discover = find.byKey(const ValueKey('desktop/main/discover'));
       await tester.tap(
@@ -143,7 +143,7 @@ void main() {
       expect(sidebar.actions, isEmpty);
       expect(sidebar.expanded, isFalse);
       expect(resolvePtiloMobileActionIds(restarted), [_customizeNav]);
-      await tester.tap(find.byTooltip(t.ptilo.nav_customize_title));
+      await tester.tap(find.byTooltip(t.ptilo.nav_action_customize));
       await tester.pumpAndSettle();
       await tester.tap(find.text(t.ptilo.nav_customize_mobile_tab));
       await tester.pumpAndSettle();
