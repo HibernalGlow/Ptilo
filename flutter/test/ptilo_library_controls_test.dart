@@ -156,24 +156,26 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('ptilo_library_keep_chip')));
+      Future<void> selectSection(String key) async {
+        await tester.tap(find.byKey(const ValueKey('ptilo_library_section_select')));
+        await tester.pumpAndSettle();
+        final item = find.byKey(ValueKey(key)).last;
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+      }
+      await selectSection('ptilo_library_keep_chip');
       await tester.pumpAndSettle();
       expect(find.text('最新留存'), findsWidgets);
       expect(find.text('最早留存'), findsWidgets);
       await tester.tap(find.text('最早留存').hitTestable().first);
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byKey(const ValueKey('ptilo_library_watch_later_chip')),
-      );
+      await selectSection('ptilo_library_watch_later_chip');
       await tester.pumpAndSettle();
       expect(find.textContaining('稍后再看'), findsWidgets);
 
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('ptilo_library_r18_chip')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('ptilo_library_r18_chip')));
+      await selectSection('ptilo_library_r18_chip');
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ptilo_r18_hidden_gate')),

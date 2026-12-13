@@ -13,7 +13,10 @@ void main() {
       client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
     );
     addTearDown(store.dispose);
-    expect(loadPtiloImageLoadFrameConfig(store), const VenireImageLoadFrameConfig());
+    expect(
+      loadPtiloImageLoadFrameConfig(store),
+      const VenireImageLoadFrameConfig(),
+    );
     for (final style in VenireImageLoadIndicatorStyle.values) {
       await store.setValue(
         kPtiloDetailImageLoadFrameIndicatorStyleKey,
@@ -21,16 +24,28 @@ void main() {
       );
       expect(loadPtiloImageLoadFrameConfig(store).indicatorStyle, style);
     }
-    await store.setValue(kPtiloDetailImageLoadFrameIndicatorStyleKey, 'wavy_ring');
-    expect(loadPtiloImageLoadFrameConfig(store).indicatorStyle,
-        VenireImageLoadIndicatorStyle.wavyAndCircularPercent);
-    await store.setValue(kPtiloDetailImageLoadFrameIndicatorStyleKey, 'unknown');
-    expect(loadPtiloImageLoadFrameConfig(store).indicatorStyle,
-        VenireImageLoadIndicatorStyle.wavyRing);
+    await store.setValue(
+      kPtiloDetailImageLoadFrameIndicatorStyleKey,
+      'wavy_ring',
+    );
+    expect(
+      loadPtiloImageLoadFrameConfig(store).indicatorStyle,
+      VenireImageLoadIndicatorStyle.wavyAndCircularPercent,
+    );
+    await store.setValue(
+      kPtiloDetailImageLoadFrameIndicatorStyleKey,
+      'unknown',
+    );
+    expect(
+      loadPtiloImageLoadFrameConfig(store).indicatorStyle,
+      VenireImageLoadIndicatorStyle.wavyRing,
+    );
   });
 
   for (final width in [360.0, 400.0]) {
-    testWidgets('edit the corner badge and reload at ${width}dp', (tester) async {
+    testWidgets('edit the corner badge and reload at ${width}dp', (
+      tester,
+    ) async {
       tester.view.devicePixelRatio = 3;
       tester.view.physicalSize = Size(width * 3, 2670);
       addTearDown(tester.view.reset);
@@ -38,23 +53,34 @@ void main() {
       final store = PtiloSettingsStore(client: client);
       addTearDown(store.dispose);
       await store.hydrate();
-      await tester.runAsync(() => LocaleSettings.setLocale(
-        width == 360 ? AppLocale.enUs : AppLocale.zhCn,
-      ));
-      await tester.pumpWidget(TranslationProvider(
-        child: MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: PtiloImageLoadFrameSettingsCard(store: store),
+      await tester.runAsync(
+        () => LocaleSettings.setLocale(
+          width == 360 ? AppLocale.enUs : AppLocale.zhCn,
+        ),
+      );
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: PtiloImageLoadFrameSettingsCard(store: store),
+              ),
             ),
           ),
         ),
-      ));
-      final preview = find.byKey(const ValueKey('detail_image_load_frame_preview'));
-      final toggle = find.byKey(const ValueKey('detail_image_load_frame_toggle'));
-      final percent = find.byKey(const ValueKey('detail_image_load_frame_percent_switch'));
-      Finder inPreview(Finder child) => find.descendant(of: preview, matching: child);
+      );
+      final preview = find.byKey(
+        const ValueKey('detail_image_load_frame_preview'),
+      );
+      final toggle = find.byKey(
+        const ValueKey('detail_image_load_frame_toggle'),
+      );
+      final percent = find.byKey(
+        const ValueKey('detail_image_load_frame_percent_switch'),
+      );
+      Finder inPreview(Finder child) =>
+          find.descendant(of: preview, matching: child);
       Finder choice(VenireImageLoadIndicatorStyle style) =>
           find.byKey(ValueKey('detail_image_load_indicator_style_$style'));
       Future<void> tap(Finder item) async {
@@ -64,10 +90,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         expect(tester.takeException(), isNull);
       }
+
       expect(inPreview(find.text('68%')), findsOneWidget);
-      expect(inPreview(find.byType(VenireImageLoadProgressBadge)), findsNothing);
+      expect(
+        inPreview(find.byType(VenireImageLoadProgressBadge)),
+        findsNothing,
+      );
       await tap(toggle);
-      expect(inPreview(find.byType(VenireImageLoadProgressBadge)), findsOneWidget);
+      expect(
+        inPreview(find.byType(VenireImageLoadProgressBadge)),
+        findsOneWidget,
+      );
       for (final style in VenireImageLoadIndicatorStyle.values) {
         await tap(choice(style));
         final badge = tester.widget<VenireImageLoadProgressBadge>(
@@ -83,7 +116,10 @@ void main() {
       await tap(percent);
       expect(inPreview(find.text('68%')), findsNothing);
       await store.flushSettingsWrites();
-      expect(await client.getSetting(kPtiloDetailImageLoadFrameIndicatorStyleKey), 'circular');
+      expect(
+        await client.getSetting(kPtiloDetailImageLoadFrameIndicatorStyleKey),
+        'circular',
+      );
       final restored = PtiloSettingsStore(client: client);
       addTearDown(restored.dispose);
       await restored.hydrate();

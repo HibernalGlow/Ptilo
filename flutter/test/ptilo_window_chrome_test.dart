@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -114,8 +114,8 @@ final class _TitleBarTransport implements PtiloCoreTransport {
 
     final key = params['key'] as String?;
     switch (method) {
-      case 'settings.get':
-        return ok({'value': kv[key]});
+      case 'settings.export':
+        return ok({'json': jsonEncode(kv)});
       case 'settings.set':
         final value = params['value']! as String;
         kv[key!] = value;

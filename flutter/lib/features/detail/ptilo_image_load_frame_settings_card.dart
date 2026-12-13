@@ -19,7 +19,10 @@ class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final language = ptiloSettingTranslations(context).$meta.locale.languageCode;
+    final language = ptiloSettingTranslations(context)
+        .$meta
+        .locale
+        .languageCode;
     return PtiloSettingsGroupCard(
       key: const ValueKey('ptilo_image_load_frame_settings_card'),
       title: VenireImageLoadSettings.title(context, languageCode: language),
@@ -38,13 +41,18 @@ class PtiloImageLoadFrameSettingsCard extends StatelessWidget {
     );
   }
 
-  void _save(VenireImageLoadFrameConfig current, VenireImageLoadFrameConfig next) {
+  void _save(
+    VenireImageLoadFrameConfig current,
+    VenireImageLoadFrameConfig next,
+  ) {
     if (current == next) return;
     store.setValues({
       if (next.enabled != current.enabled)
         kPtiloDetailImageLoadFrameEnabledKey: next.enabled,
       if (next.style != current.style)
-        kPtiloDetailImageLoadFrameStyleKey: encodePtiloImageLoadFrameStyle(next.style),
+        kPtiloDetailImageLoadFrameStyleKey: encodePtiloImageLoadFrameStyle(
+          next.style,
+        ),
       if (next.showCenterIndicator != current.showCenterIndicator)
         kPtiloDetailImageLoadFrameCenterIndicatorKey: next.showCenterIndicator,
       if (next.indicatorStyle != current.indicatorStyle)
