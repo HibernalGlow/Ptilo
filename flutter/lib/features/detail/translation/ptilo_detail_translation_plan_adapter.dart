@@ -10,7 +10,6 @@ Future<List<String?>> _runTranslationPlan({
   required String source,
   required String target,
   required Future<_CloudCredentials?> Function(_Engine) credentialsFor,
-  required bool Function() isCurrent,
 }) async {
   final chain = {primary.engine, ...preferences.fallbacks}.toList();
   final results = List<String?>.filled(texts.length, null);
@@ -19,7 +18,6 @@ Future<List<String?>> _runTranslationPlan({
   final appleIndex = chain.indexOf(_Engine.apple);
 
   Future<void> resolve(Future<List<String?>> Function(List<String>) run) async {
-    if (!isCurrent()) return;
     final indices = [
       for (var i = 0; i < texts.length; i++)
         if (results[i] == null) i,
@@ -78,8 +76,7 @@ Future<List<String?>> _runTranslationPlan({
           },
         });
       }
-      if (providers.isEmpty || !isCurrent())
-        return List.filled(pending.length, null);
+      if (providers.isEmpty) return List.filled(pending.length, null);
       return client.translateTextPlan({
         'target': target,
         'texts': pending,

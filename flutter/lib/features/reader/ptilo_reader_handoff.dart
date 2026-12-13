@@ -242,9 +242,10 @@ OpenMediaRequest? buildPtiloMediaRequest({
               );
             }
             // 详情页已落盘的原图优先，无论 Kotlin 守护进程是否在线。
-            final diskHit = PtiloImageCacheCoordinator.instance.peekCachedPath(
-              url,
-            );
+            final native = client != null && client.isLiveKotlinDaemon &&
+                PtiloAsyncImage.shouldUseKotlinImageCache(url, headers: customHeaders);
+            final key = native ? url : PtiloImageCacheCoordinator.externalKey(url, effectiveHeaders);
+            final diskHit = await PtiloImageCacheCoordinator.instance.existingPath(key);
             if (diskHit != null) return diskHit;
             if (client == null || !client.isLiveKotlinDaemon) {
               if (url.startsWith(kPtiloUgoiraSchemePrefix)) return null;
@@ -296,10 +297,6 @@ OpenMediaRequest? buildPtiloMediaRequest({
               }
               return null;
             }
-            // 详情页已加载（落盘）的原图直接复用，Rossi 打开即显示。
-            final cachedPath = PtiloImageCacheCoordinator.instance
-                .peekCachedPath(url);
-            if (cachedPath != null) return cachedPath;
             if (!PtiloAsyncImage.shouldUseKotlinImageCache(
               url,
               headers: customHeaders,

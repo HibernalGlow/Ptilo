@@ -7,12 +7,15 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
 import 'package:venire_translation/venire_translation.dart';
 
+import '../../../core/ptilo_content_cache.dart';
+import '../../../core/ptilo_lru_cache.dart';
 import '../../settings/ptilo_settings_store.dart';
 import '../../settings/ptilo_settings_l10n.dart';
 import '../../../i18n/strings.g.dart' as app;
 import 'i18n/detail_strings.g.dart';
 
 part 'ptilo_detail_translation_action.dart';
+part 'ptilo_detail_translation_cache.dart';
 part 'ptilo_detail_translation_credentials.dart';
 part 'ptilo_detail_translation_preferences.dart';
 part 'ptilo_detail_translation_plan_adapter.dart';
@@ -26,6 +29,11 @@ String ptiloDetailPlainCaption(String value) => value
 /// Owns translations for the current work. Original DTOs and interaction keys
 /// stay untouched; children opt in only at display sites.
 class PtiloDetailTranslationScope extends StatefulWidget {
+  static void clearCache(PtiloCoreClient client) {
+    _sessions[client]?.texts.clear();
+    _sessions[client]?.display.clear();
+  }
+
   const PtiloDetailTranslationScope({
     super.key,
     required this.workKey,
@@ -95,7 +103,8 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   _TranslationPreferences _preferences = const _TranslationPreferences();
   _EngineChoice? _override;
   _EngineChoice get _choice => _override ?? _preferences.primary;
-  final _credentials = <_Engine, _CloudCredentials>{};
+  var _credentials = <_Engine, _CloudCredentials>{};
+  bool _resume = false;
   final _attempted = <String>{};
   Map<String, String> _translations = const {};
   late final _platformSecureStore = FlutterVenireSecureStore();
@@ -122,6 +131,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     super.initState();
     widget.settingsStore?.addListener(_settingsChanged);
     _restorePreferences();
+    _restoreDisplay();
   }
 
   @override
@@ -141,12 +151,19 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       _restorePreferences();
     }
     if (oldWidget.workKey != widget.workKey ||
+        oldWidget.settingsStore != widget.settingsStore ||
+        oldWidget.secureStore != widget.secureStore ||
         oldWidget.client != widget.client ||
         oldWidget.target != widget.target ||
         oldWidget.source != widget.source) {
+      if (oldWidget.client != widget.client ||
+          oldWidget.secureStore != widget.secureStore) {
+        _credentials = {};
+      }
       _override = null;
       _paused = false;
       _reset();
+      _restoreDisplay();
     }
     _schedule();
   }
@@ -221,6 +238,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
 
   void _reset({bool keepVisible = false}) {
     _revision++;
+    _resume = false;
     _busy = false;
     if (!keepVisible) _visible = false;
     _failed = false;
@@ -233,7 +251,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
         !_active ||
         _busy ||
         _paused ||
-        !(_preferences.automatic || _visible))
+        !(_preferences.automatic || _visible || _resume))
       return;
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -242,7 +260,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
           _active &&
           !_busy &&
           !_paused &&
-          (_preferences.automatic || _visible)) {
+          (_preferences.automatic || _visible || _resume)) {
         unawaited(_translate());
       }
     });
@@ -266,10 +284,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   Future<void> _toggle() async {
     if (_busy) return;
     if (_visible && !_failed) {
-      setState(() {
-        _visible = false;
-        _paused = true;
-      });
+      _showOriginal();
       return;
     }
     if ((_choice.engine == _Engine.local && _preferences.local == null) ||
@@ -284,18 +299,23 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     await _translate();
   }
 
-  Future<_CloudCredentials?> _credentialFor(_Engine engine) async {
-    if (_credentials[engine] case final cached?) return cached;
+  Future<_CloudCredentials?> _credentialFor(_Engine engine) =>
+      _readCredential(engine, _credentials, _secureStore);
+
+  static Future<_CloudCredentials?> _readCredential(
+    _Engine engine,
+    Map<_Engine, _CloudCredentials> credentials,
+    VenireSecureStore? store,
+  ) async {
+    if (credentials[engine] case final cached?) return cached;
     try {
-      final raw = await _secureStore?.read(
-        'ptilo.detailTranslation.${engine.wireId}',
-      );
+      final raw = await store?.read('ptilo.detailTranslation.${engine.wireId}');
       if (raw == null) return null;
       final value = jsonDecode(raw);
       if (value case {'account': final String account, 'key': final String key}
           when key.isNotEmpty &&
               (engine != _Engine.baidu || account.isNotEmpty)) {
-        return _credentials[engine] = (account: account, key: key);
+        return credentials[engine] = (account: account, key: key);
       }
     } catch (_) {
       // An unavailable keychain must not send an unconfigured cloud request.
@@ -360,7 +380,10 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
           );
       }
       if (!mounted || revision != _revision) return;
-      if (initial != config) _reset();
+      if (initial != config) {
+        _session.texts.clear();
+        _reset();
+      }
     }
     final next = (engine: engine, model: model ?? _preferences.model);
     if (_choice != next) _reset();
@@ -371,6 +394,8 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   }
 
   Future<void> _translate() async {
+    _resume = false;
+    _rememberDisplay();
     final allTexts = _texts;
     final texts = allTexts.where((text) => !_attempted.contains(text)).toList();
     if (texts.isEmpty) {
@@ -388,16 +413,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       _busy = true;
     });
     try {
-      final translated = await _runTranslationPlan(
-        client: widget.client,
-        preferences: _preferences,
-        primary: _choice,
-        texts: texts,
-        source: widget.source,
-        target: widget.target,
-        credentialsFor: _credentialFor,
-        isCurrent: isCurrent,
-      );
+      final translated = await _loadTexts(texts);
       if (!isCurrent()) return;
       setState(() {
         _translations = {
@@ -444,6 +460,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   void _showOriginal() => setState(() {
     _visible = false;
     _paused = true;
+    _rememberDisplay();
     _failed = false;
   });
 

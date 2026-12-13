@@ -27,6 +27,38 @@ String? _tooltip(WidgetTester tester) => tester
     .message;
 
 void main() {
+  testWidgets('reopen shares pending work and restores manual display', (
+    tester,
+  ) async {
+    final transport = _Transport();
+    final client = PtiloCoreClient(transport: transport);
+    await tester.pumpWidget(_surface(client));
+    await tester.tap(_button);
+    await tester.pumpWidget(_surface(client, work: 'another'));
+    await tester.pumpWidget(_surface(client));
+    await tester.pump();
+    expect(transport.params, hasLength(1));
+    transport.resolve(['Work', 'Description']);
+    await tester.pumpAndSettle();
+    expect(find.text('作品\nWork'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_surface(client, texts: ['作品', 'new']));
+    expect(find.text('作品\nWork'), findsOneWidget);
+    await tester.pump();
+    expect(transport.params.last['texts'], ['new']);
+    transport.resolve(['New']);
+    await tester.pumpAndSettle();
+    await tester.tap(_button);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_surface(client));
+    await tester.pumpAndSettle();
+    expect(find.text('作品'), findsOneWidget);
+    await tester.tap(_button);
+    await tester.pumpAndSettle();
+    expect(find.text('作品\nWork'), findsOneWidget);
+    expect(transport.params, hasLength(2));
+  });
+
   testWidgets('bilingual display, source tags, and reopen from cache', (
     tester,
   ) async {
@@ -141,6 +173,11 @@ void main() {
     transport.resolve(['Index work', 'Index description']);
     await tester.pumpAndSettle();
     expect(find.text('作品\nIndex work'), findsOneWidget);
+    await _openEngineMenu(tester);
+    await tester.tap(find.text(_strings.google).last);
+    await tester.pumpAndSettle();
+    expect(find.text('作品\nGoogle work'), findsOneWidget);
+    expect(transport.params, hasLength(2));
   });
 
   testWidgets(
@@ -230,6 +267,11 @@ void main() {
         if (packAvailable) {
           expect(find.text('作品\nWork'), findsOneWidget);
           expect(warning, findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(_surface(client, store: store));
+          await tester.pumpAndSettle();
+          expect(find.text('作品\nWork'), findsOneWidget);
+          expect(attempts, 2);
         } else {
           expect(find.text('作品'), findsOneWidget);
           expect(warning, findsOneWidget);
@@ -321,7 +363,11 @@ void main() {
         await tester.tap(find.text(engine).last);
         await tester.pumpAndSettle();
       }
-      final moveUp = find.byTooltip(_strings.moveUp).last;
+      final moveUp = find
+          .byWidgetPredicate(
+            (w) => w is M3EIconButton && w.tooltip == _strings.moveUp,
+          )
+          .last;
       await tester.ensureVisible(moveUp);
       await tester.tap(moveUp);
       await tester.pumpAndSettle();

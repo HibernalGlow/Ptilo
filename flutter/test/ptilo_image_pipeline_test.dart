@@ -252,7 +252,10 @@ PtiloArtworkItem _makeArtwork({
 
 void main() {
   setUp(() {
-    PtiloImageCacheCoordinator.instance.resetForTest();
+    // Exercise the existing HTTP fallback and source header assertions.
+    PtiloImageCacheCoordinator.instance.resetForTest(
+      directory: () => throw const FileSystemException('read-only'),
+    );
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
   });
@@ -489,7 +492,8 @@ void main() {
         expect(pawReq.headers, pawchiveArt.mediaHeaders);
         expect(
           await tester.runAsync(
-            () => pawReq.imageFileResolver!(pawchiveArt.resolvedMediaUrls.first),
+            () =>
+                pawReq.imageFileResolver!(pawchiveArt.resolvedMediaUrls.first),
           ),
           isNull,
         );
@@ -600,7 +604,10 @@ void main() {
           'Prisma/4.2.4-beta.2 Flutter local booru browser',
         );
         final image = tester.widget<Image>(find.byType(Image));
-        expect((image.image as ResizeImage).width, 236); // 118 * 2.0
+        expect(
+          (image.image as ResizeImage).width,
+          280,
+        ); // decodeLogicalWidth 140 * 2.0
       },
     );
 

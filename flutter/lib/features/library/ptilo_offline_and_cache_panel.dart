@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../../core/ptilo_async_image.dart';
+import '../detail/translation/ptilo_detail_translation_scope.dart';
+
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -45,6 +49,11 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
         widget.client.getResponseCacheStatsRust().catchError(
           (_) => const <String, Object?>{},
         ),
+        widget.client
+            .getImageCacheStatsRust(
+              cacheDir: PtiloImageCacheCoordinator.externalDirectory,
+            )
+            .catchError((_) => const <String, Object?>{}),
       ]);
       final offline = results[0];
       final disk = results[1];
@@ -55,8 +64,11 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
         _pendingOfflineCount = offlineItems is List
             ? offlineItems.length
             : ((offline['count'] as num?)?.toInt() ?? 0);
-        _diskFileCount = (disk['fileCount'] as num?)?.toInt() ?? 0;
-        _diskTotalBytes = (disk['totalBytes'] as num?)?.toInt() ?? 0;
+        int total(String field) =>
+            ((disk[field] as num?)?.toInt() ?? 0) +
+            ((results[3][field] as num?)?.toInt() ?? 0);
+        _diskFileCount = total('fileCount');
+        _diskTotalBytes = total('totalBytes');
         _apiCacheEntries =
             (apiCache['entries'] as num?)?.toInt() ??
             (apiCache['size'] as num?)?.toInt() ??
@@ -92,7 +104,14 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
       final res = await widget.client.pruneImageCacheRust(
         maxBytes: 512 * 1024 * 1024,
       );
-      final removed = (res['removedFiles'] as num?)?.toInt() ?? 0;
+      final external = await widget.client.pruneImageCacheRust(
+        cacheDir: PtiloImageCacheCoordinator.externalDirectory,
+        maxBytes: 512 * 1024 * 1024,
+      );
+      PtiloImageCacheCoordinator.instance.clearPaths();
+      final removed =
+          ((res['removedFiles'] as num?)?.toInt() ?? 0) +
+          ((external['removedFiles'] as num?)?.toInt() ?? 0);
       if (mounted) {
         setState(() => _statusMessage = 'LRU 缓存裁剪完成，清理了 $removed 个旧文件');
       }
@@ -104,8 +123,13 @@ class _PtiloOfflineAndCachePanelState extends State<PtiloOfflineAndCachePanel> {
 
   Future<void> _clearAllCaches() async {
     try {
+      PtiloDetailTranslationScope.clearCache(widget.client);
+      PtiloImageCacheCoordinator.instance.clearPaths();
       await Future.wait([
         widget.client.clearImageCacheRust(),
+        widget.client.clearImageCacheRust(
+          cacheDir: PtiloImageCacheCoordinator.externalDirectory,
+        ),
         widget.client.clearResponseCacheRust(),
       ]);
       if (mounted) {
@@ -298,7 +322,12 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
         children: [
           Row(
             children: [
-              GlyphIcon(AppGlyphs.openBook, fill: 1.0, color: scheme.primary, size: 20),
+              GlyphIcon(
+                AppGlyphs.openBook,
+                fill: 1.0,
+                color: scheme.primary,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -327,7 +356,10 @@ class _PtiloReadingSyncCardState extends State<PtiloReadingSyncCard> {
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Row(
                   children: [
-                    const VenireAutoGlyphIcon.fromIconData(Icons.bookmark_outline_rounded, size: 15),
+                    const VenireAutoGlyphIcon.fromIconData(
+                      Icons.bookmark_outline_rounded,
+                      size: 15,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(

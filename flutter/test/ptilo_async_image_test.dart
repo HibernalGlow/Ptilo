@@ -249,7 +249,10 @@ PtiloArtworkItem _makeArtwork({
 
 void main() {
   setUp(() {
-    PtiloImageCacheCoordinator.instance.resetForTest();
+    // Exercise NetworkImage fallback when external disk storage is unavailable.
+    PtiloImageCacheCoordinator.instance.resetForTest(
+      directory: () => throw const FileSystemException('read-only'),
+    );
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
   });
@@ -711,17 +714,20 @@ void main() {
 
       expect(transport.fetchedUrls, hasLength(1));
       expect(httpRequests, hasLength(1));
-      expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+      final retry = find.byWidgetPredicate(
+        (w) => w is IconButton && w.icon is GlyphIcon,
+      );
+      expect(retry, findsOneWidget);
 
       statusCode = HttpStatus.ok;
-      await tester.tap(find.byIcon(Icons.refresh_rounded));
+      await tester.tap(retry);
       await tester.pump();
       await tester.pump();
       await tester.pump();
 
       expect(transport.fetchedUrls, hasLength(2));
       expect(httpRequests, hasLength(2));
-      expect(find.byIcon(Icons.refresh_rounded), findsNothing);
+      expect(retry, findsNothing);
     });
 
     testWidgets('在途 Kotlin 请求完成前切换 URL，旧结果不会覆盖新图片', (tester) async {
