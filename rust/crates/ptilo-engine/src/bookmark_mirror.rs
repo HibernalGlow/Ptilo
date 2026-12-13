@@ -73,22 +73,39 @@ pub fn try_dispatch_bookmark_mirror(
     }
     // Old unscoped rows have no trustworthy owner. Leave them intact and
     // backfill the signed-in shelf from Pixiv instead of guessing ownership.
-    let owner = conn.query_row(
-        "SELECT userId FROM ptilo_accounts WHERE isActive = 1 LIMIT 1",
-        [], |row| row.get::<_, i64>(0),
-    ).optional().map_err(sql_err)?.unwrap_or(0);
+    let owner = conn
+        .query_row(
+            "SELECT userId FROM ptilo_accounts WHERE isActive = 1 LIMIT 1",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(sql_err)?
+        .unwrap_or(0);
     let mut scoped = params.clone();
     let filter = matches!(method, "mirror.query" | "mirror.facets") && params["filter"].is_object();
-    let request = if filter { &mut scoped["filter"] } else { &mut scoped };
-    if params["accountId"].as_i64().or_else(|| request["accountId"].as_i64())
-        .is_some_and(|expected| expected != owner) {
-        return Err(PtiloError::InvalidArgument { message: "Mirror account changed".into() });
+    let request = if filter {
+        &mut scoped["filter"]
+    } else {
+        &mut scoped
+    };
+    if params["accountId"]
+        .as_i64()
+        .or_else(|| request["accountId"].as_i64())
+        .is_some_and(|expected| expected != owner)
+    {
+        return Err(PtiloError::InvalidArgument {
+            message: "Mirror account changed".into(),
+        });
     }
     let key = shelf_key(request);
     let physical_key = format!("{owner}:{key}");
     request["shelfKey"] = json!(physical_key);
     if method == "mirror.remove_target" {
-        scoped["contentType"] = json!(format!("{owner}:{}", params["contentType"].as_str().unwrap_or("illust")));
+        scoped["contentType"] = json!(format!(
+            "{owner}:{}",
+            params["contentType"].as_str().unwrap_or("illust")
+        ));
     }
     let mut result = dispatch_scoped(conn, method, &scoped, now_ms)?;
     if let Some(out) = &mut result {
@@ -543,8 +560,14 @@ fn upsert_mirror_batch(
                 }
             });
         let page_count = item.get("pageCount").and_then(Value::as_i64).unwrap_or(1);
-        let ai_type = item.get("aiType").and_then(Value::as_i64).unwrap_or(if item["isAi"] == true { 2 } else { 1 });
-        let x_restrict = item.get("xRestrict").and_then(Value::as_i64).unwrap_or(i64::from(item["isR18"] == true));
+        let ai_type = item
+            .get("aiType")
+            .and_then(Value::as_i64)
+            .unwrap_or(if item["isAi"] == true { 2 } else { 1 });
+        let x_restrict = item
+            .get("xRestrict")
+            .and_then(Value::as_i64)
+            .unwrap_or(i64::from(item["isR18"] == true));
         let is_visible = i64::from(
             item.get("isVisible")
                 .and_then(Value::as_bool)
@@ -554,7 +577,11 @@ fn upsert_mirror_batch(
             .get("totalBookmarks")
             .and_then(Value::as_i64)
             .unwrap_or(0);
-        let total_view = item.get("totalView").or_else(|| item.get("totalViews")).and_then(Value::as_i64).unwrap_or(0);
+        let total_view = item
+            .get("totalView")
+            .or_else(|| item.get("totalViews"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
         let text_length = item.get("textLength").and_then(Value::as_i64).unwrap_or(0);
         let series_id = item.get("seriesId").and_then(Value::as_i64).unwrap_or(0);
         let series_title = item
@@ -564,7 +591,11 @@ fn upsert_mirror_batch(
         let create_date_ms = item
             .get("createDateMs")
             .and_then(Value::as_i64)
-            .or_else(|| chrono::DateTime::parse_from_rfc3339(item["createDate"].as_str()?).ok().map(|d| d.timestamp_millis()))
+            .or_else(|| {
+                chrono::DateTime::parse_from_rfc3339(item["createDate"].as_str()?)
+                    .ok()
+                    .map(|d| d.timestamp_millis())
+            })
             .unwrap_or(0);
 
         let tags_val = item.get("tags").cloned().unwrap_or_else(|| json!([]));

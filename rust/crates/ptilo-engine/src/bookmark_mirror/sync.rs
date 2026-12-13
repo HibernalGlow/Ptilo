@@ -1,6 +1,6 @@
 //! 书架镜像同步状态机（公开/悄悄两架共用，按 shelfKey 隔离）：
 //! - `mirror.sync_begin`：记录扫描起点 `scanStartedAt` 与本轮模式（full / incremental）；
-//! - `mirror.sync_page`：按远端顺序写入一页，已存在行保留原 `bookmarkSeq`，新行排在表头之上；
+//! - `mirror.sync_page`：全量按远端顺序重新编号，增量保留已有序号以校验表头；
 //! - `mirror.sync_finish`：
 //!   * full 且完整扫完：删除本轮未触达（`syncedAt < scanStartedAt`）的行，即远端已不存在的 ID；
 //!   * incremental：表头窗口与远端首页顺序一致才对账删除，顺序不一致直接跳过删除；
@@ -43,12 +43,12 @@ pub(super) fn try_dispatch(
             let written = apply_page(&tx, &shelf, &items, now_ms)?;
             let next = params["nextBookmarkId"].as_u64().map(|id| id.to_string());
             tx.execute(
-                "UPDATE bookmark_mirror_state_table SET scannedCount=scannedCount+?2,
-                 pages=pages+1, nextBookmarkId=?3,
+                "UPDATE bookmark_mirror_state_table SET pages=pages+1, nextBookmarkId=?2,
                  totalCount=(SELECT COUNT(*) FROM bookmark_mirror_table WHERE shelfKey=?1)
                  WHERE shelfKey=?1",
-                params![shelf, written as i64, next],
-            ).map_err(sql_err)?;
+                params![shelf, next],
+            )
+            .map_err(sql_err)?;
             tx.commit().map_err(sql_err)?;
             json!({ "ok": true, "data": { "shelfKey": shelf, "upserted": written } })
         }
@@ -122,9 +122,14 @@ impl FinishInput {
 }
 
 pub(crate) fn ensure_sync_state_columns(conn: &Connection) -> Result<(), PtiloError> {
-    let mut stmt = conn.prepare("PRAGMA table_info(bookmark_mirror_state_table)").map_err(sql_err)?;
-    let names = stmt.query_map([], |r| r.get::<_, String>(1)).map_err(sql_err)?
-        .collect::<Result<HashSet<_>,_>>().map_err(sql_err)?;
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(bookmark_mirror_state_table)")
+        .map_err(sql_err)?;
+    let names = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(sql_err)?
+        .collect::<Result<HashSet<_>, _>>()
+        .map_err(sql_err)?;
     for (name, kind) in [
         ("emptyStreak", "INTEGER NOT NULL DEFAULT 0"),
         ("scanStartedAt", "INTEGER NOT NULL DEFAULT 0"),
@@ -136,7 +141,11 @@ pub(crate) fn ensure_sync_state_columns(conn: &Connection) -> Result<(), PtiloEr
         ("nextBookmarkId", "TEXT"),
     ] {
         if !names.contains(name) {
-            conn.execute(&format!("ALTER TABLE bookmark_mirror_state_table ADD COLUMN {name} {kind}"), []).map_err(sql_err)?;
+            conn.execute(
+                &format!("ALTER TABLE bookmark_mirror_state_table ADD COLUMN {name} {kind}"),
+                [],
+            )
+            .map_err(sql_err)?;
         }
     }
     Ok(())
@@ -163,8 +172,7 @@ pub(crate) fn begin(
 }
 
 /// 写入一页远端结果（远端顺序 = 最新收藏在前）。
-/// 已存在的行沿用旧序号，避免 `INSERT OR REPLACE` 打乱排序；
-/// 新行的序号压在当前表头之上，且同页内保持远端顺序。
+/// Full scans use the committed offset, including after a process restart.
 pub(crate) fn apply_page(
     conn: &Connection,
     shelf: &str,
@@ -175,18 +183,25 @@ pub(crate) fn apply_page(
         return Ok(0);
     }
     let ids: Vec<i64> = items.iter().map(item_id).collect();
-    let existing = existing_seqs(conn, shelf, &ids)?;
-    let page_floor = existing.values().copied().min();
-    let top = max_seq(conn, shelf)?.unwrap_or(0);
-    let fresh = ids
-        .iter()
-        .filter(|id| **id > 0 && !existing.contains_key(id))
-        .count() as i64;
-    // 新行：若整页都没见过（full 翻到更早的页），接在本页之前已写入行之下；
-    // 否则视作表头新增，排到当前最高序号之上。
-    let mut next_new = match page_floor {
-        None if is_scanning_tail(conn, shelf)? => lowest_seq(conn, shelf, now_ms)? - 1,
-        _ => now_ms.max(top + fresh),
+    let full_seq: Option<i64> = conn
+        .query_row(
+            "SELECT scanStartedAt - scannedCount FROM bookmark_mirror_state_table
+         WHERE shelfKey=?1 AND status='SYNCING' AND syncMode='full'",
+            [shelf],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(sql_err)?;
+    let (existing, mut next_new) = if let Some(seq) = full_seq {
+        (HashMap::new(), seq)
+    } else {
+        let existing = existing_seqs(conn, shelf, &ids)?;
+        let top = max_seq(conn, shelf)?.unwrap_or(0);
+        let fresh = ids
+            .iter()
+            .filter(|id| **id > 0 && !existing.contains_key(id))
+            .count() as i64;
+        (existing, now_ms.max(top + fresh))
     };
     let mut stamped = Vec::with_capacity(items.len());
     for (item, id) in items.iter().zip(&ids) {
@@ -208,7 +223,14 @@ pub(crate) fn apply_page(
         }
         stamped.push(row);
     }
-    upsert_mirror_batch(conn, shelf, &stamped, now_ms)
+    let written = upsert_mirror_batch(conn, shelf, &stamped, now_ms)?;
+    conn.execute(
+        "UPDATE bookmark_mirror_state_table SET scannedCount=scannedCount+?2
+                  WHERE shelfKey=?1 AND status='SYNCING'",
+        params![shelf, written as i64],
+    )
+    .map_err(sql_err)?;
+    Ok(written)
 }
 
 pub(crate) fn finish(
@@ -408,35 +430,6 @@ fn max_seq(conn: &Connection, shelf: &str) -> Result<Option<i64>, PtiloError> {
         |r| r.get(0),
     )
     .map_err(sql_err)
-}
-
-/// 本轮已写入过任何行（syncedAt >= scanStartedAt）说明在翻后续页。
-fn is_scanning_tail(conn: &Connection, shelf: &str) -> Result<bool, PtiloError> {
-    let (_, started, _) = load_sync_state(conn, shelf)?;
-    if started <= 0 {
-        return Ok(false);
-    }
-    let n: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM bookmark_mirror_table WHERE shelfKey = ?1 AND syncedAt >= ?2;",
-            params![shelf, started],
-            |r| r.get(0),
-        )
-        .map_err(sql_err)?;
-    Ok(n > 0)
-}
-
-/// 本轮已触达行中的最低序号，后续页的新行接在它之下。
-fn lowest_seq(conn: &Connection, shelf: &str, now_ms: i64) -> Result<i64, PtiloError> {
-    let (_, started, _) = load_sync_state(conn, shelf)?;
-    let low: Option<i64> = conn
-        .query_row(
-            "SELECT MIN(bookmarkSeq) FROM bookmark_mirror_table WHERE shelfKey = ?1 AND syncedAt >= ?2;",
-            params![shelf, started],
-            |r| r.get(0),
-        )
-        .map_err(sql_err)?;
-    Ok(low.unwrap_or(now_ms))
 }
 
 fn load_sync_state(conn: &Connection, shelf: &str) -> Result<(SyncMode, i64, i64), PtiloError> {

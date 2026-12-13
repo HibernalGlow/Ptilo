@@ -31,7 +31,11 @@ impl VendorPixivService {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_millis() as i64)
                     .unwrap_or(0);
-                let mut row = params.get("summary").filter(|v| v.is_object()).cloned().unwrap_or(json!({}));
+                let mut row = params
+                    .get("summary")
+                    .filter(|v| v.is_object())
+                    .cloned()
+                    .unwrap_or(json!({}));
                 row["targetId"] = json!(illust_id);
                 row["bookmarkSeq"] = json!(now);
                 let _ = self.local.try_dispatch(

@@ -55,6 +55,15 @@ fn full_scan_keeps_remote_order_across_pages() {
 }
 
 #[test]
+fn full_scan_restores_cloud_order_after_rebookmark() {
+    let c = conn();
+    full_scan(&c, &[&[5, 4, 3, 2, 1]], 1_000);
+    full_scan(&c, &[&[2, 5, 4], &[6, 3, 1]], 2_000);
+    assert_eq!(ordered_ids(&c), vec![2, 5, 4, 6, 3, 1]);
+    assert_eq!(state_json(&c, SHELF).unwrap()["scannedCount"], 6);
+}
+
+#[test]
 fn complete_full_scan_deletes_ids_gone_from_remote() {
     let c = conn();
     full_scan(&c, &[&[5, 4, 3], &[2, 1]], 1_000);

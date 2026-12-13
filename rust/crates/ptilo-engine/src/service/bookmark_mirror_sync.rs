@@ -15,7 +15,9 @@ const MAX_FULL_PAGES: usize = 2_000;
 fn needs_sync(state: &Value, now: i64) -> Option<bool> {
     let age = |key: &str| now.saturating_sub(state[key].as_i64().unwrap_or(0));
     if state["firstCompletedAt"].as_i64().unwrap_or(0) == 0
-        || state["status"] != "READY" || age("lastFullSweepAt") >= 14 * 86_400_000 {
+        || state["status"] != "READY"
+        || age("lastFullSweepAt") >= 14 * 86_400_000
+    {
         Some(true)
     } else if age("lastSyncedAt") >= 6 * 3_600_000 {
         Some(false)
@@ -26,11 +28,20 @@ fn needs_sync(state: &Value, now: i64) -> Option<bool> {
 
 impl VendorPixivService {
     pub(crate) async fn mirror_sync(&self, params: &Value) -> Result<Value, PtiloError> {
-        let account = self.local.load_active_account()?.ok_or_else(|| PtiloError::InvalidArgument {
-            message: "Sign in to sync Pixiv bookmarks".into()
-        })?.user_id;
-        if params["accountId"].as_u64().is_some_and(|expected| expected != account) {
-            return Err(PtiloError::InvalidArgument { message: "Mirror account changed".into() });
+        let account = self
+            .local
+            .load_active_account()?
+            .ok_or_else(|| PtiloError::InvalidArgument {
+                message: "Sign in to sync Pixiv bookmarks".into(),
+            })?
+            .user_id;
+        if params["accountId"]
+            .as_u64()
+            .is_some_and(|expected| expected != account)
+        {
+            return Err(PtiloError::InvalidArgument {
+                message: "Mirror account changed".into(),
+            });
         }
         let _run = self.local.mirror_run.lock().await;
         let restricts: Vec<&str> = match params.get("restrict").and_then(Value::as_str) {
@@ -41,7 +52,10 @@ impl VendorPixivService {
         let mut reports = Vec::with_capacity(restricts.len());
         for restrict in restricts {
             let shelf = format!("illust_{restrict}");
-            let state = self.local_mirror("mirror.state", json!({"shelfKey":shelf,"accountId":account}))?;
+            let state = self.local_mirror(
+                "mirror.state",
+                json!({"shelfKey":shelf,"accountId":account}),
+            )?;
             let full = match params["mode"].as_str() {
                 Some("auto") => match needs_sync(&state["data"], self.local.clock_now_ms()) {
                     Some(full) => full,
@@ -62,7 +76,12 @@ impl VendorPixivService {
         Ok(envelope(json!({ "shelves": reports })))
     }
 
-    async fn mirror_sync_shelf(&self, restrict: &str, full: bool, account: u64) -> Result<Value, PtiloError> {
+    async fn mirror_sync_shelf(
+        &self,
+        restrict: &str,
+        full: bool,
+        account: u64,
+    ) -> Result<Value, PtiloError> {
         let shelf = format!("illust_{restrict}");
         let mode = if full { "full" } else { "incremental" };
         let start = self.local_mirror(
@@ -77,7 +96,10 @@ impl VendorPixivService {
         let mut complete = false;
         let mut pages = 0usize;
         let failure = loop {
-            let page = match self.fetch_bookmark_page(restrict, cursor, Some(account)).await {
+            let page = match self
+                .fetch_bookmark_page(restrict, cursor, Some(account))
+                .await
+            {
                 Ok(page) => page,
                 Err(err) => break Some(err.to_string()),
             };
@@ -93,8 +115,10 @@ impl VendorPixivService {
                 first = false;
             }
             let next = page["nextBookmarkId"].as_u64();
-            if (next.is_some() && items.is_empty()) || items.iter().any(|it| item_id(it).is_none())
-                || next.zip(cursor).is_some_and(|(n, prev)| n >= prev) {
+            if (next.is_some() && items.is_empty())
+                || items.iter().any(|it| item_id(it).is_none())
+                || next.zip(cursor).is_some_and(|(n, prev)| n >= prev)
+            {
                 break Some("Invalid Pixiv bookmark page".to_owned());
             }
             if let Err(err) = self.local_mirror(
@@ -133,9 +157,19 @@ impl VendorPixivService {
         Ok(data)
     }
 
-    pub(super) async fn bookmark_list(&self, params:&Value) -> Result<Value,PtiloError> {
-        let restrict = if params["restrict"]=="private" { "private" } else { "public" };
-        self.fetch_bookmark_page(restrict, params["maxBookmarkId"].as_u64(), params["accountId"].as_u64()).await.map(envelope)
+    pub(super) async fn bookmark_list(&self, params: &Value) -> Result<Value, PtiloError> {
+        let restrict = if params["restrict"] == "private" {
+            "private"
+        } else {
+            "public"
+        };
+        self.fetch_bookmark_page(
+            restrict,
+            params["maxBookmarkId"].as_u64(),
+            params["accountId"].as_u64(),
+        )
+        .await
+        .map(envelope)
     }
 
     async fn fetch_bookmark_page(
@@ -162,7 +196,9 @@ impl VendorPixivService {
         if let Some(url) = data.next_url.as_deref().filter(|s| !s.is_empty()) {
             let next = crate::quick_review_sources::bookmark_cursor(url)
                 .filter(|n| *n > 0 && max_id.is_none_or(|prev| *n < prev))
-                .ok_or_else(|| PtiloError::InvalidArgument { message: "Invalid Pixiv bookmark cursor".into() })?;
+                .ok_or_else(|| PtiloError::InvalidArgument {
+                    message: "Invalid Pixiv bookmark cursor".into(),
+                })?;
             page["nextBookmarkId"] = json!(next);
         }
         Ok(page)
