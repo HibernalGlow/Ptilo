@@ -170,6 +170,7 @@ final class PtiloArtworkItem {
     required this.artistStatus,
     this.previewUrl = '',
     this.pageUrls = const [],
+    this.pagePreviewUrls = const [],
     this.authorAvatarUrl = '',
     this.totalViews = 0,
     this.createDate = '',
@@ -243,6 +244,7 @@ final class PtiloArtworkItem {
       bottomColor: palette.$2,
       artistStatus: status,
       previewUrl: dto.previewUrl,
+      pagePreviewUrls: dto.pagePreviewUrls,
       pageUrls: urls.isNotEmpty
           ? urls
           : (dto.previewUrl.isNotEmpty ? [dto.previewUrl] : const []),
@@ -344,6 +346,7 @@ final class PtiloArtworkItem {
   final ArtistStatusSnapshot artistStatus;
   final String previewUrl;
   final List<String> pageUrls;
+  final List<String> pagePreviewUrls;
   final String authorAvatarUrl;
   final int totalViews;
   final String createDate;
@@ -393,23 +396,33 @@ final class PtiloArtworkItem {
   String get cardThumbnailUrl {
     final preview = previewUrl.trim();
     if (preview.isNotEmpty && !videoUrls.contains(preview)) return preview;
+    final first = pagePreviewUrls.firstOrNull?.trim();
+    if (first != null && first.isNotEmpty && !videoUrls.contains(first)) {
+      return first;
+    }
     return resolvedMediaUrls.firstWhere(
       (url) => !videoUrls.contains(url),
       orElse: () => '',
     );
   }
 
-  /// 卡片多图轮播用的 URL 列表：首张封面优先使用 [cardThumbnailUrl]，其余分页沿用 [resolvedMediaUrls]。
+  /// Keep originals for the reader. Older summaries may lack page previews.
   List<String> get cardCarouselUrls {
-    final media = resolvedMediaUrls
-        .where((url) => !videoUrls.contains(url))
-        .toList(growable: false);
+    final media = resolvedMediaUrls;
     final thumb = cardThumbnailUrl;
-    if (media.isEmpty) {
-      return thumb.isNotEmpty ? [thumb] : const [];
+    final cards = <String>[];
+    for (var i = 0; i < media.length; i++) {
+      if (videoUrls.contains(media[i])) continue;
+      final preview = pagePreviewUrls.elementAtOrNull(i)?.trim() ?? '';
+      if (cards.isEmpty && thumb.isNotEmpty) {
+        cards.add(thumb);
+      } else if (preview.isNotEmpty && !videoUrls.contains(preview)) {
+        cards.add(preview);
+      } else {
+        cards.add(media[i]);
+      }
     }
-    if (thumb.isEmpty || media.first == thumb) return media;
-    return [thumb, ...media.skip(1)];
+    return cards.isEmpty && thumb.isNotEmpty ? [thumb] : cards;
   }
 
   /// 多图详情页与阅读器使用的完整媒体 URL 列表（优先 `pageUrls`，缺失时回退 `previewUrl`）。
