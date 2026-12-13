@@ -156,7 +156,8 @@ impl<'a> SqliteLocalPoolRepository<'a> {
                  INNER JOIN local_pool_artwork_links l
                    ON l.sourceId = a.sourceId AND l.nativeId = a.nativeId
                  WHERE l.poolId = ?1
-                 ORDER BY a.score DESC, a.nativeId ASC;",
+                 ORDER BY CASE WHEN l.poolId GLOB 'snapshot:*' THEN l.linkedAt END ASC,
+                          a.score DESC, a.nativeId ASC;",
             )
             .map_err(sql_err)?;
 

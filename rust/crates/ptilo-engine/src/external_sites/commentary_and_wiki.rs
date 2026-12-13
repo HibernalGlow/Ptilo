@@ -219,6 +219,157 @@ pub async fn fetch_wiki_page(
     Ok(parse_wiki_page(engine, &raw, Some(&base)))
 }
 
+/// Batch tag metadata (post count + category) across Danbooru / e621 / Gelbooru / Moebooru.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalTagMetadata {
+    pub name: String,
+    pub category: String,
+    pub post_count: u64,
+}
+
+fn metadata_category_from_code(code: i64) -> &'static str {
+    match code {
+        1 => "artist",
+        3 => "copyright",
+        4 => "character",
+        5 => "meta",
+        6 => "species",
+        _ => "general",
+    }
+}
+
+pub fn parse_tags_metadata(engine: ExternalSiteEngine, raw: &Value) -> Vec<ExternalTagMetadata> {
+    let rows = match engine {
+        ExternalSiteEngine::Gelbooru => raw
+            .get("tag")
+            .and_then(Value::as_array)
+            .or_else(|| raw.as_array()),
+        _ => raw.as_array(),
+    };
+    let Some(arr) = rows else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|v| {
+            let name = v
+                .get("name")
+                .and_then(Value::as_str)?
+                .trim()
+                .to_string();
+            if name.is_empty() {
+                return None;
+            }
+            let cat = v
+                .get("category")
+                .or_else(|| v.get("type"))
+                .and_then(Value::as_i64)
+                .map(metadata_category_from_code)
+                .unwrap_or("general");
+            let post_count = v
+                .get("post_count")
+                .or_else(|| v.get("count"))
+                .and_then(|n| {
+                    n.as_u64()
+                        .or_else(|| n.as_str().and_then(|s| s.parse::<u64>().ok()))
+                })
+                .unwrap_or(0);
+            Some(ExternalTagMetadata {
+                name,
+                category: cat.to_string(),
+                post_count,
+            })
+        })
+        .collect()
+}
+
+pub async fn fetch_tags_metadata(
+    engine: ExternalSiteEngine,
+    source_id: &str,
+    base_url: &str,
+    tags: &[String],
+    creds: &ExternalSiteCredentials,
+) -> Result<Vec<ExternalTagMetadata>, PtiloError> {
+    let clean: Vec<String> = tags
+        .iter()
+        .map(|t| t.trim().trim_start_matches('#').trim().replace(' ', "_"))
+        .filter(|t| !t.is_empty())
+        .collect();
+    if clean.is_empty() {
+        return Ok(Vec::new());
+    }
+    let base = creds.effective_base(engine, source_id, base_url);
+    let mut out = Vec::new();
+    match engine {
+        ExternalSiteEngine::Danbooru => {
+            for chunk in clean.chunks(80) {
+                let joined = chunk.join(",");
+                let enc: String =
+                    url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
+                let url = format!(
+                    "{base}/tags.json?search[name_comma]={enc}&limit={}",
+                    chunk.len().min(100)
+                );
+                if let Ok(raw) = super::classic_booru::get_json(engine, &url, creds).await {
+                    out.extend(parse_tags_metadata(engine, &raw));
+                }
+            }
+        }
+        ExternalSiteEngine::E621 => {
+            let client = build_http_client(&creds.proxy_url, 15)?;
+            for chunk in clean.chunks(80) {
+                let joined = chunk.join(",");
+                let enc: String =
+                    url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
+                let url = format!(
+                    "{base}/tags.json?search[name_comma]={enc}&limit={}",
+                    chunk.len().min(100)
+                );
+                let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
+                if !creds.username.is_empty() && !creds.api_key.is_empty() {
+                    rb = rb.basic_auth(&creds.username, Some(&creds.api_key));
+                }
+                if let Ok(resp) = rb.send().await
+                    && resp.status().is_success()
+                    && let Ok(raw) = resp.json::<Value>().await
+                {
+                    out.extend(parse_tags_metadata(engine, &raw));
+                }
+            }
+        }
+        ExternalSiteEngine::Gelbooru => {
+            for chunk in clean.chunks(60) {
+                let joined = chunk.join(" ");
+                let enc: String =
+                    url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
+                let url = format!(
+                    "{base}/index.php?page=dapi&s=tag&q=index&json=1&names={enc}&limit={}",
+                    chunk.len().min(100)
+                );
+                if let Ok(raw) = super::classic_booru::get_json(engine, &url, creds).await {
+                    out.extend(parse_tags_metadata(engine, &raw));
+                }
+            }
+        }
+        ExternalSiteEngine::Moebooru => {
+            // Moebooru tag.json only supports single-tag prefix lookup; cap to first 16 tags.
+            for tag in clean.iter().take(16) {
+                let enc: String = url::form_urlencoded::byte_serialize(tag.as_bytes()).collect();
+                let url = format!("{base}/tag.json?name={enc}&limit=5");
+                if let Ok(raw) = super::classic_booru::get_json(engine, &url, creds).await {
+                    let parsed = parse_tags_metadata(engine, &raw);
+                    if let Some(exact) = parsed.into_iter().find(|m| m.name.eq_ignore_ascii_case(tag))
+                    {
+                        out.push(exact);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,5 +408,31 @@ mod tests {
         .expect("wiki parsed");
         assert_eq!(wiki.other_names.len(), 2);
         assert!(wiki.markdown_body.contains("## Overview"));
+    }
+
+    #[test]
+    fn tag_metadata_parsers_handle_danbooru_and_gelbooru() {
+        let dan = parse_tags_metadata(
+            ExternalSiteEngine::Danbooru,
+            &json!([
+                { "name": "1girl", "category": 0, "post_count": 5120000 },
+                { "name": "kanon_25ji", "category": 1, "post_count": 420 }
+            ]),
+        );
+        assert_eq!(dan.len(), 2);
+        assert_eq!(dan[0].post_count, 5120000);
+        assert_eq!(dan[1].category, "artist");
+
+        let gel = parse_tags_metadata(
+            ExternalSiteEngine::Gelbooru,
+            &json!({
+                "tag": [
+                    { "name": "danganronpa", "type": 3, "count": "28450" }
+                ]
+            }),
+        );
+        assert_eq!(gel.len(), 1);
+        assert_eq!(gel[0].category, "copyright");
+        assert_eq!(gel[0].post_count, 28450);
     }
 }

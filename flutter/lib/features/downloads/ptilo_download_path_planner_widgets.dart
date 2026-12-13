@@ -63,10 +63,11 @@ class _PresetPillButton extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     final bg = selected ? scheme.primaryContainer : scheme.surfaceContainerHigh;
     final fg = selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
+    final motion = context.venireMotionRole(VenireMotionRole.microEffect);
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
+      duration: motion.duration,
+      curve: motion.curve,
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(selected ? 14 : 999),
@@ -174,9 +175,10 @@ class _ComposerTokenChip extends StatelessWidget {
           : 999,
     );
 
+    final motion = context.venireMotionRole(VenireMotionRole.microEffect);
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
+      duration: motion.duration,
+      curve: motion.curve,
       decoration: BoxDecoration(color: bg, borderRadius: radius),
       child: Material(
         type: MaterialType.transparency,

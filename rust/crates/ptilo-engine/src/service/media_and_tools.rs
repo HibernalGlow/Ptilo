@@ -675,12 +675,41 @@ impl VendorPixivService {
                     .unwrap_or(engine_raw);
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
                 let title = required_str(params, "title")?;
-                let creds = crate::external_sites::ExternalSiteCredentials::from_params(params);
+                let creds = self.external_site_credentials(params, source_id);
                 let wiki = crate::external_sites::commentary_and_wiki::fetch_wiki_page(
                     engine, source_id, base_url, title, &creds,
                 )
                 .await?;
                 Ok(envelope(json!({ "wiki": wiki })))
+            }
+            "booru.tag_metadata" => {
+                let engine_raw = params
+                    .get("engine")
+                    .or_else(|| params.get("sourceId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("danbooru");
+                let engine = crate::external_sites::ExternalSiteEngine::parse(engine_raw)?;
+                let source_id = params
+                    .get("sourceId")
+                    .and_then(Value::as_str)
+                    .unwrap_or(engine_raw);
+                let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
+                let tags: Vec<String> = params
+                    .get("tags")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let creds = self.external_site_credentials(params, source_id);
+                let items = crate::external_sites::commentary_and_wiki::fetch_tags_metadata(
+                    engine, source_id, base_url, &tags, &creds,
+                )
+                .await?;
+                Ok(envelope(json!({ "items": items })))
             }
             "pawchive.import_post_favorites" => {
                 let session = required_str(params, "session")?;

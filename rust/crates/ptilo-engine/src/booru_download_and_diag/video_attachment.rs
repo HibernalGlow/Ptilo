@@ -20,7 +20,32 @@ pub(super) fn destination(
     slot: &str,
 ) -> PathBuf {
     let extension = extract_extension(url);
-    let extension = if SharedMediaKind::from_extension(&extension) == SharedMediaKind::Video {
+    let extension = if SharedMediaKind::from_extension(&extension) == SharedMediaKind::Video
+        || (slot.starts_with("file-")
+            && matches!(
+                extension.as_str(),
+                "jpg"
+                    | "jpeg"
+                    | "png"
+                    | "webp"
+                    | "bmp"
+                    | "gif"
+                    | "avif"
+                    | "heic"
+                    | "tiff"
+                    | "zip"
+                    | "rar"
+                    | "7z"
+                    | "pdf"
+                    | "txt"
+                    | "psd"
+                    | "clip"
+                    | "mp3"
+                    | "wav"
+                    | "flac"
+                    | "ogg"
+                    | "m4a"
+            )) {
         extension.as_str()
     } else {
         "bin"

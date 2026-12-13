@@ -299,7 +299,8 @@ pub fn plan_bulk_downloads(params: &Value) -> Result<Value, PtiloError> {
             .and_then(Value::as_str)
             .map(ToOwned::to_owned)
             .unwrap_or_else(|| format!("{source_id}:{native_id}"));
-        planned.push(json!({
+        let referer = crate::booru_download_and_diag::public_media_referer(item)?;
+        let mut planned_item = json!({
             "canonicalKey": canonical_key,
             "sourceId": source_id,
             "nativeId": native_id,
@@ -308,7 +309,11 @@ pub fn plan_bulk_downloads(params: &Value) -> Result<Value, PtiloError> {
             "destFilePath": final_dest.to_string_lossy(),
             "action": action,
             "exists": raw_dest.exists(),
-        }));
+        });
+        if let Some(origin) = referer {
+            planned_item["mediaHeaders"] = json!({"Referer":origin});
+        }
+        planned.push(planned_item);
     }
 
     Ok(json!({
@@ -412,7 +417,7 @@ pub async fn execute_bulk_download_batch(
             &media_url,
             session.as_ref(),
             now_ms,
-            params.get("referer").and_then(Value::as_str),
+            task["mediaReferer"].as_str().or_else(|| params.get("referer").and_then(Value::as_str)),
             params.get("cookieHeader").and_then(Value::as_str),
             params.get("userAgent").and_then(Value::as_str),
         );

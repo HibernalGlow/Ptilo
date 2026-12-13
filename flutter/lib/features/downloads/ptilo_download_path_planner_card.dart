@@ -266,9 +266,8 @@ class _PtiloDownloadPathPlannerCardState
             _buildPresetStrip(context, scheme, tt),
             const SizedBox(height: 12),
             _buildComposerCanvas(context, scheme, tt, selectedToken, isPhone),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
+            VenireAutoSize(
+              role: VenireMotionRole.surfaceBento,
               alignment: Alignment.topCenter,
               child: selectedToken == null
                   ? const SizedBox.shrink()
@@ -286,9 +285,8 @@ class _PtiloDownloadPathPlannerCardState
             _buildVariablePalette(context, scheme, tt, isPhone),
             const SizedBox(height: 10),
             _buildSeparatorPalette(context, scheme, tt),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
+            VenireAutoSize(
+              role: VenireMotionRole.surfaceBento,
               alignment: Alignment.topCenter,
               child: !_showRawEditor
                   ? const SizedBox.shrink()
@@ -346,7 +344,12 @@ class _PtiloDownloadPathPlannerCardState
                   ),
                   const SizedBox(width: 8),
                   AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
+                    duration: context
+                        .venireMotionRole(VenireMotionRole.microEffect)
+                        .duration,
+                    curve: context
+                        .venireMotionRole(VenireMotionRole.microEffect)
+                        .curve,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 2.5,

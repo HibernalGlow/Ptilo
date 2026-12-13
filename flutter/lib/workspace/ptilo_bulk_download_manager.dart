@@ -4,6 +4,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 
 /// 自适应弹出桌面端 Dialog / 移动端 BottomSheet 批量下载管理器（模板规划 + SQLite 断点续传队列）。
 /// 全部路径模板净化、冲突策略与并发下载执行均由 Rust `booru_download.*` 负责。
@@ -114,20 +115,6 @@ class _PtiloBulkDownloadManagerPanelState
     super.dispose();
   }
 
-  List<Map<String, Object?>> _buildItemPayloads() => [
-    for (final art in widget.seedArtworks)
-      {
-        'sourceId': art.sourceId,
-        'nativeId': art.id,
-        'title': art.title,
-        'authorName': art.artistName,
-        'rating': art.isR18 ? 'e' : 's',
-        'mediaUrl': art.resolvedMediaUrls.isNotEmpty
-            ? art.resolvedMediaUrls.first
-            : art.previewUrl,
-      },
-  ];
-
   Future<void> _pickRootDirectory() async {
     try {
       final path = await getDirectoryPath(confirmButtonText: '选择下载目录');
@@ -177,7 +164,7 @@ class _PtiloBulkDownloadManagerPanelState
     });
     try {
       final res = await widget.controller.client.executeBulkDownloadBatchRust(
-        items: useSeedItems ? _buildItemPayloads() : null,
+        items: useSeedItems ? await widget.controller.externalDownloadItems(widget.seedArtworks) : null,
         sourceId: widget.initialSourceId,
         rootDir: _rootDirCtrl.text.trim(),
         template: _templateCtrl.text.trim(),

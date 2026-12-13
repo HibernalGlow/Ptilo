@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS ptilo_booru_downloads (
     sourceDisplayName TEXT NOT NULL DEFAULT '',
     title TEXT NOT NULL DEFAULT '',
     mediaUrl TEXT NOT NULL DEFAULT '',
+    mediaReferer TEXT,
     destFilePath TEXT NOT NULL DEFAULT '',
     state TEXT NOT NULL DEFAULT 'QUEUED',
     downloadedBytes INTEGER NOT NULL DEFAULT 0,
@@ -557,78 +558,9 @@ fn build_site_headers(engine: &str, base_url: &str, params: &Value) -> HeaderMap
     headers
 }
 
-fn enqueue_one(conn: &Connection, p: &Value, now_ms: i64) -> Result<(bool, Value), PtiloError> {
-    let requested_key = req_key(p)?;
-    let (src_def, nid_def) = requested_key
-        .split_once(':')
-        .unwrap_or(("booru", requested_key.as_str()));
-    let source_id = p.get("sourceId").and_then(Value::as_str).unwrap_or(src_def);
-    let native_id = p.get("nativeId").and_then(Value::as_str).unwrap_or(nid_def);
-    let display = p
-        .get("sourceDisplayName")
-        .and_then(Value::as_str)
-        .unwrap_or(source_id);
-    let title = p.get("title").and_then(Value::as_str).unwrap_or("");
-    let media_url = p.get("mediaUrl").and_then(Value::as_str).unwrap_or("");
-    if media_url.trim().is_empty() {
-        return Err(PtiloError::InvalidArgument {
-            message: "missing mediaUrl".into(),
-        });
-    }
-    let is_video = p.get("videoAttachment").and_then(Value::as_bool) == Some(true);
-    let video_slot = is_video.then(|| video_attachment_slot(media_url));
-    let key = video_slot.as_ref().map_or(requested_key.clone(), |slot| {
-        format!("{source_id}:{native_id}:{slot}")
-    });
-    if let Some(existing) = get_task(conn, &key)? {
-        let st = existing["state"].as_str().unwrap_or("");
-        if st != "FAILED" && st != "CANCELLED" {
-            return Ok((false, existing));
-        }
-    }
-    let dest = p
-        .get("destFilePath")
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| {
-            let root = p
-                .get("rootDir")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(expand_tilde_path)
-                .or_else(|| configured_downloads_root(Some(conn)));
-            if let Some(slot) = video_slot {
-                return video_attachment::destination(root, source_id, native_id, media_url, &slot)
-                    .to_string_lossy()
-                    .into_owned();
-            }
-            let root_owned = root.unwrap_or_else(freya_default_downloads_dir);
-            resolve_destination_path(
-                &root_owned.to_string_lossy(),
-                source_id,
-                native_id,
-                media_url,
-                p.get("ext").and_then(Value::as_str),
-            )
-            .to_string_lossy()
-            .into_owned()
-        });
-
-    conn.execute(
-        "INSERT OR REPLACE INTO ptilo_booru_downloads \
-         (canonicalKey, sourceId, nativeId, sourceDisplayName, title, mediaUrl, destFilePath, \
-          state, downloadedBytes, totalBytes, errorMessage, createdAt, updatedAt) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,'QUEUED',0,0,NULL,?8,?8);",
-        params![
-            key, source_id, native_id, display, title, media_url, dest, now_ms
-        ],
-    )
-    .map_err(sql_err)?;
-    let task = get_task(conn, &key)?.unwrap_or_else(|| json!({ "canonicalKey": key }));
-    Ok((true, task))
-}
+mod enqueue;
+use enqueue::enqueue_one;
+pub(crate) use enqueue::public_media_referer;
 
 #[allow(clippy::too_many_arguments)]
 pub fn upsert_download_task(
@@ -693,234 +625,10 @@ pub fn normalize_bridge_status(state: &str) -> &'static str {
 
 const DISMISSED_SHARED_KEYS_SETTING: &str = "download.dismissedSharedKeys";
 
-fn load_dismissed_shared_keys(conn: &Connection) -> std::collections::HashMap<String, i64> {
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT value FROM ptilo_settings_kv WHERE key = ?1;",
-            params![DISMISSED_SHARED_KEYS_SETTING],
-            |r| r.get(0),
-        )
-        .optional()
-        .ok()
-        .flatten();
-    raw.and_then(|s| serde_json::from_str::<std::collections::HashMap<String, i64>>(&s).ok())
-        .unwrap_or_default()
-}
-
-fn save_dismissed_shared_keys(
-    conn: &Connection,
-    map: &std::collections::HashMap<String, i64>,
-) -> Result<(), PtiloError> {
-    let serialized = serde_json::to_string(map).unwrap_or_else(|_| "{}".to_string());
-    conn.execute(
-        "INSERT OR REPLACE INTO ptilo_settings_kv (key, value) VALUES (?1, ?2);",
-        params![DISMISSED_SHARED_KEYS_SETTING, serialized],
-    )
-    .map_err(sql_err)?;
-    Ok(())
-}
-
-fn now_unix_ms_local() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-fn pretty_source_display_name(source_id: &str) -> String {
-    let trimmed = source_id.trim();
-    if trimmed.is_empty() {
-        return "Pixiv".to_string();
-    }
-    if trimmed.eq_ignore_ascii_case("pixiv") {
-        return "Pixiv".to_string();
-    }
-    let mut chars = trimmed.chars();
-    match chars.next() {
-        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
-        None => trimmed.to_string(),
-    }
-}
-
-pub fn list_unified_tasks_for_bridge(conn: &Connection) -> Result<Vec<Value>, PtiloError> {
-    let items = list_tasks(conn, None, None)?;
-    let mut out: Vec<Value> = items
-        .into_iter()
-        .map(|item| {
-            let key = item["canonicalKey"].as_str().unwrap_or("").to_string();
-            let source_id = item["sourceId"].as_str().unwrap_or("pixiv").to_string();
-            let native_id = item["nativeId"].as_str().unwrap_or("").to_string();
-            let work_id = native_id.parse::<i64>().unwrap_or(0);
-            let state_raw = item["state"].as_str().unwrap_or("QUEUED");
-            let status = normalize_bridge_status(state_raw);
-            let dl = item["downloadedBytes"].as_i64().unwrap_or(0);
-            let tot = item["totalBytes"].as_i64().unwrap_or(0);
-            let progress = if status == "completed" {
-                1.0
-            } else if tot > 0 {
-                (dl as f64 / tot as f64).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let dest = item["destFilePath"].as_str().unwrap_or("").to_string();
-            json!({
-                "taskId": key,
-                "canonicalKey": item["canonicalKey"],
-                "sourceId": source_id,
-                "sourceDisplayName": item["sourceDisplayName"],
-                "nativeId": native_id,
-                "workId": work_id,
-                "title": item["title"],
-                "mediaUrl": item["mediaUrl"],
-                "destFilePath": dest,
-                "outputPath": dest,
-                "state": state_raw,
-                "status": status,
-                "downloadedBytes": dl,
-                "totalBytes": tot,
-                "progress": progress,
-                "errorMessage": item["errorMessage"],
-                "downloadedBy": "",
-                "tags": [],
-                "createdAt": item["createdAt"],
-                "updatedAt": item["updatedAt"],
-            })
-        })
-        .collect();
-
-    if let Some(layout) = freya_download_core::active_freya_layout() {
-        merge_shared_work_indices_into_bridge_tasks(conn, &layout, &mut out);
-    }
-
-    out.sort_by(|a, b| {
-        let ta = a["updatedAt"]
-            .as_i64()
-            .filter(|&v| v > 0)
-            .or_else(|| a["createdAt"].as_i64())
-            .unwrap_or(0);
-        let tb = b["updatedAt"]
-            .as_i64()
-            .filter(|&v| v > 0)
-            .or_else(|| b["createdAt"].as_i64())
-            .unwrap_or(0);
-        tb.cmp(&ta)
-    });
-    Ok(out)
-}
-
-pub(crate) fn merge_shared_work_indices_into_bridge_tasks(
-    conn: &Connection,
-    layout: &freya_core::FreyaLayout,
-    out: &mut Vec<Value>,
-) {
-    let mut existing_by_key = std::collections::HashMap::<String, usize>::new();
-    for (idx, item) in out.iter().enumerate() {
-        if let Some(k) = item["canonicalKey"].as_str() {
-            existing_by_key.insert(k.to_ascii_lowercase(), idx);
-        }
-        let src = item["sourceId"].as_str().unwrap_or("").trim().to_ascii_lowercase();
-        let nid = item["nativeId"].as_str().unwrap_or("").trim();
-        if !src.is_empty() && !nid.is_empty() {
-            existing_by_key.entry(format!("{src}:{nid}")).or_insert(idx);
-        }
-    }
-
-    let dismissed = load_dismissed_shared_keys(conn);
-    for index in freya_download_core::list_all_work_indices(layout) {
-        let source_id = index.source.trim().to_ascii_lowercase();
-        let work_id_str = index.work_id.trim().to_string();
-        if source_id.is_empty() || work_id_str.is_empty() {
-            continue;
-        }
-        let canonical_key = format!("{source_id}:{work_id_str}");
-        let meta = index.metadata.as_ref();
-        let downloaded_by = meta
-            .map(|m| m.downloaded_by.trim().to_string())
-            .unwrap_or_default();
-        let mut tags = meta.map(|m| m.origin_tags.clone()).unwrap_or_default();
-        if downloaded_by.eq_ignore_ascii_case("rossi")
-            && !tags.iter().any(|t| t == "Rossi 下载")
-        {
-            tags.insert(0, "Rossi 下载".to_string());
-        }
-
-        if let Some(&existing_idx) = existing_by_key.get(&canonical_key) {
-            if let Some(obj) = out[existing_idx].as_object_mut() {
-                if !downloaded_by.is_empty() {
-                    obj.insert("downloadedBy".to_string(), json!(downloaded_by));
-                }
-                if !tags.is_empty() {
-                    obj.insert("tags".to_string(), json!(tags));
-                }
-            }
-            continue;
-        }
-
-        let latest_asset_ms = index
-            .assets
-            .values()
-            .map(|a| a.updated_at_ms)
-            .max()
-            .unwrap_or(0);
-        let meta_ms = meta.map(|m| m.updated_at_ms).unwrap_or(0);
-        let updated_at = latest_asset_ms.max(meta_ms);
-        if let Some(&dismissed_at) = dismissed.get(&canonical_key)
-            && dismissed_at >= updated_at
-        {
-            continue;
-        }
-
-        let primary_asset = index
-            .assets
-            .values()
-            .find(|a| a.slot == "p0")
-            .or_else(|| index.assets.values().find(|a| a.slot == "ugoira" || a.slot == "video"))
-            .or_else(|| index.assets.values().next());
-        let Some(primary) = primary_asset else {
-            continue;
-        };
-        let total_bytes: i64 = index.assets.values().map(|a| a.size_bytes as i64).sum();
-        let title = meta
-            .map(|m| m.title.trim())
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| format!("#{work_id_str}"));
-        let media_url = primary
-            .source_url
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| meta.map(|m| m.preview_url.as_str()).filter(|s| !s.trim().is_empty()))
-            .unwrap_or("")
-            .to_string();
-        let work_id = work_id_str.parse::<i64>().unwrap_or(0);
-        let dest = primary.path.clone();
-        let source_display_name = pretty_source_display_name(&source_id);
-
-        existing_by_key.insert(canonical_key.clone(), out.len());
-        out.push(json!({
-            "taskId": canonical_key,
-            "canonicalKey": canonical_key,
-            "sourceId": source_id,
-            "sourceDisplayName": source_display_name,
-            "nativeId": work_id_str,
-            "workId": work_id,
-            "title": title,
-            "mediaUrl": media_url,
-            "destFilePath": dest,
-            "outputPath": dest,
-            "state": "COMPLETED",
-            "status": "completed",
-            "downloadedBytes": total_bytes,
-            "totalBytes": total_bytes,
-            "progress": 1.0,
-            "errorMessage": Value::Null,
-            "downloadedBy": downloaded_by,
-            "tags": tags,
-            "createdAt": updated_at,
-            "updatedAt": updated_at,
-        }));
-    }
-}
+mod shared_tasks;
+pub use shared_tasks::list_unified_tasks_for_bridge;
+pub(crate) use shared_tasks::merge_shared_work_indices_into_bridge_tasks;
+use shared_tasks::{load_dismissed_shared_keys, now_unix_ms_local, save_dismissed_shared_keys};
 
 pub fn pause_task_by_key(conn: &Connection, key: &str, now_ms: i64) -> Result<bool, PtiloError> {
     let Some(task) = get_task(conn, key)? else {
@@ -1039,7 +747,7 @@ pub fn clear_completed_tasks(conn: &Connection) -> Result<usize, PtiloError> {
 fn get_task(conn: &Connection, key: &str) -> Result<Option<Value>, PtiloError> {
     conn.query_row(
         "SELECT canonicalKey, sourceId, nativeId, sourceDisplayName, title, mediaUrl, destFilePath, \
-                state, downloadedBytes, totalBytes, errorMessage, createdAt, updatedAt \
+                state, downloadedBytes, totalBytes, errorMessage, createdAt, updatedAt, mediaReferer \
          FROM ptilo_booru_downloads WHERE canonicalKey = ?1;",
         params![key],
         row_to_json,
@@ -1056,7 +764,7 @@ fn list_tasks(
     let mut stmt = conn
         .prepare(
             "SELECT canonicalKey, sourceId, nativeId, sourceDisplayName, title, mediaUrl, destFilePath, \
-                    state, downloadedBytes, totalBytes, errorMessage, createdAt, updatedAt \
+                    state, downloadedBytes, totalBytes, errorMessage, createdAt, updatedAt, mediaReferer \
              FROM ptilo_booru_downloads ORDER BY createdAt DESC;",
         )
         .map_err(sql_err)?;
@@ -1105,6 +813,7 @@ fn row_to_json(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "errorMessage": r.get::<_, Option<String>>(10)?,
         "createdAt": r.get::<_, i64>(11)?,
         "updatedAt": r.get::<_, i64>(12)?,
+        "mediaReferer": r.get::<_, Option<String>>(13)?,
     }))
 }
 

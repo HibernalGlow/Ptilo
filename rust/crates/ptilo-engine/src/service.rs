@@ -8,6 +8,7 @@ mod local_ranking_collect;
 mod media_and_tools;
 mod novel_actions;
 mod novel_download_studio;
+mod site_pool;
 pub(crate) use helpers::*;
 
 use std::path::Path;
@@ -993,7 +994,7 @@ impl VendorPixivService {
             "source.capabilities" => Ok(envelope(
                 crate::external_sites::source_capabilities::rpc_source_capabilities(params)?,
             )),
-            _ => self.dispatch_media_and_tools(method, params).await,
+            _ => self.dispatch_site_or_media(method, params).await,
         }
     }
 }

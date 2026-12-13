@@ -416,18 +416,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
     final titleLeading = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.showBackButton && widget.onBack != null) ...[
-          IconButton.filledTonal(
-            key: const ValueKey('ptilo_top_bar_back_button'),
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-            padding: EdgeInsets.zero,
-            onPressed: widget.onBack,
-            icon: const GlyphIcon(AppGlyphs.arrowBack, size: 17),
-            tooltip: t.ptilo.back,
-          ),
-          const SizedBox(width: 8),
-        ] else ...[
+        if (!widget.showBackButton || widget.onBack == null) ...[
           PtiloBrandLogo(size: isPhone ? 28 : 26),
           const SizedBox(width: 8),
         ],
@@ -441,7 +430,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
           ),
         ),
         const SizedBox(width: 6),
-        countBadge,
+        Flexible(child: countBadge),
       ],
     );
 
@@ -461,7 +450,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
             restorationId: 'downloads_scroll',
             padding: EdgeInsets.fromLTRB(
               padH,
-              isPhone ? 8 : 16,
+              isPhone ? 8 : kPtiloDesktopHeaderInset,
               padH,
               isPhone ? 110 : 40,
             ),
@@ -470,11 +459,13 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                 pageId: PtiloTopBarPageIds.downloads,
                 settingsStore: widget.settingsStore,
                 showBrandBar: isPhone && hasBrandHost,
+                showBackButton: widget.showBackButton,
+                onBack: widget.onBack,
                 brandLeading: titleLeading,
                 desktopLeading: (isPhone && hasBrandHost)
                     ? null
                     : Padding(
-                        padding: const EdgeInsets.only(top: 4, right: 12),
+                        padding: const EdgeInsetsDirectional.only(end: 12),
                         child: PtiloWorkspaceTitleAnchor(child: titleLeading),
                       ),
                 topBarBubble: widget.topBarBubble,
@@ -555,9 +546,8 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                   ),
                 ),
               ],
-              AnimatedSize(
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
+              VenireAutoSize(
+                role: VenireMotionRole.surfaceBento,
                 alignment: Alignment.topCenter,
                 child: !_showTemplateEditor
                     ? const SizedBox.shrink()
