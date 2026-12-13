@@ -59,7 +59,7 @@ class PtiloBookmarkSimilarity {
           art.id,
           art.title,
           art.pageCount,
-          art.cardCarouselUrls,
+          art.sourceId == 'pixiv' ? _pixivPages(art) : art.cardCarouselUrls,
           art.mediaHeaders,
         );
         if (scope == current && result.matches > 0) onMatch?.call();
@@ -67,6 +67,21 @@ class PtiloBookmarkSimilarity {
       } catch (_) {
         if (scope == current) onFailure?.call();
       }
+    });
+  }
+
+  // Card carousels omit empty slots. Keep page indices stable for indexing.
+  List<String> _pixivPages(PtiloArtworkItem art) {
+    final n = art.pageUrls.length > art.pagePreviewUrls.length
+        ? art.pageUrls.length
+        : art.pagePreviewUrls.length;
+    if (n == 0) return art.previewUrl.isEmpty ? [] : [art.previewUrl];
+    return List.generate(n, (i) {
+      if (i == 0 && art.previewUrl.isNotEmpty) return art.previewUrl;
+      final preview = art.pagePreviewUrls.elementAtOrNull(i)?.trim() ?? '';
+      return preview.isNotEmpty
+          ? preview
+          : art.pageUrls.elementAtOrNull(i)?.trim() ?? '';
     });
   }
 
@@ -85,12 +100,16 @@ class PtiloBookmarkSimilarity {
     final pixiv = source == 'pixiv';
     // Only send the path to Rust. Signed URLs and headers stay in the loader.
     String revision(String raw) => Uri.tryParse(raw)?.path ?? '';
+    var invalid = <int>{};
     Future<Set<int>> lookup() async {
       final response = await request('cached', {
         'source': source,
         'work': work,
         'paths': urls.map(revision).toList(),
       });
+      invalid = (response['invalidPages'] as List? ?? const [])
+          .whereType<int>()
+          .toSet();
       // An access notice skips this read only. A later real URL must be retried.
       return {
         ...(response['pages'] as List? ?? const []).whereType<int>(),
@@ -106,13 +125,17 @@ class PtiloBookmarkSimilarity {
             cached.where((p) => p >= 0 && p < expected).length == expected)) {
       return (matches: 0, failed: 0);
     }
-    if (pixiv && (urls.isEmpty || urls.length < count)) {
+    if (pixiv &&
+        (urls.isEmpty ||
+            urls.length < count ||
+            invalid.isNotEmpty ||
+            urls.any((url) => url.isEmpty))) {
       final detail = await client.getIllustrationDetail(int.parse(work));
       if (!running()) return (matches: 0, failed: 0);
-      final cover = input.firstOrNull ?? detail.summary.previewUrl;
-      urls = cover.isEmpty
-          ? detail.pageUrls
-          : [cover, ...detail.pageUrls.skip(1)];
+      final pages = detail.pageSlots ?? detail.pageUrls;
+      final cover = invalid.contains(0) ? '' : input.firstOrNull ?? '';
+      final first = cover.isEmpty ? detail.summary.previewUrl : cover;
+      urls = first.isEmpty ? pages : [first, ...pages.skip(1)];
       cached = await lookup();
     }
     var matches = 0;
@@ -126,7 +149,7 @@ class PtiloBookmarkSimilarity {
       if (cached.contains(i)) continue;
       try {
         final url = urls[i];
-        if (url.isEmpty) throw const FormatException();
+        if (url.isEmpty || invalid.contains(i)) throw const FormatException();
         final loader = readImage;
         String data;
         if (loader != null) {
@@ -178,7 +201,10 @@ class PtiloBookmarkSimilarity {
         return;
       }
       final urls =
-          (raw['pageUrls'] as List?)?.whereType<String>().toList() ?? [];
+          (raw['pageUrls'] as List?)
+              ?.map((url) => url is String ? url : '')
+              .toList() ??
+          [];
       final cover = (raw['coverUrl'] ?? raw['previewUrl'] ?? '').toString();
       if (cover.isNotEmpty) {
         if (urls.isEmpty) {

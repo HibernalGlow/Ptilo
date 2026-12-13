@@ -9,6 +9,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use ptilo_contracts::PtiloError;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -103,12 +104,32 @@ fn run(engine: &LocalEngine, op: &str, p: &Value) -> Result<Value> {
             ) {
                 return Err("invalid decision".into());
             }
-            let changed = conn.execute(
-                "UPDATE bm_pair SET decision=? WHERE a=? AND b=? AND
+            let same_work: bool = conn
+                .query_row(
+                    "SELECT l.source=r.source AND l.work=r.work FROM bm_image l,bm_image r
+                 WHERE l.id=? AND r.id=? AND l.scope=? AND r.scope=?",
+                    params![p["a"].as_i64(), p["b"].as_i64(), scope, scope],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .ok_or("pair no longer exists")?;
+            // Old manual decisions remain reversible, but undo cannot requeue siblings.
+            let changed = if same_work {
+                if d != "pending" {
+                    return Err("pages belong to the same work".into());
+                }
+                conn.execute(
+                    "DELETE FROM bm_pair WHERE a=? AND b=? AND decision<>'pending'",
+                    params![p["a"].as_i64(), p["b"].as_i64()],
+                )?
+            } else {
+                conn.execute(
+                    "UPDATE bm_pair SET decision=? WHERE a=? AND b=? AND
                 EXISTS(SELECT 1 FROM bm_image WHERE id=a AND scope=?)
                 AND EXISTS(SELECT 1 FROM bm_image WHERE id=b AND scope=?)",
-                params![d, p["a"].as_i64(), p["b"].as_i64(), scope, scope],
-            )?;
+                    params![d, p["a"].as_i64(), p["b"].as_i64(), scope, scope],
+                )?
+            };
             if changed == 0 {
                 return Err("pair no longer exists".into());
             }
@@ -126,8 +147,43 @@ fn revision(path: &Value) -> Option<Vec<u8>> {
     (path.len() > 1).then(|| Sha256::digest(path.as_bytes()).to_vec())
 }
 
+// Pixiv originals and previews share the <work>_p<page> filename prefix.
+// A repeated cover (even at another size) must not stand in for a later page.
+fn wrong_page(source: &str, work: &str, page: usize, path: &Value) -> bool {
+    if source != "pixiv" {
+        return false;
+    }
+    let Some(file) = path.as_str().and_then(|p| p.rsplit('/').next()) else {
+        return false;
+    };
+    let Some((id, suffix)) = file.split_once("_p") else {
+        return false;
+    };
+    if id.is_empty() || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    let number = suffix
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .unwrap_or_default();
+    !number.is_empty() && (id != work || number.parse::<usize>() != Ok(page))
+}
+
 fn cached(conn: &Connection, scope: &str, p: &Value) -> Result<Value> {
     let source = text(p, "source")?;
+    let work = text(p, "work")?;
+    let mut invalid = Vec::new();
+    for (page, path) in p["paths"].as_array().into_iter().flatten().enumerate() {
+        if wrong_page(source, work, page, path)
+            || (source == "pixiv"
+                && page > 0
+                && path == &p["paths"][0]
+                && revision(path).is_some()
+                && !placeholder::path(source, path))
+        {
+            invalid.push(page);
+        }
+    }
     let skipped: Vec<_> = p["paths"]
         .as_array()
         .into_iter()
@@ -143,7 +199,7 @@ fn cached(conn: &Connection, scope: &str, p: &Value) -> Result<Value> {
     let mut pages = vec![];
     while let Some(row) = rows.next()? {
         let page = usize::try_from(row.get::<_, i64>(0)?)?;
-        if skipped.binary_search(&page).is_ok() {
+        if skipped.binary_search(&page).is_ok() || invalid.binary_search(&page).is_ok() {
             continue;
         }
         let stored = row.get::<_, Option<Vec<u8>>>(1)?;
@@ -154,7 +210,7 @@ fn cached(conn: &Connection, scope: &str, p: &Value) -> Result<Value> {
         }
         pages.push(page);
     }
-    Ok(json!({"pages":pages, "skippedPages":skipped}))
+    Ok(json!({"pages":pages, "skippedPages":skipped, "invalidPages":invalid}))
 }
 
 fn save_revision(conn: &Connection, id: i64, p: &Value) -> Result<()> {
@@ -176,6 +232,9 @@ fn index(engine: &LocalEngine, p: &Value, scope: &str) -> Result<Value> {
         .ok_or("invalid page")? as i64;
     if placeholder::path(source, &p["path"]) {
         return Ok(json!({"matches":0, "skipped":"placeholder"}));
+    }
+    if wrong_page(source, work, page as usize, &p["path"]) {
+        return Err("image does not belong to the requested work page".into());
     }
     let title = p["title"]
         .as_str()
@@ -213,14 +272,16 @@ fn index(engine: &LocalEngine, p: &Value, scope: &str) -> Result<Value> {
             }
         }
         if matcher::valid(&hash) {
+            // Use the identity index once, keeping the hot hash scan covering.
+            let siblings = conn
+                .prepare_cached("SELECT id FROM bm_image WHERE scope=? AND source=? AND work=?")?
+                .query_map(params![scope, source, work], |row| row.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<HashSet<_>>>()?;
             let tolerance = matcher::tolerance();
             let mut stmt = conn.prepare(FINGERPRINTS)?;
             let mut rows = stmt.query(params![scope, matcher::VERSION])?;
             while let Some(row) = rows.next()? {
                 let id: i64 = row.get(0)?;
-                if Some(id) == previous {
-                    continue;
-                }
                 let old = row.get_ref(1)?.as_blob()?;
                 if old.len() != hash.len() {
                     continue;
@@ -230,7 +291,7 @@ fn index(engine: &LocalEngine, p: &Value, scope: &str) -> Result<Value> {
                     .zip(&hash)
                     .map(|(a, b)| (a ^ b).count_ones())
                     .sum();
-                if distance <= tolerance && matcher::valid(old) {
+                if distance <= tolerance && !siblings.contains(&id) && matcher::valid(old) {
                     pairs.push((id, distance))
                 }
             }
@@ -324,6 +385,17 @@ fn library(conn: &Connection, scope: &str, offset: usize) -> Result<Vec<Value>> 
 }
 
 fn list(conn: &Connection, scope: &str, p: &Value) -> Result<Value> {
+    // Limit legacy cleanup to the active account's pending queue. Keep the
+    // source images and all explicit decisions, even across app downgrades.
+    conn.execute(
+        "DELETE FROM bm_pair WHERE (a,b) IN (
+            SELECT q.a,q.b FROM bm_pair q
+            JOIN bm_image l ON l.id=q.a JOIN bm_image r ON r.id=q.b
+            WHERE (q.decision='pending')=1 AND l.scope=?1 AND r.scope=?1
+            AND l.source=r.source AND l.work=r.work
+        )",
+        [scope],
+    )?;
     let mode = p["mode"].as_str().unwrap_or("pending");
     let offset = p["offset"].as_u64().unwrap_or(0).min(i64::MAX as u64) as i64;
     let mut items = vec![];

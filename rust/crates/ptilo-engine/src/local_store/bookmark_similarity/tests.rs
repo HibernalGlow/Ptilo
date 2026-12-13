@@ -59,6 +59,74 @@ fn reencoded_across_sources_and_reopen() {
     }
 }
 #[test]
+fn siblings_never_pair_but_each_can_match_another_work() {
+    let e = LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    for page in [2, 0, 1] {
+        assert_eq!(call(&e, "index", item("work", page))["matches"], 0);
+    }
+    let list = call(&e, "list", json!({"scope":"user","mode":"library"}));
+    assert_eq!(list["pending"], 0);
+    assert_eq!(list["indexed"], 3);
+    assert_eq!(call(&e, "index", item("another", 0))["matches"], 3);
+    let mut other = item("work", 1);
+    other["source"] = json!("other");
+    assert_eq!(call(&e, "index", other)["matches"], 4);
+    assert_eq!(call(&e, "list", json!({"scope":"user"}))["pending"], 7);
+}
+
+#[test]
+fn legacy_siblings_clear_only_pending_and_undo_does_not_requeue() {
+    let e = LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    call(&e, "list", json!({"scope":"user"}));
+    e.lock_conn()
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO bm_image(scope,source,work,page,title,version,hash,thumb) VALUES
+         ('user','site','A',0,'',1,X'01',X'01'),('user','site','A',1,'',1,X'01',X'01'),
+         ('user','site','A',2,'',1,X'01',X'01'),('user','site','B',0,'',1,X'01',X'01'),
+         ('other','site','A',0,'',1,X'01',X'01'),('other','site','A',1,'',1,X'01',X'01');
+         INSERT INTO bm_pair VALUES (1,2,0,'pending'),(2,3,0,'group'),(1,4,1,'pending'),
+          (3,4,0,'left'),(5,6,0,'pending');",
+        )
+        .unwrap();
+    assert!(
+        run(
+            &e,
+            "decide",
+            &json!({"scope":"user","a":1,"b":2,"decision":"group"})
+        )
+        .is_err()
+    );
+    for _ in 0..2 {
+        let list = call(&e, "list", json!({"scope":"user"}));
+        assert_eq!(list["indexed"], 4);
+        assert_eq!(list["pending"], 1);
+        assert_eq!(list["items"][0]["b"], 4);
+        assert_eq!(
+            call(&e, "list", json!({"scope":"user","mode":"resolved"}))["items"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+    call(
+        &e,
+        "decide",
+        json!({"scope":"user","a":2,"b":3,"decision":"pending"}),
+    );
+    let conn = e.lock_conn().unwrap();
+    let remaining: Vec<i64> = conn
+        .prepare("SELECT a FROM bm_pair ORDER BY a")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(remaining, [1, 3, 5]);
+}
+
+#[test]
 fn accounts_pages_and_cleanup() {
     let e = LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
     call(&e, "index", item("A", 0));
@@ -131,7 +199,10 @@ fn pixiv_notices_skip_only_the_affected_pages_and_retry_on_recovery() {
             json!({"scope":"user","source":"pixiv","work":"A","paths":["/cover",path]}),
         )
     };
-    assert_eq!(lookup(notice), json!({"pages":[0],"skippedPages":[1]}));
+    assert_eq!(
+        lookup(notice),
+        json!({"pages":[0],"skippedPages":[1],"invalidPages":[]})
+    );
     assert_eq!(
         lookup("/common/images/limit_mypixiv_360.png")["skippedPages"],
         json!([1])
@@ -140,21 +211,22 @@ fn pixiv_notices_skip_only_the_affected_pages_and_retry_on_recovery() {
         lookup("/normal/limit_unknown_360.png")["skippedPages"],
         json!([])
     );
-    assert_eq!(call(&e, "index", item("A", 1))["matches"], 1);
+    assert_eq!(call(&e, "index", item("A", 1))["matches"], 0);
+    call(&e, "index", item("B", 0));
     call(
         &e,
         "decide",
-        json!({"scope":"user","a":1,"b":2,"decision":"group"}),
+        json!({"scope":"user","a":2,"b":3,"decision":"group"}),
     );
     let mut a = item("A", 1);
     a["path"] = json!(notice);
     assert_eq!(call(&e, "index", a.clone())["matches"], 0);
     assert_eq!(
         call(&e, "list", json!({"scope":"user","mode":"group"}))["items"][0]["a"],
-        1
+        2
     );
     a["source"] = json!("other");
-    assert_eq!(call(&e, "index", a)["matches"], 2);
+    assert_eq!(call(&e, "index", a)["matches"], 3);
 }
 
 #[test]
@@ -212,6 +284,35 @@ fn pixiv_notice_v1_upgrade_and_stale_decision() {
             n
         );
     }
+}
+
+#[test]
+fn bookmark_similarity_pixiv_missing_page_does_not_shift_later_pages() {
+    let detail = serde_json::from_value(json!({"illust":{
+        "id":42,"title":"pages","page_count":3,"tags":[],
+        "meta_pages":[{"image_urls":{"original":"/42_p0.png"}},{},{"image_urls":{"original":"/42_p2.png"}}]
+    }})).unwrap();
+    let mapped = crate::mapper::map_illust_detail(&detail);
+    assert_eq!(mapped["pageSlots"], json!(["/42_p0.png", "", "/42_p2.png"]));
+    assert_eq!(mapped["pageUrls"], json!(["/42_p0.png", "/42_p2.png"]));
+}
+
+#[test]
+fn pixiv_mismatched_paths_never_index() {
+    let e = LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    let cached = call(
+        &e,
+        "cached",
+        json!({"scope":"user","source":"pixiv","work":"42",
+        "paths":["/42_p0.png","/42_p0_master1200.jpg","/42_p2.jpg","/99_p3.png","/42_p0.png"]}),
+    );
+    assert_eq!(cached["invalidPages"], json!([1, 3, 4]));
+    let mut page = item("42", 1);
+    page["path"] = json!("/original/42_p0.jpg");
+    assert!(run(&e, "index", &page).is_err());
+    assert_eq!(call(&e, "list", json!({"scope":"user"}))["indexed"], 0);
+    page["path"] = json!("/original/42_p1.jpg");
+    assert_eq!(call(&e, "index", page)["matches"], 0);
 }
 
 #[test]

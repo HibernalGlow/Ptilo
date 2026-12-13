@@ -113,6 +113,32 @@ void main() {
           'path': '/common/images/limit_unknown_360.png',
         });
         expect(skipped['skipped'], 'placeholder');
+        if (!reopen) {
+          for (final page in [0, 1]) {
+            final indexed = await controller.similarity.request('index', {
+              'source': 'pixiv',
+              'work': '42',
+              'page': page,
+              'path': '/42_p$page.png',
+              'image': _sample,
+            });
+            expect(indexed['matches'], 0);
+          }
+          final siblingList = await controller.similarity.request('list', {});
+          expect(siblingList['indexed'], 2);
+          expect(siblingList['pending'], 0);
+          final checked = await controller.similarity.request('cached', {
+            'source': 'pixiv',
+            'work': '42',
+            'paths': ['/42_p0.png', '/42_p0_master1200.jpg'],
+          });
+          expect(checked['invalidPages'], [1]);
+          expect(checked['pages'], [0]);
+          await controller.similarity.request('remove', {
+            'source': 'pixiv',
+            'work': '42',
+          });
+        }
         transport.calls.clear();
         if (!reopen) {
           await image.writeAsBytes(base64Decode(_sample));

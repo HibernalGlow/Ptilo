@@ -25,6 +25,8 @@ final class _Transport implements PtiloCoreTransport {
   bool unavailable = false;
   bool stale = false;
   List<int> cachedPages = [];
+  List<String>? slots;
+  List<int> invalidPages = [];
   @override
   bool get isConnected => true;
   @override
@@ -39,6 +41,20 @@ final class _Transport implements PtiloCoreTransport {
     SimilarityRow params = const {},
   ]) async {
     calls.add((method, params));
+    if (method == 'illustration.detail' && slots != null) {
+      return PtiloBridgeResponse(
+        id: 'detail',
+        ok: true,
+        result: {
+          'ok': true,
+          'data': {
+            'summary': {'id': 42, 'pageCount': 3},
+            'pageUrls': slots!.where((u) => u.isNotEmpty).toList(),
+            'pageSlots': slots,
+          },
+        },
+      );
+    }
     if (failWrite && method == 'bookmark.add') {
       throw StateError('write failed');
     }
@@ -106,6 +122,8 @@ final class _Transport implements PtiloCoreTransport {
         'data': {
           'matches': 1,
           if (method == 'bookmark_similarity.cached') 'pages': cachedPages,
+          if (method == 'bookmark_similarity.cached')
+            'invalidPages': invalidPages,
           if (method == 'bookmark_similarity.cached' &&
               unavailable &&
               params['source'] == 'pixiv')
@@ -138,6 +156,59 @@ final class _Transport implements PtiloCoreTransport {
 
 void main() {
   setUpAll(() => LocaleSettings.setLocale(AppLocale.enUs));
+  test('Pixiv missing and repeated covers never fill later pages', () async {
+    const cover = 'https://example.org/42_p0.png';
+    const second = 'https://example.org/42_p1.png';
+    const third = 'https://example.org/42_p2.png';
+    final t = _Transport()..slots = [cover, '', third];
+    final reads = <String>[];
+    final service = PtiloBookmarkSimilarity(
+      PtiloCoreClient(transport: t),
+      () => 5,
+      readImage: (url) async {
+        reads.add(url);
+        return sample;
+      },
+    );
+    final art = ptiloBookmarkRowToArtwork({
+      'sourceId': 'pixiv',
+      'nativeId': '42',
+      'targetId': 42,
+      'pageCount': 3,
+      'previewUrl': cover,
+    }, const ColorScheme.light());
+    var failures = 0;
+    service.onFailure = () => failures++;
+    Future<void> replay() async {
+      reads.clear();
+      t.calls.clear();
+      service.change(art, remove: false);
+      await service.idle;
+    }
+
+    Iterable<Object?> writes() => t.calls
+        .where((e) => e.$1 == 'bookmark_similarity.index')
+        .map((e) => e.$2['page']);
+    await replay();
+    expect(reads, [cover, third]);
+    expect(writes(), [0, 2]);
+    expect(failures, 1);
+    t
+      ..cachedPages = [0, 2]
+      ..slots = [cover, cover, third]
+      ..invalidPages = [1];
+    await replay();
+    expect(reads, isEmpty);
+    expect(writes(), isEmpty);
+    expect(failures, 2);
+    t
+      ..slots = [cover, second, third]
+      ..invalidPages = [];
+    await replay();
+    expect(reads, [second]);
+    expect(writes(), [1]);
+    expect(failures, 2);
+  });
   test(
     'Pixiv unavailable pages do not fetch or fail, then retry on recovery',
     () async {

@@ -36,13 +36,21 @@ fn preview_url_from_image_urls(urls: Option<&ImageUrls>) -> String {
 }
 
 pub fn extract_page_urls(illust: &Illust) -> Vec<String> {
+    let mut urls = page_slots(illust);
+    urls.retain(|s| !s.is_empty());
+    urls
+}
+
+fn page_slots(illust: &Illust) -> Vec<String> {
     if let Some(pages) = &illust.meta_pages
         && !pages.is_empty()
     {
         return pages
             .iter()
-            .filter_map(|p| p.image_urls.as_ref())
-            .map(|u| {
+            .map(|p| {
+                let Some(u) = p.image_urls.as_ref() else {
+                    return String::new();
+                };
                 first_non_empty(&[
                     u.original.as_deref(),
                     u.large.as_deref(),
@@ -50,7 +58,6 @@ pub fn extract_page_urls(illust: &Illust) -> Vec<String> {
                     u.square_medium.as_deref(),
                 ])
             })
-            .filter(|s| !s.is_empty())
             .collect();
     }
 
@@ -162,12 +169,17 @@ pub fn map_illust_summary(illust: &Illust) -> Value {
 
 pub fn map_illust_detail(detail: &IllustDetail) -> Value {
     let summary = map_illust_summary(&detail.illust);
-    let page_urls = extract_page_urls(&detail.illust);
-    json!({
-        "summary": summary,
+    let slots = page_slots(&detail.illust);
+    let mut result = json!({
+        "pageUrls": summary["pageUrls"],
         "caption": detail.illust.caption.as_deref().unwrap_or_default(),
-        "pageUrls": page_urls,
-    })
+    });
+    result["summary"] = summary;
+    // Readers expect a compact list. Only sparse responses need a second map.
+    if slots.iter().any(String::is_empty) {
+        result["pageSlots"] = json!(slots);
+    }
+    result
 }
 
 pub fn map_paged_illusts(illusts: &[Illust], next_url: Option<&str>) -> Value {
