@@ -43,6 +43,8 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
             'appearance.thumbnailShowCounter',
             true,
           );
+          final wheelHorizontalScroll =
+              loadPtiloDetailImageWheelHorizontalScroll(store);
           final mediaMode = store.stringValue(
             'appearance.detailMediaMode',
             'auto',
@@ -90,6 +92,7 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
                     store.setValue('appearance.thumbnailBaseSizeDp', 40);
                     store.setValue('appearance.thumbnailStripCount', 0);
                     store.setValue('appearance.thumbnailShowCounter', true);
+                    store.setValue(kPtiloDetailImageWheelHorizontalScrollKey, true);
                     store.setValue('appearance.detailMediaMode', 'auto');
                     store.setValue('appearance.detailTabsPlacement', 'overlay');
                   },
@@ -433,6 +436,50 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
                       value: showCounterBtn,
                       onChanged: (v) =>
                           store.setValue('appearance.thumbnailShowCounter', v),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            ptiloL10n(
+                              context,
+                              '图片上滚轮横向滚动',
+                              'Horizontal Wheel Scroll on Image',
+                            ),
+                            style: tt.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ptiloL10n(
+                              context,
+                              '在图片区域滚动滚轮时横向浏览多图；在图片外仍滚动详情页',
+                              'Scroll wheel over the image scrolls horizontally; outside scrolls the detail page',
+                            ),
+                            style: tt.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    VenireSwitch(
+                      key: const ValueKey(
+                        'ptilo_detail_image_wheel_horizontal_switch',
+                      ),
+                      value: wheelHorizontalScroll,
+                      onChanged: (v) => store.setValue(
+                        kPtiloDetailImageWheelHorizontalScrollKey,
+                        v,
+                      ),
                     ),
                   ],
                 ),
