@@ -507,7 +507,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     int page = 0,
   }) async {
     if (art.mediaType == PtiloMediaLens.novel) return;
-    var detail = _controller.detailCache[art.id];
+    var detail = _controller.detailCache[art.detailCacheKey];
     final needsFullPages =
         detail == null &&
         _controller.isLiveBackend &&
@@ -521,7 +521,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
             .getIllustrationDetail(art.numericId)
             .timeout(const Duration(seconds: 4));
         if (mounted) {
-          _controller.detailCache[art.id] = fetched;
+          _controller.detailCache[art.detailCacheKey] = fetched;
         }
         detail = fetched;
       } catch (_) {
@@ -545,27 +545,27 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   }) {
     unawaited(_controller.recordBrowseHistory(art));
     return handoffIllustToRossi(
-    context: context,
-    dispatcher: widget.dispatcher,
-    art: art,
-    // State.context 在工作台创建的 VenireViewportScope 之上。
-    inSwimlane: widget.embedded,
-    detail: detail ?? _controller.detailCache[art.id],
-    client: _controller.client,
-    collection: collection,
-    page: page,
-    // 视频也交给同一条阅读器泳道；详情接口拿到的附件可能比列表更全。
-    videoUrls:
-        _controller
-            .externalDetailMedia(art)
-            ?.videoUrls
-            .toList(growable: false) ??
-        const <String>[],
-    sessionDelegate: buildPtiloReaderSessionDelegate(
-      _controller,
-      art,
-      onOpenTag: _openTagSearch,
-    ),
+      context: context,
+      dispatcher: widget.dispatcher,
+      art: art,
+      // State.context 在工作台创建的 VenireViewportScope 之上。
+      inSwimlane: widget.embedded,
+      detail: detail ?? _controller.detailCache[art.detailCacheKey],
+      client: _controller.client,
+      collection: collection,
+      page: page,
+      // 视频也交给同一条阅读器泳道；详情接口拿到的附件可能比列表更全。
+      videoUrls:
+          _controller
+              .externalDetailMedia(art)
+              ?.videoUrls
+              .toList(growable: false) ??
+          const <String>[],
+      sessionDelegate: buildPtiloReaderSessionDelegate(
+        _controller,
+        art,
+        onOpenTag: _openTagSearch,
+      ),
     );
   }
 

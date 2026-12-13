@@ -24,7 +24,7 @@ Widget ptiloDetailPreview(
 }) {
   final animated =
       art.mediaType == PtiloMediaLens.ugoira ||
-      controller.detailCache[art.id]?.summary.isUgoira == true;
+      controller.detailCache[art.detailCacheKey]?.summary.isUgoira == true;
   if (!animated ||
       !controller.sourceCapabilities.isPixivBacked(art.sourceId) ||
       art.numericId <= 0) {

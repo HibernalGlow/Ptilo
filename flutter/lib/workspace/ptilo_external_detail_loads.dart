@@ -39,7 +39,7 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
           captionText = result.detail.caption;
           sourceUrl = result.sourceUrl;
           _externalDetailMedia[(art.sourceId, art.id)] = result.media;
-          detailCache[art.id] = result.detail;
+          detailCache[art.detailCacheKey] = result.detail;
           loadedDetail = true;
           _notifyExternalChange();
         }
@@ -72,7 +72,7 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
             resolvedPages,
           );
           _externalDetailMedia[(art.sourceId, art.id)] = media;
-          detailCache[art.id] = PtiloIllustDetail(
+          detailCache[art.detailCacheKey] = PtiloIllustDetail(
             summary: PtiloIllustSummary(
               id: art.numericId,
               title: detailed.title,
@@ -99,7 +99,7 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
           );
         }
         if (comments.isNotEmpty) {
-          commentsCache[art.id] = [
+          commentsCache[art.detailCacheKey] = [
             for (var i = 0; i < comments.length; i++)
               PtiloIllustComment(
                 id: int.tryParse(comments[i].id) ?? (i + 1),
@@ -165,7 +165,7 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
                 cookie: creds.cookie,
               ),
         ),
-        if ((commentsCache[art.id] ?? const []).isEmpty)
+        if ((commentsCache[art.detailCacheKey] ?? const []).isEmpty)
           safeMap(
             () async =>
                 await plugin('getComments') ??
@@ -249,7 +249,7 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
           fallbackDisplayName: source?.descriptor.displayName ?? art.sourceId,
         );
         if (works.isNotEmpty) {
-          relatedCache[art.id] = [
+          relatedCache[art.detailCacheKey] = [
             for (final w in works) externalWorkToArtworkItem(w),
           ];
         }
@@ -259,7 +259,7 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
       if (commentsMap?['items'] is List) {
         final rawComments = commentsMap!['items'] as List;
         if (rawComments.isNotEmpty) {
-          commentsCache[art.id] = [
+          commentsCache[art.detailCacheKey] = [
             for (var i = 0; i < rawComments.length; i++)
               if (rawComments[i] is Map)
                 PtiloIllustComment(
@@ -324,7 +324,7 @@ extension _PtiloExternalDetailLoads on PtiloExternalSourcesMixin {
         }
       }
 
-      externalExtrasCache[art.id] = PtiloExternalDetailExtras(
+      externalExtrasCache[art.detailCacheKey] = PtiloExternalDetailExtras(
         notes: notes,
         cloudLinks: cloudLinks,
         commentary: commentary,

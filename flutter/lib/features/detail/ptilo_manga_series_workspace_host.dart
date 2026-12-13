@@ -156,7 +156,7 @@ class _PtiloMangaSeriesWorkspaceHostState
       if (normalizedTitle.isNotEmpty && itemSeries == normalizedTitle) {
         return true;
       }
-      final detail = widget.controller.detailCache[item.id];
+      final detail = widget.controller.detailCache[item.detailCacheKey];
       final detailSeries = (detail?.summary.seriesTitle ?? '').trim();
       if (normalizedTitle.isNotEmpty && detailSeries == normalizedTitle) {
         return true;

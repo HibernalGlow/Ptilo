@@ -35,7 +35,7 @@ extension PtiloWorkspaceBrowserActions on PtiloWorkspaceController {
     }
     final links = await _safeCall(() => fetchCanonicalWebLinksForArtwork(art));
     final postUrl = (links?['postUrl'] as String?)?.trim() ?? '';
-    final sourceUrl = externalExtrasCache[art.id]?.sourceUrl?.trim() ?? '';
+    final sourceUrl = externalExtrasCache[art.detailCacheKey]?.sourceUrl?.trim() ?? '';
     final homeUrl = (links?['homeUrl'] as String?)?.trim() ?? '';
     final target = postUrl.isNotEmpty
         ? postUrl

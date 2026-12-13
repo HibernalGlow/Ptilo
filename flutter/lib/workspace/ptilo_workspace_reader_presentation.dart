@@ -7,7 +7,7 @@ extension _PtiloWorkspaceReaderPresentation on _PtiloInteractiveWorkspaceState {
     bool isCurrent() => mounted && _controller.activeAccountId == account;
     Future<PtiloIllustDetail?> resolveDetail(PtiloArtworkItem work) async {
       if (!isCurrent()) throw StateError('Reader source account changed');
-      final cached = _controller.detailCache[work.id];
+      final cached = _controller.detailCache[work.detailCacheKey];
       if (cached != null ||
           !_controller.sourceCapabilities.isPixivBacked(work.sourceId) ||
           !_controller.isLiveBackend ||

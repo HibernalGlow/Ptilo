@@ -160,14 +160,14 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
     final c = widget.controller;
     final art = widget.artwork;
     final scheme = Theme.of(context).colorScheme;
-    final detail = c.detailCache[art.id];
+    final detail = c.detailCache[art.detailCacheKey];
     final pageUrls = (detail != null && detail.pageUrls.isNotEmpty)
         ? detail.pageUrls
         : art.resolvedMediaUrls;
     final totalPages = pageUrls.isNotEmpty ? pageUrls.length : art.pageCount;
-    final comments = c.commentsCache[art.id] ?? const <PtiloIllustComment>[];
+    final comments = c.commentsCache[art.detailCacheKey] ?? const <PtiloIllustComment>[];
     final localComments = c.customCommentsByWorkId[art.id] ?? const <String>[];
-    final related = c.relatedCache[art.id] ?? const <PtiloArtworkItem>[];
+    final related = c.relatedCache[art.detailCacheKey] ?? const <PtiloArtworkItem>[];
 
     final isBookmarked = c.bookmarkedIds.contains(art.id);
     final isKept = c.keptIds.contains(art.numericId);
@@ -682,7 +682,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                               ),
                             ),
                       ),
-                      if ((c.relatedNextCursorCache[art.id] ?? '')
+                      if ((c.relatedNextCursorCache[art.detailCacheKey] ?? '')
                           .isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Center(

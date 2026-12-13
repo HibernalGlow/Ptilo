@@ -136,8 +136,11 @@ void main() {
           .$2['postId'],
       '41',
     );
-    expect(controller.detailCache['41']?.summary.title, 'Fresh post detail');
-    expect(controller.detailCache['41']?.pageUrls, [
+    expect(
+      controller.detailCache['gelbooru:41']?.summary.title,
+      'Fresh post detail',
+    );
+    expect(controller.detailCache['gelbooru:41']?.pageUrls, [
       'https://gelbooru.example/original/41.jpg',
     ]);
   });
@@ -148,6 +151,12 @@ void main() {
       final transport = _SearchTransport()..delayGelbooru = Completer<void>();
       final controller = _controller(transport);
       addTearDown(controller.dispose);
+      controller.sourceRegistry.updateCredentials(
+        'danbooru',
+        controller.sourceRegistry
+            .credentialsFor('danbooru')
+            .copyWith(allowNsfw: true),
+      );
       final first = controller.selectSearchSource('gelbooru');
       await Future<void>.delayed(Duration.zero);
       expect(

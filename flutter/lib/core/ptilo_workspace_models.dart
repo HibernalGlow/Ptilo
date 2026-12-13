@@ -358,6 +358,8 @@ final class PtiloArtworkItem {
   final bool isR18;
   final bool initialBookmarked;
   final String sourceId;
+
+  String get detailCacheKey => sourceId == 'pixiv' ? id : '$sourceId:$id';
   final Map<String, String> mediaHeaders;
   final Set<String> videoUrls;
 

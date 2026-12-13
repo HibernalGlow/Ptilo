@@ -426,7 +426,7 @@ void main() {
       );
       await controller.loadArtworkDetailExtras(art);
 
-      final extras = controller.externalExtrasCache['9001'];
+      final extras = controller.externalExtrasCache[art.detailCacheKey];
       expect(extras, isNotNull);
       expect(extras!.notes.length, 1);
       expect(extras.notes.first.plainBody, 'Good morning!');
@@ -434,8 +434,8 @@ void main() {
       expect(extras.cloudLinks.first.detectedCode, 'abcd');
       expect(extras.commentary?.translatedTitle, 'Ptilopsis');
       expect(extras.dtextCaptionMarkdown, contains('## Notes'));
-      expect(controller.relatedCache['9001']?.length, 1);
-      expect(controller.commentsCache['9001']?.length, 1);
+      expect(controller.relatedCache[art.detailCacheKey]?.length, 1);
+      expect(controller.commentsCache[art.detailCacheKey]?.length, 1);
     });
   });
 }

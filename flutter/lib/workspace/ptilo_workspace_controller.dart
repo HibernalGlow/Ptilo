@@ -687,21 +687,21 @@ final class PtiloWorkspaceController extends ChangeNotifier
     await Future.wait([
       _safeCall(() => client.getIllustrationDetail(id)).then((detail) {
         if (detail != null && current()) {
-          detailCache[art.id] = detail;
+          detailCache[art.detailCacheKey] = detail;
           _scheduleCoalescedNotify();
         }
       }),
       _safeCall(() => client.getIllustComments(id)).then((comments) {
         if (comments != null && current()) {
-          commentsCache[art.id] = comments;
+          commentsCache[art.detailCacheKey] = comments;
           _scheduleCoalescedNotify();
         }
       }),
       _safeCall(() => client.getRelatedIllustrations(id, limit: 12))
           .then((related) {
             if (related != null && current()) {
-              relatedCache[art.id] = _mapSummaries(related.items);
-              relatedNextCursorCache[art.id] = related.nextCursor;
+              relatedCache[art.detailCacheKey] = _mapSummaries(related.items);
+              relatedNextCursorCache[art.detailCacheKey] = related.nextCursor;
               _scheduleCoalescedNotify();
             }
           }),
@@ -713,7 +713,7 @@ final class PtiloWorkspaceController extends ChangeNotifier
     // 外部来源的数字 nativeId 不得落入 Pixiv 相关推荐接口（同号冲突）。
     if (!sourceCapabilities.isPixivBacked(art.sourceId)) return;
     if (!isLiveBackend || art.numericId <= 0 || loadingMoreRelated) return;
-    final cursor = relatedNextCursorCache[art.id];
+    final cursor = relatedNextCursorCache[art.detailCacheKey];
     if (cursor == null || cursor.isEmpty) return;
     loadingMoreRelated = true;
     notifyListeners();
@@ -723,15 +723,15 @@ final class PtiloWorkspaceController extends ChangeNotifier
         limit: 12,
         cursor: cursor,
       );
-      final existing = relatedCache[art.id] ?? const <PtiloArtworkItem>[];
+      final existing = relatedCache[art.detailCacheKey] ?? const <PtiloArtworkItem>[];
       final seen = {for (final a in existing) a.id};
       final merged = [
         ...existing,
         for (final item in _mapSummaries(page.items))
           if (seen.add(item.id)) item,
       ];
-      relatedCache[art.id] = merged;
-      relatedNextCursorCache[art.id] = page.nextCursor;
+      relatedCache[art.detailCacheKey] = merged;
+      relatedNextCursorCache[art.detailCacheKey] = page.nextCursor;
     } catch (e) {
       lastBackendError = '$e';
     } finally {

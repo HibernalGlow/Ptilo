@@ -17,7 +17,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     int? totalPages,
   }) {
     if (isLiveBackend && !quickReviewReady) return;
-    final detailPages = detailCache[art.id]?.pageUrls.length ?? 0;
+    final detailPages = detailCache[art.detailCacheKey]?.pageUrls.length ?? 0;
     final resolvedTotal =
         totalPages ?? (detailPages > 0 ? detailPages : art.pageCount);
     quickReview.recordSeenPage(
@@ -94,7 +94,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         externalBookmarkItems.insert(0, art);
       }
       if (!isLiveBackend || quickReviewReady) {
-        final detailPages = detailCache[art.id]?.pageUrls.length ?? 0;
+        final detailPages = detailCache[art.detailCacheKey]?.pageUrls.length ?? 0;
         final resolvedTotal = detailPages > 0 ? detailPages : art.pageCount;
         quickReview.recordBookmarked(
           quickReviewKeyFor(art),
@@ -163,7 +163,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
                   'rating': art.isR18 ? 'e' : 's',
                   'score': art.bookmarkCount,
                   'favoriteCount': art.bookmarkCount,
-                  'sourceUrl': externalExtrasCache[art.id]?.sourceUrl,
+                  'sourceUrl': externalExtrasCache[art.detailCacheKey]?.sourceUrl,
                   'mediaType': art.mediaType.apiValue,
                   'mediaHeaders': art.mediaHeaders,
                 }),
@@ -200,7 +200,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
             rating: art.isR18 ? 'e' : 's',
             score: art.bookmarkCount,
             favoriteCount: art.bookmarkCount,
-            sourceUrl: externalExtrasCache[art.id]?.sourceUrl,
+            sourceUrl: externalExtrasCache[art.detailCacheKey]?.sourceUrl,
             mediaType: art.mediaType.apiValue,
             mediaHeaders: art.mediaHeaders,
             cookie: creds.cookie,
