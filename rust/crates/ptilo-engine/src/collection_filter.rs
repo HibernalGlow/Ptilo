@@ -274,6 +274,29 @@ pub fn filter_collection(params: &Value) -> Value {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    let facets = if features.facets {
+        extract_artist_tag_summary(&items, 40)
+    } else {
+        Vec::new()
+    };
+    let total_before = items.len();
+    let filtered = filter_items(params, items, &features);
+    json!({
+        "scope": scope,
+        "features": features,
+        "totalBefore": total_before,
+        "totalCount": filtered.len(),
+        "items": filtered,
+        "facets": facets,
+    })
+}
+
+/// Database-backed collections pass the whole owned result set before pagination.
+pub(crate) fn filter_items(
+    params: &Value,
+    items: Vec<Value>,
+    features: &CollectionFilterFeatures,
+) -> Vec<Value> {
     let tag = features.tag.then(|| lower_str(params, "tag")).flatten();
     let keyword = features
         .keyword
@@ -398,16 +421,21 @@ pub fn filter_collection(params: &Value) -> Value {
         HashSet::new()
     };
 
-    let facets = if features.facets {
-        extract_artist_tag_summary(&items, 40)
-    } else {
-        Vec::new()
-    };
-    let total_before = items.len();
+    let bookmarked_ids: HashSet<i64> = params
+        .get("bookmarkedIds")
+        .filter(|_| hide_bookmarked)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|id| id.as_i64().or_else(|| id.as_str()?.parse().ok()))
+        .collect();
     let mut filtered: Vec<Value> = items
         .into_iter()
         .filter(|item| {
-            if hide_bookmarked && is_bookmarked(item) {
+            if hide_bookmarked
+                && (is_bookmarked(item)
+                    || item_work_id(item).is_some_and(|id| bookmarked_ids.contains(&id)))
+            {
                 return false;
             }
             let bm = bookmarks(item);
@@ -506,14 +534,7 @@ pub fn filter_collection(params: &Value) -> Value {
         }
     }
 
-    json!({
-        "scope": scope,
-        "features": features,
-        "totalBefore": total_before,
-        "totalCount": filtered.len(),
-        "items": filtered,
-        "facets": facets,
-    })
+    filtered
 }
 
 #[derive(Debug, Clone)]
