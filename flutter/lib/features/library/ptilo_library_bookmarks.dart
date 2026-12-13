@@ -5,23 +5,32 @@ extension _LibraryShelfSelection on _PtiloLibraryViewState {
     final c = widget.controller;
     final account = c.activeAccountId;
     if (!enabled && _sectionIndex == 9) _sectionIndex = 0;
-    final active = !external && (_sectionIndex == 0 || _sectionIndex == 9) &&
-        account > 0 && TickerMode.valuesOf(context).enabled;
+    final active =
+        !external &&
+        (_sectionIndex == 0 || _sectionIndex == 9) &&
+        account > 0 &&
+        TickerMode.valuesOf(context).enabled;
     if (active) {
       if (_sectionIndex == 0 && _preferLocal && enabled) _sectionIndex = 9;
     }
-    final _ShelfKey? key = !active ? null : (
-      controller:c, account:account, local:_sectionIndex==9,
-      restrict:_mirrorRestrict==0 ? 'public' : 'private',
-    );
+    final _ShelfKey? key = !active
+        ? null
+        : (
+            controller: c,
+            account: account,
+            local: _sectionIndex == 9,
+            restrict: _mirrorRestrict == 0 ? 'public' : 'private',
+          );
     final initial = _shelf?.key != key;
     if (initial) {
       _shelf?.dispose();
       _rustMatchedIds = null;
       _lastFilterSig = -1;
-      _shelf = key == null ? null : _LibraryBookmarks(key, () => _updateState((){}));
+      _shelf = key == null
+          ? null
+          : _LibraryBookmarks(key, () => _updateState(() {}));
     }
-    _shelf?.configure(_searchQuery.trim(), _mirrorSort, initial:initial);
+    _shelf?.configure(_searchQuery.trim(), _mirrorSort, initial: initial);
     return _shelf;
   }
 }
@@ -53,7 +62,8 @@ class _LibraryBookmarks {
   bool failed = false;
   bool readError = false;
   bool polling = false;
-  bool get current => !disposed && key.account == key.controller.activeAccountId;
+  bool get current =>
+      !disposed && key.account == key.controller.activeAccountId;
   int get total => (state['totalCount'] as num?)?.toInt() ?? items.length;
   int matched = 0;
   int offset = 0;
@@ -103,10 +113,12 @@ class _LibraryBookmarks {
   Future<void> _readState() async {
     final request = ++_stateRequest;
     final value = await client.getBookmarkMirrorState(
-      shelfKey: shelf, accountId: key.account,
+      shelfKey: shelf,
+      accountId: key.account,
     );
     if (!current || request != _stateRequest) return;
-    if (value['status'] == null) throw const FormatException('Missing mirror status');
+    if (value['status'] == null)
+      throw const FormatException('Missing mirror status');
     state = value;
   }
 
@@ -149,14 +161,21 @@ class _LibraryBookmarks {
     try {
       if (automatic) await reload();
       if (!current) return;
-      _timer = Timer.periodic(const Duration(milliseconds: 500), (_) => unawaited(_poll()));
+      _timer = Timer.periodic(
+        const Duration(milliseconds: 500),
+        (_) => unawaited(_poll()),
+      );
       final report = await client.syncIllustrationMirror(
-        accountId: key.account, restrict: key.restrict, automatic: automatic,
+        accountId: key.account,
+        restrict: key.restrict,
+        automatic: automatic,
       );
       if (!current) return;
       final result = (report['shelves'] as List?)?.whereType<Map>().firstOrNull;
       failed = result == null || result['action'] == 'error';
-      if (result?['action'] == 'fresh' && !readError && state['status'] == 'READY') {
+      if (result?['action'] == 'fresh' &&
+          !readError &&
+          state['status'] == 'READY') {
         // The initial SQLite result is current. Don't reset pagination on re-entry.
         _timer?.cancel();
         syncing = false;
@@ -186,41 +205,66 @@ class _LibraryBookmarks {
       final data = key.local
           ? await client.queryBookmarkMirror(
               filter: {
-                'accountId': key.account, 'shelfKey': shelf, 'keyword': query,
-                'sort': sort == 'oldest' ? 'BOOKMARK_OLDEST' : 'BOOKMARK_NEWEST',
+                'accountId': key.account,
+                'shelfKey': shelf,
+                'keyword': query,
+                'sort': sort == 'oldest'
+                    ? 'BOOKMARK_OLDEST'
+                    : 'BOOKMARK_NEWEST',
               },
-              offset: start, limit: 120,
+              offset: start,
+              limit: 120,
             )
           : await client.onlineIllustrationBookmarks(
-              accountId: key.account, restrict: key.restrict,
+              accountId: key.account,
+              restrict: key.restrict,
               maxBookmarkId: append ? next : null,
             );
       if (!current || request != _request) return;
       final rows = data['items'] as List;
       final c = key.controller;
       final page = <PtiloArtworkItem>[];
-      final seen = <String>{if (append) for (final art in items) art.id};
+      final seen = <String>{
+        if (append)
+          for (final art in items) art.id,
+      };
       final muted = c.mutedTags.toSet();
       for (final row in rows.whereType<Map<String, Object?>>()) {
-        final dto = PtiloIllustSummary.fromJson(key.local ? {
-          ...row,
-          'id':row['targetId'], 'type':row['workType'],
-          'previewUrl':row['coverUrl'], 'isBookmarked':true,
-          'totalViews':row['totalView'], 'isAi':row['aiType']==2,
-          'isR18':(row['xRestrict'] as num? ?? 0)>0,
-          if ((row['createDateMs'] as num? ?? 0)>0)
-            'createDate': DateTime.fromMillisecondsSinceEpoch(row['createDateMs'] as int).toIso8601String(),
-        } : row);
+        final dto = PtiloIllustSummary.fromJson(
+          key.local
+              ? {
+                  ...row,
+                  'id': row['targetId'],
+                  'type': row['workType'],
+                  'previewUrl': row['coverUrl'],
+                  'isBookmarked': true,
+                  'totalViews': row['totalView'],
+                  'isAi': row['aiType'] == 2,
+                  'isR18': (row['xRestrict'] as num? ?? 0) > 0,
+                  if ((row['createDateMs'] as num? ?? 0) > 0)
+                    'createDate': DateTime.fromMillisecondsSinceEpoch(
+                      row['createDateMs'] as int,
+                    ).toIso8601String(),
+                }
+              : row,
+        );
         if (dto.id <= 0 || !seen.add(dto.id.toString())) continue;
         c.bookmarkedIds.add(dto.id.toString());
-        page.add(PtiloArtworkItem.fromSummary(dto,
-          followedArtistIds: c.followedArtistIds, bookmarkedIds: c.bookmarkedIds, mutedTags: muted,
-        ));
+        page.add(
+          PtiloArtworkItem.fromSummary(
+            dto,
+            followedArtistIds: c.followedArtistIds,
+            bookmarkedIds: c.bookmarkedIds,
+            mutedTags: muted,
+          ),
+        );
       }
       items = [if (append) ...items, ...page];
       offset = start + rows.length;
       next = (data['nextBookmarkId'] as num?)?.toInt();
-      matched = rows.isEmpty ? offset : (data['totalCount'] as num?)?.toInt() ?? items.length;
+      matched = rows.isEmpty
+          ? offset
+          : (data['totalCount'] as num?)?.toInt() ?? items.length;
     } catch (_) {
       if (current && request == _request) readError = true;
     } finally {
@@ -235,29 +279,37 @@ class _LibraryBookmarks {
     final s = siteStrings(context);
     if (readError) return s.mirrorReadError;
     if (!key.local) {
-      return reading && items.isEmpty ? s.mirrorBusy : s.mirrorOnlineCount(count:items.length);
+      return reading && items.isEmpty
+          ? s.mirrorBusy
+          : s.mirrorOnlineCount(count: items.length);
     }
-    if (failed) return s.mirrorFailed(count:total);
+    if (failed) return s.mirrorFailed(count: total);
     if (activeScan) {
       final count = state['scannedCount'] ?? 0;
-      return state['syncMode'] == 'incremental' ? s.mirrorChecking(count:count) : s.mirrorFull(count:count);
+      return state['syncMode'] == 'incremental'
+          ? s.mirrorChecking(count: count)
+          : s.mirrorFull(count: count);
     }
     return switch (state['status']) {
-      'READY' when (state['firstCompletedAt'] as num? ?? 0)>0 =>
-          query.isEmpty ? s.mirrorReady(count:total) : s.mirrorMatched(count:matched),
-      'ERROR' => s.mirrorFailed(count:total),
-      'PARTIAL' || 'SYNCING' => s.mirrorPartial(count:total),
-      'EMPTY_PENDING' => s.mirrorPending(count:total),
-      _ => syncing || state.isEmpty ? s.mirrorBusy : s.mirrorIdle(count:total),
+      'READY' when (state['firstCompletedAt'] as num? ?? 0) > 0 =>
+        query.isEmpty
+            ? s.mirrorReady(count: total)
+            : s.mirrorMatched(count: matched),
+      'ERROR' => s.mirrorFailed(count: total),
+      'PARTIAL' || 'SYNCING' => s.mirrorPartial(count: total),
+      'EMPTY_PENDING' => s.mirrorPending(count: total),
+      _ => syncing || state.isEmpty ? s.mirrorBusy : s.mirrorIdle(count: total),
     };
   }
 
   String? lastSync(BuildContext context) {
     final ms = state['lastSyncedAt'] as int? ?? 0;
-    if(ms<=0) return null;
+    if (ms <= 0) return null;
     final time = DateTime.fromMillisecondsSinceEpoch(ms);
     final local = MaterialLocalizations.of(context);
-    return siteStrings(context).mirrorLast(time:
-      '${local.formatCompactDate(time)} ${local.formatTimeOfDay(TimeOfDay.fromDateTime(time))}');
+    return siteStrings(context).mirrorLast(
+      time:
+          '${local.formatCompactDate(time)} ${local.formatTimeOfDay(TimeOfDay.fromDateTime(time))}',
+    );
   }
 }

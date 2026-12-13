@@ -1,8 +1,11 @@
 import '../features/discover/ptilo_site_home.dart';
 import 'ptilo_site_protocol.dart';
+
 import 'dart:async';
+
 import '../features/library/ptilo_similarity_page.dart';
 import '../shell/ptilo_site_strings.dart';
+
 import 'dart:ui' show AppExitType;
 
 import 'package:flutter/foundation.dart';
@@ -71,10 +74,10 @@ import 'package:ptilo_flutter/workspace/ptilo_novel_body_loader.dart';
 import 'package:ptilo_flutter/shell/ptilo_active_site_scope.dart';
 import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_entry_placement.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
-import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 
 part 'ptilo_mobile_recommend_feed.dart';
@@ -142,7 +145,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     // 冷启动直接进入当前工作空间配置的默认首页 Tab。
     // Flutter 侧未启用状态恢复时 `_tabName` 始终回到 discover，必须在此显式覆盖。
     final startupTab = resolvePtiloWorkspaceHomeTab(
-      _workspaceRegistry.activeWorkspace ?? PtiloWorkspaceDef.defaultPresets().first,
+      _workspaceRegistry.activeWorkspace ??
+          PtiloWorkspaceDef.defaultPresets().first,
     );
     if (startupTab != null) _tabName.value = startupTab.name;
   }
@@ -205,10 +209,6 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     }
   });
 
-  void _updateActiveTabDetailPage(PtiloTab tab, int page) {
-    _tabDetails[tab]?.updateActivePage(page);
-  }
-
   void _closeOtherTabDetails(PtiloTab tab, String tabId) => setState(() {
     _tabDetails[tab]?.closeOthersById(tabId);
   });
@@ -221,6 +221,10 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       setState(() {
         _tabDetails[tab]?.moveTab(oldIndex, newIndex);
       });
+
+  void _updateActiveTabDetailPage(PtiloTab tab, int page) {
+    _tabDetails[tab]?.updateActivePage(page);
+  }
 
   PtiloArtworkItem? _resolveAdjacentTabDetailArtwork(PtiloTab tab, int delta) {
     final stack = _tabDetails[tab];
@@ -270,6 +274,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   void _collapseDetailSidebarPlaceholder() {
     setState(() => _detailSidebarPlaceholderClosed = true);
   }
+
   int _libraryTargetSection = 0;
   int _reviewIndex = 0;
 
@@ -285,6 +290,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     setState(() => _libraryTargetSection = sectionIndex);
     _onSelectTab(PtiloTab.library);
   }
+
   bool _dismissedTopNotice = false;
   bool _quickHubOpen = false;
   int _quickHubLayout = 0; // 0: 双列, 1: 扇形, 2: 分层
@@ -295,15 +301,18 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   );
 
   void _setUiLayoutMode(PtiloUiLayoutMode next, {bool showToast = false}) {
-    unawaited(_settingsStore.setValue(kPtiloUiLayoutModeKey, next.storageValue));
+    unawaited(
+      _settingsStore.setValue(kPtiloUiLayoutModeKey, next.storageValue),
+    );
     if (!showToast || !mounted) return;
     final isPhoneAfter = next.resolveIsPhone(_lastViewportWidth);
     final message = switch (next) {
-      PtiloUiLayoutMode.mobile => '已切换为移动端 UI（${PtiloUiLayoutMode.shortcutHint} 可随时切回）',
-      PtiloUiLayoutMode.desktop => '已切换为桌面端 UI（${PtiloUiLayoutMode.shortcutHint} 可随时切回）',
-      PtiloUiLayoutMode.auto => isPhoneAfter
-          ? '已切回移动端 UI（跟随窗口宽度自动适配）'
-          : '已切回桌面端 UI（跟随窗口宽度自动适配）',
+      PtiloUiLayoutMode.mobile =>
+        '已切换为移动端 UI（${PtiloUiLayoutMode.shortcutHint} 可随时切回）',
+      PtiloUiLayoutMode.desktop =>
+        '已切换为桌面端 UI（${PtiloUiLayoutMode.shortcutHint} 可随时切回）',
+      PtiloUiLayoutMode.auto =>
+        isPhoneAfter ? '已切回移动端 UI（跟随窗口宽度自动适配）' : '已切回桌面端 UI（跟随窗口宽度自动适配）',
     };
     VenireToast.show(context, message);
   }
@@ -371,21 +380,26 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     _controller.similarity.onMatch = () {
       if (!mounted) return;
       final s = siteStrings(context);
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-        content: Text(s.similarFound),
-        action: SnackBarAction(label: s.similarReview, onPressed: () {
-          if (mounted) showBookmarkSimilarity(context, _controller);
-        }),
-      ));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(s.similarFound),
+          action: SnackBarAction(
+            label: s.similarReview,
+            onPressed: () {
+              if (mounted) showBookmarkSimilarity(context, _controller);
+            },
+          ),
+        ),
+      );
     };
     _controller.similarity.onFailure = () {
-      if (mounted) VenireToast.show(context, siteStrings(context).similarFailure);
+      if (mounted)
+        VenireToast.show(context, siteStrings(context).similarFailure);
     };
     _controller.onFollowFailure = () {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(context.t.ptilo.failed)),
-        );
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(context.t.ptilo.failed)));
       }
     };
     _controller.gestureBackend.attachSettingsStore(_settingsStore);
@@ -434,7 +448,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       _applyStartupHomeTab();
       // The ad-hoc macOS debug build can prompt for the login keychain
       // after a rebuild. Restore on account access or refresh instead.
-      final deferPawchive = kDebugMode &&
+      final deferPawchive =
+          kDebugMode &&
           !kIsWeb &&
           defaultTargetPlatform == TargetPlatform.macOS;
       if (!deferPawchive) {
@@ -926,7 +941,6 @@ class _PtiloTabDetailStack {
     }
     return false;
   }
-}
 
   /// 浏览器式「关闭其他标签页」：保留 [tabId]，若它已被关掉则回退到相邻标签。
   void closeOthersById(String tabId) {
@@ -960,3 +974,4 @@ class _PtiloTabDetailStack {
     );
     activeIndex = restored >= 0 ? restored : newIndex.clamp(0, tabs.length - 1);
   }
+}
