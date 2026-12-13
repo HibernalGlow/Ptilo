@@ -3,6 +3,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 mod favorite_tags;
+pub(crate) mod site_tags;
 mod list_query;
 mod sort;
 pub use favorite_tags::*;
@@ -37,6 +38,14 @@ CREATE TABLE IF NOT EXISTS ptilo_favorite_tags (
     createdAt INTEGER NOT NULL,
     updatedAt INTEGER NOT NULL DEFAULT 0,
     deleted INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS ptilo_site_tags (
+    source TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    PRIMARY KEY(source, kind, tag)
 );
 
 CREATE TABLE IF NOT EXISTS ptilo_preset_collected_works (
@@ -160,6 +169,8 @@ pub fn try_dispatch_search_presets_and_ranking(
             }
             json!({ "ok": true, "data": { "id": id, "markedRead": true } })
         }
+        "tags.sites.list" | "tags.sites.set" | "tags.sites.merge" =>
+            site_tags::dispatch(conn, method, params, now_ms)?,
         "tags.favorites.list" => {
             let tags = load_favorite_tags(conn)?;
             json!({ "ok": true, "data": { "tags": tags } })
