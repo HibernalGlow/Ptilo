@@ -106,6 +106,9 @@ PtiloSiteArchetype resolvePtiloSiteArchetypeForInstance(String instanceId) {
       normalized == 'prisma.kemono' ||
       normalized == 'coomer' ||
       normalized == 'prisma.coomer' ||
+      normalized == 'fapello' ||
+      normalized == 'booru.fapello' ||
+      normalized == 'prisma.fapello' ||
       normalized == 'creator_archive') {
     return PtiloSiteArchetype.creatorArchive;
   }

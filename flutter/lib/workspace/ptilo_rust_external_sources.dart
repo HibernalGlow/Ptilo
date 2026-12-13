@@ -1,3 +1,4 @@
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_plugins.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 /// Ptilo 侧注册的纯 Rust 外部站点源（Boorusama 5 引擎 + Wave 4 的 4 个 HTML/JSON 源）。
@@ -183,12 +184,19 @@ final List<ContentSourceDescriptor> ptiloRustExternalDescriptors = [
   ),
 ];
 
-/// 幂等注册：已存在同 id 的源（如 Prisma 已注册）则跳过。
+/// 幂等注册：优先保留已有源（如 Prisma / 内置描述符），并自动补全全部内置 QuickJS 站点插件。
 List<ContentSource> registerPtiloRustSources(ContentSourceRegistry registry) {
   final added = <ContentSource>[
     for (final d in ptiloRustExternalDescriptors)
       if (registry.byId(d.id) == null) PtiloRustExternalSource(d),
   ];
+  final addedIds = {for (final s in added) s.descriptor.id};
+  for (final plugin in ptiloSiteManifests.keys) {
+    final d = plugin.descriptor;
+    if (registry.byId(d.id) == null && addedIds.add(d.id)) {
+      added.add(PtiloRustExternalSource(d));
+    }
+  }
   if (added.isNotEmpty) registry.registerAll(added);
   return added;
 }

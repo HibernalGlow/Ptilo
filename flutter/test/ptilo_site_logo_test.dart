@@ -6,38 +6,86 @@ import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_plugins.dart';
 import 'package:ptilo_flutter/workspace/ptilo_rust_external_sources.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 void main() {
-  test('templates and public sources have local marks', () {
-    for (final id in [
-      for (final template in kPtiloQuickSiteTemplates) template.instanceId,
-      for (final source in ptiloRustExternalDescriptors)
-        if (!source.capabilities.requiresCredentials) source.id,
-      'prisma.coomer',
-      'booru.e621',
-      'booru.realbooru',
-      'pawarchive',
-    ]) {
-      final key = ptiloCanonicalSiteKey(id);
+  test('all 28 built-in sites have unified glyphs and registered sources', () {
+    final registry = ContentSourceRegistry();
+    registerPtiloRustSources(registry);
+    for (final plugin in ptiloSiteManifests.keys) {
+      expect(
+        registry.byId(plugin.sourceId),
+        isNotNull,
+        reason: 'missing source registration for ${plugin.sourceId}',
+      );
+    }
+    expect(kPtiloBuiltInSiteKeys.length, 28);
+    for (final key in kPtiloBuiltInSiteKeys) {
+      expect(ptiloSiteGlyphForKey(key), isNotNull, reason: key);
       final item = PtiloDirectSiteEntry(
         targetId: 'site:$key',
         canonicalKey: key,
-        instanceId: id,
+        instanceId: key,
         providerId: key,
         name: key,
         iconText: 'XX',
         subtitle: '',
         badgeText: '',
-        archetype: resolvePtiloSiteArchetypeForInstance(id),
+        archetype: resolvePtiloSiteArchetypeForInstance(key),
         isPixiv: key == 'pixiv',
       ).toSidebarItem();
-      expect(item.leading, isNotNull, reason: id);
-      if (key == 'pixiv') expect(item.leading, isA<PtiloBrandLogo>());
+      expect(item.leading, isA<PtiloSiteLogoMark>(), reason: key);
     }
     expect(ptiloSiteLogo('multi:wallhaven', size: 24), isNull);
     expect(ptiloSiteLogo('unknown', size: 24), isNull);
+  });
+
+  testWidgets('defaults to unified Glyph icons and switches to original logos', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: Row(
+            children: [
+              ptiloSiteLogo('pixiv', size: 24)!,
+              ptiloSiteLogo('danbooru', size: 24)!,
+              ptiloSiteLogo('wallhaven', size: 24)!,
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(GlyphIcon), findsNWidgets(3));
+    expect(find.byType(PtiloBrandLogo), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: PtiloSiteIconStyleScope(
+          useUnifiedGlyph: false,
+          child: Scaffold(
+            body: Row(
+              children: [
+                ptiloSiteLogo('pixiv', size: 24)!,
+                ptiloSiteLogo('danbooru', size: 24)!,
+                ptiloSiteLogo('wallhaven', size: 24)!,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(PtiloBrandLogo), findsOneWidget);
+    expect(find.byType(SvgPicture), findsOneWidget);
+    expect(
+      find.image(const AssetImage('packages/ptilo_flutter/site_icons/wallhaven.png')),
+      findsOneWidget,
+    );
   });
 
   for (final width in [360.0, 1280.0]) {
@@ -47,7 +95,13 @@ void main() {
       await tester.binding.setSurfaceSize(Size(width, 852));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(theme: ThemeData.dark(), home: const Scaffold()),
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: const PtiloSiteIconStyleScope(
+            useUnifiedGlyph: false,
+            child: Scaffold(),
+          ),
+        ),
       );
       final context = tester.element(find.byType(Scaffold));
       final items = [
@@ -56,7 +110,7 @@ void main() {
             id: key,
             name: key,
             iconText: 'XX',
-            leading: ptiloSiteLogo(key, size: 24),
+            leading: ptiloSiteLogo(key, size: 24, useUnifiedGlyph: false),
           ),
       ];
       final show = width < 600
@@ -66,7 +120,7 @@ void main() {
         context,
         workspaces: items,
         activeWorkspaceId: 'wallhaven',
-        activeLeading: ptiloSiteLogo('wallhaven', size: 36),
+        activeLeading: ptiloSiteLogo('wallhaven', size: 36, useUnifiedGlyph: false),
       );
       await tester.pumpAndSettle();
       for (final key in ['wallhaven', 'pawchive']) {
@@ -93,20 +147,23 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData.dark(),
-        home: Scaffold(
-          body: Wrap(
-            children: [
-              for (final file in files)
-                VenireWorkspaceEmblem(
-                  id: file,
-                  iconText: 'XX',
-                  accentColor: Colors.blue,
-                  leading: ptiloSiteLogo(
-                    file.substring(prefix.length).split('.').first,
-                    size: 24,
+        home: PtiloSiteIconStyleScope(
+          useUnifiedGlyph: false,
+          child: Scaffold(
+            body: Wrap(
+              children: [
+                for (final file in files)
+                  VenireWorkspaceEmblem(
+                    id: file,
+                    iconText: 'XX',
+                    accentColor: Colors.blue,
+                    leading: ptiloSiteLogo(
+                      file.substring(prefix.length).split('.').first,
+                      size: 24,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

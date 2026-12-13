@@ -226,14 +226,6 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
     if (key == 'pixiv' || addedKeys.contains(key)) continue;
     final engine = ptiloResolveRustEngineForSource(desc.id);
     if (engine == null) continue;
-    final creds = sourceRegistry.credentialsFor(desc.id);
-    final hasCreds =
-        creds.apiKey.trim().isNotEmpty ||
-        creds.username.trim().isNotEmpty ||
-        creds.cookie.trim().isNotEmpty ||
-        creds.customBaseUrl.trim().isNotEmpty;
-    // 未配置的本地自托管站点（如 localhost Szurubooru / Hydrus）先不占切换格，配好凭据后自动出现。
-    if (desc.capabilities.requiresCredentials && !hasCreds) continue;
 
     addedKeys.add(key);
     final existing = _pickBestSingleSiteWorkspace(

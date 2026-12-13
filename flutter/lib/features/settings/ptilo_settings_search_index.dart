@@ -60,6 +60,12 @@ const _settingsEntries = <PtiloSettingSearchEntry>[
     section: PtiloSettingSection.navigation,
   ),
   PtiloSettingSearchEntry(
+    title: '统一站点 Glyph 图标',
+    description: '默认按各站点原图标轮廓重绘为统一 Glyph 风格，关闭后恢复网站原始图标',
+    keywords: 'glyph site icon logo 站点 图标 统一 重绘 svg 原图标 切换器',
+    section: PtiloSettingSection.navigation,
+  ),
+  PtiloSettingSearchEntry(
     title: '第三种气泡（特殊界面）',
     description: '推荐画师、快速回顾、搜索与设置以悬浮气泡打开',
     keywords: 'bubble special panel 气泡 第三种气泡 特殊界面 悬浮',

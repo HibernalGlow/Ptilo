@@ -74,6 +74,7 @@ import 'package:ptilo_flutter/shell/ptilo_site_archetype.dart';
 import 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_entry_placement.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 
 part 'ptilo_mobile_recommend_feed.dart';

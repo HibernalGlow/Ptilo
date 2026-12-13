@@ -53,9 +53,14 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
           workspace: _workspaceRegistry.activeWorkspace,
           controller: _controller,
         );
-        final shellContent = PtiloActiveSiteScope(
-          site: activeSite,
-          child: PtiloWorkspaceSwitcherScope(
+        final shellContent = PtiloSiteIconStyleScope(
+          useUnifiedGlyph: _settingsStore.boolValue(
+            kPtiloUseUnifiedSiteGlyphIconsKey,
+            true,
+          ),
+          child: PtiloActiveSiteScope(
+            site: activeSite,
+            child: PtiloWorkspaceSwitcherScope(
             registry: _workspaceRegistry,
             workspaceController: _controller,
             onSwitchWorkspace: _switchActiveWorkspace,
@@ -970,6 +975,7 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
               ),
             ),
           ),
+        ),
         );
         final gestureWrapped = _withWorkspaceGestures(context, shellContent);
         final nestedBackContent = PtiloNestedBackScope(

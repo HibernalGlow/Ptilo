@@ -9,6 +9,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_site_logo.dart';
 import 'package:ptilo_flutter/shell/ptilo_ui_layout_mode.dart';
 import 'package:ptilo_flutter/shell/ptilo_virtual_top_bar_settings_page.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_entry_placement.dart';
@@ -134,6 +135,10 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       true,
     );
     final confirmExit = _store.boolValue('navigation.confirmExitEnabled', true);
+    final useUnifiedSiteGlyphs = _store.boolValue(
+      kPtiloUseUnifiedSiteGlyphIconsKey,
+      true,
+    );
 
     final isSideRail = dockStyle == PtiloDockStyle.sideRail;
     final isDockedBottom = dockStyle == PtiloDockStyle.dockedBottom;
@@ -358,6 +363,87 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       items: [
         if (workspace != null) _workspaceItem(context, workspace),
         if (showVenire) _venireItem(context, switcher, host),
+        VenireLivePreviewItem(
+          id: 'site_glyph_icons',
+          label: ptiloL10n(context, '统一站点 Glyph 图标', 'Unified Site Glyph Icons'),
+          importance: 3,
+          bentoWeight: 1.8,
+          visible: true,
+          placement: VenireLivePreviewPlacement.callout,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PtiloExpressiveToggleChip(
+                      key: const ValueKey('stage_unified_site_glyph_toggle'),
+                      label: useUnifiedSiteGlyphs
+                          ? ptiloL10n(
+                              context,
+                              '统一 Glyph 图标（按原轮廓重绘）',
+                              'Unified Glyph Icons',
+                            )
+                          : ptiloL10n(
+                              context,
+                              '使用网站原始图标',
+                              'Original Site Icons',
+                            ),
+                      icon: Icons.auto_awesome_mosaic_rounded,
+                      selected: useUnifiedSiteGlyphs,
+                      accentColor: scheme.primary,
+                      onTap: () => unawaited(
+                        _store.setValue(
+                          kPtiloUseUnifiedSiteGlyphIconsKey,
+                          !useUnifiedSiteGlyphs,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                PtiloSiteIconStyleScope(
+                  useUnifiedGlyph: useUnifiedSiteGlyphs,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final key in const [
+                        'pixiv',
+                        'danbooru',
+                        'pawchive',
+                        'e621',
+                        'sankaku',
+                        'arena',
+                      ])
+                        Container(
+                          width: 28,
+                          height: 28,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: IconTheme(
+                            data: IconThemeData(color: scheme.onSurface),
+                            child: PtiloSiteLogoMark(
+                              siteKey: key,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         VenireLivePreviewItem(
           id: 'ui_layout_mode',
           label: ptiloL10n(
