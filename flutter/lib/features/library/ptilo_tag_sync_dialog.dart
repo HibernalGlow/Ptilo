@@ -57,10 +57,11 @@ class _SyncState extends State<_TagSyncDialog> {
     try {
       await job();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         status = remote
             ? siteStrings(context).tagError
             : siteStrings(context).tagFailed;
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

@@ -13,6 +13,18 @@ String tagSourceKey(String source) {
 }
 
 extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
+  Future<PtiloArtworkItem?> pixivTagCover(String tag) async {
+    final page = await client.searchIllustrations(
+      query: tag, searchTarget: 'exact_match_for_tags',
+      sort: 'date_desc', r18Mode: 'exclude', limit: 10,
+    );
+    return _mapSummaries(page.items).where((art) =>
+      art.previewUrl.isNotEmpty && !art.isR18 &&
+      !isArtworkMuted(art) && !isBlockedByAiShield(art) &&
+      art.tags.any((name) => name.toLowerCase() == tag.toLowerCase())
+    ).firstOrNull;
+  }
+
   Map<String, String> get tagSites => {
     'pixiv': 'Pixiv',
     for (final s in sourceRegistry.all)
@@ -23,15 +35,17 @@ extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
   Set<String> tagsForSite(String source, {bool muted = false}) {
     final id = tagSourceKey(source);
     final owner = workspace;
-    if (id == 'pixiv')
+    if (id == 'pixiv') {
       return muted ? owner.mutedTags.toSet() : owner.favoriteTags;
+    }
     return owner._siteTags[id]?[muted ? 'muted' : 'favorites'] ?? const {};
   }
 
   Future<Map> _tagCall(String method, Map<String, Object?> params) async {
     final reply = await client.transport.invoke(method, params);
-    if (!reply.ok || reply.result is! Map)
+    if (!reply.ok || reply.result is! Map) {
       throw StateError(reply.error?.message ?? method);
+    }
     final data = reply.result as Map;
     return (data['data'] ?? data) as Map;
   }
@@ -109,8 +123,9 @@ extension PtiloWorkspaceSiteTags on PtiloWorkspaceController {
 
   Future<void> _applySiteTags(String id, String kind, Map data) async {
     if (_disposed) return;
-    if (data['sourceId'] != id || data['kind'] != kind)
+    if (data['sourceId'] != id || data['kind'] != kind) {
       throw StateError('Unexpected tag response');
+    }
     _tagGeneration++;
     final tags = (data['tags'] as List).cast<String>().toSet();
     if (id == 'pixiv') {

@@ -32,6 +32,31 @@ class _PanelState extends State<PtiloSiteTagPanel> {
   String? site;
   final input = TextEditingController();
   bool saving = false;
+  final _fetched = <String, PtiloArtworkItem>{};
+  final _loading = <String>{};
+
+  Future<void> _loadCover(String tag) async {
+    final c = widget.controller.workspace;
+    final account = c.activeAccountId;
+    setState(() => _loading.add(tag));
+    try {
+      final art = await c.pixivTagCover(tag);
+      if (!mounted || c.activeAccountId != account) return;
+      if (art != null) {
+        _fetched['$account:$tag'] = art;
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(siteStrings(context).tagEmpty)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(siteStrings(context).tagFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => _loading.remove(tag));
+    }
+  }
   @override
   void dispose() {
     input.dispose();
@@ -50,10 +75,11 @@ class _PanelState extends State<PtiloSiteTagPanel> {
       );
       if (mounted && enabled && input.text == tag) input.clear();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(siteStrings(context).tagFailed)));
+      }
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -84,11 +110,13 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                 art.previewUrl.isEmpty ||
                 c.isArtworkMuted(art) ||
                 c.isBlockedByAiShield(art) ||
-                art.isR18)
+                art.isR18) {
               continue;
+            }
             for (final tag in art.tags) {
-              if (wanted.remove(tag.toLowerCase()))
+              if (wanted.remove(tag.toLowerCase())) {
                 covers[tag.toLowerCase()] = art;
+              }
             }
             if (wanted.isEmpty) break;
           }
@@ -212,7 +240,10 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                 ),
                 itemBuilder: (context, index) {
                   final tag = visible[index];
-                  final art = covers[tag.toLowerCase()];
+                  final fetched = _fetched['${c.activeAccountId}:$tag'];
+                  final art = covers[tag.toLowerCase()] ??
+                      (fetched != null && !c.isArtworkMuted(fetched) &&
+                       !c.isBlockedByAiShield(fetched) ? fetched : null);
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -220,11 +251,13 @@ class _PanelState extends State<PtiloSiteTagPanel> {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: art == null
-                              ? ColoredBox(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHigh,
-                                  child: const Icon(Icons.tag_rounded),
+                              ? IconButton.filledTonal(
+                                  key: ValueKey('tag_preview_$tag'),
+                                  tooltip: s.tagSearch,
+                                  onPressed: _loading.contains(tag) ? null : () => _loadCover(tag),
+                                  icon: _loading.contains(tag)
+                                      ? const CircularProgressIndicator()
+                                      : const Icon(Icons.image_search_rounded),
                                 )
                               : PtiloAsyncImage(
                                   url: art.previewUrl,
