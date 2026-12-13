@@ -33,7 +33,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
 }) {
   final scheme = Theme.of(context).colorScheme;
   final c = controller;
-  final layout = c.layoutModeFor('search');
+  final layout = c.workspace.layoutModeFor('search');
   final activeSrc = c.sourceRegistry.byId(c.activeSearchSourceId);
   final extScopeKey = 'ext_search:${c.activeSearchSourceId}';
   final rawExternalItems = [
@@ -116,7 +116,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
                       filteredExternalArtworks,
                     ),
               onCycleLayout: () {
-                c.setLayoutModeFor('search', layout.nextSelectable);
+                c.workspace.setLayoutModeFor('search', layout.nextSelectable);
               },
               onOpenLayoutPopover: onOpenLayoutPopover,
               onRefresh: () => c.executeRemoteSearch(refresh: true),
@@ -291,6 +291,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
       ),
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
+          final c = controller.workspace;
           final spacing = resolvePtiloGridSpacing(context);
           Widget buildExternalCard(
             ({MediaWork work, PtiloArtworkItem art}) entry,
@@ -325,8 +326,10 @@ List<Widget> buildPtiloSearchExternalSlivers({
                     ? PtiloCardAspectMode.portrait
                     : c.cardAspectMode,
               ),
-              favoriteTags: c.favoriteTags,
-              blockedTags: c.mutedTags.toSet(),
+              favoriteTags: c.tagsForSite(art.sourceId),
+              blockedTags: c.tagsForSite(art.sourceId, muted: true),
+              onToggleFavoriteTag: (tag) => c.toggleSiteTag(art.sourceId, tag),
+              onToggleMuteTag: (tag) => c.toggleSiteTag(art.sourceId, tag, muted: true),
               onOpenDetail: () => onOpenDetail(art),
               onToggleBookmark: () => c.toggleBookmark(art),
               onOpenArtist: () {
@@ -359,12 +362,12 @@ List<Widget> buildPtiloSearchExternalSlivers({
               width: constraints.crossAxisExtent,
               spacing: spacing,
               client: c.client,
-              sourcePrefix: 'ext_${c.activeSearchSourceId}',
+              sourcePrefix: 'ext_${controller.activeSearchSourceId}',
               bookmarkCue: c.bookmarkCue,
               isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
               isKept: (art) => c.keptIds.contains(art.numericId),
-              favoriteTags: c.favoriteTags,
-              blockedTags: c.mutedTags.toSet(),
+              favoriteTags: c.tagsForSite(c.activeSearchSourceId),
+              blockedTags: c.tagsForSite(c.activeSearchSourceId, muted: true),
               metaBadgeOf: (art) => metaById[art.id],
               onOpenDetail: onOpenDetail,
               onToggleBookmark: c.toggleBookmark,

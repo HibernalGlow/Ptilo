@@ -86,7 +86,7 @@ class PtiloCollectionFilterButton extends StatelessWidget {
         ),
       ];
 
-  void _openSheet(BuildContext context) {
+  void openSheet(BuildContext context) {
     final current = controller.collectionFilterFor(scopeKey);
     showPtiloCollectionFilterSheet(
       context,
@@ -182,7 +182,7 @@ class PtiloCollectionFilterButton extends StatelessWidget {
         checked: ranking
             ? null
             : rules.length > 1 || rules.any((rule) => rule.field == 'formula'),
-        onPressed: onAdvancedSort ?? () => _openSheet(context),
+        onPressed: onAdvancedSort ?? () => openSheet(context),
       ),
     ];
   }
@@ -213,7 +213,7 @@ class PtiloCollectionFilterButton extends StatelessWidget {
           key: ValueKey('ptilo_collection_sort_advanced_$scopeKey'),
           icon: Icons.tune_rounded,
           label: '多条件优先级排序…',
-          onPressed: () => _openSheet(context),
+          onPressed: () => openSheet(context),
         ),
       ],
       child: compact
@@ -325,7 +325,7 @@ class PtiloCollectionFilterButton extends StatelessWidget {
                         foregroundColor: scheme.onPrimaryContainer,
                       )
                     : null,
-                onPressed: () => _openSheet(context),
+                onPressed: () => openSheet(context),
                 icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
               ),
             ),
@@ -337,7 +337,7 @@ class PtiloCollectionFilterButton extends StatelessWidget {
             label: text,
             selectedColor: scheme.primaryContainer,
             selectedForegroundColor: scheme.onPrimaryContainer,
-            onTap: () => _openSheet(context),
+            onTap: () => openSheet(context),
           );
 
     if (!showQuickSort) return filterTrigger;

@@ -208,12 +208,14 @@ class PtiloSearchLocalTabContent extends StatefulWidget {
     required this.controller,
     required this.onGoToSearch,
     required this.onApplyPreset,
+    this.asSliver = false,
     this.onOpenDetail,
     this.onOpenArtist,
   });
 
   final PtiloWorkspaceController controller;
   final VoidCallback onGoToSearch;
+  final bool asSliver;
   final ValueChanged<PtiloSearchPreset> onApplyPreset;
   final ValueChanged<PtiloArtworkItem>? onOpenDetail;
   final void Function(String artistId, String artistName)? onOpenArtist;
@@ -243,48 +245,45 @@ class _PtiloSearchLocalTabContentState
             orElse: () => presets.first,
           );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (heroPreset != null && _entered)
-          PtiloLocalRankingCollectedBoard(
-            controller: controller,
-            preset: heroPreset,
-            onBackToList: () => setState(() => _entered = false),
-            onOpenDetail: widget.onOpenDetail,
-            onOpenArtist: widget.onOpenArtist,
-          )
-        else
-          PtiloSearchWidgetCardShell(
-            widgetId: 'local_ranking_strip',
-            icon: Icons.leaderboard_rounded,
-            title: '选择本地热度预设',
-            subtitle: '先选定预设再加载榜单与恢复阅读进度',
-            badgeText: presets.isNotEmpty ? '${presets.length} 个' : null,
-            accentRole: WidgetAccentRole.secondary,
-            child: presets.isEmpty
-                ? VenireAdaptiveActionBanner(
-                    breakpoint: 420,
-                    backgroundColor: Colors.transparent,
-                    padding: EdgeInsets.zero,
-                    message: '暂无搜索预设。请先在「搜索」中保存预设，即可在此切换并生成本地热度榜。',
-                    messageStyle: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: scheme.onSurfaceVariant),
-                    actions: [
-                      FilledButton.tonal(
-                        onPressed: onGoToSearch,
-                        child: const Text('去搜索'),
-                      ),
-                    ],
-                  )
-                : PtiloLocalRankingPresetSelector(
-                    controller: controller,
-                    heroPreset: heroPreset!,
-                    onSelected: (_) => setState(() => _entered = true),
-                  ),
-          ),
-      ],
+    if (heroPreset != null && _entered) {
+      return PtiloLocalRankingCollectedBoard(
+        controller: controller,
+        preset: heroPreset,
+        asSliver: widget.asSliver,
+        onBackToList: () => setState(() => _entered = false),
+        onOpenDetail: widget.onOpenDetail,
+        onOpenArtist: widget.onOpenArtist,
+      );
+    }
+    final selector = PtiloSearchWidgetCardShell(
+      widgetId: 'local_ranking_strip',
+      icon: Icons.leaderboard_rounded,
+      title: '选择本地热度预设',
+      subtitle: '先选定预设再加载榜单与恢复阅读进度',
+      badgeText: presets.isNotEmpty ? '${presets.length} 个' : null,
+      accentRole: WidgetAccentRole.secondary,
+      child: presets.isEmpty
+          ? VenireAdaptiveActionBanner(
+              breakpoint: 420,
+              backgroundColor: Colors.transparent,
+              padding: EdgeInsets.zero,
+              message: '暂无搜索预设。请先在「搜索」中保存预设，即可在此切换并生成本地热度榜。',
+              messageStyle: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
+              actions: [
+                FilledButton.tonal(
+                  onPressed: onGoToSearch,
+                  child: const Text('去搜索'),
+                ),
+              ],
+            )
+          : PtiloLocalRankingPresetSelector(
+              controller: controller,
+              heroPreset: heroPreset!,
+              onSelected: (_) => setState(() => _entered = true),
+            ),
     );
+    return widget.asSliver ? SliverToBoxAdapter(child: selector) : selector;
   }
 }
 

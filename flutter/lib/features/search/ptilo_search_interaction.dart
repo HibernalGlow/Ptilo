@@ -14,6 +14,7 @@ mixin _SearchInteraction on State<PtiloSearchView> {
   void initState() {
     super.initState();
     _isLocalTab = widget.initialLocalTab;
+    _searchMode = widget.controller.searchMode;
     _queryController = TextEditingController(
       text: widget.controller.searchQuery,
     );
@@ -90,11 +91,11 @@ mixin _SearchInteraction on State<PtiloSearchView> {
               ),
         );
       case PtiloSearchSmartRouteKind.novel:
-        c.openNovelBubble(ptiloNovelPlaceholderArtwork(id));
+        c.workspace.openNovelBubble(ptiloNovelPlaceholderArtwork(id));
       case PtiloSearchSmartRouteKind.novelSeries:
         showPtiloNovelSeriesWorkspaceSheet(
           context,
-          controller: c,
+          controller: c.workspace,
           seriesTitle: 'Series #$id',
           seriesId: id,
         );
@@ -275,7 +276,7 @@ mixin _SearchInteraction on State<PtiloSearchView> {
   }
 
   void _cycleSearchLayout(PtiloWorkspaceController c) {
-    c.setLayoutModeFor('search', c.layoutModeFor('search').nextSelectable);
+    c.workspace.setLayoutModeFor('search', c.workspace.layoutModeFor('search').nextSelectable);
   }
 
   String _pinnedSearchWorkspaceId(PtiloWorkspaceController c) {

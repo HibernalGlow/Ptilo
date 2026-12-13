@@ -5,8 +5,6 @@ List<Widget> _pixivResultSlivers({
   required PtiloSearchView view,
   required double horizontalPad,
   required int searchMode,
-  required bool isCompact,
-  required int activeResultCount,
   required String? activeNextCursor,
   required List<PtiloArtworkItem> results,
   required ValueChanged<int> selectSearchMode,
@@ -16,69 +14,26 @@ List<Widget> _pixivResultSlivers({
 }) {
   final c = view.controller;
   return [
-    SliverPadding(
-      padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 10),
-      sliver: SliverToBoxAdapter(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (c.lastSearchError != null) ...[
-              VenireStatusBanner(
-                key: const ValueKey('ptilo_pixiv_search_error_card'),
-                tone: VenireTone.error,
-                icon: Icons.error_outline_rounded,
-                title: c.lastSearchError!,
-                action: FilledButton.tonal(
-                  key: const ValueKey('ptilo_pixiv_search_retry_btn'),
-                  onPressed: c.loadingSearch
-                      ? null
-                      : () => c.executeRemoteSearch(
-                          refresh: true,
-                          mode: searchMode,
-                        ),
-                  child: Text(t.ptilo.retry),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (isCompact)
-              PtiloSearchResultsTitleRow(
-                title: t.ptilo.search_results_results_length(
-                  ph1: activeResultCount,
-                ),
-                quickReviewLabel: t.ptilo.quick_review,
-                onQuickReview:
-                    searchMode == 0 && results.isNotEmpty && !c.loadingSearch
-                    ? () => openPtiloScopedQuickReview(
-                        context,
-                        controller: c,
-                        works: results,
-                        title: c.searchQuery.isEmpty
-                            ? t.ptilo.quick_review
-                            : c.searchQuery,
-                        onOpenDetail: view.onOpenDetail,
-                      )
-                    : null,
-                handoffLabel: t.ptilo.reader_handoff_search,
-                onHandoff:
-                    searchMode == 0 &&
-                        results.isNotEmpty &&
-                        !c.loadingSearch &&
-                        view.onHandoffWorks != null
-                    ? () => view.onHandoffWorks!(
-                        PtiloReaderWorks(
-                          title: c.searchQuery,
-                          items: results,
-                          cursor: c.searchNextCursor,
-                          loadPage: c.captureReaderSearchPages(),
-                        ),
-                      )
-                    : null,
-              ),
-          ],
+    if (c.lastSearchError != null)
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 10),
+        sliver: SliverToBoxAdapter(
+          child: VenireStatusBanner(
+            key: const ValueKey('ptilo_pixiv_search_error_card'),
+            tone: VenireTone.error,
+            icon: Icons.error_outline_rounded,
+            title: c.lastSearchError!,
+            action: FilledButton.tonal(
+              key: const ValueKey('ptilo_pixiv_search_retry_btn'),
+              onPressed: c.loadingSearch
+                  ? null
+                  : () =>
+                        c.executeRemoteSearch(refresh: true, mode: searchMode),
+              child: Text(t.ptilo.retry),
+            ),
+          ),
         ),
       ),
-    ),
     if (searchMode == 1)
       SliverPadding(
         padding: EdgeInsets.fromLTRB(
@@ -97,7 +52,7 @@ List<Widget> _pixivResultSlivers({
             : PtiloSearchUserResultsSliver(
                 users: c.remoteSearchUsers,
                 fallbackArtworks: results,
-                controller: c,
+                controller: c.workspace,
                 onOpenArtist: handleOpenArtist,
                 onFilterByArtist: (artistId, artistName) {
                   c.addSearchArtistFilter(artistId, artistName);
@@ -122,9 +77,9 @@ List<Widget> _pixivResultSlivers({
               )
             : PtiloSearchNovelResultsSliver(
                 novels: c.searchResultNovels,
-                controller: c,
+                controller: c.workspace,
                 onOpenNovel: (novel) {
-                  c.loadNovelContent(novel.id);
+                  c.workspace.loadNovelContent(novel.id);
                   view.onOpenDetail(novel);
                 },
                 onSearchTag: searchWithTerm,
@@ -154,6 +109,7 @@ List<Widget> _pixivResultSlivers({
         ),
         sliver: SliverLayoutBuilder(
           builder: (context, constraints) {
+            final c = view.controller.workspace;
             final layout = c.layoutModeFor('search');
             final spacing = resolvePtiloGridSpacing(context);
             Widget buildCard(PtiloArtworkItem art) => PtiloOverlayArtworkCard(

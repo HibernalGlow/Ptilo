@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import '../../shell/ptilo_site_strings.dart';
-import '../../shell/ptilo_workspace_switcher.dart';
+import 'ptilo_search_result_menus.dart';
 import '../../workspace/ptilo_site_protocol.dart';
 import '../../workspace/ptilo_workspace_controller.dart';
-import '../discover/ptilo_masonry_grid.dart';
+import 'ptilo_search_compact_and_results.dart';
 import '../settings/ptilo_site_login_dialog.dart';
 import 'ptilo_collection_filter_bar.dart';
 
@@ -119,26 +119,6 @@ class PtiloExternalCapabilityControlBar extends StatelessWidget {
     }
   }
 
-  Widget _layout(BuildContext context) => Builder(
-    builder: (anchor) => VenireActionIconButton(
-      key: const ValueKey('ptilo_search_layout_toggle_btn'),
-      tooltip: siteStrings(context).layoutDensity,
-      icon: Icon(switch (controller.layoutModeFor('search')) {
-        PtiloFeedLayoutMode.masonry => Icons.dashboard_outlined,
-        PtiloFeedLayoutMode.grid => Icons.grid_view_rounded,
-        PtiloFeedLayoutMode.stream => Icons.view_agenda_outlined,
-      }),
-      onPressed: onCycleLayout,
-      onLongPress: onOpenLayoutPopover == null
-          ? null
-          : () => onOpenLayoutPopover!(() {
-              final box = anchor.findRenderObject() as RenderBox?;
-              if (box == null || !box.hasSize) return null;
-              return box.localToGlobal(Offset.zero) & box.size;
-            }),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final c = controller;
@@ -168,7 +148,11 @@ class PtiloExternalCapabilityControlBar extends StatelessWidget {
         final actions = [
           ?collect,
           ...resultActions,
-          _layout(context),
+          PtiloSearchLayoutToggleButton(
+            layoutMode: c.layoutModeFor('search'),
+            onCycleLayout: onCycleLayout,
+            onOpenLayoutPopover: onOpenLayoutPopover,
+          ),
           if (!compact)
             VenireActionIconButton(
               key: const ValueKey('ptilo_ext_controls_refresh_btn'),
@@ -184,7 +168,15 @@ class PtiloExternalCapabilityControlBar extends StatelessWidget {
             Row(
               spacing: compact ? 3 : 8,
               children: [
-                Flexible(flex: 11, child: _sourceMenu(context, compact)),
+                Flexible(
+                  flex: 11,
+                  child: buildSearchSourceMenu(
+                    context,
+                    controller: controller,
+                    compact: compact,
+                    onOpenSourceTools: onOpenSourceTools,
+                  ),
+                ),
                 Flexible(
                   flex: compact ? 15 : 12,
                   child: _sortMenu(context, filter, compact),
