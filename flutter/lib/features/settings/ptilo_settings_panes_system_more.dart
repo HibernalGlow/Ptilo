@@ -21,189 +21,20 @@ class PtiloFavoritesExplorerPane extends StatefulWidget {
 
 class _PtiloFavoritesExplorerPaneState
     extends State<PtiloFavoritesExplorerPane> {
-  int _topMode = 0; // 0: 收藏, 1: 屏蔽
-  int _subTab = 0; // 0: 标签, 1: 画师, 2: 作品, 3: 筛选
-  final TextEditingController _searchCtrl = TextEditingController();
-  String _query = '';
-
   @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final tags = _topMode == 0
-        ? widget.controller.favoriteTags
-        : widget.controller.mutedTags;
-    final filtered = _query.trim().isEmpty
-        ? tags
-        : tags
-              .where(
-                (e) => e.toLowerCase().contains(_query.trim().toLowerCase()),
-              )
-              .toList(growable: false);
-
-    return VenireExpressiveThemeBridge(
-      child: Material(
-        color: ptiloSettingsPaneBackground(scheme),
-        child: ListView(
-          key: const ValueKey('settings_pane_favorites'),
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 110),
-          children: [
-            if (widget.onBack != null) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: IconButton.filledTonal(
-                  onPressed: widget.onBack,
-                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
-                  tooltip: t.ptilo.back,
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            Text(
-              ptiloL10n(context, '标签探索器', 'Tag Explorer'),
-              style: tt.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              ptiloL10n(
-                context,
-                '收藏标签的个人索引',
-                'Personal index of favorite tags',
-              ),
-              style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: 14),
-            PtiloConnectedPillGroup<int>(
-              keyPrefix: 'fav_top_mode',
-              selectedValue: _topMode,
-              onSelected: (v) => setState(() => _topMode = v),
-              options: [
-                (value: 0, label: t.ptilo.bookmark, icon: null),
-                (
-                  value: 1,
-                  label: ptiloL10n(context, '屏蔽', 'Muted'),
-                  icon: null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: PtiloConnectedPillGroup<int>(
-                    keyPrefix: 'fav_sub_tab',
-                    selectedValue: _subTab,
-                    onSelected: (v) => setState(() => _subTab = v),
-                    options: [
-                      (
-                        value: 0,
-                        label: ptiloSettingTranslations(context).ptilo.tags,
-                        icon: null,
-                      ),
-                      (
-                        value: 1,
-                        label: ptiloL10n(context, '画师', 'Artists'),
-                        icon: null,
-                      ),
-                      (
-                        value: 2,
-                        label: ptiloL10n(context, '作品', 'Works'),
-                        icon: null,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                TextButton(
-                  key: const ValueKey('fav_sub_tab_3'),
-                  onPressed: () => setState(() => _subTab = 3),
-                  child: Text(ptiloL10n(context, '筛选', 'Filter')),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Text(
-                ptiloL10n(context, '插画 · 公开', 'Illustrations · Public'),
-                style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: SearchBar(
-                    controller: _searchCtrl,
-                    onChanged: (v) => setState(() => _query = v),
-                    hintText: ptiloL10n(context, '搜索标签...', 'Search tags...'),
-                    constraints: const BoxConstraints(
-                      minHeight: 42,
-                      maxHeight: 42,
-                    ),
-                    elevation: const WidgetStatePropertyAll(0),
-                    backgroundColor: WidgetStatePropertyAll(
-                      scheme.surfaceContainerHigh,
-                    ),
-                    leading: GlyphIcon(AppGlyphs.search, size: 18, color: scheme.onSurfaceVariant),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.tonal(
-                  onPressed: () => setState(() {}),
-                  child: Text(ptiloL10n(context, '索引', 'Index')),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '${filtered.length} / ${tags.length} ${ptiloL10n(context, '个 · 原始标签与 Pixiv 收藏分类', 'items · tags & Pixiv bookmark categories')}',
-              style: tt.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (filtered.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  _topMode == 0
-                      ? ptiloL10n(context, '还没有收藏标签', 'No favorite tags yet')
-                      : t.ptilo.no_muted_tags_yet,
-                  style: tt.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              )
-            else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final tag in filtered)
-                    ActionChip(
-                      label: Text(
-                        tag.startsWith('#') ? tag : '#$tag',
-                      ),
-                      onPressed: () {},
-                    ),
-                ],
-              ),
-          ],
-        ),
+  Widget build(BuildContext context) => ListView(
+    key: const ValueKey('settings_pane_favorites'),
+    padding: const EdgeInsets.fromLTRB(22, 20, 22, 110),
+    children: [
+      if (widget.onBack != null) Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: BackButton(onPressed: widget.onBack),
       ),
-    );
-  }
+      PtiloSiteTagPanel(controller: widget.controller, showMode: true),
+    ],
+  );
 }
 
-/// 1:1 复刻原版 `43_settings_backup_restore` (`BackupRestoreDetailPane.kt`)。
 class PtiloBackupRestorePane extends StatefulWidget {
   const PtiloBackupRestorePane({
     super.key,

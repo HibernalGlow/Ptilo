@@ -16,7 +16,7 @@ export 'package:ptilo_flutter/features/settings/ptilo_widget_board_defaults.dart
 const ptiloCompleteBatchAdvancesKey = 'ptiloExtensions.completeBatchAdvances';
 
 /// Ptilo 设置真源状态机：
-/// 通过 Ptilo 后端读取和写入 `settings.export` / `settings.import` / `settings.set` / `settings.get`，
+/// 通过 Ptilo 后端读取和写入 `settings.export` / `settings.import` / `settings.set`，
 /// 禁止仅在 Dart 内存中维护假状态。
 class PtiloSettingsStore extends ChangeNotifier {
   PtiloSettingsStore({required this.client});
@@ -25,7 +25,7 @@ class PtiloSettingsStore extends ChangeNotifier {
   VoidCallback? onSettingsPersisted;
 
   bool _hydrated = false;
-  bool _loading = false;
+  Future<void>? _hydrating;
   bool _disposed = false;
   String? _lastError;
   String? _lastDiagnosticsJson;
@@ -73,7 +73,7 @@ class PtiloSettingsStore extends ChangeNotifier {
   };
 
   bool get hydrated => _hydrated;
-  bool get loading => _loading;
+  bool get loading => _hydrating != null;
   String? get lastError => _lastError;
   String? get lastDiagnosticsJson => _lastDiagnosticsJson;
   bool get runningDiagnostics => _runningDiagnostics;
@@ -195,15 +195,20 @@ class PtiloSettingsStore extends ChangeNotifier {
   }
 
   /// 启动或进入设置/我的页面时从 Ptilo 后端拉取完整 `PtiloSettings` JSON 快照。
-  Future<void> hydrate() async {
-    if (_loading) return;
-    _loading = true;
+  Future<void> hydrate() => _hydrating ??= _loadSnapshot();
+
+  /// Startup consumers share the same in-flight or completed read.
+  Future<void> ensureHydrated() =>
+      _hydrating ?? (_hydrated ? Future<void>.value() : hydrate());
+
+  Future<void> _loadSnapshot() async {
     _lastError = null;
     _boardsEditedDuringHydrate = false;
     final localChanges = _changesDuringHydrate = {};
     scheduleMicrotask(_safeNotify);
     try {
       await _settingsWrites;
+      if (!client.transport.isConnected) await client.connect();
       final exported = await client.exportSettingsJson();
       if (exported.trim().isNotEmpty) {
         final decoded = jsonDecode(exported);
@@ -211,7 +216,8 @@ class PtiloSettingsStore extends ChangeNotifier {
           final map = decoded.cast<String, Object?>();
           _rawSnapshot
             ..clear()
-            ..addAll(map);
+            ..addAll(map)
+            ..remove('ptiloAccount');
           _kvCache.clear();
           _flattenIntoKvCache(map);
           if (!_boardsEditedDuringHydrate) {
@@ -219,65 +225,9 @@ class PtiloSettingsStore extends ChangeNotifier {
           }
         }
       }
-      if (!_boardsEditedDuringHydrate) {
+      if (!_boardsEditedDuringHydrate &&
+          _readNested('ptiloExtensions.widgetBoards') is! Map) {
         await _hydrateMePlacementsFromRust();
-      }
-      for (final key in [
-        'ui.theme',
-        'media.playerBackend',
-        'media.hardwareDecode',
-        'media.deinterlace',
-        'media.autoplay',
-        'media.controlsPinned',
-        'media.videoFit',
-        'ui.language',
-        ptiloCompleteBatchAdvancesKey,
-        'quickReview.autoEnterReview',
-        'quickReview.controlConfig',
-        'quickReview.presentation',
-        'quickReview.layout',
-        'appearance.activeThemePresetId',
-        'appearance.themePackId',
-        'appearance.appTheme',
-        'appearance.blackTheme',
-        'network.directConnect',
-        'network.useSecureDns',
-        'network.imageHostMode',
-        'network.direct_connect',
-        'network.secure_dns',
-        'network.image_host_mode',
-        'download.concurrent',
-        'download.dir',
-        'navigation.topBarCustomization',
-        'navigation.siteDockLayouts',
-        'navigation.tabLayers',
-        'navigation.layeredIcons',
-        'navigation.mobileBubblePlacement',
-        'navigation.workspaceEntryPlacementMobile',
-        'navigation.workspaceEntryPlacementDesktop',
-        'navigation.uiLayoutMode',
-        'detail.toolbarCustomization',
-        'contextMenu.layout.ptilo_detail_more',
-        'cards.cardTagDisplayMode',
-        'cards.cardShowTags',
-        'cards.masonryHorizontalMode',
-        'cards.masonryHoverMagnifier',
-        'cards.socialHorizontalMode',
-        'cards.detailPresentationStyle',
-        'cards.detailSidebarSide',
-        'cards.detailSidebarPinned',
-        'cards.detailSidebarWidthDp',
-        'cards.detailSidebarPlaceholderEnabled',
-        'detail.sidebarWidth',
-        'danmaku.enabled',
-        'danmaku.showInDetail',
-        'danmaku.displayArea',
-        'danmaku.globalAlpha',
-      ]) {
-        try {
-          final v = await client.getSetting(key);
-          if (v != null) _kvCache[key] = v;
-        } catch (_) {}
       }
       _hydrated = true;
     } catch (e) {
@@ -285,7 +235,7 @@ class PtiloSettingsStore extends ChangeNotifier {
     } finally {
       _changesDuringHydrate = null;
       _cacheChanges(localChanges);
-      _loading = false;
+      _hydrating = null;
       _safeNotify();
     }
   }
@@ -363,11 +313,6 @@ class PtiloSettingsStore extends ChangeNotifier {
       final val = entry.value;
       if (val == null || entry.key == 'ptiloAccount') continue;
       if (val is Map) {
-        // settings.export expands JSON blobs. Keep navigation maps available
-        // as a whole even when settings.get is unavailable during restore.
-        if (key == 'navigation.tabLayers' || key == 'navigation.siteDockLayouts') {
-          _kvCache[key] = _encodeKvValue(val);
-        }
         _flattenIntoKvCache(val.cast<String, Object?>(), key);
       } else if (key.contains('.')) {
         _kvCache[key] = _encodeKvValue(val);

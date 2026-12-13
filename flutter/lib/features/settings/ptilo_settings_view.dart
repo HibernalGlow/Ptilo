@@ -19,6 +19,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_special_panel_bubble_actions.dart';
@@ -459,6 +460,8 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
     final titleWidget = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        const PtiloPageBadge(PtiloTopBarPageIds.settings),
+        const SizedBox(width: 8),
         Flexible(
           child: Text(
             t.ptilo.settings,

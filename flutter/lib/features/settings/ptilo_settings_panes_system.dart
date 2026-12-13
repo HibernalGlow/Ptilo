@@ -15,7 +15,7 @@ import 'package:ptilo_flutter/features/downloads/ptilo_download_path_planner_car
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_fushi_media_player_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
-import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_card.dart';
+import 'package:ptilo_flutter/features/library/ptilo_site_tag_panel.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_ai_translate_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_mute_live_stage.dart';
@@ -61,7 +61,6 @@ class PtiloSystemSettingsDetailPane extends StatefulWidget {
 
 class _PtiloSystemSettingsDetailPaneState
     extends State<PtiloSystemSettingsDetailPane> {
-  final TextEditingController _muteTagCtrl = TextEditingController();
   final TextEditingController _dirCtrl = TextEditingController();
   final List<GlobalKey> _jumpKeys = List.generate(4, (_) => GlobalKey());
 
@@ -73,7 +72,6 @@ class _PtiloSystemSettingsDetailPaneState
 
   @override
   void dispose() {
-    _muteTagCtrl.dispose();
     _dirCtrl.dispose();
     super.dispose();
   }
@@ -568,77 +566,12 @@ class _PtiloSystemSettingsDetailPaneState
     ];
   }
 
-  List<Widget> _buildMutePane(BuildContext context) {
-    final store = widget.settingsStore;
-    final scheme = Theme.of(context).colorScheme;
-
-    return [
-      VenireSettingsWideSlot(
-        child: PtiloMuteLiveStage(
-          controller: widget.controller,
-          settingsStore: store,
-        ),
-      ),
-      PtiloSettingsGroupCard(
-        title: ptiloL10n(context, '自定义屏蔽标签', 'Custom Muted Tags'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('ptilo_settings_mute_input'),
-                    controller: _muteTagCtrl,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: scheme.surfaceContainerHigh,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      hintText: ptiloL10n(
-                        context,
-                        '输入要屏蔽的标签...',
-                        'Enter tag to mute...',
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.tonal(
-                  onPressed: () async {
-                    final tag = _muteTagCtrl.text.trim();
-                    if (tag.isEmpty) return;
-                    await widget.controller.addMuteTag(tag);
-                    _muteTagCtrl.clear();
-                  },
-                  child: Text('+ ${t.ptilo.add}'),
-                ),
-              ],
-            ),
-            if (widget.controller.mutedTags.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final tag in widget.controller.mutedTags)
-                    InputChip(
-                      side: BorderSide.none,
-                      backgroundColor: scheme.secondaryContainer,
-                      shape: const StadiumBorder(),
-                      label: Text('#$tag'),
-                      onDeleted: () => widget.controller.removeMuteTag(tag),
-                    ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-      PtiloPawchiveAccountCard(settingsStore: store),
-    ];
-  }
+  List<Widget> _buildMutePane(BuildContext context) => [
+    VenireSettingsWideSlot(
+      child: PtiloMuteLiveStage(controller: widget.controller, settingsStore: widget.settingsStore),
+    ),
+    VenireSettingsWideSlot(
+      child: PtiloSiteTagPanel(controller: widget.controller, initialMuted: true, showMode: true),
+    ),
+  ];
 }
