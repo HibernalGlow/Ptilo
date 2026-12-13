@@ -8,7 +8,6 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STD;
 use ptilo_contracts::PtiloError;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use reqwest::redirect::Policy;
 use rustls::client::EchConfig;
 use rustls::crypto::aws_lc_rs::hpke::ALL_SUPPORTED_SUITES;
 use rustls::pki_types::EchConfigListBytes;
@@ -20,7 +19,8 @@ use crate::direct_config::{
     ACCOUNTS_HOST, APP_API_HOST, EffectiveNetworkConfig, IMAGE_HOST, OAUTH_HOST, STATIC_IMAGE_HOST,
     WEB_HOST, is_official_pixiv_host,
 };
-use crate::direct_tls::build_standard_tls_config;
+mod bootstrap;
+pub use bootstrap::build_doh_bootstrap_client;
 
 pub const ALIDNS_PRIMARY_DOH: &str = "https://223.5.5.5/resolve";
 pub const DNSPOD_PRIMARY_DOH: &str = "https://1.12.12.12/dns-query";
@@ -263,59 +263,6 @@ pub fn is_supported_ech_config_list(bytes: &[u8]) -> bool {
     has_v18
 }
 
-pub fn build_doh_bootstrap_client(
-    bind_interface: Option<&str>,
-) -> Result<reqwest::Client, PtiloError> {
-    let mut builder = reqwest::Client::builder()
-        .no_proxy()
-        .https_only(true)
-        .redirect(Policy::none())
-        .connect_timeout(Duration::from_secs(4))
-        .timeout(Duration::from_secs(5))
-        .tls_backend_preconfigured(build_standard_tls_config());
-
-    // Pre-pin known Cloudflare DoH domain if someone configures its hostname.
-    if let (Ok(a), Ok(b)) = (
-        "104.16.248.249:443".parse::<SocketAddr>(),
-        "104.16.249.249:443".parse::<SocketAddr>(),
-    ) {
-        builder = builder.resolve_to_addrs("1dot1dot1dot1.cloudflare-dns.com", &[a, b]);
-    }
-
-    #[cfg(any(
-        target_os = "android",
-        target_os = "fuchsia",
-        target_os = "illumos",
-        target_os = "ios",
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "solaris",
-        target_os = "tvos",
-        target_os = "visionos",
-        target_os = "watchos",
-    ))]
-    if let Some(iface) = bind_interface.map(str::trim).filter(|s| !s.is_empty()) {
-        builder = builder.interface(iface);
-    }
-    #[cfg(not(any(
-        target_os = "android",
-        target_os = "fuchsia",
-        target_os = "illumos",
-        target_os = "ios",
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "solaris",
-        target_os = "tvos",
-        target_os = "visionos",
-        target_os = "watchos",
-    )))]
-    let _ = bind_interface;
-
-    builder.build().map_err(|e| PtiloError::Internal {
-        message: format!("failed to build DoH bootstrap client: {e}"),
-    })
-}
-
 pub struct DirectDnsService {
     dns_cache: RwLock<HashMap<(String, String), CachedDnsEntry>>,
     ech_cache: RwLock<Option<CachedEchConfig>>,
@@ -405,7 +352,15 @@ impl DirectDnsService {
 
         let is_pixiv = is_official_pixiv_host(&norm);
         if !is_pixiv {
-            return system_lookup_ipv4_first(&norm).await;
+            let mut ips = system_lookup_ipv4_first(&norm).await;
+            if !cfg.force_direct() || ips.is_empty() {
+                return ips;
+            }
+            ips.retain(|ip| !bootstrap::fake_ip(*ip));
+            if !ips.is_empty() || !cfg.use_secure_dns {
+                return ips;
+            }
+            // A mirror with only fake answers needs a real address on the bound interface.
         }
 
         let lookup_name = if cfg.direct_connect {

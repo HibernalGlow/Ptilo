@@ -55,7 +55,10 @@ async fn probe_origin(ip: IpAddr, cfg: &EffectiveNetworkConfig) -> bool {
         .tls_backend_preconfigured(build_no_sni_tls_config_http1(false))
         .resolve(IMAGE_HOST, SocketAddr::new(ip, 443));
     if cfg.bypass_system_proxy {
-        builder = builder.no_proxy();
+        builder = crate::direct_config::interface::bind(
+            builder.no_proxy(),
+            cfg.bind_interface.as_deref(),
+        );
     }
     let Ok(client) = builder.build() else {
         return false;

@@ -5,6 +5,8 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+pub(crate) mod interface;
+
 pub const APP_API_HOST: &str = "app-api.pixiv.net";
 pub const OAUTH_HOST: &str = "oauth.secure.pixiv.net";
 pub const WEB_HOST: &str = "www.pixiv.net";
@@ -208,7 +210,7 @@ impl Default for EffectiveNetworkConfig {
             doh_endpoint: None,
             ech_lookup_url: None,
             bypass_sni_hosts: BTreeMap::new(),
-            bind_interface: env_bind_interface(),
+            bind_interface: env_bind_interface().or_else(interface::primary),
             bypass_system_proxy: true,
         }
     }
@@ -328,7 +330,19 @@ impl EffectiveNetworkConfig {
         if let Some(raw_hosts) = read_str_kv(kv, &["network.bypassSniHosts"]) {
             cfg.bypass_sni_hosts = parse_bypass_sni_hosts(&raw_hosts);
         }
+        if !cfg.force_direct() {
+            cfg.bind_interface = env_bind_interface();
+        }
         cfg
+    }
+
+    pub fn force_direct(&self) -> bool {
+        self.direct_connect && self.bypass_system_proxy
+    }
+
+    pub(crate) fn bypass_proxy(&self, direct_tier: bool) -> bool {
+        self.desktop_proxy_type == DesktopProxyType::Direct
+            || ((self.direct_connect || direct_tier) && self.bypass_system_proxy)
     }
 
     pub fn bypass_proxy_for_diagnostics(&self) -> Self {
@@ -344,6 +358,7 @@ impl EffectiveNetworkConfig {
             app_api_proxy: String::new(),
             desktop_proxy_type: DesktopProxyType::Direct,
             bypass_system_proxy: true,
+            bind_interface: self.bind_interface.clone().or_else(interface::primary),
             ..self.clone()
         }
     }
@@ -377,16 +392,20 @@ impl EffectiveNetworkConfig {
         }
     }
 
-    pub fn resolve_plan(&self, target: PixivNetworkTarget) -> TargetTransportPlan {
-        let requested_mode = self.mode_for(target);
+    pub fn active_proxy_url(&self) -> Option<String> {
         // 对齐 pixiv-shaft：直连开启且绕过代理时，桌面代理（HTTP/SOCKS5）一律不生效；
         // 否则保存过的 127.0.0.1:7890 会在代理软件关闭后让所有请求失败。
-        // App API 反代与直连共存（同 shaft 的 AppApiProxyInterceptor）。
-        let explicit_proxy = if self.direct_connect && self.bypass_system_proxy {
+        if self.force_direct() {
             None
         } else {
             self.explicit_proxy_url()
-        };
+        }
+    }
+
+    pub fn resolve_plan(&self, target: PixivNetworkTarget) -> TargetTransportPlan {
+        let requested_mode = self.mode_for(target);
+        let explicit_proxy = self.active_proxy_url();
+        // App API 反代与直连共存（同 shaft 的 AppApiProxyInterceptor）。
         let reverse_proxy = !self.app_api_proxy.trim().is_empty()
             && matches!(
                 target,

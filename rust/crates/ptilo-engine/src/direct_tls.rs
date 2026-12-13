@@ -97,6 +97,7 @@ impl PixivDirectTransport {
     /// Call when the mobile device switches networks (Wi-Fi <-> 5G / VPN toggle).
     /// Clears stale DNS/ECH caches, resets route-tier cooldowns, and drops old sockets.
     pub async fn on_network_change(&self) {
+        crate::direct_config::interface::invalidate();
         self.tuner.reset();
         self.dns.clear_caches().await;
         self.clients.write().await.clear();
@@ -301,10 +302,6 @@ impl PixivDirectTransport {
                         cfg.clone(),
                         front_ips.to_vec(),
                     )));
-                if cfg.bypass_system_proxy {
-                    builder =
-                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
-                }
             }
             RouteTier::EchCdnAlias => {
                 let bytes = ech_bytes.ok_or_else(|| PtiloError::Internal {
@@ -319,10 +316,6 @@ impl PixivDirectTransport {
                         Arc::clone(&self.dns),
                         cfg.clone(),
                     )));
-                if cfg.bypass_system_proxy {
-                    builder =
-                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
-                }
             }
             RouteTier::NoSniOriginHttp1 | RouteTier::NoSniOriginInsecureHttp1 => {
                 let verify_certs = tier == RouteTier::NoSniOriginHttp1;
@@ -341,40 +334,28 @@ impl PixivDirectTransport {
                         cfg.clone(),
                         origin_ips,
                     )));
-                if cfg.bypass_system_proxy {
-                    builder =
-                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
-                }
             }
-            RouteTier::DohRealSni => {
-                let tls = build_standard_tls_config();
-                builder = builder
-                    .http2_adaptive_window(true)
-                    .http2_keep_alive_interval(Some(Duration::from_secs(30)))
-                    .tls_backend_preconfigured(tls)
-                    .dns_resolver(Arc::new(PixivDirectResolver::new(
-                        Arc::clone(&self.dns),
-                        cfg.clone(),
-                    )));
-                if cfg.bypass_system_proxy {
-                    builder =
-                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
-                }
-            }
-            RouteTier::DirectSystem => {
+            RouteTier::DohRealSni | RouteTier::DirectSystem => {
                 let tls = build_standard_tls_config();
                 builder = builder
                     .http2_adaptive_window(true)
                     .http2_keep_alive_interval(Some(Duration::from_secs(30)))
                     .tls_backend_preconfigured(tls);
-                if matches!(
-                    cfg.desktop_proxy_type,
-                    crate::direct_config::DesktopProxyType::Direct
-                ) {
-                    builder =
-                        apply_interface_binding(builder.no_proxy(), cfg.bind_interface.as_deref());
+                if tier == RouteTier::DohRealSni || cfg.force_direct() {
+                    // A TUN resolver can return fake addresses unusable on the physical interface.
+                    builder = builder.dns_resolver(Arc::new(PixivDirectResolver::new(
+                        Arc::clone(&self.dns),
+                        cfg.clone(),
+                    )));
                 }
             }
+        }
+
+        if cfg.bypass_proxy(tier != RouteTier::DirectSystem) {
+            builder = crate::direct_config::interface::bind(
+                builder.no_proxy(),
+                cfg.bind_interface.as_deref(),
+            );
         }
 
         let client = builder.build().map_err(|e| PtiloError::Internal {
@@ -423,20 +404,13 @@ impl PixivDirectTransport {
                 "AppAPI Reverse Proxy".to_string(),
                 build_standard_tls_config(),
                 false,
-                matches!(
-                    cfg.desktop_proxy_type,
-                    crate::direct_config::DesktopProxyType::Direct
-                ),
+                cfg.bypass_proxy(false),
             ),
             TransportStrategy::Standard => (
                 "Standard HTTPS".to_string(),
                 build_standard_tls_config(),
                 cfg.use_secure_dns,
-                (cfg.direct_connect && cfg.bypass_system_proxy)
-                    || matches!(
-                        cfg.desktop_proxy_type,
-                        crate::direct_config::DesktopProxyType::Direct
-                    ),
+                cfg.bypass_proxy(false),
             ),
             TransportStrategy::EchDirect { .. } => {
                 let bytes = ech_bytes.ok_or_else(|| PtiloError::Internal {
@@ -470,7 +444,7 @@ impl PixivDirectTransport {
 
         if bypass_proxy {
             builder = builder.no_proxy();
-            builder = apply_interface_binding(builder, cfg.bind_interface.as_deref());
+            builder = crate::direct_config::interface::bind(builder, cfg.bind_interface.as_deref());
         }
         if use_direct_dns {
             builder = builder.dns_resolver(Arc::new(PixivDirectResolver::new(
@@ -582,7 +556,7 @@ impl PixivDirectTransport {
         let mut cfg_for_url = cfg.clone();
         if !is_official_img && cfg.mode_for(PixivNetworkTarget::Web) != PixivNetworkMode::Enhanced {
             // Mirrors / custom reverse proxies / external Booru hosts do not require Pixiv ECH.
-            if cfg.explicit_proxy_url().is_none() {
+            if cfg.active_proxy_url().is_none() {
                 cfg_for_url.web_mode = PixivNetworkMode::Standard;
             }
         }
@@ -604,7 +578,7 @@ impl PixivDirectTransport {
 
         // Official Pixiv image hosts walk the AutoTuner ladder (ECH Front <-> Origin No-SNI H1
         // with OriginBook IP rotation <-> ECH CDN <-> DoH Real-SNI <-> DirectSystem).
-        if is_official_img && cfg_for_url.explicit_proxy_url().is_none() {
+        if is_official_img && cfg_for_url.active_proxy_url().is_none() {
             let tiers = self
                 .tuner
                 .ordered_tiers(PixivNetworkTarget::Image, &cfg_for_url);
@@ -1009,39 +983,4 @@ impl std::fmt::Display for ImageFetchErr {
             Self::Reqwest(e) => write!(f, "{e}"),
         }
     }
-}
-
-fn apply_interface_binding(
-    builder: reqwest::ClientBuilder,
-    bind_interface: Option<&str>,
-) -> reqwest::ClientBuilder {
-    #[cfg(any(
-        target_os = "android",
-        target_os = "fuchsia",
-        target_os = "illumos",
-        target_os = "ios",
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "solaris",
-        target_os = "tvos",
-        target_os = "visionos",
-        target_os = "watchos",
-    ))]
-    if let Some(iface) = bind_interface.map(str::trim).filter(|s| !s.is_empty()) {
-        return builder.interface(iface);
-    }
-    #[cfg(not(any(
-        target_os = "android",
-        target_os = "fuchsia",
-        target_os = "illumos",
-        target_os = "ios",
-        target_os = "linux",
-        target_os = "macos",
-        target_os = "solaris",
-        target_os = "tvos",
-        target_os = "visionos",
-        target_os = "watchos",
-    )))]
-    let _ = bind_interface;
-    builder
 }
