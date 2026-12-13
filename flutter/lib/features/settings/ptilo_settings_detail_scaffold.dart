@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import 'ptilo_settings_control_stage.dart';
+
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
@@ -23,7 +26,10 @@ class PtiloSettingsDetailScrollScaffold extends StatefulWidget {
     this.horizontalPadding = 22,
     this.topPadding = 20,
     this.bottomPadding = 110,
-    this.itemSpacing = 14,
+    this.itemSpacing = 8,
+    this.stageValues,
+    this.stageActions = const {},
+    this.stagePreview,
     this.schemaSection,
     this.initialLayoutMode = VenireSettingsLayoutMode.horizontal,
     this.columnWidths = const VenireSettingsColumnWidths(
@@ -43,6 +49,9 @@ class PtiloSettingsDetailScrollScaffold extends StatefulWidget {
   final double topPadding;
   final double bottomPadding;
   final double itemSpacing;
+  final Map<String, String>? stageValues;
+  final Widget? stagePreview;
+  final Map<String, Widget> stageActions;
   final Widget? schemaSection;
   final VenireSettingsLayoutMode initialLayoutMode;
 
@@ -91,7 +100,9 @@ class _PtiloSettingsDetailScrollScaffoldState
 
   /// 连续自适应：阅读列 = 可用宽度（下限为原阅读列，上限 960）；舞台列铺满。
   VenireSettingsColumnWidths _adaptiveWidths(double available) {
-    final safeAvailable = available > 0 ? available : widget.columnWidths.reading;
+    final safeAvailable = available > 0
+        ? available
+        : widget.columnWidths.reading;
     final reading = safeAvailable
         .clamp(
           safeAvailable < widget.columnWidths.reading
@@ -217,7 +228,40 @@ class _PtiloSettingsDetailScrollScaffoldState
 
   @override
   Widget build(BuildContext context) {
-    final (partitioned, leadChildren) = _partitionChildren();
+    final (partitioned, leading) = _partitionChildren();
+    final stageValues = widget.stageValues;
+    final schemaId = '${widget.section.name}.schema';
+    final panels = partitioned.buckets.where((b) => b.id != schemaId);
+    final usePanelStage = stageValues != null && panels.isNotEmpty;
+    final leadChildren = usePanelStage
+        ? [
+            VenireSettingsWideSlot(
+              child: PtiloSettingsControlStage(
+                name: widget.section.name,
+                preview: widget.stagePreview,
+                actions: widget.stageActions,
+                panels: [
+                  for (final b in panels)
+                    (
+                      id: b.id,
+                      title: b.title,
+                      icon: b.icon ?? Icons.tune_rounded,
+                      value: stageValues[b.id] ?? '',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 8,
+                        children: [
+                          for (final child in b.widgets)
+                            if (!_isPureSpacer(child)) _wrapChild(child),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            ...leading,
+          ]
+        : leading;
     final hasLiveStage = leadChildren.isNotEmpty;
 
     // 当页面拥有实时舞台时，彻底去除顶部/底部一切旧 Tab 栏与「更多细项设置」折叠条：
@@ -225,7 +269,7 @@ class _PtiloSettingsDetailScrollScaffoldState
     if (hasLiveStage) {
       final remainingBuckets = [
         for (final b in partitioned.buckets)
-          if (b.id != '${widget.section.name}.schema') b,
+          if (usePanelStage ? b.id == schemaId : b.id != schemaId) b,
       ];
       return VenireSettingScrollSpyScope(
         pageId: widget.section.name,
@@ -268,7 +312,7 @@ class _PtiloSettingsDetailScrollScaffoldState
                       widget.horizontalPadding,
                       0,
                       widget.horizontalPadding,
-                      remainingBuckets.isEmpty ? widget.bottomPadding : 16,
+                      remainingBuckets.isEmpty ? widget.bottomPadding : 8,
                     ),
                     sliver: SliverToBoxAdapter(
                       child: Column(
@@ -289,7 +333,7 @@ class _PtiloSettingsDetailScrollScaffoldState
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
                         widget.horizontalPadding,
-                        4,
+                        0,
                         widget.horizontalPadding,
                         widget.bottomPadding,
                       ),
@@ -298,7 +342,7 @@ class _PtiloSettingsDetailScrollScaffoldState
                           for (var i = 0; i < remainingBuckets.length; i++) ...[
                             _buildBucketColumn(remainingBuckets[i], fullWidths),
                             if (i < remainingBuckets.length - 1)
-                              SizedBox(height: widget.itemSpacing + 6),
+                              SizedBox(height: widget.itemSpacing),
                           ],
                         ],
                       ),
@@ -319,9 +363,10 @@ class _PtiloSettingsDetailScrollScaffoldState
             final fullWidths = _adaptiveWidths(
               constraints.maxWidth - widget.horizontalPadding * 2,
             );
-            final headerSidePad = ((constraints.maxWidth - fullWidths.reading) / 2)
-                .clamp(widget.horizontalPadding, double.infinity)
-                .toDouble();
+            final headerSidePad =
+                ((constraints.maxWidth - fullWidths.reading) / 2)
+                    .clamp(widget.horizontalPadding, double.infinity)
+                    .toDouble();
 
             final deckItems = <VenireSettingDeckItem>[
               for (final bucket in partitioned.buckets)

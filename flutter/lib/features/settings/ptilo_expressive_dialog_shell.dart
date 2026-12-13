@@ -164,7 +164,10 @@ class PtiloExpressiveDialogShell extends StatelessWidget {
                           ),
                           if (showCloseButton) ...[
                             const SizedBox(width: 8),
-                            IconButton.filledTonal(
+                            M3EIconButton(
+                              variant: M3EIconButtonVariant.tonal,
+                              size: M3EIconButtonSize.sm,
+                              shape: M3EIconButtonShapeVariant.round,
                               onPressed: () => Navigator.of(context).pop(),
                               icon: const GlyphIcon(AppGlyphs.close, size: 18),
                               tooltip: t.ptilo.close,

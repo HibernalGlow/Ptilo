@@ -1,7 +1,9 @@
 import 'dart:async';
 
-import 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/core/ptilo_performance.dart';
+import 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
+import 'package:ptilo_flutter/core/ptilo_window_chrome.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
@@ -17,9 +19,11 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 
 /// 外观与详情实时预览舞台：
-/// 直接复用真实作品卡 [PtiloRealArtworkPreviewCard] 与详情面板形态预览语言、动效与弹幕过滤。
+/// 统一承载语言、动效、详情布局、弹幕过滤、桌面窗口标题栏与性能模式，
+/// 直接复用真实作品卡 [PtiloRealArtworkPreviewCard] 与桌面窗框实时预览。
 class PtiloAppearanceLiveStage extends StatefulWidget {
   const PtiloAppearanceLiveStage({
     super.key,
@@ -37,6 +41,9 @@ class PtiloAppearanceLiveStage extends StatefulWidget {
 
 class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
   PtiloSettingsStore get _store => widget.settingsStore;
+
+  bool _savingPerformance = false;
+  bool _performanceSaveFailed = false;
 
   void _onChanged() {
     if (mounted) setState(() {});
@@ -67,6 +74,89 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
     _store.removeListener(_onChanged);
     widget.controller.removeListener(_onChanged);
     super.dispose();
+  }
+
+  VenireTitleBarStyle _readTitleBarStyle() => resolveVenireTitleBarStyle(
+    transparent: _store.boolValue(ptiloTransparentTitleBarKey, false),
+    fused: _store.boolValue(ptiloTransparentTitleBarFusedKey, false),
+  );
+
+  Future<void> _setTitleBarStyle(VenireTitleBarStyle style) async {
+    if (style == _readTitleBarStyle()) return;
+    await VenireWindowChromeScope.setStyleOf(context, style);
+    await persistPtiloTitleBarStyle(
+      style,
+      setValue: (key, value) => _store.setValue(key, value),
+    );
+  }
+
+  Future<void> _savePerformance(PtiloPerformanceProfile profile) async {
+    if (_savingPerformance) return;
+    setState(() {
+      _savingPerformance = true;
+      _performanceSaveFailed = false;
+    });
+    final saved = await _store.setValues(
+      {PtiloPerformanceProfile.settingKey: profile.targetHz},
+      optimistic: false,
+      allowSnapshotFallback: false,
+    );
+    if (!mounted) return;
+    setState(() {
+      _savingPerformance = false;
+      _performanceSaveFailed = !saved;
+    });
+  }
+
+  String _titleBarShortLabel(BuildContext context, VenireTitleBarStyle style) =>
+      switch (style) {
+        VenireTitleBarStyle.native => ptiloL10n(context, '原生', 'Native'),
+        VenireTitleBarStyle.transparent =>
+          ptiloL10n(context, '透明', 'Transparent'),
+        VenireTitleBarStyle.fused => ptiloL10n(context, '内嵌', 'Fused'),
+      };
+
+  String _titleBarSubtitle(BuildContext context, VenireTitleBarStyle style) =>
+      switch (style) {
+        VenireTitleBarStyle.native => ptiloL10n(
+          context,
+          '系统默认：占一行、有底色，内容从栏下方开始',
+          'System default: solid top row, content starts below',
+        ),
+        VenireTitleBarStyle.transparent => ptiloL10n(
+          context,
+          '不画底色，内容背景透上来，栏仍占一行',
+          'Translucent bar showing content behind, keeps its row',
+        ),
+        VenireTitleBarStyle.fused => ptiloL10n(
+          context,
+          '内容顶到窗口最上方，红绿灯浮在内容之上',
+          'Content reaches top edge; traffic lights float above',
+        ),
+      };
+
+  Widget _buildTrafficLights() {
+    const colors = [
+      Color(0xFFFF5F57),
+      Color(0xFFFEBC2E),
+      Color(0xFF28C840),
+    ];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < colors.length; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: colors[i],
+              shape: BoxShape.circle,
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   @override
@@ -108,6 +198,18 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
       fallback: shell?.motionTier ?? VenireMotionTier.rich,
     );
     final spamFilter = widget.controller.danmakuSpamFilterEnabled;
+    final titleBarStyle = _readTitleBarStyle();
+    final showWindowChrome = venireWindowChromeSupported;
+
+    final perfProfile = PtiloPerformanceProfile.read(_store);
+    final autoSaver =
+        perfProfile == PtiloPerformanceProfile.smooth &&
+        PtiloPerformanceHost.efficientOf(context);
+    final effectiveEfficient =
+        autoSaver || perfProfile == PtiloPerformanceProfile.efficient;
+    final effectiveHz = effectiveEfficient
+        ? PtiloPerformanceProfile.efficient.targetHz
+        : perfProfile.targetHz;
 
     final detailSidebarBlock = Container(
       width: 88,
@@ -146,6 +248,188 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
       ),
     );
 
+    final detailPreviewContent = SizedBox(
+      height: showWindowChrome ? 152 : 168,
+      child: Stack(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (detailMode == 'docked_right' && sidebarLeft) ...[
+                detailSidebarBlock,
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PtiloRealArtworkPreviewCard(
+                      store: _store,
+                      infoStyle: PtiloCardInfoStyle.overlay,
+                      aspectMode: PtiloCardAspectMode.landscape,
+                      artwork: ptiloSamplePreviewArtwork,
+                      maxWidth: 268,
+                      minWidth: 144,
+                      height: showWindowChrome ? 148 : 160,
+                      centered: false,
+                    ),
+                    Positioned(
+                      top: 38,
+                      left: 8,
+                      right: 8,
+                      child: VenirePreviewTarget(
+                        id: 'danmaku',
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.surface.withValues(alpha: 0.90),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            spamFilter
+                                ? ptiloL10n(
+                                    context,
+                                    '弹幕流 · 已过滤水军',
+                                    'Danmaku · Spam filtered',
+                                  )
+                                : ptiloL10n(
+                                    context,
+                                    '弹幕流 · 全部评论',
+                                    'Danmaku · All comments',
+                                  ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tt.labelSmall?.copyWith(fontSize: 10),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (detailMode == 'docked_right' && !sidebarLeft) ...[
+                const SizedBox(width: 8),
+                detailSidebarBlock,
+              ],
+            ],
+          ),
+          if (detailMode != 'docked_right')
+            Align(
+              alignment: detailMode == 'dome_expand'
+                  ? Alignment.bottomCenter
+                  : Alignment.center,
+              child: Container(
+                margin: const EdgeInsets.all(8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  detailMode == 'dome_expand'
+                      ? t.ptilo.dome_expand
+                      : t.ptilo.floating_center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.labelSmall?.copyWith(
+                    color: scheme.onPrimaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    final Widget previewFrame;
+    if (!showWindowChrome) {
+      previewFrame = VenirePreviewTarget(
+        id: 'detail_layout',
+        child: detailPreviewContent,
+      );
+    } else {
+      final isFused = titleBarStyle == VenireTitleBarStyle.fused;
+      final isTransparent = titleBarStyle == VenireTitleBarStyle.transparent;
+      final titleBarChip = VenirePreviewTarget(
+        id: 'window_chrome',
+        child: Container(
+          height: 22,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: isFused
+                ? scheme.surface.withValues(alpha: 0.72)
+                : isTransparent
+                ? scheme.surfaceContainerHighest.withValues(alpha: 0.35)
+                : scheme.surfaceContainerHighest,
+            borderRadius: isFused
+                ? BorderRadius.circular(999)
+                : const BorderRadius.vertical(top: Radius.circular(12)),
+          ),
+          child: Row(
+            mainAxisSize: isFused ? MainAxisSize.min : MainAxisSize.max,
+            children: [
+              _buildTrafficLights(),
+              const SizedBox(width: 6),
+              Text(
+                _titleBarShortLabel(context, titleBarStyle),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tt.labelSmall?.copyWith(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      previewFrame = Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.55),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: isFused
+            ? Stack(
+                children: [
+                  VenirePreviewTarget(
+                    id: 'detail_layout',
+                    child: detailPreviewContent,
+                  ),
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: titleBarChip,
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  titleBarChip,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+                    child: VenirePreviewTarget(
+                      id: 'detail_layout',
+                      child: detailPreviewContent,
+                    ),
+                  ),
+                ],
+              ),
+      );
+    }
+
     final stageCanvas = Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -180,111 +464,19 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
                 icon: Icons.animation_rounded,
               ),
             ),
+            VenirePreviewTarget(
+              id: 'performance',
+              child: VenireStageStatusChip(
+                label: '$effectiveHz Hz',
+                icon: effectiveEfficient
+                    ? Icons.eco_rounded
+                    : Icons.speed_rounded,
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
-        VenirePreviewTarget(
-          id: 'detail_layout',
-          child: SizedBox(
-            height: 168,
-            child: Stack(
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (detailMode == 'docked_right' && sidebarLeft) ...[
-                      detailSidebarBlock,
-                      const SizedBox(width: 8),
-                    ],
-                    Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          PtiloRealArtworkPreviewCard(
-                            store: _store,
-                            infoStyle: PtiloCardInfoStyle.overlay,
-                            aspectMode: PtiloCardAspectMode.landscape,
-                            artwork: ptiloSamplePreviewArtwork,
-                            maxWidth: 268,
-                            minWidth: 144,
-                            height: 160,
-                            centered: false,
-                          ),
-                          Positioned(
-                            top: 38,
-                            left: 8,
-                            right: 8,
-                            child: VenirePreviewTarget(
-                              id: 'danmaku',
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: scheme.surface.withValues(alpha: 0.90),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  spamFilter
-                                      ? ptiloL10n(
-                                          context,
-                                          '弹幕流 · 已过滤水军',
-                                          'Danmaku · Spam filtered',
-                                        )
-                                      : ptiloL10n(
-                                          context,
-                                          '弹幕流 · 全部评论',
-                                          'Danmaku · All comments',
-                                        ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: tt.labelSmall?.copyWith(fontSize: 10),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (detailMode == 'docked_right' && !sidebarLeft) ...[
-                      const SizedBox(width: 8),
-                      detailSidebarBlock,
-                    ],
-                  ],
-                ),
-                if (detailMode != 'docked_right')
-                  Align(
-                    alignment: detailMode == 'dome_expand'
-                        ? Alignment.bottomCenter
-                        : Alignment.center,
-                    child: Container(
-                      margin: const EdgeInsets.all(8),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        detailMode == 'dome_expand'
-                            ? t.ptilo.dome_expand
-                            : t.ptilo.floating_center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tt.labelSmall?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
+        const SizedBox(height: 10),
+        previewFrame,
       ],
     );
 
@@ -358,13 +550,15 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
                       text: switch (detailMode) {
                         'floating_center' => t.ptilo.floating_center,
                         'dome_expand' => t.ptilo.dome_expand,
-                        _ => sidebarLeft ? t.ptilo.dock_left : t.ptilo.dock_right,
+                        _ =>
+                          sidebarLeft ? t.ptilo.dock_left : t.ptilo.dock_right,
                       },
                       bg: scheme.primaryContainer,
                       fg: scheme.onPrimaryContainer,
                     ),
                     PtiloMiniBadgePill(
-                      text: '${pinSidebar ? 'Pin' : 'Float'} · ${sidebarWidth}dp',
+                      text:
+                          '${pinSidebar ? 'Pin' : 'Float'} · ${sidebarWidth}dp',
                       bg: scheme.surfaceContainerHighest,
                       fg: scheme.onSurfaceVariant,
                     ),
@@ -487,9 +681,12 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
                     selected: widget.controller.danmakuSources.contains(src),
                     accentColor: scheme.secondary,
                     onTap: () {
-                      final next = !widget.controller.danmakuSources.contains(src);
+                      final next =
+                          !widget.controller.danmakuSources.contains(src);
                       widget.controller.toggleDanmakuSource(src, next);
-                      unawaited(_store.setValue('danmaku.source.${src.name}', next));
+                      unawaited(
+                        _store.setValue('danmaku.source.${src.name}', next),
+                      );
                     },
                   ),
                 OutlinedButton.icon(
@@ -568,14 +765,131 @@ class _PtiloAppearanceLiveStageState extends State<PtiloAppearanceLiveStage> {
             ),
           ),
         ),
+        if (showWindowChrome)
+          VenireLivePreviewItem(
+            id: 'window_chrome',
+            label: ptiloL10n(context, '桌面窗口标题栏', 'Desktop Window Title Bar'),
+            importance: 2,
+            bentoWeight: 2.1,
+            visible: true,
+            editorBuilder: (_) => Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PtiloConnectedPillGroup<VenireTitleBarStyle>(
+                    expand: false,
+                    selectedValue: titleBarStyle,
+                    onSelected: (style) => unawaited(_setTitleBarStyle(style)),
+                    options: [
+                      (
+                        value: VenireTitleBarStyle.native,
+                        label: _titleBarShortLabel(
+                          context,
+                          VenireTitleBarStyle.native,
+                        ),
+                        icon: Icons.crop_portrait_rounded,
+                      ),
+                      (
+                        value: VenireTitleBarStyle.transparent,
+                        label: _titleBarShortLabel(
+                          context,
+                          VenireTitleBarStyle.transparent,
+                        ),
+                        icon: Icons.gradient_rounded,
+                      ),
+                      (
+                        value: VenireTitleBarStyle.fused,
+                        label: _titleBarShortLabel(
+                          context,
+                          VenireTitleBarStyle.fused,
+                        ),
+                        icon: Icons.view_agenda_rounded,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _titleBarSubtitle(context, titleBarStyle),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: tt.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        VenireLivePreviewItem(
+          id: 'performance',
+          label: translations.ptilo.performance_title,
+          importance: 2,
+          bentoWeight: 2.1,
+          visible: true,
+          editorBuilder: (_) => Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  label: translations.ptilo.performance_title,
+                  child: ConnectedButtonGroup.singleSelect<
+                    PtiloPerformanceProfile
+                  >(
+                    key: const ValueKey('ptilo_performance_profile'),
+                    size: ConnectedButtonSize.s,
+                    selected: perfProfile,
+                    options: [
+                      ConnectedButtonOption(
+                        value: PtiloPerformanceProfile.smooth,
+                        label: Text(translations.ptilo.performance_smooth),
+                        enabled: !_savingPerformance,
+                      ),
+                      ConnectedButtonOption(
+                        value: PtiloPerformanceProfile.efficient,
+                        label: Text(translations.ptilo.performance_efficient),
+                        enabled: !_savingPerformance,
+                      ),
+                    ],
+                    onChanged: _savePerformance,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  autoSaver
+                      ? translations.ptilo.performance_auto_saver
+                      : translations.ptilo.performance_description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                if (_performanceSaveFailed)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      translations.ptilo.performance_save_failed,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.bodySmall?.copyWith(color: scheme.error),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ],
       stageBuilder: (_) => VenirePreviewStage(
         key: const ValueKey('appearance_live_stage'),
         title: ptiloL10n(context, '外观与详情实时舞台', 'Appearance & Detail Live Stage'),
         subtitle: ptiloL10n(
           context,
-          '点击语言、动效档位、详情布局或弹幕条原地调节；其余开关在侧边引线中',
-          'Tap language, motion tier, detail layout or danmaku bar to edit in place',
+          '点击语言、动效、帧率、窗框、详情布局或弹幕条原地调节；其余选项在引线中',
+          'Tap language, motion, frame rate, title bar, detail layout or danmaku bar to edit',
         ),
         icon: Icons.tune_rounded,
         stage: stageCanvas,

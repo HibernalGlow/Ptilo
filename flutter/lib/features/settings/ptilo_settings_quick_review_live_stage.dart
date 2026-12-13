@@ -201,7 +201,9 @@ class _PtiloQuickReviewLiveStageState extends State<PtiloQuickReviewLiveStage> {
           Expanded(
             child: AnimatedOpacity(
               opacity: prefs.filterRead ? 1.0 : 0.48,
-              duration: const Duration(milliseconds: 180),
+              duration: context
+                  .venireMotionRole(VenireMotionRole.surfaceBento)
+                  .duration,
               child: PtiloRealArtworkPreviewCard(
                 store: _store,
                 infoStyle: PtiloCardInfoStyle.overlay,

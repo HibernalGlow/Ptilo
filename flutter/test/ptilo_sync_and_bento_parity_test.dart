@@ -49,15 +49,7 @@ void main() {
     expect(find.byKey(const ValueKey('bento_tile_theme')), findsOneWidget);
     expect(find.text('Aa'), findsOneWidget);
 
-    // 验证右侧同步面板顶部分区横向切换胶囊与导入分区
-    expect(
-      find.byKey(const ValueKey('ptilo_settings_jump_pill')),
-      findsOneWidget,
-    );
-    await tester.tap(
-      find.byKey(const ValueKey('settings_pager_tab_backup.import')),
-    );
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('backup_live_preview')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('ptilo_sync_import_zip_tile')),
       findsOneWidget,
@@ -67,11 +59,7 @@ void main() {
       findsOneWidget,
     );
 
-    // 切换到同步配置分区并选择 WebDAV
-    await tester.tap(
-      find.byKey(const ValueKey('settings_pager_tab_backup.sync')),
-    );
-    await tester.pumpAndSettle();
+    // 同步配置与导入现在共用一个舞台。
     final webdavChip = find.byKey(const ValueKey('sync_provider_WEBDAV'));
     await tester.ensureVisible(webdavChip);
     await tester.pumpAndSettle();
@@ -99,11 +87,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final testBtn = find.byKey(const ValueKey('sync_test_connection_btn'));
-    await tester.scrollUntilVisible(
-      testBtn,
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
+    await tester.ensureVisible(testBtn);
+    await tester.pumpAndSettle();
     await tester.tap(testBtn);
     await tester.pumpAndSettle();
     expect(find.textContaining('连接测试通过（WEBDAV）'), findsOneWidget);
@@ -111,7 +96,10 @@ void main() {
     expect((await client.getSyncStatus())['webDavRemotePath'], deltaPath);
 
     // 触发立即同步
-    await tester.tap(find.byKey(const ValueKey('sync_now_btn')));
+    final syncNow = find.byKey(const ValueKey('sync_now_btn'));
+    await tester.ensureVisible(syncNow);
+    await tester.pumpAndSettle();
+    await tester.tap(syncNow);
     await tester.pumpAndSettle();
     expect(find.textContaining('三路合并成功（WEBDAV）'), findsWidgets);
   });

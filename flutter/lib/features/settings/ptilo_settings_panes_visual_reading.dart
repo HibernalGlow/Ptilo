@@ -12,37 +12,31 @@ extension _PtiloVisualSettingsReadingPanes on _PtiloVisualSettingsDetailPaneStat
   List<Widget> _buildReaderPane(BuildContext context) {
     return [
       VenireSettingsWideSlot(
-        child: PtiloReaderLiveStage(settingsStore: settingsStore),
-      ),
-      VenireSettingsWideSlot(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            const rossiHost = VenireImageReaderSettingsHost(
-              consumerModuleId: 'ptilo',
-              autoInitialize: false,
-            );
-            final nightHost = VenireNovelReaderSettingsHost(
-              fallback: (_) => const SizedBox.shrink(),
-            );
-            if (constraints.maxWidth >= 720) {
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Expanded(child: rossiHost),
-                  const SizedBox(width: 12),
-                  Expanded(child: nightHost),
-                ],
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                rossiHost,
-                const SizedBox(height: 12),
-                nightHost,
-              ],
-            );
-          },
+        child: PtiloReaderLiveStage(
+          settingsStore: settingsStore,
+          panels: [
+            VenireLivePreviewItem(
+              id: 'reader.rossi',
+              label: t.ptilo.rossi_viewer,
+              visible: true,
+              selfFramed: true,
+              importance: 0,
+              editorBuilder: (_) => const VenireImageReaderSettingsHost(
+                consumerModuleId: 'ptilo',
+                autoInitialize: false,
+              ),
+            ),
+            VenireLivePreviewItem(
+              id: 'reader.night',
+              label: t.ptilo.settings_night,
+              visible: true,
+              selfFramed: true,
+              importance: 0,
+              editorBuilder: (_) => VenireNovelReaderSettingsHost(
+                fallback: (_) => const SizedBox.shrink(),
+              ),
+            ),
+          ],
         ),
       ),
     ];

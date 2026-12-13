@@ -7,7 +7,6 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
-import 'package:ptilo_flutter/features/settings/ptilo_performance_settings.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_appearance_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_browse_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets.dart';
@@ -24,14 +23,10 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.da
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_model.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
-import 'package:ptilo_flutter/core/ptilo_window_chrome.dart';
-import 'package:ptilo_flutter/features/settings/ptilo_settings_window_chrome.dart';
-import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 part 'ptilo_settings_panes_visual_reading.dart';
 part 'ptilo_settings_panes_visual_quick_review.dart';
-part 'ptilo_settings_panes_visual_nav.dart';
 part 'ptilo_settings_panes_visual_theme.dart';
 part 'ptilo_settings_panes_visual_appearance.dart';
 
@@ -62,36 +57,11 @@ class PtiloVisualSettingsDetailPane extends StatefulWidget {
 
 class _PtiloVisualSettingsDetailPaneState
     extends State<PtiloVisualSettingsDetailPane> {
-  int _navTabIndex = 0;
-  String _navTargetPlatform = 'desktop';
   List<Key> get _jumpKeys => List<Key>.generate(
     5,
     (index) => ValueKey('ptilo_visual_jump_${widget.section.name}_$index'),
     growable: false,
   );
-
-  /// 桌面标题栏档位：从设置表读初值，切换时写回并立即应用到窗口。
-  late VenireTitleBarStyle _titleBarStyle =
-      resolveVenireTitleBarStyle(
-        transparent: settingsStore.boolValue(
-          ptiloTransparentTitleBarKey,
-          false,
-        ),
-        fused: settingsStore.boolValue(
-          ptiloTransparentTitleBarFusedKey,
-          false,
-        ),
-      );
-
-  Future<void> _setTitleBarStyle(VenireTitleBarStyle style) async {
-    if (style == _titleBarStyle) return;
-    setState(() => _titleBarStyle = style);
-    await VenireWindowChrome.apply(style);
-    await persistPtiloTitleBarStyle(
-      style,
-      setValue: (key, value) => settingsStore.setValue(key, value),
-    );
-  }
 
   PtiloWorkspaceController get controller => widget.controller;
   PtiloSettingsStore get settingsStore => widget.settingsStore;
@@ -101,28 +71,24 @@ class _PtiloVisualSettingsDetailPaneState
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final declaredSections = ptiloSettingSubsectionsFor(context, widget.section);
+    final declaredSections = ptiloSettingSubsectionsFor(
+      context,
+      widget.section,
+    );
 
     final children = switch (widget.section) {
       PtiloSettingSection.cards => _buildCardsPane(),
       PtiloSettingSection.theme => _buildThemePane(context),
-      PtiloSettingSection.appearance => [
-        ..._buildAppearancePane(context),
-        ...buildPtiloWindowChromeSettings(
-          context: context,
-          settingsStore: settingsStore,
-          current: _titleBarStyle,
-          onChanged: _setTitleBarStyle,
+      PtiloSettingSection.appearance => _buildAppearancePane(context),
+      PtiloSettingSection.navigation => [
+        VenireSettingsWideSlot(
+          child: PtiloNavigationLiveStage(
+            settingsStore: settingsStore,
+            sidebarExpanded: sidebarExpanded,
+            onToggleSidebarExpanded: onToggleSidebarExpanded,
+          ),
         ),
-        PtiloPerformanceSettings(store: settingsStore),
       ],
-      PtiloSettingSection.navigation => _buildNavigationPane(
-        context,
-        navTabIndex: _navTabIndex,
-        onNavTabChanged: (v) => setState(() => _navTabIndex = v),
-        targetPlatform: _navTargetPlatform,
-        onTargetPlatformChanged: (v) => setState(() => _navTargetPlatform = v),
-      ),
       PtiloSettingSection.pulseHub => _buildPulseHubPane(context),
       PtiloSettingSection.reader => _buildReaderPane(context),
       PtiloSettingSection.browse => _buildBrowsePane(context),

@@ -494,7 +494,12 @@ fn upsert_mirror_batch(
         let title = item.get("title").and_then(Value::as_str).unwrap_or("");
         let author_id = item.get("authorId").and_then(Value::as_i64).unwrap_or(0);
         let author_name = item.get("authorName").and_then(Value::as_str).unwrap_or("");
-        let cover_url = item.get("coverUrl").and_then(Value::as_str).unwrap_or("");
+        let cover_url = item
+            .get("coverUrl")
+            .and_then(Value::as_str)
+            .filter(|url| !url.is_empty())
+            .or_else(|| item.get("previewUrl").and_then(Value::as_str))
+            .unwrap_or("");
         let width = item.get("width").and_then(Value::as_i64).unwrap_or(0);
         let height = item.get("height").and_then(Value::as_i64).unwrap_or(0);
         let ratio = if width > 0 && height > 0 {

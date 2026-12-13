@@ -1,8 +1,21 @@
 use super::*;
 
+fn ensure_history_meta_columns(conn: &Connection) {
+    let _ = conn.execute(
+        "ALTER TABLE ptilo_browse_history ADD COLUMN tagsJson TEXT NOT NULL DEFAULT '[]';",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE ptilo_browse_history ADD COLUMN sourceId TEXT NOT NULL DEFAULT 'pixiv';",
+        [],
+    );
+}
+
 pub fn load_history_value(conn: &Connection) -> Result<Value, PtiloError> {
+    ensure_history_meta_columns(conn);
     let mut stmt = match conn.prepare(
-        "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt \
+        "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt, \
+         COALESCE(tagsJson, '[]'), COALESCE(NULLIF(sourceId, ''), 'pixiv') \
          FROM ptilo_browse_history ORDER BY visitedAt DESC, workId DESC, workType DESC;",
     ) {
         Ok(s) => s,
@@ -10,6 +23,9 @@ pub fn load_history_value(conn: &Connection) -> Result<Value, PtiloError> {
     };
     let rows = stmt
         .query_map([], |r| {
+            let tags_raw: String = r.get(8)?;
+            let tags: Vec<String> = serde_json::from_str(&tags_raw).unwrap_or_default();
+            let source_id: String = r.get(9)?;
             Ok(json!({
                 "workId": r.get::<_, i64>(0)?,
                 "workType": r.get::<_, String>(1)?,
@@ -19,6 +35,8 @@ pub fn load_history_value(conn: &Connection) -> Result<Value, PtiloError> {
                 "coverUrl": r.get::<_, String>(5)?,
                 "pageCount": r.get::<_, i64>(6)?,
                 "visitedAt": r.get::<_, i64>(7)?,
+                "tags": tags,
+                "sourceId": source_id,
             }))
         })
         .map_err(sql_err)?;
@@ -35,6 +53,7 @@ pub fn restore_history(conn: &Connection, val: &Value, now_ms: i64) -> Result<us
             message: "history.json must be a JSON array".into(),
         });
     };
+    ensure_history_meta_columns(conn);
     let mut count = 0usize;
     for item in arr {
         let Some(obj) = item.as_object() else {
@@ -56,13 +75,33 @@ pub fn restore_history(conn: &Connection, val: &Value, now_ms: i64) -> Result<us
             .get("visitedAt")
             .and_then(Value::as_i64)
             .unwrap_or(now_ms);
+        let tags_json = if let Some(tags_arr) = obj.get("tags").and_then(Value::as_array) {
+            let tags: Vec<String> = tags_arr
+                .iter()
+                .filter_map(|v| v.as_str().map(str::trim))
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned)
+                .collect();
+            serde_json::to_string(&tags).unwrap_or_else(|_| "[]".to_string())
+        } else if let Some(raw) = obj.get("tagsJson").and_then(Value::as_str) {
+            raw.to_string()
+        } else {
+            "[]".to_string()
+        };
+        let source_id = obj
+            .get("sourceId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("pixiv");
         conn.execute(
             "INSERT INTO ptilo_browse_history \
-             (workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) \
+             (workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt, tagsJson, sourceId) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
              ON CONFLICT(workId, workType) DO UPDATE SET title = excluded.title, \
              authorId = excluded.authorId, authorName = excluded.authorName, \
-             coverUrl = excluded.coverUrl, pageCount = excluded.pageCount, visitedAt = excluded.visitedAt;",
+             coverUrl = excluded.coverUrl, pageCount = excluded.pageCount, visitedAt = excluded.visitedAt, \
+             tagsJson = excluded.tagsJson, sourceId = excluded.sourceId;",
             params![
                 work_id,
                 work_type,
@@ -71,7 +110,9 @@ pub fn restore_history(conn: &Connection, val: &Value, now_ms: i64) -> Result<us
                 author_name,
                 cover_url,
                 page_count,
-                visited_at
+                visited_at,
+                tags_json,
+                source_id
             ],
         )
         .map_err(sql_err)?;

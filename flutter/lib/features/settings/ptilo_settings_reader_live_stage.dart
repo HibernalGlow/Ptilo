@@ -15,9 +15,11 @@ class PtiloReaderLiveStage extends StatefulWidget {
   const PtiloReaderLiveStage({
     super.key,
     required this.settingsStore,
+    this.panels = const [],
   });
 
   final PtiloSettingsStore settingsStore;
+  final List<VenireLivePreviewItem> panels;
 
   @override
   State<PtiloReaderLiveStage> createState() => _PtiloReaderLiveStageState();
@@ -378,6 +380,7 @@ class _PtiloReaderLiveStageState extends State<PtiloReaderLiveStage> {
             ),
           ),
         ),
+        ...widget.panels,
       ],
       stageBuilder: (_) => VenirePreviewStage(
         key: const ValueKey('reader_live_stage'),

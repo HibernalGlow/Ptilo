@@ -3505,16 +3505,58 @@ pub fn build_cmp_sync_envelope_value(
             arr.iter()
                 .filter_map(|item| {
                     let work_id = item.get("workId").and_then(Value::as_i64)?;
-                    Some(json!({
-                        "workId": work_id,
-                        "title": item.get("title").and_then(Value::as_str).unwrap_or(""),
-                        "authorId": item.get("authorId").and_then(Value::as_i64).unwrap_or(0),
-                        "authorName": item.get("authorName").and_then(Value::as_str).unwrap_or(""),
-                        "coverUrl": item.get("coverUrl").and_then(Value::as_str).unwrap_or(""),
-                        "workType": item.get("workType").and_then(Value::as_str).unwrap_or("illust"),
-                        "pageCount": item.get("pageCount").and_then(Value::as_i64).unwrap_or(1),
-                        "visitedAt": item.get("visitedAt").and_then(Value::as_i64).unwrap_or(now_ms),
-                    }))
+                    let mut obj = Map::new();
+                    obj.insert("workId".into(), json!(work_id));
+                    obj.insert(
+                        "title".into(),
+                        json!(item.get("title").and_then(Value::as_str).unwrap_or("")),
+                    );
+                    obj.insert(
+                        "authorId".into(),
+                        json!(item.get("authorId").and_then(Value::as_i64).unwrap_or(0)),
+                    );
+                    obj.insert(
+                        "authorName".into(),
+                        json!(item.get("authorName").and_then(Value::as_str).unwrap_or("")),
+                    );
+                    obj.insert(
+                        "coverUrl".into(),
+                        json!(item.get("coverUrl").and_then(Value::as_str).unwrap_or("")),
+                    );
+                    obj.insert(
+                        "workType".into(),
+                        json!(
+                            item.get("workType")
+                                .and_then(Value::as_str)
+                                .unwrap_or("illust")
+                        ),
+                    );
+                    obj.insert(
+                        "pageCount".into(),
+                        json!(item.get("pageCount").and_then(Value::as_i64).unwrap_or(1)),
+                    );
+                    obj.insert(
+                        "visitedAt".into(),
+                        json!(
+                            item.get("visitedAt")
+                                .and_then(Value::as_i64)
+                                .unwrap_or(now_ms)
+                        ),
+                    );
+                    if let Some(tags) = item.get("tags").and_then(Value::as_array)
+                        && !tags.is_empty()
+                    {
+                        obj.insert("tags".into(), Value::Array(tags.clone()));
+                    }
+                    if let Some(source_id) = item
+                        .get("sourceId")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        obj.insert("sourceId".into(), json!(source_id));
+                    }
+                    Some(Value::Object(obj))
                 })
                 .collect()
         })
@@ -4586,5 +4628,65 @@ mod tests {
         assert_eq!(env["comicReaderArchive"]["p"][0]["p"]["t"], 20);
         assert_eq!(env["comicReaderArchive"]["b"][0]["i"], 123456);
         assert_eq!(env["comicReaderArchive"]["b"][0]["b"][0]["id"], "bm_cmp_1");
+    }
+
+    #[test]
+    fn cmp_envelope_roundtrip_preserves_history_tags_source_and_collection_filters() {
+        let src = mem_engine();
+        src.try_dispatch(
+            "history.add",
+            &json!({
+                "workId": 884422,
+                "workType": "illust",
+                "title": "Blue Sky",
+                "authorId": 77,
+                "authorName": "ArtistB",
+                "coverUrl": "https://img/884422.jpg",
+                "pageCount": 3,
+                "tags": ["blue_archive", "1girl"],
+                "sourceId": "danbooru"
+            }),
+        )
+        .unwrap();
+        let filters_json = r#"{"library:bookmarks":{"sort":"bookmarks_desc","minBookmarks":1000}}"#;
+        src.try_dispatch(
+            "settings.set",
+            &json!({ "key": "collection.unifiedFiltersJson", "value": filters_json }),
+        )
+        .unwrap();
+
+        let (_, _, snap_json) = src.load_sync_state().unwrap();
+        let snap: Value = serde_json::from_str(&snap_json).unwrap();
+        let env = build_cmp_sync_envelope_value(&snap, None, 9900);
+        assert_eq!(env["browseHistory"][0]["workId"], 884422);
+        assert_eq!(env["browseHistory"][0]["sourceId"], "danbooru");
+        assert_eq!(
+            env["browseHistory"][0]["tags"],
+            json!(["blue_archive", "1girl"])
+        );
+
+        let norm = normalize_remote_snapshot(&env, 9950);
+        let dst = mem_engine();
+        dst.apply_merged_sync_snapshot(&norm).unwrap();
+
+        let listed = dst
+            .try_dispatch("history.list", &json!({ "limit": 20 }))
+            .unwrap()
+            .unwrap();
+        assert_eq!(listed["data"][0]["workId"], 884422);
+        assert_eq!(listed["data"][0]["sourceId"], "danbooru");
+        assert_eq!(listed["data"][0]["tags"], json!(["blue_archive", "1girl"]));
+
+        let got_filter = dst
+            .try_dispatch(
+                "settings.get",
+                &json!({ "key": "collection.unifiedFiltersJson" }),
+            )
+            .unwrap()
+            .unwrap();
+        let got_val: Value =
+            serde_json::from_str(got_filter["data"]["value"].as_str().unwrap()).unwrap();
+        let expected_val: Value = serde_json::from_str(filters_json).unwrap();
+        assert_eq!(got_val, expected_val);
     }
 }

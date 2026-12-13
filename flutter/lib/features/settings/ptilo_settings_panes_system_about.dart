@@ -1,6 +1,7 @@
 part of 'ptilo_settings_panes_system.dart';
 
-extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState {
+extension _PtiloSystemDownloadAboutPanes
+    on _PtiloSystemSettingsDetailPaneState {
   List<Widget> _buildDownloadPane(BuildContext context) {
     final store = widget.settingsStore;
     final scheme = Theme.of(context).colorScheme;
@@ -11,7 +12,10 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
       store.boolValue('download.aiDivideSave', false),
     );
     final ugoiraFmt = store.stringValue('download.ugoiraSaveFormat', 'GIF');
-    final conflict = store.stringValue('download.conflictStrategy', 'OVERWRITE');
+    final conflict = store.stringValue(
+      'download.conflictStrategy',
+      'OVERWRITE',
+    );
     final pageFrom1 = store.boolValue('download.pageIndexFrom1', true);
     final padZero = store.boolValue('download.padPageNumber', false);
 
@@ -39,7 +43,8 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
               max: 8,
               divisions: 7,
               trailingIcon: Icons.bolt_rounded,
-              onChanged: (v) => store.setValue('download.concurrent', v.round()),
+              onChanged: (v) =>
+                  store.setValue('download.concurrent', v.round()),
             ),
           ),
           PtiloSegmentedTile(
@@ -62,6 +67,7 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
           ),
         ],
       ),
+      PtiloDownloadPipelineStage(settingsStore: store),
       KeyedSubtree(
         key: _jumpKeys[1],
         child: PtiloSettingsSectionHeading(
@@ -169,289 +175,209 @@ extension _PtiloSystemDownloadAboutPanes on _PtiloSystemSettingsDetailPaneState 
           ),
         ),
       ),
-      VenireSettingsWideSlot(child: PtiloDownloadPipelineStage(settingsStore: store)),
     ];
   }
 
-  List<Widget> _buildAboutPane(BuildContext context) {
-    final shell = VenireShellScope.maybeOf(context);
-    final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
+  List<Widget> _buildAboutPane(BuildContext context) => [
+    _PtiloAboutStage(controller: widget.controller),
+  ];
+}
 
-    return [
-      ?VenireHostSettings.maybeBuild(context),
-      const PtiloSettingsWorkspaceCard(),
-      // 1:1 复刻原版 AboutPtiloDetailPane Hero 徽章卡片
-      M3ECard(
-        variant: M3ECardVariant.filled,
-        color: ptiloSettingsCardBackground(scheme),
-        borderRadius: BorderRadius.circular(28),
-        elevation: 0,
-        padding: const EdgeInsets.all(20),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Row(
+class _PtiloAboutStage extends StatefulWidget {
+  const _PtiloAboutStage({required this.controller});
+
+  final PtiloWorkspaceController controller;
+
+  @override
+  State<_PtiloAboutStage> createState() => _PtiloAboutStageState();
+}
+
+class _PtiloAboutStageState extends State<_PtiloAboutStage> {
+  final _package = PackageInfo.fromPlatform();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ptiloSettingTranslations(context).ptilo;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final controller = widget.controller;
+    final compact = MediaQuery.textScalerOf(context).scale(14) > 18;
+    return VenirePreviewStage(
+      key: const ValueKey('ptilo_about_stage'),
+      title: s.about_ptilo,
+      icon: Icons.info_outline_rounded,
+      stagePadding: EdgeInsets.zero,
+      stage: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              const PtiloBrandLogo(size: 76),
-              const SizedBox(width: 18),
+              ExcludeSemantics(child: PtiloBrandLogo(size: compact ? 60 : 80)),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Ptilo',
-                      style: tt.headlineSmall?.copyWith(
-                        color: scheme.primary,
+                      style: theme.textTheme.headlineLarge?.copyWith(
                         fontWeight: FontWeight.w800,
+                        color: colors.primary,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'v1.0.0-expressive (Desktop + CLI)',
-                        style: tt.labelSmall?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      ptiloL10n(
-                        context,
-                        '基于 Tomato Expressive UI 与 Pixiv-Shaft 核心网络架构打造的桌面与命令行一体化 Pixiv 客户端。',
-                        'Material 3 Expressive & Agent-First Pixiv Client on Venire.',
-                      ),
-                      style: tt.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
+                    FutureBuilder<PackageInfo>(
+                      future: _package,
+                      builder: (context, snapshot) {
+                        final package = snapshot.data;
+                        if (package == null || package.version.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        final version = [
+                          if (package.appName.isNotEmpty &&
+                              package.appName.toLowerCase() != 'ptilo')
+                            package.appName,
+                          'v${package.version}',
+                          if (package.buildNumber.isNotEmpty)
+                            '#${package.buildNumber}',
+                        ].join(' · ');
+                        return SelectableText(
+                          version,
+                          key: const ValueKey('ptilo_about_version'),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
               ),
+              IconButton.filledTonal(
+                key: const ValueKey('ptilo_about_project'),
+                tooltip: s.github_repository,
+                icon: const GlyphIcon(AppGlyphs.code, size: 22),
+                onPressed: () => controller.openExternalUrl(
+                  'https://github.com/HibernalGlow/Ptilo',
+                ),
+              ),
             ],
           ),
-        ),
-      ),
-      Column(
-        children: [
-          PtiloSegmentedTile(
-            index: 0,
-            count: 4,
-            child: Row(
-              children: [
-                const GlyphIcon(AppGlyphs.code, size: 20),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ptiloL10n(
-                          context,
-                          'UI 与动效底座：nsh07/Tomato',
-                          'UI & Motion Base: nsh07/Tomato',
-                        ),
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        ptiloL10n(
-                          context,
-                          '提供 Material 3 Expressive 动态配色、SegmentedListItem、悬浮 Dock 与弹性动效。',
-                          'MD3E dynamic palette, SegmentedListItem, floating Dock & springs.',
-                        ),
-                        style: tt.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+          const SizedBox(height: 18),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) {
+              final engine = controller.capabilities?.backendEngine;
+              final transport = controller.client.transport.transportName;
+              return VenireSettingsFlow(
+                key: const ValueKey('ptilo_about_runtime'),
+                linkTargets: false,
+                steps: [
+                  (
+                    id: 'about.client',
+                    icon: Icons.flutter_dash,
+                    label: 'Flutter',
                   ),
-                ),
-                Text(
-                  ptiloL10n(context, '查看上游仓库', 'Open Repo'),
-                  style: tt.labelMedium?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w700,
+                  (
+                    id: 'about.transport',
+                    icon: Icons.cable_rounded,
+                    label: transport,
                   ),
-                ),
-              ],
-            ),
+                  if (engine != null && engine.isNotEmpty)
+                    (
+                      id: 'about.engine',
+                      icon: Icons.memory_rounded,
+                      label: engine,
+                    ),
+                ],
+              );
+            },
           ),
-          PtiloSegmentedTile(
-            index: 1,
-            count: 4,
-            child: Row(
-              children: [
-                const GlyphIcon(AppGlyphs.connections, fill: 1.0, size: 20),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ptiloL10n(
-                          context,
-                          '网络与业务子仓：CeuiLiSA/Pixiv-Shaft',
-                          'Network & Domain: CeuiLiSA/Pixiv-Shaft',
+          const SizedBox(height: 18),
+          LayoutBuilder(
+            builder: (context, box) {
+              final paired = box.maxWidth >= 540 && !compact;
+              final width = paired ? (box.maxWidth - 8) / 2 : box.maxWidth;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final project in [
+                    (
+                      repo: 'nsh07/Tomato',
+                      role: 'Material 3 Expressive',
+                      icon: Icons.palette_rounded,
+                      bg: colors.tertiaryContainer,
+                      fg: colors.onTertiaryContainer,
+                    ),
+                    (
+                      repo: 'CeuiLiSA/Pixiv-Shaft',
+                      role: 'Pixiv API',
+                      icon: Icons.hub_rounded,
+                      bg: colors.secondaryContainer,
+                      fg: colors.onSecondaryContainer,
+                    ),
+                  ])
+                    SizedBox(
+                      width: width,
+                      child: VenireSurfaceCard(
+                        key: ValueKey('ptilo_about_${project.repo}'),
+                        variant: VenireSurfaceVariant.elevated,
+                        borderRadius: BorderRadius.circular(22),
+                        onTap: () => controller.openExternalUrl(
+                          'https://github.com/${project.repo}',
                         ),
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: project.bg,
+                              foregroundColor: project.fg,
+                              child: VenireAutoGlyphIcon.fromIconData(
+                                project.icon,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    project.repo,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    project.role,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            GlyphIcon(
+                              AppGlyphs.openExternal,
+                              size: 18,
+                              color: colors.primary,
+                            ),
+                          ],
                         ),
                       ),
-                      Text(
-                        ptiloL10n(
-                          context,
-                          '以 Git Submodule 方式直接复用 PixivHeaders、ImageHostManager 与网络策略。',
-                          'Direct submodule reuse of PixivHeaders & ImageHostManager.',
-                        ),
-                        style: tt.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  ptiloL10n(context, '查看上游仓库', 'Open Repo'),
-                  style: tt.labelMedium?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+                    ),
+                ],
+              );
+            },
           ),
-          PtiloSegmentedTile(
-            index: 2,
-            count: 4,
-            child: Row(
-              children: [
-                const GlyphIcon(AppGlyphs.info, size: 20),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ptiloL10n(
-                          context,
-                          'Agent-First 命令行与共享存储',
-                          'Agent-First CLI & Shared Storage',
-                        ),
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        '${widget.controller.capabilities?.backendEngine ?? 'ptilo-pure-kotlin-cmp'} · ${widget.controller.client.transport.transportName}',
-                        style: tt.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          PtiloSegmentedTile(
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
             key: const ValueKey('about_open_license_sheet'),
-            index: 3,
-            count: 4,
-            onTap: () => showPtiloLicenseBottomSheet(context),
-            child: Row(
-              children: [
-                const GlyphIcon(AppGlyphs.gavel, size: 20),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        ptiloL10n(
-                          context,
-                          '开源许可证：GNU GPL v3.0',
-                          'Open-Source License: GNU GPL v3.0',
-                        ),
-                        style: tt.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        ptiloL10n(
-                          context,
-                          '点击查看完整许可证条款',
-                          'Tap to view full license terms',
-                        ),
-                        style: tt.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  ptiloL10n(context, '查看协议', 'View License'),
-                  style: tt.labelMedium?.copyWith(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+            onPressed: () => showPtiloLicenseBottomSheet(context),
+            icon: const GlyphIcon(AppGlyphs.gavel, size: 18),
+            label: const Text('GNU GPL v3.0'),
           ),
         ],
       ),
-      if (shell != null)
-        PtiloSettingsGroupCard(
-          title: t.ptilo.venire_workspace_switch,
-          subtitle: t
-              .ptilo
-              .switch_rossi_ptilo_inside_the_unified_shell_1_2_on_macos_too,
-          child: Column(
-            children: [
-              for (final module in shell.modules)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    key: ValueKey(
-                      'ptilo_settings_switch_${module.descriptor.id}',
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    tileColor: module.descriptor.id == shell.activeModuleId
-                        ? scheme.primaryContainer
-                        : scheme.surfaceContainerHigh,
-                    leading: VenireAutoGlyphIcon.fromIconData(module.icon),
-                    title: Text(module.descriptor.displayName),
-                    subtitle: Text(
-                      module.descriptor.summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: module.descriptor.id == shell.activeModuleId
-                        ? Chip(label: Text(t.ptilo.current))
-                        : FilledButton.tonal(
-                            onPressed: () =>
-                                shell.switchToModule(module.descriptor.id),
-                            child: Text(t.ptilo.s_switch),
-                          ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-    ];
+    );
   }
 }

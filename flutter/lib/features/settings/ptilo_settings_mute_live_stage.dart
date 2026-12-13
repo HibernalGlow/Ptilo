@@ -133,7 +133,9 @@ class _PtiloMuteLiveStageState extends State<PtiloMuteLiveStage> {
                     children: [
                       AnimatedOpacity(
                         opacity: intercepted ? 0.34 : 1.0,
-                        duration: const Duration(milliseconds: 180),
+                        duration: context
+                            .venireMotionRole(VenireMotionRole.surfaceBento)
+                            .duration,
                         child: PtiloRealArtworkPreviewCard(
                           store: _store,
                           infoStyle: PtiloCardInfoStyle.overlay,
