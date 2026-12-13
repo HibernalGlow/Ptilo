@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
 import 'package:venire_contracts/venire_contracts.dart';
@@ -29,8 +31,9 @@ Future<void> _ensureGoldenFontsLoaded() async {
     await loader.load();
   }
 
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
   final iconsFile = File(
-    '/Users/glow/.local/share/mise/installs/flutter/3.50.0/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
   );
   if (iconsFile.existsSync()) {
     final iconLoader = FontLoader('MaterialIcons');
@@ -40,15 +43,16 @@ Future<void> _ensureGoldenFontsLoaded() async {
   }
 }
 
-Widget _wrapEnergyPtiloApp({
+Widget _wrapPtiloApp({
   required Size viewport,
   required Widget child,
   required Brightness brightness,
   required String keyTag,
+  VenirePalettePreset preset = VenirePalettePreset.energy,
 }) {
   final baseTheme = VenireTheme.build(
     brightness: brightness,
-    preset: VenirePalettePreset.energy,
+    preset: preset,
   );
   final themed = baseTheme.copyWith(
     splashFactory: InkRipple.splashFactory,
@@ -63,7 +67,9 @@ Widget _wrapEnergyPtiloApp({
       key: ValueKey(keyTag),
       debugShowCheckedModeBanner: false,
       theme: themed,
-      home: VenireExpressiveThemeBridge(child: child),
+      home: TranslationProvider(
+        child: VenireExpressiveThemeBridge(child: child),
+      ),
     ),
   );
 }
@@ -76,7 +82,7 @@ Future<void> _settle(WidgetTester tester, {int frames = 10}) async {
 
 void main() {
   setUpAll(() async {
-    LocaleSettings.setLocale(AppLocale.zhCn);
+    await LocaleSettings.setLocale(AppLocale.zhCn);
     await _ensureGoldenFontsLoaded();
   });
 
@@ -89,9 +95,10 @@ void main() {
       tester.view.physicalSize = desktopSize;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        _wrapEnergyPtiloApp(
+        _wrapPtiloApp(
           viewport: desktopSize,
           brightness: brightness,
           keyTag: 'ptilo_energy_discover_search_$tag',
@@ -100,19 +107,217 @@ void main() {
       );
       await _settle(tester);
 
-      // 1. Ptilo Discover Shelf under EnergyUI
+      // The initial workspace may open on recommendations.
+      final sidebar = find.byType(VenireSidebar);
+      Future<void> selectTab(String label) async {
+        await tester.tap(
+          find.descendant(of: sidebar, matching: find.text(label)),
+        );
+        await _settle(tester);
+        final nav = tester.widget<VenireSidebar>(sidebar);
+        expect(nav.destinations[nav.selectedIndex].label, label);
+      }
+
+      await selectTab(t.ptilo.tab_discover);
+      expect(find.byType(VenireEnergyHeaderHorizon), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('goldens/ptilo_energy_discover_$tag.png'),
+        matchesGoldenFile('goldens/navigation/energy_discover_$tag.png'),
       );
 
-      // 2. Switch to Ptilo Search Dashboard & Smart Search Bar under EnergyUI
-      await tester.tap(find.text('搜索').first);
-      await _settle(tester);
+      await selectTab(t.ptilo.tab_search);
+      final nav = tester.widget<VenireSidebar>(sidebar);
+      expect(
+        nav.destinations[nav.selectedIndex].energyFamily,
+        PtiloTab.search.energyFamily,
+      );
+      expect(find.byKey(const ValueKey('ptilo_search_input')), findsOneWidget);
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('goldens/ptilo_energy_search_$tag.png'),
+        matchesGoldenFile('goldens/navigation/energy_search_$tag.png'),
       );
+    });
+
+    final size = brightness == Brightness.dark
+        ? const Size(360, 800)
+        : const Size(400, 890);
+    testWidgets('Ptilo mobile navigation and discover [$tag]', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _wrapPtiloApp(
+          viewport: size,
+          brightness: brightness,
+          keyTag: 'ptilo_mobile_$tag',
+          child: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
+        ),
+      );
+      await _settle(tester);
+      final dock = find.byType(VenireFloatingNavigation);
+      final discover = find.descendant(
+        of: dock,
+        matching: find.bySemanticsLabel(t.ptilo.tab_discover),
+      );
+      await tester.tap(discover);
+      await _settle(tester);
+      final nav = tester.widget<VenireFloatingNavigation>(dock);
+      expect(
+        nav.destinations[nav.selectedIndex!].energyFamily,
+        PtiloTab.discover.energyFamily,
+      );
+      expect(find.byType(VenireEnergyHeaderHorizon), findsOneWidget);
+      expect(tester.getRect(dock).right, lessThanOrEqualTo(size.width));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/navigation/energy_mobile_$tag.png'),
+      );
+    });
+  }
+
+  for (final size in const [Size(360, 800), Size(400, 890), Size(1280, 860)]) {
+    testWidgets('Ptilo Expressive navigation at ${size.width}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final width = size.width.toInt();
+      await tester.pumpWidget(
+        _wrapPtiloApp(
+          viewport: size,
+          brightness: width == 360 ? Brightness.dark : Brightness.light,
+          preset: VenirePalettePreset.ptiloSage,
+          keyTag: 'ptilo_expressive_$width',
+          child: PtiloInteractiveWorkspace(dispatcher: _NoopDispatcher()),
+        ),
+      );
+      await _settle(tester);
+      final mobile = width < 600;
+      final nav = find.byType(mobile ? VenireFloatingNavigation : VenireSidebar);
+      await tester.tap(find.descendant(
+        of: nav,
+        matching: mobile
+            ? find.bySemanticsLabel(t.ptilo.tab_discover)
+            : find.text(t.ptilo.tab_discover),
+      ));
+      await _settle(tester);
+      expect(find.byType(VenireNavigationMark), findsNothing);
+      if (mobile) {
+        final dock = tester.widget<VenireFloatingNavigation>(nav);
+        expect(dock.destinations[dock.selectedIndex!].layers, PtiloTab.discover.defaultLayers);
+      } else {
+        final sidebar = tester.widget<VenireSidebar>(nav);
+        expect(sidebar.destinations[sidebar.selectedIndex].layers, PtiloTab.discover.defaultLayers);
+      }
+      expect(tester.getRect(nav).right, lessThanOrEqualTo(size.width));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/navigation/expressive_$width.png'),
+      );
+    });
+  }
+
+  for (final size in const [Size(360, 800), Size(400, 890), Size(900, 860)]) {
+    testWidgets('Smart search focus, submit and loading at ${size.width}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = PtiloWorkspaceController();
+      final query = TextEditingController();
+      final loading = ValueNotifier(false);
+      addTearDown(controller.dispose);
+      addTearDown(query.dispose);
+      addTearDown(loading.dispose);
+      final compact = size.width < 600;
+      final tag = size.width.toInt();
+      const capture = ValueKey('search_interaction');
+      await tester.pumpWidget(
+        _wrapPtiloApp(
+          viewport: size,
+          brightness: size.width == 360 ? Brightness.dark : Brightness.light,
+          keyTag: 'ptilo_focus_$tag',
+          child: Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: RepaintBoundary(
+                key: capture,
+                child: Material(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ValueListenableBuilder<bool>(
+                          valueListenable: loading,
+                          builder: (_, busy, _) => PtiloSearchBar(
+                            controller: controller,
+                            queryTextController: query,
+                            searchType: PtiloSearchType.smart,
+                            searchMode: 0,
+                            isCompact: compact,
+                            isLoading: busy,
+                            chips: const [],
+                            smartSuggestions: const [],
+                            onSearchTypeChange: (_) {},
+                            onDraftChanged: (_) {},
+                            onClear: query.clear,
+                            onSubmit: () => loading.value = true,
+                            onRemoveChip: (_) {},
+                            onSelectAutocomplete: (_) {},
+                            onAppendAutocomplete: (_) {},
+                            onSelectSmartSuggestion: (_) {},
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        PtiloSearchModeTabs(
+                          selectedMode: 0,
+                          onSelectMode: (_) {},
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final field = find.byType(EditableText);
+      final face = find.byKey(const ValueKey('ptilo_search_bar_face'));
+      final submit = find.byKey(const ValueKey('ptilo_search_submit_btn'));
+      final halo = find.byType(VenireEnergyHaloDecorator);
+      bool active() => tester.widget<VenireEnergyHaloDecorator>(halo).active;
+      final initial = tester.getRect(face);
+      expect(initial.height, compact ? 46 : 48);
+      expect(active(), isFalse);
+      await tester.tap(field);
+      await _settle(tester, frames: 5);
+      expect(active(), isTrue);
+      expect(tester.getRect(face), initial);
+      if (compact) {
+        await expectLater(
+          find.byKey(capture),
+          matchesGoldenFile('goldens/energy/search_focus_$tag.png'),
+        );
+      }
+      await tester.enterText(field, 'Pixiv');
+      await tester.pump();
+      await tester.tap(submit);
+      await _settle(tester);
+      expect(active(), isFalse);
+      expect(query.text, 'Pixiv');
+      expect(tester.widget<VenireEnergyHaloDecorator>(halo).isLoading, isTrue);
+      expect(find.byType(VenireEnergyHeaderHorizon), findsOneWidget);
+      expect(tester.getRect(face), initial);
+      loading.value = false;
+      await _settle(tester);
+      expect(active(), isFalse);
+      expect(find.byType(VenireEnergyHeaderHorizon), findsNothing);
+      expect(tester.getRect(face), initial);
     });
   }
 }

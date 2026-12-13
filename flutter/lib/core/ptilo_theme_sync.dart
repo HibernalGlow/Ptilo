@@ -410,6 +410,11 @@ void applyHydratedSettingsToController({
     ))
       c.handle,
   ]);
+  if (settingsStore.hasKey(kPtiloCollectionFiltersStorageKey)) {
+    controller.hydrateCollectionFiltersFromJson(
+      settingsStore.stringValue(kPtiloCollectionFiltersStorageKey, ''),
+    );
+  }
   if (settingsStore.hasKey('cards.cardAspectMode')) {
     final rawAspect = settingsStore
         .stringValue('cards.cardAspectMode', '')

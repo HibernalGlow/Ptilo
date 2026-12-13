@@ -104,9 +104,14 @@ class _Site implements PawchiveAccountTransport, PrismaHttpTransport {
     Map<String, String> headers = const {},
     Map<String, String>? form,
   }) async {
+    expect(headers['Cookie'], 'session=fixture');
+    if (method == 'DELETE') {
+      expect(uri.path, '/api/v1/favorites/creator/fanbox/22');
+      favorites.removeWhere((row) => row['id'] == '22');
+      return const PawchiveRawResponse(statusCode: 204);
+    }
     expect(method, 'GET');
     expect(uri.path, '/api/v1/account/favorites');
-    expect(headers['Cookie'], 'session=fixture');
     return PawchiveRawResponse(statusCode: 200, body: jsonEncode(favorites));
   }
 }
@@ -388,6 +393,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Pond'), findsNothing);
+      expect(site.favorites.map((row) => row['id']), ['11']);
       expect(settingsAccount.creatorHandles, ['booru:pawchive:patreon:11']);
       expect(backend.values[ptiloPawchiveCreatorsKey], isNot(contains('Pond')));
 

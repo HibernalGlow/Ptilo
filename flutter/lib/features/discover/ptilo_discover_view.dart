@@ -677,7 +677,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
       SliverPadding(
         padding: EdgeInsets.fromLTRB(
           horizontalPad,
-          isCompact ? 10 : (isMedium ? 14 : 20),
+          isCompact ? 10 : kPtiloDesktopHeaderInset,
           horizontalPad,
           14,
         ),
@@ -713,9 +713,9 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                       children: [
                         if (Theme.of(context).extension<VenireEnergyTheme>() !=
                             null)
-                          const VenireEnergyOverlapBadge(
+                          VenireEnergyOverlapBadge(
                             icon: Icons.auto_awesome_rounded,
-                            family: VenireEnergyAccentFamily.blue,
+                            family: PtiloTab.discover.energyFamily,
                             size: 26,
                           )
                         else
@@ -727,10 +727,14 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                             child: const SizedBox.shrink(),
                           ),
                         const SizedBox(width: 8),
-                        Text(
-                          PtiloTab.discover.label,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                        Flexible(
+                          child: Text(
+                            PtiloTab.discover.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
                         ),
                       ],
                     ),
@@ -738,13 +742,11 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
                 ),
                 desktopTrailing: isExpanded ? widget.desktopMoreMenu : null,
               ),
-              if (Theme.of(context).extension<VenireEnergyTheme>() != null) ...[
-                const SizedBox(height: 10),
-                const VenireEnergyHeaderHorizon(
-                  scene: VenireEnergyScene.spectrumShiftRibbon,
-                  height: 3.5,
+              if (context.isVenireEnergyTheme)
+                VenireEnergyHeaderHorizon(
+                  active: widget.active && c.loadingDiscoverShelves,
+                  height: 2.5,
                 ),
-              ],
               if (_isReordering) ...[
                 const SizedBox(height: 10),
                 VenireAdaptiveActionBanner(

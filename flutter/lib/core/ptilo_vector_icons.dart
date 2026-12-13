@@ -122,6 +122,14 @@ enum PtiloVectorIconData {
   backup(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 960"><path d="M260,800q-91,0 -155.5,-63T40,583q0,-78 47,-139t123,-78q25,-92 100,-149t170,-57q117,0 198.5,81.5T760,440q69,8 114.5,59.5T920,620q0,75 -52.5,127.5T740,800L520,800v-286l36,35q11,11 27.5,11t28.5,-12q11,-11 11,-28t-11,-28L508,388q-12,-12 -28,-12t-28,12L348,492q-11,11 -11.5,27.5T348,548q11,11 27.5,11.5T404,549l36,-35v286L260,800Z" fill="currentColor"/></svg>',
     glyph: AppGlyphs.cloudSync,
+  ),
+  localKeep(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v3c0 .74.4 1.38 1 1.72V18c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7.28c.6-.34 1-.98 1-1.72V6c0-1.1-.9-2-2-2zm-1 14H5v-7h14v7zm1-9H4V6h16v3zm-5 4H9v-2h6v2z" fill="currentColor"/></svg>',
+    glyph: AppGlyphs.box,
+  ),
+  watchLater(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7V7z" fill="currentColor"/></svg>',
+    glyph: AppGlyphs.clock,
   );
 
   const PtiloVectorIconData(

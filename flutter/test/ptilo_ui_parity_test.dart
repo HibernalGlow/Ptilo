@@ -393,7 +393,7 @@ void main() {
         expect(find.text('12 维榜单与本地热度榜'), findsOneWidget);
         expect(find.textContaining('无损二次筛选'), findsOneWidget);
 
-        // 2. 搜索 Tab：CMP 原版 5 小组件看板 + 切换「本地」Tab 创建按需标签池小库
+        // 2. 搜索 Tab：CMP 原版 5 小组件看板 + 通过本地页更多菜单管理标签池
         await tester.tap(find.text('搜索').first);
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('ptilo_search_page')), findsOneWidget);
@@ -406,13 +406,20 @@ void main() {
 
         await tester.tap(find.text('本地').first);
         await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('local_tag_pools_card')), findsNothing);
+        await tester.tap(find.byTooltip(t.ptilo.more_actions).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('ptilo_search_pools_sheet_btn')));
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(const ValueKey('ptilo_pool_seed_input')),
           'silverash',
         );
         await tester.tap(find.byKey(const ValueKey('ptilo_pool_create_btn')));
         await tester.pumpAndSettle();
-        expect(find.textContaining('标签池 · silverash'), findsOneWidget);
+        expect(find.text(t.ptilo.tag_pool_seed(ph1: 'silverash')), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
 
         // 3. 收藏 Tab：独立本地留存 Keep 与屏蔽管理
         await tester.tap(find.text('收藏').first);

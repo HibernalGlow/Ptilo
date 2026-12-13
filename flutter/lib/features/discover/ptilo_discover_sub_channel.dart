@@ -78,7 +78,7 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
             horizontalPad,
-            isCompact ? 10 : (isMedium ? 14 : 16),
+            isCompact ? 10 : kPtiloDesktopHeaderInset,
             horizontalPad,
             12,
           ),

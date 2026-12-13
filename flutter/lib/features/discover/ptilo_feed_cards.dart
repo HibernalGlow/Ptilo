@@ -10,6 +10,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_artwork_transition.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_artwork_magnifier_lens.dart';
@@ -50,6 +51,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
     this.enableHoverMagnifier = true,
     this.aspectRatio,
     this.rankBadge,
+    this.rankAction,
     this.metaBadge,
     this.onOpenPage,
     this.onToggleKeep,
@@ -83,6 +85,7 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
   final bool enableHoverMagnifier;
   final double? aspectRatio;
   final int? rankBadge;
+  final Widget? rankAction;
   final String? metaBadge;
   final ValueChanged<int>? onOpenPage;
   final VoidCallback? onToggleKeep;
@@ -190,7 +193,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
           final isConstrainedHeight = containerHeight < 168.0;
           final isTightCard = isLandscape || isConstrainedHeight;
           final hasTopBadges =
-              cardInfo.showBadges &&
+              widget.rankAction != null || cardInfo.showBadges &&
               (widget.rankBadge != null ||
                   art.isAnimatedGif ||
                   art.pageCount > 1 ||
@@ -307,12 +310,13 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                   ),
                 ),
               // 顶部角标组（排名 / 页数 / 系列 / AI / R-18）
-              if (cardInfo.showBadges || isPreviewing)
+              if (cardInfo.showBadges || isPreviewing || widget.rankAction != null)
                 Positioned(
                   top: badgeInset,
                   left: badgeInset,
+                  right: widget.rankAction == null ? null : badgeInset + (widget.isKept ? 29 : 0),
                   child: IgnorePointer(
-                    ignoring: !isPreviewing,
+                    ignoring: !isPreviewing && widget.rankAction == null,
                     child: VenireSettingAnchor(
                       id: 'badges',
                       child: cardInfo.showBadges
@@ -322,7 +326,9 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                               compact: isTightCard,
                               useCarousel: useCarousel,
                             )
-                          : const _PreviewHiddenAnchorSlot(
+                          : widget.rankAction != null
+                            ? Align(alignment: Alignment.topLeft, child: widget.rankAction)
+                            : const _PreviewHiddenAnchorSlot(
                               label: '3P',
                               onDark: true,
                             ),
@@ -449,7 +455,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
     }
 
     // 强制瀑布流图片容器最小高度 144dp，确保宽图卡片在窄列中仍能保住画面中央净空。
-    final mediaBox = widget.aspectRatio != null
+    final rawMediaBox = widget.aspectRatio != null
         ? ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 144),
             child: AspectRatio(
@@ -458,6 +464,11 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             ),
           )
         : buildImageArea();
+    final mediaBox = VenireSharedOriginAnchor(
+      tag: ptiloArtworkOriginTag(art),
+      borderRadius: cardRadius,
+      child: rawMediaBox,
+    );
 
     final card = VenireSettingAnchor(
       id: 'surface',

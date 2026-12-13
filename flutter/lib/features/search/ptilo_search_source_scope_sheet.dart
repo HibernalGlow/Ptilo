@@ -7,7 +7,7 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// `PtiloSearchSourceScopeStrip` 展开后的「图源与搜索工具」面板：
 /// 搜索图源胶囊、媒体类型胶囊，以及本地采集池 / 图源显隐 / 标签工作台 /
-/// 关注与订阅入口。从 `ptilo_search_bar_and_controls.dart` 拆出以满足单文件行数上限。
+/// 关注与订阅入口（Material 3 Expressive 分段列表规范）。
 class PtiloSearchSourceScopeSheet extends StatelessWidget {
   const PtiloSearchSourceScopeSheet({
     super.key,
@@ -41,20 +41,54 @@ class PtiloSearchSourceScopeSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return StatefulBuilder(
       builder: (ctx, setSheetState) {
-        final labelStyle = Theme.of(ctx).textTheme.labelMedium?.copyWith(
-          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
-        );
+        final scheme = Theme.of(ctx).colorScheme;
+        final toolEntries =
+            <
+              ({
+                Glyph icon,
+                String title,
+                String subtitle,
+                VoidCallback onTap,
+              })
+            >[
+              if (onOpenLocalPools != null)
+                (
+                  icon: AppGlyphs.box,
+                  title: '本地采集池',
+                  subtitle: '管理与浏览本地缓存的采集批次',
+                  onTap: () => _popThen(onOpenLocalPools!),
+                ),
+              if (onOpenVisibilitySettings != null)
+                (
+                  icon: AppGlyphs.eye,
+                  title: '图源显隐',
+                  subtitle: '配置当前启用的外部图源与展示范围',
+                  onTap: () => _popThen(onOpenVisibilitySettings!),
+                ),
+              (
+                icon: AppGlyphs.sell,
+                title: '标签工作台',
+                subtitle: '整理常用检索词、黑名单与标签预设',
+                onTap: () => _popThen(onOpenTagWorkspace),
+              ),
+              (
+                icon: AppGlyphs.bell,
+                title: '关注与订阅',
+                subtitle: '查看跨源订阅与画师更新动态',
+                onTap: () => _popThen(onOpenSubscriptions),
+              ),
+            ];
+
         return ListView(
           controller: scrollController,
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           children: [
-            Text('搜索图源', style: labelStyle),
+            const VenireSheetSectionHeader(title: '搜索图源'),
             const SizedBox(height: 8),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 VenireAnimatedPill(
                   label: 'Pixiv',
@@ -87,12 +121,12 @@ class PtiloSearchSourceScopeSheet extends StatelessWidget {
               ],
             ),
             if (showMediaFilter) ...[
-              const SizedBox(height: 14),
-              Text('媒体类型', style: labelStyle),
+              const SizedBox(height: 18),
+              const VenireSheetSectionHeader(title: '媒体类型'),
               const SizedBox(height: 8),
               Wrap(
-                spacing: 6,
-                runSpacing: 6,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final lens in PtiloMediaLens.values)
                     VenireAnimatedPill(
@@ -112,72 +146,33 @@ class PtiloSearchSourceScopeSheet extends StatelessWidget {
                 ],
               ),
             ],
-            const SizedBox(height: 16),
-            Text('搜索工具', style: labelStyle),
+            const SizedBox(height: 18),
+            const VenireSheetSectionHeader(title: '搜索工具'),
             const SizedBox(height: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  ctx,
-                ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (onOpenLocalPools != null)
-                    ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      leading: const GlyphIcon(AppGlyphs.box, size: 18),
-                      title: const Text('本地采集池'),
-                      trailing: const GlyphIcon(
-                        AppGlyphs.chevronForward,
-                        size: 16,
-                      ),
-                      onTap: () => _popThen(onOpenLocalPools!),
+            M3EList(
+              itemCount: toolEntries.length,
+              outerRadius: 20,
+              innerRadius: 4,
+              onTap: (index) => toolEntries[index].onTap(),
+              itemBuilder: (context, index) {
+                final entry = toolEntries[index];
+                return M3EListItem(
+                  leading: VenireTonalIconBadge(
+                    child: GlyphIcon(
+                      entry.icon,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
                     ),
-                  if (onOpenVisibilitySettings != null)
-                    ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      leading: const GlyphIcon(AppGlyphs.eye, size: 18),
-                      title: const Text('图源显隐'),
-                      trailing: const GlyphIcon(
-                        AppGlyphs.chevronForward,
-                        size: 16,
-                      ),
-                      onTap: () => _popThen(onOpenVisibilitySettings!),
-                    ),
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    leading: const GlyphIcon(AppGlyphs.sell, size: 18),
-                    title: const Text('标签工作台'),
-                    trailing: const GlyphIcon(
-                      AppGlyphs.chevronForward,
-                      size: 16,
-                    ),
-                    onTap: () => _popThen(onOpenTagWorkspace),
                   ),
-                  ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    leading: const GlyphIcon(AppGlyphs.bell, size: 18),
-                    title: const Text('关注与订阅'),
-                    trailing: const GlyphIcon(
-                      AppGlyphs.chevronForward,
-                      size: 16,
-                    ),
-                    onTap: () => _popThen(onOpenSubscriptions),
+                  headline: entry.title,
+                  supportingText: entry.subtitle,
+                  trailing: GlyphIcon(
+                    AppGlyphs.chevronForward,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ],
         );

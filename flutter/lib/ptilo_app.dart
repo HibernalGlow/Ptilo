@@ -21,6 +21,7 @@ export 'package:ptilo_bridge/ptilo_bridge.dart'
 export 'package:ptilo_flutter/core/ptilo_android_channel_transport.dart';
 export 'package:ptilo_flutter/core/ptilo_network_auto_tuner_hook.dart';
 export 'package:ptilo_flutter/core/ptilo_theme_sync.dart';
+export 'package:ptilo_flutter/core/ptilo_window_chrome.dart';
 export 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 export 'package:ptilo_flutter/features/dialogs/ptilo_web_challenge_dialog.dart';
 export 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';

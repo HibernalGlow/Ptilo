@@ -340,8 +340,12 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
     final mediaUrls = art.resolvedMediaUrls;
     return Wrap(
       spacing: compact ? 3 : 4,
+      runSpacing: 3,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (widget.rankBadge != null && cardInfo.showRankBadge)
+        if (widget.rankAction != null)
+          widget.rankAction!
+        else if (widget.rankBadge != null && cardInfo.showRankBadge)
           _CornerBadge(
             label: '#${widget.rankBadge}',
             background: scheme.primary,

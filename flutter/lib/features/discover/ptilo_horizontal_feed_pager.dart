@@ -224,10 +224,11 @@ class _PtiloHorizontalFeedPagerState extends State<PtiloHorizontalFeedPager> {
     if (clamped == _currentPage) return;
     _wheelAccum = 0.0;
     if (_pageController.hasClients) {
+      final spec = context.venireMotionRole(VenireMotionRole.navTab);
       _pageController.animateToPage(
         clamped,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
+        duration: spec.duration,
+        curve: spec.curve,
       );
     } else {
       setState(() => _currentPage = clamped);

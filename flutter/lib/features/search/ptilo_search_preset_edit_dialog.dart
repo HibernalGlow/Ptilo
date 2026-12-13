@@ -90,11 +90,18 @@ class _PtiloSearchPresetEditDialogState
     await widget.controller.updateSearchPreset(updated);
   }
 
-  InputDecoration _deco(String label, {String? hint}) => InputDecoration(
-    isDense: true,
-    labelText: label,
-    hintText: hint,
-  );
+  InputDecoration _deco(BuildContext context, String label, {String? hint}) =>
+      InputDecoration(
+        isDense: true,
+        filled: true,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        labelText: label,
+        hintText: hint,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -102,12 +109,15 @@ class _PtiloSearchPresetEditDialogState
       title: '编辑预设',
       icon: Icons.tune_rounded,
       actions: [
-        TextButton(
+        M3EButton.text(
+          size: M3EButtonSize.sm,
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('取消'),
         ),
-        FilledButton(
+        M3EButton.filled(
           key: const ValueKey('preset_edit_save'),
+          shape: M3EButtonShape.round,
+          size: M3EButtonSize.sm,
           onPressed: _canSave ? _save : null,
           child: const Text('保存'),
         ),
@@ -119,21 +129,21 @@ class _PtiloSearchPresetEditDialogState
           TextField(
             key: const ValueKey('preset_edit_name'),
             controller: _name,
-            decoration: _deco('预设名称'),
+            decoration: _deco(context, '预设名称'),
           ),
           const SizedBox(height: 10),
           TextField(
             key: const ValueKey('preset_edit_query'),
             controller: _query,
             onChanged: (_) => setState(() {}),
-            decoration: _deco('搜索关键词'),
+            decoration: _deco(context, '搜索关键词'),
           ),
           const SizedBox(height: 10),
           TextField(
             key: const ValueKey('preset_edit_min_bookmarks'),
             controller: _minBm,
             keyboardType: TextInputType.number,
-            decoration: _deco('最低收藏数', hint: '留空表示不限'),
+            decoration: _deco(context, '最低收藏数', hint: '留空表示不限'),
           ),
           const SizedBox(height: 10),
           Row(
@@ -143,7 +153,7 @@ class _PtiloSearchPresetEditDialogState
                   key: const ValueKey('preset_edit_start_date'),
                   controller: _start,
                   onChanged: (_) => setState(() {}),
-                  decoration: _deco('开始日期', hint: 'YYYY-MM-DD'),
+                  decoration: _deco(context, '开始日期', hint: 'YYYY-MM-DD'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -152,7 +162,7 @@ class _PtiloSearchPresetEditDialogState
                   key: const ValueKey('preset_edit_end_date'),
                   controller: _end,
                   onChanged: (_) => setState(() {}),
-                  decoration: _deco('结束日期', hint: '留空表示至今'),
+                  decoration: _deco(context, '结束日期', hint: 'YYYY-MM-DD'),
                 ),
               ),
             ],
@@ -168,11 +178,28 @@ class _PtiloSearchPresetEditDialogState
                 ),
               ),
             ),
-          VenireSwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('自动监测更新'),
-            value: _autoCheck,
-            onChanged: (v) => setState(() => _autoCheck = v),
+          const SizedBox(height: 14),
+          VenireSettingsToggleList(
+            toggles: [
+              VenireSettingToggle(
+                title: '自动监测更新',
+                description: '定期在后台检测该预设的新增作品',
+                leading: VenireTonalIconBadge(
+                  active: _autoCheck,
+                  child: GlyphIcon(
+                    AppGlyphs.bell,
+                    fill: _autoCheck ? 1.0 : 0.0,
+                    size: 18,
+                    color: VenireTonalIconBadge.foregroundColorOf(
+                      context,
+                      active: _autoCheck,
+                    ),
+                  ),
+                ),
+                value: _autoCheck,
+                onChanged: (v) => setState(() => _autoCheck = v),
+              ),
+            ],
           ),
         ],
       ),

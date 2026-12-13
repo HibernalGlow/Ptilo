@@ -67,13 +67,15 @@ class _PtiloSearchPawchiveCatalogState
     extends State<PtiloSearchPawchiveCatalog> {
   late final _ownedStore =
       widget.accountController == null && widget.settingsStore == null;
-  late final _ownedAccount = widget.accountController == null;
+  late final _shared = PtiloPawchiveAccountController.forStore(_store);
+  late final _ownedAccount = widget.accountController == null && _shared == null;
   late final _store =
       widget.accountController?.settingsStore ??
       widget.settingsStore ??
       PtiloSettingsStore(client: widget.client);
   late final _account =
       widget.accountController ??
+      _shared ??
       PtiloPawchiveAccountController(settingsStore: _store);
   late final _favorites = _PtiloCreatorFavorites(_account, context);
 
@@ -147,8 +149,7 @@ class _PtiloCreatorFavorites implements CreatorListFavorites {
 
   @override
   Future<void> toggle(CreatorSummary creator) async {
-    if (account.busy) return;
-    final saved = await account.toggleLocalCreator(
+    final saved = await account.toggleCreatorFavorite(
       service: creator.ref.service,
       id: creator.ref.creatorId,
       name: creator.effectiveName,
