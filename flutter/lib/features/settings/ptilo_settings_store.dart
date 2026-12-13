@@ -249,6 +249,9 @@ class PtiloSettingsStore extends ChangeNotifier {
         'download.concurrent',
         'download.dir',
         'navigation.topBarCustomization',
+        'navigation.siteDockLayouts',
+        'navigation.tabLayers',
+        'navigation.layeredIcons',
         'navigation.mobileBubblePlacement',
         'navigation.workspaceEntryPlacementMobile',
         'navigation.workspaceEntryPlacementDesktop',
@@ -360,6 +363,11 @@ class PtiloSettingsStore extends ChangeNotifier {
       final val = entry.value;
       if (val == null || entry.key == 'ptiloAccount') continue;
       if (val is Map) {
+        // settings.export expands JSON blobs. Keep navigation maps available
+        // as a whole even when settings.get is unavailable during restore.
+        if (key == 'navigation.tabLayers' || key == 'navigation.siteDockLayouts') {
+          _kvCache[key] = _encodeKvValue(val);
+        }
         _flattenIntoKvCache(val.cast<String, Object?>(), key);
       } else if (key.contains('.')) {
         _kvCache[key] = _encodeKvValue(val);

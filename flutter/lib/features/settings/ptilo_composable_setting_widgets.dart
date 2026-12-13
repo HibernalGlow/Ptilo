@@ -270,7 +270,12 @@ class _PtiloSettingsActivityWidgetState
       onOpenFullView: widget.onOpenSettings,
       useCardLayoutScope: true,
       child: _loading
-          ? const Center(child: SizedBox.square(dimension: 18, child: M3ELoadingIndicator(size: 20)))
+          ? const Center(
+              child: SizedBox.square(
+                dimension: 24,
+                child: M3ELoadingIndicator(size: 24),
+              ),
+            )
           : _ranked.isEmpty
           ? Center(
               child: Text(

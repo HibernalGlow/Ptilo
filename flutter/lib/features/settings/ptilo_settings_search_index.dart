@@ -24,7 +24,17 @@ class PtiloSettingSearchEntry {
   }
 }
 
-const List<PtiloSettingSearchEntry> kPtiloSettingSearchIndex = [
+List<PtiloSettingSearchEntry> get kPtiloSettingSearchIndex => [
+  ..._settingsEntries,
+  PtiloSettingSearchEntry(
+    title: t.ptilo.about_ptilo,
+    description: t.ptilo.credits_open_source_license,
+    keywords: 'about version license gpl github tomato pixiv-shaft 版本 协议 许可证',
+    section: PtiloSettingSection.about,
+  ),
+];
+
+const _settingsEntries = <PtiloSettingSearchEntry>[
   PtiloSettingSearchEntry(
     title: '实时主题预览与色板预设',
     description: '切换白面鸮/薰衣草/樱花/抹茶等色板预设与明暗模式',
@@ -47,13 +57,6 @@ const List<PtiloSettingSearchEntry> kPtiloSettingSearchIndex = [
     title: '三形态侧栏与 Dock 布局',
     description: 'Fushi 侧栏、双悬浮岛、经典左侧轨与展开标签',
     keywords: 'dock sidebar rail topbar 导航 侧栏 悬浮岛 顶栏',
-    section: PtiloSettingSection.navigation,
-  ),
-  PtiloSettingSearchEntry(
-    title: '工作空间切换与恢复预设',
-    description: '切换 Ptilo / BooruFlow / 统一工作空间，管理或恢复默认预设',
-    keywords:
-        'workspace switch reset restore 工作空间 切换 恢复 默认 预设 推荐页 ptilo booruflow',
     section: PtiloSettingSection.navigation,
   ),
   PtiloSettingSearchEntry(
@@ -173,11 +176,5 @@ const List<PtiloSettingSearchEntry> kPtiloSettingSearchIndex = [
     keywords:
         'debug log rust flutter performance fps memory rss screenshot feedback 调试 日志 性能监控 帧率 内存 截图 反馈',
     section: PtiloSettingSection.diagnostics,
-  ),
-  PtiloSettingSearchEntry(
-    title: '关于 Ptilo 与 Venire 工作区切换',
-    description: '在 Venire 聚合壳中切换 Rossi / Ptilo、版本信息与 GPL-3.0 致谢',
-    keywords: 'about version license gpl venire rossi 关于 协议 工作区 切换',
-    section: PtiloSettingSection.about,
   ),
 ];

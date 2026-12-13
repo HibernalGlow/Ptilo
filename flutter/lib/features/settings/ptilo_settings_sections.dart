@@ -45,7 +45,7 @@ enum PtiloSettingSection {
   permissions('权限中心', '所有文件访问权限、存储、通知与系统权限状态检查及主动重新申请', Icons.verified_user_rounded),
   fushiMedia('Fushi 播放器', 'Fushi 独立播放器测试台：流媒体直链、本地视频播放、解码后端与画质诊断', Icons.smart_display_rounded),
   diagnostics('调试与性能中心', 'Rust + Flutter 统一日志、实时帧率/内存监控与 Release 一键截屏反馈', Icons.bug_report_rounded),
-  about('关于 Ptilo', '版本号、Venire 工作区切换、致谢与 GPL-3.0 开源协议', Icons.info_rounded);
+  about('关于 Ptilo', '版本号、致谢与 GPL-3.0 开源协议', Icons.info_rounded);
 
   const PtiloSettingSection(this.title, this.subtitle, this.icon);
 
@@ -162,8 +162,7 @@ enum PtiloSettingSection {
       LocaleSettings.currentLocale == AppLocale.enUs
           ? 'Unified Rust + Flutter logs, live FPS/memory monitor & one-click bug feedback'
           : 'Rust + Flutter 统一日志、实时帧率/内存监控与 Release 一键截屏反馈',
-    PtiloSettingSection.about =>
-      t.ptilo.version_venire_workspace_switch_credits_and_gpl_3_0_license,
+    PtiloSettingSection.about => t.ptilo.credits_open_source_license,
   };
 }
 

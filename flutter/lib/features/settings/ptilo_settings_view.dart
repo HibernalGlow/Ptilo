@@ -18,6 +18,9 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_panes_visual.dart
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
+import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/workspace/ptilo_special_panel_bubble_actions.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -65,6 +68,11 @@ class PtiloSettingsView extends StatefulWidget {
     this.onCloseBubble,
     this.onToggleFloating,
     this.isFloatingWindow = false,
+    this.onSync,
+    this.onOpenSearch,
+    this.onSubmitSearch,
+    this.onOpenQuickReview,
+    this.topBarBubble,
   });
 
   final PtiloWorkspaceController controller;
@@ -83,6 +91,11 @@ class PtiloSettingsView extends StatefulWidget {
   final VoidCallback? onCloseBubble;
   final VoidCallback? onToggleFloating;
   final bool isFloatingWindow;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSearch;
+  final ValueChanged<String>? onSubmitSearch;
+  final VoidCallback? onOpenQuickReview;
+  final Widget? topBarBubble;
 
   @override
   State<PtiloSettingsView> createState() => _PtiloSettingsViewState();
@@ -397,6 +410,9 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
             'appearance.reducedMotion',
             false,
           );
+          final sidebarMotion = context.venireMotionRole(
+            VenireMotionRole.navWorkspace,
+          );
           return Material(
             key: const ValueKey('ptilo_settings_screen'),
             color: scheme.surfaceContainerLow,
@@ -406,8 +422,8 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
                   key: const ValueKey('ptilo_settings_category_pane'),
                   duration: reduceMotion
                       ? Duration.zero
-                      : const Duration(milliseconds: 280),
-                  curve: Curves.easeOutCubic,
+                      : sidebarMotion.duration,
+                  curve: sidebarMotion.curve,
                   width: collapsed ? 76 : (isTablet ? 316 : 372),
                   child: Material(
                     color: scheme.surfaceContainerLow,
@@ -436,61 +452,92 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
     final matches = _searchQuery.trim().isEmpty
         ? const <VenireSettingSearchHit<PtiloSettingSection>>[]
         : ptiloSearchSettings(context, _searchQuery);
+    final hasFloatingWindowControls =
+        widget.onMinimizeBubble != null ||
+        widget.onCloseBubble != null ||
+        widget.onToggleFloating != null;
+    final titleWidget = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            t.ptilo.settings,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        if (_store.loading) ...[
+          const SizedBox(width: 8),
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: FittedBox(child: M3EProgressIndicator.circular()),
+          ),
+        ],
+      ],
+    );
+    final pageActionSpecs = <PtiloHeaderActionSpec>[
+      if (!isCompact)
+        PtiloHeaderActionSpec(
+          id: 'collapseBento',
+          key: const ValueKey('ptilo_settings_bento_toggle'),
+          label: t.ptilo.collapse,
+          tooltip: t.ptilo.settings,
+          icon: const VenireAutoGlyphIcon.fromIconData(
+            Icons.menu_open_rounded,
+            size: 18,
+          ),
+          onPressed: _toggleBentoCollapsed,
+        ),
+      if (!hasFloatingWindowControls && widget.onPopOutToBubble != null)
+        PtiloHeaderActionSpec(
+          id: 'popOutBubble',
+          key: const ValueKey('special_panel_pop_out_bubble'),
+          label: t.ptilo.pop_out_to_bubble,
+          tooltip: t.ptilo.pop_out_to_bubble,
+          icon: const GlyphIcon(AppGlyphs.apps, size: 18),
+          onPressed: widget.onPopOutToBubble,
+        ),
+    ];
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-          child: Row(
-            children: [
-              if (widget.showBackButton && widget.onBack != null) ...[
-                IconButton.filledTonal(
-                  key: const ValueKey('ptilo_settings_back'),
-                  onPressed: widget.onBack,
-                  icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
-                  tooltip: t.ptilo.back,
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: PtiloWorkspaceTitleAnchor(
-                    child: Text(
-                      t.ptilo.settings,
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+          child: PtiloTopBarPageHost<void>(
+            pageId: PtiloTopBarPageIds.settings,
+            settingsStore: _store,
+            brandTitle: t.ptilo.settings,
+            showBrandBar: isCompact && !widget.isFloatingWindow,
+            showControlRow:
+                pageActionSpecs.isNotEmpty || hasFloatingWindowControls,
+            showBackButton: widget.showBackButton,
+            onBack: widget.onBack,
+            brandLeading: titleWidget,
+            desktopLeading: isCompact && !widget.isFloatingWindow
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: PtiloWorkspaceTitleAnchor(child: titleWidget),
                   ),
-                ),
-              ),
-              if (_store.loading)
-                const Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: FittedBox(child: M3EProgressIndicator.circular()),
-                  ),
-                ),
-              if (!isCompact)
-                IconButton(
-                  key: const ValueKey('ptilo_settings_bento_toggle'),
-                  onPressed: _toggleBentoCollapsed,
-                  tooltip: t.ptilo.settings,
-                  icon: const VenireAutoGlyphIcon.fromIconData(
-                    Icons.menu_open_rounded,
-                    size: 20,
-                  ),
-                ),
-              PtiloSpecialPanelBubbleActions(
-                onPopOutToBubble: widget.onPopOutToBubble,
-                onMinimizeBubble: widget.onMinimizeBubble,
-                onCloseBubble: widget.onCloseBubble,
-                onToggleFloating: widget.onToggleFloating,
-                isFloating: widget.isFloatingWindow,
-              ),
-            ],
+            desktopTrailing: hasFloatingWindowControls
+                ? PtiloSpecialPanelBubbleActions(
+                    onPopOutToBubble: widget.onPopOutToBubble,
+                    onMinimizeBubble: widget.onMinimizeBubble,
+                    onCloseBubble: widget.onCloseBubble,
+                    onToggleFloating: widget.onToggleFloating,
+                    isFloating: widget.isFloatingWindow,
+                  )
+                : null,
+            topBarBubble: widget.topBarBubble,
+            onSync: widget.onSync,
+            onOpenSearch: widget.onOpenSearch,
+            onSubmitSearch: widget.onSubmitSearch,
+            onOpenQuickReview: widget.onOpenQuickReview,
+            pageActionSpecs: pageActionSpecs,
           ),
         ),
         // 统一设置 kit 胶囊全局搜索框（支持多词检索分类、二级分组与全量 Schema 字段）

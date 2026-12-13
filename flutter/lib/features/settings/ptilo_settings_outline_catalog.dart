@@ -3,13 +3,22 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_schema_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 export 'package:ptilo_flutter/features/settings/ptilo_settings_detail_scaffold.dart';
 
 /// 全局字段定位信箱：搜索命中具体 Schema 设置字段时通知对应分区展开并高亮该字段。
 final ValueNotifier<String?> ptiloSchemaFieldFocusRequest =
     ValueNotifier<String?>(null);
+
+enum PtiloNavigationEntry {
+  workspaces,
+  venire;
+
+  String get id => 'navigation.$name';
+}
 
 /// 返回指定设置分区的页内二级分组元数据，统一供：
 /// - 顶部吸顶目录胶囊（[VenireSettingStickyOutlineSliver] + Scroll Spy）
@@ -20,6 +29,44 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
   PtiloSettingSection section,
 ) {
   return switch (section) {
+    PtiloSettingSection.navigation => [
+      if (PtiloWorkspaceSwitcherScope.maybeOf(context) != null)
+        VenireSettingSectionSpec(
+          id: PtiloNavigationEntry.workspaces.id,
+          title: t.ptilo.ws_switch_title,
+          icon: Icons.workspaces_outline,
+          keywords: const [
+            'workspace',
+            'switch',
+            'reset',
+            'restore',
+            '工作空间',
+            '预设',
+            '恢复默认',
+            '管理',
+            'booruflow',
+          ],
+        ),
+      if ((VenireShellScope.maybeOf(context)?.modules.length ?? 0) > 1 ||
+          VenireHostSettings.maybeBuild(context) != null)
+        VenireSettingSectionSpec(
+          id: PtiloNavigationEntry.venire.id,
+          title: t.ptilo.venire_workspace_switch,
+          icon: Icons.apps_rounded,
+          keywords: const [
+            'venire',
+            'rossi',
+            'ptilo',
+            'startup',
+            'entry',
+            '工作区',
+            '默认入口',
+            '启动入口',
+            '启动',
+            '切换',
+          ],
+        ),
+    ],
     PtiloSettingSection.cards => [
       VenireSettingSectionSpec(
         id: 'cards.aspect',
