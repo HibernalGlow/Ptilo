@@ -3,9 +3,12 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:flutter/services.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
+import 'iqdb/ptilo_iqdb.dart';
+
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_diag_and_tag_tools.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
+import 'package:ptilo_flutter/workspace/ptilo_download_opener.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/settings/ptilo_settings_feature_dialog_parts.dart'
@@ -431,6 +434,8 @@ Future<void> showPtiloReverseSearchDialog(
   BuildContext context, {
   required String artworkTitle,
   required String imageUrl,
+  PtiloWorkspaceController? controller,
+  ValueChanged<PtiloArtworkItem>? onOpenArtwork,
   String authorName = '街子まき',
   String dimensions = '1000x1480',
 }) {
@@ -474,74 +479,40 @@ Future<void> showPtiloReverseSearchDialog(
     ),
   ];
 
-  return showVenireOverlay<void>(
+  final selected = await showVenireOverlay<PtiloArtworkItem>(
     context: context,
     energyFamily: VenireEnergyAccentFamily.yellow,
     builder: (ctx) {
       final scheme = Theme.of(ctx).colorScheme;
       final tt = Theme.of(ctx).textTheme;
       final isWide = MediaQuery.sizeOf(ctx).width >= 680;
-      return PtiloExpressiveDialogShell(
-        key: const ValueKey('ptilo_reverse_search_dialog'),
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          child: GlyphIcon(AppGlyphs.globe, size: 20, color: scheme.onPrimaryContainer),
-        ),
-        title: ptiloL10n(ctx, '以图搜图 (Reverse Search)', 'Reverse Image Search'),
-        subtitle: ptiloL10n(
-          ctx,
-          '跨 6 大主流引擎一键反向溯源',
-          'Reverse search across 6 major engines',
-        ),
-        maxWidth: isWide ? 1120 : 540,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(14),
+      var searching = false;
+      Future<void> openInBrowser(String url) async {
+        if (controller != null) {
+          await controller.openExternalUrl(url);
+        } else {
+          await PtiloDownloadOpener.openExternalUrl(url);
+        }
+      }
+
+      return StatefulBuilder(
+        builder: (ctx, update) {
+          if (searching && controller != null) {
+            return PtiloIqdbDialog(controller: controller, imageUrl: imageUrl);
+          }
+          return PtiloExpressiveDialogShell(
+            key: const ValueKey('ptilo_reverse_search_dialog'),
+            leading: Container(
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
                 color: scheme.surfaceBright,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: scheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: GlyphIcon(AppGlyphs.search, color: scheme.onTertiaryContainer),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          artworkTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          '${ptiloL10n(ctx, '作者', 'Artist')}: $authorName · $dimensions',
-                          style: tt.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              child: GlyphIcon(
+                AppGlyphs.globe,
+                size: 20,
+                color: scheme.onPrimaryContainer,
               ),
             ),
             const SizedBox(height: 12),
@@ -639,8 +610,8 @@ Future<void> showPtiloReverseSearchDialog(
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              engines[i].desc,
-                              maxLines: 2,
+                              artworkTitle,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: tt.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
@@ -776,6 +747,7 @@ Future<void> showPtiloTagWorkspaceDialog(
       ),
     ),
   );
+  if (context.mounted && selected != null) onOpenArtwork?.call(selected);
 }
 
 /// 1:1 对齐原版 `PtiloSubscriptionCenterDialog.kt` & `PtiloFollowingExportSheet.kt`。

@@ -1,0 +1,8 @@
+base_locale: zh_CN
+input_directory: i18n
+output_directory: i18n
+output_file_name: iqdb_strings.g.dart
+translate_var: iqdbTranslations
+enum_name: IqdbLocale
+flutter_integration: false
+lazy: false

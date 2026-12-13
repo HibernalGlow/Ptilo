@@ -1,0 +1,12 @@
+{
+  "notice": "Send a thumbnail of this image to IQDB",
+  "search": "Search",
+  "title": "IQDB image search",
+  "original": "Current image",
+  "open": "Open post",
+  "empty": "No matches found",
+  "error": "Search failed. Check your connection or try another image.",
+  "retry": "Retry",
+  "unsupported": "Post details unavailable for this site",
+  "loading": "Searching IQDB…"
+}

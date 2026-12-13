@@ -3,6 +3,7 @@ mod bookmark_mirror_sync;
 mod download_paths;
 mod helpers;
 mod initialization;
+mod iqdb;
 mod local_download_pages;
 mod local_ranking_collect;
 mod media_and_tools;
@@ -410,6 +411,7 @@ impl VendorPixivService {
                 self.read_illust_feed(method, params).await
             }
             "search.trending_tags" => self.read_trending_tags().await,
+            "search.iqdb" => self.search_iqdb(params).await,
             "search.illustrations" => self.search_illustrations_smart(params).await,
             "search.novels" => {
                 let query = required_str(params, "query")?
