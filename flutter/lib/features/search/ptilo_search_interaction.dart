@@ -1,0 +1,332 @@
+part of 'ptilo_search_view.dart';
+
+mixin _SearchInteraction on State<PtiloSearchView> {
+  late final TextEditingController _queryController;
+
+  bool _isLocalTab = false;
+  bool _showSearchResults = false;
+  bool _isEditingBoard = false;
+  int _searchMode = 0; // 0: 插画, 1: 画师, 2: 小说
+  int _booruFeedMode = 0; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
+  PtiloSearchType _searchType = PtiloSearchType.smart;
+
+  @override
+  void initState() {
+    super.initState();
+    _isLocalTab = widget.initialLocalTab;
+    _queryController = TextEditingController(
+      text: widget.controller.searchQuery,
+    );
+    _showSearchResults = widget.controller.searchQuery.trim().isNotEmpty;
+  }
+
+  @override
+  void didUpdateWidget(covariant PtiloSearchView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 输入法组合态（拼音未上屏）期间不回写，否则会清掉 composing 区间与光标。
+    final current = _queryController.value;
+    final external = widget.controller.searchQuery;
+    if (current.composing.isValid) return;
+    if (external != current.text && external.isNotEmpty) {
+      _queryController.value = TextEditingValue(
+        text: external,
+        selection: TextSelection.collapsed(offset: external.length),
+      );
+      _showSearchResults = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  int _activeFilterCount(PtiloWorkspaceController c) =>
+      c.activeSearchFilterCount;
+
+  void _selectSearchMode(int nextMode) {
+    if (_searchMode == nextMode) return;
+    setState(() => _searchMode = nextMode);
+    widget.controller.searchMode = nextMode;
+    widget.controller.clearAutocomplete();
+    if (_showSearchResults && widget.controller.searchQuery.trim().isNotEmpty) {
+      widget.controller.executeRemoteSearch(refresh: true, mode: nextMode);
+    }
+  }
+
+  void _openSmartTarget(PtiloSearchSmartRouteKind kind, String id) {
+    final c = widget.controller;
+    switch (kind) {
+      case PtiloSearchSmartRouteKind.artist:
+        if (widget.onOpenArtist != null) {
+          widget.onOpenArtist!('artist:$id', 'UID $id');
+        } else {
+          c.openArtistBubble('artist:$id', 'UID $id');
+        }
+      case PtiloSearchSmartRouteKind.artwork:
+        final existing = c.knownArtworksPool
+            .cast<PtiloArtworkItem?>()
+            .firstWhere((a) => a?.id == id, orElse: () => null);
+        widget.onOpenDetail(
+          existing ??
+              PtiloArtworkItem(
+                id: id,
+                title: 'Pixiv #$id',
+                translatedTitle: 'Pixiv #$id',
+                artistId: '0',
+                artistName: 'Pixiv',
+                translatedArtistName: 'Pixiv',
+                artistStatus: const ArtistStatusSnapshot(
+                  state: ArtistRelationshipState.neutral,
+                ),
+                width: 900,
+                height: 1200,
+                pageCount: 1,
+                bookmarkCount: 0,
+                tags: const [],
+                topColor: const Color(0xFF3A4A3A),
+                bottomColor: const Color(0xFF1F2B20),
+              ),
+        );
+      case PtiloSearchSmartRouteKind.novel:
+        c.openNovelBubble(ptiloNovelPlaceholderArtwork(id));
+      case PtiloSearchSmartRouteKind.novelSeries:
+        showPtiloNovelSeriesWorkspaceSheet(
+          context,
+          controller: c,
+          seriesTitle: 'Series #$id',
+          seriesId: id,
+        );
+      case PtiloSearchSmartRouteKind.pixivision:
+        _searchWithTerm('pixivision:$id');
+      case PtiloSearchSmartRouteKind.tag:
+        _searchWithTerm(id);
+      case PtiloSearchSmartRouteKind.externalUrl:
+        VenireToast.show(context, '外部链接：$id');
+    }
+  }
+
+  Future<void> _submitSearch(String raw) async {
+    final q = raw.trim();
+    if (_searchType == PtiloSearchType.illustId) {
+      final digits = RegExp(r'(\d+)').firstMatch(q)?.group(1);
+      if (digits != null) {
+        _openSmartTarget(PtiloSearchSmartRouteKind.artwork, digits);
+        return;
+      }
+    } else if (_searchType == PtiloSearchType.artistId) {
+      final digits = RegExp(r'(\d+)').firstMatch(q)?.group(1);
+      if (digits != null) {
+        _openSmartTarget(PtiloSearchSmartRouteKind.artist, digits);
+        return;
+      }
+    } else if (_searchType == PtiloSearchType.novelId) {
+      final digits = RegExp(r'(\d+)').firstMatch(q)?.group(1);
+      if (digits != null) {
+        _openSmartTarget(PtiloSearchSmartRouteKind.novel, digits);
+        return;
+      }
+    } else if (_searchType == PtiloSearchType.smart ||
+        _searchType == PtiloSearchType.urlJump) {
+      PtiloSearchSmartRoute? route;
+      final rustRoute = await widget.controller.client.parseSmartSearchRoute(q);
+      if (rustRoute != null && rustRoute.id.isNotEmpty) {
+        final kind = switch (rustRoute.kind) {
+          'artwork' => PtiloSearchSmartRouteKind.artwork,
+          'artist' => PtiloSearchSmartRouteKind.artist,
+          'novel' => PtiloSearchSmartRouteKind.novel,
+          'novel_series' => PtiloSearchSmartRouteKind.novelSeries,
+          'pixivision' => PtiloSearchSmartRouteKind.pixivision,
+          'tag' => PtiloSearchSmartRouteKind.tag,
+          'external_url' => PtiloSearchSmartRouteKind.externalUrl,
+          _ => null,
+        };
+        if (kind != null) {
+          route = PtiloSearchSmartRoute(kind: kind, id: rustRoute.id);
+        }
+      }
+      route ??= PtiloSearchSmartRoute.parse(q);
+      if (route != null) {
+        if (!mounted) return;
+        _openSmartTarget(route.kind, route.id);
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    final normalizedQuery = q.replaceFirst(RegExp(r'^#+'), '').trim();
+    final effectiveQuery = normalizedQuery.isEmpty ? q : normalizedQuery;
+    widget.controller.clearAutocomplete();
+    widget.controller.setSearchQuery(effectiveQuery, triggerExternal: false);
+    widget.controller.executeRemoteSearch(refresh: true, mode: _searchMode);
+    setState(() {
+      _isLocalTab = false;
+      _showSearchResults = true;
+    });
+  }
+
+  void _searchWithTerm(String term) {
+    final clean = term.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    final effective = clean.isEmpty ? term.trim() : clean;
+    _queryController.value = TextEditingValue(
+      text: effective,
+      selection: TextSelection.collapsed(offset: effective.length),
+    );
+    _submitSearch(effective);
+  }
+
+  void _selectAutocompleteTag(String tag) {
+    final raw = _queryController.text;
+    final trimmed = raw.trim();
+    final cleanTag = tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
+    final effectiveTag = cleanTag.isEmpty ? tag.trim() : cleanTag;
+    final hasMultipleTokens =
+        trimmed.isNotEmpty &&
+        RegExp(r'\s').hasMatch(trimmed) &&
+        !RegExp(r'\s$').hasMatch(raw);
+    final nextQuery = hasMultipleTokens
+        ? '${trimmed.replaceFirst(RegExp(r'\S+$'), '').trimRight()} $effectiveTag'
+              .trim()
+        : effectiveTag;
+    _queryController.value = TextEditingValue(
+      text: nextQuery,
+      selection: TextSelection.collapsed(offset: nextQuery.length),
+    );
+    widget.controller.clearAutocomplete();
+    _submitSearch(nextQuery);
+  }
+
+  void _openFilterSheet(BuildContext context, PtiloWorkspaceController c) {
+    final store = widget.settingsStore ?? PtiloSettingsStore(client: c.client);
+    showPtiloSearchFilterSheet(
+      context,
+      store,
+      query: _queryController.text.trim().isNotEmpty
+          ? _queryController.text.trim()
+          : c.searchQuery,
+      onApply: () {
+        final rawSort = store.stringValue('search.sort', c.searchSort);
+        final mappedSort = switch (rawSort) {
+          'popular_male' => 'popular_male_desc',
+          'popular_female' => 'popular_female_desc',
+          'preview' => 'popular_preview',
+          _ => rawSort,
+        };
+        final aiMode = store.stringValue('search.aiMode', 'ALL');
+        final r18Mode = store.stringValue('search.r18Mode', 'ALL');
+        final workType = store.stringValue('search.workType', 'illust_ugoira');
+        final minBmRaw = store.stringValue('search.minBookmarks', 'none');
+        final mediaLens = switch (workType) {
+          'illust' => PtiloMediaLens.illust,
+          'ugoira' => PtiloMediaLens.ugoira,
+          'manga' => PtiloMediaLens.manga,
+          _ => PtiloMediaLens.all,
+        };
+        c.searchSort = mappedSort;
+        c.searchUsersThreshold = store.stringValue(
+          'search.usersThreshold',
+          'none',
+        );
+        c.searchMinBookmarks = int.tryParse(minBmRaw);
+        c.searchTimeRange = store.stringValue('search.timeRange', 'all');
+        c.searchRatioPattern = store.stringValue('search.aspect', 'all');
+        c.searchResolutionBucket = store.stringValue(
+          'search.resolution',
+          'all',
+        );
+        c.searchHideAi = aiMode == 'EXCLUDE_AI';
+        c.searchHideR18 = r18Mode == 'SAFE';
+        c.searchHideBookmarked = store.boolValue(
+          'search.hideBookmarked',
+          false,
+        );
+        c.searchApplyMutes = store.boolValue('search.applyMutes', true);
+        c.searchMediaType = mediaLens;
+        _submitSearch(_queryController.text);
+      },
+    );
+  }
+
+  void _openVisibilityDialog(BuildContext context, PtiloWorkspaceController c) {
+    final store = widget.settingsStore ?? PtiloSettingsStore(client: c.client);
+    showSearchProviderVisibilityDialog(context, store, [
+      'pixiv',
+      'all_prisma',
+      for (final s in c.inheritedExternalSources) s.descriptor.id,
+    ]);
+  }
+
+  void _openLayoutDensityPopover(
+    BuildContext context,
+    Rect? Function() anchorOf,
+  ) {
+    final store =
+        widget.settingsStore ??
+        PtiloCardSettingsScope.storeOf(context) ??
+        PtiloSettingsStore(client: widget.controller.client);
+    showPtiloFeedDensityPopover(
+      context: context,
+      anchorOf: anchorOf,
+      controller: widget.controller,
+      store: store,
+      destination: 'search',
+    );
+  }
+
+  void _cycleSearchLayout(PtiloWorkspaceController c) {
+    c.setLayoutModeFor('search', c.layoutModeFor('search').nextSelectable);
+  }
+
+  String _pinnedSearchWorkspaceId(PtiloWorkspaceController c) {
+    final q = _queryController.text.trim().isNotEmpty
+        ? _queryController.text.trim()
+        : c.searchQuery.trim();
+    return 'search_pin:${c.activeSearchSourceId}:$_searchMode:$q';
+  }
+
+  void _saveCurrentSearchToBubble(
+    BuildContext context,
+    PtiloWorkspaceController c,
+    int activeResultCount,
+  ) {
+    final q = _queryController.text.trim().isNotEmpty
+        ? _queryController.text.trim()
+        : c.searchQuery.trim();
+    final label = q.isNotEmpty ? q : c.activeSearchSourceId;
+    final workspaceId = _pinnedSearchWorkspaceId(c);
+    final alreadyPinned = c.bubbles.workspaces.any(
+      (w) => w.workspaceId == workspaceId,
+    );
+    final thumb = c.activeSearchSourceId != 'pixiv'
+        ? c.activeExternalWorks.firstOrNull == null
+              ? null
+              : c
+                    .externalWorkToArtworkItem(c.activeExternalWorks.first)
+                    .cardThumbnailUrl
+        : _searchMode == 2
+        ? c.searchResultNovels.firstOrNull?.previewUrl
+        : c.searchResultArtworks.firstOrNull?.cardThumbnailUrl;
+    c.bubbles.openCustomWorkspace(
+      workspaceId: workspaceId,
+      displayTitle: label,
+      kind: WorkspaceBubbleKind.custom,
+      customKind: 'search_query',
+      avatarUrl: thumb,
+      itemCount: activeResultCount,
+      pinnedAsBubble: true,
+      focus: false,
+      preferredWindowMode: WorkspaceWindowMode.floating,
+      metadata: {
+        'query': q,
+        'sourceId': c.activeSearchSourceId,
+        'mode': '$_searchMode',
+      },
+    );
+    VenireToast.show(
+      context,
+      alreadyPinned ? '已更新气泡：$label' : '已保存到气泡栏：$label',
+      tone: VenireTone.success,
+    );
+  }
+}
