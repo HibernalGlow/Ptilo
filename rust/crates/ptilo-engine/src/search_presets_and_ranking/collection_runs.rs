@@ -3,6 +3,9 @@
 //! 状态机：QUEUED → DISCOVERING → UPDATING → COMPLETED / PARTIAL / FAILED；
 //! 任意活动态可 PAUSED / CANCELLED，PAUSED 可恢复为 QUEUED。
 
+use super::collection_windows::{
+    Checkpoint, continue_before, parse_published_ms, pixiv_publication_day,
+};
 use ptilo_contracts::PtiloError;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -263,13 +266,76 @@ const RUN_COLS: &str = "id, presetId, revisionId, mode, status, fromDate, toDate
     newWorks, updatedWorks, nextOffset, reason, startedAt, updatedAt, checkpointJson, attempts, retryAt";
 
 pub fn last_run(conn: &Connection, preset_id: &str) -> Result<Option<Value>, PtiloError> {
-    conn.query_row(
+    let Some(mut run) = conn.query_row(
         &format!("SELECT {RUN_COLS} FROM ptilo_preset_collection_runs WHERE presetId = ?1 ORDER BY updatedAt DESC, startedAt DESC LIMIT 1;"),
         params![preset_id],
         run_json,
     )
     .optional()
-    .map_err(sql_err)
+    .map_err(sql_err)? else {
+        return Ok(None);
+    };
+    let automatic = match run["status"].as_str() {
+        Some("QUEUED" | "DISCOVERING" | "UPDATING") => true,
+        Some("PAUSED") => {
+            run["retryAt"].is_i64()
+                && matches!(run["reason"].as_str(), Some("network" | "rate_limit"))
+        }
+        Some("PARTIAL") if run["reason"] == "page_budget" => true,
+        Some("PARTIAL") if run["reason"] == "coverage_incomplete" => {
+            recover_open_checkpoint(conn, &mut run)?
+        }
+        _ => false,
+    };
+    run["autoResume"] = json!(automatic);
+    Ok(Some(run))
+}
+
+// Old builds discarded the open interval after 50 pages. Only trust the last
+// page written by this run, never the oldest work of an unrelated backfill.
+fn recover_open_checkpoint(conn: &Connection, run: &mut Value) -> Result<bool, PtiloError> {
+    let cp = &run["checkpoint"];
+    if cp.get("oldestWindowDay").is_some()
+        || cp["coverageIncomplete"] != true
+        || !run["fromDate"].is_null()
+        || !(run["unrestricted"] == true || (run["mode"] == "BACKFILL" && run["toDate"].is_null()))
+    {
+        return Ok(false);
+    }
+    let Ok(mut checkpoint) = serde_json::from_value::<Checkpoint>(cp.clone()) else {
+        return Ok(false);
+    };
+    if !checkpoint.windows.is_empty() {
+        return Ok(false);
+    }
+    let mut stmt = conn
+        .prepare(
+            "SELECT publishedAt FROM ptilo_preset_collected_works
+         WHERE presetId = ?1 AND observedAt = (
+             SELECT MAX(observedAt) FROM ptilo_preset_collected_works
+             WHERE presetId = ?1 AND observedAt BETWEEN ?2 AND ?3
+         )",
+        )
+        .map_err(sql_err)?;
+    let dates = stmt
+        .query_map(
+            params![
+                run["presetId"].as_str(),
+                run["startedAt"].as_i64(),
+                run["updatedAt"].as_i64()
+            ],
+            |r| r.get::<_, String>(0),
+        )
+        .map_err(sql_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sql_err)?;
+    let Some(day) = dates.iter().filter_map(|d| parse_published_ms(d)).min() else {
+        return Ok(false);
+    };
+    checkpoint.windows = continue_before(pixiv_publication_day(day));
+    checkpoint.coverage_incomplete = false;
+    run["checkpoint"] = json!(checkpoint);
+    Ok(true)
 }
 
 /// 开始或恢复任务：存在活动任务时直接复用（续采），否则新建。
@@ -280,21 +346,32 @@ pub fn begin_run(
     now_ms: i64,
 ) -> Result<Value, PtiloError> {
     ensure_runs_schema(conn)?;
-    if let Some(run) = last_run(conn, preset_id)? {
+    let recent = last_run(conn, preset_id)?;
+    if let Some(expected) = params_in.get("autoResumeRunId").and_then(Value::as_str)
+        && (params_in["resume"] == false
+            || recent.as_ref().is_none_or(|r| {
+                r["id"] != expected
+                    || r["autoResume"] != true
+                    || r["retryAt"].as_i64().is_some_and(|at| at > now_ms)
+            }))
+    {
+        return Ok(json!({ "skipped": true, "run": recent }));
+    }
+    if let Some(run) = recent {
         let status = run["status"].as_str().unwrap_or("");
         if ACTIVE.contains(&status)
+            && !(status == "PARTIAL" && run["autoResume"] == false)
             && params_in
                 .get("resume")
                 .and_then(Value::as_bool)
                 .unwrap_or(true)
         {
-            set_status(
-                conn,
-                run["id"].as_str().unwrap_or(""),
-                "DISCOVERING",
-                None,
-                now_ms,
-            )?;
+            conn.execute(
+                "UPDATE ptilo_preset_collection_runs SET status = 'DISCOVERING',
+                 reason = NULL, retryAt = NULL, updatedAt = ?2, checkpointJson = ?3 WHERE id = ?1;",
+                params![run["id"].as_str(), now_ms, run["checkpoint"].to_string()],
+            )
+            .map_err(sql_err)?;
             return last_run(conn, preset_id).map(|r| r.unwrap_or(run));
         }
     }
@@ -354,7 +431,9 @@ pub fn set_status(
     now_ms: i64,
 ) -> Result<(), PtiloError> {
     conn.execute(
-        "UPDATE ptilo_preset_collection_runs SET status = ?2, reason = COALESCE(?3, reason), updatedAt = ?4 WHERE id = ?1;",
+        "UPDATE ptilo_preset_collection_runs SET status = ?2, reason = ?3, retryAt = NULL, updatedAt = ?4
+         WHERE id = ?1 AND (status IN ('DISCOVERING', 'UPDATING', 'QUEUED')
+            OR ?2 IN ('PAUSED', 'CANCELLED', 'QUEUED'));",
         params![run_id, status, reason, now_ms],
     )
     .map_err(sql_err)?;
@@ -411,7 +490,7 @@ pub fn pause_for_retry(
     let retry_at = with_retry.then(|| now_ms + backoff_ms(attempts, None));
     conn.execute(
         "UPDATE ptilo_preset_collection_runs SET status = 'PAUSED', reason = ?2, attempts = attempts + 1,
-         retryAt = ?3, updatedAt = ?4 WHERE id = ?1;",
+         retryAt = ?3, updatedAt = ?4 WHERE id = ?1 AND status IN ('DISCOVERING', 'UPDATING');",
         params![run_id, reason, retry_at, now_ms],
     )
     .map_err(sql_err)?;
@@ -608,6 +687,93 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(again["data"]["changed"], false);
+    }
+
+    #[test]
+    fn legacy_backfill_recovers_only_its_last_page_once() {
+        let c = conn();
+        let run = begin_run(
+            &c,
+            "p",
+            &json!({"mode":"BACKFILL", "unrestricted":true}),
+            10,
+        )
+        .unwrap();
+        let id = run["id"].as_str().unwrap();
+        for (time, date) in [
+            (9, "2010-01-01"),
+            (11, "2026-12-13"),
+            (12, "2025-12-14"),
+            (12, "2025-12-02"),
+            (17, "2012-01-01"),
+        ] {
+            crate::search_presets_and_ranking::upsert_collected_works_for_preset(
+                &c,
+                "p",
+                &[json!({"id":date.replace('-', "").parse::<i64>().unwrap(), "createDate":date})],
+                time,
+            )
+            .unwrap();
+        }
+        save_checkpoint(
+            &c,
+            id,
+            &json!({"anchorDay":"2026-12-13","windows":[],"coverageIncomplete":true}),
+            30,
+            13,
+        )
+        .unwrap();
+        set_status(&c, id, "PARTIAL", Some("coverage_incomplete"), 14).unwrap();
+        let status = last_run(&c, "p").unwrap().unwrap();
+        assert_eq!(status["autoResume"], true);
+        let resumed = begin_run(&c, "p", &json!({"autoResumeRunId":id}), 18).unwrap();
+        assert_eq!(resumed["id"], id);
+        assert_eq!(
+            resumed["checkpoint"]["windows"],
+            json!([
+                {"from":"2025-12-02","to":"2025-12-02"},
+                {"from":null,"to":"2025-12-01"}
+            ])
+        );
+        assert_eq!(resumed["checkpoint"]["coverageIncomplete"], false);
+        assert!(resumed["reason"].is_null());
+        let mut cp = resumed["checkpoint"].clone();
+        cp["coverageIncomplete"] = json!(true);
+        cp["windows"] = json!([]);
+        save_checkpoint(&c, id, &cp, 0, 19).unwrap();
+        set_status(&c, id, "PARTIAL", Some("coverage_incomplete"), 20).unwrap();
+        assert_eq!(last_run(&c, "p").unwrap().unwrap()["autoResume"], false);
+        let update = begin_run(&c, "p", &json!({}), 21).unwrap();
+        assert_ne!(update["id"], id);
+        assert_eq!(update["mode"], "INCREMENTAL");
+    }
+
+    #[test]
+    fn auto_resume_respects_retry_deadline_manual_pause_and_cancellation() {
+        let c = conn();
+        let run = begin_run(&c, "p", &json!({}), 1).unwrap();
+        let id = run["id"].as_str().unwrap();
+        let auto = json!({"autoResumeRunId":id});
+        pause_for_retry(&c, id, "network", true, 2).unwrap();
+        assert_eq!(begin_run(&c, "p", &auto, 30_001).unwrap()["skipped"], true);
+        assert_eq!(begin_run(&c, "p", &auto, 30_002).unwrap()["id"], id);
+        pause_for_retry(&c, id, "rate_limit", true, 30_003).unwrap();
+        for (action, status) in [("pause", "PAUSED"), ("cancel", "CANCELLED")] {
+            try_dispatch_collection_runs(
+                &c,
+                "local_ranking.run.control",
+                &json!({"presetId":"p","action":action}),
+                30_004,
+            )
+            .unwrap();
+            pause_for_retry(&c, id, "network", true, 30_005).unwrap();
+            set_status(&c, id, "PARTIAL", Some("page_budget"), 30_006).unwrap();
+            let result = begin_run(&c, "p", &auto, 120_000).unwrap();
+            assert_eq!(result["skipped"], true);
+            assert_eq!(result["run"]["status"], status);
+            assert!(result["run"]["retryAt"].is_null());
+            assert!(result["run"]["reason"].is_null());
+        }
     }
 
     #[test]

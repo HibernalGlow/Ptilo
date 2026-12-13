@@ -43,6 +43,7 @@ pub struct Checkpoint {
     pub windows: Vec<DateWindow>,
     pub cursor: Option<String>,
     pub window_pages: i64,
+    pub oldest_window_day: Option<NaiveDate>,
     pub visited_cursors: Vec<String>,
     pub known_tail_ids: Vec<i64>,
     pub observed_watermark: Option<Watermark>,
@@ -183,6 +184,15 @@ pub fn collection_windows(
     slice_seven_day(from, to)
 }
 
+/// 开放区间按降序翻页，重新覆盖边界日，再严格向前推进，单日封顶也不会丢掉更早日期。
+pub(super) fn continue_before(day: NaiveDate) -> Vec<DateWindow> {
+    let mut windows = vec![DateWindow::new(Some(day), Some(day))];
+    if let Some(older) = day.pred_opt() {
+        windows.push(DateWindow::new(None, Some(older)));
+    }
+    windows
+}
+
 /// 对齐 `splitMostRecentFirst`：二分窗口，较新的一半在前；单日或开放区间返回空。
 pub fn split_most_recent_first(w: &DateWindow) -> Vec<DateWindow> {
     let (Some(start), Some(end)) = (parse_day(w.from.as_deref()), parse_day(w.to.as_deref()))
@@ -227,11 +237,20 @@ impl Checkpoint {
         next: Option<&str>,
     ) -> Self {
         let mut candidate = self.observed_watermark;
+        let mut oldest = self.oldest_window_day;
         let mut tail = self.known_tail_ids.clone();
         let mut page_ids = std::collections::HashSet::new();
         for w in works {
             if !page_ids.insert(w.id) {
                 continue;
+            }
+            if let Some(day) = w.published_at.map(pixiv_publication_day)
+                && self
+                    .windows
+                    .first()
+                    .is_some_and(|w| w.from.is_none() && in_window(w, Some(day)))
+            {
+                oldest = Some(oldest.map_or(day, |previous| previous.min(day)));
             }
             if let Some(t) = w.published_at
                 && candidate
@@ -264,7 +283,10 @@ impl Checkpoint {
         let split = if stuck && !exhausted {
             self.windows
                 .first()
-                .map(split_most_recent_first)
+                .map(|window| match (window.from.as_ref(), oldest) {
+                    (None, Some(day)) if in_window(window, Some(day)) => continue_before(day),
+                    _ => split_most_recent_first(window),
+                })
                 .unwrap_or_default()
         } else {
             Vec::new()
@@ -292,6 +314,7 @@ impl Checkpoint {
             },
             visited_cursors: if advance { Vec::new() } else { visited },
             window_pages: if advance { 0 } else { self.window_pages + 1 },
+            oldest_window_day: if advance { None } else { oldest },
             known_tail_ids: tail,
             observed_watermark: candidate,
             coverage_incomplete: self.coverage_incomplete
@@ -460,6 +483,62 @@ mod tests {
         let r = one.advance_discovery(Mode::Backfill, &[], &HashSet::new(), None, Some("x"));
         assert!(r.windows.is_empty());
         assert!(r.coverage_incomplete);
+    }
+
+    #[test]
+    fn unrestricted_rolls_past_1500_and_persists_boundary_day() {
+        let mut cp = Checkpoint::new(d("2026-12-13"), vec![DateWindow::default()]);
+        for page in 1..=50 {
+            let items = (0..30)
+                .map(|i| SeenWork {
+                    id: page * 30 + i,
+                    published_at: match page {
+                        49 => parse_published_ms("2025-12-01T15:30:00Z"),
+                        50 => None,
+                        _ => parse_published_ms("2026-12-13"),
+                    },
+                })
+                .collect::<Vec<_>>();
+            cp = cp.advance_discovery(
+                Mode::Backfill,
+                &items,
+                &HashSet::new(),
+                None,
+                Some(&(page * 30).to_string()),
+            );
+            cp = serde_json::from_value(serde_json::to_value(&cp).unwrap()).unwrap();
+        }
+        assert_eq!(cp.windows, continue_before(d("2025-12-02")));
+        assert!(!cp.coverage_incomplete);
+        assert_eq!(cp.window_pages, 0);
+        assert!(
+            cp.cursor.is_none() && cp.visited_cursors.is_empty() && cp.oldest_window_day.is_none()
+        );
+        // A saturated boundary day cannot stop the older open interval.
+        cp.window_pages = 49;
+        cp = cp.advance_discovery(Mode::Backfill, &[], &HashSet::new(), None, Some("1500"));
+        assert_eq!(
+            cp.windows,
+            vec![DateWindow::new(None, Some(d("2025-12-01")))]
+        );
+        assert!(cp.coverage_incomplete);
+        cp.cursor = Some("30".into());
+        let seen = [SeenWork {
+            id: 1,
+            published_at: parse_published_ms("2024-03-01"),
+        }];
+        cp = cp.advance_discovery(Mode::Backfill, &seen, &HashSet::new(), None, Some("30"));
+        assert_eq!(cp.windows, continue_before(d("2024-03-01")));
+        assert_eq!(cp.windows[1].to.as_deref(), Some("2024-02-29"));
+    }
+
+    #[test]
+    fn stalled_open_interval_without_dates_never_replays() {
+        let mut cp = Checkpoint::new(d("2026-12-13"), vec![DateWindow::default()]);
+        cp.cursor = Some("30".into());
+        let stopped =
+            cp.advance_discovery(Mode::Incremental, &[], &HashSet::new(), None, Some("30"));
+        assert!(stopped.coverage_incomplete && stopped.windows.is_empty());
     }
 
     #[test]

@@ -115,18 +115,20 @@ impl VendorPixivService {
                 "toDate": params.get("toDate").cloned().unwrap_or(Value::Null),
                 "unrestricted": params.get("unrestricted").and_then(Value::as_bool).unwrap_or(false),
                 "resume": params.get("resume").and_then(Value::as_bool).unwrap_or(true),
+                "autoResumeRunId": params.get("autoResumeRunId"),
             }),
         )?;
         let run = begin.map(|v| v["data"].clone()).unwrap_or(Value::Null);
+        if run["skipped"] == true {
+            return Ok(envelope(run));
+        }
         let run_id = run["id"].as_str().unwrap_or("").to_owned();
         let mode = Mode::parse(run["mode"].as_str().unwrap_or("INCREMENTAL"));
         let unrestricted = run["unrestricted"].as_bool().unwrap_or(false)
             || config["unrestrictedTimeRange"].as_bool().unwrap_or(false);
 
-        // 续采沿用旧断点（coverage_incomplete 除外），否则按 CMP 重新切窗口。
-        let resumable = run["reason"].as_str() != Some("coverage_incomplete");
         let mut checkpoint = match serde_json::from_value::<Checkpoint>(run["checkpoint"].clone()) {
-            Ok(cp) if resumable && !cp.windows.is_empty() => cp,
+            Ok(cp) if !cp.anchor_day.is_empty() => cp,
             _ => {
                 let today = pixiv_publication_day(now_ms());
                 let requested = DateWindow {
@@ -284,7 +286,7 @@ impl VendorPixivService {
                 );
                 break;
             }
-            if !checkpoint.windows.is_empty() && pages_done < max_pages {
+            if !checkpoint.windows.is_empty() {
                 tokio::time::sleep(std::time::Duration::from_millis(pace_ms(now_ms()))).await;
             }
         }
@@ -297,7 +299,7 @@ impl VendorPixivService {
                 ("COMPLETED", None)
             };
         }
-        let run_after = if outcome.0 == "PAUSED" && outcome.1.is_some() {
+        let run_after = if matches!(outcome.0, "PAUSED" | "CANCELLED") {
             self.local
                 .try_dispatch(
                     "local_ranking.run.status",
