@@ -6,6 +6,48 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
+import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
+
+import 'ptilo_pawchive_qjs_test.dart' show FixtureSiteHost;
+
+class _Cloud extends FixtureSiteHost {
+  bool following = false;
+  bool reject = false;
+  bool loseResponse = false;
+  int writes = 0;
+  final requests = <String>[];
+
+  @override
+  Future<Map<String, Object?>> callJson({
+    required String runtimeName,
+    required String sourceId,
+    required String fnPath,
+    required Map<String, Object?> args,
+    Map<String, Object?> extern = const {},
+    String taskGroupKey = '',
+  }) async {
+    requests.add(fnPath);
+    expect(args['baseUrl'], 'https://pawchive.pw');
+    expect(args['cookie'], 'session=fixture');
+    if (fnPath == 'getFavorites') {
+      expect(args['type'], 'artist');
+      return {
+        'items': [
+          if (following) {'service': 'patreon', 'id': '77', 'name': 'Demo'},
+        ],
+      };
+    }
+    expect(fnPath, 'toggleFollow');
+    expect(args['service'], 'patreon');
+    expect(args['creatorId'], '77');
+    writes++;
+    if (reject) throw StateError('rejected');
+    following = args['following'] as bool;
+    if (loseResponse) throw StateError('response lost');
+    return {'following': following};
+  }
+}
 
 class _Backend implements PtiloCoreTransport {
   final calls = <(String, Map<String, Object?>)>[];
@@ -57,6 +99,7 @@ class _Site implements PawchiveAccountTransport {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late _Backend backend;
   late _Site site;
   late MemoryVenireSecureStore secure;
@@ -74,6 +117,86 @@ void main() {
       service: PawchiveAccountService(transport: site),
     );
   });
+
+  test('detail, catalog and cloud reconcile creator changes, including remote removal', () async {
+    final host = _Cloud();
+    final hosts = VenireQjsPluginHostRegistry.instance;
+    hosts.registerHost(host);
+    addTearDown(() => hosts.unregisterHost(host));
+    final workspace = PtiloWorkspaceController(
+      client: c.settingsStore.client,
+      sourceRegistry: ContentSourceRegistry(),
+    )..bindCreatorFavorites(c);
+    addTearDown(workspace.dispose);
+    const artist = 'booru:pawchive:patreon:77';
+    const local = 'booru:pawchive:fanbox:12';
+    await workspace.toggleFollowArtist(local, artistName: 'Local');
+    expect(c.creatorHandles, [local]);
+    expect(host.writes, 0);
+    secure.values[ptiloPawchiveCookieKey] = 'fixture';
+    await workspace.toggleFollowArtist(artist, artistName: 'Demo');
+    expect(host.following, isTrue);
+    expect(c.creatorHandles, contains(artist));
+    expect(workspace.followedArtistIds, contains(artist));
+    expect(
+      await c.toggleLocalCreator(service: 'patreon', id: '77', name: 'Demo'),
+      isTrue,
+    );
+    expect(host.following, isFalse);
+    expect(workspace.followedArtistIds, isNot(contains(artist)));
+    host.following = true;
+    expect(await c.restore(), isTrue);
+    expect(workspace.followedArtistIds, contains(artist));
+    host.following = false;
+    expect(await c.importFavorites(), isTrue);
+    expect(c.creatorHandles, [local]);
+    expect(workspace.followedArtistIds, isNot(contains(artist)));
+    expect(host.writes, 2);
+    expect(site.calls, isEmpty);
+  });
+
+  test(
+    'lost follow response reads back, rejected removal retains the creator',
+    () async {
+      final host = _Cloud()..loseResponse = true;
+      final hosts = VenireQjsPluginHostRegistry.instance;
+      hosts.registerHost(host);
+      addTearDown(() => hosts.unregisterHost(host));
+      secure.values[ptiloPawchiveCookieKey] = 'fixture';
+      Future<bool> toggle() =>
+          c.toggleLocalCreator(service: 'patreon', id: '77', name: 'Demo');
+      expect(await toggle(), isTrue);
+      expect(host.requests, ['toggleFollow', 'getFavorites']);
+      host.reject = true;
+      expect(await toggle(), isFalse);
+      expect(c.creatorHandles, ['booru:pawchive:patreon:77']);
+      expect(host.writes, 2);
+      expect(site.calls, isEmpty);
+    },
+  );
+
+  test(
+    'two follow taps while restoring keep the displayed target and write once',
+    () async {
+      final host = _Cloud();
+      final hosts = VenireQjsPluginHostRegistry.instance;
+      hosts.registerHost(host);
+      addTearDown(() => hosts.unregisterHost(host));
+      secure.values[ptiloPawchiveCookieKey] = 'fixture';
+      final restore = c.restore();
+      Future<bool> follow() =>
+          c.toggleCreatorFavorite(service: 'patreon', id: '77', name: 'Demo');
+      expect(await Future.wait([restore, follow(), follow()]), [
+        true,
+        true,
+        true,
+      ]);
+      expect(host.writes, 1);
+      expect(host.following, isTrue);
+      expect(await c.logout(), isTrue);
+      expect(c.creatorHandles, isEmpty);
+    },
+  );
 
   test('cookie login stores cookie securely and imports creators', () async {
     expect(await c.loginWithCookie('session=abc; Path=/'), isTrue);

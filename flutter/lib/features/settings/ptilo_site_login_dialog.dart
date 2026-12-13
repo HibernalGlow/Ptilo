@@ -9,6 +9,15 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 
+import '../../shell/ptilo_site_strings.dart';
+
+String? ptiloOfficialLoginUrl(String id) => switch (id.toLowerCase()) {
+  'danbooru' || 'booru.danbooru' => 'https://danbooru.donmai.us/session/new',
+  'gelbooru' ||
+  'booru.gelbooru' => 'https://gelbooru.com/index.php?page=account&s=login',
+  _ => null,
+};
+
 /// Which credential fields a site needs (mirrors Rust `booruflow_adapters`).
 enum PtiloSiteAuthStyle { pawchive, loginApiKey, apiKeyUserId, cookieOnly }
 
@@ -43,6 +52,20 @@ Future<void> showPtiloSiteLoginDialog(
       settingsStore: settingsStore,
     );
   }
+  return showPtiloSiteApiDialog(
+    context,
+    siteId: siteId,
+    siteName: siteName,
+    controller: controller,
+  );
+}
+
+Future<void> showPtiloSiteApiDialog(
+  BuildContext context, {
+  required String siteId,
+  required String siteName,
+  required PtiloWorkspaceController controller,
+}) {
   return showVenireOverlay<void>(
     context: context,
     builder: (context) => _PtiloSiteLoginBody(
@@ -124,9 +147,8 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
     final base = creds.customBaseUrl.trim().isNotEmpty
         ? creds.customBaseUrl.trim()
         : source?.descriptor.baseUrl;
-    String? error;
-    if (engine != null && c.isLiveBackend) {
-      try {
+    try {
+      if (engine != null && c.isLiveBackend) {
         await c.client.searchExternalSiteRust(
           engine: engine,
           sourceId: widget.siteId,
@@ -137,37 +159,31 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
           userId: u,
           cookie: ck,
         );
-      } catch (e) {
-        error = '$e';
+      } else if (ptiloOfficialLoginUrl(widget.siteId) != null) {
+        throw StateError('Backend unavailable');
       }
-    }
-    if (!mounted) return;
-    if (error != null) {
+      if (!mounted) return;
+      await c.siteCredentialVault.save(
+        widget.siteId,
+        username: l,
+        apiKey: k,
+        userId: u,
+        cookie: ck,
+      );
+    } catch (_) {
+      if (!mounted) return;
       setState(() {
         _busy = false;
         _ok = false;
-        _status = error!.contains('401') || error.contains('403')
-            ? ptiloL10n(context, '凭据无效（$error）', 'Invalid credentials ($error)')
-            : ptiloL10n(context, '连接失败：$error', 'Connection failed: $error');
+        _status = siteStrings(context).keyError;
       });
       return;
     }
-    await c.siteCredentialVault.save(
-      widget.siteId,
-      username: l,
-      apiKey: k,
-      userId: u,
-      cookie: ck,
-    );
     if (!mounted) return;
     setState(() {
       _busy = false;
       _ok = true;
-      _status = ptiloL10n(
-        context,
-        '登录成功，已存入钥匙串',
-        'Logged in; saved to keychain',
-      );
+      _status = siteStrings(context).keySaved;
     });
     await Future<void>.delayed(const Duration(milliseconds: 650));
     if (mounted) Navigator.of(context).pop();
@@ -185,10 +201,7 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
           controller: c,
           obscureText: secret,
           maxLines: secret ? 1 : null,
-          decoration: InputDecoration(
-            isDense: true,
-            labelText: label,
-          ),
+          decoration: InputDecoration(isDense: true, labelText: label),
         ),
       );
 
@@ -203,14 +216,14 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
         'Log in to ${widget.siteName}',
       ),
       maxWidth: 460,
-      footer: Row(
+      footer: Wrap(
+        alignment: WrapAlignment.end,
         children: [
           TextButton(
             key: const ValueKey('ptilo_site_login_logout'),
             onPressed: _busy ? null : _logout,
             child: Text(ptiloL10n(context, '退出登录', 'Log out')),
           ),
-          const Spacer(),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(ptiloL10n(context, '取消', 'Cancel')),
@@ -232,6 +245,15 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (ptiloOfficialLoginUrl(widget.siteId) case final url?)
+            TextButton.icon(
+              key: const ValueKey('ptilo_site_official_login'),
+              onPressed: _busy
+                  ? null
+                  : () => widget.controller.openExternalUrl(url),
+              icon: const Icon(Icons.open_in_new),
+              label: Text(siteStrings(context).login),
+            ),
           if (_style == PtiloSiteAuthStyle.loginApiKey) ...[
             _field(_login, ptiloL10n(context, '用户名', 'Username')),
             _field(_key, 'API Key', secret: true),

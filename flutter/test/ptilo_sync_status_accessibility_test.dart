@@ -44,9 +44,12 @@ void main() {
         of: status,
         matching: find.byType(SelectionArea),
       );
-      await tester.tap(
-        find.byKey(const ValueKey('settings_pager_tab_backup.sync')),
+      final syncNode = find.descendant(
+        of: find.byKey(const ValueKey('ptilo_stage_node_backup.sync')),
+        matching: find.byType(ListTile),
       );
+      await tester.ensureVisible(syncNode);
+      await tester.tap(syncNode);
       await tester.pumpAndSettle();
       await tester.ensureVisible(syncNow);
       await tester.pumpAndSettle();

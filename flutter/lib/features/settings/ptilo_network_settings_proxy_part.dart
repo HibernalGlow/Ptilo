@@ -12,10 +12,10 @@ extension _PtiloNetworkSettingsProxyPart on _PtiloNetworkSettingsPaneState {
     final store = widget.settingsStore;
 
     return Column(
+      key: _secProxyDiagKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         KeyedSubtree(
-          key: _secProxyDiagKey,
           child: PtiloSegmentedTile(
             index: 0,
             count: 1,

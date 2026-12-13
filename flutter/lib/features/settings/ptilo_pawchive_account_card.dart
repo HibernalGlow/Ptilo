@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:module_prisma/module_prisma.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -28,8 +27,10 @@ class PtiloPawchiveAccountCard extends StatefulWidget {
 }
 
 class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
+  late final _shared = PtiloPawchiveAccountController.forStore(widget.settingsStore);
   late final PtiloPawchiveAccountController _c =
       widget.controller ??
+      _shared ??
       PtiloPawchiveAccountController(settingsStore: widget.settingsStore);
   final _user = TextEditingController();
   final _secret = TextEditingController();
@@ -49,7 +50,7 @@ class _PtiloPawchiveAccountCardState extends State<PtiloPawchiveAccountCard> {
   void dispose() {
     _user.dispose();
     _secret.dispose();
-    if (widget.controller == null) _c.dispose();
+    if (widget.controller == null && _shared == null) _c.dispose();
     super.dispose();
   }
 

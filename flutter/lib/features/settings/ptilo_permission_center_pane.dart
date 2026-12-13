@@ -5,6 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'ptilo_settings_control_stage.dart';
+
+import 'package:venire_settings_kit/venire_settings_kit.dart';
+
+import 'ptilo_settings_detail_scaffold.dart';
+
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 
@@ -72,7 +78,8 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
       return widget.statusLoader!();
     }
     if (!_isAndroid) {
-      final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
+      final home =
+          Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
       final defaultRoot = home == null ? '~/.freya' : '$home/.freya';
       return <String, dynamic>{
         'platform': Platform.operatingSystem,
@@ -256,7 +263,11 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          VenireAutoGlyphIcon.fromIconData(icon, size: 22, color: scheme.primary),
+          VenireAutoGlyphIcon.fromIconData(
+            icon,
+            size: 22,
+            color: scheme.primary,
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -288,14 +299,14 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
             const SizedBox(width: 12),
             isGranted
                 ? FilledButton.tonal(
-                    key: ValueKey('ptilo_permission_btn_$permissionKey'),
+                    key: ValueKey('ptilo_permission_detail_btn_$permissionKey'),
                     onPressed: _loading
                         ? null
                         : () => _requestPermission(permissionKey),
                     child: Text(ptiloL10n(context, '管理', 'Manage')),
                   )
                 : FilledButton(
-                    key: ValueKey('ptilo_permission_btn_$permissionKey'),
+                    key: ValueKey('ptilo_permission_detail_btn_$permissionKey'),
                     onPressed: _loading
                         ? null
                         : () => _requestPermission(permissionKey),
@@ -331,18 +342,87 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
     final knownCount = coreItems.where((e) => e != null).length;
     final grantedCount = coreItems.where((e) => e == true).length;
 
+    final s = ptiloSettingTranslations(context).ptilo;
+    String countGranted(List<bool?> values) {
+      if (!_isAndroid) return s.stage_unavailable;
+      if (values.every((value) => value == null)) return s.stage_pending;
+      return '${values.where((value) => value == true).length}/${values.length}';
+    }
+
+    Widget statusAction(String key, String label, IconData icon, bool? value) {
+      final state = !_isAndroid
+          ? s.stage_unavailable
+          : switch (value) {
+              true => s.stage_granted,
+              false => s.stage_denied,
+              null => s.stage_pending,
+            };
+      return ActionChip(
+        key: ValueKey('ptilo_permission_btn_$key'),
+        avatar: Icon(value == true ? Icons.check_circle_rounded : icon),
+        tooltip: '$label · $state',
+        label: Text(label),
+        onPressed: _isAndroid && !_loading
+            ? () => _requestPermission(key)
+            : null,
+      );
+    }
+
     return VenireExpressiveThemeBridge(
-      child: Material(
-        color: ptiloSettingsPaneBackground(scheme),
-        child: ListView(
-          key: const ValueKey('settings_pane_permissions'),
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 110),
-          children: [
-            PtiloSettingsPaneHeader(
-              section: PtiloSettingSection.permissions,
-              onBack: widget.onBack,
-            ),
-            M3ECard(
+      child: PtiloSettingsDetailScrollScaffold(
+        section: PtiloSettingSection.permissions,
+        backgroundColor: ptiloSettingsPaneBackground(scheme),
+        scrollViewKey: const ValueKey('settings_pane_permissions'),
+        header: PtiloSettingsPaneHeader(
+          section: PtiloSettingSection.permissions,
+          onBack: widget.onBack,
+        ),
+        children: [
+          PtiloSettingsControlStage(
+            name: 'permissions',
+            actions: {
+              'permissions.storage': Wrap(
+                spacing: 4,
+                children: [
+                  statusAction(
+                    'allFilesAccess',
+                    s.stage_files,
+                    Icons.folder_open_rounded,
+                    allFiles,
+                  ),
+                  statusAction(
+                    'storage',
+                    s.stage_media,
+                    Icons.photo_library_rounded,
+                    storage,
+                  ),
+                ],
+              ),
+              'permissions.background': Wrap(
+                spacing: 4,
+                children: [
+                  statusAction(
+                    'notifications',
+                    s.stage_notify,
+                    Icons.notifications_rounded,
+                    notifications,
+                  ),
+                  statusAction(
+                    'batteryOptimization',
+                    s.stage_battery,
+                    Icons.battery_saver_rounded,
+                    battery,
+                  ),
+                  statusAction(
+                    'installPackages',
+                    s.stage_install,
+                    Icons.install_mobile_rounded,
+                    installPackages,
+                  ),
+                ],
+              ),
+            },
+            preview: M3ECard(
               variant: M3ECardVariant.filled,
               color: ptiloSettingsCardBackground(scheme),
               borderRadius: BorderRadius.circular(24),
@@ -355,7 +435,26 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
                   children: [
                     Row(
                       children: [
-                        GlyphIcon(AppGlyphs.shield, fill: 1.0, size: 22, color: scheme.primary),
+                        Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            if (_isAndroid && knownCount > 0)
+                              SizedBox.square(
+                                dimension: 48,
+                                child: CircularProgressIndicator(
+                                  value: grantedCount / knownCount,
+                                  backgroundColor:
+                                      scheme.surfaceContainerHighest,
+                                ),
+                              ),
+                            GlyphIcon(
+                              AppGlyphs.shield,
+                              fill: 1.0,
+                              size: 22,
+                              color: scheme.primary,
+                            ),
+                          ],
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -373,6 +472,29 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
                             style: tt.titleSmall?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        VenirePreviewTarget(
+                          id: 'permissions.storage',
+                          child: VenireStageStatusChip(
+                            icon: Icons.folder_rounded,
+                            label: countGranted([allFiles, storage]),
+                          ),
+                        ),
+                        VenirePreviewTarget(
+                          id: 'permissions.background',
+                          child: VenireStageStatusChip(
+                            icon: Icons.notifications_rounded,
+                            label: countGranted([
+                              notifications,
+                              battery,
+                              installPackages,
+                            ]),
                           ),
                         ),
                       ],
@@ -409,7 +531,11 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
                             onPressed: _loading
                                 ? null
                                 : () => _requestPermission('appSettings'),
-                            icon: const GlyphIcon(AppGlyphs.settings, fill: 1.0, size: 16),
+                            icon: const GlyphIcon(
+                              AppGlyphs.settings,
+                              fill: 1.0,
+                              size: 16,
+                            ),
                             label: Text(
                               ptiloL10n(
                                 context,
@@ -424,102 +550,112 @@ class _PtiloPermissionCenterPaneState extends State<PtiloPermissionCenterPane>
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-            PtiloSettingsSectionHeading(
-              title: ptiloL10n(context, '存储与文件访问', 'Storage & File Access'),
-            ),
-            Column(
-              children: [
-                _buildPermissionTile(
-                  context,
-                  index: 0,
-                  count: 2,
-                  permissionKey: 'allFilesAccess',
-                  icon: Icons.folder_special_rounded,
-                  title: ptiloL10n(
-                    context,
-                    '所有文件访问权限 (All Files Access)',
-                    'All Files Access',
-                  ),
-                  subtitle: ptiloL10n(
-                    context,
-                    '读写 $freyaRoot 共享目录、自定义下载路径，并与 Rossi / Venire 互通配置。',
-                    'Read/write $freyaRoot shared root, custom downloads, and sync with Rossi / Venire.',
-                  ),
-                  granted: allFiles,
+            panels: [
+              (
+                id: 'permissions.storage',
+                icon: Icons.folder_rounded,
+                title: s.settings_storage,
+                value: countGranted([allFiles, storage]),
+                child: Column(
+                  children: [
+                    _buildPermissionTile(
+                      context,
+                      index: 0,
+                      count: 2,
+                      permissionKey: 'allFilesAccess',
+                      icon: Icons.folder_special_rounded,
+                      title: ptiloL10n(
+                        context,
+                        '所有文件访问权限 (All Files Access)',
+                        'All Files Access',
+                      ),
+                      subtitle: ptiloL10n(
+                        context,
+                        '读写 $freyaRoot 共享目录、自定义下载路径，并与 Rossi / Venire 互通配置。',
+                        'Read/write $freyaRoot shared root, custom downloads, and sync with Rossi / Venire.',
+                      ),
+                      granted: allFiles,
+                    ),
+                    _buildPermissionTile(
+                      context,
+                      index: 1,
+                      count: 2,
+                      permissionKey: 'storage',
+                      icon: Icons.photo_library_rounded,
+                      title: ptiloL10n(context, '媒体与存储权限', 'Media & Storage'),
+                      subtitle: ptiloL10n(
+                        context,
+                        '保存插画、动图与导出本地作品文件。',
+                        'Save illustrations, Ugoira animations, and local exports.',
+                      ),
+                      granted: storage,
+                    ),
+                  ],
                 ),
-                _buildPermissionTile(
-                  context,
-                  index: 1,
-                  count: 2,
-                  permissionKey: 'storage',
-                  icon: Icons.photo_library_rounded,
-                  title: ptiloL10n(context, '媒体与存储权限', 'Media & Storage'),
-                  subtitle: ptiloL10n(
-                    context,
-                    '保存插画、动图与导出本地作品文件。',
-                    'Save illustrations, Ugoira animations, and local exports.',
-                  ),
-                  granted: storage,
+              ),
+              (
+                id: 'permissions.background',
+                icon: Icons.notifications_rounded,
+                title: s.settings_background,
+                value: countGranted([notifications, battery, installPackages]),
+                child: Column(
+                  children: [
+                    _buildPermissionTile(
+                      context,
+                      index: 0,
+                      count: 3,
+                      permissionKey: 'notifications',
+                      icon: Icons.notifications_active_rounded,
+                      title: ptiloL10n(context, '通知权限', 'Notifications'),
+                      subtitle: ptiloL10n(
+                        context,
+                        '用于下载队列进度与同步状态通知。',
+                        'Download queue progress and sync status notifications.',
+                      ),
+                      granted: notifications,
+                    ),
+                    _buildPermissionTile(
+                      context,
+                      index: 1,
+                      count: 3,
+                      permissionKey: 'batteryOptimization',
+                      icon: Icons.battery_charging_full_rounded,
+                      title: ptiloL10n(
+                        context,
+                        '忽略电池优化',
+                        'Ignore Battery Optimizations',
+                      ),
+                      subtitle: ptiloL10n(
+                        context,
+                        '减少后台下载与云同步在息屏时被系统终止。',
+                        'Prevent background downloads and cloud sync from being killed.',
+                      ),
+                      granted: battery,
+                    ),
+                    _buildPermissionTile(
+                      context,
+                      index: 2,
+                      count: 3,
+                      permissionKey: 'installPackages',
+                      icon: Icons.system_update_rounded,
+                      title: ptiloL10n(
+                        context,
+                        '安装未知应用',
+                        'Install Unknown Apps',
+                      ),
+                      subtitle: ptiloL10n(
+                        context,
+                        '允许应用内更新完成后直接拉起 APK 安装器。',
+                        'Allow in-app update installer to launch APK installation.',
+                      ),
+                      granted: installPackages,
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            PtiloSettingsSectionHeading(
-              title: ptiloL10n(context, '系统与后台运行', 'System & Background'),
-            ),
-            Column(
-              children: [
-                _buildPermissionTile(
-                  context,
-                  index: 0,
-                  count: 3,
-                  permissionKey: 'notifications',
-                  icon: Icons.notifications_active_rounded,
-                  title: ptiloL10n(context, '通知权限', 'Notifications'),
-                  subtitle: ptiloL10n(
-                    context,
-                    '用于下载队列进度与同步状态通知。',
-                    'Download queue progress and sync status notifications.',
-                  ),
-                  granted: notifications,
-                ),
-                _buildPermissionTile(
-                  context,
-                  index: 1,
-                  count: 3,
-                  permissionKey: 'batteryOptimization',
-                  icon: Icons.battery_charging_full_rounded,
-                  title: ptiloL10n(
-                    context,
-                    '忽略电池优化',
-                    'Ignore Battery Optimizations',
-                  ),
-                  subtitle: ptiloL10n(
-                    context,
-                    '减少后台下载与云同步在息屏时被系统终止。',
-                    'Prevent background downloads and cloud sync from being killed.',
-                  ),
-                  granted: battery,
-                ),
-                _buildPermissionTile(
-                  context,
-                  index: 2,
-                  count: 3,
-                  permissionKey: 'installPackages',
-                  icon: Icons.system_update_rounded,
-                  title: ptiloL10n(context, '安装未知应用', 'Install Unknown Apps'),
-                  subtitle: ptiloL10n(
-                    context,
-                    '允许应用内更新完成后直接拉起 APK 安装器。',
-                    'Allow in-app update installer to launch APK installation.',
-                  ),
-                  granted: installPackages,
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

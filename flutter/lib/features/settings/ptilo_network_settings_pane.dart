@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_diag_and_tag_tools.dart';
@@ -61,7 +62,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
   final GlobalKey _secImageHostKey = GlobalKey();
   final GlobalKey _secProxyDiagKey = GlobalKey();
 
-  static final _imageHostModes = [
+  static List<(String, String, int)> get _imageHostModes => [
     ('AUTO', t.ptilo.image_host_auto_race, 5),
     ('PIXIV', t.ptilo.official_native_i_pximg_net, 0),
     ('PIXIV_CAT', t.ptilo.pixiv_cat_mirror, 1),
@@ -70,7 +71,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
     ('CUSTOM', t.ptilo.custom_reverse_proxy, 4),
   ];
 
-  static final _proxyTypes = [
+  static List<(String, String)> get _proxyTypes => [
     ('DIRECT', t.ptilo.direct_no_proxy),
     ('SYSTEM', t.ptilo.follow_system_proxy),
     ('HTTP', t.ptilo.http_proxy),
@@ -283,6 +284,13 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
         )
         .length;
 
+    final s = t.ptilo;
+    final proxyLabel =
+        _proxyTypes.where((p) => p.$1 == proxyType).firstOrNull?.$2 ??
+        proxyType;
+    final hostLabel =
+        _imageHostModes.where((p) => p.$1 == imageHostMode).firstOrNull?.$2 ??
+        imageHostMode;
     final tunerTargets = _tunerStats?['targets'] is Map
         ? Map<String, Object?>.from(_tunerStats!['targets'] as Map)
         : const <String, Object?>{};
@@ -300,6 +308,118 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
         horizontalPadding: 20,
         topPadding: 16,
         itemSpacing: 0,
+        stagePreview: VenirePreviewStage(
+          title: s.stage_route,
+          icon: Icons.route_rounded,
+          stage: VenireSettingsFlow(
+            steps: [
+              (
+                id: 'network.transports',
+                icon: Icons.devices_rounded,
+                label: directConnect ? s.direct : s.direct_off,
+              ),
+              (
+                id: 'network.doh',
+                icon: useSecureDns
+                    ? Icons.enhanced_encryption_rounded
+                    : Icons.dns_rounded,
+                label: useSecureDns ? 'DoH' : 'DNS',
+              ),
+              (
+                id: 'network.imageHost',
+                icon: Icons.image_rounded,
+                label: imageHostMode,
+              ),
+            ],
+          ),
+          controls: VenirePreviewTarget(
+            id: 'network.proxy',
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.router_rounded),
+              title: Text(proxyLabel),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+          ),
+        ),
+        stageActions: {
+          'network.transports': Wrap(
+            spacing: 6,
+            children: [
+              FilterChip(
+                avatar: const Icon(Icons.bolt_rounded),
+                label: Text(s.direct),
+                selected: directConnect,
+                onSelected: (v) async {
+                  await store.setValue('network.directConnect', v);
+                  await _setImageTimeout(v ? 20 : 15);
+                },
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.speed_rounded),
+                label: Text(s.stage_diagnostics),
+                onPressed: () => setState(() => _showDirectTest = true),
+              ),
+            ],
+          ),
+          'network.doh': Column(
+            children: [
+              FilterChip(
+                avatar: const Icon(Icons.shield_rounded),
+                label: const Text('DoH'),
+                key: const ValueKey('network_stage_doh'),
+                selected: useSecureDns,
+                onSelected: (v) => store.setValue('network.useSecureDns', v),
+              ),
+              VenireSettingsStepControl(
+                value: timeoutSec,
+                min: 5,
+                max: 60,
+                step: 5,
+                label: s.timeoutsec_s(ph1: timeoutSec),
+                onChanged: _setImageTimeout,
+              ),
+            ],
+          ),
+          'network.imageHost': DropdownButton<String>(
+            isExpanded: true,
+            value: _imageHostModes.any((p) => p.$1 == imageHostMode)
+                ? imageHostMode
+                : null,
+            items: [
+              for (final host in _imageHostModes)
+                DropdownMenuItem(
+                  value: host.$1,
+                  child: Text(host.$2, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (v) {
+              if (v != null) store.setValue('network.imageHostMode', v);
+            },
+          ),
+          'network.proxy': Wrap(
+            spacing: 4,
+            children: [
+              for (final type in _proxyTypes)
+                ChoiceChip(
+                  label: Text(type.$1),
+                  selected: type.$1 == proxyType,
+                  onSelected: (v) {
+                    if (v) store.setValue('network.desktopProxyType', type.$1);
+                  },
+                ),
+            ],
+          ),
+        },
+        stageValues: {
+          'network.transports': directConnect
+              ? t.ptilo.direct
+              : t.ptilo.direct_off,
+          'network.doh':
+              '${useSecureDns ? t.ptilo.enabled : t.ptilo.not_enabled} · ${timeoutSec}s',
+          'network.imageHost': hostLabel,
+          'network.proxy': proxyLabel,
+        },
         anchorKeys: [
           _secTransportsKey,
           _secDirectDohKey,
@@ -392,7 +512,10 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                         ],
                       ),
                     ),
-                    GlyphIcon(AppGlyphs.chevronForward, color: scheme.onSurfaceVariant),
+                    GlyphIcon(
+                      AppGlyphs.chevronForward,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ],
                 ),
                 if (tunerTargets.isNotEmpty) ...[
@@ -462,11 +585,7 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                         visualDensity: VisualDensity.compact,
                       ),
                       child: Text(
-                        ptiloL10n(
-                          context,
-                          '重置缓存并重测',
-                          'Reset & Re-Tune',
-                        ),
+                        ptiloL10n(context, '重置缓存并重测', 'Reset & Re-Tune'),
                       ),
                     ),
                   ],
@@ -491,7 +610,11 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                   },
                   child: Row(
                     children: [
-                      GlyphIcon(AppGlyphs.bolt, size: 22, color: scheme.onSurfaceVariant),
+                      GlyphIcon(
+                        AppGlyphs.bolt,
+                        size: 22,
+                        color: scheme.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(
@@ -535,7 +658,11 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
                       store.setValue('network.useSecureDns', !useSecureDns),
                   child: Row(
                     children: [
-                      GlyphIcon(AppGlyphs.globe, size: 22, color: scheme.onSurfaceVariant),
+                      GlyphIcon(
+                        AppGlyphs.globe,
+                        size: 22,
+                        color: scheme.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(

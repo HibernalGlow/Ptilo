@@ -27,10 +27,12 @@ class PtiloSyncSectionHeading extends StatelessWidget {
         children: [
           VenireAutoGlyphIcon.fromIconData(icon, size: 18, color: scheme.primary),
           const SizedBox(width: 8),
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w800),
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: scheme.primary, fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),

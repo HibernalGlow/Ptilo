@@ -3,10 +3,15 @@
 // TODO(ADR-0018, 可选): 后续可迁移到 `vendor/ptilo/rust` pawchive crate 经 FRB 暴露，
 // 届时本文件只保留 UI 状态与安全存储桥接。
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:module_prisma/module_prisma.dart';
 import 'package:venire_secure_store/venire_secure_store.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_creator_index.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -16,12 +21,18 @@ typedef PtiloPawchiveWorkImport = ({int added, int existing, int skipped});
 const ptiloPawchiveCookieKey = 'ptilo.pawchive.cookie';
 const ptiloPawchiveUserKey = 'pawchive.username';
 const ptiloPawchiveCreatorsKey = 'pawchive.favoriteCreators';
+const _remoteCreatorsKey = 'pawchive.syncedCreatorHandles';
 
 /// 导入后的创作者以 Ptilo 画师 handle 形式保存：`booru:pawchive:<service>:<id>`。
 String ptiloPawchiveHandle(String service, String id) =>
     'booru:pawchive:$service:$id';
 
 class PtiloPawchiveAccountController extends ChangeNotifier {
+  static final _bound = Expando<PtiloPawchiveAccountController>();
+  static PtiloPawchiveAccountController? forStore(PtiloSettingsStore store) =>
+      _bound[store];
+  void bindWorkspace() => _bound[settingsStore] = this;
+
   PtiloPawchiveAccountController({
     required this.settingsStore,
     VenireSecureStore? secureStore,
@@ -35,7 +46,10 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
   final VenireSecureStore secureStore;
   final PawchiveAccountService service;
 
-  bool busy = false;
+  Completer<void>? _active;
+  bool get busy => _active != null;
+  int _sessionRevision = 0;
+  final _pending = <String, Future<bool>>{};
   bool loggedIn = false;
   PawchiveAccountError? lastError;
   bool localFailure = false;
@@ -53,17 +67,28 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
 
   List<String> get creatorHandles => [for (final c in creators) c.handle];
 
+  Set<String> get _synced {
+    final data = settingsStore.stringValue(_remoteCreatorsKey, '[]');
+    try {
+      final ids = jsonDecode(data);
+      if (ids is List) return ids.whereType<String>().toSet();
+    } on FormatException {
+      // Invalid previous snapshot cannot establish a remote deletion.
+    }
+    return {};
+  }
+
   Future<bool> restore() => _run(() async {
     loggedIn = false;
     final cookie = await secureStore.read(ptiloPawchiveCookieKey);
     if (cookie == null || cookie.isEmpty) return;
-    await service.fetchFavorites(cookie: cookie);
+    await _merge(await _fetchCreators(cookie));
     loggedIn = true;
   });
 
   Future<bool> _run(Future<void> Function() body) async {
     if (_disposed || busy) return false;
-    busy = true;
+    final active = _active = Completer<void>();
     lastError = null;
     localFailure = false;
     // Restore also runs from initState, before the card subscribes.
@@ -74,6 +99,7 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
     } on PawchiveAccountException catch (e) {
       lastError = e.kind;
       if (e.kind == PawchiveAccountError.sessionExpired) {
+        _sessionRevision++;
         loggedIn = false;
         try {
           await secureStore.delete(ptiloPawchiveCookieKey);
@@ -94,7 +120,8 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
       localFailure = true;
       return false;
     } finally {
-      busy = false;
+      _active = null;
+      active.complete();
       _publish();
     }
   }
@@ -105,6 +132,7 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (forStore(settingsStore) == this) _bound[settingsStore] = null;
     _disposed = true;
     super.dispose();
   }
@@ -140,18 +168,21 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
       }
       rethrow;
     }
+    _sessionRevision++;
     loggedIn = true;
   }
 
   Future<bool> logout() => _run(() async {
     await secureStore.delete(ptiloPawchiveCookieKey);
+    _sessionRevision++;
     loggedIn = false;
+    await _merge(const [], username: '');
   });
 
-  /// 从 Pawchive 拉取收藏并合并到本地（只增不删）。
+  /// Preserve local-only creators while reconciling the last remote snapshot.
   Future<bool> importFavorites() => _run(() async {
     final cookie = await _cookie();
-    await _merge(await service.fetchFavorites(cookie: cookie));
+    await _merge(await _fetchCreators(cookie));
   });
 
   PtiloPawchiveWorkImport? lastWorkImport;
@@ -198,20 +229,142 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
       }
     }
     lastPushed = await service.pushMissing(cookie: cookie, local: local);
+    await _merge(await _fetchCreators(cookie));
   });
+
+  // The account card authenticates at the official origin. Its session must
+  // never be forwarded to a separately configured browsing mirror.
+  Future<Map<String, Object?>?> _invoke(
+    String cookie,
+    String method,
+    Map<String, Object?> arguments,
+  ) => PtiloQjsSiteBridge.invokeCapability(
+    sourceId: 'pawchive',
+    credentials: SourceSiteCredentials(
+      cookie: 'session=${PawchiveAccountService.normalizeCookie(cookie)}',
+    ),
+    baseUrl: PawchiveAccountService.defaultBaseUrl,
+    method: method,
+    arguments: arguments,
+  );
+
+  Future<List<PawchiveFavoriteCreator>> _fetchCreators(String cookie) async {
+    final result = await _invoke(cookie, 'getFavorites', {'type': 'artist'});
+    if (result == null) return service.fetchFavorites(cookie: cookie);
+    final rows = result['items'];
+    if (rows is! List ||
+        result['hasNext'] == true ||
+        result['hasNextPage'] == true) {
+      throw const PawchiveAccountException(PawchiveAccountError.server);
+    }
+    final remote = PawchiveAccountService.parseFavorites(
+      jsonEncode(rows),
+      PawchiveAccountService.defaultBaseUrl,
+    );
+    if (remote.length != rows.length) {
+      throw const PawchiveAccountException(PawchiveAccountError.server);
+    }
+    return remote;
+  }
+
+  Future<void> _setRemote(
+    String cookie,
+    String serviceId,
+    String id,
+    bool target,
+  ) async {
+    try {
+      final reply = await _invoke(cookie, 'toggleFollow', {
+        'service': serviceId,
+        'creatorId': id,
+        'following': target,
+      });
+      final ok = reply != null
+          ? reply['following'] == target
+          : await service.setFavorite(
+              cookie: cookie,
+              service: serviceId,
+              creatorId: id,
+              favorite: target,
+            );
+      if (ok) return;
+    } on PawchiveAccountException catch (e) {
+      if (e.kind == PawchiveAccountError.sessionExpired) rethrow;
+    } catch (_) {
+      // The write may already have reached the server. Only read back.
+    }
+    final actual = await _fetchCreators(cookie);
+    if (actual.any((c) => c.service == serviceId && c.id == id) != target) {
+      throw const PawchiveAccountException(PawchiveAccountError.server);
+    }
+  }
 
   Future<bool> toggleLocalCreator({
     required String service,
     required String id,
     required String name,
-  }) => _run(() async {
+  }) => toggleCreatorFavorite(service: service, id: id, name: name);
+
+  Future<bool> toggleCreatorFavorite({
+    required String service,
+    required String id,
+    required String name,
+  }) {
     final handle = ptiloPawchiveHandle(service, id);
-    final next = creators;
-    final previousCount = next.length;
-    next.removeWhere((c) => c.handle.toLowerCase() == handle.toLowerCase());
-    if (next.length == previousCount) next.add((handle: handle, name: name));
-    await _saveCreators(next);
-  });
+    final key = handle.toLowerCase();
+    return _pending.putIfAbsent(key, () {
+      final revision = _sessionRevision;
+      final target = !creatorHandles.any((h) => h.toLowerCase() == key);
+      return _setCreatorFavorite(
+        service,
+        id,
+        name,
+        handle,
+        target,
+        revision,
+      ).whenComplete(() {
+        _pending.remove(key);
+      });
+    });
+  }
+
+  Future<bool> _setCreatorFavorite(
+    String service,
+    String id,
+    String name,
+    String handle,
+    bool target,
+    int revision,
+  ) async {
+    // Preserve the action the user saw even if restore changes the list.
+    while (_active != null) {
+      await _active!.future;
+    }
+    if (_disposed || revision != _sessionRevision) return false;
+    return _run(() async {
+      final next = creators;
+      if (next.any((c) => c.handle.toLowerCase() == handle.toLowerCase()) ==
+          target)
+        return;
+      next.removeWhere((c) => c.handle.toLowerCase() == handle.toLowerCase());
+      final cookie = await secureStore.read(ptiloPawchiveCookieKey);
+      final synced = _synced;
+      if (cookie != null && cookie.trim().isNotEmpty) {
+        await _setRemote(cookie, service, id, target);
+        loggedIn = true;
+        if (target) {
+          synced.add(handle);
+        } else {
+          synced.remove(handle);
+        }
+      } else {
+        loggedIn = false;
+        synced.remove(handle);
+      }
+      if (target) next.add((handle: handle, name: name));
+      await _saveCreators(next, synced: synced);
+    });
+  }
 
   Future<String> _cookie() async {
     final c = await secureStore.read(ptiloPawchiveCookieKey) ?? '';
@@ -225,7 +378,17 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
     List<PawchiveFavoriteCreator> remote, {
     String? username,
   }) async {
-    final list = List.of(creators);
+    final previous = _synced;
+    final snapshot = {
+      for (final c in remote) ptiloPawchiveHandle(c.service, c.id),
+    };
+    final list = creators
+        .where(
+          (entry) =>
+              !previous.contains(entry.handle) ||
+              snapshot.contains(entry.handle),
+        )
+        .toList();
     final index = {
       for (var i = 0; i < list.length; i++) list[i].handle.toLowerCase(): i,
     };
@@ -241,17 +404,24 @@ class PtiloPawchiveAccountController extends ChangeNotifier {
         list[i] = (handle: list[i].handle, name: r.name); // backfill legacy
       }
     }
-    await _saveCreators(list, username: username);
+    if (username != null ||
+        !setEquals(previous, snapshot) ||
+        ptiloEncodePawchiveCreators(list) !=
+            ptiloEncodePawchiveCreators(creators)) {
+      await _saveCreators(list, username: username, synced: snapshot);
+    }
     lastImported = added;
   }
 
   Future<void> _saveCreators(
     List<({String handle, String name})> creators, {
     String? username,
+    required Set<String> synced,
   }) async {
     final encoded = ptiloEncodePawchiveCreators(creators);
     final saved = await settingsStore.setValues({
       ptiloPawchiveCreatorsKey: encoded,
+      _remoteCreatorsKey: jsonEncode(synced.toList()..sort()),
       ptiloPawchiveUserKey: ?username,
     }, optimistic: false);
     if (!saved) throw const _PawchivePersistenceFailure();
