@@ -99,6 +99,10 @@ final class PtiloUgoiraGifCoordinator {
     return future;
   }
 
+  void invalidateGifPath(int illustId) {
+    _gifPathByIllustId.remove(illustId);
+  }
+
   @visibleForTesting
   void resetForTest() {
     _gifPathByIllustId.clear();

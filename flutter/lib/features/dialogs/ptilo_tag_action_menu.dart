@@ -40,6 +40,7 @@ class PtiloTagMenuRegion extends StatelessWidget {
     this.onToggleMute,
     this.onSearchTagFromMenu,
     this.onToggleSelection,
+    this.onInspectMeaning,
     this.onCopiedFeedback,
   });
 
@@ -57,6 +58,7 @@ class PtiloTagMenuRegion extends StatelessWidget {
   /// 来自标签菜单的「搜索此标签」回调（按 CMP 约定必开浮动搜索气泡）。
   final ValueChanged<String>? onSearchTagFromMenu;
   final VoidCallback? onToggleSelection;
+  final VoidCallback? onInspectMeaning;
   final ValueChanged<String>? onCopiedFeedback;
 
   String get _cleanTag => tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
@@ -77,6 +79,13 @@ class PtiloTagMenuRegion extends StatelessWidget {
         anchorOf: () => localAnchor,
         placement: PopupPlacement.belowPoint,
         items: [
+          if (onInspectMeaning != null)
+            VenireMoreMenuItem(
+              key: const ValueKey('ptilo_tag_menu_meaning'),
+              icon: Icons.auto_stories_rounded,
+              label: '查看中文含义 / 百科解释',
+              onPressed: () => onInspectMeaning?.call(),
+            ),
           VenireMoreMenuItem(
             key: const ValueKey('ptilo_tag_menu_favorite'),
             icon: isFavorite

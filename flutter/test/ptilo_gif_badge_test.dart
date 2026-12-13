@@ -11,7 +11,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_post_card.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
-import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
+import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 class _LocalFileHttpOverrides extends HttpOverrides {
@@ -198,10 +198,8 @@ void main() {
             brightness: Brightness.dark,
           ),
           home: Scaffold(
-            body: PtiloCardSettingsScope(
-              info: PtiloCardInformation.defaults,
-              child: RepaintBoundary(
-                key: boundaryKey,
+            body: RepaintBoundary(
+              key: boundaryKey,
                 child: Container(
                   color: const Color(0xFF141218),
                   padding: const EdgeInsets.all(20),
@@ -323,8 +321,7 @@ void main() {
             ),
           ),
         ),
-      ),
-    );
+      );
 
     await tester.runAsync(() async {
       for (var i = 0; i < 8; i++) {

@@ -46,7 +46,15 @@ class _TranslationSettingsDialogState
     required String Function(T) display,
     required ValueChanged<T> onChanged,
   }) => InputDecorator(
-    decoration: InputDecoration(labelText: label),
+    decoration: InputDecoration(
+      labelText: label,
+      filled: true,
+      fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+    ),
     child: VenireMoreMenuButton(
       key: key,
       child: Text(display(value), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -63,6 +71,8 @@ class _TranslationSettingsDialogState
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
     final fallbacks = _fallbacks;
     final available = {..._Engine.available, _draft.engine};
     final remaining = available.where(
@@ -73,11 +83,14 @@ class _TranslationSettingsDialogState
       title: t.settings,
       icon: Icons.translate_rounded,
       actions: [
-        TextButton(
+        M3EButton.text(
+          size: M3EButtonSize.sm,
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t.cancel),
         ),
-        FilledButton(
+        M3EButton.filled(
+          shape: M3EButtonShape.round,
+          size: M3EButtonSize.sm,
           onPressed: () => Navigator.of(context).pop(
             _draft.copyWith(
               fallbacks: fallbacks,
@@ -92,15 +105,30 @@ class _TranslationSettingsDialogState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          VenireSwitchListTile(
-            title: Text(t.automatic),
-            subtitle: Text(t.automaticHint),
-            contentPadding: EdgeInsets.zero,
-            value: _draft.automatic,
-            onChanged: (value) =>
-                setState(() => _draft = _draft.copyWith(automatic: value)),
+          VenireSettingsToggleList(
+            toggles: [
+              VenireSettingToggle(
+                title: t.automatic,
+                description: t.automaticHint,
+                leading: VenireTonalIconBadge(
+                  active: _draft.automatic,
+                  child: GlyphIcon(
+                    AppGlyphs.translate,
+                    fill: _draft.automatic ? 1.0 : 0.0,
+                    size: 18,
+                    color: VenireTonalIconBadge.foregroundColorOf(
+                      context,
+                      active: _draft.automatic,
+                    ),
+                  ),
+                ),
+                value: _draft.automatic,
+                onChanged: (value) =>
+                    setState(() => _draft = _draft.copyWith(automatic: value)),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           _select(
             key: const ValueKey('ptilo_translation_default_engine'),
             label: t.defaultEngine,
@@ -119,57 +147,94 @@ class _TranslationSettingsDialogState
             onChanged: (model) =>
                 setState(() => _draft = _draft.copyWith(model: model)),
           ),
-          const SizedBox(height: 16),
-          Text(t.fallbackOrder, style: Theme.of(context).textTheme.titleSmall),
-          Text(t.fallbackHint, style: Theme.of(context).textTheme.bodySmall),
-          for (var i = 0; i < fallbacks.length; i++)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Text('${i + 1}'),
-              title: Text(fallbacks[i].label(t)),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: t.moveUp,
-                    icon: const VenireAutoGlyphIcon.fromIconData(
-                      Icons.arrow_upward,
+          const SizedBox(height: 18),
+          VenireSheetSectionHeader(title: t.fallbackOrder),
+          const SizedBox(height: 4),
+          Text(
+            t.fallbackHint,
+            style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 8),
+          if (fallbacks.isNotEmpty)
+            M3EList(
+              itemCount: fallbacks.length,
+              outerRadius: 16,
+              innerRadius: 4,
+              itemBuilder: (context, i) => M3EListItem(
+                leading: VenireTonalIconBadge(
+                  child: Text(
+                    '${i + 1}',
+                    style: tt.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onSurfaceVariant,
                     ),
-                    onPressed: i == 0 ? null : () => _move(i, i - 1),
                   ),
-                  IconButton(
-                    tooltip: t.remove,
-                    icon: const VenireAutoGlyphIcon.fromIconData(Icons.close),
-                    onPressed: () => setState(() {
-                      final removed = fallbacks.removeAt(i);
-                      _draft = _draft.copyWith(
-                        fallbacks: fallbacks,
-                        parallel: _draft.parallel
-                            .where((engine) => engine != removed)
-                            .toList(),
-                      );
-                    }),
+                ),
+                headline: fallbacks[i].label(t),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    M3EIconButton(
+                      variant: M3EIconButtonVariant.tonal,
+                      size: M3EIconButtonSize.xs,
+                      shape: M3EIconButtonShapeVariant.round,
+                      tooltip: t.moveUp,
+                      icon: const VenireAutoGlyphIcon.fromIconData(
+                        Icons.arrow_upward,
+                        size: 15,
+                      ),
+                      onPressed: i == 0 ? null : () => _move(i, i - 1),
+                    ),
+                    const SizedBox(width: 4),
+                    M3EIconButton(
+                      variant: M3EIconButtonVariant.standard,
+                      size: M3EIconButtonSize.xs,
+                      shape: M3EIconButtonShapeVariant.round,
+                      tooltip: t.remove,
+                      icon: const GlyphIcon(AppGlyphs.close, size: 15),
+                      onPressed: () => setState(() {
+                        final removed = fallbacks.removeAt(i);
+                        _draft = _draft.copyWith(
+                          fallbacks: fallbacks,
+                          parallel: _draft.parallel
+                              .where((engine) => engine != removed)
+                              .toList(),
+                        );
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (remaining.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: VenireMoreMenuButton(
+                key: const ValueKey('ptilo_translation_add_fallback'),
+                child: IgnorePointer(
+                  child: VenireSelectablePill(
+                    selected: false,
+                    icon: Icons.add_rounded,
+                    label: t.addFallback,
+                    onTap: () {},
                   ),
+                ),
+                itemsBuilder: (_) => [
+                  for (final engine in remaining)
+                    VenireMoreMenuItem(
+                      label: engine.label(t),
+                      onPressed: () => setState(
+                        () => _draft = _draft.copyWith(
+                          fallbacks: [...fallbacks, engine],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
-          if (remaining.isNotEmpty)
-            VenireMoreMenuButton(
-              key: const ValueKey('ptilo_translation_add_fallback'),
-              child: Text(t.addFallback),
-              itemsBuilder: (_) => [
-                for (final engine in remaining)
-                  VenireMoreMenuItem(
-                    label: engine.label(t),
-                    onPressed: () => setState(
-                      () => _draft = _draft.copyWith(
-                        fallbacks: [...fallbacks, engine],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          const SizedBox(height: 12),
+          ],
+          const SizedBox(height: 14),
           _select(
             label: t.concurrency,
             value: _draft.concurrency,
@@ -188,18 +253,32 @@ class _TranslationSettingsDialogState
             onChanged: (value) =>
                 setState(() => _draft = _draft.copyWith(segmentChars: value)),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
+          VenireSheetSectionHeader(title: t.parallelEngines),
+          const SizedBox(height: 4),
           Text(
-            t.parallelEngines,
-            style: Theme.of(context).textTheme.titleSmall,
+            t.parallelHint,
+            style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
-          Text(t.parallelHint, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
           if (parallelOptions.isNotEmpty)
             VenireSettingsToggleList(
               toggles: [
                 for (final engine in parallelOptions)
                   VenireSettingToggle(
                     title: engine.label(t),
+                    leading: VenireTonalIconBadge(
+                      active: _draft.parallel.contains(engine),
+                      child: GlyphIcon(
+                        AppGlyphs.bolt,
+                        fill: _draft.parallel.contains(engine) ? 1.0 : 0.0,
+                        size: 18,
+                        color: VenireTonalIconBadge.foregroundColorOf(
+                          context,
+                          active: _draft.parallel.contains(engine),
+                        ),
+                      ),
+                    ),
                     value: _draft.parallel.contains(engine),
                     onChanged: _draft.concurrency == 1
                         ? null

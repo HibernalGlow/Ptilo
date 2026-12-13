@@ -83,14 +83,8 @@ class PtiloDetailDownloadButtonIcon extends StatelessWidget {
       );
     }
 
-    return AnimatedSwitcher(
-      duration: VenireMotion.fastEffects,
-      switchInCurve: Curves.easeOutBack,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (w, anim) => ScaleTransition(
-        scale: Tween<double>(begin: 0.78, end: 1.0).animate(anim),
-        child: FadeTransition(opacity: anim, child: w),
-      ),
+    return VenireAutoMotion(
+      role: VenireMotionRole.microEffect,
       child: KeyedSubtree(key: key, child: child),
     );
   }
@@ -152,9 +146,8 @@ class PtiloDetailDownloadProgressBanner extends StatelessWidget {
       listenable: controller,
       builder: (context, _) {
         final task = findPtiloArtworkDownloadTask(controller, artwork);
-        return AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+        return VenireAutoSize(
+          role: VenireMotionRole.surfaceBento,
           alignment: Alignment.topCenter,
           child: task == null
               ? const SizedBox.shrink()

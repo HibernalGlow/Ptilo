@@ -851,11 +851,14 @@ class _SwitchRow extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => VenireSwitchListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(title),
-    subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-    value: value,
-    onChanged: onChanged,
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: VenireSwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      value: value,
+      onChanged: onChanged,
+    ),
   );
 }

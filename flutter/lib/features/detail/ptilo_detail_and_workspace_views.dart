@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -22,7 +21,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_related_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_selection_bar.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
-import 'package:ptilo_flutter/features/detail/ptilo_context_menu_and_ugoira.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_ugoira_player.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_download_feedback.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
@@ -47,7 +46,6 @@ import 'package:ptilo_flutter/features/detail/ptilo_artist_manga_series_section.
 import 'package:ptilo_flutter/features/detail/ptilo_artist_novel_series_section.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_download_studio.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_workspace_view.dart';
-import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_ranking_and_search_views.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommended_artists_store.dart';
@@ -112,9 +110,6 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
   bool _showDanmaku = true;
   bool _showFullComments = false;
   bool _relatedFocusBoosted = false;
-  String? _ugoiraGifPath;
-  bool _ugoiraLoading = false;
-  bool _ugoiraPlaying = true;
 
   @override
   void initState() {
@@ -122,7 +117,6 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
     _currentPage = widget.initialPage;
     _sideScrollController.addListener(_onSideScroll);
     widget.controller.loadArtworkDetailExtras(widget.artwork);
-    _resolveUgoiraIfNeeded();
   }
 
   @override
@@ -132,44 +126,8 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
       _currentPage = widget.initialPage;
       _showFullComments = false;
       _relatedFocusBoosted = false;
-      _ugoiraGifPath = null;
-      _ugoiraLoading = false;
-      _ugoiraPlaying = true;
       widget.controller.loadArtworkDetailExtras(widget.artwork);
-      _resolveUgoiraIfNeeded();
     }
-  }
-
-  void _resolveUgoiraIfNeeded() {
-    final art = widget.artwork;
-    final detail = widget.controller.detailCache[art.id];
-    final isUgoira =
-        art.mediaType == PtiloMediaLens.ugoira ||
-        (detail?.summary.isUgoira ?? false);
-    if (!isUgoira ||
-        !widget.controller.sourceCapabilities.isPixivBacked(art.sourceId) ||
-        art.numericId <= 0 ||
-        !widget.controller.client.isLiveKotlinDaemon) {
-      return;
-    }
-    final cached = PtiloUgoiraGifCoordinator.instance.peekCachedGifPath(
-      art.numericId,
-    );
-    if (cached != null) {
-      _ugoiraGifPath = cached;
-      return;
-    }
-    _ugoiraLoading = true;
-    final targetId = art.numericId;
-    PtiloUgoiraGifCoordinator.instance
-        .resolveToLocalGifPath(widget.controller.client, targetId)
-        .then((path) {
-          if (!mounted || widget.artwork.numericId != targetId) return;
-          setState(() {
-            _ugoiraGifPath = path;
-            _ugoiraLoading = false;
-          });
-        });
   }
 
   void _onSideScroll() {
@@ -305,25 +263,10 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                   final url = index < pageUrls.length
                       ? pageUrls[index]
                       : art.previewUrl;
-                  return InteractiveViewer(
-                    minScale: 1.0,
-                    maxScale: 4.0,
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.28),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (_ugoiraGifPath != null &&
-                              _ugoiraPlaying &&
-                              index == 0)
-                            Image.file(
-                              File(_ugoiraGifPath!),
-                              key: const ValueKey('ptilo_detail_ugoira_gif'),
-                              fit: BoxFit.contain,
-                              gaplessPlayback: true,
-                            )
-                          else
-                            PtiloAsyncImage(
+                  final preview = Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PtiloAsyncImage(
                               url: url,
                               thumbnailUrl: index == 0
                                   ? art.cardThumbnailUrl
@@ -383,8 +326,16 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                                 ),
                               ),
                             ),
-                        ],
-                      ),
+                    ],
+                  );
+                  return InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: 4.0,
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      child: index == 0
+                          ? ptiloDetailPreview(art, c, preview, settingsStore: mediaStore)
+                          : preview,
                     ),
                   );
                 },
@@ -395,56 +346,6 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                     enabledSources: c.danmakuSources,
                     entries: danmakuEntries,
                     filterSpam: c.danmakuSpamFilterEnabled,
-                  ),
-                ),
-              if (art.mediaType == PtiloMediaLens.ugoira ||
-                  (detail?.summary.isUgoira ?? false))
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 12,
-                  child: Center(
-                    child: _ugoiraLoading
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: LoadingIndicatorM3E(
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                SizedBox(width: 8),
-                                Text(
-                                  '正在合成动图...',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : PtiloUgoiraControlsOverlay(
-                            frameCount: totalPages.clamp(2, 120),
-                            playing: _ugoiraPlaying,
-                            onPlayingChanged: (playing) =>
-                                setState(() => _ugoiraPlaying = playing),
-                            onFrameChanged: (idx) => setState(
-                              () =>
-                                  _currentPage = idx.clamp(0, totalPages - 1),
-                            ),
-                          ),
                   ),
                 ),
             ],

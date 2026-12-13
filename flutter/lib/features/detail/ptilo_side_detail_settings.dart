@@ -10,6 +10,10 @@ const String kPtiloDetailImageLoadFrameStyleKey =
     'appearance.detailImageLoadFrameStyle';
 const String kPtiloDetailImageLoadFrameCenterIndicatorKey =
     'appearance.detailImageLoadFrameCenterIndicator';
+const String kPtiloDetailImageLoadFrameIndicatorStyleKey =
+    'appearance.detailImageLoadFrameIndicatorStyle';
+const String kPtiloDetailImageLoadFrameShowPercentageKey =
+    'appearance.detailImageLoadFrameShowPercentage';
 
 /// 从 [PtiloSettingsStore] 读取详情页图片加载边框动画配置。
 VenireImageLoadFrameConfig loadPtiloImageLoadFrameConfig(
@@ -28,12 +32,28 @@ VenireImageLoadFrameConfig loadPtiloImageLoadFrameConfig(
   };
   final showCenter = store.boolValue(
     kPtiloDetailImageLoadFrameCenterIndicatorKey,
-    false,
+    true,
+  );
+  final indicatorStyle = switch (store.stringValue(
+    kPtiloDetailImageLoadFrameIndicatorStyleKey,
+    'wavy_ring',
+  )) {
+    'wavy' => VenireImageLoadIndicatorStyle.wavyBar,
+    'circular' => VenireImageLoadIndicatorStyle.circularRing,
+    'percent' => VenireImageLoadIndicatorStyle.percentOnly,
+    'morph' => VenireImageLoadIndicatorStyle.morphShape,
+    _ => VenireImageLoadIndicatorStyle.wavyAndCircularPercent,
+  };
+  final showPercentage = store.boolValue(
+    kPtiloDetailImageLoadFrameShowPercentageKey,
+    true,
   );
   return VenireImageLoadFrameConfig(
     enabled: enabled,
     style: style,
     showCenterIndicator: showCenter,
+    indicatorStyle: indicatorStyle,
+    showPercentage: showPercentage,
   );
 }
 
@@ -45,6 +65,17 @@ String encodePtiloImageLoadFrameStyle(VenireImageLoadFrameStyle style) =>
       VenireImageLoadFrameStyle.expressive => 'expressive',
       VenireImageLoadFrameStyle.staticBorder => 'static',
     };
+
+/// 将 [VenireImageLoadIndicatorStyle] 编码为持久化字符串。
+String encodePtiloImageLoadIndicatorStyle(
+  VenireImageLoadIndicatorStyle style,
+) => switch (style) {
+  VenireImageLoadIndicatorStyle.wavyAndCircularPercent => 'wavy_ring',
+  VenireImageLoadIndicatorStyle.wavyBar => 'wavy',
+  VenireImageLoadIndicatorStyle.circularRing => 'circular',
+  VenireImageLoadIndicatorStyle.percentOnly => 'percent',
+  VenireImageLoadIndicatorStyle.morphShape => 'morph',
+};
 
 /// 从 [PtiloSettingsStore] 读取多图缩略条外观配置（对齐 `showPtiloThumbnailBarCustomizeDialog`）。
 VenireThumbnailBarSettings loadPtiloThumbnailBarSettings(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_media_player/venire_media_player.dart'
+    show AnimationProgressBar;
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
@@ -207,12 +209,20 @@ class PtiloUgoiraControlsOverlay extends StatefulWidget {
     required this.onFrameChanged,
     this.playing = true,
     this.onPlayingChanged,
+    this.currentFrame,
+    this.onSpeedChanged,
+    this.overlay = true,
+    this.speed,
   });
 
   final int frameCount;
   final ValueChanged<int> onFrameChanged;
   final bool playing;
   final ValueChanged<bool>? onPlayingChanged;
+  final int? currentFrame;
+  final bool overlay;
+  final double? speed;
+  final ValueChanged<double>? onSpeedChanged;
 
   @override
   State<PtiloUgoiraControlsOverlay> createState() =>
@@ -226,63 +236,35 @@ class _PtiloUgoiraControlsOverlayState
   int _frame = 0;
 
   @override
-  void didUpdateWidget(covariant PtiloUgoiraControlsOverlay oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.playing != widget.playing) {
-      _playing = widget.playing;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final total = widget.frameCount.clamp(1, 999);
-    return Container(
+    final playing = widget.onPlayingChanged == null ? _playing : widget.playing;
+    final speed = widget.speed ?? _speed;
+    return AnimationProgressBar(
       key: const ValueKey('ptilo_ugoira_controls_overlay'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            key: const ValueKey('ugoira_play_pause_btn'),
-            visualDensity: VisualDensity.compact,
-            onPressed: () {
-              final next = !_playing;
-              setState(() => _playing = next);
-              widget.onPlayingChanged?.call(next);
-            },
-            icon: VenireAutoGlyphIcon.fromIconData(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 18),
-          ),
-          Text(
-            '${_frame + 1}/$total',
-            style: const TextStyle(color: Colors.white, fontSize: 11),
-          ),
-          SizedBox(
-            width: 110,
-            child: M3ESlider(
-              value: _frame.toDouble().clamp(0, (total - 1).toDouble()),
-              min: 0,
-              max: (total - 1).toDouble().clamp(1, 999),
-              onChanged: (v) {
-                final next = v.round();
-                setState(() => _frame = next);
-                widget.onFrameChanged(next);
-              },
-            ),
-          ),
-          TextButton(
-            onPressed: () =>
-                setState(() => _speed = _speed >= 2.0 ? 0.5 : (_speed + 0.5)),
-            child: Text(
-              '${_speed}x',
-              style: const TextStyle(color: Colors.white, fontSize: 11),
-            ),
-          ),
-        ],
-      ),
+      toggleKey: const ValueKey('ptilo_detail_ugoira_play_pause'),
+      counterKey: const ValueKey('ptilo_detail_ugoira_frame_counter'),
+      sliderKey: const ValueKey('ptilo_detail_ugoira_slider'),
+      speedKey: const ValueKey('ptilo_detail_ugoira_speed_btn'),
+      frameCount: widget.frameCount,
+      frame: widget.currentFrame ?? _frame,
+      playing: playing,
+      overlay: widget.overlay,
+      speed: speed,
+      onToggle: () {
+        if (widget.onPlayingChanged == null) {
+          setState(() => _playing = !playing);
+        }
+        widget.onPlayingChanged?.call(!playing);
+      },
+      onChangeSpeed: () {
+        final next = speed >= 2 ? 0.5 : speed + 0.5;
+        if (widget.speed == null) setState(() => _speed = next);
+        widget.onSpeedChanged?.call(next);
+      },
+      onSeek: (next) {
+        if (widget.currentFrame == null) setState(() => _frame = next);
+        widget.onFrameChanged(next);
+      },
     );
   }
 }

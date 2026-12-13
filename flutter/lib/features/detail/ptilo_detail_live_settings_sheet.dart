@@ -8,6 +8,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_module_order_editor.d
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_spatial_dock.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_ugoira_settings.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_image_load_frame_settings_card.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_media_preferences.dart';
@@ -239,7 +240,10 @@ class _PtiloDetailLiveSettingsBodyState
                         ],
                       ),
                     ),
-                    IconButton.filledTonal(
+                    M3EIconButton(
+                      variant: M3EIconButtonVariant.tonal,
+                      size: M3EIconButtonSize.sm,
+                      shape: M3EIconButtonShapeVariant.round,
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const GlyphIcon(AppGlyphs.close, size: 18),
                       tooltip: ptiloL10n(context, '完成', 'Done'),
@@ -377,7 +381,10 @@ class _PtiloDetailLiveSettingsBodyState
                           widget.settingsStore.setValues({
                             kPtiloDetailImageLoadFrameEnabledKey: true,
                             kPtiloDetailImageLoadFrameStyleKey: 'auto',
-                            kPtiloDetailImageLoadFrameCenterIndicatorKey: false,
+                            kPtiloDetailImageLoadFrameCenterIndicatorKey: true,
+                            kPtiloDetailImageLoadFrameIndicatorStyleKey:
+                                'wavy_ring',
+                            kPtiloDetailImageLoadFrameShowPercentageKey: true,
                           });
                         } else {
                           savePtiloDetailCustomization(
@@ -402,6 +409,8 @@ class _PtiloDetailLiveSettingsBodyState
                   store: widget.settingsStore,
                   showPreview: false,
                 ),
+                const SizedBox(height: 14),
+                PtiloUgoiraSettings(store: widget.settingsStore),
                 const SizedBox(height: 14),
 
                 // 3. 播放器内核：网络视频在 Rossi MPV / Fushi / WebView 应急回退之间切换
@@ -754,22 +763,22 @@ class _PtiloDetailLiveSettingsBodyState
                             (
                               value: 'TOP_QUARTER',
                               label: ptiloL10n(context, '顶部 25%', 'Top 25%'),
-                              icon: null,
+                              icon: Icons.vertical_align_top_rounded,
                             ),
                             (
                               value: 'TOP_HALF',
                               label: ptiloL10n(context, '上半屏', 'Top Half'),
-                              icon: null,
+                              icon: Icons.splitscreen_rounded,
                             ),
                             (
                               value: 'EDGE_BANDS',
                               label: ptiloL10n(context, '避让中心', 'Edge Bands'),
-                              icon: null,
+                              icon: Icons.crop_free_rounded,
                             ),
                             (
                               value: 'FULL',
                               label: ptiloL10n(context, '全画幅', 'Full'),
-                              icon: null,
+                              icon: Icons.fullscreen_rounded,
                             ),
                           ],
                         ),
@@ -849,6 +858,9 @@ class _LiveDetailToolbarPreview extends StatelessWidget {
             enabled: imageLoadFrame.enabled,
             style: imageLoadFrame.style,
             showCenterIndicator: imageLoadFrame.showCenterIndicator,
+            indicatorStyle: imageLoadFrame.indicatorStyle,
+            showPercentage: imageLoadFrame.showPercentage,
+            progress: 0.68,
             borderRadius: 14,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),

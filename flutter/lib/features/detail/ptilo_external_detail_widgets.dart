@@ -112,7 +112,7 @@ class PtiloArtistCommentary {
   }
 }
 
-/// 外部站点作品详情扩展数据包（聚合 Notes / Cloud Links / Commentary / DText）。
+/// 外部站点作品详情扩展数据包（聚合 Notes / Cloud Links / Commentary / DText / 标签数量级）。
 class PtiloExternalDetailExtras {
   const PtiloExternalDetailExtras({
     this.notes = const [],
@@ -121,6 +121,7 @@ class PtiloExternalDetailExtras {
     this.dtextCaptionMarkdown,
     this.cleanedCaption,
     this.sourceUrl,
+    this.tagCounts = const {},
   });
 
   final List<PtiloExternalPostNote> notes;
@@ -129,6 +130,9 @@ class PtiloExternalDetailExtras {
   final String? dtextCaptionMarkdown;
   final String? cleanedCaption;
   final String? sourceUrl;
+
+  /// 标签名（统一小写与空格/下划线归一）-> 对应站点作品数量级。
+  final Map<String, int> tagCounts;
 }
 
 /// 多源 Fan-Out 单站遥测统计（来自 Rust `booru.fanout_search`）。
@@ -255,7 +259,12 @@ class _PtiloNotesOverlayLayerState extends State<PtiloNotesOverlayLayer> {
                           _activeNoteId = selected ? null : note.id;
                         }),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 140),
+                          duration: context
+                              .venireMotionRole(VenireMotionRole.microEffect)
+                              .duration,
+                          curve: context
+                              .venireMotionRole(VenireMotionRole.microEffect)
+                              .curve,
                           decoration: BoxDecoration(
                             color: selected
                                 ? scheme.primaryContainer.withValues(

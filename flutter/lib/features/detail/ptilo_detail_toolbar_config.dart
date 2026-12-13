@@ -52,7 +52,7 @@ abstract final class PtiloDetailContextIds {
     PtiloTab.quickReview => quickReview,
     PtiloTab.search => search,
     PtiloTab.ranking => ranking,
-    PtiloTab.library => library,
+    PtiloTab.library || PtiloTab.keep || PtiloTab.watchLater => library,
     _ => other,
   };
 

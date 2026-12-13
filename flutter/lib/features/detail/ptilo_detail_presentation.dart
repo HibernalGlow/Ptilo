@@ -402,6 +402,7 @@ class PtiloDockedDetailRow extends StatelessWidget {
   const PtiloDockedDetailRow({
     super.key,
     required this.placement,
+    this.showSidebar = true,
     required this.sidebarWidth,
     required this.detail,
     required this.background,
@@ -412,6 +413,7 @@ class PtiloDockedDetailRow extends StatelessWidget {
   });
 
   final PtiloDetailPlacement placement;
+  final bool showSidebar;
   final double sidebarWidth;
   final Widget detail;
   final Widget background;
@@ -450,9 +452,11 @@ class PtiloDockedDetailRow extends StatelessWidget {
     );
     return Row(
       children: [
-        if (placement == PtiloDetailPlacement.dockedLeft) sideBox,
-        Expanded(child: background),
-        if (placement == PtiloDetailPlacement.dockedRight) sideBox,
+        if (showSidebar && placement == PtiloDetailPlacement.dockedLeft)
+          sideBox,
+        Expanded(key: const ValueKey('docked_background'), child: background),
+        if (showSidebar && placement == PtiloDetailPlacement.dockedRight)
+          sideBox,
       ],
     );
   }

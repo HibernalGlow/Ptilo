@@ -4,6 +4,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_artwork_transition.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 1:1 复刻 CMP `InspectorRelatedPreview` / `SpatialArtistWorksStrip`：
@@ -274,49 +275,53 @@ class _MiniWorkTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: tint,
+    return VenireSharedOriginAnchor(
+      tag: ptiloArtworkOriginTag(item),
       borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (item.previewUrl.isNotEmpty)
-              PtiloAsyncImage(
-                url: item.previewUrl,
-                client: client,
-                fit: BoxFit.cover,
-                isThumbnail: true,
-                decodeLogicalWidth: 200,
-                fallbackTopColor: tint,
-                fallbackBottomColor: tint,
-              ),
-            if (item.pageCount > 1)
-              Positioned(
-                top: 6,
-                right: 6,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.56),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '${item.pageCount}P',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
+      child: Material(
+        color: tint,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (item.previewUrl.isNotEmpty)
+                PtiloAsyncImage(
+                  url: item.previewUrl,
+                  client: client,
+                  fit: BoxFit.cover,
+                  isThumbnail: true,
+                  decodeLogicalWidth: 200,
+                  fallbackTopColor: tint,
+                  fallbackBottomColor: tint,
+                ),
+              if (item.pageCount > 1)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.56),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${item.pageCount}P',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

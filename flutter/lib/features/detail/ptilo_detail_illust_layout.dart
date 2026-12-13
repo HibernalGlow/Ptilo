@@ -86,13 +86,17 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
             ? DragStartBehavior.down
             : DragStartBehavior.start,
         padding: EdgeInsets.fromLTRB(10, 8, 10, bottom ? 64 : 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: VenireAutoLayout(
+          spacing: 10,
+          role: VenireMotionRole.surfaceBento,
           children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i != 0) const SizedBox(height: 10),
-              children[i],
-            ],
+            for (var i = 0; i < children.length; i++)
+              PtiloDetailBentoCardTransition(
+                artworkKey: '${art.sourceId}:${art.id}',
+                direction: widget.transitionDirection,
+                staggerIndex: i,
+                child: children[i],
+              ),
           ],
         ),
       ),
@@ -141,7 +145,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
           final geometry = SpatialAdaptiveEngine.computeLayout(
             canvasWidth: box.maxWidth,
             canvasHeight: box.maxHeight,
-            imageAspectRatio: art.aspectRatio,
+            imageAspectRatio: _displayAspectRatio,
             expandX: _expandX,
             expandY: _expandY,
             flipProgress: _flipProgress,
@@ -718,8 +722,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                               PtiloDetailModuleIds.tags: [tagsCard],
                               PtiloDetailModuleIds.comments: [commentsWidget],
                               PtiloDetailModuleIds.artistMore: [
-                                if (_expandX < 0.25 &&
-                                    (twoColumns || ample))
+                                if (_expandX < 0.25 && (twoColumns || ample))
                                   buildArtistMoreCard(gridMode: false),
                               ],
                               PtiloDetailModuleIds.related: [
@@ -856,10 +859,14 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                                     ?.copyWith(fontWeight: FontWeight.w800),
                               ),
                             ),
-                            TextButton(
-                              onPressed: widget.onOpenArtist,
-                              child: Text(context.t.ptilo.artist_homepage),
-                            ),
+                            if (widget.controller
+                                .detailedArtwork(widget.artwork)
+                                .artistId
+                                .isNotEmpty)
+                              TextButton(
+                                onPressed: widget.onOpenArtist,
+                                child: Text(context.t.ptilo.artist_homepage),
+                              ),
                             IconButton.filledTonal(
                               onPressed: () => _animateAxes(x: 0),
                               icon: const GlyphIcon(

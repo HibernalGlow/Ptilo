@@ -361,69 +361,55 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
         ),
     ];
     final showBrandBack = isPhone && hasBrandHost;
-    final statsTitleLeading = Flexible(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(end: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!showBrandBack && widget.showBackButton && widget.onBack != null) ...[
-              IconButton.filledTonal(
-                key: const ValueKey('ptilo_top_bar_back_button'),
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                padding: EdgeInsets.zero,
-                onPressed: widget.onBack,
-                icon: const GlyphIcon(AppGlyphs.arrowBack, size: 17),
-                tooltip: t.ptilo.back,
-              ),
-              const SizedBox(width: 8),
-            ],
-            Flexible(
-              child: PtiloWorkspaceTitleAnchor(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    M3EShapeContainer(
-                      kind: M3EShapeKind.clover4Leaf,
-                      width: 14,
-                      height: 14,
-                      color: scheme.primary,
-                      child: const SizedBox.shrink(),
+    final statsTitleLeading = Padding(
+      padding: const EdgeInsetsDirectional.only(end: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: PtiloWorkspaceTitleAnchor(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  M3EShapeContainer(
+                    kind: M3EShapeKind.clover4Leaf,
+                    width: 14,
+                    height: 14,
+                    color: scheme.primary,
+                    child: const SizedBox.shrink(),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t.ptilo.data_center,
+                          style: textTheme.headlineMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          t.ptilo.data_statistics_performance_monitoring_center,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t.ptilo.data_center,
-                            style: textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            t.ptilo.data_statistics_performance_monitoring_center,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          Text(
-                            cap?.backendEngine ?? 'ptilo-pure-kotlin-cmp',
-                            style: textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
 
@@ -436,7 +422,7 @@ class _PtiloStatsViewState extends State<PtiloStatsView> {
           restorationId: 'stats_scroll',
           padding: EdgeInsets.fromLTRB(
             padH,
-            isPhone ? 10 : 16,
+            isPhone ? 10 : kPtiloDesktopHeaderInset,
             padH,
             isPhone ? 110 : 40,
           ),

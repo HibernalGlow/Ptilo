@@ -292,85 +292,23 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
                     autoOverflow: headerConfig.pageActions.isEmpty,
                   );
 
-            final Widget headerBody = wide
-                ? (headerConfig.mergeHeaderRows
-                      ? Row(
-                          spacing: 10,
-                          children: [
-                            SizedBox(width: 142, child: identity),
-                            Expanded(child: tabStrip),
-                            actions,
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 6,
-                          children: [
-                            Row(
-                              spacing: 10,
-                              children: [
-                                Expanded(child: identity),
-                                actions,
-                              ],
-                            ),
-                            tabStrip,
-                          ],
-                        ))
-                : (headerConfig.mergeHeaderRows
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 6,
-                          children: [
-                            identity,
-                            Row(
-                              spacing: 6,
-                              children: [
-                                Flexible(
-                                  flex: 0,
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxWidth: constraints.maxWidth * 0.56,
-                                    ),
-                                    child: tabStrip,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: SingleChildScrollView(
-                                      scrollDirection: Axis.horizontal,
-                                      primary: false,
-                                      child: actions,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 5,
-                          children: [
-                            Row(
-                              spacing: 6,
-                              children: [
-                                Expanded(child: identity),
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxWidth: constraints.maxWidth * 0.68,
-                                  ),
-                                  child: SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    primary: false,
-                                    child: actions,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            tabStrip,
-                          ],
-                        ));
+            final headerBody = VenireAdaptiveMergeBar(
+              leading: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 142),
+                child: identity,
+              ),
+              primary: tabStrip,
+              secondary: actionSpecs.isEmpty
+                  ? null
+                  : SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      primary: false,
+                      child: actions,
+                    ),
+              mergeRows: headerConfig.mergeHeaderRows,
+              spacing: wide ? 10 : 6,
+              runSpacing: 6,
+            );
 
             return GestureDetector(
               behavior: HitTestBehavior.translucent,

@@ -634,7 +634,7 @@ class PtiloFeedProgressController extends ChangeNotifier {
         try {
           await sc.animateTo(
             targetPixels,
-            duration: const Duration(milliseconds: 420),
+            duration: VenireMotion.sidebarTransition,
             curve: VenireMotion.standardSpatialCurve,
           );
         } finally {
@@ -705,7 +705,7 @@ class PtiloFeedProgressController extends ChangeNotifier {
       try {
         await sc.animateTo(
           0.0,
-          duration: const Duration(milliseconds: 360),
+          duration: VenireMotion.navMorphTransition,
           curve: VenireMotion.standardSpatialCurve,
         );
       } finally {

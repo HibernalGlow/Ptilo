@@ -166,34 +166,128 @@ Future<void> showSharedLocalCollectionPoolSheet(
 ) {
   return VenireAdaptiveSheet.show<void>(
     context: context,
-    title: t.ptilo.on_demand_tag_pool_library_controller_localpools_length(
-      ph1: controller.localPools.length,
-    ),
-    builder: (sheetContext, scrollController) => ListView(
-      key: const ValueKey('shared_local_collection_pool_sheet'),
-      controller: scrollController,
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-      children: [
-        if (controller.localPools.isEmpty)
-          VenireEmptyState(
-            icon: Icons.storage_rounded,
-            title: t
-                .ptilo
-                .no_local_tag_pools_yet_enter_a_seed_tag_on_the_search_page_to_create_one,
-            compact: true,
-          )
-        else
-          for (final pool in controller.localPools.take(8))
-            ListTile(
-              dense: true,
-              leading: const GlyphIcon(AppGlyphs.storage),
-              title: Text(pool.name),
-              subtitle: Text('${pool.sourceId} · ${pool.seedQuery}'),
-            ),
-      ],
+    title: t.ptilo.on_demand_tag_pool,
+    builder: (_, scrollController) => _LocalPoolManager(
+      controller: controller,
+      scrollController: scrollController,
     ),
   );
+}
+
+class _LocalPoolManager extends StatefulWidget {
+  const _LocalPoolManager({
+    required this.controller,
+    required this.scrollController,
+  });
+
+  final PtiloWorkspaceController controller;
+  final ScrollController? scrollController;
+
+  @override
+  State<_LocalPoolManager> createState() => _LocalPoolManagerState();
+}
+
+class _LocalPoolManagerState extends State<_LocalPoolManager> {
+  final _seed = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _seed.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (_) {
+      if (mounted) {
+        VenireToast.show(context, t.ptilo.call_failed, tone: VenireTone.error);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _create() {
+    final seed = _seed.text.trim();
+    if (seed.isEmpty) return;
+    _run(() async {
+      await widget.controller.createLocalPool(
+        sourceId: 'danbooru',
+        seedQuery: seed,
+        name: t.ptilo.tag_pool_seed(ph1: seed),
+      );
+      if (mounted) _seed.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => ListView.builder(
+        key: const ValueKey('shared_local_collection_pool_sheet'),
+        controller: widget.scrollController,
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        itemCount: controller.localPools.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('ptilo_pool_seed_input'),
+                    controller: _seed,
+                    enabled: !_busy,
+                    decoration: InputDecoration(
+                      hintText:
+                          t.ptilo.enter_a_seed_tag_e_g_ptilopsis_arknights,
+                      hintMaxLines: 1,
+                    ),
+                    onSubmitted: (_) => _create(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  key: const ValueKey('ptilo_pool_create_btn'),
+                  tooltip: t.ptilo.create_tag_pool,
+                  icon: const Icon(Icons.add_rounded),
+                  onPressed: _busy ? null : _create,
+                ),
+              ],
+            );
+          }
+          final pool = controller.localPools[index - 1];
+          return ListTile(
+            key: ValueKey(pool.poolId),
+            contentPadding: EdgeInsets.zero,
+            leading: const GlyphIcon(AppGlyphs.storage),
+            title: Text(
+              pool.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              '${pool.sourceId} · ${t.ptilo.seed_pool_seedquery_status_pool_status_collected_pool_artworkcount(ph1: pool.seedQuery, ph2: pool.status, ph3: pool.artworkCount)}',
+            ),
+            trailing: IconButton(
+              key: ValueKey('ptilo_pool_delete_${pool.poolId}'),
+              tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: _busy
+                  ? null
+                  : () => _run(() => controller.deleteLocalPool(pool.poolId)),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// 1:1 对齐 `BindingRecordWidgets.kt`：操作绑定与单笔手势按键录制卡片。

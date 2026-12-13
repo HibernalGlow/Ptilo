@@ -460,8 +460,8 @@ class _ExpressiveDateTimeRangeBodyState
                   color: scheme.surfaceContainer,
                   borderRadius: BorderRadius.circular(18),
                 ),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
+                child: VenireAutoMotion(
+                  role: VenireMotionRole.overlayDialog,
                   child: switch (_granularity) {
                     _Granularity.year => _buildYearGrid(context, display),
                     _Granularity.month => _buildMonthGrid(context, display),

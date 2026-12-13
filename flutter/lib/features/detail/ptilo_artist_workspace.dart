@@ -285,6 +285,8 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         service: handle.service,
         creatorId: handle.creatorId,
         name: widget.workspace.displayTitle,
+        isFavorite: _controller.followedArtistIds.contains(_artistId),
+        onToggleFavorite: _toggleFollow,
         // 点作品直接走 Ptilo 现有的气泡详情页，与 Pixiv 画师页同一路径。
         onOpenWork: (work, _) {
           if (work is! MediaWork) return;

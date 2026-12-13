@@ -265,13 +265,18 @@ class _PtiloDetailIdentityActionCardState
     super.initState();
     _heartBounce = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 260),
+      duration: VenireMotion.defaultEffects,
     );
     _heartScale = TweenSequence<double>([
       TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.80), weight: 20),
       TweenSequenceItem(tween: Tween(begin: 0.80, end: 1.24), weight: 40),
       TweenSequenceItem(tween: Tween(begin: 1.24, end: 1.0), weight: 40),
-    ]).animate(CurvedAnimation(parent: _heartBounce, curve: Curves.easeOut));
+    ]).animate(
+      CurvedAnimation(
+        parent: _heartBounce,
+        curve: VenireMotion.standardSpatialCurve,
+      ),
+    );
   }
 
   @override
@@ -329,84 +334,86 @@ class _PtiloDetailIdentityActionCardState
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  MouseRegion(
-                    onEnter: (_) => setState(() => _authorHovered = true),
-                    onExit: (_) => setState(() => _authorHovered = false),
-                    child: FilledButton.tonal(
-                      key: const ValueKey('ptilo_detail_author_pill'),
-                      onPressed: widget.onOpenArtist,
+                  if (artwork.artistId.trim().isNotEmpty) ...[
+                    MouseRegion(
+                      onEnter: (_) => setState(() => _authorHovered = true),
+                      onExit: (_) => setState(() => _authorHovered = false),
+                      child: FilledButton.tonal(
+                        key: const ValueKey('ptilo_detail_author_pill'),
+                        onPressed: widget.onOpenArtist,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: _authorHovered
+                              ? scheme.surfaceContainerHighest
+                              : scheme.surfaceContainer,
+                          foregroundColor: scheme.primary,
+                          minimumSize: const Size(0, 34),
+                          tapTargetSize: target,
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.fromLTRB(5, 4, 8, 4),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PtiloAvatarImage(
+                              url: artwork.authorAvatarUrl,
+                              name: author,
+                              client: controller.client,
+                              size: 26,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                author.isEmpty ? l10n.artist_homepage : author,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            AnimatedPadding(
+                              duration: VenireMotion.fastEffects,
+                              curve: VenireMotion.standardSpatialCurve,
+                              padding: EdgeInsets.only(
+                                left: _authorHovered ? 3 : 0,
+                              ),
+                              child: GlyphIcon(
+                                AppGlyphs.chevronForward,
+                                size: 16,
+                                color: _authorHovered
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: widget.onToggleFollow,
                       style: FilledButton.styleFrom(
-                        backgroundColor: _authorHovered
-                            ? scheme.surfaceContainerHighest
-                            : scheme.surfaceContainer,
-                        foregroundColor: scheme.primary,
-                        minimumSize: const Size(0, 34),
+                        backgroundColor: widget.isFollowed
+                            ? scheme.tertiaryContainer
+                            : scheme.primaryContainer,
+                        foregroundColor: widget.isFollowed
+                            ? scheme.onTertiaryContainer
+                            : scheme.onPrimaryContainer,
+                        shape: widget.isFollowed
+                            ? VenireShapeTokens.pill()
+                            : VenireShapeTokens.all(12),
+                        minimumSize: const Size(0, 32),
                         tapTargetSize: target,
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.fromLTRB(5, 4, 8, 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PtiloAvatarImage(
-                            url: artwork.authorAvatarUrl,
-                            name: author,
-                            client: controller.client,
-                            size: 26,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              author.isEmpty ? l10n.artist_homepage : author,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          AnimatedPadding(
-                            duration: VenireMotion.fastEffects,
-                            curve: VenireMotion.standardSpatialCurve,
-                            padding: EdgeInsets.only(
-                              left: _authorHovered ? 3 : 0,
-                            ),
-                            child: GlyphIcon(
-                              AppGlyphs.chevronForward,
-                              size: 16,
-                              color: _authorHovered
-                                  ? scheme.primary
-                                  : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: widget.isFollowed
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(l10n.following),
+                                const SizedBox(width: 4),
+                                const GlyphIcon(AppGlyphs.check, size: 15),
+                              ],
+                            )
+                          : Text('+ ${l10n.detail_follow}'),
                     ),
-                  ),
-                  FilledButton.tonal(
-                    onPressed: widget.onToggleFollow,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: widget.isFollowed
-                          ? scheme.tertiaryContainer
-                          : scheme.primaryContainer,
-                      foregroundColor: widget.isFollowed
-                          ? scheme.onTertiaryContainer
-                          : scheme.onPrimaryContainer,
-                      shape: widget.isFollowed
-                          ? VenireShapeTokens.pill()
-                          : VenireShapeTokens.all(12),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: target,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    child: widget.isFollowed
-                        ? Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(l10n.following),
-                              const SizedBox(width: 4),
-                              const GlyphIcon(AppGlyphs.check, size: 15),
-                            ],
-                          )
-                        : Text('+ ${l10n.detail_follow}'),
-                  ),
+                  ],
                   if ((widget.seriesTitle ?? artwork.seriesTitle ?? '')
                       .trim()
                       .isNotEmpty)

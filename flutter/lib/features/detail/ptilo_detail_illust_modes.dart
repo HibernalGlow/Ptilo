@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
@@ -11,9 +12,11 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_artwork_transition.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_cards.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_more_menu.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_ugoira_player.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 
@@ -24,8 +27,11 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import 'translation/ptilo_detail_translation_scope.dart';
+import 'ptilo_site_detail.dart';
 
 part 'ptilo_detail_illust_layout.dart';
+part 'ptilo_detail_illust_gestures.dart';
+part 'ptilo_detail_illust_danmaku.dart';
 part 'ptilo_detail_related_focus_layout.dart';
 
 /// Ptilo 侧栏详情多图：宽于此值用内嵌标签页，否则缩略条（复用既有紧凑断点 640）。
@@ -87,6 +93,9 @@ class PtiloIllustInspectorPane extends StatefulWidget {
     this.relatedOverride,
     this.captionOverride,
     this.booruMetaOverride,
+    this.transitionDirection = 1,
+    this.onSwitchPreviousArtwork,
+    this.onSwitchNextArtwork,
   });
 
   final PtiloArtworkItem artwork;
@@ -125,6 +134,9 @@ class PtiloIllustInspectorPane extends StatefulWidget {
   final List<PtiloArtworkItem>? relatedOverride;
   final String? captionOverride;
   final PtiloBooruExtensionMeta? booruMetaOverride;
+  final int transitionDirection;
+  final VoidCallback? onSwitchPreviousArtwork;
+  final VoidCallback? onSwitchNextArtwork;
 
   @override
   State<PtiloIllustInspectorPane> createState() =>
@@ -136,6 +148,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   late int _activePage;
   late final AnimationController _settle;
   late final AnimationController _boostController;
+  AnimationController? _aspectRatioController;
+  late double _displayAspectRatio;
   late final _bottomScrollController = DetailEdgeDragScrollController(
     onPull: _beginBottomPull,
   );
@@ -163,9 +177,45 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   double _viewportHeight = 820;
   double _viewportWidth = 420;
 
+  void _animateAspectRatioTo(double targetRaw) {
+    final target = targetRaw.clamp(0.35, 3.0);
+    if ((_displayAspectRatio - target).abs() < 0.01) {
+      _displayAspectRatio = target;
+      return;
+    }
+    final spec = context.venireMotionRole(VenireMotionRole.mediaStage);
+    if (spec.isInstant || !spec.enableSpatialTransform) {
+      _aspectRatioController?.stop();
+      _displayAspectRatio = target;
+      _invalidateSpatialLayout();
+      return;
+    }
+    final ctrl = _aspectRatioController ??= AnimationController.unbounded(
+      vsync: this,
+      value: _displayAspectRatio,
+    )..addListener(() {
+        final next = _aspectRatioController!.value.clamp(0.35, 3.0);
+        if ((next - _displayAspectRatio).abs() > 0.0005) {
+          _displayAspectRatio = next;
+          _invalidateSpatialLayout();
+        }
+      });
+    final velocity = ctrl.isAnimating ? ctrl.velocity : 0.0;
+    ctrl.animateWith(
+      SpringSimulation(
+        spec.spring,
+        _displayAspectRatio,
+        target,
+        velocity,
+        tolerance: const Tolerance(distance: 0.002, velocity: 0.01),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _displayAspectRatio = widget.artwork.aspectRatio.clamp(0.35, 3.0);
     _settle =
         AnimationController(vsync: this, duration: VenireMotion.defaultEffects)
           ..addListener(
@@ -182,10 +232,12 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       math.max(0, widget.artwork.pageCount - 1),
     );
     if (widget.controller.isLiveBackend && widget.artwork.artistId.isNotEmpty) {
-      widget.controller.loadArtistRelated(
-        widget.artwork.artistId,
-        seedTags: widget.artwork.tags,
-      );
+      final artistId = widget.artwork.artistId;
+      final seedTags = widget.artwork.tags;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.artwork.artistId != artistId) return;
+        widget.controller.loadArtistRelated(artistId, seedTags: seedTags);
+      });
     }
   }
 
@@ -194,7 +246,6 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.artwork.id != widget.artwork.id ||
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
-      _settle.stop();
       _boostController.value = 0;
       _dragLock = SpatialAxisLock.none;
       _bottomPullActive = false;
@@ -204,16 +255,25 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         0,
         math.max(0, widget.artwork.pageCount - 1),
       );
-      _expandX = 0.0;
-      _expandY = 0.0;
-      _flipProgress = 0.0;
       _viewerSwipeProgress = 0.0;
+      // 切作品时若空间轴处于展开态，平滑回正而非瞬间清零跳变
+      if (_expandX > 0.01 || _expandY > 0.01 || _flipProgress > 0.01) {
+        _animateAxes(x: 0, y: 0, flip: 0);
+      } else {
+        _settle.stop();
+        _expandX = 0.0;
+        _expandY = 0.0;
+        _flipProgress = 0.0;
+      }
+      _animateAspectRatioTo(widget.artwork.aspectRatio);
       if (widget.controller.isLiveBackend &&
           widget.artwork.artistId.isNotEmpty) {
-        widget.controller.loadArtistRelated(
-          widget.artwork.artistId,
-          seedTags: widget.artwork.tags,
-        );
+        final artistId = widget.artwork.artistId;
+        final seedTags = widget.artwork.tags;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || widget.artwork.artistId != artistId) return;
+          widget.controller.loadArtistRelated(artistId, seedTags: seedTags);
+        });
       }
     }
   }
@@ -222,6 +282,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   void dispose() {
     _settle.dispose();
     _boostController.dispose();
+    _aspectRatioController?.dispose();
     _spatialFrame.dispose();
     _bottomScrollController.dispose();
     super.dispose();
@@ -282,193 +343,6 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   bool get _hasAnyExpandedAxis =>
       _expandX > 0.12 || _expandY > 0.12 || _flipProgress > 0.12;
 
-  void _beginDrag({required bool fromCanvas}) {
-    _bottomPullActive = false;
-    _settle.stop();
-    _dragStartExpandX = _expandX;
-    _dragStartExpandY = _expandY;
-    _dragStartFlip = _flipProgress;
-    _dragLock = SpatialAxisLock.none;
-    _dragDelta = 0;
-    _dragFromCanvas = fromCanvas;
-  }
-
-  Drag? _beginBottomPull() {
-    if (_sideFirst || (_expandY <= 0.85 && _flipProgress <= 0.85)) return null;
-    _beginDrag(fromCanvas: false);
-    _bottomPullActive = true;
-    return _PtiloPanelPull(
-      (delta) {
-        if (_bottomPullActive) _updateDrag(delta, horizontal: false);
-      },
-      (velocity) {
-        if (!_bottomPullActive) return;
-        _bottomPullActive = false;
-        _endDrag(velocity);
-      },
-      _cancelBottomPull,
-    );
-  }
-
-  void _cancelBottomPull() {
-    if (!_bottomPullActive) return;
-    _bottomPullActive = false;
-    _cancelDrag();
-  }
-
-  double get _verticalSpan =>
-      _compact ? 210 : math.max(220, _viewportHeight * 0.54);
-  double get _flipSpan => math.max(150, _viewportHeight * 0.30);
-  double get _horizontalSpan =>
-      _compact ? 165 : math.max(180, _viewportWidth * 0.42);
-
-  void _updateDrag(double delta, {required bool horizontal}) {
-    if (delta == 0) return;
-    if (_dragLock == SpatialAxisLock.none) {
-      _dragLock = SpatialAdaptiveEngine.resolveDirectionLock(
-        startRegion: _dragFromCanvas
-            ? ResidualRegion.imageCore
-            : ResidualRegion.verticalResidual,
-        dx: horizontal ? delta : 0,
-        dy: horizontal ? 0 : delta,
-        expandX: _dragStartExpandX,
-        expandY: _dragStartExpandY,
-        flipProgress: _dragStartFlip,
-        startedAboveBottomPanel: _dragFromCanvas,
-        slop: 0,
-      );
-    }
-    _dragDelta += delta;
-    switch (_dragLock) {
-      case SpatialAxisLock.flipFold:
-        final sign = (_dragStartFlip > 0.5 && !_dragFromCanvas) ? -1.0 : 1.0;
-        final next = (_flipProgress + sign * delta / _flipSpan).clamp(0.0, 1.0);
-        if (next == _flipProgress) return;
-        _flipProgress = next;
-      case SpatialAxisLock.verticalY:
-        // Apply the delta to the clamped position like CMP's snapTo. Reversing
-        // at a limit starts moving immediately, even after overshooting it.
-        final next = (_expandY - delta / _verticalSpan).clamp(0.0, 1.0);
-        if (next == _expandY) return;
-        _expandY = next;
-      case SpatialAxisLock.horizontalX:
-        _expandX = (_dragStartExpandX + _dragDelta / _horizontalSpan).clamp(
-          0.0,
-          1.0,
-        );
-      case SpatialAxisLock.openViewer:
-        _viewerSwipeProgress = (-_dragDelta / 135).clamp(0.0, 1.0);
-      case SpatialAxisLock.none:
-        return;
-    }
-    _invalidateSpatialLayout();
-  }
-
-  void _endDrag(double velocity) {
-    final lock = _dragLock;
-    _dragLock = SpatialAxisLock.none;
-    final verticalVelocity = velocity / _verticalSpan;
-    final horizontalVelocity = velocity / _horizontalSpan;
-    switch (lock) {
-      case SpatialAxisLock.flipFold:
-        final sign = (_dragStartFlip > 0.5 && !_dragFromCanvas) ? -1.0 : 1.0;
-        _animateAxes(
-          flip: SpatialAdaptiveEngine.snapFlipProgress(
-            progress: _flipProgress,
-            velocityRatio: (sign * velocity) / _flipSpan,
-            wasFlipped: _dragStartFlip > 0.5,
-          ),
-        );
-      case SpatialAxisLock.verticalY:
-        _animateAxes(
-          y: SpatialAdaptiveEngine.snapAxisProgress(
-            progress: _expandY,
-            velocityRatio: -verticalVelocity,
-            isCompactScreen: _compact,
-            wasExpanded: _dragStartExpandY > 0.5,
-          ),
-        );
-      case SpatialAxisLock.horizontalX:
-        _animateAxes(
-          x: SpatialAdaptiveEngine.snapAxisProgress(
-            progress: _expandX,
-            velocityRatio: horizontalVelocity,
-            isCompactScreen: _compact,
-            wasExpanded: _dragStartExpandX > 0.5,
-          ),
-        );
-      case SpatialAxisLock.openViewer:
-        final open = SpatialAdaptiveEngine.shouldTriggerOpenViewer(
-          _viewerSwipeProgress,
-          velocityRatio: -horizontalVelocity,
-        );
-        _viewerSwipeProgress = 0;
-        _invalidateSpatialLayout();
-        if (open) _openMediaPage(_activePage);
-      case SpatialAxisLock.none:
-        break;
-    }
-  }
-
-  void _cancelDrag() {
-    if (_dragLock == SpatialAxisLock.none) return;
-    _dragLock = SpatialAxisLock.none;
-    _animateAxes(
-      x: _dragStartExpandX,
-      y: _dragStartExpandY,
-      flip: _dragStartFlip,
-    );
-  }
-
-  void _onScrollSignal(PointerSignalEvent event, {required bool fromCanvas}) {
-    if (event is! PointerScrollEvent || _sideFirst) return;
-    final delta = event.scrollDelta;
-    if (fromCanvas && delta.dx.abs() > delta.dy.abs() && _expandX <= 0.05) {
-      return;
-    }
-    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      _settle.stop();
-      if (delta.dx.abs() > delta.dy.abs()) {
-        _expandX = (_expandX - delta.dx / _horizontalSpan).clamp(0.0, 1.0);
-      } else if (_flipProgress > 0.05 && delta.dy < 0) {
-        _flipProgress = (_flipProgress + delta.dy / _verticalSpan).clamp(
-          0.0,
-          1.0,
-        );
-      } else {
-        _expandY = (_expandY + delta.dy / _verticalSpan).clamp(0.0, 1.0);
-      }
-      _invalidateSpatialLayout();
-    });
-  }
-
-  KeyEventResult _handleDetailKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.escape &&
-        (_showRelatedFocusStage || _hasAnyExpandedAxis || _relatedBoost)) {
-      if (_showRelatedFocusStage) {
-        _closeRelatedFocusStage();
-      } else {
-        _collapseAllAxes();
-      }
-      return KeyEventResult.handled;
-    }
-    if (!_sideFirst &&
-        event.logicalKey == LogicalKeyboardKey.arrowDown &&
-        _expandY < .1 &&
-        _flipProgress < .5) {
-      _animateAxes(flip: 1);
-      return KeyEventResult.handled;
-    }
-    if (!_sideFirst &&
-        event.logicalKey == LogicalKeyboardKey.arrowUp &&
-        _flipProgress > .5) {
-      _animateAxes(flip: 0);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
   List<String> _mediaPages() {
     final art = widget.artwork;
     final external = widget.controller.externalDetailMedia(art);
@@ -489,7 +363,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    final art = widget.artwork;
+    final art = c.detailedArtwork(widget.artwork);
     final scheme = Theme.of(context).colorScheme;
     final detail = c.detailCache[art.id];
     final pageUrls = _mediaPages();
@@ -545,10 +419,12 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         final isFocused = idx == _activePage;
         final isVideo = videoUrls.contains(url);
         final imageUrl = isVideo ? videoCover : url;
+        final tileFit = totalPages > 1 ? BoxFit.cover : BoxFit.contain;
         final imageBody = imageUrl.isNotEmpty
             ? PtiloAsyncImage(
                 url: imageUrl,
-                thumbnailUrl: (!isVideo && idx == 0 && art.cardThumbnailUrl.isNotEmpty)
+                thumbnailUrl:
+                    (!isVideo && idx == 0 && art.cardThumbnailUrl.isNotEmpty)
                     ? art.cardThumbnailUrl
                     : null,
                 priority: isFocused
@@ -558,7 +434,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
                 headers: headers,
                 fallbackIcon: Icons.broken_image_outlined,
                 // Expressive 轮播：铺满轮播项并裁切，项宽变化只改变露出区域。
-                fit: totalPages > 1 ? BoxFit.cover : BoxFit.contain,
+                fit: tileFit,
                 decodeLogicalWidth: decodeWidth,
                 fallbackTopColor: scheme.surfaceContainerHigh,
                 fallbackBottomColor: scheme.surfaceContainer,
@@ -568,16 +444,23 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
               );
         // 多图时由 VenireDetailMediaView / CenteredMediaCarousel(focusBeforeOpen: true)
         // 统一处理「先聚焦再进阅读器」，避免双重 GestureDetector 冲突；单图直接点击进阅读器。
-        final rawImage = totalPages > 1
-            ? KeyedSubtree(
-                key: ValueKey('ptilo_detail_image_$idx'),
-                child: imageBody,
+        final image = idx == 0 && !isVideo
+            ? ptiloDetailPreview(
+                art,
+                c,
+                imageBody,
+                settingsStore: widget.settingsStore,
+                fit: tileFit,
               )
+            : imageBody;
+        final imageKey = ValueKey('ptilo_detail_image_$idx');
+        final rawImage = totalPages > 1
+            ? KeyedSubtree(key: imageKey, child: image)
             : GestureDetector(
-                key: ValueKey('ptilo_detail_image_$idx'),
+                key: imageKey,
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _openMediaPage(idx),
-                child: imageBody,
+                child: image,
               );
         final cardChild = isVideo
             ? Stack(
@@ -687,6 +570,37 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
             _wrapDetailDanmaku(mainStage, art: art, comments: comments),
       );
 
+      final transitionedStage = PtiloDetailArtworkTransitionCanvas(
+        key: const ValueKey('ptilo_detail_artwork_transition_canvas'),
+        artwork: art,
+        direction: widget.transitionDirection,
+        canSwipePrevious:
+            totalPages <= 1 && widget.onSwitchPreviousArtwork != null,
+        canSwipeNext: totalPages <= 1 && widget.onSwitchNextArtwork != null,
+        onSwipePrevious: widget.onSwitchPreviousArtwork,
+        onSwipeNext: widget.onSwitchNextArtwork,
+        shuttleBuilder: (ctx) {
+          final thumbUrl = art.cardThumbnailUrl.isNotEmpty
+              ? art.cardThumbnailUrl
+              : art.previewUrl;
+          return thumbUrl.isNotEmpty
+              ? PtiloAsyncImage(
+                  url: thumbUrl,
+                  client: c.client,
+                  headers: headers,
+                  isThumbnail: true,
+                  fit: BoxFit.cover,
+                  fallbackTopColor: art.topColor,
+                  fallbackBottomColor: art.bottomColor,
+                )
+              : ColoredBox(color: art.topColor);
+        },
+        child: KeyedSubtree(
+          key: ValueKey('ptilo_detail_artwork_stage_${art.sourceId}_${art.id}'),
+          child: wrappedStage,
+        ),
+      );
+
       return mediaStage = Listener(
         onPointerSignal: (event) => _onScrollSignal(event, fromCanvas: true),
         // An accepted Flutter drag reports a pointer cancellation as onEnd.
@@ -708,7 +622,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
               ? null
               : (d) => _endDrag(d.primaryVelocity ?? 0),
           onVerticalDragCancel: _sideFirst ? null : _cancelDrag,
-          child: wrappedStage,
+          child: transitionedStage,
         ),
       );
     }
@@ -729,7 +643,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
             artistName: art.artistName,
             avatarUrl: art.authorAvatarUrl,
           ),
-          onDownload: () => c.enqueueDownload(art),
+          onDownload: () => c.enqueueDownload(art, context: context),
           onToggleBookmark: () => c.toggleBookmark(art),
           onToggleKeep: () => c.toggleKeep(art),
           onOpenReader: () => _openMediaPage(_activePage),
@@ -744,24 +658,25 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
               : null,
         );
 
-    final tagsCard = PtiloDetailTagsBentoCard(
-      tags: art.tags,
-      onTapTag: widget.onOpenTagSearch,
-      favoriteTags: c.favoriteTags,
-      mutedTags: c.mutedTags.toSet(),
-      onToggleFavoriteTag: c.toggleFavoriteTag,
-      onToggleMuteTag: (tag) =>
-          c.mutedTags.contains(tag) ? c.removeMuteTag(tag) : c.addMuteTag(tag),
-      onSearchTagFromMenu: widget.onSearchTagFromMenu ?? widget.onOpenTagSearch,
-      client: c.client,
+    final tagsCard = buildSiteTags(
+      context,
+      art,
+      c,
+      widget.onOpenTagSearch,
+      widget.onSearchTagFromMenu ?? widget.onOpenTagSearch,
     );
-
-    final statsCard = PtiloDetailStatsCaptionCard(
-      artwork: art,
-      totalPages: totalPages,
-      caption: caption,
-      dtextMarkdown: extExtras?.dtextCaptionMarkdown,
-      onOpenOriginalUrl: () => c.openArtworkInBrowser(art),
+    final statsCard = withSiteMetadata(
+      context,
+      art,
+      PtiloDetailStatsCaptionCard(
+        artwork: art,
+        totalPages: totalPages,
+        caption: caption,
+        dtextMarkdown: extExtras?.dtextCaptionMarkdown,
+        onOpenOriginalUrl: () => c.openArtworkInBrowser(art),
+      ),
+      c,
+      onOpenSearch: widget.onSearchTagFromMenu ?? widget.onOpenTagSearch,
     );
 
     final cloudLinksCard =
@@ -795,6 +710,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         c.artistRelatedCache[art.artistId] ?? const <PtiloUserSearchSummary>[];
 
     Widget buildArtistMoreCard({bool gridMode = false}) {
+      if (art.artistId.trim().isEmpty) return const SizedBox.shrink();
       final worksCard = PtiloDetailPreviewWorksCard(
         title: context.t.ptilo.art_artistname_artworks(ph1: art.artistName),
         horizontalStrip: !gridMode,
@@ -946,42 +862,6 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     return ListenableBuilder(
       listenable: store,
       builder: (ctx, _) => buildBody(ctx),
-    );
-  }
-
-  Widget _wrapDetailDanmaku(
-    Widget stage, {
-    required PtiloArtworkItem art,
-    required List<PtiloIllustComment> comments,
-  }) {
-    final store = widget.settingsStore;
-    if (store == null) return stage;
-    final cfg = PtiloDanmakuConfig.fromStore(store);
-    if (!cfg.enabled || !cfg.showInDetail) return stage;
-    final items = <({String text, DanmakuSource source})>[
-      for (final cm in comments)
-        (text: cm.comment, source: DanmakuSource.comments),
-      for (final tag in art.tags.take(8))
-        (text: '#$tag', source: DanmakuSource.tags),
-    ];
-    if (items.isEmpty) return stage;
-    final bands = cfg.resolvedVerticalBands();
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        stage,
-        Align(
-          alignment: Alignment(
-            0,
-            bands.isEmpty ? -1.0 : (bands.first.$1 * 2 - 1.0),
-          ),
-          child: PtiloDanmakuOverlay(
-            items: items,
-            enabledSources: widget.controller.danmakuSources,
-            config: cfg,
-          ),
-        ),
-      ],
     );
   }
 }

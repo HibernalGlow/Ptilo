@@ -332,10 +332,20 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
     );
     final localDetailId = current.activeLocalDetailId;
     final isPhone = VenireViewportScope.isCompactOf(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth;
-        if (localDetailId != null) {
+    final viewportWidth = VenireViewportScope.widthOf(context);
+    final isTablet = !isPhone && viewportWidth < 1024;
+    final sidebarWidthInset = isPhone
+        ? 0.0
+        : PtiloSidebarMetrics.width(
+            expanded: widget.sidebarExpanded,
+            isTablet: isTablet,
+          ) +
+          10.0;
+    final availableWidth = (viewportWidth - sidebarWidthInset).clamp(
+      0.0,
+      double.infinity,
+    );
+    if (localDetailId != null) {
           _placeholderClosedWorkspaces.remove(current.workspaceId);
           final worksById = {
             for (final art in knownWorks) art.id: art,
@@ -546,7 +556,5 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
           ),
           background: background,
         );
-      },
-    );
   }
 }

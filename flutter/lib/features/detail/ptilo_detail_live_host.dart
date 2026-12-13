@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
 
 import 'translation/ptilo_detail_translation_scope.dart';
 
@@ -45,6 +46,14 @@ class PtiloLiveDetailHost extends StatefulWidget {
     this.predictiveBackEnabled,
     this.predictiveBackAnimated = true,
     this.availableWidth,
+    this.detailTabs = const <VenireSideDetailTab>[],
+    this.activeDetailTabId,
+    this.onSelectDetailTab,
+    this.onCloseDetailTab,
+    this.onCloseAllDetailTabs,
+    this.onActivePageChanged,
+    this.onSwitchPreviousArtwork,
+    this.onSwitchNextArtwork,
   });
 
   /// 非空时由宿主自身挂载预测性返回：非停靠形态只缩放详情层，
@@ -80,6 +89,14 @@ class PtiloLiveDetailHost extends StatefulWidget {
   onHandoffNovel;
   final PtiloSettingsStore? settingsStore;
   final String detailContextId;
+  final List<VenireSideDetailTab> detailTabs;
+  final String? activeDetailTabId;
+  final ValueChanged<String>? onSelectDetailTab;
+  final ValueChanged<String>? onCloseDetailTab;
+  final VoidCallback? onCloseAllDetailTabs;
+  final ValueChanged<int>? onActivePageChanged;
+  final VoidCallback? onSwitchPreviousArtwork;
+  final VoidCallback? onSwitchNextArtwork;
 
   @override
   State<PtiloLiveDetailHost> createState() => _PtiloLiveDetailHostState();
@@ -100,6 +117,39 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       PtiloDetailPresentationStyle.floatingCenter;
   bool _showFullComments = false;
   late int _activePage;
+  int _artworkTransitionDirection = 1;
+  int? _pendingSwitchDirection;
+
+  void _triggerSwitchPrevious() {
+    _pendingSwitchDirection = -1;
+    widget.onSwitchPreviousArtwork?.call();
+  }
+
+  void _triggerSwitchNext() {
+    _pendingSwitchDirection = 1;
+    widget.onSwitchNextArtwork?.call();
+  }
+
+  int _resolveTransitionDirection(PtiloLiveDetailHost oldWidget) {
+    final pending = _pendingSwitchDirection;
+    _pendingSwitchDirection = null;
+    if (pending != null) return pending;
+    final oldId =
+        oldWidget.activeDetailTabId ??
+        '${oldWidget.artwork.sourceId}:${oldWidget.artwork.id}';
+    final newId =
+        widget.activeDetailTabId ??
+        '${widget.artwork.sourceId}:${widget.artwork.id}';
+    final tabs = widget.detailTabs.isNotEmpty
+        ? widget.detailTabs
+        : oldWidget.detailTabs;
+    final oldIdx = tabs.indexWhere((t) => t.id == oldId);
+    final newIdx = tabs.indexWhere((t) => t.id == newId);
+    if (oldIdx >= 0 && newIdx >= 0 && oldIdx != newIdx) {
+      return newIdx > oldIdx ? 1 : -1;
+    }
+    return 1;
+  }
 
   PtiloDetailZoneConfig get _resolvedZoneConfig =>
       loadPtiloDetailCustomization(widget.settingsStore)
@@ -169,6 +219,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     }
     if (oldWidget.artwork.id != widget.artwork.id ||
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
+      _artworkTransitionDirection = _resolveTransitionDirection(oldWidget);
       _showFullComments = false;
       _visitedFullComments = false;
       _activePage = widget.initialPage;
@@ -377,7 +428,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    final art = widget.artwork;
+    final art = c.detailedArtwork(widget.artwork);
     final comments = c.commentsCache[art.id] ?? const <PtiloIllustComment>[];
     final localComments = c.customCommentsByWorkId[art.id] ?? const <String>[];
     final isNovel = art.mediaType == PtiloMediaLens.novel;
@@ -516,8 +567,16 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         danmakuEnabled: danmakuOn,
         isPhone: widget.isPhone,
         initialPage: _activePage,
+        transitionDirection: _artworkTransitionDirection,
+        onSwitchPreviousArtwork: widget.onSwitchPreviousArtwork == null
+            ? null
+            : _triggerSwitchPrevious,
+        onSwitchNextArtwork: widget.onSwitchNextArtwork == null
+            ? null
+            : _triggerSwitchNext,
         onPageChanged: (page) {
           _activePage = page;
+          widget.onActivePageChanged?.call(page);
           c.recordArtworkPageSeen(
             art,
             page,
@@ -681,43 +740,47 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
                   : widget.background,
               detail: KeyedSubtree(
                 key: _inspectorKey,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    PtiloRetainedSurface(
-                      visible: !_showFullComments,
-                      child: detailPane,
-                    ),
-                    if (_visitedFullComments)
+                child: _wrapDetailWithMultiTabs(
+                  context,
+                  placement: placement,
+                  body: Stack(
+                    fit: StackFit.expand,
+                    children: [
                       PtiloRetainedSurface(
-                        visible: _showFullComments,
-                        child: Material(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerLow,
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: PtiloDetailFullCommentsPane(
-                              comments: comments,
-                              localComments: localComments,
-                              commentController: _commentController,
-                              client: c.client,
-                              onOpenUser: art.sourceId == 'pixiv'
-                                  ? _openCommentUser
-                                  : null,
-                              onBack: () =>
-                                  setState(() => _showFullComments = false),
-                              onSendComment: () {
-                                final text = _commentController.text.trim();
-                                if (text.isEmpty) return;
-                                c.addComment(art.id, text);
-                                _commentController.clear();
-                              },
+                        visible: !_showFullComments,
+                        child: detailPane,
+                      ),
+                      if (_visitedFullComments)
+                        PtiloRetainedSurface(
+                          visible: _showFullComments,
+                          child: Material(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerLow,
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: PtiloDetailFullCommentsPane(
+                                comments: comments,
+                                localComments: localComments,
+                                commentController: _commentController,
+                                client: c.client,
+                                onOpenUser: art.sourceId == 'pixiv'
+                                    ? _openCommentUser
+                                    : null,
+                                onBack: () =>
+                                    setState(() => _showFullComments = false),
+                                onSendComment: () {
+                                  final text = _commentController.text.trim();
+                                  if (text.isEmpty) return;
+                                  c.addComment(art.id, text);
+                                  _commentController.clear();
+                                },
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -745,5 +808,93 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         },
       ),
     );
+  }
+
+  Widget _wrapDetailWithMultiTabs(
+    BuildContext context, {
+    required PtiloDetailPlacement placement,
+    required Widget body,
+  }) {
+    if (widget.detailTabs.length <= 1 || widget.onSelectDetailTab == null) {
+      return body;
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final stripPadding = switch (placement) {
+      PtiloDetailPlacement.dockedRight => const EdgeInsets.only(
+        left: 14,
+        right: 8,
+      ),
+      PtiloDetailPlacement.dockedLeft => const EdgeInsets.only(
+        left: 8,
+        right: 14,
+      ),
+      PtiloDetailPlacement.center ||
+      PtiloDetailPlacement.dome => EdgeInsets.symmetric(
+        horizontal: widget.isPhone ? 10 : 16,
+      ),
+      PtiloDetailPlacement.floatingRight ||
+      PtiloDetailPlacement.floatingLeft => const EdgeInsets.symmetric(
+        horizontal: 10,
+      ),
+    };
+    final shell = VenireSideDetailShell(
+      stripKey: const ValueKey('ptilo_detail_multi_tab_strip'),
+      tabs: widget.detailTabs,
+      activeTabId: widget.activeDetailTabId,
+      onSelectTab: widget.onSelectDetailTab,
+      onCloseTab: widget.onCloseDetailTab,
+      stripHeight: widget.isPhone ? 40 : 42,
+      maxTabWidth: widget.isPhone ? 152 : 176,
+      stripPadding: stripPadding,
+      backgroundColor: Colors.transparent,
+      trailing: [
+        if (widget.onCloseAllDetailTabs != null)
+          Tooltip(
+            message:
+                '${context.t.ptilo.detail_close} (${widget.detailTabs.length})',
+            child: InkWell(
+              key: const ValueKey('ptilo_detail_close_all_tabs'),
+              onTap: widget.onCloseAllDetailTabs,
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHigh.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.22),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${widget.detailTabs.length}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    GlyphIcon(
+                      AppGlyphs.close,
+                      size: 14,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+      body: body,
+    );
+    if (widget.isPhone && placement == PtiloDetailPlacement.center) {
+      return SafeArea(bottom: false, child: shell);
+    }
+    return shell;
   }
 }

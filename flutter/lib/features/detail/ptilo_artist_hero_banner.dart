@@ -462,7 +462,10 @@ Future<void> _showPtiloArtistImageViewer(
       client: client,
     ),
     transitionBuilder: (_, anim, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+      opacity: CurvedAnimation(
+        parent: anim,
+        curve: VenireMotion.standardSpatialCurve,
+      ),
       child: child,
     ),
   );
