@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 use tgcli_embedded::{EmbeddedTelegramClient as Client, MessageSummary, TelegramError};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore, watch};
 
 #[cfg(test)]
 mod tests;
@@ -11,6 +12,8 @@ mod tests;
 pub(crate) struct TelegramService {
     session_path: Option<PathBuf>,
     client: Mutex<Option<Client>>,
+    images: Semaphore,
+    logout: watch::Sender<()>,
 }
 
 // Borrow the request for the duration of the call. Never log the request or derive Debug.
@@ -24,6 +27,7 @@ enum Request<'a> {
     Chats(&'a str, usize),
     Search(&'a str, Option<i64>, usize),
     History(i64, Option<i32>, usize),
+    Image(i64, i32, bool),
     Send(i64, &'a str),
 }
 
@@ -81,6 +85,16 @@ impl<'a> Request<'a> {
                 object.contains_key("chatId").then(chat).transpose()?,
                 limit(50)?,
             ),
+            "messages.image" => {
+                let id = object
+                    .get("messageId")
+                    .and_then(Value::as_i64)
+                    .and_then(|n| i32::try_from(n).ok())
+                    .filter(|n| *n > 0)
+                    .ok_or(INVALID)?;
+                let full = object.get("full").and_then(Value::as_bool).ok_or(INVALID)?;
+                Self::Image(chat()?, id, full)
+            }
             "messages.history" => {
                 let before = object
                     .get("beforeMessageId")
@@ -108,6 +122,8 @@ impl TelegramService {
         Self {
             session_path,
             client: Mutex::new(None),
+            images: Semaphore::new(3),
+            logout: watch::channel(()).0,
         }
     }
 
@@ -116,6 +132,36 @@ impl TelegramService {
             Ok(request) => request,
             Err(code) => return failure(code, false),
         };
+        if let Request::Image(chat, id, full) = request {
+            let mut logout = self.logout.subscribe();
+            let read = async {
+                let _permit = self
+                    .images
+                    .acquire()
+                    .await
+                    .map_err(|_| TelegramError::Unavailable)?;
+                // Only peers resolved by a prior authenticated query have an access reference.
+                // Telegram checks current authorization again on get_messages_by_id.
+                let request = self
+                    .client
+                    .lock()
+                    .await
+                    .as_ref()
+                    .filter(|c| c.pending_step().is_none())
+                    .ok_or(TelegramError::NotAuthorized)?
+                    .message_image(chat, id, full)?;
+                request.read().await
+            };
+            return tokio::select! {
+                biased;
+                _ = logout.changed() => error_payload(TelegramError::NotAuthorized, false),
+                result = tokio::time::timeout(Duration::from_secs(45), read) => match result {
+                    Ok(Ok(bytes)) => image_payload(&bytes),
+                    Ok(Err(error)) => error_payload(error, false),
+                    Err(_) => failure("TELEGRAM_TIMEOUT", false),
+                }
+            };
+        }
         let sending = matches!(request, Request::Send(..));
         // Don't enqueue a send indefinitely behind another network request.
         let Ok(mut guard) = tokio::time::timeout(Duration::from_secs(15), self.client.lock()).await
@@ -159,6 +205,7 @@ impl TelegramService {
             )?);
         }
         if matches!(request, Logout) {
+            self.logout.send_replace(());
             slot.take().ok_or(Error::Storage)?.logout().await?;
             return Ok(json!({"loggedOut":true}));
         }
@@ -185,9 +232,13 @@ impl TelegramService {
                 limit,
             )),
             Send(chat, text) => Ok(json!(client.send_text(chat, text).await?)),
-            Logout => unreachable!(),
+            Image(..) | Logout => unreachable!(),
         }
     }
+}
+
+fn image_payload(bytes: &[u8]) -> Value {
+    json!({"ok":true,"data":{"bytes":STANDARD.encode(bytes)}})
 }
 
 fn history_page(mut items: Vec<MessageSummary>, limit: usize) -> Value {

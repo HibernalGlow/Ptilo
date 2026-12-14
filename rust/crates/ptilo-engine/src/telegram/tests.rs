@@ -19,6 +19,10 @@ async fn telegram_offline_requests_never_create_sessions_or_return_fake_data() {
         ),
         ("messages.history", json!({"chatId":1})),
         (
+            "messages.image",
+            json!({"chatId":-1000000000007_i64,"messageId":9,"full":false}),
+        ),
+        (
             "messages.send",
             json!({"chatId":-1,"text":"private fixture"}),
         ),
@@ -119,6 +123,7 @@ fn telegram_history_only_advertises_another_page_with_lookahead() {
         sent_at_ms: 100,
         text: "sample".into(),
         reply_to_id: Some(4),
+        image: None,
     };
     let page = history_page(vec![fixture(9), fixture(8), fixture(7)], 2);
     assert_eq!(page["nextBeforeMessageId"], 8);
@@ -193,4 +198,43 @@ async fn telegram_generated_route_rejects_sync_wrong_domain_and_malformed_json()
     let invalid = dispatch_telegram("telegram.auth.submit_password".into(), "fixture".into()).await;
     assert!(invalid.contains("INVALID_JSON"));
     assert!(!invalid.contains("fixture"));
+}
+
+#[test]
+fn telegram_image_requires_valid_ids_and_explicit_size() {
+    for params in [
+        json!({"chatId":1,"messageId":0,"full":false}),
+        json!({"chatId":1,"messageId":2147483648_i64,"full":false}),
+        json!({"chatId":0,"messageId":1,"full":false}),
+        json!({"chatId":1,"messageId":1,"full":"yes"}),
+        json!({"chatId":1,"messageId":1,"url":"file:///fixture"}),
+    ] {
+        assert!(matches!(
+            Request::parse("messages.image", &params),
+            Err("INVALID_ARGUMENT")
+        ));
+    }
+    let item = MessageSummary {
+        id: 9,
+        chat_id: -17,
+        sender_id: None,
+        sent_at_ms: 0,
+        reply_to_id: None,
+        text: "caption".into(),
+        image: Some(tgcli_embedded::ImageSummary {
+            width: 800,
+            height: 600,
+            spoiler: false,
+        }),
+    };
+    let page = history_page(vec![item], 1);
+    assert_eq!(
+        page["items"][0]["image"],
+        json!({"width":800,"height":600,"spoiler":false})
+    );
+    assert_eq!(page["items"][0]["text"], "caption");
+    assert_eq!(
+        image_payload(&[0, 255, 1]),
+        json!({"ok":true,"data":{"bytes":"AP8B"}})
+    );
 }
