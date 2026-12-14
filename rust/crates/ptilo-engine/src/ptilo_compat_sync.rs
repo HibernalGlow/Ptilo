@@ -1569,6 +1569,16 @@ pub fn flatten_shaft_settings_to_kv(raw: &str) -> Map<String, Value> {
             "ptiloExtensions" => {
                 if let Some(Value::Object(ext)) = parse_maybe_json_value(v) {
                     flatten_group_to_kv("ptiloExtensions", &ext, &mut kv);
+                    if !kv.contains_key("search.collectionConditions")
+                        && let Some(cond_val) = ext.get("presetCollectionConditions")
+                        && let Some(canonical) =
+                            crate::settings_compat::canonicalize_collection_conditions_value(
+                                cond_val,
+                            )
+                        && let Ok(encoded) = serde_json::to_string(&canonical)
+                    {
+                        kv.insert("search.collectionConditions".into(), Value::String(encoded));
+                    }
                 }
             }
             _ => {
@@ -1599,8 +1609,17 @@ fn flatten_group_to_kv(prefix: &str, obj: &Map<String, Value>, out: &mut Map<Str
                     | "searchHistoryByProvider"
                     | "pinnedSearchesByProvider"
                     | "lastLocalRankingPresetId"
+                    | "presetCollectionConditions"
             )
         {
+            continue;
+        }
+        if full_key == "search.collectionConditions"
+            && let Some(canonical) =
+                crate::settings_compat::canonicalize_collection_conditions_value(v)
+            && let Ok(encoded) = serde_json::to_string(&canonical)
+        {
+            out.insert(full_key, Value::String(encoded));
             continue;
         }
         if let Value::Object(child) = v
@@ -1881,12 +1900,14 @@ pub fn normalize_remote_snapshot(raw: &Value, now_ms: i64) -> Value {
         "workspaces",
         "feedProgress",
         "keeps",
+        "bookmarkStates",
         "subscriptions",
         "workspaceBubbles",
         "discoveryProfile",
         "providerVisibility",
         "feedLayouts",
         "presetInspector",
+        "tagDictionaryUser",
     ] {
         if let Some(val) = raw.get(domain).filter(|v| !v.is_null()) {
             out[domain] = val.clone();
@@ -2079,6 +2100,12 @@ pub(crate) fn canonicalize_search_preset(preset: &Value) -> Value {
     out.insert("sortOrder".into(), json!(sort_order));
     out.insert("updatedAt".into(), json!(updated_at));
     out.insert("lastCheckedAt".into(), json!(last_checked_at));
+    out.insert(
+        "collectionConfig".into(),
+        crate::search_presets_and_ranking::collection_runs::normalize_collection_config(
+            preset.get("collectionConfig"),
+        ),
+    );
     // Remove derived/transient fields that differ purely by local SQLite count.
     out.remove("collectedCount");
     if out.get("startDate").is_some_and(Value::is_null) {
@@ -2185,6 +2212,12 @@ pub fn format_preset_for_cmp(preset: &Value) -> Value {
     {
         obj.insert("endDate".into(), json!(end_date));
     }
+    obj.insert(
+        "collectionConfig".into(),
+        crate::search_presets_and_ranking::collection_runs::normalize_collection_config(
+            preset.get("collectionConfig"),
+        ),
+    );
     Value::Object(obj)
 }
 
@@ -2804,6 +2837,7 @@ pub fn merge_domain_three_way(
         "workspaces" => merge_workspaces_three_way(base, local, remote, remote_preferred),
         "feedProgress" => merge_feed_progress_three_way(base, local, remote, remote_preferred),
         "keeps" => merge_keeps_three_way(base, local, remote, remote_preferred),
+        "bookmarkStates" => merge_bookmark_states_three_way(base, local, remote, remote_preferred),
         "subscriptions" => {
             let (items, lc, rc, c) = item_key_merge_arrays(
                 base,
@@ -2861,6 +2895,9 @@ pub fn merge_domain_three_way(
                 remote_preferred,
             );
             (Some(Value::Array(items)), lc, rc, c)
+        }
+        "tagDictionaryUser" => {
+            merge_tag_dictionary_user_three_way(base, local, remote, remote_preferred)
         }
         _ => (local.or(remote).cloned(), 0, 0, 0),
     }
@@ -3240,6 +3277,189 @@ fn merge_feed_progress_three_way(
         lc1 + lc2,
         rc1 + rc2,
         c1 + c2,
+    )
+}
+
+/// 本机收藏状态按 `(accountId, illustId)` / blob `key` 做 LWW 并集合并。
+/// 墓碑（`bookmarked = false` / `value = "0"`）是显式记录，参与比较；
+/// 某一端缺少键只表示该端还没有这条状态，SHALL NOT 视为删除，
+/// 否则设备间状态条数不同时会互相清空。
+fn merge_bookmark_states_three_way(
+    _base: Option<&Value>,
+    local: Option<&Value>,
+    remote: Option<&Value>,
+    remote_preferred: bool,
+) -> (Option<Value>, usize, usize, usize) {
+    let merge_records = |field: &str,
+                         key_fn: &dyn Fn(&Value) -> Option<String>|
+     -> (Vec<Value>, usize, usize, usize) {
+        let to_map = |src: Option<&Value>| -> BTreeMap<String, Value> {
+            let mut map = BTreeMap::new();
+            if let Some(rows) = src.and_then(|v| v.get(field)).and_then(Value::as_array) {
+                for row in rows {
+                    if let Some(key) = key_fn(row) {
+                        map.insert(key, row.clone());
+                    }
+                }
+            }
+            map
+        };
+        let lm = to_map(local);
+        let rm = to_map(remote);
+        let mut keys = BTreeSet::new();
+        keys.extend(lm.keys().cloned());
+        keys.extend(rm.keys().cloned());
+        let mut out = Vec::new();
+        let (mut lc, mut rc, mut conflicts) = (0usize, 0usize, 0usize);
+        for key in keys {
+            match (lm.get(&key), rm.get(&key)) {
+                (Some(l), Some(r)) if l == r => out.push(l.clone()),
+                (Some(l), Some(r)) => {
+                    let ls = l.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
+                    let rs = r.get("updatedAt").and_then(Value::as_i64).unwrap_or(0);
+                    let choose_remote = if rs != ls { rs > ls } else { remote_preferred };
+                    if rs == ls {
+                        conflicts += 1;
+                    }
+                    if choose_remote {
+                        rc += 1;
+                        out.push(r.clone());
+                    } else {
+                        lc += 1;
+                        out.push(l.clone());
+                    }
+                }
+                (Some(l), None) => {
+                    lc += 1;
+                    out.push(l.clone());
+                }
+                (None, Some(r)) => {
+                    rc += 1;
+                    out.push(r.clone());
+                }
+                (None, None) => {}
+            }
+        }
+        (out, lc, rc, conflicts)
+    };
+
+    let (states, lc1, rc1, c1) = merge_records("states", &|v| {
+        let aid = v.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+        let iid = v.get("illustId").and_then(Value::as_i64)?;
+        Some(format!("{aid}:{iid}"))
+    });
+    let (blobs, lc2, rc2, c2) = merge_records("blobs", &|v| {
+        v.get("key")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    });
+
+    (
+        Some(json!({ "states": states, "blobs": blobs })),
+        lc1 + lc2,
+        rc1 + rc2,
+        c1 + c2,
+    )
+}
+
+fn merge_tag_dictionary_user_three_way(
+    _base: Option<&Value>,
+    local: Option<&Value>,
+    remote: Option<&Value>,
+    remote_preferred: bool,
+) -> (Option<Value>, usize, usize, usize) {
+    let merge_rows = |field: &str,
+                      key_fn: &dyn Fn(&Value) -> Option<String>|
+     -> (Vec<Value>, usize, usize, usize) {
+        let to_map = |src: Option<&Value>| -> BTreeMap<String, Value> {
+            let mut map = BTreeMap::new();
+            if let Some(rows) = src.and_then(|v| v.get(field)).and_then(Value::as_array) {
+                for row in rows {
+                    if let Some(k) = key_fn(row) {
+                        map.insert(k, row.clone());
+                    }
+                }
+            }
+            map
+        };
+        let lm = to_map(local);
+        let rm = to_map(remote);
+        let mut keys = BTreeSet::new();
+        keys.extend(lm.keys().cloned());
+        keys.extend(rm.keys().cloned());
+        let mut out = Vec::new();
+        let (mut lc, mut rc, mut conflicts) = (0usize, 0usize, 0usize);
+        for key in keys {
+            match (lm.get(&key), rm.get(&key)) {
+                (Some(l), Some(r)) if l == r => out.push(l.clone()),
+                (Some(l), Some(r)) => {
+                    let ls = l
+                        .get("updatedAt")
+                        .or_else(|| l.get("createdAt"))
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
+                    let rs = r
+                        .get("updatedAt")
+                        .or_else(|| r.get("createdAt"))
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
+                    let choose_remote = if rs != ls { rs > ls } else { remote_preferred };
+                    if rs == ls {
+                        conflicts += 1;
+                    }
+                    if choose_remote {
+                        rc += 1;
+                        out.push(r.clone());
+                    } else {
+                        lc += 1;
+                        out.push(l.clone());
+                    }
+                }
+                (Some(l), None) => {
+                    lc += 1;
+                    out.push(l.clone());
+                }
+                (None, Some(r)) => {
+                    rc += 1;
+                    out.push(r.clone());
+                }
+                (None, None) => {}
+            }
+        }
+        (out, lc, rc, conflicts)
+    };
+
+    let (overrides, lc1, rc1, c1) = merge_rows("overrides", &|v| {
+        let ns = v.get("siteNamespace").and_then(Value::as_str)?.trim();
+        let sub = v.get("subScope").and_then(Value::as_str).unwrap_or("").trim();
+        let raw = v.get("rawTag").and_then(Value::as_str)?.trim();
+        let loc = v.get("locale").and_then(Value::as_str).unwrap_or("zh_CN").trim();
+        Some(format!("{ns}\x1f{sub}\x1f{raw}\x1f{loc}"))
+    });
+    let (aliases, lc2, rc2, c2) = merge_rows("aliases", &|v| {
+        let ns = v.get("siteNamespace").and_then(Value::as_str)?.trim();
+        let sub = v.get("subScope").and_then(Value::as_str).unwrap_or("").trim();
+        let alias = v.get("alias").and_then(Value::as_str)?.trim();
+        let loc = v.get("locale").and_then(Value::as_str).unwrap_or("zh_CN").trim();
+        Some(format!("{ns}\x1f{sub}\x1f{alias}\x1f{loc}"))
+    });
+    let (local_tags, lc3, rc3, c3) = merge_rows("bookmarkLocalTags", &|v| {
+        let src = v.get("sourceId").and_then(Value::as_str)?.trim();
+        let svc = v.get("service").and_then(Value::as_str).unwrap_or("").trim();
+        let wid = v.get("workId").and_then(Value::as_str)?.trim();
+        let tag = v.get("tag").and_then(Value::as_str)?.trim();
+        Some(format!("{src}\x1f{svc}\x1f{wid}\x1f{tag}"))
+    });
+    (
+        Some(json!({
+            "overrides": overrides,
+            "aliases": aliases,
+            "bookmarkLocalTags": local_tags,
+        })),
+        lc1 + lc2 + lc3,
+        rc1 + rc2 + rc3,
+        c1 + c2 + c3,
     )
 }
 
@@ -3723,6 +3943,7 @@ pub fn build_cmp_sync_envelope_value(
         "workspaces",
         "feedProgress",
         "keeps",
+        "bookmarkStates",
         "subscriptions",
         "readerArchive",
         "workspaceBubbles",
@@ -3730,6 +3951,7 @@ pub fn build_cmp_sync_envelope_value(
         "providerVisibility",
         "feedLayouts",
         "presetInspector",
+        "tagDictionaryUser",
     ] {
         if let Some(val) = merged.get(domain).filter(|v| !v.is_null()) {
             env[domain] = val.clone();
@@ -3785,6 +4007,7 @@ fn build_shaft_settings_json_from_merged(merged: &Value, now_ms: i64) -> Option<
             "searchHistoryByProvider",
             "pinnedSearchesByProvider",
             "lastLocalRankingPresetId",
+            "presetCollectionConditions",
         ] {
             ext_obj.remove(key);
         }
@@ -3847,6 +4070,15 @@ fn build_shaft_settings_json_from_merged(merged: &Value, now_ms: i64) -> Option<
         && !last_id.trim().is_empty()
     {
         live_ext.insert("lastLocalRankingPresetId".into(), json!(last_id));
+    }
+    if let Some(raw_cond) = kv
+        .get("search.collectionConditions")
+        .or_else(|| kv.get("ptiloExtensions.presetCollectionConditions"))
+        && let Ok(parsed) = serde_json::from_str::<Value>(raw_cond)
+        && let Some(canonical) =
+            crate::settings_compat::canonicalize_collection_conditions_value(&parsed)
+    {
+        live_ext.insert("presetCollectionConditions".into(), canonical);
     }
     let _ = now_ms;
     let doc =
@@ -4121,6 +4353,9 @@ pub fn apply_cmp_envelope_domains(
     }
     if let Some(v) = normalized.get("keeps") {
         let _ = crate::sync_backup_domains::restore_keeps(conn, v, now_ms)?;
+    }
+    if let Some(v) = normalized.get("bookmarkStates") {
+        let _ = crate::sync_backup_domains::restore_bookmark_states(conn, v, now_ms)?;
     }
     if let Some(v) = normalized.get("subscriptions") {
         let _ = crate::sync_backup_domains::restore_subscriptions(conn, v, now_ms)?;

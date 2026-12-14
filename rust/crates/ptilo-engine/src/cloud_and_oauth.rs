@@ -726,13 +726,14 @@ pub fn merge_sync_snapshots(
         "workspaces",
         "feedProgress",
         "keeps",
+        "bookmarkStates",
         "subscriptions",
         "readerArchive",
         "workspaceBubbles",
         "discoveryProfile",
         "providerVisibility",
         "feedLayouts",
-        "presetInspector",
+        "presetInspector", "tagDictionaryUser",
     ] {
         let lv = local.get(domain);
         let rv = remote_val.get(domain);

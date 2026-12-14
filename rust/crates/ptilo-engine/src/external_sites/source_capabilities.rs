@@ -174,10 +174,13 @@ fn external_capabilities(
             links: creator_archive,
             announcements: creator_archive,
         },
-        // Remote bookmark sync is not implemented for any external site.
+        // Remote favorite sync is implemented in remote_actions.rs for these engines.
         bookmark: BookmarkCaps {
             local: true,
-            remote_sync: false,
+            remote_sync: matches!(
+                engine,
+                E::Danbooru | E::E621 | E::Pawchive | E::CreatorArchive
+            ),
         },
         account_login: matches!(
             engine,
@@ -378,6 +381,7 @@ mod tests {
                     && c.artist_page.links
                     && c.artist_page.announcements
             );
+            assert!(c.bookmark.remote_sync && c.bookmark.local);
             assert!(c.download.needs_cookie);
             assert!(!c.autocomplete);
             assert!(c.comments);
@@ -396,8 +400,11 @@ mod tests {
         assert!(dan.autocomplete && dan.popular && dan.notes && dan.comments && dan.related);
         assert!(dan.wiki && dan.account_login);
         assert_eq!(dan.pagination, "page");
-        assert!(!dan.bookmark.remote_sync && dan.bookmark.local);
+        assert!(dan.bookmark.remote_sync && dan.bookmark.local);
+        let e621 = find(&reg, "booru.e621", None);
+        assert!(e621.bookmark.remote_sync && e621.bookmark.local);
         let gel = find(&reg, "booru.gelbooru", None);
+        assert!(!gel.bookmark.remote_sync && gel.bookmark.local);
         assert!(!gel.popular && !gel.notes && !gel.comments && !gel.wiki);
         assert_eq!(find(&reg, "booru.wallhaven", None).pagination, "cursor");
         assert!(!find(&reg, "booru.wallhaven", None).autocomplete);

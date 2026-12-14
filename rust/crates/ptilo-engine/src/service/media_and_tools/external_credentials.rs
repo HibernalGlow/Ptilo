@@ -1,7 +1,7 @@
 use super::*;
 
 impl VendorPixivService {
-    pub(super) fn external_site_credentials(
+    pub(crate) fn external_site_credentials(
         &self,
         params: &Value,
         source_id: &str,

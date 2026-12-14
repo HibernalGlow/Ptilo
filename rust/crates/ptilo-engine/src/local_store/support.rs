@@ -10,6 +10,8 @@ pub(super) fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
     conn.execute_batch(EXTENDED_TABLES_SQL).map_err(sql_err)?;
     conn.execute_batch(crate::source_and_search::SOURCE_AND_SEARCH_TABLES_SQL)
         .map_err(sql_err)?;
+    conn.execute_batch(crate::artist_identity::store::ARTIST_IDENTITY_TABLES_SQL)
+        .map_err(sql_err)?;
     conn.execute_batch(crate::search_presets_and_ranking::SEARCH_PRESETS_AND_RANKING_SQL)
         .map_err(sql_err)?;
     crate::search_presets_and_ranking::ensure_favorite_tags_schema(conn)?;

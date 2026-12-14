@@ -3,8 +3,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 mod favorite_tags;
-pub(crate) mod site_tags;
 mod list_query;
+pub(crate) mod site_tags;
 mod sort;
 pub use favorite_tags::*;
 pub mod collection_runs;
@@ -169,8 +169,9 @@ pub fn try_dispatch_search_presets_and_ranking(
             }
             json!({ "ok": true, "data": { "id": id, "markedRead": true } })
         }
-        "tags.sites.list" | "tags.sites.set" | "tags.sites.merge" =>
-            site_tags::dispatch(conn, method, params, now_ms)?,
+        "tags.sites.list" | "tags.sites.set" | "tags.sites.merge" => {
+            site_tags::dispatch(conn, method, params, now_ms)?
+        }
         "tags.favorites.list" => {
             let tags = load_favorite_tags(conn)?;
             json!({ "ok": true, "data": { "tags": tags } })
@@ -329,6 +330,8 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
             .get("lastCheckedAt")
             .and_then(Value::as_i64)
             .unwrap_or(0);
+        let collection_config =
+            collection_runs::normalize_collection_config(raw.get("collectionConfig"));
         out.push(json!({
             "id": id,
             "name": name,
@@ -350,6 +353,7 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
             "startDate": start_date,
             "endDate": end_date,
             "lastCheckedAt": last_checked_at,
+            "collectionConfig": collection_config,
         }));
     }
     Ok(out)
@@ -446,9 +450,22 @@ pub fn upsert_search_preset(
         .or(existing_order)
         .unwrap_or(0);
     let mut raw_obj = obj.clone();
-    if raw_obj.get("collectionConfig").is_none() {
-        if let Some(prev) = collection_runs::load_collection_config_raw(conn, &id)? {
-            raw_obj["collectionConfig"] = prev;
+    match raw_obj
+        .get("collectionConfig")
+        .filter(|v| !v.is_null())
+        .cloned()
+    {
+        Some(cfg) => {
+            raw_obj["collectionConfig"] = collection_runs::normalize_collection_config(Some(&cfg));
+        }
+        None => {
+            if let Some(m) = raw_obj.as_object_mut() {
+                m.remove("collectionConfig");
+            }
+            if let Some(prev) = collection_runs::load_collection_config_raw(conn, &id)? {
+                raw_obj["collectionConfig"] =
+                    collection_runs::normalize_collection_config(Some(&prev));
+            }
         }
     }
     let raw_json = serde_json::to_string(&raw_obj).unwrap_or_else(|_| "{}".into());

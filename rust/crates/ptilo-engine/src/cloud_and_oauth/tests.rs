@@ -239,6 +239,7 @@ fn merge_with_flags_excludes_disabled_domains_and_preserves_remote_on_wire() {
         watch_later: true,
         mutes: true,
         collections: true,
+        tag_dictionary: true,
         widget_layouts: true,
         downloads_in_zip: false,
         account: false,
@@ -791,6 +792,7 @@ fn phase2_ten_domains_snapshot_roundtrip_merge_and_flags() {
         watch_later: true,
         mutes: true,
         collections: false,
+        tag_dictionary: true,
         widget_layouts: true,
         downloads_in_zip: false,
         account: false,
@@ -1511,4 +1513,287 @@ fn insurance2_partial_or_legacy_remote_cannot_clobber_populated_local_domains() 
         out.merged_snapshot["watchLater"].as_array().unwrap().len(),
         1
     );
+}
+
+#[test]
+fn collection_config_and_conditions_survive_cmp_roundtrip_and_three_way_merge() {
+    let dir_a = std::env::temp_dir().join(format!("ptilo_collect_sync_a_{}", std::process::id()));
+    let dir_b = std::env::temp_dir().join(format!("ptilo_collect_sync_b_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir_a);
+    let _ = std::fs::remove_dir_all(&dir_b);
+    std::fs::create_dir_all(&dir_a).unwrap();
+    std::fs::create_dir_all(&dir_b).unwrap();
+
+    let eng_a = crate::LocalEngine::open(&dir_a.join("a.db")).unwrap();
+    let eng_b = crate::LocalEngine::open(&dir_b.join("b.db")).unwrap();
+
+    eng_a
+        .try_dispatch(
+            "search.presets.save",
+            &json!({ "id": "p_sync", "name": "Sky", "query": "sky" }),
+        )
+        .unwrap();
+    eng_a
+        .try_dispatch(
+            "local_ranking.config.set",
+            &json!({
+                "presetId": "p_sync",
+                "config": {
+                    "automatic": true,
+                    "onOpen": true,
+                    "maxPages": 88,
+                    "unrestrictedTimeRange": true
+                }
+            }),
+        )
+        .unwrap();
+    eng_a
+        .try_dispatch(
+            "settings.set",
+            &json!({
+                "key": "search.collectionConditions",
+                "value": r#"{"wifiOnly":true,"charging":true,"batteryNotLow":false,"deviceIdle":true}"#
+            }),
+        )
+        .unwrap();
+
+    let (_, _, local_a_json) = eng_a.load_sync_state().unwrap();
+    let local_a: Value = serde_json::from_str(&local_a_json).unwrap();
+    let now = eng_a.clock_now_ms();
+    let cmp_env = crate::ptilo_compat_sync::build_cmp_sync_envelope_value(&local_a, None, now);
+    let remote_norm = crate::ptilo_compat_sync::normalize_remote_snapshot(&cmp_env, now);
+
+    assert_eq!(
+        remote_norm["searchPresets"][0]["collectionConfig"]["automatic"],
+        json!(true)
+    );
+    assert_eq!(
+        remote_norm["searchPresets"][0]["collectionConfig"]["maxPages"],
+        json!(88)
+    );
+    assert_eq!(
+        remote_norm["searchPresets"][0]["collectionConfig"]["unrestrictedTimeRange"],
+        json!(true)
+    );
+
+    // Device B pulls from CMP envelope -> local_ranking.config.get & search.collectionConditions must match A
+    let (_, _, local_b_json) = eng_b.load_sync_state().unwrap();
+    let local_b: Value = serde_json::from_str(&local_b_json).unwrap();
+    let pull_out = merge_sync_snapshots(
+        None,
+        &local_b,
+        Some(&remote_norm),
+        SyncConflictPolicy::MergeThreeWay,
+        now + 10,
+    );
+    eng_b
+        .apply_merged_sync_snapshot_guarded(&local_b, &pull_out.merged_snapshot)
+        .unwrap();
+
+    let cfg_b = eng_b
+        .try_dispatch("local_ranking.config.get", &json!({ "presetId": "p_sync" }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(cfg_b["data"]["config"]["automatic"], json!(true));
+    assert_eq!(cfg_b["data"]["config"]["onOpen"], json!(true));
+    assert_eq!(cfg_b["data"]["config"]["maxPages"], json!(88));
+    assert_eq!(
+        cfg_b["data"]["config"]["unrestrictedTimeRange"],
+        json!(true)
+    );
+    let cond_b = eng_b
+        .try_dispatch(
+            "settings.get",
+            &json!({ "key": "search.collectionConditions" }),
+        )
+        .unwrap()
+        .unwrap();
+    let cond_val: Value = serde_json::from_str(cond_b["data"]["value"].as_str().unwrap()).unwrap();
+    assert_eq!(cond_val["wifiOnly"], json!(true));
+    assert_eq!(cond_val["charging"], json!(true));
+    assert_eq!(cond_val["batteryNotLow"], json!(false));
+    assert_eq!(cond_val["deviceIdle"], json!(true));
+
+    // Device B immediate second sync against same remote must be NO_OP
+    let (_, _, b_after_json) = eng_b.load_sync_state().unwrap();
+    let b_after: Value = serde_json::from_str(&b_after_json).unwrap();
+    let b_base: Value =
+        serde_json::from_str(&eng_b.load_sync_base_snapshot().unwrap().unwrap()).unwrap();
+    let second = merge_sync_snapshots(
+        Some(&b_base),
+        &b_after,
+        Some(&remote_norm),
+        SyncConflictPolicy::MergeThreeWay,
+        now + 20,
+    );
+    assert_eq!(second.direction, "NO_OP");
+
+    // Device B modifies collectionConfig -> 3-way merge must PUSH B's change to remote
+    eng_b
+        .try_dispatch(
+            "local_ranking.config.set",
+            &json!({ "presetId": "p_sync", "config": { "maxPages": 120 } }),
+        )
+        .unwrap();
+    let (_, _, b_edited_json) = eng_b.load_sync_state().unwrap();
+    let b_edited: Value = serde_json::from_str(&b_edited_json).unwrap();
+    let push_out = merge_sync_snapshots(
+        Some(&b_base),
+        &b_edited,
+        Some(&remote_norm),
+        SyncConflictPolicy::MergeThreeWay,
+        now + 30,
+    );
+    assert_eq!(push_out.direction, "PUSH");
+    assert_eq!(
+        push_out.merged_snapshot["searchPresets"][0]["collectionConfig"]["maxPages"],
+        json!(120)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir_a);
+    let _ = std::fs::remove_dir_all(&dir_b);
+}
+
+#[test]
+fn bookmark_states_are_synced_and_merged_by_updated_at() {
+    let src = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    src.save_account_session(29371886, "Alice", "alice", "atk", "rtk")
+        .unwrap();
+
+    let seeded = json!({
+        "version": 2,
+        "timestamp": 1000,
+        "settings": {},
+        "bookmarkStates": {
+            "states": [
+                { "accountId": 29371886, "illustId": 150408603, "bookmarked": true, "updatedAt": 1200 },
+                { "accountId": 29371886, "illustId": 999, "bookmarked": true, "updatedAt": 1100 },
+                { "accountId": 29371886, "illustId": 888, "bookmarked": false, "updatedAt": 2000 }
+            ],
+            "blobs": [
+                { "key": "pixiv:29371886:patreon:1:2", "value": "1", "updatedAt": 1100 }
+            ]
+        }
+    });
+    src.apply_merged_sync_snapshot(&seeded).unwrap();
+    let (_, _, snap_json) = src.load_sync_state().unwrap();
+    let snap: Value = serde_json::from_str(&snap_json).unwrap();
+    assert_eq!(
+        snap["bookmarkStates"]["states"].as_array().unwrap().len(),
+        3
+    );
+    assert_eq!(snap["bookmarkStates"]["blobs"].as_array().unwrap().len(), 1);
+
+    // Remote only knows a newer unbookmark for 999 and a brand-new 777;
+    // it is an older client and lacks 150408603 / 888.
+    let remote = json!({
+        "timestamp": 2000,
+        "settings": {},
+        "bookmarkStates": {
+            "states": [
+                { "accountId": 29371886, "illustId": 999, "bookmarked": false, "updatedAt": 1900 },
+                { "accountId": 29371886, "illustId": 777, "bookmarked": true, "updatedAt": 1500 },
+                { "accountId": 29371886, "illustId": 888, "bookmarked": true, "updatedAt": 1500 }
+            ],
+            "blobs": []
+        }
+    });
+    let merged = merge_sync_snapshots(
+        Some(&seeded),
+        &snap,
+        Some(&remote),
+        SyncConflictPolicy::MergeThreeWay,
+        3000,
+    );
+    let merged_states = merged.merged_snapshot["bookmarkStates"]["states"]
+        .as_array()
+        .unwrap();
+    let find = |id: i64| {
+        merged_states
+            .iter()
+            .find(|row| row["illustId"] == json!(id))
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(find(150408603)["bookmarked"], json!(true));
+    assert_eq!(find(999)["bookmarked"], json!(false));
+    assert_eq!(find(777)["bookmarked"], json!(true));
+    // 888: local false@2000 beats remote true@1500.
+    assert_eq!(find(888)["bookmarked"], json!(false));
+    assert_eq!(
+        merged.merged_snapshot["bookmarkStates"]["blobs"][0]["key"],
+        json!("pixiv:29371886:patreon:1:2")
+    );
+    let cmp_env = crate::ptilo_compat_sync::build_cmp_sync_envelope_value(
+        &merged.merged_snapshot,
+        None,
+        3000,
+    );
+    assert_eq!(
+        cmp_env["bookmarkStates"]["states"].as_array().map(Vec::len),
+        Some(4)
+    );
+
+    // Disabling collections must strip the local domain from the apply set but
+    // keep the remote value on the wire so another device can still consume it.
+    let flags = crate::sync_backup_domains::SyncIncludeFlags {
+        settings: true,
+        search_presets: true,
+        history: true,
+        watch_later: true,
+        mutes: true,
+        collections: false,
+        tag_dictionary: true,
+        widget_layouts: true,
+        downloads_in_zip: false,
+        account: false,
+    };
+    let (flagged, wire) = merge_sync_snapshots_with_flags(
+        None,
+        &snap,
+        Some(&remote),
+        SyncConflictPolicy::PreferLocal,
+        flags,
+        3000,
+    );
+    assert!(flagged.merged_snapshot.get("bookmarkStates").is_none());
+    assert_eq!(
+        wire["bookmarkStates"]["states"].as_array().unwrap().len(),
+        3
+    );
+
+    // Apply merged snapshot on another device: rows restore with LWW guard.
+    let dst = crate::local_store::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
+    dst.apply_merged_sync_snapshot(&merged.merged_snapshot)
+        .unwrap();
+    let listed = dst
+        .try_dispatch("bookmark_state.list", &json!({ "accountId": 29371886 }))
+        .unwrap()
+        .unwrap();
+    assert_eq!(listed["data"]["150408603"], json!(true));
+    assert_eq!(listed["data"]["999"], json!(false));
+    assert_eq!(listed["data"]["777"], json!(true));
+    assert_eq!(listed["data"]["888"], json!(false));
+
+    // A stale remote pull must not overwrite the newer local tombstone.
+    let stale_pull = json!({
+        "version": 2,
+        "timestamp": 4000,
+        "settings": {},
+        "bookmarkStates": {
+            "states": [
+                { "accountId": 29371886, "illustId": 888, "bookmarked": true, "updatedAt": 1500 }
+            ],
+            "blobs": []
+        }
+    });
+    dst.apply_merged_sync_snapshot(&stale_pull).unwrap();
+    let after = dst
+        .try_dispatch(
+            "bookmark_state.get",
+            &json!({ "accountId": 29371886, "illustId": 888 }),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(after["data"]["bookmarked"], json!(false));
 }

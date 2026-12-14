@@ -17,8 +17,7 @@ pub(crate) fn public_media_referer(item: &Value) -> Result<Option<String>, Ptilo
     let raw = value.as_str().ok_or_else(invalid)?;
     let url = url::Url::parse(raw).map_err(|_| invalid())?;
     let origin = url.origin().ascii_serialization();
-    if !matches!(url.scheme(), "https" | "http")
-        || !(raw == origin || raw == format!("{origin}/"))
+    if !matches!(url.scheme(), "https" | "http") || !(raw == origin || raw == format!("{origin}/"))
     {
         return Err(invalid());
     }
@@ -135,14 +134,20 @@ mod tests {
             assert!(public_media_referer(&json!({"mediaHeaders":headers})).is_err());
         }
         let local = crate::LocalEngine::open(std::path::Path::new(":memory:")).unwrap();
-        local.with_conn(|conn| {
-            let (_, task) = enqueue_one(conn, &json!({
-                "canonicalKey":"gelbooru:11", "mediaUrl":"https://cdn.test/11.jpg",
-                "mediaHeaders":{"Referer":"https://a.test/"}
-            }), 123)?;
-            assert_eq!(task["mediaReferer"], "https://a.test/");
-            Ok(())
-        }).unwrap();
+        local
+            .with_conn(|conn| {
+                let (_, task) = enqueue_one(
+                    conn,
+                    &json!({
+                        "canonicalKey":"gelbooru:11", "mediaUrl":"https://cdn.test/11.jpg",
+                        "mediaHeaders":{"Referer":"https://a.test/"}
+                    }),
+                    123,
+                )?;
+                assert_eq!(task["mediaReferer"], "https://a.test/");
+                Ok(())
+            })
+            .unwrap();
     }
     #[test]
     fn file_attachments_have_independent_tasks() {

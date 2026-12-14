@@ -10,11 +10,31 @@ impl VendorPixivService {
         method: &str,
         params: &Value,
     ) -> Result<Value, PtiloError> {
+        if let Some(res) = crate::dictionary_rpc::try_dispatch_async(self, method, params).await {
+            return res;
+        }
+        if matches!(
+            method,
+            "bookmark.detail_tags"
+                | "bookmark.tags.list"
+                | "bookmark.tag.rename"
+                | "bookmark.tag.delete"
+        ) {
+            return self.dispatch_bookmark(method, params).await;
+        }
+        if let Some(res) = crate::unified_bookmarks::try_dispatch_async(self, method, params).await {
+            return res;
+        }
+        if let Some(res) = crate::agent_ops::try_dispatch_async(self, method, params).await {
+            return res;
+        }
         if method == "pool.collect" && params.get("items").is_some() {
             return collect(&self.local, params).map(envelope);
         }
         if method == "booru.tag_candidates" {
-            return tag_exchange::candidates(params).await.map(envelope);
+            return tag_exchange::candidates_with_dict(&self.local.dictionary, params)
+                .await
+                .map(envelope);
         }
         if method == "booru.save_tag_search" {
             return tag_exchange::save(params).await.map(envelope);

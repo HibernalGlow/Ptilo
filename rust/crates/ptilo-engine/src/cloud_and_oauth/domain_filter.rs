@@ -61,10 +61,14 @@ fn disabled_domain_keys(flags: crate::sync_backup_domains::SyncIncludeFlags) -> 
     if !flags.collections {
         disabled.push("collections");
         disabled.push("keeps");
+        disabled.push("bookmarkStates");
         disabled.push("subscriptions");
     }
     if !(flags.history || flags.settings) {
         disabled.push("quickReviewStates");
+    }
+    if !flags.tag_dictionary {
+        disabled.push("tagDictionaryUser");
     }
     disabled
 }

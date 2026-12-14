@@ -6,6 +6,11 @@
 
 pub const TABS_PLACEMENT_KEY: &str = "cards.detailMediaTabsPlacement";
 pub const TABS_PLACEMENT_DEFAULT: &str = "OVERLAY";
+pub const CAROUSEL_DISTANCE_PAGING_KEY: &str = "appearance.detailCarouselDistancePaging";
+pub const CAROUSEL_DISTANCE_PAGING_DEFAULT: &str = "false";
+pub const CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY: &str =
+    "appearance.detailCarouselDistanceThresholdPercent";
+pub const CAROUSEL_DISTANCE_THRESHOLD_PERCENT_DEFAULT: &str = "35";
 
 const BAR: &str = "cards.thumbnailBar.";
 
@@ -15,6 +20,22 @@ pub fn clamp_detail_media_value(key: &str, raw: &str) -> Option<String> {
     let up = t.to_ascii_uppercase();
     if key == TABS_PLACEMENT_KEY {
         return Some(pick(&up, &["OVERLAY", "OUTSIDE"], TABS_PLACEMENT_DEFAULT));
+    }
+    if key == CAROUSEL_DISTANCE_PAGING_KEY {
+        return Some(if t.eq_ignore_ascii_case("true") {
+            "true".to_string()
+        } else {
+            "false".to_string()
+        });
+    }
+    if key == CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY {
+        let parsed = t.parse::<i64>().ok().or_else(|| {
+            t.parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .map(|v| v.round() as i64)
+        });
+        return Some(parsed.unwrap_or(35).clamp(10, 100).to_string());
     }
     let field = key.strip_prefix(BAR)?;
     Some(match field {
@@ -52,6 +73,10 @@ pub fn clamp_detail_media_value(key: &str, raw: &str) -> Option<String> {
 pub fn default_detail_media_value(key: &str) -> Option<&'static str> {
     match key {
         TABS_PLACEMENT_KEY => Some(TABS_PLACEMENT_DEFAULT),
+        CAROUSEL_DISTANCE_PAGING_KEY => Some(CAROUSEL_DISTANCE_PAGING_DEFAULT),
+        CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY => {
+            Some(CAROUSEL_DISTANCE_THRESHOLD_PERCENT_DEFAULT)
+        }
         _ => None,
     }
 }
@@ -123,5 +148,46 @@ mod tests {
         assert!(clamp_detail_media_value("cards.thumbnailSizeDp", "10").is_none());
         assert!(clamp_detail_media_value("cards.thumbnailBar.enableSpringMorph", "true").is_none());
         assert!(clamp_detail_media_value("ui.theme", "x").is_none());
+    }
+
+    #[test]
+    fn carousel_distance_paging_and_threshold_normalize_and_clamp() {
+        assert_eq!(
+            clamp_detail_media_value(CAROUSEL_DISTANCE_PAGING_KEY, " TRUE ").unwrap(),
+            "true"
+        );
+        assert_eq!(
+            clamp_detail_media_value(CAROUSEL_DISTANCE_PAGING_KEY, "yes").unwrap(),
+            "false"
+        );
+        assert_eq!(
+            default_detail_media_value(CAROUSEL_DISTANCE_PAGING_KEY),
+            Some("false")
+        );
+
+        assert_eq!(
+            clamp_detail_media_value(CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY, "0").unwrap(),
+            "10"
+        );
+        assert_eq!(
+            clamp_detail_media_value(CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY, "180").unwrap(),
+            "100"
+        );
+        assert_eq!(
+            clamp_detail_media_value(CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY, "25.4").unwrap(),
+            "25"
+        );
+        assert_eq!(
+            clamp_detail_media_value(CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY, "bogus").unwrap(),
+            "35"
+        );
+        assert_eq!(
+            clamp_detail_media_value(CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY, "NaN").unwrap(),
+            "35"
+        );
+        assert_eq!(
+            default_detail_media_value(CAROUSEL_DISTANCE_THRESHOLD_PERCENT_KEY),
+            Some("35")
+        );
     }
 }

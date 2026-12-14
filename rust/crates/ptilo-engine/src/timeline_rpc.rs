@@ -62,11 +62,10 @@ pub fn try_dispatch_timeline(
                     message: "missing required string parameter: destination".to_string(),
                 })?;
             let raw_cfg = params.get("config").cloned().unwrap_or(Value::Null);
-            let parsed: TimelineConfig = serde_json::from_value(raw_cfg).map_err(|e| {
-                PtiloError::InvalidArgument {
+            let parsed: TimelineConfig =
+                serde_json::from_value(raw_cfg).map_err(|e| PtiloError::InvalidArgument {
                     message: format!("invalid timeline config: {e}"),
-                }
-            })?;
+                })?;
             let mut store = load_scope_configs(conn)?;
             let normalized = store.set_for(dest, parsed);
             save_scope_configs(conn, &store, now_ms)?;

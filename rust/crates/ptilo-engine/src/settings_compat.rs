@@ -99,9 +99,46 @@ pub fn clamp_setting_value(dotted_key: &str, raw: &str) -> String {
                 return v.clamp(5, 1440).to_string();
             }
         }
+        "search.collectionConditions" | "ptiloExtensions.presetCollectionConditions" => {
+            if let Some(canonical) = canonicalize_collection_conditions_str(trimmed) {
+                return canonical;
+            }
+        }
         _ => {}
     }
     raw.to_string()
+}
+
+pub(crate) fn canonicalize_collection_conditions_value(v: &Value) -> Option<Value> {
+    let parsed_owned;
+    let obj = match v {
+        Value::Object(m) => m,
+        Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            parsed_owned = serde_json::from_str::<Value>(trimmed).ok()?;
+            parsed_owned.as_object()?
+        }
+        _ => return None,
+    };
+    Some(json!({
+        "wifiOnly": obj.get("wifiOnly").and_then(Value::as_bool).unwrap_or(false),
+        "charging": obj.get("charging").and_then(Value::as_bool).unwrap_or(false),
+        "batteryNotLow": obj.get("batteryNotLow").and_then(Value::as_bool).unwrap_or(true),
+        "deviceIdle": obj.get("deviceIdle").and_then(Value::as_bool).unwrap_or(false),
+    }))
+}
+
+pub(crate) fn canonicalize_collection_conditions_str(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let val: Value = serde_json::from_str(trimmed).ok()?;
+    let canonical = canonicalize_collection_conditions_value(&val)?;
+    serde_json::to_string(&canonical).ok()
 }
 
 /// Converts a Shaft legacy numeric or string imageHostMode into canonical enum name.
@@ -290,6 +327,15 @@ pub fn build_shaft_settings_json_value(
         for (k, v) in live_search_ext {
             ext_obj.insert(k, v);
         }
+        if !ext_obj.contains_key("presetCollectionConditions")
+            && let Some(raw_cond) = kv
+                .get("search.collectionConditions")
+                .or_else(|| kv.get("ptiloExtensions.presetCollectionConditions"))
+            && let Ok(parsed) = serde_json::from_str::<Value>(raw_cond)
+            && let Some(canonical) = canonicalize_collection_conditions_value(&parsed)
+        {
+            ext_obj.insert("presetCollectionConditions".into(), canonical);
+        }
     }
 
     // 5. Account export is strictly opt-in.
@@ -468,6 +514,7 @@ fn flatten_group_object(
                     | "searchHistoryByProvider"
                     | "pinnedSearchesByProvider"
                     | "lastLocalRankingPresetId"
+                    | "presetCollectionConditions"
             )
         {
             // Handled separately as dedicated tables / first-class widget boards.
@@ -669,6 +716,14 @@ pub fn import_settings_shaft_json(
             {
                 kv_to_write.insert("cards.detailSidebarWidthDp".into(), width_str);
             }
+            if k == "ptiloExtensions"
+                && !kv_to_write.contains_key("search.collectionConditions")
+                && let Some(cond_val) = group_obj.get("presetCollectionConditions")
+                && let Some(canonical) = canonicalize_collection_conditions_value(cond_val)
+                && let Ok(encoded) = serde_json::to_string(&canonical)
+            {
+                kv_to_write.insert("search.collectionConditions".into(), encoded);
+            }
             continue;
         }
 
@@ -832,6 +887,7 @@ pub fn read_effective_settings(conn: &Connection) -> Value {
             "syncIncludeWatchLater": read_bool_setting(conn, "cloudSync.syncIncludeWatchLater", true),
             "syncIncludeMutes": read_bool_setting(conn, "cloudSync.syncIncludeMutes", true),
             "syncIncludeCollections": read_bool_setting(conn, "cloudSync.syncIncludeCollections", true),
+            "syncIncludeTagDictionary": read_bool_setting(conn, "cloudSync.syncIncludeTagDictionary", true),
             "syncIncludeWidgetLayouts": read_bool_setting(conn, "cloudSync.syncIncludeWidgetLayouts", true),
             "syncIncludeDownloadsInZip": read_bool_setting(conn, "cloudSync.syncIncludeDownloadsInZip", false),
             "syncIncludeAccount": read_bool_setting(conn, "cloudSync.syncIncludeAccount", false),

@@ -402,6 +402,17 @@ impl VendorPixivService {
                     credentials: creds,
                 };
                 let res = crate::external_sites::search_external_site(&req).await?;
+                if matches!(
+                    engine,
+                    crate::external_sites::ExternalSiteEngine::Pawchive
+                        | crate::external_sites::ExternalSiteEngine::CreatorArchive
+                ) {
+                    crate::dictionary_enrichment::record_pawchive_posts(
+                        &self.local.dictionary,
+                        source_id,
+                        &res.items,
+                    );
+                }
                 let items: Vec<Value> = res
                     .items
                     .iter()
@@ -432,6 +443,7 @@ impl VendorPixivService {
                     engine, source_id, base_url, post_id, &creds,
                 )
                 .await?;
+                self.record_external_post_identity(source_id, &post);
                 Ok(envelope(post.to_summary_json()))
             }
             "booru.post_comments" => {
@@ -680,6 +692,14 @@ impl VendorPixivService {
                     engine, source_id, base_url, title, &creds,
                 )
                 .await?;
+                if let Some(ref w) = wiki {
+                    crate::dictionary_enrichment::record_booru_wiki(
+                        &self.local.dictionary,
+                        source_id,
+                        title,
+                        &w.markdown_body,
+                    );
+                }
                 Ok(envelope(json!({ "wiki": wiki })))
             }
             "booru.tag_metadata" => {
@@ -709,6 +729,11 @@ impl VendorPixivService {
                     engine, source_id, base_url, &tags, &creds,
                 )
                 .await?;
+                crate::dictionary_enrichment::record_booru_tag_metadata(
+                    &self.local.dictionary,
+                    source_id,
+                    &items,
+                );
                 Ok(envelope(json!({ "items": items })))
             }
             "pawchive.import_post_favorites" => {
@@ -744,6 +769,17 @@ impl VendorPixivService {
                         crate::source_and_search::remove_local_source_follow(conn, params)
                     }
                 })?;
+                if following {
+                    let name = params
+                        .get("artistName")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    let avatar = params
+                        .get("avatarUrl")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    self.record_follow_identity(&key, name, avatar, params);
+                }
                 let mut remote_synced = false;
                 let mut remote_error: Option<String> = None;
                 if let Ok(engine) = crate::external_sites::ExternalSiteEngine::parse(engine_raw)
@@ -769,18 +805,18 @@ impl VendorPixivService {
                         .and_then(Value::as_str)
                         .unwrap_or("")
                         .trim();
-                    let (resolved_svc, resolved_aid) = if !service.is_empty() && !artist_id.is_empty()
-                    {
-                        (service.to_string(), artist_id.to_string())
-                    } else {
-                        let stripped = key.strip_prefix("booru:").unwrap_or(&key);
-                        let parts: Vec<&str> = stripped.split(':').collect();
-                        if parts.len() >= 3 {
-                            (parts[1].to_string(), parts[2..].join(":"))
+                    let (resolved_svc, resolved_aid) =
+                        if !service.is_empty() && !artist_id.is_empty() {
+                            (service.to_string(), artist_id.to_string())
                         } else {
-                            (String::new(), String::new())
-                        }
-                    };
+                            let stripped = key.strip_prefix("booru:").unwrap_or(&key);
+                            let parts: Vec<&str> = stripped.split(':').collect();
+                            if parts.len() >= 3 {
+                                (parts[1].to_string(), parts[2..].join(":"))
+                            } else {
+                                (String::new(), String::new())
+                            }
+                        };
                     if !resolved_svc.is_empty() && !resolved_aid.is_empty() {
                         match crate::external_sites::pawchive::favorites::toggle_remote_creator_favorite(
                             engine,
@@ -845,7 +881,23 @@ impl VendorPixivService {
                         if let Ok(key) =
                             crate::source_and_search::upsert_local_source_follow(conn, item, now_ms)
                         {
-                            remote_keys.insert(key);
+                            remote_keys.insert(key.clone());
+                            if let Ok(primary) = crate::artist_identity::parse_workspace_id(&key) {
+                                let name =
+                                    item.get("artistName").and_then(Value::as_str).unwrap_or("");
+                                let (mut patch, pids) =
+                                    crate::artist_identity::store::collect_platform_ids_from_params(
+                                        item, &primary,
+                                    );
+                                if patch.avatar_url.is_empty()
+                                    && let Some(av) = item.get("avatarUrl").and_then(Value::as_str)
+                                {
+                                    patch.avatar_url = av.trim().to_string();
+                                }
+                                let _ = crate::artist_identity::store::upsert_artist_identity(
+                                    conn, &primary, name, &patch, &pids, false, false, now_ms,
+                                );
+                            }
                             added += 1;
                         }
                     }
@@ -948,10 +1000,7 @@ impl VendorPixivService {
                     .and_then(Value::as_str)
                     .unwrap_or(engine_raw);
                 let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
-                let artist_id = params
-                    .get("artistId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let artist_id = params.get("artistId").and_then(Value::as_str).unwrap_or("");
                 let service = params
                     .get("service")
                     .or_else(|| params.get("creatorService"))
@@ -1028,6 +1077,13 @@ impl VendorPixivService {
                     engine, source_id, &base, service, artist_id, page, limit, tag, query, &creds,
                 )
                 .await?;
+                crate::dictionary_enrichment::record_pawchive_json_posts(
+                    &self.local.dictionary,
+                    source_id,
+                    service,
+                    artist_id,
+                    &items,
+                );
                 Ok(envelope(json!({ "items": items })))
             }
             "pawchive.creator_tags"
@@ -1134,6 +1190,17 @@ impl VendorPixivService {
                         credentials: creds.clone(),
                     };
                     let res = crate::external_sites::search_external_site(&req).await?;
+                if matches!(
+                    engine,
+                    crate::external_sites::ExternalSiteEngine::Pawchive
+                        | crate::external_sites::ExternalSiteEngine::CreatorArchive
+                ) {
+                    crate::dictionary_enrichment::record_pawchive_posts(
+                        &self.local.dictionary,
+                        source_id,
+                        &res.items,
+                    );
+                }
                     if res.items.is_empty() {
                         break;
                     }

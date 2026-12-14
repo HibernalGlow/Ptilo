@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ptilo_contracts::PtiloError;
@@ -258,6 +258,42 @@ const SUPPORTED_METHODS: &[&str] = &[
     "quick_review.save",
     "quick_review.reset",
     "settings.effective",
+    "artist.resolve",
+    "artist.works",
+    "artist.identities.get",
+    "artist.identities.list",
+    "artist.identities.upsert",
+    "artist.link",
+    "artist.unlink",
+    "dictionary.status",
+    "dictionary.list_versions",
+    "dictionary.import",
+    "dictionary.sync",
+    "dictionary.rollback",
+    "dictionary.override.set",
+    "dictionary.override.delete",
+    "dictionary.override.list",
+    "dictionary.alias.add",
+    "dictionary.alias.delete",
+    "tags.lookup",
+    "tags.search",
+    "tags.translate_batch",
+    "tags.resolve_for_remote",
+    "tags.archive.observed_list",
+    "bookmark.detail_tags",
+    "bookmark.tags.list",
+    "bookmark.tag.rename",
+    "bookmark.tag.delete",
+    "bookmarks.list",
+    "bookmarks.inspect",
+    "bookmarks.local_tags.patch",
+    "bookmarks.sync",
+    "agent_ops.bookmarks.plan",
+    "agent_ops.bookmarks.apply",
+    "agent_ops.bookmarks.retry",
+    "agent_ops.bookmarks.rollback",
+    "agent_ops.bookmarks.list",
+    "agent_ops.bookmarks.inspect",
 ];
 
 /// Self-owned Rust local engine backing SQLite persistence (Room v14 compatible),
@@ -266,6 +302,8 @@ pub struct LocalEngine {
     pub(crate) mirror_run: tokio::sync::Mutex<()>,
     facade: PtiloCoreFacade,
     conn: Mutex<Connection>,
+    pub(crate) dictionary: Arc<ptilo_dictionary::DictionaryStore>,
+    pub(crate) agent_ops: Arc<crate::agent_ops::AgentOpsStore>,
     network_settings_version: AtomicU64,
     sync_clock: crate::cloud_and_oauth::crdt_merge::SyncClock,
 }
@@ -276,31 +314,103 @@ impl Default for LocalEngine {
     }
 }
 
+fn derive_companion_paths(db_path: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let parent = db_path.parent().unwrap_or_else(|| Path::new("."));
+    let dict_dir = if parent.file_name().and_then(|s| s.to_str()) == Some("database")
+        && let Some(proj_dir) = parent.parent()
+        && proj_dir.file_name().and_then(|s| s.to_str()) == Some(freya_core::PROJECT_PTILO)
+        && let Some(projects_dir) = proj_dir.parent()
+        && projects_dir.file_name().and_then(|s| s.to_str()) == Some("projects")
+        && let Some(freya_root) = projects_dir.parent()
+    {
+        freya_root
+            .join("shared")
+            .join("dictionaries")
+            .join(freya_core::PROJECT_PTILO)
+    } else {
+        parent.join("dictionaries").join(freya_core::PROJECT_PTILO)
+    };
+    (
+        dict_dir,
+        parent.join("ptilo_tag_user.db"),
+        parent.join("ptilo_agent_ops.db"),
+    )
+}
+
 impl LocalEngine {
     pub fn new() -> Self {
         let db_path = resolve_default_db_path();
-        Self::open(&db_path).unwrap_or_else(|err| {
+        Self::open_internal(&db_path, None, None).unwrap_or_else(|err| {
             eprintln!(
                 "[ptilo-engine] LocalEngine::open({}) failed, falling back to in-memory store: {err:?}",
                 db_path.display()
             );
-            let conn = Connection::open_in_memory().expect("open in-memory sqlite");
-            let _ = init_schema(&conn);
-            Self {
-                mirror_run: Default::default(),
-                facade: PtiloCoreFacade::new(),
-                conn: Mutex::new(conn),
-                network_settings_version: AtomicU64::new(1),
-                sync_clock: crate::cloud_and_oauth::crdt_merge::SyncClock::new(0),
-            }
+            Self::open_in_memory().expect("open in-memory ptilo local engine")
         })
     }
 
+    pub fn open_in_memory() -> Result<Self, PtiloError> {
+        let dict = Arc::new(
+            ptilo_dictionary::DictionaryStore::new_in_memory().map_err(|e| PtiloError::Storage {
+                message: e.to_string(),
+            })?,
+        );
+        let agent_ops = Arc::new(crate::agent_ops::AgentOpsStore::new_in_memory()?);
+        Self::open_internal(Path::new(":memory:"), Some(dict), Some(agent_ops))
+    }
+
     pub fn open(db_path: &Path) -> Result<Self, PtiloError> {
-        if let Some(parent) = db_path.parent() {
+        if db_path == Path::new(":memory:") {
+            return Self::open_in_memory();
+        }
+        let (dict_dir, tag_user_db, agent_ops_db) = derive_companion_paths(db_path);
+        let dict = Arc::new(
+            ptilo_dictionary::DictionaryStore::open(&dict_dir, &tag_user_db).map_err(|e| {
+                PtiloError::Storage {
+                    message: e.to_string(),
+                }
+            })?,
+        );
+        let agent_ops = Arc::new(crate::agent_ops::AgentOpsStore::open(&agent_ops_db)?);
+        Self::open_internal(db_path, Some(dict), Some(agent_ops))
+    }
+
+    pub fn open_with_paths(
+        db_path: &Path,
+        dict_dir: &Path,
+        tag_user_db: &Path,
+        agent_ops_db: &Path,
+    ) -> Result<Self, PtiloError> {
+        let dict = Arc::new(
+            ptilo_dictionary::DictionaryStore::open(dict_dir, tag_user_db).map_err(|e| {
+                PtiloError::Storage {
+                    message: e.to_string(),
+                }
+            })?,
+        );
+        let agent_ops = Arc::new(crate::agent_ops::AgentOpsStore::open(agent_ops_db)?);
+        Self::open_internal(db_path, Some(dict), Some(agent_ops))
+    }
+
+    pub fn dictionary(&self) -> &Arc<ptilo_dictionary::DictionaryStore> {
+        &self.dictionary
+    }
+
+    fn open_internal(
+        db_path: &Path,
+        dict_override: Option<Arc<ptilo_dictionary::DictionaryStore>>,
+        agent_ops_override: Option<Arc<crate::agent_ops::AgentOpsStore>>,
+    ) -> Result<Self, PtiloError> {
+        if db_path != Path::new(":memory:")
+            && let Some(parent) = db_path.parent()
+        {
             let _ = std::fs::create_dir_all(parent);
         }
-        let conn = Connection::open(db_path).map_err(sql_err)?;
+        let conn = if db_path == Path::new(":memory:") {
+            Connection::open_in_memory().map_err(sql_err)?
+        } else {
+            Connection::open(db_path).map_err(sql_err)?
+        };
         if db_path != Path::new(":memory:") {
             let _ = freya_core::apply_sqlite_journal_pragmas(&conn);
         }
@@ -317,11 +427,27 @@ impl LocalEngine {
         {
             let _ = facade.update_gesture_config(cfg);
         }
+        let dictionary = match dict_override {
+            Some(d) => d,
+            None => Arc::new(
+                ptilo_dictionary::DictionaryStore::new_in_memory().map_err(|e| {
+                    PtiloError::Storage {
+                        message: e.to_string(),
+                    }
+                })?,
+            ),
+        };
+        let agent_ops = match agent_ops_override {
+            Some(a) => a,
+            None => Arc::new(crate::agent_ops::AgentOpsStore::new_in_memory()?),
+        };
         let hlc_watermark = local_extended::load_sync_hlc_watermark(&conn).unwrap_or(0);
         Ok(Self {
             mirror_run: Default::default(),
             facade,
             conn: Mutex::new(conn),
+            dictionary,
+            agent_ops,
             network_settings_version: AtomicU64::new(1),
             sync_clock: crate::cloud_and_oauth::crdt_merge::SyncClock::new(hlc_watermark),
         })
@@ -447,7 +573,11 @@ impl LocalEngine {
         let conn = self.lock_conn()?;
         let cfg = local_extended::load_sync_config(&conn)?;
         let secrets = local_extended::load_sync_secrets(&conn)?;
-        let snapshot = local_extended::build_cloud_sync_snapshot_json(&conn, self.clock_now_ms())?;
+        let snapshot = local_extended::build_cloud_sync_snapshot_json_with_dict(
+            &conn,
+            Some(&self.dictionary),
+            self.clock_now_ms(),
+        )?;
         Ok((cfg, secrets, snapshot))
     }
 
@@ -458,7 +588,12 @@ impl LocalEngine {
 
     pub fn apply_merged_sync_snapshot(&self, merged: &Value) -> Result<(), PtiloError> {
         let conn = self.lock_conn()?;
-        local_extended::apply_merged_sync_snapshot(&conn, merged, self.clock_now_ms())
+        local_extended::apply_merged_sync_snapshot_with_dict(
+            &conn,
+            Some(&self.dictionary),
+            merged,
+            self.clock_now_ms(),
+        )
     }
 
     pub fn apply_merged_sync_snapshot_guarded(
@@ -467,8 +602,9 @@ impl LocalEngine {
         merged: &Value,
     ) -> Result<local_extended::SyncApplyReport, PtiloError> {
         let conn = self.lock_conn()?;
-        local_extended::apply_merged_sync_snapshot_guarded(
+        local_extended::apply_merged_sync_snapshot_guarded_with_dict(
             &conn,
+            Some(&self.dictionary),
             Some(captured_local),
             merged,
             self.clock_now_ms(),

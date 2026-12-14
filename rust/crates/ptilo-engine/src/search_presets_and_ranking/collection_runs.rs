@@ -178,19 +178,24 @@ pub fn load_collection_config_raw(
     Ok(load_raw(conn, preset_id)?.and_then(|r| r.get("collectionConfig").cloned()))
 }
 
-pub fn load_collection_config(conn: &Connection, preset_id: &str) -> Result<Value, PtiloError> {
+pub fn normalize_collection_config(raw: Option<&Value>) -> Value {
     let mut cfg = default_collection_config();
-    if let Some(saved) = load_raw(conn, preset_id)?.and_then(|r| r.get("collectionConfig").cloned())
+    if let Some(saved) = raw
+        && let (Some(dst), Some(src)) = (cfg.as_object_mut(), saved.as_object())
     {
-        if let (Some(dst), Some(src)) = (cfg.as_object_mut(), saved.as_object()) {
-            for (k, v) in src {
-                if dst.contains_key(k) {
-                    dst.insert(k.clone(), v.clone());
-                }
+        for (k, v) in src {
+            if dst.contains_key(k) {
+                dst.insert(k.clone(), v.clone());
             }
         }
     }
-    Ok(cfg)
+    clamp_config(&mut cfg);
+    cfg
+}
+
+pub fn load_collection_config(conn: &Connection, preset_id: &str) -> Result<Value, PtiloError> {
+    let saved = load_raw(conn, preset_id)?.and_then(|r| r.get("collectionConfig").cloned());
+    Ok(normalize_collection_config(saved.as_ref()))
 }
 
 fn clamp_config(cfg: &mut Value) {
@@ -214,11 +219,22 @@ pub fn save_collection_config(
     conn: &Connection,
     preset_id: &str,
     patch: &Value,
+    now_ms: i64,
 ) -> Result<Value, PtiloError> {
-    let mut raw = load_raw(conn, preset_id)?.ok_or_else(|| PtiloError::InvalidArgument {
+    let row: Option<(String, i64)> = conn
+        .query_row(
+            "SELECT rawJson, updatedAt FROM ptilo_search_presets WHERE id = ?1;",
+            params![preset_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(sql_err)?;
+    let (raw_str, prev_updated_at) = row.ok_or_else(|| PtiloError::InvalidArgument {
         message: format!("preset not found: {preset_id}"),
     })?;
-    let mut cfg = load_collection_config(conn, preset_id)?;
+    let mut raw: Value = serde_json::from_str(&raw_str).unwrap_or_else(|_| json!({}));
+    let prev_cfg = normalize_collection_config(raw.get("collectionConfig"));
+    let mut cfg = prev_cfg.clone();
     if let (Some(dst), Some(src)) = (cfg.as_object_mut(), patch.as_object()) {
         for (k, v) in src {
             if dst.contains_key(k) {
@@ -228,9 +244,14 @@ pub fn save_collection_config(
     }
     clamp_config(&mut cfg);
     raw["collectionConfig"] = cfg.clone();
+    let updated_at = if cfg != prev_cfg {
+        now_ms.max(prev_updated_at.saturating_add(1))
+    } else {
+        prev_updated_at
+    };
     conn.execute(
-        "UPDATE ptilo_search_presets SET rawJson = ?2 WHERE id = ?1;",
-        params![preset_id, raw.to_string()],
+        "UPDATE ptilo_search_presets SET rawJson = ?2, updatedAt = ?3 WHERE id = ?1;",
+        params![preset_id, raw.to_string(), updated_at],
     )
     .map_err(sql_err)?;
     Ok(cfg)
@@ -600,7 +621,7 @@ pub fn try_dispatch_collection_runs(
                 .get("config")
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            json!({ "presetId": pid, "config": save_collection_config(conn, &pid, &patch)? })
+            json!({ "presetId": pid, "config": save_collection_config(conn, &pid, &patch, now_ms)? })
         }
         "local_ranking.revisions.list" => {
             let mut stmt = conn
@@ -833,6 +854,37 @@ mod tests {
         )
         .unwrap();
         assert_eq!(load_collection_config(&c, "p").unwrap()["automatic"], true);
+
+        // 修改采集配置会推进 updatedAt，且 load_search_presets_full 会携带完整 collectionConfig
+        let before_ts: i64 = c
+            .query_row(
+                "SELECT updatedAt FROM ptilo_search_presets WHERE id = 'p';",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        try_dispatch_collection_runs(
+            &c,
+            "local_ranking.config.set",
+            &json!({"presetId":"p","config":{"unrestrictedTimeRange":true,"maxPages":75}}),
+            10,
+        )
+        .unwrap();
+        let after_ts: i64 = c
+            .query_row(
+                "SELECT updatedAt FROM ptilo_search_presets WHERE id = 'p';",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(after_ts > before_ts);
+        let presets = crate::search_presets_and_ranking::load_search_presets_full(&c).unwrap();
+        assert_eq!(presets[0]["collectionConfig"]["automatic"], true);
+        assert_eq!(presets[0]["collectionConfig"]["maxPages"], 75);
+        assert_eq!(
+            presets[0]["collectionConfig"]["unrestrictedTimeRange"],
+            true
+        );
     }
 
     #[test]

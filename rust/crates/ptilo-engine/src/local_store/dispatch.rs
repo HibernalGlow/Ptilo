@@ -15,6 +15,36 @@ impl LocalEngine {
         if let Some(merged) = crate::novel_merge_engine::try_dispatch_novel_merge(method, params)? {
             return Ok(Some(merged));
         }
+        if let Some(dict_res) =
+            crate::dictionary_rpc::try_dispatch_local(&self.dictionary, method, params)?
+        {
+            return Ok(Some(dict_res));
+        }
+        if let Some(bm_res) =
+            crate::unified_bookmarks::try_dispatch_local(self, method, params)?
+        {
+            return Ok(Some(bm_res));
+        }
+        if let Some(ops_res) = crate::agent_ops::try_dispatch_local(self, method, params)? {
+            return Ok(Some(ops_res));
+        }
+        if method == "tags.map_query" {
+            let q = params.get("query").and_then(Value::as_str).unwrap_or("");
+            let sid = params
+                .get("sourceId")
+                .and_then(Value::as_str)
+                .unwrap_or("pixiv");
+            let eng = params.get("engineType").and_then(Value::as_str);
+            return Ok(Some(json!({
+                "ok": true,
+                "data": crate::discovery_and_tags::map_query_for_source_with_dict(
+                    q,
+                    sid,
+                    eng,
+                    Some(&self.dictionary),
+                )
+            })));
+        }
         if let Some(migrated) = crate::dart_migrated::try_dispatch_migrated(method, params)? {
             return Ok(Some(migrated));
         }
@@ -35,6 +65,11 @@ impl LocalEngine {
             {
                 return Ok(Some(ss));
             }
+            if let Some(ai) = crate::artist_identity::store::try_dispatch_artist_identity_local(
+                &conn, method, params, ts,
+            )? {
+                return Ok(Some(ai));
+            }
             if let Some(sp) =
                 crate::search_presets_and_ranking::try_dispatch_search_presets_and_ranking(
                     &conn, method, params, ts,
@@ -45,6 +80,14 @@ impl LocalEngine {
             if let Some(bm) =
                 crate::bookmark_mirror::try_dispatch_bookmark_mirror(&conn, method, params, ts)?
             {
+                if method == "mirror.upsert_batch"
+                    && let Some(items) = params.get("items").and_then(Value::as_array)
+                {
+                    crate::dictionary_enrichment::record_pixiv_value_tags(
+                        &self.dictionary,
+                        items,
+                    );
+                }
                 return Ok(Some(bm));
             }
             if let Some(wr) = crate::workspace_registry::try_dispatch_workspace_registry(
@@ -72,7 +115,13 @@ impl LocalEngine {
             )? {
                 return Ok(Some(w4));
             }
-            if let Some(ext) = local_extended::try_dispatch_extended(&conn, method, params, ts)? {
+            if let Some(ext) = local_extended::try_dispatch_extended_with_dict(
+                &conn,
+                Some(&self.dictionary),
+                method,
+                params,
+                ts,
+            )? {
                 let is_network_write = method == "settings.import"
                     || (method == "settings.set"
                         && params

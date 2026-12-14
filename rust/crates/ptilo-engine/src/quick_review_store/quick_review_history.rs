@@ -7,9 +7,10 @@ use super::sql_err;
 /// Private Review page contract. The normal history RPC keeps its array response and limit.
 pub(super) fn page(conn: &Connection, cursor: &Value) -> Result<Value, PtiloError> {
     const PAGE_SIZE: usize = 128;
+    crate::local_extended::ensure_history_meta_columns(conn);
     let mut stmt = conn
         .prepare(
-            "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt
+            "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, width, height, visitedAt
          FROM ptilo_browse_history
          WHERE workType IN ('illust', 'manga', 'ugoira', 'artwork')
            AND (?1 IS NULL OR (visitedAt, workId, workType) < (?1, ?2, ?3))
@@ -29,7 +30,8 @@ pub(super) fn page(conn: &Connection, cursor: &Value) -> Result<Value, PtiloErro
                     "workId": r.get::<_, i64>(0)?, "workType": r.get::<_, String>(1)?,
                     "title": r.get::<_, String>(2)?, "authorId": r.get::<_, i64>(3)?,
                     "authorName": r.get::<_, String>(4)?, "coverUrl": r.get::<_, String>(5)?,
-                    "pageCount": r.get::<_, i64>(6)?, "visitedAt": r.get::<_, i64>(7)?,
+                    "pageCount": r.get::<_, i64>(6)?, "width": r.get::<_, i64>(7)?,
+                    "height": r.get::<_, i64>(8)?, "visitedAt": r.get::<_, i64>(9)?,
                 }))
             },
         )

@@ -417,7 +417,9 @@ pub async fn execute_bulk_download_batch(
             &media_url,
             session.as_ref(),
             now_ms,
-            task["mediaReferer"].as_str().or_else(|| params.get("referer").and_then(Value::as_str)),
+            task["mediaReferer"]
+                .as_str()
+                .or_else(|| params.get("referer").and_then(Value::as_str)),
             params.get("cookieHeader").and_then(Value::as_str),
             params.get("userAgent").and_then(Value::as_str),
         );
