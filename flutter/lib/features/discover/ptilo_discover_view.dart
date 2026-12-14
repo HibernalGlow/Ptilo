@@ -20,6 +20,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/core/ptilo_viewport_checkpoint.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 part 'ptilo_discover_channels.dart';
@@ -101,6 +102,35 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
   bool _isReordering = false;
   int _shelfResetGeneration = 0;
   int _shapeShuffleSeed = 0;
+  late final PtiloFeedNavigationCoordinator _subFeedNav;
+  List<PtiloArtworkItem> _subChannelItems = const [];
+
+  String _subChannelStreamKey(PtiloDiscoverChannel channel) => switch (channel) {
+    PtiloDiscoverChannel.recommend => 'recommend:all',
+    PtiloDiscoverChannel.ranking =>
+      'ranking:${_rankingPeriod.dimension.apiMode}:all',
+    PtiloDiscoverChannel.following => 'following:all:all',
+    PtiloDiscoverChannel.latest => 'discover:latest',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _subFeedNav = PtiloFeedNavigationCoordinator(
+      workspaceController: widget.controller,
+      streamKey: _subChannelStreamKey(
+        widget.initialSubChannel ?? PtiloDiscoverChannel.recommend,
+      ),
+      settingsStore: widget.settingsStore,
+      itemsProvider: () => _subChannelItems,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _subFeedNav.syncTickerActive(context);
+  }
 
   void _shuffleShapes() {
     final nextSeed = _shapeShuffleSeed + 1;
@@ -135,6 +165,7 @@ class _PtiloDiscoverViewState extends State<PtiloDiscoverView>
 
   @override
   void dispose() {
+    _subFeedNav.dispose();
     _channelName.dispose();
     _rankingPeriodName.dispose();
     super.dispose();

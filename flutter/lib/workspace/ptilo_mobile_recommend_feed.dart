@@ -4,6 +4,22 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
   Widget _buildMobileRecommendFeed({bool showBackButton = false}) {
     final scheme = Theme.of(context).colorScheme;
     final works = _controller.visibleFeedArtworks;
+    _mobileRecommendWorks = works;
+    final mediaKey = switch (_controller.mediaLens) {
+      PtiloMediaLens.novel => 'novel',
+      PtiloMediaLens.illust => 'illust',
+      _ => 'all',
+    };
+    _mobileRecommendNav.sync(
+      streamKey: 'recommend:$mediaKey',
+      fallbackStreamKeys: const ['recommend:all'],
+      itemsProvider: () => _mobileRecommendWorks,
+      onRequestMore: () async {
+        final before = _controller.visibleFeedArtworks.length;
+        await _controller.loadRecommendFeed();
+        return _controller.visibleFeedArtworks.length > before;
+      },
+    );
     final rankStripItems =
         (_controller.rankingItems.isNotEmpty
                 ? _controller.rankingItems
@@ -39,7 +55,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
         label: '切换布局',
         tooltip: '切换布局（长按调整密度）',
         icon: PtiloVectorIcon(
-          _controller.layoutMode == PtiloFeedLayoutMode.grid
+          _controller.layoutMode.normalized == PtiloFeedLayoutMode.grid
               ? PtiloVectorIconData.gridView
               : PtiloVectorIconData.listView,
           size: 18,
@@ -92,6 +108,16 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
             openPtiloRecommendationHistory(context, _controller, _openDetail),
         defaultPlacement: PtiloHeaderItemPlacement.overflow,
       ),
+      if (_mobileSegmentIndex == 0)
+        ..._mobileRecommendNav.buildHeaderActions(
+          context,
+          itemCount: works.length,
+          onLoadMore: _controller.recommendNextCursor != null
+              ? () => _controller.loadRecommendFeed()
+              : null,
+          defaultResumePlacement: PtiloHeaderItemPlacement.overflow,
+          defaultJumpPlacement: PtiloHeaderItemPlacement.overflow,
+        ),
     ];
 
     return PtiloRecommendationPaging(
@@ -103,8 +129,10 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
       },
       child: VenireTopEdgeRefresh(
         onRefresh: () => _controller.loadRecommendFeed(refresh: true),
-        child: CustomScrollView(
-          restorationId: 'mobile_scroll',
+        child: _mobileRecommendNav.wrapWithPagerScope(
+          CustomScrollView(
+            controller: _mobileRecommendNav.scrollController,
+            restorationId: 'mobile_scroll',
           slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
@@ -194,6 +222,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                       maxVisibleActions: 4,
                     ),
                     if (_mobileSegmentIndex == 0) ...[
+                      _mobileRecommendNav.buildTopPromptBanner(),
                       const SizedBox(height: 12),
                       Material(
                         color: scheme.surfaceContainerLow,
@@ -396,7 +425,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                           enableMultiCarousel:
                               _controller.masonryMultiImageCarousel,
                           enableDragFollow: _controller.cardDragFollow,
-                          aspectRatio: computePtiloAspectRatio(
+                          aspectRatio: computePtiloAspectRatioOrNull(
                             width: art.width,
                             height: art.height,
                             mode: _controller.cardAspectMode,
@@ -426,7 +455,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                         ),
                       ],
                     );
-                    if (_controller.layoutMode == PtiloFeedLayoutMode.stream) {
+                    if (_controller.layoutMode.normalized == PtiloFeedLayoutMode.stream) {
                       return buildPtiloStandardSocialFeedSliver(
                         sliverContext,
                         items: works,
@@ -468,7 +497,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                     final cols = resolvePtiloWaterfallColumns(
                       sliverContext,
                       width: constraints.crossAxisExtent,
-                      layoutMode: _controller.layoutMode,
+                      layoutMode: _controller.layoutMode.normalized,
                       densityOffset: _controller.densityOffset,
                     );
                     return PtiloSliverMasonryGrid<PtiloArtworkItem>(
@@ -497,6 +526,7 @@ extension _PtiloMobileRecommendFeed on _PtiloInteractiveWorkspaceState {
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

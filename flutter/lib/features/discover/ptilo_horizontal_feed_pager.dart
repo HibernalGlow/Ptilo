@@ -22,6 +22,111 @@ class PtiloHorizontalFeedEndReachedNotification extends Notification {
   final int pageCount;
 }
 
+/// 横向分页流的外部控制桥接：供顶部功能区「跳页」与进度恢复控制器读写当前页码并执行跳转。
+class PtiloHorizontalFeedPagerController extends ChangeNotifier {
+  int _currentPage = 0;
+  int _pageCount = 0;
+  int _itemCount = 0;
+  String? _modeLabel;
+  List<int> _pageItemStarts = const [];
+  void Function(int pageIndex)? _jumpHandler;
+  VoidCallback? onOpenJumpDialog;
+  void Function(int pageIndex, int approxStartIndex)? onUserPageChanged;
+
+  int get currentPage => _currentPage;
+  int get pageCount => _pageCount;
+  int get itemCount => _itemCount;
+  String? get modeLabel => _modeLabel;
+  bool get hasAttachedPager => _jumpHandler != null && _pageCount > 0;
+
+  int approxStartForPage(int pageIndex) {
+    if (_pageItemStarts.isEmpty) return pageIndex;
+    final idx = pageIndex.clamp(0, _pageItemStarts.length - 1);
+    return _pageItemStarts[idx];
+  }
+
+  int pageForItemIndex(int itemIndex) {
+    if (_pageItemStarts.isEmpty || _pageCount <= 0) return 0;
+    for (var i = _pageItemStarts.length - 1; i >= 0; i--) {
+      if (itemIndex >= _pageItemStarts[i]) {
+        return i.clamp(0, _pageCount - 1);
+      }
+    }
+    return 0;
+  }
+
+  bool jumpToPage(int pageIndex) {
+    final handler = _jumpHandler;
+    if (handler == null || _pageCount <= 0) return false;
+    final clamped = pageIndex.clamp(0, _pageCount - 1);
+    handler(clamped);
+    return true;
+  }
+
+  bool jumpToItemIndex(int itemIndex) => jumpToPage(pageForItemIndex(itemIndex));
+
+  void _attach({
+    required int currentPage,
+    required int pageCount,
+    required int itemCount,
+    required String? modeLabel,
+    required List<int> pageItemStarts,
+    required void Function(int pageIndex) jumpHandler,
+  }) {
+    final changed =
+        _currentPage != currentPage ||
+        _pageCount != pageCount ||
+        _itemCount != itemCount ||
+        _modeLabel != modeLabel;
+    _currentPage = currentPage;
+    _pageCount = pageCount;
+    _itemCount = itemCount;
+    _modeLabel = modeLabel;
+    _pageItemStarts = pageItemStarts;
+    _jumpHandler = jumpHandler;
+    if (changed) notifyListeners();
+  }
+
+  void _updatePage(int pageIndex, {bool fromUser = false}) {
+    if (_currentPage == pageIndex && !fromUser) return;
+    _currentPage = pageIndex;
+    notifyListeners();
+    if (fromUser) {
+      onUserPageChanged?.call(pageIndex, approxStartForPage(pageIndex));
+    }
+  }
+
+  void _detach(void Function(int pageIndex) jumpHandler) {
+    if (identical(_jumpHandler, jumpHandler)) {
+      _jumpHandler = null;
+      _pageCount = 0;
+      _currentPage = 0;
+      _pageItemStarts = const [];
+      notifyListeners();
+    }
+  }
+}
+
+/// 将 [PtiloHorizontalFeedPagerController] 注入子树，使嵌套的横向瀑布流/信息流自动与顶栏跳页和进度恢复联动。
+class PtiloFeedPagerScope extends InheritedWidget {
+  const PtiloFeedPagerScope({
+    super.key,
+    required this.controller,
+    required super.child,
+  });
+
+  final PtiloHorizontalFeedPagerController controller;
+
+  static PtiloHorizontalFeedPagerController? maybeOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<PtiloFeedPagerScope>()
+          ?.controller;
+
+  @override
+  bool updateShouldNotify(covariant PtiloFeedPagerScope oldWidget) =>
+      !identical(oldWidget.controller, controller);
+}
+
 bool _isDesktopPlatform() => switch (defaultTargetPlatform) {
   TargetPlatform.macOS ||
   TargetPlatform.windows ||
@@ -138,9 +243,12 @@ class PtiloHorizontalFeedPager extends StatefulWidget {
     required this.pageBuilder,
     this.itemCount,
     this.pageRangeLabelBuilder,
+    this.pageItemStarts = const [],
     this.stageHeight,
     this.enableInnerScroll = true,
     this.modeLabel,
+    this.controller,
+    this.onTapPageCounter,
   });
 
   final int pageCount;
@@ -152,9 +260,12 @@ class PtiloHorizontalFeedPager extends StatefulWidget {
   pageBuilder;
   final int? itemCount;
   final String Function(int pageIndex)? pageRangeLabelBuilder;
+  final List<int> pageItemStarts;
   final double? stageHeight;
   final bool enableInnerScroll;
   final String? modeLabel;
+  final PtiloHorizontalFeedPagerController? controller;
+  final VoidCallback? onTapPageCounter;
 
   @override
   State<PtiloHorizontalFeedPager> createState() =>
@@ -164,6 +275,7 @@ class PtiloHorizontalFeedPager extends StatefulWidget {
 class _PtiloHorizontalFeedPagerState extends State<PtiloHorizontalFeedPager> {
   late final PageController _pageController;
   final Map<int, ScrollController> _innerControllers = {};
+  PtiloHorizontalFeedPagerController? _boundController;
   int _currentPage = 0;
   DateTime _lastWheelTurn = DateTime.fromMillisecondsSinceEpoch(0);
   double _wheelAccum = 0.0;
@@ -176,6 +288,12 @@ class _PtiloHorizontalFeedPagerState extends State<PtiloHorizontalFeedPager> {
   void initState() {
     super.initState();
     _pageController = PageController(keepPage: true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncExternalController();
   }
 
   @override
@@ -193,10 +311,31 @@ class _PtiloHorizontalFeedPagerState extends State<PtiloHorizontalFeedPager> {
     if (widget.pageCount != oldWidget.pageCount) {
       _lastNotifiedPageCount = -1;
     }
+    _syncExternalController();
+  }
+
+  void _syncExternalController() {
+    final next = widget.controller ?? PtiloFeedPagerScope.maybeOf(context);
+    if (!identical(_boundController, next)) {
+      _boundController?._detach(_goToPage);
+      _boundController = next;
+    }
+    next?._attach(
+      currentPage: _currentPage.clamp(
+        0,
+        widget.pageCount > 0 ? widget.pageCount - 1 : 0,
+      ),
+      pageCount: widget.pageCount,
+      itemCount: widget.itemCount ?? 0,
+      modeLabel: widget.modeLabel,
+      pageItemStarts: widget.pageItemStarts,
+      jumpHandler: _goToPage,
+    );
   }
 
   @override
   void dispose() {
+    _boundController?._detach(_goToPage);
     _pageController.dispose();
     for (final c in _innerControllers.values) {
       c.dispose();
@@ -347,6 +486,7 @@ class _PtiloHorizontalFeedPagerState extends State<PtiloHorizontalFeedPager> {
                     itemCount: widget.pageCount,
                     onPageChanged: (idx) {
                       setState(() => _currentPage = idx);
+                      _boundController?._updatePage(idx, fromUser: true);
                       _maybeNotifyEndReached(idx);
                     },
                     itemBuilder: (context, index) {
@@ -408,15 +548,26 @@ class _PtiloHorizontalFeedPagerState extends State<PtiloHorizontalFeedPager> {
                               ),
                               const SizedBox(width: 8),
                             ],
-                            Text(
-                              '${safePage + 1} / ${widget.pageCount}',
-                              key: const ValueKey('ptilo_hpage_counter'),
-                              style: tt.labelMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: scheme.onSurface,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                            InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: widget.onTapPageCounter ??
+                                  _boundController?.onOpenJumpDialog,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  '${safePage + 1} / ${widget.pageCount}',
+                                  key: const ValueKey('ptilo_hpage_counter'),
+                                  style: tt.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: scheme.onSurface,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                             if (rangeLabel != null &&
@@ -652,6 +803,7 @@ class PtiloHorizontalMasonrySliver<T> extends StatelessWidget {
             itemCount: items.length,
             stageHeight: stageHeight,
             modeLabel: 'masonry',
+            pageItemStarts: [for (final p in pages) p.startIndex],
             pageRangeLabelBuilder: (pageIndex) {
               final slice = pages[pageIndex];
               final start = slice.startIndex + 1;

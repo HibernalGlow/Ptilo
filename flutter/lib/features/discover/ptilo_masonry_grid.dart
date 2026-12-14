@@ -37,7 +37,8 @@ enum PtiloFeedLayoutMode {
   final VenireFeedLayoutMode venireMode;
 
   PtiloFeedLayoutMode get next =>
-      PtiloFeedLayoutMode.values[(index + 1) % PtiloFeedLayoutMode.values.length];
+      PtiloFeedLayoutMode.values[(index + 1) %
+          PtiloFeedLayoutMode.values.length];
 
   /// 用户可选的布局：仅瀑布流与信息流。
   /// `grid`（列表）只保留给本地热度榜预设列表（`localRankingPresets`），其他页面不再提供。
@@ -47,7 +48,8 @@ enum PtiloFeedLayoutMode {
   PtiloFeedLayoutMode get normalized => this == grid ? masonry : this;
 
   /// 在可选布局（瀑布流 / 信息流）之间切换到下一个。
-  PtiloFeedLayoutMode get nextSelectable => normalized == masonry ? stream : masonry;
+  PtiloFeedLayoutMode get nextSelectable =>
+      normalized == masonry ? stream : masonry;
 }
 
 /// 计算作品卡片图片宽高比（委托至公共包 [computeVenireMasonryAspectRatio]）。
@@ -60,6 +62,19 @@ double computePtiloAspectRatio({
   height: height,
   mode: mode.venireMode,
 );
+
+/// 瀑布流未知画幅返回 null，交由卡片解码后按 intrinsic size 回填；
+/// 显式画框模式始终返回固定比例。
+double? computePtiloAspectRatioOrNull({
+  required int width,
+  required int height,
+  required PtiloCardAspectMode mode,
+}) {
+  if (mode == PtiloCardAspectMode.masonry && (width <= 0 || height <= 0)) {
+    return null;
+  }
+  return computePtiloAspectRatio(width: width, height: height, mode: mode);
+}
 
 /// 根据视口宽度与用户密度偏移计算自适应列数（委托至公共包 [computeVenireAdaptiveColumnCount]）。
 int computeAdaptiveColumnCount({

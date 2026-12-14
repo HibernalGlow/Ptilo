@@ -346,17 +346,13 @@ class _PtiloLocalRankingCollectedBoardState
               layoutMode: layout,
               densityOffset: controller.densityOffset,
             );
-            return SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: cols,
-                mainAxisSpacing: spacing,
-                crossAxisSpacing: spacing,
-                childAspectRatio: 0.78,
-              ),
-              itemCount: items.length,
-              itemBuilder: (context, idx) {
+            return PtiloSliverMasonryGrid<PtiloArtworkItem>(
+              items: items,
+              columnCount: cols,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
+              itemBuilder: (context, art, idx) {
                 prefetch(idx);
-                final art = items[idx];
                 final rank = idx + 1;
                 final width =
                     (constraints.crossAxisExtent - (cols - 1) * spacing) / cols;
@@ -378,12 +374,10 @@ class _PtiloLocalRankingCollectedBoardState
                   infoStyle: controller.cardInfoStyle,
                   enableMultiCarousel: controller.masonryMultiImageCarousel,
                   enableDragFollow: controller.cardDragFollow,
-                  aspectRatio: computePtiloAspectRatio(
+                  aspectRatio: computePtiloAspectRatioOrNull(
                     width: art.width,
                     height: art.height,
-                    mode: layout == PtiloFeedLayoutMode.grid
-                        ? PtiloCardAspectMode.square
-                        : controller.cardAspectMode,
+                    mode: controller.cardAspectMode,
                   ),
                   favoriteTags: controller.favoriteTags,
                   blockedTags: controller.mutedTags.toSet(),

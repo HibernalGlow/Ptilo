@@ -381,6 +381,7 @@ class PtiloAsyncImage extends StatefulWidget {
     this.isThumbnail = false,
     this.decodeLogicalWidth,
     this.priority,
+    this.onImageSize,
   });
 
   final String url;
@@ -406,6 +407,9 @@ class PtiloAsyncImage extends StatefulWidget {
 
   /// 显式指定图片下载调度优先级；未指定时详情原图默认 [PtiloImageLoadPriority.high]，缩略图默认 [PtiloImageLoadPriority.normal]。
   final PtiloImageLoadPriority? priority;
+
+  /// 首帧解码后回报图片像素尺寸；仅用于未知画幅卡片的瀑布流重排。
+  final ValueChanged<Size>? onImageSize;
 
   static const Map<String, String> pixivHeaders = {
     'Referer': 'https://app-api.pixiv.net/',
@@ -480,6 +484,9 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
   int _loadGeneration = 0;
   int _retryAttempt = 0;
   ImageProvider? _lastProvider;
+  ImageProvider? _sizeProvider;
+  ImageStream? _sizeStream;
+  ImageStreamListener? _sizeListener;
   ValueListenable<double?>? _downloadProgress;
 
   String get _normalizedUrl => widget.url.trim();
@@ -548,6 +555,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
       _kotlinCacheFailed = false;
       _retryAttempt = 0;
       _lastProvider = null;
+      _detachSizeObserver();
       _kickoffLoad(fromBuildLifecycle: true);
       _resolveThumbnailPreview();
     } else if (_loading && widget.priority != oldWidget.priority) {
@@ -556,6 +564,44 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
         _effectivePriority,
       );
     }
+  }
+
+  @override
+  void dispose() {
+    _detachSizeObserver();
+    super.dispose();
+  }
+
+  /// 只在未知画幅卡片需要时订阅一次 intrinsic size；拿到首帧后立即解绑。
+  void _observeImageSize(ImageProvider provider) {
+    final callback = widget.onImageSize;
+    if (callback == null || provider == _sizeProvider) return;
+    _detachSizeObserver();
+    _sizeProvider = provider;
+    final stream = provider.resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener((info, _) {
+      if (mounted) {
+        callback(
+          Size(info.image.width.toDouble(), info.image.height.toDouble()),
+        );
+      }
+      _detachSizeObserver();
+    }, onError: (_, _) => _detachSizeObserver());
+    _sizeStream = stream;
+    _sizeListener = listener;
+    stream.addListener(listener);
+  }
+
+  void _detachSizeObserver() {
+    final listener = _sizeListener;
+    final stream = _sizeStream;
+    if (listener != null && stream != null) {
+      stream.removeListener(listener);
+    }
+    _sizeListener = null;
+    _sizeStream = null;
+    _sizeProvider = null;
   }
 
   void _resolveThumbnailPreview() {
@@ -833,6 +879,7 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
         source,
         efficient: efficient,
       );
+      _observeImageSize(provider);
       return Image(
         image: provider,
         key: _retryAttempt == 0

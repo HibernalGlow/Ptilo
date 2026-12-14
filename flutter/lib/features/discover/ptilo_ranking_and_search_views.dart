@@ -8,6 +8,7 @@ import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -19,7 +20,7 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 export 'package:ptilo_flutter/features/search/ptilo_search_view.dart';
 
 /// 12 维 Pixiv 榜单 + 本地热度榜无损二次筛选视图（真实瀑布流作品卡片 + 排名徽章）。
-class PtiloRankingView extends StatelessWidget {
+class PtiloRankingView extends StatefulWidget {
   const PtiloRankingView({
     super.key,
     required this.controller,
@@ -50,8 +51,56 @@ class PtiloRankingView extends StatelessWidget {
   final Widget? topBarBubble;
 
   @override
+  State<PtiloRankingView> createState() => _PtiloRankingViewState();
+}
+
+class _PtiloRankingViewState extends State<PtiloRankingView> {
+  late final PtiloFeedNavigationCoordinator _feedNav;
+  List<PtiloArtworkItem> _latestItems = const [];
+
+  String _rankingStreamKey() {
+    final c = widget.controller;
+    final datePart = c.rankingDate ?? 'latest';
+    final modePart = c.collectionFilterFor('ranking').workType;
+    return 'ranking:${c.activeRanking.apiMode}:$datePart:$modePart';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _feedNav = PtiloFeedNavigationCoordinator(
+      workspaceController: widget.controller,
+      streamKey: _rankingStreamKey(),
+      fallbackStreamKeys: [
+        'ranking:${widget.controller.activeRanking.apiMode}:all',
+      ],
+      settingsStore: widget.settingsStore,
+      itemsProvider: () => _latestItems,
+      onRequestMore: () async {
+        final before = widget.controller.filteredRankingArtworks.length;
+        await widget.controller.loadRankingFeed(
+          widget.controller.activeRanking,
+        );
+        return widget.controller.filteredRankingArtworks.length > before;
+      },
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _feedNav.syncTickerActive(context);
+  }
+
+  @override
+  void dispose() {
+    _feedNav.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final store = settingsStore;
+    final store = widget.settingsStore;
     if (store == null) return _buildContent(context);
     return ListenableBuilder(
       listenable: store,
@@ -60,9 +109,32 @@ class PtiloRankingView extends StatelessWidget {
   }
 
   Widget _buildContent(BuildContext context) {
+    final controller = widget.controller;
+    final settingsStore = widget.settingsStore;
+    final showBackButton = widget.showBackButton;
+    final onBack = widget.onBack;
+    final onSync = widget.onSync;
+    final onOpenSettings = widget.onOpenSettings;
+    final onOpenSearch = widget.onOpenSearch;
+    final onSubmitSearch = widget.onSubmitSearch;
+    final onOpenQuickReview = widget.onOpenQuickReview;
+    final topBarBubble = widget.topBarBubble;
+    final onOpenDetail = widget.onOpenDetail;
+    final onOpenArtist = widget.onOpenArtist;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final items = controller.filteredRankingArtworks;
+    _latestItems = items;
+    _feedNav.sync(
+      streamKey: _rankingStreamKey(),
+      fallbackStreamKeys: ['ranking:${controller.activeRanking.apiMode}:all'],
+      itemsProvider: () => _latestItems,
+      onRequestMore: () async {
+        final before = controller.filteredRankingArtworks.length;
+        await controller.loadRankingFeed(controller.activeRanking);
+        return controller.filteredRankingArtworks.length > before;
+      },
+    );
     final isCompact = VenireViewportScope.isCompactOf(context);
     final horizontalPad = isCompact ? 12.0 : 20.0;
 
@@ -104,9 +176,9 @@ class PtiloRankingView extends StatelessWidget {
       ),
       PtiloHeaderActionSpec(
         id: 'layout',
-        label: controller.layoutMode.label,
+        label: controller.layoutMode.normalized.label,
         icon: VenireAutoGlyphIcon.fromIconData(
-          controller.layoutMode == PtiloFeedLayoutMode.stream
+          controller.layoutMode.normalized == PtiloFeedLayoutMode.stream
               ? Icons.view_agenda_rounded
               : Icons.dashboard_rounded,
           size: 18,
@@ -120,6 +192,15 @@ class PtiloRankingView extends StatelessWidget {
         icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
         onPressed: () =>
             controller.loadRankingFeed(controller.activeRanking, refresh: true),
+      ),
+      ..._feedNav.buildHeaderActions(
+        context,
+        itemCount: items.length,
+        onLoadMore: controller.rankingNextCursor != null
+            ? () => controller.loadRankingFeed(controller.activeRanking)
+            : null,
+        defaultResumePlacement: PtiloHeaderItemPlacement.overflow,
+        defaultJumpPlacement: PtiloHeaderItemPlacement.overflow,
       ),
     ];
 
@@ -180,9 +261,11 @@ class PtiloRankingView extends StatelessWidget {
     return VenireTopEdgeRefresh(
       onRefresh: () =>
           controller.loadRankingFeed(controller.activeRanking, refresh: true),
-      child: CustomScrollView(
-        key: const ValueKey('ptilo_ranking_page'),
-        restorationId: 'ranking_scroll',
+      child: _feedNav.wrapWithPagerScope(
+        CustomScrollView(
+          controller: _feedNav.scrollController,
+          key: const ValueKey('ptilo_ranking_page'),
+          restorationId: 'ranking_scroll',
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
@@ -251,12 +334,13 @@ class PtiloRankingView extends StatelessWidget {
                       if (isCompact)
                         M3EIconButton(
                           icon: VenireAutoGlyphIcon.fromIconData(
-                            controller.layoutMode == PtiloFeedLayoutMode.stream
+                            controller.layoutMode.normalized ==
+                                    PtiloFeedLayoutMode.stream
                                 ? Icons.view_agenda_rounded
                                 : Icons.dashboard_rounded,
                             size: kPtiloActionIconSize,
                           ),
-                          semanticLabel: controller.layoutMode.label,
+                          semanticLabel: controller.layoutMode.normalized.label,
                           variant: M3EIconButtonVariant.tonal,
                           shape: M3EIconButtonShapeVariant.square,
                           size: M3EIconButtonSize.sm,
@@ -267,11 +351,11 @@ class PtiloRankingView extends StatelessWidget {
                       else
                         PtiloStandaloneActionPill(
                           icon:
-                              controller.layoutMode ==
+                              controller.layoutMode.normalized ==
                                   PtiloFeedLayoutMode.stream
                               ? Icons.view_agenda_rounded
                               : Icons.view_stream_rounded,
-                          label: controller.layoutMode.label,
+                          label: controller.layoutMode.normalized.label,
                           onTap: controller.cycleLayoutMode,
                         ),
                     ],
@@ -391,6 +475,7 @@ class PtiloRankingView extends StatelessWidget {
                       filteredCount: items.length,
                     ),
                   ],
+                  _feedNav.buildTopPromptBanner(),
                 ],
               ),
             ),
@@ -464,6 +549,7 @@ class PtiloRankingView extends StatelessWidget {
               ),
             ),
         ],
+      ),
       ),
     );
   }
@@ -545,7 +631,7 @@ Widget buildPtiloRankingFeed({
       infoStyle: controller.cardInfoStyle,
       enableMultiCarousel: controller.masonryMultiImageCarousel,
       enableDragFollow: controller.cardDragFollow,
-      aspectRatio: computePtiloAspectRatio(
+      aspectRatio: computePtiloAspectRatioOrNull(
         width: art.width,
         height: art.height,
         mode: controller.cardAspectMode,
@@ -557,7 +643,7 @@ Widget buildPtiloRankingFeed({
       onOpenArtist: () => onOpenArtist(art.artistId, art.artistName),
       onQuickDownload: () => controller.enqueueDownload(art),
     );
-    if (controller.layoutMode == PtiloFeedLayoutMode.stream) {
+    if (controller.layoutMode.normalized == PtiloFeedLayoutMode.stream) {
       return buildPtiloStandardSocialFeedSliver(
         context,
         items: items,
@@ -581,7 +667,7 @@ Widget buildPtiloRankingFeed({
     final cols = resolvePtiloWaterfallColumns(
       context,
       width: constraints.crossAxisExtent,
-      layoutMode: controller.layoutMode,
+      layoutMode: controller.layoutMode.normalized,
       densityOffset: controller.densityOffset,
     );
     return PtiloSliverMasonryGrid<PtiloArtworkItem>(

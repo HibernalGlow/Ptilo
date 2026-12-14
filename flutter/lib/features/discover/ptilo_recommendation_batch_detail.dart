@@ -232,7 +232,11 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
     }
   }
 
-  Widget _item(BuildContext context, PtiloRecommendationSnapshot item) {
+  Widget _item(
+    BuildContext context,
+    PtiloRecommendationSnapshot item, {
+    double? aspectRatio,
+  }) {
     final c = widget.controller;
     final texts = context.t.ptilo;
     if (item['type'] == _cloudPlaceholder) {
@@ -263,11 +267,13 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
         infoStyle: c.cardInfoStyle,
         enableMultiCarousel: c.masonryMultiImageCarousel,
         enableDragFollow: c.cardDragFollow,
-        aspectRatio: computePtiloAspectRatio(
-          width: art.width,
-          height: art.height,
-          mode: c.cardAspectMode,
-        ),
+        aspectRatio:
+            aspectRatio ??
+            computePtiloAspectRatioOrNull(
+              width: art.width,
+              height: art.height,
+              mode: c.cardAspectMode,
+            ),
         favoriteTags: c.favoriteTags,
         blockedTags: c.mutedTags.toSet(),
         onOpenDetail: () => widget.onOpenDetail(art),
@@ -466,7 +472,9 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
             ],
           ),
           if (_isPictures &&
-              widget.controller.collectionFilterFor(_filterScopeKey).isActive) ...[
+              widget.controller
+                  .collectionFilterFor(_filterScopeKey)
+                  .isActive) ...[
             const SizedBox(height: 8),
             PtiloCollectionActiveFilterChips(
               controller: widget.controller,
@@ -540,7 +548,8 @@ class _BatchDetailState extends State<_PtiloRecommendationBatchDetail> {
               childAspectRatio: .8,
             ),
             delegate: SliverChildBuilderDelegate(
-              (context, index) => _item(context, visibleItems[index]),
+              (context, index) =>
+                  _item(context, visibleItems[index], aspectRatio: .8),
               childCount: visibleItems.length,
             ),
           );

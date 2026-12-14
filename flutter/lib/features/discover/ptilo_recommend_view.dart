@@ -11,6 +11,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_paging.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
@@ -73,6 +74,43 @@ class PtiloRecommendView extends StatefulWidget {
 
 class _PtiloRecommendViewState extends State<PtiloRecommendView> {
   int _pageIndex = 0;
+  late final PtiloFeedNavigationCoordinator _feedNav;
+  List<PtiloArtworkItem> _latestWorks = const [];
+
+  String _recommendStreamKey(PtiloMediaLens lens) => switch (lens) {
+    PtiloMediaLens.all => 'recommend:all',
+    PtiloMediaLens.novel => 'recommend:novel',
+    _ => 'recommend:illust',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _feedNav = PtiloFeedNavigationCoordinator(
+      workspaceController: widget.controller,
+      streamKey: _recommendStreamKey(widget.controller.mediaLens),
+      fallbackStreamKeys: const ['recommend:all'],
+      settingsStore: widget.settingsStore,
+      itemsProvider: () => _latestWorks,
+      onRequestMore: () async {
+        final before = widget.controller.visibleFeedArtworks.length;
+        await widget.controller.loadRecommendFeed();
+        return widget.controller.visibleFeedArtworks.length > before;
+      },
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _feedNav.syncTickerActive(context);
+  }
+
+  @override
+  void dispose() {
+    _feedNav.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +126,17 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
     final c = widget.controller;
     final store = widget.settingsStore;
     final works = c.visibleFeedArtworks;
+    _latestWorks = works;
+    _feedNav.sync(
+      streamKey: _recommendStreamKey(c.mediaLens),
+      fallbackStreamKeys: const ['recommend:all'],
+      itemsProvider: () => _latestWorks,
+      onRequestMore: () async {
+        final before = c.visibleFeedArtworks.length;
+        await c.loadRecommendFeed();
+        return c.visibleFeedArtworks.length > before;
+      },
+    );
     final rankStripItems =
         (c.rankingItems.isNotEmpty ? c.rankingItems : c.activeHotShelfList)
             .take(12)
@@ -138,12 +187,19 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                 refresh: true,
               )
             : c.loadRecommendFeed(refresh: true),
-        child: CustomScrollView(
-          key: const ValueKey('ptilo_recommend_page'),
-          restorationId: 'desktop_scroll',
+        child: _feedNav.wrapWithPagerScope(
+          CustomScrollView(
+            controller: _feedNav.scrollController,
+            key: const ValueKey('ptilo_recommend_page'),
+            restorationId: 'desktop_scroll',
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, kPtiloDesktopHeaderInset, 20, 12),
+              padding: const EdgeInsets.fromLTRB(
+                20,
+                kPtiloDesktopHeaderInset,
+                20,
+                12,
+              ),
               sliver: SliverToBoxAdapter(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
@@ -188,7 +244,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                           label: '切换布局',
                           tooltip: '切换布局（长按调整密度）',
                           icon: PtiloVectorIcon(
-                            c.layoutMode == PtiloFeedLayoutMode.grid
+                            c.layoutMode.normalized == PtiloFeedLayoutMode.grid
                                 ? PtiloVectorIconData.gridView
                                 : PtiloVectorIconData.listView,
                             size: 18,
@@ -256,6 +312,18 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                         ),
                         defaultPlacement: PtiloHeaderItemPlacement.overflow,
                       ),
+                      if (effectivePage == 0 && !isNovelLens)
+                        ..._feedNav.buildHeaderActions(
+                          context,
+                          itemCount: works.length,
+                          onLoadMore: c.recommendNextCursor != null
+                              ? () => c.loadRecommendFeed()
+                              : null,
+                          defaultResumePlacement:
+                              PtiloHeaderItemPlacement.overflow,
+                          defaultJumpPlacement:
+                              PtiloHeaderItemPlacement.overflow,
+                        ),
                     ];
 
                     final extraOverflow = <VenireMoreMenuItem>[
@@ -309,7 +377,9 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const PtiloPageBadge(PtiloTopBarPageIds.recommend),
+                              const PtiloPageBadge(
+                                PtiloTopBarPageIds.recommend,
+                              ),
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
@@ -357,6 +427,14 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
                     ),
                   ),
                 ),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                sliver: SliverToBoxAdapter(
+                  child: _feedNav.buildTopPromptBanner(
+                    padding: const EdgeInsets.only(bottom: 10),
+                  ),
+                ),
+              ),
               if (rankStripItems.isNotEmpty)
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
@@ -415,6 +493,7 @@ class _PtiloRecommendViewState extends State<PtiloRecommendView> {
               ],
             ],
           ],
+        ),
         ),
       ),
     );
@@ -779,10 +858,10 @@ Widget buildPtiloRecommendationFeed({
           infoStyle: c.cardInfoStyle,
           enableMultiCarousel: c.masonryMultiImageCarousel,
           enableDragFollow: c.cardDragFollow,
-          aspectRatio: computePtiloAspectRatio(
+          aspectRatio: computePtiloAspectRatioOrNull(
             width: art.width,
             height: art.height,
-            mode: c.layoutMode == PtiloFeedLayoutMode.grid
+            mode: c.layoutMode.normalized == PtiloFeedLayoutMode.grid
                 ? PtiloCardAspectMode.portrait
                 : c.cardAspectMode,
           ),
@@ -804,7 +883,7 @@ Widget buildPtiloRecommendationFeed({
         ),
       ],
     );
-    if (c.layoutMode == PtiloFeedLayoutMode.stream) {
+    if (c.layoutMode.normalized == PtiloFeedLayoutMode.stream) {
       return buildPtiloStandardSocialFeedSliver(
         context,
         items: works,
@@ -840,7 +919,7 @@ Widget buildPtiloRecommendationFeed({
     final cols = resolvePtiloWaterfallColumns(
       context,
       width: constraints.crossAxisExtent,
-      layoutMode: c.layoutMode,
+      layoutMode: c.layoutMode.normalized,
       densityOffset: c.densityOffset,
     );
     return PtiloSliverMasonryGrid<PtiloArtworkItem>(

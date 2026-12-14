@@ -70,10 +70,39 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
       scopeKey: subScopeKey,
       items: rawItems,
     );
+    _subChannelItems = items;
+    Future<bool> loadSubMore() async {
+      final before = rawItems.length;
+      switch (channel) {
+        case PtiloDiscoverChannel.ranking:
+          await c.loadRankingFeed(_rankingPeriod.dimension);
+        case PtiloDiscoverChannel.recommend:
+          await c.loadRecommendFeed();
+        case PtiloDiscoverChannel.following:
+          await c.loadFollowingFeed();
+        case PtiloDiscoverChannel.latest:
+          await c.hydrateFromBackend();
+      }
+      return switch (channel) {
+            PtiloDiscoverChannel.ranking => c.rankingItems.length,
+            PtiloDiscoverChannel.recommend => c.visibleFeedArtworks.length,
+            PtiloDiscoverChannel.following => c.activeFollowingList.length,
+            PtiloDiscoverChannel.latest => c.discoverNewItems.length,
+          } >
+          before;
+    }
 
-    return CustomScrollView(
-      key: const ValueKey('ptilo_discover_subchannel_page'),
-      restorationId: 'channel_${channel.name}_scroll',
+    _subFeedNav.sync(
+      streamKey: _subChannelStreamKey(channel),
+      itemsProvider: () => _subChannelItems,
+      onRequestMore: loadSubMore,
+    );
+
+    return _subFeedNav.wrapWithPagerScope(
+      CustomScrollView(
+        controller: _subFeedNav.scrollController,
+        key: const ValueKey('ptilo_discover_subchannel_page'),
+        restorationId: 'channel_${channel.name}_scroll',
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -220,7 +249,8 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
                           ),
                           ConnectedButtonItem(
                             icon: PtiloVectorIcon(
-                              c.layoutMode == PtiloFeedLayoutMode.grid
+                              c.layoutMode.normalized ==
+                                      PtiloFeedLayoutMode.grid
                                   ? PtiloVectorIconData.gridView
                                   : PtiloVectorIconData.listView,
                               size: 18,
@@ -248,6 +278,24 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
                                 c.hydrateFromBackend(),
                             },
                           ),
+                        ],
+                        overflowMenuItems: [
+                          for (final spec in _subFeedNav.buildHeaderActions(
+                            context,
+                            itemCount: items.length,
+                            onLoadMore: loadSubMore,
+                            defaultResumePlacement:
+                                PtiloHeaderItemPlacement.overflow,
+                            defaultJumpPlacement:
+                                PtiloHeaderItemPlacement.overflow,
+                          ))
+                            VenireMoreMenuItem(
+                              key: spec.key,
+                              leading: spec.icon,
+                              label: spec.label,
+                              checked: spec.selected ? true : null,
+                              onPressed: spec.enabled ? spec.onPressed : null,
+                            ),
                         ],
                       ),
                     ];
@@ -360,6 +408,7 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
                     filteredCount: items.length,
                   ),
                 ],
+                _subFeedNav.buildTopPromptBanner(),
               ],
             ),
           ),
@@ -380,7 +429,7 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
                 infoStyle: c.cardInfoStyle,
                 enableMultiCarousel: c.masonryMultiImageCarousel,
                 enableDragFollow: c.cardDragFollow,
-                aspectRatio: computePtiloAspectRatio(
+                aspectRatio: computePtiloAspectRatioOrNull(
                   width: art.width,
                   height: art.height,
                   mode: c.cardAspectMode,
@@ -399,7 +448,7 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
                     : c.addMuteTag(tag),
                 onSearchTagFromMenu: widget.onOpenTagSearch,
               );
-              if (c.layoutMode == PtiloFeedLayoutMode.stream) {
+              if (c.layoutMode.normalized == PtiloFeedLayoutMode.stream) {
                 return buildPtiloStandardSocialFeedSliver(
                   context,
                   items: items,
@@ -429,7 +478,7 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
               final cols = resolvePtiloWaterfallColumns(
                 context,
                 width: constraints.crossAxisExtent,
-                layoutMode: c.layoutMode,
+                layoutMode: c.layoutMode.normalized,
                 densityOffset: c.densityOffset,
               );
               return PtiloSliverMasonryGrid<PtiloArtworkItem>(
@@ -470,6 +519,7 @@ extension _PtiloDiscoverSubChannel on _PtiloDiscoverViewState {
           ),
         ),
       ],
+      ),
     );
   }
 }

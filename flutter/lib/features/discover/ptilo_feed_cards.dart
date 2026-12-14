@@ -109,6 +109,43 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
   final PageStorageBucket _carouselStorage = PageStorageBucket();
   late final CarouselController _carouselController;
   int _activePage = 0;
+  double? _resolvedAspectRatio;
+
+  bool get _needsIntrinsicAspect =>
+      widget.aspectRatio == null && !widget.artwork.hasKnownDimensions;
+
+  double get _effectiveAspectRatio {
+    final explicit = widget.aspectRatio;
+    if (explicit != null && explicit > 0) return explicit;
+    final known = widget.artwork.intrinsicAspectRatio;
+    if (known != null) {
+      return computePtiloAspectRatio(
+        width: widget.artwork.width,
+        height: widget.artwork.height,
+        mode: PtiloCardAspectMode.masonry,
+      );
+    }
+    return _resolvedAspectRatio ?? 0.82;
+  }
+
+  void _handleImageSize(Size size) {
+    if (widget.aspectRatio != null ||
+        widget.artwork.hasKnownDimensions ||
+        _resolvedAspectRatio != null ||
+        size.width <= 0 ||
+        size.height <= 0) {
+      return;
+    }
+    final ratio = computePtiloAspectRatio(
+      width: size.width.round(),
+      height: size.height.round(),
+      mode: PtiloCardAspectMode.masonry,
+    );
+    Future.microtask(() {
+      if (!mounted || _resolvedAspectRatio != null) return;
+      setState(() => _resolvedAspectRatio = ratio);
+    });
+  }
 
   @override
   void initState() {
@@ -123,6 +160,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
     if (oldWidget.artwork.id != widget.artwork.id ||
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
       _activePage = 0;
+      _resolvedAspectRatio = null;
       if (_carouselController.hasClients) {
         _carouselController.jumpTo(0);
       }
@@ -189,20 +227,21 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
           final containerHeight = constraints.hasBoundedHeight
               ? constraints.maxHeight
               : 200.0;
-          final effectiveRatio = widget.aspectRatio ?? art.aspectRatio;
+          final effectiveRatio = _effectiveAspectRatio;
           final isLandscape = effectiveRatio > 1.02;
           final isConstrainedHeight = containerHeight < 168.0;
           final isTightCard = isLandscape || isConstrainedHeight;
           final hasTopBadges =
-              widget.rankAction != null || cardInfo.showBadges &&
-              (widget.rankBadge != null ||
-                  art.isAnimatedGif ||
-                  art.pageCount > 1 ||
-                  mediaUrls.length > 1 ||
-                  art.seriesId != null ||
-                  art.isAi ||
-                  art.isR18 ||
-                  widget.isKept);
+              widget.rankAction != null ||
+              cardInfo.showBadges &&
+                  (widget.rankBadge != null ||
+                      art.isAnimatedGif ||
+                      art.pageCount > 1 ||
+                      mediaUrls.length > 1 ||
+                      art.seriesId != null ||
+                      art.isAi ||
+                      art.isR18 ||
+                      widget.isKept);
           final topReservedHeight = hasTopBadges ? 30.0 : 0.0;
           final minSafeClearance = (containerHeight * 0.35).clamp(
             44.0,
@@ -225,62 +264,65 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                   bucket: _carouselStorage,
                   child: CarouselView.weighted(
                     controller: _carouselController,
-                  flexWeights: constraints.maxWidth >= 112
-                      ? const [8, 2]
-                      : const [1],
-                  consumeMaxWeight: true,
-                  itemSnapping: true,
-                  padding: constraints.maxWidth >= 112
-                      ? const EdgeInsets.only(right: 4)
-                      : EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: constraints.maxWidth >= 112
-                        ? BorderRadius.circular(14)
-                        : BorderRadius.zero,
-                  ),
-                  onTap: (idx) {
-                    if (idx != _activePage) {
-                      setState(() => _activePage = idx);
-                      return;
-                    }
-                    if (widget.onOpenPage != null) {
-                      widget.onOpenPage!(idx);
-                    } else {
-                      widget.onOpenDetail();
-                    }
-                  },
-                  children: [
-                    // CarouselView 离屏缓存为 0，离屏页立即销毁；保活当前页前后 N 页，
-                    // 避免滑回时图片重建闪烁，窗口外仍正常回收控制内存。
-                    for (var i = 0; i < cardUrls.length; i++)
-                      VenireCarouselKeepAlive(
-                        // 固定保活：动态切换 keepAlive 会在 CarouselView 布局期改写 KeepAlive parentData，
-                        // 触发 semantics.parentDataDirty 断言刷屏并导致搜索结果页黑屏。
-                        child: RepaintBoundary(
-                          child: OverflowBox(
-                            minWidth: constraints.maxWidth >= 112
-                                ? constraints.maxWidth * 0.8
-                                : constraints.maxWidth,
-                            maxWidth: constraints.maxWidth >= 112
-                                ? constraints.maxWidth * 0.8
-                                : constraints.maxWidth,
-                            alignment: Alignment.center,
-                            child: PtiloAsyncImage(
-                              isThumbnail: true,
-                              decodeLogicalWidth: constraints.maxWidth,
-                              url: cardUrls[i],
-                              client: widget.client,
-                              fit: BoxFit.cover,
-                              headers: art.mediaHeaders.isEmpty
-                                  ? null
-                                  : art.mediaHeaders,
-                              fallbackTopColor: art.topColor,
-                              fallbackBottomColor: art.bottomColor,
+                    flexWeights: constraints.maxWidth >= 112
+                        ? const [8, 2]
+                        : const [1],
+                    consumeMaxWeight: true,
+                    itemSnapping: true,
+                    padding: constraints.maxWidth >= 112
+                        ? const EdgeInsets.only(right: 4)
+                        : EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: constraints.maxWidth >= 112
+                          ? BorderRadius.circular(14)
+                          : BorderRadius.zero,
+                    ),
+                    onTap: (idx) {
+                      if (idx != _activePage) {
+                        setState(() => _activePage = idx);
+                        return;
+                      }
+                      if (widget.onOpenPage != null) {
+                        widget.onOpenPage!(idx);
+                      } else {
+                        widget.onOpenDetail();
+                      }
+                    },
+                    children: [
+                      // CarouselView 离屏缓存为 0，离屏页立即销毁；保活当前页前后 N 页，
+                      // 避免滑回时图片重建闪烁，窗口外仍正常回收控制内存。
+                      for (var i = 0; i < cardUrls.length; i++)
+                        VenireCarouselKeepAlive(
+                          // 固定保活：动态切换 keepAlive 会在 CarouselView 布局期改写 KeepAlive parentData，
+                          // 触发 semantics.parentDataDirty 断言刷屏并导致搜索结果页黑屏。
+                          child: RepaintBoundary(
+                            child: OverflowBox(
+                              minWidth: constraints.maxWidth >= 112
+                                  ? constraints.maxWidth * 0.8
+                                  : constraints.maxWidth,
+                              maxWidth: constraints.maxWidth >= 112
+                                  ? constraints.maxWidth * 0.8
+                                  : constraints.maxWidth,
+                              alignment: Alignment.center,
+                              child: PtiloAsyncImage(
+                                isThumbnail: true,
+                                decodeLogicalWidth: constraints.maxWidth,
+                                url: cardUrls[i],
+                                client: widget.client,
+                                fit: BoxFit.cover,
+                                onImageSize: i == 0 && _needsIntrinsicAspect
+                                    ? _handleImageSize
+                                    : null,
+                                headers: art.mediaHeaders.isEmpty
+                                    ? null
+                                    : art.mediaHeaders,
+                                fallbackTopColor: art.topColor,
+                                fallbackBottomColor: art.bottomColor,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
                   ),
                 )
               else
@@ -289,6 +331,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                   url: art.cardThumbnailUrl,
                   client: widget.client,
                   fit: BoxFit.cover,
+                  onImageSize: _needsIntrinsicAspect ? _handleImageSize : null,
                   headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
                   fallbackTopColor: art.topColor,
                   fallbackBottomColor: art.bottomColor,
@@ -311,11 +354,15 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                   ),
                 ),
               // 顶部角标组（排名 / 页数 / 系列 / AI / R-18）
-              if (cardInfo.showBadges || isPreviewing || widget.rankAction != null)
+              if (cardInfo.showBadges ||
+                  isPreviewing ||
+                  widget.rankAction != null)
                 Positioned(
                   top: badgeInset,
                   left: badgeInset,
-                  right: widget.rankAction == null ? null : badgeInset + (widget.isKept ? 29 : 0),
+                  right: widget.rankAction == null
+                      ? null
+                      : badgeInset + (widget.isKept ? 29 : 0),
                   child: IgnorePointer(
                     ignoring: !isPreviewing && widget.rankAction == null,
                     child: VenireSettingAnchor(
@@ -328,8 +375,11 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                               useCarousel: useCarousel,
                             )
                           : widget.rankAction != null
-                            ? Align(alignment: Alignment.topLeft, child: widget.rankAction)
-                            : const _PreviewHiddenAnchorSlot(
+                          ? Align(
+                              alignment: Alignment.topLeft,
+                              child: widget.rankAction,
+                            )
+                          : const _PreviewHiddenAnchorSlot(
                               label: '3P',
                               onDark: true,
                             ),
@@ -456,13 +506,25 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
     }
 
     // 强制瀑布流图片容器最小高度 144dp，确保宽图卡片在窄列中仍能保住画面中央净空。
-    final rawMediaBox = widget.aspectRatio != null
-        ? ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 144),
-            child: AspectRatio(
-              aspectRatio: widget.aspectRatio!,
-              child: buildImageArea(),
-            ),
+    final rawMediaBox =
+        widget.aspectRatio != null ||
+            _needsIntrinsicAspect ||
+            _resolvedAspectRatio != null
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              final ratioBox = AspectRatio(
+                aspectRatio: _effectiveAspectRatio,
+                child: buildImageArea(),
+              );
+              // 瀑布流父级高度无界时保留原版 144dp 最小画面净空；
+              // 等高网格已给出匹配的紧约束，再加最小高度会溢出格子。
+              return constraints.hasBoundedHeight
+                  ? ratioBox
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 144),
+                      child: ratioBox,
+                    );
+            },
           )
         : buildImageArea();
     final mediaBox = VenireSharedOriginAnchor(
@@ -537,7 +599,9 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
         ),
       ),
     );
-    final draggable = isPreviewing ? wrappedCard : wrapArtworkDrag(art, widget.client, wrappedCard);
+    final draggable = isPreviewing
+        ? wrappedCard
+        : wrapArtworkDrag(art, widget.client, wrappedCard);
     if (!widget.enableHoverMagnifier || !cardInfo.masonryHoverMagnifier) {
       return draggable;
     }

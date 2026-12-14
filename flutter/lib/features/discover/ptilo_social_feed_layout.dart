@@ -152,6 +152,7 @@ Widget buildPtiloSocialFeedSliver(
             pageCount: items.length,
             itemCount: items.length,
             modeLabel: 'social_single',
+            pageItemStarts: [for (var i = 0; i < items.length; i++) i],
             pageBuilder: (ctx, idx, _) =>
                 _constrainSocialPost(buildPost(items[idx])),
           ),
@@ -170,6 +171,7 @@ Widget buildPtiloSocialFeedSliver(
             pageCount: rows.length,
             itemCount: items.length,
             modeLabel: 'social_double',
+            pageItemStarts: rowStarts,
             pageRangeLabelBuilder: (idx) {
               final start = rowStarts[idx] + 1;
               final end = rowStarts[idx] + rows[idx].length;
@@ -220,6 +222,7 @@ Widget buildPtiloSocialFeedSliver(
             pageCount: pages.length,
             itemCount: items.length,
             modeLabel: 'social_merged',
+            pageItemStarts: pageItemStarts,
             pageRangeLabelBuilder: (idx) {
               final count = pages[idx].fold<int>(0, (s, g) => s + g.length);
               final start = pageItemStarts[idx] + 1;
