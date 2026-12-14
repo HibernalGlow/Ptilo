@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
-import 'package:venire_source_contracts/venire_source_contracts.dart' show MediaWork;
+import 'package:venire_source_contracts/venire_source_contracts.dart'
+    show MediaWork;
 
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 
@@ -235,8 +236,8 @@ final class PtiloArtworkItem {
       artistId: artistKey,
       artistName: dto.authorName,
       translatedArtistName: dto.authorName,
-      width: dto.width > 0 ? dto.width : 900,
-      height: dto.height > 0 ? dto.height : 1200,
+      width: dto.width > 0 ? dto.width : 0,
+      height: dto.height > 0 ? dto.height : 0,
       pageCount: dto.pageCount > 0 ? dto.pageCount : 1,
       bookmarkCount: dto.totalBookmarks,
       tags: dto.tags,
@@ -298,8 +299,8 @@ final class PtiloArtworkItem {
       artistId: artistKey,
       artistName: dto.authorName,
       translatedArtistName: dto.authorName,
-      width: 900,
-      height: 1200,
+      width: 0,
+      height: 0,
       pageCount: 1,
       bookmarkCount: dto.totalBookmarks,
       tags: dto.tags,
@@ -375,7 +376,12 @@ final class PtiloArtworkItem {
     return int.tryParse(raw) ?? 0;
   }
 
-  double get aspectRatio => height > 0 ? width / height : 0.78;
+  bool get hasKnownDimensions => width > 0 && height > 0;
+
+  double? get intrinsicAspectRatio =>
+      hasKnownDimensions ? width / height : null;
+
+  double get aspectRatio => intrinsicAspectRatio ?? 0.78;
 
   /// 是否为动图作品（Pixiv Ugoira 或外站 `.gif` 动图）。
   bool get isAnimatedGif {

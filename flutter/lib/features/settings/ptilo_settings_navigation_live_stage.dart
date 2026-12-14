@@ -126,6 +126,12 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
       'navigation.floatingStageStyle',
       'floating',
     );
+    final singleBubbleFullscreen =
+        _store
+            .stringValue('navigation.singleBubbleWindowMode', 'FULLSCREEN')
+            .trim()
+            .toUpperCase() !=
+        'FLOATING';
     final restoreBubbles = _store.boolValue(
       'navigation.restoreBubblesOnStartup',
       true,
@@ -723,6 +729,18 @@ class _PtiloNavigationLiveStageState extends State<PtiloNavigationLiveStage> {
                       _store.setValue(
                         'navigation.tagSearchInBubble',
                         !_store.boolValue('navigation.tagSearchInBubble', true),
+                      ),
+                    ),
+                  ),
+                  PtiloExpressiveToggleChip(
+                    label: ptiloL10n(context, '单气泡全屏', 'Fullscreen Alone'),
+                    icon: Icons.fullscreen_rounded,
+                    selected: singleBubbleFullscreen,
+                    accentColor: scheme.secondary,
+                    onTap: () => unawaited(
+                      _store.setValue(
+                        'navigation.singleBubbleWindowMode',
+                        singleBubbleFullscreen ? 'FLOATING' : 'FULLSCREEN',
                       ),
                     ),
                   ),

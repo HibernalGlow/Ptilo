@@ -17,6 +17,15 @@ extension PtiloWorkspaceRustReviewBubbles on PtiloWorkspaceController {
     if (changed && !_disposed) _notifyWorkspaceListeners();
   }
 
+  /// 同步「多气泡减少到单气泡」时的窗口模式；`FLOATING` 以外一律按全屏。
+  void setSingleBubbleWindowMode(String rawMode) {
+    bubbles.setSingleBubbleWindowMode(
+      rawMode.trim().toUpperCase() == 'FLOATING'
+          ? WorkspaceWindowMode.floating
+          : WorkspaceWindowMode.fullscreen,
+    );
+  }
+
   /// 账号切换或冷启动后恢复气泡；若开关关闭则跳过恢复且不覆盖已有持久化快照。
   Future<void> syncBubblesForActiveAccount() async {
     if (!client.isLiveKotlinDaemon) return;

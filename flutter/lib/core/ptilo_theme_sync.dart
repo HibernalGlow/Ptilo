@@ -542,6 +542,9 @@ void applyHydratedSettingsToController({
   controller.setRestoreBubblesOnStartup(
     settingsStore.boolValue('navigation.restoreBubblesOnStartup', true),
   );
+  controller.setSingleBubbleWindowMode(
+    settingsStore.stringValue('navigation.singleBubbleWindowMode', 'FULLSCREEN'),
+  );
   PtiloQuickReviewControlConfigStore.instance.syncFromSettingsStore(
     settingsStore,
   );
