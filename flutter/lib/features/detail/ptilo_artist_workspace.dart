@@ -13,7 +13,7 @@ enum _ArtistWorkspaceTab {
   announcements;
 
   static const pixivTabs = [all, illustrations, manga, novels, bookmarks, info];
-  static const creatorTabs = [illustrations, tags, links, announcements];
+  static const creatorTabs = [illustrations, tags, links, announcements, info];
 
   bool get showsArtwork =>
       this == all ||
@@ -95,7 +95,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       ? _ArtistWorkspaceTab.pixivTabs
       : _isCreator
       ? _ArtistWorkspaceTab.creatorTabs
-      : const [_ArtistWorkspaceTab.illustrations];
+      : const [_ArtistWorkspaceTab.illustrations, _ArtistWorkspaceTab.info];
 
   _ArtistWorkspaceTab get _activeTab {
     final tabs = _availableTabs;
@@ -119,6 +119,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         (_controller.artistNovelsCache[_artistId]?.isNotEmpty ?? false)) {
       return false;
     }
+    if (_controller.isArtistIdentityLoading(_artistId)) return false;
     if (_controller.artistMix(_artistId).handles.length > 1) return false;
     return true;
   }
@@ -183,6 +184,17 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
       _autoRedirectedToBookmarks = false;
       _pendingAutoBookmarksLoad = false;
     }
+    if (_autoRedirectedToBookmarks &&
+        !_userSelectedTab &&
+        _tab == _ArtistWorkspaceTab.bookmarks &&
+        _controller.artistMix(_artistId).handles.length > 1) {
+      _tab = _ArtistWorkspaceTab.all;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        widget.onTabChanged(_ArtistWorkspaceTab.all);
+        _loadTab();
+      });
+    }
     if (_shouldAutoSwitchToBookmarks) {
       _scheduleAutoBookmarksRedirect();
     }
@@ -241,6 +253,11 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final c = _controller;
     // Refresh the profile together with the default artwork feed.
     c.loadArtistWorkspace(_artistId, forceRefresh: true);
+    c.resolveArtistIdentity(
+      _artistId,
+      name: widget.workspace.displayTitle,
+      forceRefresh: true,
+    );
     setState(() {});
     _loadTab(refresh: true);
   }
@@ -285,8 +302,37 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         service: handle.service,
         creatorId: handle.creatorId,
         name: widget.workspace.displayTitle,
+        pixivUserId: _controller.resolvedPixivUserIdForArtist(_artistId),
         isFavorite: _controller.followedArtistIds.contains(_artistId),
         onToggleFavorite: _toggleFollow,
+        onOpenPixiv: (uid) => _controller.openPixivForExternalArtist(
+          _artistId,
+          displayName: widget.workspace.displayTitle,
+          explicitPixivUserId: uid,
+        ),
+        onOpenLinkedCreator: (url) {
+          final match = RegExp(
+            r'pixiv\.net/(?:[a-z]{2}/)?users/(\d+)|member(?:_illust)?\.php\?id=(\d+)',
+          ).firstMatch(url);
+          final uid = match?.group(1) ?? match?.group(2);
+          if (uid != null && uid.isNotEmpty) {
+            _controller.openPixivForExternalArtist(
+              _artistId,
+              displayName: widget.workspace.displayTitle,
+              explicitPixivUserId: uid,
+            );
+          } else {
+            _controller.openExternalUrl(url);
+          }
+        },
+        onReportCreatorMetadata: (bio, urls, aliases) =>
+            _controller.reportExternalCreatorMetadata(
+              _artistId,
+              displayName: widget.workspace.displayTitle,
+              bio: bio,
+              urls: urls,
+              aliases: aliases,
+            ),
         // 点作品直接走 Ptilo 现有的气泡详情页，与 Pixiv 画师页同一路径。
         onOpenWork: (work, _) {
           if (work is! MediaWork) return;
@@ -336,22 +382,29 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     final rawNovels = (isAll || tab == _ArtistWorkspaceTab.novels)
         ? c.artistNovelsCache[_artistId] ?? const <PtiloArtworkItem>[]
         : const <PtiloArtworkItem>[];
+    final mix = c.artistMix(_artistId);
     final mixed =
-        c.artistMix(_artistId).handles.length > 1 &&
+        mix.handles.length > 1 &&
         (isAll || tab == _ArtistWorkspaceTab.illustrations);
-    final rawWorks = mixed
-        ? c.artistMixVisible(_artistId)
-        : switch (tab) {
-            _ArtistWorkspaceTab.all => {
-              for (final art in [...widget.illustrations, ...manga])
-                art.id: art,
-            }.values.toList(),
-            _ArtistWorkspaceTab.illustrations => widget.illustrations,
-            _ArtistWorkspaceTab.manga => manga,
-            _ArtistWorkspaceTab.bookmarks =>
-              c.artistBookmarksCache[_artistId] ?? const <PtiloArtworkItem>[],
-            _ => const <PtiloArtworkItem>[],
-          };
+    final fallbackWorks = switch (tab) {
+      _ArtistWorkspaceTab.all => {
+        for (final art in [...widget.illustrations, ...manga]) art.id: art,
+      }.values.toList(),
+      _ArtistWorkspaceTab.illustrations => widget.illustrations,
+      _ArtistWorkspaceTab.manga => manga,
+      _ArtistWorkspaceTab.bookmarks =>
+        c.artistBookmarksCache[_artistId] ?? const <PtiloArtworkItem>[],
+      _ => const <PtiloArtworkItem>[],
+    };
+    final mixVisible = mixed ? c.artistMixVisible(_artistId) : const <PtiloArtworkItem>[];
+    final useMix = mixed &&
+        (mixVisible.isNotEmpty ||
+            mix.items.isNotEmpty ||
+            mix.loading ||
+            mix.query.isNotEmpty ||
+            mix.favoritesOnly ||
+            mix.focused != null);
+    final rawWorks = useMix ? mixVisible : fallbackWorks;
     final section = tab.externalSection;
     final sectionItems = section == null
         ? const <Map<String, Object?>>[]
@@ -405,7 +458,9 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
         (failedSections.isNotEmpty ||
             ((isAll || tab == _ArtistWorkspaceTab.illustrations) &&
                 !c.artistIllustsCache.containsKey(_artistId)) ||
-            (tab == _ArtistWorkspaceTab.info && _profile == null) ||
+            (tab == _ArtistWorkspaceTab.info &&
+                external == null &&
+                _profile == null) ||
             (section != null && c.hasExternalArtistFailed(_artistId, section)));
 
     return Stack(
@@ -448,6 +503,16 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                         followed: c.followedArtistIds.contains(_artistId),
                         followBusy: _followBusy,
                         isExternal: external != null,
+                        identity: c.artistIdentity(_artistId),
+                        resolvedPixivUserId: external != null
+                            ? c.resolvedPixivUserIdForArtist(_artistId)
+                            : null,
+                        onOpenPixiv: external != null
+                            ? () => c.openPixivForExternalArtist(
+                                _artistId,
+                                displayName: widget.workspace.displayTitle,
+                              )
+                            : null,
                         fallbackArtworkUrl: widget.illustrations.isNotEmpty
                             ? widget.illustrations.first.cardThumbnailUrl
                             : (rawWorks.isNotEmpty
@@ -457,8 +522,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                             (_profile == null && external == null)
                             ? null
                             : _toggleFollow,
-                        onOpenInfoTab:
-                            external == null && tab != _ArtistWorkspaceTab.info
+                        onOpenInfoTab: tab != _ArtistWorkspaceTab.info
                             ? () => _selectTab(_ArtistWorkspaceTab.info)
                             : null,
                       ),
@@ -508,12 +572,26 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                           child: _selectionBar(filteredItems, selectedWorks),
                         ),
                       ),
-                    if (tab == _ArtistWorkspaceTab.info && _profile != null)
+                    if (tab == _ArtistWorkspaceTab.info &&
+                        (_profile != null || external != null))
                       SliverToBoxAdapter(
                         child: _PtiloArtistWorkspaceProfile(
                           key: ValueKey(_id),
-                          profile: _profile!,
+                          profile: _profile,
                           controller: c,
+                          artistId: _artistId,
+                          displayName: widget.workspace.displayTitle,
+                          identity: c.artistIdentity(_artistId),
+                          identityLoading: c.isArtistIdentityLoading(_artistId),
+                          resolvedPixivUserId: external != null
+                              ? c.resolvedPixivUserIdForArtist(_artistId)
+                              : null,
+                          onOpenPixiv: external != null
+                              ? () => c.openPixivForExternalArtist(
+                                  _artistId,
+                                  displayName: widget.workspace.displayTitle,
+                                )
+                              : null,
                           showHeaderCard: false,
                         ),
                       ),
@@ -593,7 +671,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                             novels.isEmpty &&
                             sectionItems.isEmpty &&
                             (tab != _ArtistWorkspaceTab.info ||
-                                _profile == null)))
+                                (external == null && _profile == null))))
                       SliverToBoxAdapter(
                         child: _status(loading: loading, failed: failed),
                       ),

@@ -22,12 +22,12 @@ extension _PtiloArtistWorkspaceGridExt on _PtiloArtistWorkspaceState {
         enableMultiCarousel: !_selecting && c.masonryMultiImageCarousel,
         enableDragFollow: c.cardDragFollow,
         aspectRatio: switch (layout) {
-          PtiloFeedLayoutMode.masonry => computePtiloAspectRatio(
+          PtiloFeedLayoutMode.masonry => computePtiloAspectRatioOrNull(
             width: art.width,
             height: art.height,
             mode: c.cardAspectMode,
           ),
-          PtiloFeedLayoutMode.grid => 1,
+          PtiloFeedLayoutMode.grid => 1.0,
           PtiloFeedLayoutMode.stream => 1.35,
         },
         metaBadge: ptiloArtistMixAlsoOnBadge(context, c, _artistId, art),
@@ -192,6 +192,28 @@ extension _PtiloArtistWorkspaceGridExt on _PtiloArtistWorkspaceState {
       _ArtistWorkspaceTab.links => pick(const ['url', 'service']),
       _ => pick(const ['published', 'added', 'date']),
     };
+    final linkUrl = pick(const ['url']);
+    final linkService = pick(const ['service'])?.toLowerCase();
+    final linkId = pick(const ['id']);
+    VoidCallback? onTap;
+    if (tab == _ArtistWorkspaceTab.tags) {
+      onTap = () {
+        _controller.setArtistTagFilter(_id, title);
+        _selectTab(_ArtistWorkspaceTab.illustrations);
+      };
+    } else if (tab == _ArtistWorkspaceTab.links) {
+      if (linkService == 'fanbox' &&
+          linkId != null &&
+          RegExp(r'^\d+$').hasMatch(linkId)) {
+        onTap = () => _controller.openPixivForExternalArtist(
+          _artistId,
+          displayName: title,
+          explicitPixivUserId: linkId,
+        );
+      } else if (linkUrl != null && linkUrl.isNotEmpty) {
+        onTap = () => _controller.openExternalUrl(linkUrl);
+      }
+    }
     return VenireSurfaceCard(
       padding: EdgeInsets.zero,
       margin: EdgeInsets.zero,
@@ -202,12 +224,7 @@ extension _PtiloArtistWorkspaceGridExt on _PtiloArtistWorkspaceState {
         subtitle: subtitle == null || subtitle == title
             ? null
             : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        onTap: tab == _ArtistWorkspaceTab.tags
-            ? () {
-                _controller.setArtistTagFilter(_id, title);
-                _selectTab(_ArtistWorkspaceTab.illustrations);
-              }
-            : null,
+        onTap: onTap,
       ),
     );
   }

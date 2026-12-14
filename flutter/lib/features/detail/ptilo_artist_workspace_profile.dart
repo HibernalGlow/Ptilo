@@ -6,11 +6,23 @@ class _PtiloArtistWorkspaceProfile extends StatefulWidget {
     required this.profile,
     required this.controller,
     this.showHeaderCard = true,
+    this.artistId = '',
+    this.displayName = '',
+    this.identity,
+    this.identityLoading = false,
+    this.resolvedPixivUserId,
+    this.onOpenPixiv,
   });
 
-  final PtiloUserDetail profile;
+  final PtiloUserDetail? profile;
   final PtiloWorkspaceController controller;
   final bool showHeaderCard;
+  final String artistId;
+  final String displayName;
+  final PtiloArtistIdentitySnapshot? identity;
+  final bool identityLoading;
+  final String? resolvedPixivUserId;
+  final VoidCallback? onOpenPixiv;
 
   @override
   State<_PtiloArtistWorkspaceProfile> createState() =>
@@ -25,6 +37,21 @@ class _PtiloArtistWorkspaceProfileState
   Widget build(BuildContext context) {
     final p = widget.profile;
     final c = widget.controller;
+    if (p == null) {
+      return PtiloExternalArtistBioDetail(
+        controller: c,
+        artistId: widget.artistId,
+        displayName: widget.displayName,
+        identity: widget.identity,
+        loading: widget.identityLoading,
+        resolvedPixivUserId: widget.resolvedPixivUserId,
+        onOpenPixiv: widget.onOpenPixiv ??
+            () => c.openPixivForExternalArtist(
+                  widget.artistId,
+                  displayName: widget.displayName,
+                ),
+      );
+    }
     final labels = context.t.ptilo;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -210,6 +237,16 @@ class _PtiloArtistWorkspaceProfileState
                         ? c.muteUser(p.id, userName: p.name)
                         : c.unmuteUser(p.id),
                   ),
+                ),
+              if (widget.identity != null &&
+                  widget.identity!.platformIds.isNotEmpty)
+                PtiloArtistPlatformIdentitiesCard(
+                  controller: c,
+                  platformIds: widget.identity!.platformIds,
+                  resolvedPixivUserId: widget.resolvedPixivUserId,
+                  onOpenPixiv: widget.onOpenPixiv,
+                  loading: widget.identityLoading,
+                  showEmptyHint: false,
                 ),
             ],
           ),

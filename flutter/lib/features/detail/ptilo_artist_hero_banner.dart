@@ -18,6 +18,9 @@ class _PtiloArtistHeroBanner extends StatelessWidget {
     this.fallbackArtworkUrl,
     this.onOpenInfoTab,
     this.isExternal = false,
+    this.identity,
+    this.resolvedPixivUserId,
+    this.onOpenPixiv,
   });
 
   final PtiloWorkspaceController controller;
@@ -31,6 +34,9 @@ class _PtiloArtistHeroBanner extends StatelessWidget {
   final String? fallbackArtworkUrl;
   final VoidCallback? onOpenInfoTab;
   final bool isExternal;
+  final PtiloArtistIdentitySnapshot? identity;
+  final String? resolvedPixivUserId;
+  final VoidCallback? onOpenPixiv;
 
   @override
   Widget build(BuildContext context) {
@@ -38,14 +44,26 @@ class _PtiloArtistHeroBanner extends StatelessWidget {
     final scheme = theme.colorScheme;
     final labels = context.t.ptilo;
     final p = profile;
-    final bgUrl = p?.backgroundImageUrl.trim() ?? '';
+    final rawBg = p?.backgroundImageUrl.trim() ?? '';
+    final bgUrl = rawBg.isNotEmpty
+        ? rawBg
+        : (identity?.bannerUrl.trim() ?? '');
     final hasRealBackground = bgUrl.isNotEmpty;
     final fallbackUrl = fallbackArtworkUrl?.trim() ?? '';
-    final effectiveAvatar =
+    final rawAvatar =
         (p?.avatarUrl.trim().isNotEmpty == true ? p!.avatarUrl : avatarUrl)
             .trim();
-    final name = p?.name.trim().isNotEmpty == true ? p!.name : displayName;
-    final bio = p?.comment.trim().replaceAll(RegExp(r'\s+'), ' ') ?? '';
+    final effectiveAvatar = rawAvatar.isNotEmpty
+        ? rawAvatar
+        : (identity?.avatarUrl.trim() ?? '');
+    final idName = identity?.displayName.trim() ?? '';
+    final name = p?.name.trim().isNotEmpty == true
+        ? p!.name
+        : (idName.isNotEmpty && idName != artistId ? idName : displayName);
+    final rawBio = p?.comment.trim().isNotEmpty == true
+        ? p!.comment.trim()
+        : (identity?.bio.trim() ?? '');
+    final bio = rawBio.replaceAll(RegExp(r'\s+'), ' ');
 
     final metrics = <(String, int)>[
       if (p != null) ...[
@@ -345,7 +363,19 @@ class _PtiloArtistHeroBanner extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              if (!isExternal && p != null)
+                              if (isExternal && onOpenPixiv != null) ...[
+                                PtiloPixivJumpButton(
+                                  key: const ValueKey(
+                                    'ptilo_artist_hero_pixiv_btn',
+                                  ),
+                                  pixivUserId: resolvedPixivUserId,
+                                  compact: true,
+                                  onPressed: onOpenPixiv!,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              if ((!isExternal && p != null) ||
+                                  (isExternal && onToggleFollow != null))
                                 FilledButton.tonalIcon(
                                   key: const ValueKey(
                                     'ptilo_artist_hero_follow_btn',
@@ -393,6 +423,12 @@ class _PtiloArtistHeroBanner extends StatelessWidget {
                                   height: 1.35,
                                 ),
                               ),
+                            ),
+                          if (identity != null &&
+                              identity!.platformIds.isNotEmpty)
+                            PtiloArtistPlatformIdentityStrip(
+                              controller: controller,
+                              platformIds: identity!.platformIds,
                             ),
                           if (metrics.isNotEmpty)
                             SingleChildScrollView(

@@ -221,6 +221,37 @@ extension _PtiloArtistWorkspaceHeaderExt on _PtiloArtistWorkspaceState {
                   icon: const GlyphIcon(AppGlyphs.search, size: 17),
                   onPressed: () => _openSearch(artistName: name),
                 ),
+              if (externalSource != null)
+                PtiloHeaderActionSpec(
+                  id: 'open_pixiv',
+                  key: const ValueKey('ptilo_artist_header_pixiv_btn'),
+                  label: c.resolvedPixivUserIdForArtist(_artistId) != null
+                      ? labels.artist_open_pixiv_uid(
+                          uid: c.resolvedPixivUserIdForArtist(_artistId)!,
+                        )
+                      : labels.artist_open_pixiv,
+                  tooltip: c.resolvedPixivUserIdForArtist(_artistId) != null
+                      ? labels.artist_open_pixiv_uid(
+                          uid: c.resolvedPixivUserIdForArtist(_artistId)!,
+                        )
+                      : labels.artist_search_on_pixiv,
+                  selected: c.resolvedPixivUserIdForArtist(_artistId) != null,
+                  icon: GlyphIcon(
+                    c.resolvedPixivUserIdForArtist(_artistId) != null
+                        ? AppGlyphs.pixiv
+                        : AppGlyphs.pixivSearch,
+                    size: 17,
+                    color: c.resolvedPixivUserIdForArtist(_artistId) != null
+                        ? null
+                        : Theme.of(
+                            context,
+                          ).colorScheme.onSurfaceVariant.withValues(alpha: 0.52),
+                  ),
+                  onPressed: () => c.openPixivForExternalArtist(
+                    _artistId,
+                    displayName: name,
+                  ),
+                ),
               PtiloHeaderActionSpec(
                 id: 'open_in_browser',
                 key: const ValueKey('ptilo_artist_open_browser_btn'),
