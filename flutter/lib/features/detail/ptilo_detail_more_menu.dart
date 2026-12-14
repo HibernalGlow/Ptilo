@@ -13,6 +13,9 @@ const String kPtiloDetailMoreMenuScope = 'ptilo_detail_more';
 const String kPtiloDetailMoreMenuLayoutKey =
     'contextMenu.layout.$kPtiloDetailMoreMenuScope';
 
+/// 「自定义此菜单…」入口文案：菜单行与编辑面板共用一份。
+const String kPtiloDetailMoreMenuCustomizeLabel = '自定义此菜单…';
+
 /// 从 [PtiloSettingsStore] 读取详情页「更多」菜单的用户自定义布局。
 VenireContextMenuLayout? loadPtiloDetailMoreMenuLayout(
   PtiloSettingsStore? store,
@@ -48,12 +51,14 @@ class PtiloDetailMoreMenuSpec {
     required this.viewOf,
     this.layout,
     this.onCustomize,
+    this.customizeLabel = kPtiloDetailMoreMenuCustomizeLabel,
   });
 
   final VenireContextMenuDefinition definition;
   final VenireContextMenuViewOf viewOf;
   final VenireContextMenuLayout? layout;
   final VoidCallback? onCustomize;
+  final String customizeLabel;
 }
 
 /// 构建与 CMP 原版一致的三段式详情页「⋮ 更多」菜单（顶部固定 + 常规列表 + 底部固定），
@@ -80,6 +85,7 @@ PtiloDetailMoreMenuSpec buildPtiloDetailMoreMenuSpec({
   VoidCallback? onOpenDanmakuControl,
   VoidCallback? onOpenAiCompare,
   VoidCallback? onOpenReverseSearch,
+  VoidCallback? onOpenBookmarkOrganize,
   VoidCallback? onClose,
 }) {
   final l10n = context.t.ptilo;
@@ -159,6 +165,11 @@ PtiloDetailMoreMenuSpec buildPtiloDetailMoreMenuSpec({
         id: 'detail_more.reverse_search',
         group: 2,
         available: onOpenReverseSearch != null,
+      ),
+      VenireContextMenuEntry(
+        id: 'detail_more.organize_bookmark',
+        group: 2,
+        available: onOpenBookmarkOrganize != null,
       ),
 
       // ── 底部固定（工具区自定义 + CMP 原版置底关闭详情） ──
@@ -254,9 +265,16 @@ PtiloDetailMoreMenuSpec buildPtiloDetailMoreMenuSpec({
           label: l10n.detail_reverse_search,
           onPressed: onOpenReverseSearch,
         ),
+        'detail_more.organize_bookmark' => VenireContextMenuEntryView(
+          key: const ValueKey('ptilo_detail_more_organize_bookmark'),
+          icon: Icons.auto_fix_high_rounded,
+          label: l10n.bookmark_org_menu_entry,
+          onPressed: onOpenBookmarkOrganize,
+        ),
         'detail_more.open_live_settings' => VenireContextMenuEntryView(
           key: const ValueKey('detail_more_open_live_settings'),
-          icon: Icons.tune_rounded,
+          // 与「自定义此菜单…」区分：这里是详情页 / 工具区布局。
+          icon: Icons.dock_rounded,
           label: '自定义详情页与工具区',
           detail: PtiloDetailContextIds.labelOf(detailContextId),
           onPressed: onOpenCustomizeToolbar,
@@ -285,6 +303,7 @@ PtiloDetailMoreMenuSpec buildPtiloDetailMoreMenuSpec({
             viewOf: viewOf,
             title: '自定义详情页「更多」菜单',
             subtitle: '支持顶部固定 / 常规 / 底部固定三段布局、图标条与独立排序',
+            customizeLabel: kPtiloDetailMoreMenuCustomizeLabel,
             onChanged: (next) =>
                 savePtiloDetailMoreMenuLayout(settingsStore, next),
           ),

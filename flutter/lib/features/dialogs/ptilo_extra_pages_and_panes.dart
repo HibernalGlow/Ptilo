@@ -19,7 +19,8 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/discover/ptilo_recommendation_history_page.dart'
     show PtiloRecommendationHistoryView;
-export 'package:ptilo_flutter/features/me/ptilo_me_control_widgets.dart' show PtiloMotionShowcaseView;
+export 'package:ptilo_flutter/features/me/ptilo_me_control_widgets.dart'
+    show PtiloMotionShowcaseView;
 export 'package:ptilo_flutter/features/quick_review/ptilo_stack_review_playground_pane.dart'
     show PtiloStackReviewPlaygroundPane;
 
@@ -343,7 +344,10 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                                             layout.nextSelectable,
                                           );
                                         },
-                                        icon: VenireAutoGlyphIcon.fromIconData(icon, size: 18),
+                                        icon: VenireAutoGlyphIcon.fromIconData(
+                                          icon,
+                                          size: 18,
+                                        ),
                                       )
                                     : FilledButton.tonalIcon(
                                         key: _layoutBtnKey,
@@ -357,7 +361,10 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                                           visualDensity: VisualDensity.compact,
                                           shape: const StadiumBorder(),
                                         ),
-                                        icon: VenireAutoGlyphIcon.fromIconData(icon, size: 16),
+                                        icon: VenireAutoGlyphIcon.fromIconData(
+                                          icon,
+                                          size: 16,
+                                        ),
                                         label: Text(label),
                                       ),
                               ),
@@ -432,7 +439,7 @@ class _PtiloR18ViewState extends State<PtiloR18View> {
                       infoStyle: c.cardInfoStyle,
                       enableMultiCarousel: c.masonryMultiImageCarousel,
                       enableDragFollow: c.cardDragFollow,
-                      aspectRatio: computePtiloAspectRatio(
+                      aspectRatio: computePtiloAspectRatioOrNull(
                         width: art.width,
                         height: art.height,
                         mode: layout == PtiloFeedLayoutMode.grid
@@ -694,7 +701,11 @@ class _PtiloNovelRecommendationCardStreamState
                             width: 44,
                             height: 44,
                             color: scheme.secondaryContainer,
-                            child: GlyphIcon(AppGlyphs.refresh, size: 20, color: scheme.onSecondaryContainer),
+                            child: GlyphIcon(
+                              AppGlyphs.refresh,
+                              size: 20,
+                              color: scheme.onSecondaryContainer,
+                            ),
                           ),
                           const SizedBox(height: 14),
                           Text(
@@ -735,7 +746,11 @@ class _PtiloNovelRecommendationCardStreamState
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
                       onPressed: widget.onOpenRanking,
-                      icon: const GlyphIcon(AppGlyphs.leaderboard, fill: 1.0, size: 16),
+                      icon: const GlyphIcon(
+                        AppGlyphs.leaderboard,
+                        fill: 1.0,
+                        size: 16,
+                      ),
                       label: const Text('小说排行榜 >'),
                     ),
                   ),
@@ -786,11 +801,15 @@ class _PtiloNovelRecommendationCardStreamState
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
                                   onPressed: () => c.toggleBookmark(item),
-                                  icon: VenireAutoGlyphIcon.fromIconData(c.bookmarkedIds.contains(item.id)
+                                  icon: VenireAutoGlyphIcon.fromIconData(
+                                    c.bookmarkedIds.contains(item.id)
                                         ? Icons.favorite_rounded
-                                        : Icons.favorite_border_rounded, size: 18, color: c.bookmarkedIds.contains(item.id)
+                                        : Icons.favorite_border_rounded,
+                                    size: 18,
+                                    color: c.bookmarkedIds.contains(item.id)
                                         ? scheme.primary
-                                        : scheme.onSurfaceVariant),
+                                        : scheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ],
                             ),
@@ -882,7 +901,6 @@ class PtiloStatsSummaryWidgets extends StatelessWidget {
     final maxVal = rows.fold<int>(1, (a, b) => a > b.$2 ? a : b.$2);
 
     return VenireSurfaceCard(
-
       padding: EdgeInsets.zero,
       key: const ValueKey('ptilo_stats_widgets'),
       child: Padding(
