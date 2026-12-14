@@ -124,6 +124,14 @@ class _PtiloArtistWorkspaceProfileState
                     ),
                 ],
               ),
+              if (widget.showHeaderCard &&
+                  PtiloReactionScope.maybeOf(context) != null)
+                PtiloReactionInlineRow.artist(
+                  artistId: widget.artistId.isNotEmpty
+                      ? widget.artistId
+                      : 'artist:${p.id}',
+                  identity: widget.identity,
+                ),
               if (bio.isNotEmpty)
                 DetailBentoSurface(
                   child: Column(

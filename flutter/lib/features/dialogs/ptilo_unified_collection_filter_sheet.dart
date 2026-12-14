@@ -8,6 +8,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_multi_priority_sort_editor.
 import 'package:ptilo_flutter/features/search/ptilo_search_filter_policy.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_filter_section.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 

@@ -9,6 +9,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/library/ptilo_offline_and_cache_panel.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -89,8 +90,8 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
   bool _syncIncludeMutes = true;
   bool _syncIncludeCollections = true;
   bool _syncIncludeTagDictionary = true;
-  bool _hasWebDavPass = false;
   bool _syncIncludeEmojiReactions = true;
+  bool _hasWebDavPass = false;
   bool _hasGithubToken = false;
   int _lastTimestamp = 0;
   String _lastSummary = '';
@@ -193,10 +194,10 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
       _syncIncludeTagDictionary =
           (data['syncIncludeTagDictionary'] as bool?) ??
           _syncIncludeTagDictionary;
-      _lastTimestamp = (data['lastTimestamp'] as num?)?.toInt() ?? 0;
       _syncIncludeEmojiReactions =
           (data['syncIncludeEmojiReactions'] as bool?) ??
           _syncIncludeEmojiReactions;
+      _lastTimestamp = (data['lastTimestamp'] as num?)?.toInt() ?? 0;
       _lastSummary = (data['lastSummary'] as String?) ?? '';
       _configLoaded = true;
     });
@@ -242,8 +243,8 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
       'syncIncludeMutes': _syncIncludeMutes,
       'syncIncludeCollections': _syncIncludeCollections,
       'syncIncludeTagDictionary': _syncIncludeTagDictionary,
-    };
       'syncIncludeEmojiReactions': _syncIncludeEmojiReactions,
+    };
     final saved = await widget.controller.client.saveSyncConfig(payload);
     if (!mounted) return;
     setState(() {
@@ -888,8 +889,8 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                   includeMutes: _syncIncludeMutes,
                   includeCollections: _syncIncludeCollections,
                   includeTagDictionary: _syncIncludeTagDictionary,
-                  onSettingsChanged: (v) async {
                   includeEmojiReactions: _syncIncludeEmojiReactions,
+                  onSettingsChanged: (v) async {
                     setState(() => _syncIncludeSettings = v);
                     await _persistFromUi();
                   },
@@ -917,11 +918,11 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                     setState(() => _syncIncludeTagDictionary = v);
                     await _persistFromUi();
                   },
-                ),
                   onEmojiReactionsChanged: (v) async {
                     setState(() => _syncIncludeEmojiReactions = v);
                     await _persistFromUi();
                   },
+                ),
               ],
             ),
           ),

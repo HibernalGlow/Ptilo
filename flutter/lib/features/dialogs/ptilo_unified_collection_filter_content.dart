@@ -701,6 +701,13 @@ class _UnifiedFilterContentState extends _UnifiedFilterState {
             ),
           ],
         ),
+        if (!_isSearchMode)
+          bentoCard(
+            PtiloReactionFilterSection(
+              value: _filter.reactionFilter,
+              onChanged: (rf) => _update(_filter.copyWith(reactionFilter: rf)),
+            ),
+          ),
       ],
     );
 

@@ -296,8 +296,6 @@ const SUPPORTED_METHODS: &[&str] = &[
     "agent_ops.bookmarks.rollback",
     "agent_ops.bookmarks.list",
     "agent_ops.bookmarks.inspect",
-];
-
     "reactions.catalog.list",
     "reactions.emoji.upsert",
     "reactions.emoji.delete",
@@ -314,6 +312,8 @@ const SUPPORTED_METHODS: &[&str] = &[
     "saved_views.list",
     "saved_views.upsert",
     "saved_views.delete",
+];
+
 /// Self-owned Rust local engine backing SQLite persistence (Room v14 compatible),
 /// gesture recognition, secondary ranking filter, and Booru query planning.
 pub struct LocalEngine {
