@@ -194,3 +194,269 @@ fn zip_export_import_preserves_quick_review_states_and_legacy_entry() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn emoji_reactions_sync_lww_tombstones_flags_pending_and_zip_roundtrip() {
+    use freya_core::FreyaLayout;
+    use tempfile::tempdir;
+
+    use crate::VendorPixivService;
+    use crate::cloud_and_oauth::{
+        SyncConflictPolicy, merge_sync_snapshots, merge_sync_snapshots_with_flags,
+    };
+    use crate::sync_backup_domains::SyncIncludeFlags;
+
+    let tmp_a = tempdir().unwrap();
+    let layout_a = FreyaLayout::new(tmp_a.path().join(".freya"));
+    freya_core::ensure_root_skeleton(&layout_a).unwrap();
+    std::fs::create_dir_all(layout_a.ptilo_rust_db_path().parent().unwrap()).unwrap();
+    {
+        let c = rusqlite::Connection::open(layout_a.ptilo_rust_db_path()).unwrap();
+        c.execute_batch("PRAGMA user_version = 14;").unwrap();
+    }
+    let svc_a = VendorPixivService::with_freya_layout(&layout_a).unwrap();
+
+    // Seed custom emoji, artwork & artist reactions, and saved view on Device A.
+    svc_a
+        .dispatch_json(
+            "reactions.emoji.upsert",
+            &json!({
+                "emojiId": "custom_star",
+                "glyph": "🌠",
+                "label": "星光",
+                "groupKey": "mood",
+                "equivalentTag": "starry_sky"
+            }),
+        )
+        .await
+        .unwrap();
+    svc_a
+        .dispatch_json(
+            "reactions.set",
+            &json!({
+                "subjectType": "artwork",
+                "subjectKey": "pixiv:701",
+                "emojiIds": ["heart", "custom_star"]
+            }),
+        )
+        .await
+        .unwrap();
+    svc_a
+        .dispatch_json(
+            "reactions.toggle",
+            &json!({
+                "subjectType": "artist",
+                "artistId": "50",
+                "emojiId": "style"
+            }),
+        )
+        .await
+        .unwrap();
+    svc_a
+        .dispatch_json(
+            "saved_views.upsert",
+            &json!({
+                "viewId": "view_star",
+                "name": "星光精选",
+                "filterJson": r#"{"reactionFilter":{"artworkEmojiIds":["custom_star"]}}"#
+            }),
+        )
+        .await
+        .unwrap();
+
+    let (_, _, snap_a_str) = svc_a.local.load_sync_state().unwrap();
+    let snap_a: Value = serde_json::from_str(&snap_a_str).unwrap();
+
+    // Device B pulls snapshot -> all reactions, custom emoji, keep, and saved view appear cleanly.
+    let tmp_b = tempdir().unwrap();
+    let layout_b = FreyaLayout::new(tmp_b.path().join(".freya"));
+    freya_core::ensure_root_skeleton(&layout_b).unwrap();
+    let svc_b = VendorPixivService::with_freya_layout(&layout_b).unwrap();
+    let (_, _, snap_b_init_str) = svc_b.local.load_sync_state().unwrap();
+    let snap_b_init: Value = serde_json::from_str(&snap_b_init_str).unwrap();
+    let pull_b = merge_sync_snapshots(
+        None,
+        &snap_b_init,
+        Some(&snap_a),
+        SyncConflictPolicy::MergeThreeWay,
+        2000,
+    );
+    svc_b
+        .local
+        .apply_merged_sync_snapshot(&pull_b.merged_snapshot)
+        .unwrap();
+
+    let status_b = svc_b.dispatch_json("sync.status", &json!({})).await.unwrap();
+    assert_eq!(status_b["data"]["pendingChanges"], 0);
+
+    let b_art = svc_b
+        .dispatch_json(
+            "reactions.get",
+            &json!({ "subjectType": "artwork", "subjectKey": "pixiv:701" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(b_art["data"]["emojiIds"], json!(["heart", "custom_star"]));
+    assert_eq!(b_art["data"]["isKept"], true);
+
+    // Advance wall clock strictly past t_A, then tombstone 'heart', custom emoji, and saved view on Device B.
+    tokio::time::sleep(std::time::Duration::from_millis(8)).await;
+    svc_b
+        .dispatch_json(
+            "reactions.toggle",
+            &json!({
+                "subjectType": "artwork",
+                "subjectKey": "pixiv:701",
+                "emojiId": "heart"
+            }),
+        )
+        .await
+        .unwrap();
+    svc_b
+        .dispatch_json("saved_views.delete", &json!({ "viewId": "view_star" }))
+        .await
+        .unwrap();
+
+    // Pending changes count reflects local mutations relative to base snapshot.
+    let status_b_pending = svc_b.dispatch_json("sync.status", &json!({})).await.unwrap();
+    assert!(
+        status_b_pending["data"]["pendingChanges"]
+            .as_i64()
+            .unwrap_or(0)
+            >= 2
+    );
+
+    // Merge stale Device A with newer Device B tombstones -> tombstones prevent resurrection!
+    let (_, _, snap_b2_str) = svc_b.local.load_sync_state().unwrap();
+    let snap_b2: Value = serde_json::from_str(&snap_b2_str).unwrap();
+    let pull_a = merge_sync_snapshots(
+        Some(&pull_b.merged_snapshot),
+        &snap_a,
+        Some(&snap_b2),
+        SyncConflictPolicy::MergeThreeWay,
+        3000,
+    );
+    svc_a
+        .local
+        .apply_merged_sync_snapshot(&pull_a.merged_snapshot)
+        .unwrap();
+    let a_art = svc_a
+        .dispatch_json(
+            "reactions.get",
+            &json!({ "subjectType": "artwork", "subjectKey": "pixiv:701" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(a_art["data"]["emojiIds"], json!(["custom_star"]));
+    let a_views = svc_a
+        .dispatch_json("saved_views.list", &json!({}))
+        .await
+        .unwrap();
+    assert!(a_views["data"]["items"].as_array().unwrap().is_empty());
+
+    // Re-adding 'heart' later strictly wins over the older tombstone when merged.
+    tokio::time::sleep(std::time::Duration::from_millis(8)).await;
+    svc_a
+        .dispatch_json(
+            "reactions.toggle",
+            &json!({
+                "subjectType": "artwork",
+                "subjectKey": "pixiv:701",
+                "emojiId": "heart"
+            }),
+        )
+        .await
+        .unwrap();
+    let (_, _, snap_a3_str) = svc_a.local.load_sync_state().unwrap();
+    let snap_a3: Value = serde_json::from_str(&snap_a3_str).unwrap();
+    let pull_b3 = merge_sync_snapshots(
+        Some(&pull_a.merged_snapshot),
+        &snap_b2,
+        Some(&snap_a3),
+        SyncConflictPolicy::MergeThreeWay,
+        4000,
+    );
+    svc_b
+        .local
+        .apply_merged_sync_snapshot(&pull_b3.merged_snapshot)
+        .unwrap();
+    let b_art_readded = svc_b
+        .dispatch_json(
+            "reactions.get",
+            &json!({ "subjectType": "artwork", "subjectKey": "pixiv:701" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        b_art_readded["data"]["emojiIds"],
+        json!(["heart", "custom_star"])
+    );
+
+    // SyncIncludeFlags { emoji_reactions: false } omits domain from merged_snapshot while keeping remote wire intact.
+    let flags_off = SyncIncludeFlags {
+        settings: true,
+        search_presets: true,
+        history: true,
+        watch_later: true,
+        mutes: true,
+        collections: true,
+        tag_dictionary: true,
+        emoji_reactions: false,
+        widget_layouts: true,
+        downloads_in_zip: false,
+        account: false,
+    };
+    let (flagged_out, wire) = merge_sync_snapshots_with_flags(
+        None,
+        &snap_b2,
+        Some(&snap_a3),
+        SyncConflictPolicy::PreferLocal,
+        flags_off,
+        5000,
+    );
+    assert!(flagged_out.merged_snapshot.get("emojiReactions").is_none());
+    assert!(wire.get("emojiReactions").is_some());
+
+    // Transactional ZIP backup & restore on fresh Device C preserves PRAGMA user_version = 14.
+    let zip_path = tmp_a.path().join("backup_reactions.zip");
+    svc_a
+        .dispatch_json("sync.export_zip", &json!({ "destPath": zip_path }))
+        .await
+        .unwrap();
+    let tmp_c = tempdir().unwrap();
+    let layout_c = FreyaLayout::new(tmp_c.path().join(".freya"));
+    freya_core::ensure_root_skeleton(&layout_c).unwrap();
+    let svc_c = VendorPixivService::with_freya_layout(&layout_c).unwrap();
+    let zip_imp = svc_c
+        .dispatch_json("sync.import_zip", &json!({ "sourcePath": zip_path }))
+        .await
+        .unwrap();
+    assert!(zip_imp["data"]["restoredEmojiReactions"].as_u64().unwrap_or(0) > 0);
+    let c_art = svc_c
+        .dispatch_json(
+            "reactions.get",
+            &json!({ "subjectType": "artwork", "subjectKey": "pixiv:701" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(c_art["data"]["emojiIds"], json!(["heart", "custom_star"]));
+    let c_artist = svc_c
+        .dispatch_json(
+            "reactions.get",
+            &json!({ "subjectType": "artist", "artistId": "50" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(c_artist["data"]["emojiIds"], json!(["style"]));
+
+    let uv_a: i64 = rusqlite::Connection::open(layout_a.ptilo_rust_db_path())
+        .unwrap()
+        .query_row("PRAGMA user_version;", [], |r| r.get(0))
+        .unwrap();
+    let uv_c: i64 = rusqlite::Connection::open(layout_c.ptilo_rust_db_path())
+        .unwrap()
+        .query_row("PRAGMA user_version;", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(uv_a, 14);
+    assert_eq!(uv_c, 14);
+}

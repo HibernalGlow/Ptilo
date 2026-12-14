@@ -682,6 +682,7 @@ async fn layer3_tag_dictionary_cloud_sync_tombstones_flags_and_zip_roundtrip() {
         mutes: true,
         collections: true,
         tag_dictionary: false,
+        emoji_reactions: true,
         widget_layouts: true,
         downloads_in_zip: false,
         account: false,

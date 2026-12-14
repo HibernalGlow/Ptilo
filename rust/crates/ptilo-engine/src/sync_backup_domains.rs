@@ -7,6 +7,8 @@ mod bookmark_states;
 pub use bookmark_states::*;
 mod tag_dictionary;
 pub use tag_dictionary::*;
+mod emoji_reactions;
+pub use emoji_reactions::*;
 mod backup_zip;
 pub use backup_zip::*;
 
@@ -33,6 +35,7 @@ pub struct SyncIncludeFlags {
     pub mutes: bool,
     pub collections: bool,
     pub tag_dictionary: bool,
+    pub emoji_reactions: bool,
     pub widget_layouts: bool,
     pub downloads_in_zip: bool,
     pub account: bool,
@@ -55,6 +58,7 @@ impl SyncIncludeFlags {
             mutes: pick("syncIncludeMutes", "syncIncludeMutes", true),
             collections: pick("syncIncludeCollections", "syncIncludeCollections", true),
             tag_dictionary: pick("syncIncludeTagDictionary", "syncIncludeTagDictionary", true),
+            emoji_reactions: pick("syncIncludeEmojiReactions", "syncIncludeEmojiReactions", true),
             widget_layouts: pick("includeWidgetLayouts", "includeWidgetLayouts", true),
             downloads_in_zip: pick("includeDownloadsInZip", "includeDownloadsInZip", false),
             account: pick("includeAccount", "includeAccount", false),

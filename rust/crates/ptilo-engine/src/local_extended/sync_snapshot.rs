@@ -106,6 +106,10 @@ pub fn build_cloud_sync_snapshot_json_with_dict(
         payload["tagDictionaryUser"] =
             crate::sync_backup_domains::load_tag_dictionary_user_value(d)?;
     }
+    if flags.emoji_reactions {
+        payload["emojiReactions"] =
+            crate::sync_backup_domains::load_emoji_reactions_value(conn)?;
+    }
     serde_json::to_string(&payload).map_err(|e| PtiloError::Internal {
         message: e.to_string(),
     })
@@ -339,6 +343,7 @@ fn load_current_domain_value(
             Some(d) => crate::sync_backup_domains::load_tag_dictionary_user_value(d),
             None => Ok(Value::Null),
         },
+        "emojiReactions" => crate::sync_backup_domains::load_emoji_reactions_value(conn),
         _ => Ok(Value::Null),
     }
 }
@@ -745,6 +750,13 @@ fn apply_snapshot_domains_guarded(
         let safe =
             resolve_in_flight_collection(conn, dict, "tagDictionaryUser", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_tag_dictionary_user(d, &safe))?;
+    }
+    if let Some(v) = merged.get("emojiReactions") {
+        let safe =
+            resolve_in_flight_collection(conn, dict, "emojiReactions", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_emoji_reactions(
+            conn, &safe, now_ms,
+        ))?;
     }
     Ok(())
 }

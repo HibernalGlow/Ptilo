@@ -7,10 +7,15 @@ use std::collections::HashSet;
 use chrono::{Duration, NaiveDate, Utc};
 use ptilo_domain::filter::{accepts_date_range, has_ai_tag};
 use ptilo_domain::models::{RatioPattern, ResolutionBucket};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::artist_tools::extract_artist_tag_summary;
+use crate::collection_filter_reactions::{
+    ReactionFilterLookup, item_canonical_artwork_key, load_equivalent_tags_for_items,
+    parse_reaction_filter,
+};
 use crate::workspace_and_query::{QueryExpr, evaluate_query_expr, parse_query_expression};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -257,6 +262,10 @@ fn accepts_media_type(filter: &str, item: &Value) -> bool {
 /// ratioPattern?, resolutionBucket?, r18Mode?, aiMode?, aiTagAssist?, mediaType?|workType?,
 /// hideBookmarked?, applyMutes?, mutedTags?, mutedUserIds?, mutedWorkIds?, sort? }`。
 pub fn filter_collection(params: &Value) -> Value {
+    filter_collection_with_conn(None, params)
+}
+
+pub fn filter_collection_with_conn(conn: Option<&Connection>, params: &Value) -> Value {
     let scope = params
         .get("scope")
         .and_then(Value::as_str)
@@ -280,7 +289,7 @@ pub fn filter_collection(params: &Value) -> Value {
         Vec::new()
     };
     let total_before = items.len();
-    let filtered = filter_items(params, items, &features);
+    let filtered = filter_items_with_conn(conn, params, items, &features);
     json!({
         "scope": scope,
         "features": features,
@@ -297,6 +306,20 @@ pub(crate) fn filter_items(
     items: Vec<Value>,
     features: &CollectionFilterFeatures,
 ) -> Vec<Value> {
+    filter_items_with_conn(None, params, items, features)
+}
+
+pub(crate) fn filter_items_with_conn(
+    conn: Option<&Connection>,
+    params: &Value,
+    items: Vec<Value>,
+    features: &CollectionFilterFeatures,
+) -> Vec<Value> {
+    let reaction_spec = parse_reaction_filter(params);
+    let account_id = params.get("accountId").and_then(Value::as_i64).unwrap_or(0);
+    let reaction_lookup = reaction_spec
+        .as_ref()
+        .map(|_| ReactionFilterLookup::load(conn, &items, account_id));
     let tag = features.tag.then(|| lower_str(params, "tag")).flatten();
     let keyword = features
         .keyword
@@ -316,6 +339,11 @@ pub(crate) fn filter_items(
             })
     } else {
         None
+    };
+    let equiv_tags_map = if tag.is_some() || keyword.is_some() || expr.is_some() {
+        load_equivalent_tags_for_items(conn, &items)
+    } else {
+        std::collections::HashMap::new()
     };
     let users_threshold = if features.users_threshold {
         opt_u64(params, "usersThreshold")
@@ -474,7 +502,19 @@ pub(crate) fn filter_items(
             {
                 return false;
             }
-            let tags = item_tag_names(item);
+            let mut tags = item_tag_names(item);
+            let extra_equiv_tags = if !equiv_tags_map.is_empty() {
+                equiv_tags_map.get(&item_canonical_artwork_key(item))
+            } else {
+                None
+            };
+            if let Some(extra) = extra_equiv_tags {
+                for eq in extra {
+                    if !tags.contains(eq) {
+                        tags.push(eq.clone());
+                    }
+                }
+            }
             match ai_mode.as_deref() {
                 Some("hide_ai" | "exclude_ai") if is_ai(item, &tags, ai_tag_assist) => {
                     return false;
@@ -517,8 +557,32 @@ pub(crate) fn filter_items(
                     return false;
                 }
             }
-            if let Some(ref e) = expr
-                && !evaluate_query_expr(e, item)
+            if let Some(ref e) = expr {
+                let matched = if let Some(extra) = extra_equiv_tags
+                    && !extra.is_empty()
+                {
+                    let mut cloned = item.clone();
+                    if let Some(obj) = cloned.as_object_mut() {
+                        let arr = obj
+                            .entry("tags")
+                            .or_insert_with(|| Value::Array(Vec::new()));
+                        if let Some(vec) = arr.as_array_mut() {
+                            for eq in extra {
+                                vec.push(Value::String(eq.clone()));
+                            }
+                        }
+                    }
+                    evaluate_query_expr(e, &cloned)
+                } else {
+                    evaluate_query_expr(e, item)
+                };
+                if !matched {
+                    return false;
+                }
+            }
+            if let (Some(spec), Some(lookup)) =
+                (reaction_spec.as_ref(), reaction_lookup.as_ref())
+                && !lookup.matches_item(item, spec)
             {
                 return false;
             }

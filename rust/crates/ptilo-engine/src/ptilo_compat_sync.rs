@@ -1908,6 +1908,7 @@ pub fn normalize_remote_snapshot(raw: &Value, now_ms: i64) -> Value {
         "feedLayouts",
         "presetInspector",
         "tagDictionaryUser",
+        "emojiReactions",
     ] {
         if let Some(val) = raw.get(domain).filter(|v| !v.is_null()) {
             out[domain] = val.clone();
@@ -2899,6 +2900,12 @@ pub fn merge_domain_three_way(
         "tagDictionaryUser" => {
             merge_tag_dictionary_user_three_way(base, local, remote, remote_preferred)
         }
+        "emojiReactions" => crate::sync_backup_domains::merge_emoji_reactions_three_way(
+            base,
+            local,
+            remote,
+            remote_preferred,
+        ),
         _ => (local.or(remote).cloned(), 0, 0, 0),
     }
 }
@@ -3952,6 +3959,7 @@ pub fn build_cmp_sync_envelope_value(
         "feedLayouts",
         "presetInspector",
         "tagDictionaryUser",
+        "emojiReactions",
     ] {
         if let Some(val) = merged.get(domain).filter(|v| !v.is_null()) {
             env[domain] = val.clone();
@@ -4374,6 +4382,9 @@ pub fn apply_cmp_envelope_domains(
     }
     if let Some(v) = normalized.get("presetInspector") {
         let _ = crate::sync_backup_domains::restore_preset_inspector(conn, v, now_ms)?;
+    }
+    if let Some(v) = normalized.get("emojiReactions") {
+        let _ = crate::sync_backup_domains::restore_emoji_reactions(conn, v, now_ms)?;
     }
 
     Ok(stats)

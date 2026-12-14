@@ -130,6 +130,25 @@ fn identity_of(value: &Value) -> Option<String> {
             part("locale").unwrap_or_default()
         ));
     }
+    if let (Some(st), Some(sk), Some(eid)) =
+        (part("subjectType"), part("subjectKey"), part("emojiId"))
+    {
+        return Some(format!("reaction:{st}:{sk}:{eid}"));
+    }
+    if let Some(eid) = part("emojiId") {
+        return Some(format!("emoji:{eid}"));
+    }
+    if let Some(vid) = part("viewId") {
+        return Some(format!("saved_view:{vid}"));
+    }
+    if object.contains_key("explicitKeep")
+        && let (Some(src), Some(nid)) = (part("sourceId"), part("nativeId"))
+    {
+        return Some(format!(
+            "keep_flag:{}:{src}:{nid}",
+            part("accountId").unwrap_or_default()
+        ));
+    }
     if let (Some(src), Some(work), Some(tag)) = (part("sourceId"), part("workId"), part("tag")) {
         return Some(format!(
             "local_tag:{src}:{}:{work}:{tag}",

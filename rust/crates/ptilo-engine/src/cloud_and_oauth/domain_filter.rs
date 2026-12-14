@@ -70,6 +70,9 @@ fn disabled_domain_keys(flags: crate::sync_backup_domains::SyncIncludeFlags) -> 
     if !flags.tag_dictionary {
         disabled.push("tagDictionaryUser");
     }
+    if !flags.emoji_reactions {
+        disabled.push("emojiReactions");
+    }
     disabled
 }
 

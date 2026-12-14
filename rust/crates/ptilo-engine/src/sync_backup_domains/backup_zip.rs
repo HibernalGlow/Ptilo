@@ -278,6 +278,17 @@ pub fn export_backup_zip_with_dict(
         included_domains.push("tagDictionaryUser");
     }
 
+    if flags.emoji_reactions {
+        let val = load_emoji_reactions_value(conn)?;
+        writer
+            .start_file("emoji_reactions.json", opts)
+            .map_err(zip_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
+        included_domains.push("emojiReactions");
+    }
+
     if flags.downloads_in_zip {
         let val = load_downloads_backup_value(conn)?;
         writer.start_file("downloads.json", opts).map_err(zip_err)?;
@@ -334,6 +345,7 @@ pub(super) struct ParsedZipBackup {
     feed_layouts: Option<Value>,
     preset_inspector: Option<Value>,
     tag_dictionary_user: Option<Value>,
+    emoji_reactions: Option<Value>,
 }
 
 pub(super) fn read_zip_bytes_entry(
@@ -418,6 +430,7 @@ pub fn import_backup_zip_transactional_with_dict(
         feed_layouts: None,
         preset_inspector: None,
         tag_dictionary_user: None,
+        emoji_reactions: None,
     };
     let mut recognized = 0usize;
 
@@ -564,6 +577,7 @@ pub fn import_backup_zip_transactional_with_dict(
         ("feed_layouts.json", &mut parsed.feed_layouts, false),
         ("preset_inspector.json", &mut parsed.preset_inspector, true),
         ("tag_dictionary_user.json", &mut parsed.tag_dictionary_user, false),
+        ("emoji_reactions.json", &mut parsed.emoji_reactions, false),
     ] {
         if let Some((_, val)) = read_zip_json_entry(&mut archive, file_name)? {
             let ok = if expect_array {
@@ -603,6 +617,7 @@ pub fn import_backup_zip_transactional_with_dict(
         let mut restored_collections = 0usize;
         let mut restored_read_marks = 0usize;
         let mut restored_tag_dict = 0usize;
+        let mut restored_emoji_reactions = 0usize;
 
         if let Some(cmp_env) = &parsed.cmp_envelope {
             let normalized = crate::ptilo_compat_sync::normalize_remote_snapshot(cmp_env, now_ms);
@@ -627,6 +642,9 @@ pub fn import_backup_zip_transactional_with_dict(
                 && let Some(d) = dict
             {
                 restored_tag_dict += restore_tag_dictionary_user(d, val)?;
+            }
+            if let Some(val) = normalized.get("emojiReactions") {
+                restored_emoji_reactions += restore_emoji_reactions(conn, val, now_ms)?;
             }
         }
 
@@ -713,6 +731,9 @@ pub fn import_backup_zip_transactional_with_dict(
         {
             restored_tag_dict += restore_tag_dictionary_user(d, val)?;
         }
+        if let Some(val) = &parsed.emoji_reactions {
+            restored_emoji_reactions += restore_emoji_reactions(conn, val, now_ms)?;
+        }
 
         if include_account && let Some(accts) = parsed.accounts.as_ref().and_then(Value::as_array) {
             for a in accts {
@@ -764,6 +785,7 @@ pub fn import_backup_zip_transactional_with_dict(
         summary.insert("restoredReadMarks".into(), json!(restored_read_marks));
         summary.insert("restoredAccounts".into(), json!(restored_accounts));
         summary.insert("restoredTagDictionaryEntries".into(), json!(restored_tag_dict));
+        summary.insert("restoredEmojiReactions".into(), json!(restored_emoji_reactions));
         summary.insert("failedCount".into(), json!(0));
         Ok(summary)
     })();

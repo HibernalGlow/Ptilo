@@ -563,6 +563,7 @@ pub fn try_dispatch_extended_with_dict(
                                 | "syncIncludeMutes"
                                 | "syncIncludeCollections"
                                 | "syncIncludeTagDictionary"
+                                | "syncIncludeEmojiReactions"
                         ) && let Some(b) = v.as_bool()
                         {
                             let kv_key = format!("cloudSync.{k}");
@@ -955,6 +956,7 @@ pub fn load_sync_config(conn: &Connection) -> Result<Value, PtiloError> {
                 ("syncIncludeMutes", true),
                 ("syncIncludeCollections", true),
                 ("syncIncludeTagDictionary", true),
+                ("syncIncludeEmojiReactions", true),
             ] {
                 obj.entry(k.to_string()).or_insert_with(|| json!(def));
             }
@@ -984,6 +986,7 @@ pub fn load_sync_config(conn: &Connection) -> Result<Value, PtiloError> {
         "syncIncludeMutes": true,
         "syncIncludeCollections": true,
         "syncIncludeTagDictionary": true,
+        "syncIncludeEmojiReactions": true,
         "lastTimestamp": 0,
         "lastSummary": "",
         "widgetBoardCount": board_count,

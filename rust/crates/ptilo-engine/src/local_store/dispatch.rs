@@ -70,6 +70,9 @@ impl LocalEngine {
             )? {
                 return Ok(Some(ai));
             }
+            if let Some(rx) = crate::reactions::try_dispatch_reactions(&conn, method, params, ts)? {
+                return Ok(Some(rx));
+            }
             if let Some(sp) =
                 crate::search_presets_and_ranking::try_dispatch_search_presets_and_ranking(
                     &conn, method, params, ts,
@@ -189,7 +192,7 @@ impl LocalEngine {
                     let mut stmt = conn
                         .prepare("SELECT sourceId, nativeId, createdAt FROM ptilo_account_keeps WHERE accountId = ?1 ORDER BY createdAt DESC;")
                         .map_err(sql_err)?;
-                    let mut items = Vec::new();
+                    let mut scoped = Vec::new();
                     for row in stmt
                         .query_map(params![aid], |r| {
                             Ok((
@@ -206,8 +209,9 @@ impl LocalEngine {
                         {
                             continue;
                         }
-                        items.push(json!({ "accountId": aid, "sourceId": sid, "nativeId": nid, "canonicalKey": format!("{sid}:{nid}"), "createdAt": ts }));
+                        scoped.push((sid, nid, ts));
                     }
+                    let items = crate::reactions::enrich_keep_items(&conn, aid, scoped)?;
                     envelope(json!({ "items": items }))
                 } else {
                     let items = SqliteKeepRepository::new(&conn).list()?;
@@ -235,19 +239,9 @@ impl LocalEngine {
                         message: "missing artworkId or nativeId".into(),
                     })?;
                 let ts = now_ms();
-                conn.execute(
-                    "INSERT OR REPLACE INTO ptilo_account_keeps (accountId, sourceId, nativeId, createdAt) VALUES (?1,?2,?3,?4);",
-                    params![aid, sid, native_id, ts],
-                )
-                .map_err(sql_err)?;
-                if aid == 0
-                    && sid == "pixiv"
-                    && let Ok(id_num) = native_id.parse::<i64>()
-                {
-                    let _ = SqliteKeepRepository::new(&conn).add(id_num, ts);
-                }
+                crate::reactions::sync_keep_add(&conn, aid, sid, &native_id, ts)?;
                 envelope(
-                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": true }),
+                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": true, "explicitKeep": true }),
                 )
             }
             "keep.remove" => {
@@ -270,19 +264,20 @@ impl LocalEngine {
                     .ok_or_else(|| PtiloError::InvalidArgument {
                         message: "missing artworkId or nativeId".into(),
                     })?;
-                conn.execute(
-                    "DELETE FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
-                    params![aid, sid, native_id],
-                )
-                .map_err(sql_err)?;
-                if aid == 0
-                    && sid == "pixiv"
-                    && let Ok(id_num) = native_id.parse::<i64>()
-                {
-                    let _ = SqliteKeepRepository::new(&conn).remove(id_num);
-                }
+                let clear_reactions = params
+                    .get("clearReactions")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let kept = crate::reactions::sync_keep_remove(
+                    &conn,
+                    aid,
+                    sid,
+                    &native_id,
+                    clear_reactions,
+                    now_ms(),
+                )?;
                 envelope(
-                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": false }),
+                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": kept, "explicitKeep": false }),
                 )
             }
             "keep.toggle" => {
@@ -305,43 +300,20 @@ impl LocalEngine {
                     .ok_or_else(|| PtiloError::InvalidArgument {
                         message: "missing artworkId or nativeId".into(),
                     })?;
-                let exists: i64 = conn
-                    .query_row(
-                        "SELECT COUNT(*) FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
-                        params![aid, sid, native_id],
-                        |r| r.get(0),
-                    )
-                    .map_err(sql_err)?;
-                let ts = now_ms();
-                let kept = if exists > 0 {
-                    conn.execute(
-                        "DELETE FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
-                        params![aid, sid, native_id],
-                    )
-                    .map_err(sql_err)?;
-                    if aid == 0
-                        && sid == "pixiv"
-                        && let Ok(id_num) = native_id.parse::<i64>()
-                    {
-                        let _ = SqliteKeepRepository::new(&conn).remove(id_num);
-                    }
-                    false
-                } else {
-                    conn.execute(
-                        "INSERT OR REPLACE INTO ptilo_account_keeps (accountId, sourceId, nativeId, createdAt) VALUES (?1,?2,?3,?4);",
-                        params![aid, sid, native_id, ts],
-                    )
-                    .map_err(sql_err)?;
-                    if aid == 0
-                        && sid == "pixiv"
-                        && let Ok(id_num) = native_id.parse::<i64>()
-                    {
-                        let _ = SqliteKeepRepository::new(&conn).add(id_num, ts);
-                    }
-                    true
-                };
+                let clear_reactions = params
+                    .get("clearReactions")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let (kept, explicit_keep) = crate::reactions::sync_keep_toggle(
+                    &conn,
+                    aid,
+                    sid,
+                    &native_id,
+                    clear_reactions,
+                    now_ms(),
+                )?;
                 envelope(
-                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": kept }),
+                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": kept, "explicitKeep": explicit_keep }),
                 )
             }
             "keep.status" => {
@@ -364,15 +336,10 @@ impl LocalEngine {
                     .ok_or_else(|| PtiloError::InvalidArgument {
                         message: "missing artworkId or nativeId".into(),
                     })?;
-                let exists: i64 = conn
-                    .query_row(
-                        "SELECT COUNT(*) FROM ptilo_account_keeps WHERE accountId = ?1 AND sourceId = ?2 AND nativeId = ?3;",
-                        params![aid, sid, native_id],
-                        |r| r.get(0),
-                    )
-                    .map_err(sql_err)?;
+                let (kept, explicit_keep) =
+                    crate::reactions::resolve_keep_state(&conn, aid, sid, &native_id)?;
                 envelope(
-                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": exists > 0 }),
+                    json!({ "accountId": aid, "sourceId": sid, "nativeId": native_id, "kept": kept, "explicitKeep": explicit_keep }),
                 )
             }
             "watch_later.list" => {
@@ -831,7 +798,13 @@ impl LocalEngine {
                 envelope(report.to_json())
             }
             "user.filter_works" => envelope(crate::artist_tools::filter_artist_works(params)),
-            "collection.filter" => envelope(crate::collection_filter::filter_collection(params)),
+            "collection.filter" => {
+                let conn = self.lock_conn()?;
+                envelope(crate::collection_filter::filter_collection_with_conn(
+                    Some(&conn),
+                    params,
+                ))
+            }
             "offline_queue.enqueue" => {
                 let m = params
                     .get("method")

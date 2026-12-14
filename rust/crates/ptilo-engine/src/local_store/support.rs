@@ -37,6 +37,7 @@ pub(super) fn init_schema(conn: &Connection) -> Result<(), PtiloError> {
         .map_err(sql_err)?;
     conn.execute_batch(crate::p1_domains::P1_DOMAINS_SQL)
         .map_err(sql_err)?;
+    ptilo_storage::ensure_reactions_schema_and_seed(conn, 0)?;
     conn.execute_batch(crate::p2_domains::P2_DOMAINS_SQL)
         .map_err(sql_err)?;
     conn.execute_batch(

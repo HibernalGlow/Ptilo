@@ -888,6 +888,7 @@ pub fn read_effective_settings(conn: &Connection) -> Value {
             "syncIncludeMutes": read_bool_setting(conn, "cloudSync.syncIncludeMutes", true),
             "syncIncludeCollections": read_bool_setting(conn, "cloudSync.syncIncludeCollections", true),
             "syncIncludeTagDictionary": read_bool_setting(conn, "cloudSync.syncIncludeTagDictionary", true),
+            "syncIncludeEmojiReactions": read_bool_setting(conn, "cloudSync.syncIncludeEmojiReactions", true),
             "syncIncludeWidgetLayouts": read_bool_setting(conn, "cloudSync.syncIncludeWidgetLayouts", true),
             "syncIncludeDownloadsInZip": read_bool_setting(conn, "cloudSync.syncIncludeDownloadsInZip", false),
             "syncIncludeAccount": read_bool_setting(conn, "cloudSync.syncIncludeAccount", false),

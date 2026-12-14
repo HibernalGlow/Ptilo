@@ -296,6 +296,22 @@ const SUPPORTED_METHODS: &[&str] = &[
     "agent_ops.bookmarks.inspect",
 ];
 
+    "reactions.catalog.list",
+    "reactions.emoji.upsert",
+    "reactions.emoji.delete",
+    "reactions.emoji.reorder",
+    "reactions.get",
+    "reactions.batch_get",
+    "reactions.toggle",
+    "reactions.set",
+    "reactions.batch_apply",
+    "reactions.apply_artist_to_works",
+    "reactions.undo",
+    "reactions.recent.list",
+    "reactions.keep_vault.summary",
+    "saved_views.list",
+    "saved_views.upsert",
+    "saved_views.delete",
 /// Self-owned Rust local engine backing SQLite persistence (Room v14 compatible),
 /// gesture recognition, secondary ranking filter, and Booru query planning.
 pub struct LocalEngine {

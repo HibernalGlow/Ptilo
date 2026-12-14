@@ -1,5 +1,6 @@
 pub mod keep_repo;
 pub mod local_pool_repo;
+pub mod reaction_repo;
 pub mod recommendation_history_repo;
 pub mod takeover;
 
@@ -14,6 +15,11 @@ use serde::{Deserialize, Serialize};
 pub use keep_repo::{KeepEntry, SqliteKeepRepository};
 pub use local_pool_repo::{
     LocalCollectedArtworkRow, LocalCollectionPoolRow, SqliteLocalPoolRepository,
+};
+pub use reaction_repo::{
+    KeepFlagRow, REACTIONS_TABLES_SQL, ReactionEmojiRow, ReactionRow, ReactionSubject,
+    SavedViewRow, SqliteReactionRepository, builtin_reaction_emojis,
+    ensure_reactions_schema_and_seed,
 };
 pub use takeover::{ROOM_V14_BASELINE_SQL, TakeoverReport, execute_in_place_takeover};
 

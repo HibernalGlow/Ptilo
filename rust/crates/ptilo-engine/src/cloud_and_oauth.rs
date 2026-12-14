@@ -733,7 +733,7 @@ pub fn merge_sync_snapshots(
         "discoveryProfile",
         "providerVisibility",
         "feedLayouts",
-        "presetInspector", "tagDictionaryUser",
+        "presetInspector", "tagDictionaryUser", "emojiReactions",
     ] {
         let lv = local.get(domain);
         let rv = remote_val.get(domain);
