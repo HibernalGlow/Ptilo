@@ -155,10 +155,7 @@ VenireCarouselSwipeConfig loadPtiloDetailCarouselSwipeConfig(
   PtiloSettingsStore? store,
 ) {
   if (store == null) return const VenireCarouselSwipeConfig();
-  final enabled = store.boolValue(
-    kPtiloDetailCarouselDistancePagingKey,
-    false,
-  );
+  final enabled = store.boolValue(kPtiloDetailCarouselDistancePagingKey, false);
   final percent = store
       .intValue(
         kPtiloDetailCarouselDistanceThresholdPercentKey,
@@ -182,16 +179,21 @@ VenireSideDetailConfig loadPtiloSideDetailConfig(
   if (store == null) {
     return VenireSideDetailConfig(tabsMinWidth: tabsMinWidth);
   }
-  final mode = switch (store.stringValue('appearance.detailMediaMode', 'auto')) {
+  final mode = switch (store.stringValue(
+    'appearance.detailMediaMode',
+    'auto',
+  )) {
     'tabs' => VenireDetailMediaMode.tabs,
     'strip' => VenireDetailMediaMode.strip,
     _ => VenireDetailMediaMode.auto,
   };
-  final placement =
-      switch (store.stringValue('appearance.detailTabsPlacement', 'overlay')) {
-        'outside' => VenireDetailTabsPlacement.outside,
-        _ => VenireDetailTabsPlacement.overlay,
-      };
+  final placement = switch (store.stringValue(
+    'appearance.detailTabsPlacement',
+    'overlay',
+  )) {
+    'outside' => VenireDetailTabsPlacement.outside,
+    _ => VenireDetailTabsPlacement.overlay,
+  };
   return VenireSideDetailConfig(
     tabsMinWidth: tabsMinWidth,
     mediaMode: mode,
