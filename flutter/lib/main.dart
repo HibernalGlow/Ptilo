@@ -9,7 +9,6 @@ import 'package:module_fushi/module_fushi.dart';
 import 'package:module_novel/module_novel.dart';
 import 'package:module_prisma/module_prisma.dart';
 import 'package:module_rossi/module_rossi.dart';
-import 'package:ptilo_flutter/core/ptilo_window_chrome.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_diagnostics_center_pane.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
@@ -28,7 +27,7 @@ final GlobalKey<NavigatorState> _standaloneNavigatorKey =
     GlobalKey<NavigatorState>();
 
 Future<void> main(List<String> args) async {
-  WidgetsFlutterBinding.ensureInitialized();
+  initializeVenireBinding();
   try {
     // 优先安装 Freya 共享偏好后端，与独立版 Rossi 及 Venire 聚合壳互通配置与存储。
     try {
