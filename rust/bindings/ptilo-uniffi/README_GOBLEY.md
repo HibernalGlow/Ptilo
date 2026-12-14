@@ -2,6 +2,19 @@
 
 `libptilo_uniffi` 同时导出 UniFFI 和 FRB，调用同一个 Rust dispatcher。CMP Android 与 Desktop 从 `:core:application` 使用 Gobley 生成的 Kotlin API；业务调用不使用手写 JNI。Android 仅用 JNI 初始化系统证书验证器（需要 `Context`），SQLite 初始化仍使用 Gobley。
 
+## 单独验证 Android 与 JVM 绑定
+
+从 Ptilo 仓库根目录运行。Gradle 的 `:core:rust-bindings` 使用这里的生成源码，通过 `:core:application` 导出。此检查无需构建旧版 CMP 阅读器和网络模块。
+
+```sh
+export CARGO_TARGET_DIR=/Volumes/BOX/rossi-target
+cargo build --locked --manifest-path rust/Cargo.toml -p ptilo-uniffi
+export PTILO_RUST_LIB="$CARGO_TARGET_DIR/debug/libptilo_uniffi.dylib"
+./gradlew :core:rust-bindings:compileAndroidMain :core:rust-bindings:telegramSmoke
+```
+
+上例使用 macOS 动态库。Linux 与 Windows 请将 `PTILO_RUST_LIB` 设为对应原生库的绝对路径。JVM 测试使用临时数据库，检查挂起调用、未授权发送拒绝及同步入口拒绝，不登录账号。Android 任务只编译，设备行为需另行验证。
+
 ## Android arm64 严格测试包
 
 ```sh
