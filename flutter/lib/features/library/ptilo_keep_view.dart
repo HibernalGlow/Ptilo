@@ -228,7 +228,12 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
       key: const PageStorageKey<String>('ptilo_keep_standalone_scroll'),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(padH, isPhone ? 10 : kPtiloDesktopHeaderInset, padH, 10),
+          padding: EdgeInsets.fromLTRB(
+            padH,
+            isPhone ? 10 : kPtiloDesktopHeaderInset,
+            padH,
+            10,
+          ),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -372,7 +377,9 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
                   child: PtiloExpressiveEmptyCard(
                     title: _searchQuery.isNotEmpty
                         ? '没有匹配的本地留存作品'
-                        : t.ptilo.no_kept_artworks_yet_click_keep_on_any_artwork_detail,
+                        : t
+                              .ptilo
+                              .no_kept_artworks_yet_click_keep_on_any_artwork_detail,
                     subtitle: _searchQuery.isNotEmpty
                         ? '清空搜索词或筛选条件后重试'
                         : '本地留存独立于云端收藏与收件箱，适合长期保存心仪作品。',
@@ -448,7 +455,7 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
                               infoStyle: c.cardInfoStyle,
                               enableMultiCarousel: c.masonryMultiImageCarousel,
                               enableDragFollow: c.cardDragFollow,
-                              aspectRatio: computePtiloAspectRatio(
+                              aspectRatio: computePtiloAspectRatioOrNull(
                                 width: art.width,
                                 height: art.height,
                                 mode: currentLayout == PtiloFeedLayoutMode.grid
@@ -459,8 +466,10 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
                               blockedTags: c.mutedTags.toSet(),
                               onOpenDetail: () => widget.onOpenDetail(art),
                               onToggleBookmark: () => c.toggleBookmark(art),
-                              onOpenArtist: () =>
-                                  handleOpenArtist(art.artistId, art.artistName),
+                              onOpenArtist: () => handleOpenArtist(
+                                art.artistId,
+                                art.artistName,
+                              ),
                               onQuickDownload: () => c.enqueueDownload(art),
                             ),
                             Positioned(

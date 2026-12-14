@@ -18,7 +18,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_timeline_feed.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
-import 'package:ptilo_flutter/features/reader/ptilo_resume_progress_banner.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -86,6 +86,17 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
   );
   PtiloFollowingQuickBarMode _quickBarMode =
       PtiloFollowingQuickBarMode.groupAndArtists;
+  late final PtiloFeedNavigationCoordinator _feedNav;
+  List<PtiloArtworkItem> _latestItems = const [];
+
+  String _followingMediaKey(PtiloMediaLens lens) => switch (lens) {
+    PtiloMediaLens.all => 'all',
+    PtiloMediaLens.novel => 'novel',
+    _ => 'illust',
+  };
+
+  String _followingStreamKey(PtiloMediaLens lens) =>
+      'following:$_restrict:${_followingMediaKey(lens)}';
 
   static const List<WidgetSpan> _followingCycleSpans = [
     WidgetSpan.wide2x1,
@@ -138,12 +149,36 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
   @override
   void initState() {
     super.initState();
+    _feedNav = PtiloFeedNavigationCoordinator(
+      workspaceController: widget.controller,
+      streamKey: _followingStreamKey(widget.controller.mediaLens),
+      fallbackStreamKeys: ['following:$_restrict'],
+      settingsStore: widget.settingsStore,
+      itemsProvider: () => _latestItems,
+      onRequestMore: () async {
+        final before = widget.controller.activeFollowingList.length;
+        await widget.controller.loadFollowingFeed(refresh: false);
+        return widget.controller.activeFollowingList.length > before;
+      },
+    );
     loadFollowingQuickBarMode(settingsStore: widget.settingsStore)
         .then((saved) {
           if (mounted && saved != _quickBarMode) {
             setState(() => _quickBarMode = saved);
           }
         });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _feedNav.syncTickerActive(context);
+  }
+
+  @override
+  void dispose() {
+    _feedNav.dispose();
+    super.dispose();
   }
 
   void _selectRestrict(String next) {
@@ -206,6 +241,17 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
       scopeKey: 'following',
       items: baseItems,
     );
+    _latestItems = items;
+    _feedNav.sync(
+      streamKey: _followingStreamKey(c.mediaLens),
+      fallbackStreamKeys: ['following:$_restrict'],
+      itemsProvider: () => _latestItems,
+      onRequestMore: () async {
+        final before = c.activeFollowingList.length;
+        await c.loadFollowingFeed(refresh: false);
+        return c.activeFollowingList.length > before;
+      },
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -232,7 +278,10 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
               key: const ValueKey('ptilo_following_reorder_btn'),
               label: '定制小组件布局',
               tooltip: '定制小组件布局',
-              icon: VenireAutoGlyphIcon.fromIconData(_isReordering ? Icons.check_rounded : Icons.edit_outlined, size: 18),
+              icon: VenireAutoGlyphIcon.fromIconData(
+                _isReordering ? Icons.check_rounded : Icons.edit_outlined,
+                size: 18,
+              ),
               selected: _isReordering,
               onPressed: () => setState(() => _isReordering = !_isReordering),
             ),
@@ -252,6 +301,13 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
             onPressed: c.loadingFollowing
                 ? null
                 : () => c.loadFollowingFeed(refresh: true),
+          ),
+          ..._feedNav.buildHeaderActions(
+            context,
+            itemCount: items.length,
+            onLoadMore: () => c.loadFollowingFeed(refresh: false),
+            defaultResumePlacement: PtiloHeaderItemPlacement.overflow,
+            defaultJumpPlacement: PtiloHeaderItemPlacement.overflow,
           ),
         ];
         final followingTabs = [
@@ -319,9 +375,11 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
 
         return VenireTopEdgeRefresh(
           onRefresh: () => c.loadFollowingFeed(refresh: true),
-          child: CustomScrollView(
-            key: const ValueKey('ptilo_following_page'),
-            restorationId: 'following_scroll',
+          child: _feedNav.wrapWithPagerScope(
+            CustomScrollView(
+              controller: _feedNav.scrollController,
+              key: const ValueKey('ptilo_following_page'),
+              restorationId: 'following_scroll',
             slivers: [
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(
@@ -345,7 +403,9 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                         desktopLeading: isCompact
                             ? null
                             : Padding(
-                                padding: const EdgeInsetsDirectional.only(end: 12),
+                                padding: const EdgeInsetsDirectional.only(
+                                  end: 12,
+                                ),
                                 child: PtiloWorkspaceTitleAnchor(
                                   child: followingTitleRow,
                                 ),
@@ -454,23 +514,17 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                           filteredCount: items.length,
                         ),
                       ],
-                      PtiloResumeProgressBanner(
-                        controller: c,
-                        streamKey: 'following:$_restrict',
-                        onResumeWorkId: (wid) {
-                          final found = items
-                              .where((a) => a.id == wid)
-                              .firstOrNull;
-                          if (found != null) {
-                            widget.onOpenDetail(found);
-                          }
-                        },
-                      ),
+                      _feedNav.buildTopPromptBanner(),
                       if (widget.onOpenRecommendedArtists != null &&
                           _isReordering) ...[
                         const SizedBox(height: 10),
                         VenireAdaptiveActionBanner(
-                          leading: GlyphIcon(AppGlyphs.customize, fill: 1.0, size: 16, color: scheme.onSecondaryContainer),
+                          leading: GlyphIcon(
+                            AppGlyphs.customize,
+                            fill: 1.0,
+                            size: 16,
+                            color: scheme.onSecondaryContainer,
+                          ),
                           message: '编辑模式：点击小组件或「外观」可自定义无边框、透明与异形容器（常态右键也可直达）',
                           actions: [
                             FilledButton.tonalIcon(
@@ -479,7 +533,10 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                                 visualDensity: VisualDensity.compact,
                                 shape: const StadiumBorder(),
                               ),
-                              icon: const GlyphIcon(AppGlyphs.shuffle, size: 14),
+                              icon: const GlyphIcon(
+                                AppGlyphs.shuffle,
+                                size: 14,
+                              ),
                               label: const Text('随机换形'),
                             ),
                             TextButton(
@@ -750,6 +807,7 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
                 ),
             ],
           ),
+        ),
         );
       },
     );
@@ -821,9 +879,8 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
       onOpenArtist: () => widget.onOpenArtist(art.artistId, art.artistName),
       onQuickDownload: () => c.enqueueDownload(art),
       onToggleFavoriteTag: c.toggleFavoriteTag,
-      onToggleMuteTag: (tag) => c.mutedTags.contains(tag)
-          ? c.removeMuteTag(tag)
-          : c.addMuteTag(tag),
+      onToggleMuteTag: (tag) =>
+          c.mutedTags.contains(tag) ? c.removeMuteTag(tag) : c.addMuteTag(tag),
     );
   }
 
@@ -834,16 +891,21 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
     bool allowHorizontalMode = true,
   }) {
     final c = widget.controller;
-    final cols = computeAdaptiveColumnCount(
-      viewportWidth: width,
+    final cols = resolvePtiloWaterfallColumns(
+      context,
+      width: width,
       layoutMode: c.layoutModeFor('following'),
       densityOffset: c.densityOffset,
     );
+    final spacing = resolvePtiloGridSpacing(context);
     return PtiloSliverMasonryGrid<PtiloArtworkItem>(
       items: items,
       columnCount: cols,
+      mainAxisSpacing: spacing,
+      crossAxisSpacing: spacing,
       allowHorizontalMode: allowHorizontalMode,
-      itemBuilder: (context, art, _) => _buildFollowingArtworkCard(context, art),
+      itemBuilder: (context, art, _) =>
+          _buildFollowingArtworkCard(context, art),
     );
   }
 
@@ -879,7 +941,6 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
     );
   }
 }
-
 
 class _LayoutModeSwitchButton extends StatelessWidget {
   const _LayoutModeSwitchButton({

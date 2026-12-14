@@ -17,7 +17,11 @@ import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
+
 import 'ptilo_quick_review_presentation.dart';
+
+import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_feed_progress_controller.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -153,14 +157,28 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
   static const _autoEnterSettingKey = 'quickReview.autoEnterReview';
   final _controlStore = PtiloQuickReviewControlConfigStore.instance;
   final _layoutButtonKey = GlobalKey();
+  late final PtiloFeedNavigationCoordinator _feedNav;
   bool _headerVisible = true;
   bool _userEndedBatch = false;
   int? _autoEnteredAccountId;
   (int, String?, int)? _stackFocus;
+  List<PtiloArtworkItem> _latestBatchWorks = const [];
+  String? _seededBatchKey;
+
+  String _reviewStreamKey(String? batchId) =>
+      (batchId != null && batchId.isNotEmpty)
+          ? 'quick_review:$batchId'
+          : 'quick_review:active';
 
   @override
   void initState() {
     super.initState();
+    _feedNav = PtiloFeedNavigationCoordinator(
+      workspaceController: widget.workspaceController,
+      streamKey: _reviewStreamKey(widget.controller.currentBatch?.id),
+      settingsStore: widget.settingsStore ?? widget.topBarSettingsStore,
+      itemsProvider: () => _latestBatchWorks,
+    );
     unawaited(
       _controlStore.ensureHydrated().then((_) {
         if (!mounted) return;
@@ -200,11 +218,18 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
     if (!oldWidget.active && widget.active) {
       _userEndedBatch = false;
       _autoEnteredAccountId = null;
+      _feedNav.onBecameActive();
     }
     if ((!oldWidget.ready && widget.ready) ||
         (!oldWidget.active && widget.active)) {
       _restoreBatchWhenVisible();
     }
+  }
+
+  @override
+  void dispose() {
+    _feedNav.dispose();
+    super.dispose();
   }
 
   void _restoreBatchWhenVisible() {
@@ -242,15 +267,15 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
       widget.settingsStore?.boolValue('cards.cardDragFollow', true) ??
       true;
 
-  String get _presentation => ptiloQuickReviewPresentation(
-    widget.settingsStore,
-    widget.controller,
-  );
+  String get _presentation =>
+      ptiloQuickReviewPresentation(widget.settingsStore, widget.controller);
 
   Future<bool> _setPresentation(String mode) async {
     final store = widget.settingsStore;
     final saved = await savePtiloQuickReviewPresentation(
-      store, widget.controller, mode,
+      store,
+      widget.controller,
+      mode,
     );
     if (!saved && mounted) _showActionError(store?.lastError);
     return saved;
@@ -258,8 +283,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
 
   void _cycleFeedLayoutMode() {
     final next = switch (_presentation) {
-      'masonry' => 'grid',
-      'grid' => 'social',
+      'masonry' => 'social',
       _ => 'masonry',
     };
     unawaited(_setPresentation(next));
@@ -371,6 +395,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                   if (byId[id] != null) byId[id]!,
               ];
         final useStackMode = _presentation == 'stack' && batchWorks.isNotEmpty;
+        _latestBatchWorks = batchWorks;
         final batchKey = ValueKey((ctrl.accountId, activeBatch?.id));
         final focusedId = activeBatch?.workIds.elementAtOrNull(
           activeBatch.currentIndex,
@@ -381,6 +406,83 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
             index,
           _ => batchWorks.indexWhere((art) => art.id == focusedId),
         };
+        final safeStackIndex = focusIndex < 0 ? 0 : focusIndex;
+        void jumpStackTo(int index) {
+          if (batchWorks.isEmpty || activeBatch == null) return;
+          final clamped = index.clamp(0, batchWorks.length - 1);
+          if (widget.onStartBatch == null) {
+            widget.onAdvanceIndex(clamped);
+          } else {
+            setState(() {
+              _stackFocus = (ctrl.accountId, activeBatch.id, clamped);
+            });
+          }
+          final art = batchWorks[clamped];
+          ctrl.saveViewportForBatch(
+            targetBatchId: activeBatch.id,
+            scrollIndex: clamped,
+            scrollOffset: 0,
+          );
+          _feedNav.progressController.recordExplicitCheckpoint(
+            anchorWorkId: art.id,
+            approxIndex: clamped,
+            title: art.title,
+          );
+        }
+
+        final streamKey = _reviewStreamKey(activeBatch?.id);
+        _feedNav.sync(
+          streamKey: streamKey,
+          itemsProvider: () => _latestBatchWorks,
+          onCustomResume: useStackMode
+              ? (cp) async {
+                  if (_latestBatchWorks.isEmpty) return false;
+                  var target = cp.approxIndex;
+                  if (cp.anchorWorkId.isNotEmpty) {
+                    final idx = _latestBatchWorks.indexWhere(
+                      (a) => a.id == cp.anchorWorkId,
+                    );
+                    if (idx >= 0) target = idx;
+                  }
+                  jumpStackTo(target);
+                  return true;
+                }
+              : null,
+          onCustomUndoToTop: useStackMode
+              ? () async {
+                  jumpStackTo(0);
+                }
+              : null,
+        );
+        final seedId = activeBatch == null
+            ? null
+            : '${ctrl.accountId}:${activeBatch.id}';
+        if (activeBatch != null &&
+            seedId != _seededBatchKey &&
+            (activeBatch.scrollOffset >= 140 || activeBatch.scrollIndex > 0)) {
+          _seededBatchKey = seedId;
+          final approx = activeBatch.scrollIndex.clamp(
+            0,
+            batchWorks.isEmpty ? 0 : batchWorks.length - 1,
+          );
+          final anchorArt =
+              batchWorks.isNotEmpty ? batchWorks[approx] : null;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _feedNav.progressController.seedFallbackCheckpoint(
+              PtiloFeedProgressCheckpoint(
+                streamKey: streamKey,
+                anchorWorkId: anchorArt?.id ?? '',
+                approxIndex: approx,
+                scrollPixels: activeBatch.scrollOffset.toDouble(),
+                title: anchorArt?.title ?? '',
+                updatedAt: DateTime.now().millisecondsSinceEpoch,
+              ),
+            );
+          });
+        } else if (activeBatch == null) {
+          _seededBatchKey = null;
+        }
         final enabled = widget.ready && !ctrl.busy;
         final showBottomBar =
             activeBatch != null ||
@@ -389,7 +491,10 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
             widget.bottomBarTrailingSlot != null;
         final dockSafeBottom = (isPhone && !widget.isBubble) ? 84.0 : 14.0;
         final controlConfig = _controlStore.config;
-        Widget buildBottomBarWidget(BuildContext _, {required bool compactCorner}) {
+        Widget buildBottomBarWidget(
+          BuildContext _, {
+          required bool compactCorner,
+        }) {
           return QuickReviewBottomBar(
             hasActiveBatch: activeBatch != null,
             enabled: enabled,
@@ -420,12 +525,16 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
         final wc = widget.workspaceController;
         final multiCarousel = wc?.masonryMultiImageCarousel ?? true;
         final cardInfoStyle = wc?.cardInfoStyle ?? PtiloCardInfoStyle.overlay;
-        final cardAspectMode = wc?.cardAspectMode ?? PtiloCardAspectMode.masonry;
+        final cardAspectMode =
+            wc?.cardAspectMode ?? PtiloCardAspectMode.masonry;
 
         void openReviewWork(PtiloArtworkItem art, {int? page}) {
           if (!widget.ready || ctrl.busy) return;
           if (!ctrl.preferences.openDetailOnImageTap) {
-            ctrl.markWorkStatus((widget.workspaceController?.quickReviewKeyFor(art) ?? art.id), QuickReviewReadState.read);
+            ctrl.markWorkStatus(
+              (widget.workspaceController?.quickReviewKeyFor(art) ?? art.id),
+              QuickReviewReadState.read,
+            );
             return;
           }
           final targetPage =
@@ -436,7 +545,11 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                 isBookmarked: widget.bookmarkedIds.contains(art.id),
               ) ??
               0;
-          ctrl.recordSeenPage((widget.workspaceController?.quickReviewKeyFor(art) ?? art.id), targetPage, pageCount: art.pageCount);
+          ctrl.recordSeenPage(
+            (widget.workspaceController?.quickReviewKeyFor(art) ?? art.id),
+            targetPage,
+            pageCount: art.pageCount,
+          );
           if (widget.onOpenDetailPage != null) {
             widget.onOpenDetailPage!(art, page: targetPage);
           } else {
@@ -447,6 +560,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
         Widget buildReviewArtworkCard(
           PtiloArtworkItem art, {
           required bool isSocial,
+          double? aspectOverride,
         }) {
           final badgeLabel = ctrl.readBadgeLabel(
             (widget.workspaceController?.quickReviewKeyFor(art) ?? art.id),
@@ -455,10 +569,9 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
           );
           final effectiveAspectMode = isSocial
               ? PtiloCardAspectMode.masonry
-              : (feedLayoutMode == 'grid' &&
-                        cardAspectMode == PtiloCardAspectMode.masonry
-                    ? PtiloCardAspectMode.square
-                    : cardAspectMode);
+              : feedLayoutMode == 'grid'
+              ? PtiloCardAspectMode.square
+              : cardAspectMode;
 
           return Stack(
             children: [
@@ -478,11 +591,13 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
                 enableHoverMagnifier: false,
                 enableMultiCarousel: multiCarousel,
                 infoStyle: cardInfoStyle,
-                aspectRatio: computePtiloAspectRatio(
-                  width: art.width,
-                  height: art.height,
-                  mode: effectiveAspectMode,
-                ),
+                aspectRatio:
+                    aspectOverride ??
+                    computePtiloAspectRatioOrNull(
+                      width: art.width,
+                      height: art.height,
+                      mode: effectiveAspectMode,
+                    ),
                 onOpenDetail: () => openReviewWork(art),
                 onOpenPage: (page) => openReviewWork(art, page: page),
                 onToggleBookmark: () => widget.onToggleBookmark?.call(art),
@@ -552,15 +667,26 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
             widget.onOpenSettings != null ||
             widget.topBarBubble != null;
         final headerConfig = topBarStore != null
-            ? loadPtiloTopBarCustomization(
-                topBarStore,
-              ).resolveForPage(PtiloTopBarPageIds.quickReview)
+            ? loadPtiloTopBarCustomization(topBarStore)
+                  .resolveForPage(PtiloTopBarPageIds.quickReview)
             : null;
         final topBarSpecs = PtiloTopBarContextRegistry.buildGlobalActions(
           pageId: PtiloTopBarPageIds.quickReview,
           onSync: widget.onSync,
           onOpenSettings: widget.onOpenSettings,
           onOpenSearch: widget.onOpenSearch,
+        );
+        final navActions = _feedNav.buildHeaderActions(
+          context,
+          enabled: enabled,
+          itemCount: batchWorks.length,
+          stackCurrentIndex: useStackMode ? safeStackIndex : null,
+          stackTotalCount: useStackMode ? batchWorks.length : null,
+          onJumpStackIndex: useStackMode ? jumpStackTo : null,
+          onPreviousBatch: ctrl.canGoPreviousBatch ? _previousBatch : null,
+          onNextBatch: ctrl.canGoNextSavedBatch ? _nextBatch : null,
+          defaultResumePlacement: PtiloHeaderItemPlacement.overflow,
+          defaultJumpPlacement: PtiloHeaderItemPlacement.overflow,
         );
         final reviewActionSpecs = <PtiloHeaderActionSpec>[
           PtiloHeaderActionSpec(
@@ -594,12 +720,18 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
               label: widget.isBubble
                   ? t.ptilo.open_review_in_place
                   : t.ptilo.open_review_in_bubble,
-              icon: VenireAutoGlyphIcon.fromIconData(widget.isBubble
+              icon: VenireAutoGlyphIcon.fromIconData(
+                widget.isBubble
                     ? Icons.open_in_full_rounded
-                    : Icons.picture_in_picture_alt_rounded),
+                    : Icons.picture_in_picture_alt_rounded,
+              ),
               onPressed: widget.onTogglePresentation,
             ),
+          ...navActions,
         ];
+        final fallbackOverflowActions = headerConfig == null
+            ? navActions
+            : const <PtiloHeaderActionSpec>[];
         final openQuickReviewCustomizer = topBarStore == null
             ? null
             : () => PtiloTopBarContextRegistry.openCustomizer<void>(
@@ -618,276 +750,337 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
 
         return PieCanvas(
           child: Stack(
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: horizontalPad),
-              child: Column(
-                children: [
-                  AnimatedSize(
-                    duration: VenireMotion.fastEffects,
-                    curve: VenireMotion.standardSpatialCurve,
-                    child: (_headerVisible || useStackMode)
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (isPhone &&
-                                  !widget.isBubble &&
-                                  hasBrandHost &&
-                                  topBarStore != null) ...[
-                                const SizedBox(height: 8),
-                                PtiloTopBarPageHost<void>(
-                                  pageId: PtiloTopBarPageIds.quickReview,
-                                  settingsStore: topBarStore,
-                                  pageTitle: t.ptilo.quick_review,
-                                  brandTitle: t.ptilo.quick_review,
-                                  sectionHeaderTitle: t.ptilo.quick_review,
-                                  showBrandBar: true,
-                                  showControlRow: false,
-                                  showBackButton: widget.showBackButton,
-                                  onBack: widget.onBack,
-                                  supportsMergeRows: false,
-                                  topBarBubble: widget.topBarBubble,
-                                  onSync: widget.onSync,
-                                  onOpenSettings: widget.onOpenSettings,
-                                  onOpenSearch: widget.onOpenSearch,
-                                  onSubmitSearch: widget.onSubmitSearch,
-                                  pageActionSpecs: reviewActionSpecs,
-                                ),
-                              ],
-                              _QuickReviewExpressiveHeader(
-                                controller: ctrl,
-                                activeBatch: activeBatch,
-                                hasAccount: widget.hasAccount,
-                                isPhone: isPhone,
-                                enabled: enabled,
-                                isBubble: widget.isBubble,
-                                showBackButton:
-                                    widget.showBackButton &&
-                                    !(isPhone &&
-                                        !widget.isBubble &&
-                                        hasBrandHost &&
-                                        topBarStore != null),
-                                onBack: widget.onBack,
-                                sourceLabel: widget.sourceLabel,
-                                feedLayoutMode: feedLayoutMode,
-                                layoutButtonKey: _layoutButtonKey,
-                                onCycleFeedLayout: _cycleFeedLayoutMode,
-                                onLongPressFeedLayout:
-                                    _openLayoutDensityPopover,
-                                onOpenSettings: _openOptions,
-                                onTogglePresentation:
-                                    widget.onTogglePresentation,
-                                topBarTrailingSlot: widget.topBarTrailingSlot,
-                                onHandoff: onHandoff,
-                                headerConfig: headerConfig,
-                                actionSpecs: headerConfig != null
-                                    ? reviewActionSpecs
-                                    : const [],
-                                onOpenCustomize: openQuickReviewCustomizer,
-                              ),
-                            ],
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  Expanded(
-                    child: activeBatch == null
-                        ? !widget.ready &&
-                                  ctrl.error != null &&
-                                  widget.onRetryRestore != null
-                              ? Center(
-                                  child: FilledButton(
-                                    onPressed: () =>
-                                        _runAction(widget.onRetryRestore!),
-                                    child: Text(t.ptilo.retry),
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+                child: Column(
+                  children: [
+                    AnimatedSize(
+                      duration: VenireMotion.fastEffects,
+                      curve: VenireMotion.standardSpatialCurve,
+                      child: (_headerVisible || useStackMode)
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isPhone &&
+                                    !widget.isBubble &&
+                                    hasBrandHost &&
+                                    topBarStore != null) ...[
+                                  const SizedBox(height: 8),
+                                  PtiloTopBarPageHost<void>(
+                                    pageId: PtiloTopBarPageIds.quickReview,
+                                    settingsStore: topBarStore,
+                                    pageTitle: t.ptilo.quick_review,
+                                    brandTitle: t.ptilo.quick_review,
+                                    sectionHeaderTitle: t.ptilo.quick_review,
+                                    showBrandBar: true,
+                                    showControlRow: false,
+                                    showBackButton: widget.showBackButton,
+                                    onBack: widget.onBack,
+                                    supportsMergeRows: false,
+                                    topBarBubble: widget.topBarBubble,
+                                    onSync: widget.onSync,
+                                    onOpenSettings: widget.onOpenSettings,
+                                    onOpenSearch: widget.onOpenSearch,
+                                    onSubmitSearch: widget.onSubmitSearch,
+                                    pageActionSpecs: reviewActionSpecs,
                                   ),
-                                )
-                              : _QuickReviewStartCard(
+                                ],
+                                _QuickReviewExpressiveHeader(
                                   controller: ctrl,
+                                  activeBatch: activeBatch,
                                   hasAccount: widget.hasAccount,
-                                  sourceLabel: widget.sourceLabel,
-                                  compact: isPhone,
+                                  isPhone: isPhone,
                                   enabled: enabled,
-                                  onStart: () {
-                                    _userEndedBatch = false;
-                                    final rustStart = widget.onStartBatch;
-                                    if (rustStart != null) {
-                                      _runAction(
-                                        () => rustStart(refresh: true),
-                                      );
-                                    } else {
-                                      ctrl.startBatch(_candidateIds);
-                                    }
-                                  },
-                                  onPreviousBatch: _previousBatch,
-                                  onSettings: _openOptions,
-                                )
-                        : useStackMode
-                        ? KeyedSubtree(
-                            key: const ValueKey('quick_review_feed'),
-                            child: PtiloSpringStackReviewStage(
-                              key: batchKey,
-                              artworks: batchWorks,
-                              currentIndex: widget.onStartBatch == null
-                                  ? widget.currentIndex
-                                  : (focusIndex < 0 ? 0 : focusIndex),
-                              onAdvanceIndex: (index) {
-                                if (widget.onStartBatch == null) {
-                                  widget.onAdvanceIndex(index);
-                                  return;
-                                }
-                                setState(() {
-                                  _stackFocus = (
-                                    ctrl.accountId,
-                                    activeBatch.id,
-                                    index,
-                                  );
-                                });
-                              },
-                              client: widget.client,
-                              bookmarkedIds: widget.bookmarkedIds,
-                              keptIds: widget.keptIds,
-                              onOpenDetail: (art) => openReviewWork(art),
-                              onToggleBookmark: widget.onToggleBookmark,
-                              onToggleKeep: widget.onToggleKeep,
-                              onOpenArtist: widget.onOpenArtist,
-                            ),
-                          )
-                        : NotificationListener<ScrollUpdateNotification>(
-                            key: batchKey,
-                            onNotification: (notification) {
-                              final delta = notification.scrollDelta ?? 0.0;
-                              if (delta > 6 && _headerVisible) {
-                                setState(() => _headerVisible = false);
-                              } else if (delta < -6 && !_headerVisible) {
-                                setState(() => _headerVisible = true);
-                              }
-                              // 滚动时无锁保存当前批次视口偏移，旁路 busy 与撤销栈且按 batchId 防串台。
-                              ctrl.saveViewportForBatch(
-                                targetBatchId: activeBatch.id,
-                                scrollIndex: 0,
-                                scrollOffset: notification.metrics.pixels
-                                    .round(),
-                              );
-                              return false;
-                            },
-                            child: CustomScrollView(
-                              key: const ValueKey('quick_review_feed'),
-                              slivers: [
-                                SliverPadding(
-                                  padding: EdgeInsets.only(
-                                    bottom: showBottomBar ? 112 : 24,
-                                  ),
-                                  sliver: SliverLayoutBuilder(
-                                    builder: (context, constraints) {
-                                      final contentWidth =
-                                          constraints.crossAxisExtent;
-                                      final spacing = resolvePtiloGridSpacing(
-                                        context,
-                                        fallback: isPhone ? 8 : 12,
-                                      );
-                                      if (feedLayoutMode == 'social') {
-                                        final fallbackCue =
-                                            widget.bookmarkCue ??
-                                            BookmarkArtistCueStore();
-                                        return buildPtiloStandardSocialFeedSliver(
-                                          context,
-                                          items: batchWorks,
-                                          width: contentWidth,
-                                          spacing: spacing,
-                                          client: widget.client,
-                                          sourcePrefix: 'quick_review',
-                                          bookmarkCue: fallbackCue,
-                                          isBookmarked: (art) => widget
-                                              .bookmarkedIds
-                                              .contains(art.id),
-                                          isKept: (art) => widget.keptIds
-                                              .contains(art.numericId),
-                                          favoriteTags: widget.favoriteTags,
-                                          blockedTags: widget.blockedTags,
-                                          statusBadgeOf: (art) =>
-                                              ctrl.readBadgeLabel(
-                                                (widget.workspaceController?.quickReviewKeyFor(art) ?? art.id),
-                                                pageCount: art.pageCount,
-                                                isBookmarked: widget
-                                                    .bookmarkedIds
-                                                    .contains(art.id),
-                                              ),
-                                          onOpenDetail: (art) =>
-                                              openReviewWork(art),
-                                          onOpenPage: (art, page) =>
-                                              openReviewWork(art, page: page),
-                                          onToggleBookmark: (art) => widget
-                                              .onToggleBookmark
-                                              ?.call(art),
-                                          onToggleKeep: widget.onToggleKeep,
-                                          onOpenArtist: (artistId, artistName) =>
-                                              widget.onOpenArtist?.call(
-                                                artistId,
-                                                artistName,
-                                              ),
-                                          onQuickDownload: wc?.enqueueDownload,
-                                          onToggleFavoriteTag:
-                                              wc?.toggleFavoriteTag,
-                                          onToggleMuteTag: wc == null
-                                              ? null
-                                              : (tag) =>
-                                                    wc.mutedTags.contains(tag)
-                                                    ? wc.removeMuteTag(tag)
-                                                    : wc.addMuteTag(tag),
-                                          onOpenInBubble: widget.onOpenInBubble,
-                                        );
-                                      }
-                                      final cols = resolvePtiloWaterfallColumns(
-                                        context,
-                                        width: contentWidth,
-                                        layoutMode: feedLayoutMode == 'grid'
-                                            ? PtiloFeedLayoutMode.grid
-                                            : PtiloFeedLayoutMode.masonry,
-                                        densityOffset: wc?.densityOffset ?? 0,
-                                      );
-                                      return PtiloSliverMasonryGrid<
-                                        PtiloArtworkItem
-                                      >(
-                                        items: batchWorks,
-                                        columnCount: cols,
-                                        mainAxisSpacing: spacing,
-                                        crossAxisSpacing: spacing,
-                                        itemBuilder: (context, art, index) =>
-                                            buildReviewArtworkCard(
-                                              art,
-                                              isSocial: false,
-                                            ),
-                                      );
-                                    },
-                                  ),
+                                  isBubble: widget.isBubble,
+                                  showBackButton:
+                                      widget.showBackButton &&
+                                      !(isPhone &&
+                                          !widget.isBubble &&
+                                          hasBrandHost &&
+                                          topBarStore != null),
+                                  onBack: widget.onBack,
+                                  sourceLabel: widget.sourceLabel,
+                                  feedLayoutMode: feedLayoutMode,
+                                  layoutButtonKey: _layoutButtonKey,
+                                  onCycleFeedLayout: _cycleFeedLayoutMode,
+                                  onLongPressFeedLayout:
+                                      _openLayoutDensityPopover,
+                                  onOpenSettings: _openOptions,
+                                  onTogglePresentation:
+                                      widget.onTogglePresentation,
+                                  topBarTrailingSlot: widget.topBarTrailingSlot,
+                                  onHandoff: onHandoff,
+                                  headerConfig: headerConfig,
+                                  actionSpecs: headerConfig != null
+                                      ? reviewActionSpecs
+                                      : const [],
+                                  fallbackOverflowActions:
+                                      fallbackOverflowActions,
+                                  onOpenCustomize: openQuickReviewCustomizer,
                                 ),
                               ],
-                            ),
-                          ),
-                  ),
-                  if (showBottomBar && useStackMode)
-                    Padding(
-                      padding: EdgeInsets.only(top: 4, bottom: dockSafeBottom),
-                      child: bottomBarWidget,
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                ],
+                    if (activeBatch != null)
+                      _feedNav.buildTopPromptBanner(
+                        padding: const EdgeInsets.only(bottom: 8),
+                      ),
+                    Expanded(
+                      child: activeBatch == null
+                          ? !widget.ready &&
+                                    ctrl.error != null &&
+                                    widget.onRetryRestore != null
+                                ? Center(
+                                    child: FilledButton(
+                                      onPressed: () =>
+                                          _runAction(widget.onRetryRestore!),
+                                      child: Text(t.ptilo.retry),
+                                    ),
+                                  )
+                                : _QuickReviewStartCard(
+                                    controller: ctrl,
+                                    hasAccount: widget.hasAccount,
+                                    sourceLabel: widget.sourceLabel,
+                                    compact: isPhone,
+                                    enabled: enabled,
+                                    onStart: () {
+                                      _userEndedBatch = false;
+                                      final rustStart = widget.onStartBatch;
+                                      if (rustStart != null) {
+                                        _runAction(
+                                          () => rustStart(refresh: true),
+                                        );
+                                      } else {
+                                        ctrl.startBatch(_candidateIds);
+                                      }
+                                    },
+                                    onPreviousBatch: _previousBatch,
+                                    onSettings: _openOptions,
+                                  )
+                          : useStackMode
+                          ? KeyedSubtree(
+                              key: const ValueKey('quick_review_feed'),
+                              child: PtiloSpringStackReviewStage(
+                                key: batchKey,
+                                artworks: batchWorks,
+                                currentIndex: widget.onStartBatch == null
+                                    ? widget.currentIndex
+                                    : (focusIndex < 0 ? 0 : focusIndex),
+                                onAdvanceIndex: (index) {
+                                  jumpStackTo(index);
+                                },
+                                client: widget.client,
+                                bookmarkedIds: widget.bookmarkedIds,
+                                keptIds: widget.keptIds,
+                                onOpenDetail: (art) => openReviewWork(art),
+                                onToggleBookmark: widget.onToggleBookmark,
+                                onToggleKeep: widget.onToggleKeep,
+                                onOpenArtist: widget.onOpenArtist,
+                              ),
+                            )
+                          : NotificationListener<ScrollUpdateNotification>(
+                              key: batchKey,
+                              onNotification: (notification) {
+                                if (notification.depth != 0) return false;
+                                final delta = notification.scrollDelta ?? 0.0;
+                                if (delta > 6 && _headerVisible) {
+                                  setState(() => _headerVisible = false);
+                                } else if (delta < -6 && !_headerVisible) {
+                                  setState(() => _headerVisible = true);
+                                }
+                                // 滚动时无锁保存当前批次视口偏移，旁路 busy 与撤销栈且按 batchId 防串台。
+                                if (!_feedNav.progressController.isRestoringScroll) {
+                                  final maxExtent =
+                                      notification.metrics.maxScrollExtent;
+                                  final approxIdx = (batchWorks.isNotEmpty &&
+                                          maxExtent > 0)
+                                      ? ((notification.metrics.pixels /
+                                                      maxExtent)
+                                                  .clamp(0.0, 1.0) *
+                                              (batchWorks.length - 1))
+                                          .round()
+                                      : 0;
+                                  ctrl.saveViewportForBatch(
+                                    targetBatchId: activeBatch.id,
+                                    scrollIndex: approxIdx,
+                                    scrollOffset: notification.metrics.pixels
+                                        .round(),
+                                  );
+                                }
+                                return false;
+                              },
+                              child: _feedNav.wrapWithPagerScope(
+                                CustomScrollView(
+                                  controller: _feedNav.scrollController,
+                                  key: const ValueKey('quick_review_feed'),
+                                slivers: [
+                                  SliverPadding(
+                                    padding: EdgeInsets.only(
+                                      bottom: showBottomBar ? 112 : 24,
+                                    ),
+                                    sliver: SliverLayoutBuilder(
+                                      builder: (context, constraints) {
+                                        final contentWidth =
+                                            constraints.crossAxisExtent;
+                                        final spacing = resolvePtiloGridSpacing(
+                                          context,
+                                          fallback: isPhone ? 8 : 12,
+                                        );
+                                        if (feedLayoutMode == 'social') {
+                                          final fallbackCue =
+                                              widget.bookmarkCue ??
+                                              BookmarkArtistCueStore();
+                                          return buildPtiloStandardSocialFeedSliver(
+                                            context,
+                                            items: batchWorks,
+                                            width: contentWidth,
+                                            spacing: spacing,
+                                            client: widget.client,
+                                            sourcePrefix: 'quick_review',
+                                            bookmarkCue: fallbackCue,
+                                            isBookmarked: (art) => widget
+                                                .bookmarkedIds
+                                                .contains(art.id),
+                                            isKept: (art) => widget.keptIds
+                                                .contains(art.numericId),
+                                            favoriteTags: widget.favoriteTags,
+                                            blockedTags: widget.blockedTags,
+                                            statusBadgeOf: (art) =>
+                                                ctrl.readBadgeLabel(
+                                                  (widget.workspaceController
+                                                          ?.quickReviewKeyFor(
+                                                            art,
+                                                          ) ??
+                                                      art.id),
+                                                  pageCount: art.pageCount,
+                                                  isBookmarked: widget
+                                                      .bookmarkedIds
+                                                      .contains(art.id),
+                                                ),
+                                            onOpenDetail: (art) =>
+                                                openReviewWork(art),
+                                            onOpenPage: (art, page) =>
+                                                openReviewWork(art, page: page),
+                                            onToggleBookmark: (art) => widget
+                                                .onToggleBookmark
+                                                ?.call(art),
+                                            onToggleKeep: widget.onToggleKeep,
+                                            onOpenArtist:
+                                                (artistId, artistName) =>
+                                                    widget.onOpenArtist?.call(
+                                                      artistId,
+                                                      artistName,
+                                                    ),
+                                            onQuickDownload:
+                                                wc?.enqueueDownload,
+                                            onToggleFavoriteTag:
+                                                wc?.toggleFavoriteTag,
+                                            onToggleMuteTag: wc == null
+                                                ? null
+                                                : (tag) =>
+                                                      wc.mutedTags.contains(tag)
+                                                      ? wc.removeMuteTag(tag)
+                                                      : wc.addMuteTag(tag),
+                                            onOpenInBubble:
+                                                widget.onOpenInBubble,
+                                          );
+                                        }
+                                        if (feedLayoutMode == 'grid') {
+                                          final cols =
+                                              resolvePtiloWaterfallColumns(
+                                                context,
+                                                width: contentWidth,
+                                                layoutMode:
+                                                    PtiloFeedLayoutMode.grid,
+                                                densityOffset:
+                                                    wc?.densityOffset ?? 0,
+                                              );
+                                          final cellWidth =
+                                              (contentWidth -
+                                                  (cols - 1) * spacing) /
+                                              cols;
+                                          final cellHeight = cellWidth < 144
+                                              ? 144.0
+                                              : cellWidth;
+                                          final gridAspectRatio =
+                                              cellWidth / cellHeight;
+                                          return SliverGrid.builder(
+                                            gridDelegate:
+                                                SliverGridDelegateWithFixedCrossAxisCount(
+                                                  crossAxisCount: cols,
+                                                  mainAxisSpacing: spacing,
+                                                  crossAxisSpacing: spacing,
+                                                  childAspectRatio:
+                                                      gridAspectRatio,
+                                                ),
+                                            itemCount: batchWorks.length,
+                                            itemBuilder: (context, index) =>
+                                                buildReviewArtworkCard(
+                                                  batchWorks[index],
+                                                  isSocial: false,
+                                                  aspectOverride:
+                                                      gridAspectRatio,
+                                                ),
+                                          );
+                                        }
+                                        final cols =
+                                            resolvePtiloWaterfallColumns(
+                                              context,
+                                              width: contentWidth,
+                                              layoutMode:
+                                                  PtiloFeedLayoutMode.masonry,
+                                              densityOffset:
+                                                  wc?.densityOffset ?? 0,
+                                            );
+                                        return PtiloSliverMasonryGrid<
+                                          PtiloArtworkItem
+                                        >(
+                                          items: batchWorks,
+                                          columnCount: cols,
+                                          mainAxisSpacing: spacing,
+                                          crossAxisSpacing: spacing,
+                                          itemBuilder: (context, art, index) =>
+                                              buildReviewArtworkCard(
+                                                art,
+                                                isSocial: false,
+                                              ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              ),
+                            ),
+                    ),
+                    if (showBottomBar && useStackMode)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: 4,
+                          bottom: dockSafeBottom,
+                        ),
+                        child: bottomBarWidget,
+                      ),
+                  ],
+                ),
               ),
-            ),
-            if (showBottomBar && !useStackMode)
-              PtiloQuickReviewControlDial(
-                config: controlConfig,
-                isPhone: isPhone,
-                enabled: enabled,
-                hasActiveBatch: activeBatch != null,
-                canGoPreviousBatch: ctrl.canGoPreviousBatch,
-                canGoNextSavedBatch: ctrl.canGoNextSavedBatch,
-                bubbleCount: widget.bubbleCount,
-                bottomInset: dockSafeBottom,
-                onDispatchAction: _dispatchDialAction,
-                bottomBarBuilder: buildBottomBarWidget,
-              ),
-          ],
-        ),
+              if (showBottomBar && !useStackMode)
+                PtiloQuickReviewControlDial(
+                  config: controlConfig,
+                  isPhone: isPhone,
+                  enabled: enabled,
+                  hasActiveBatch: activeBatch != null,
+                  canGoPreviousBatch: ctrl.canGoPreviousBatch,
+                  canGoNextSavedBatch: ctrl.canGoNextSavedBatch,
+                  bubbleCount: widget.bubbleCount,
+                  bottomInset: dockSafeBottom,
+                  onDispatchAction: _dispatchDialAction,
+                  bottomBarBuilder: buildBottomBarWidget,
+                ),
+            ],
+          ),
         );
       },
     );

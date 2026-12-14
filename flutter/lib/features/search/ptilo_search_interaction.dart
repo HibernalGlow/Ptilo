@@ -2,6 +2,8 @@ part of 'ptilo_search_view.dart';
 
 mixin _SearchInteraction on State<PtiloSearchView> {
   late final TextEditingController _queryController;
+  late final PtiloFeedNavigationCoordinator _feedNav;
+  List<PtiloArtworkItem> _latestSearchResults = const [];
 
   bool _isLocalTab = false;
   bool _showSearchResults = false;
@@ -9,6 +11,12 @@ mixin _SearchInteraction on State<PtiloSearchView> {
   int _searchMode = 0; // 0: 插画, 1: 画师, 2: 小说
   int _booruFeedMode = 0; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
   PtiloSearchType _searchType = PtiloSearchType.smart;
+
+  String _searchStreamKey(PtiloWorkspaceController c) {
+    final normalized = c.searchQuery.trim().toLowerCase();
+    final filterHash = c.collectionFilterFor('search').hashCode;
+    return 'search:$_searchMode:$normalized:$filterHash';
+  }
 
   @override
   void initState() {
@@ -19,6 +27,26 @@ mixin _SearchInteraction on State<PtiloSearchView> {
       text: widget.controller.searchQuery,
     );
     _showSearchResults = widget.controller.searchQuery.trim().isNotEmpty;
+    _feedNav = PtiloFeedNavigationCoordinator(
+      workspaceController: widget.controller,
+      streamKey: _searchStreamKey(widget.controller),
+      settingsStore: widget.settingsStore,
+      itemsProvider: () => _latestSearchResults,
+      onRequestMore: () async {
+        final before = widget.controller.searchResultArtworks.length;
+        await widget.controller.executeRemoteSearch(
+          refresh: false,
+          mode: _searchMode,
+        );
+        return widget.controller.searchResultArtworks.length > before;
+      },
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _feedNav.syncTickerActive(context);
   }
 
   @override
@@ -39,6 +67,7 @@ mixin _SearchInteraction on State<PtiloSearchView> {
 
   @override
   void dispose() {
+    _feedNav.dispose();
     _queryController.dispose();
     super.dispose();
   }
@@ -81,8 +110,8 @@ mixin _SearchInteraction on State<PtiloSearchView> {
                 artistStatus: const ArtistStatusSnapshot(
                   state: ArtistRelationshipState.neutral,
                 ),
-                width: 900,
-                height: 1200,
+                width: 0,
+                height: 0,
                 pageCount: 1,
                 bookmarkCount: 0,
                 tags: const [],
@@ -200,24 +229,30 @@ mixin _SearchInteraction on State<PtiloSearchView> {
 
   void _openFilterSheet(BuildContext context, PtiloWorkspaceController c) {
     final store = widget.settingsStore ?? PtiloSettingsStore(client: c.client);
+    String? autoNotice;
     showPtiloSearchFilterSheet(
       context,
       store,
       query: _queryController.text.trim().isNotEmpty
           ? _queryController.text.trim()
           : c.searchQuery,
+      isPremium: c.resolvedActiveAccountProfile.isPremium,
+      onAutoSwitchNotice: (code) => autoNotice = code,
       onApply: () {
         final rawSort = store.stringValue('search.sort', c.searchSort);
-        final mappedSort = switch (rawSort) {
-          'popular_male' => 'popular_male_desc',
-          'popular_female' => 'popular_female_desc',
-          'preview' => 'popular_preview',
-          _ => rawSort,
-        };
+        final mappedSort = toSearchApiSort(rawSort);
         final aiMode = store.stringValue('search.aiMode', 'ALL');
         final r18Mode = store.stringValue('search.r18Mode', 'ALL');
         final workType = store.stringValue('search.workType', 'illust_ugoira');
         final minBmRaw = store.stringValue('search.minBookmarks', 'none');
+        final rawStartDate = store.stringValue('search.startDate', '').trim();
+        final rawEndDate = store.stringValue('search.endDate', '').trim();
+        var timeRange = store.stringValue('search.timeRange', 'all');
+        if (timeRange == 'custom' &&
+            rawStartDate.isEmpty &&
+            rawEndDate.isEmpty) {
+          timeRange = 'all';
+        }
         final mediaLens = switch (workType) {
           'illust' => PtiloMediaLens.illust,
           'ugoira' => PtiloMediaLens.ugoira,
@@ -230,7 +265,9 @@ mixin _SearchInteraction on State<PtiloSearchView> {
           'none',
         );
         c.searchMinBookmarks = int.tryParse(minBmRaw);
-        c.searchTimeRange = store.stringValue('search.timeRange', 'all');
+        c.searchTimeRange = timeRange;
+        c.searchStartDate = rawStartDate.isEmpty ? null : rawStartDate;
+        c.searchEndDate = rawEndDate.isEmpty ? null : rawEndDate;
         c.searchRatioPattern = store.stringValue('search.aspect', 'all');
         c.searchResolutionBucket = store.stringValue(
           'search.resolution',
@@ -244,9 +281,39 @@ mixin _SearchInteraction on State<PtiloSearchView> {
         );
         c.searchApplyMutes = store.boolValue('search.applyMutes', true);
         c.searchMediaType = mediaLens;
+        c.setPendingSearchNotice(autoNotice);
         _submitSearch(_queryController.text);
       },
     );
+  }
+
+  void _clearSearchFilterDimension(String dimKey) {
+    widget.controller.clearSearchFilterDimension(dimKey);
+    final store = widget.settingsStore;
+    if (store == null) return;
+    switch (dimKey) {
+      case 'sort':
+        store.setValue('search.sort', 'popular_desc');
+      case 'users':
+        store.setValue('search.usersThreshold', 'none');
+      case 'bookmarks':
+        store.setValue('search.minBookmarks', 'none');
+        store.setValue('search.maxBookmarks', 'none');
+      case 'time':
+        store.setValue('search.timeRange', 'all');
+        store.setValue('search.startDate', '');
+        store.setValue('search.endDate', '');
+      case 'ratio':
+        store.setValue('search.aspect', 'all');
+      case 'resolution':
+        store.setValue('search.resolution', 'all');
+      case 'ai':
+        store.setValue('search.aiMode', 'ALL');
+      case 'r18':
+        store.setValue('search.r18Mode', 'ALL');
+      case 'bookmarked':
+        store.setValue('search.hideBookmarked', false);
+    }
   }
 
   void _openVisibilityDialog(BuildContext context, PtiloWorkspaceController c) {
@@ -276,7 +343,10 @@ mixin _SearchInteraction on State<PtiloSearchView> {
   }
 
   void _cycleSearchLayout(PtiloWorkspaceController c) {
-    c.workspace.setLayoutModeFor('search', c.workspace.layoutModeFor('search').nextSelectable);
+    c.workspace.setLayoutModeFor(
+      'search',
+      c.workspace.layoutModeFor('search').nextSelectable,
+    );
   }
 
   String _pinnedSearchWorkspaceId(PtiloWorkspaceController c) {

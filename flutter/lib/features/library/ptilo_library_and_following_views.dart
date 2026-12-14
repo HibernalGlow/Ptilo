@@ -12,6 +12,7 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/library/ptilo_bookmark_mirror_panel.dart';
+import 'package:ptilo_flutter/features/library/ptilo_bookmark_organize_sheet.dart';
 import 'ptilo_similarity_page.dart';
 import 'ptilo_site_tag_panel.dart';
 import '../../shell/ptilo_site_strings.dart';
@@ -629,6 +630,22 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                         title: t.ptilo.bookmark,
                         totalCount: bookmarked.length,
                       ),
+                      FilledButton.tonalIcon(
+                        key: const ValueKey('ptilo_library_agent_organize_btn'),
+                        onPressed: filteredBookmarks.isEmpty
+                            ? null
+                            : () => showPtiloBookmarkOrganizeSheet(
+                                context,
+                                client: c.client,
+                                sourceId: site.sourceId,
+                                workIds: filteredBookmarks
+                                    .take(20)
+                                    .map((w) => w.id)
+                                    .toList(growable: false),
+                              ),
+                        icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                        label: Text(context.t.ptilo.bookmark_org_library_btn),
+                      ),
                       PtiloCollectionActiveFilterChips(
                         controller: c,
                         scopeKey: 'library:bookmarks',
@@ -870,6 +887,7 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
         _sectionIndex == 8 &&
         !widget.hideSectionHeader &&
         widget.allowSystemBack &&
+        !PtiloCoveredSurfaceBackScope.coveredOf(context) &&
         TickerMode.valuesOf(context).enabled;
     return PopScope(
       canPop: !canCloseR18,

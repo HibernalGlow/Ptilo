@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
+import 'package:ptilo_flutter/workspace/ptilo_sync_status_scope.dart';
 import 'package:flutter/services.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -51,6 +52,7 @@ import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_d
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
 import 'package:ptilo_flutter/core/ptilo_performance.dart';
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_page.dart';
@@ -118,6 +120,8 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   late final PtiloWorkspaceController _controller;
   late final PtiloSettingsStore _settingsStore;
   late final PtiloWorkspaceRegistryController _workspaceRegistry;
+  late final PtiloFeedNavigationCoordinator _mobileRecommendNav;
+  List<PtiloArtworkItem> _mobileRecommendWorks = const [];
   bool _viewportIdentityReady = false;
 
   // These keys move the same subtree when the surrounding chrome changes.
@@ -374,6 +378,17 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     );
     _settingsStore =
         widget.settingsStore ?? PtiloSettingsStore(client: _controller.client);
+    _mobileRecommendNav = PtiloFeedNavigationCoordinator(
+      workspaceController: _controller,
+      streamKey: 'recommend:all',
+      settingsStore: _settingsStore,
+      itemsProvider: () => _mobileRecommendWorks,
+      onRequestMore: () async {
+        final before = _controller.visibleFeedArtworks.length;
+        await _controller.loadRecommendFeed();
+        return _controller.visibleFeedArtworks.length > before;
+      },
+    );
     _controller.bindCreatorFavorites(
       PtiloPawchiveAccountController(settingsStore: _settingsStore),
     );
@@ -508,6 +523,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     _tabName.dispose();
     _recommendR18.dispose();
     _mobileSegment.dispose();
+    _mobileRecommendNav.dispose();
     _controller.dispose();
     super.dispose();
   }
