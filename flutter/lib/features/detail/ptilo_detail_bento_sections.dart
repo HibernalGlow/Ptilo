@@ -6,6 +6,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
+import 'ptilo_detail_dictionary_helper.dart';
 import 'translation/ptilo_detail_translation_scope.dart';
 
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -33,6 +34,7 @@ class PtiloDetailTagsBentoCard extends StatefulWidget {
     this.onToggleFavoriteTag,
     this.onToggleMuteTag,
     this.onSearchTagFromMenu,
+    this.onInspectTagMeaning,
     this.client,
   });
 
@@ -44,6 +46,7 @@ class PtiloDetailTagsBentoCard extends StatefulWidget {
   final ValueChanged<String>? onToggleFavoriteTag;
   final ValueChanged<String>? onToggleMuteTag;
   final ValueChanged<String>? onSearchTagFromMenu;
+  final ValueChanged<String>? onInspectTagMeaning;
   final PtiloCoreClient? client;
 
   @override
@@ -252,6 +255,15 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                           classified.kind == TagHighlightKind.favorite;
                       final isMuted =
                           classified.kind == TagHighlightKind.blocked;
+                      final scopeInspect = PtiloDetailDictionaryScope.maybeOf(
+                        context,
+                      );
+                      final VoidCallback? onMeaning =
+                          widget.onInspectTagMeaning != null
+                          ? () => widget.onInspectTagMeaning!(tag)
+                          : (scopeInspect == null
+                                ? null
+                                : () => scopeInspect(tag));
                       return PtiloTagMenuRegion(
                         tag: tag,
                         isFavorite: isFav,
@@ -269,6 +281,7 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                         onSearchTagFromMenu:
                             widget.onSearchTagFromMenu ?? widget.onTapTag,
                         onToggleSelection: () => _toggleTagSelection(tag),
+                        onInspectMeaning: onMeaning,
                         child: _DetailExpressiveTagChip(
                           rawTag: tag,
                           displayLabel: label,

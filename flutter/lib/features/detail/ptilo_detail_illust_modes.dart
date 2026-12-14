@@ -236,10 +236,17 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     );
     if (widget.controller.isLiveBackend && widget.artwork.artistId.isNotEmpty) {
       final artistId = widget.artwork.artistId;
+      final artistName = widget.artwork.artistName;
       final seedTags = widget.artwork.tags;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || widget.artwork.artistId != artistId) return;
         widget.controller.loadArtistRelated(artistId, seedTags: seedTags);
+        if (artistId.startsWith('booru:') ||
+            !widget.controller.sourceCapabilities.isPixivBacked(
+              widget.artwork.sourceId,
+            )) {
+          widget.controller.resolveArtistIdentity(artistId, name: artistName);
+        }
       });
     }
   }
@@ -272,10 +279,17 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       if (widget.controller.isLiveBackend &&
           widget.artwork.artistId.isNotEmpty) {
         final artistId = widget.artwork.artistId;
+        final artistName = widget.artwork.artistName;
         final seedTags = widget.artwork.tags;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || widget.artwork.artistId != artistId) return;
           widget.controller.loadArtistRelated(artistId, seedTags: seedTags);
+          if (artistId.startsWith('booru:') ||
+              !widget.controller.sourceCapabilities.isPixivBacked(
+                widget.artwork.sourceId,
+              )) {
+            widget.controller.resolveArtistIdentity(artistId, name: artistName);
+          }
         });
       }
     }
@@ -515,13 +529,19 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
         );
       }
 
+      final store = widget.settingsStore;
+
+      // 多图轮播的滑动配置来自设置存储；必须在 ListenableBuilder 内重新读取，
+      // 否则修改「按滑动距离连续翻页」后当前详情页不会实时生效。
+      Widget buildMainStage() {
       final mediaConfig = loadPtiloSideDetailConfig(
         widget.settingsStore,
         tabsMinWidth: ptiloSideDetailTabsMinWidth,
       );
-      final thumbSettings = loadPtiloThumbnailBarSettings(widget.settingsStore);
-      final store = widget.settingsStore;
-      final Widget mainStage = totalPages > 1
+        final thumbSettings = loadPtiloThumbnailBarSettings(
+          widget.settingsStore,
+        );
+        return totalPages > 1
           ? VenireDetailMediaView(
               key: const ValueKey('ptilo_detail_media_pager'),
               mediaKey: '${art.sourceId}:${art.id}',
@@ -534,7 +554,8 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
               customizeTooltip: '定制多图缩略图底栏',
               onOpenCustomization: store == null
                   ? null
-                  : () => showPtiloThumbnailBarCustomizeDialog(context, store),
+                    : () =>
+                          showPtiloThumbnailBarCustomizeDialog(context, store),
               onPageChanged: (idx) {
                 if (idx != _activePage && mounted) {
                   setState(() => _activePage = idx);
@@ -567,11 +588,12 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
               pageBuilder: (context, idx, _) => pageTile(idx),
             )
           : pageTile(0);
+      }
 
       final wrappedStage = ListenableBuilder(
         listenable: widget.settingsStore ?? _spatialFrame,
         builder: (ctx, _) =>
-            _wrapDetailDanmaku(mainStage, art: art, comments: comments),
+            _wrapDetailDanmaku(buildMainStage(), art: art, comments: comments),
       );
 
       final allowSwipeSwitchArtwork = loadPtiloDetailSwipeSwitchArtwork(
@@ -639,8 +661,11 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       );
     }
 
-    Widget buildIdentityCard({bool showCompactHeader = true}) =>
-        PtiloDetailIdentityActionCard(
+    Widget buildIdentityCard({bool showCompactHeader = true}) {
+      final isExternalArtist =
+          art.artistId.startsWith('booru:') ||
+          !c.sourceCapabilities.isPixivBacked(art.sourceId);
+      return PtiloDetailIdentityActionCard(
           artwork: art,
           controller: c,
           isBookmarked: isBookmarked,
@@ -653,6 +678,15 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
           seriesTitle: detail?.summary.seriesTitle ?? art.seriesTitle,
           onOpenSeries: widget.onOpenSeries,
           onOpenArtist: widget.onOpenArtist,
+        resolvedPixivUserId: isExternalArtist
+            ? c.resolvedPixivUserIdForArtist(art.artistId)
+            : null,
+        onOpenPixivArtist: isExternalArtist
+            ? () => c.openPixivForExternalArtist(
+                art.artistId,
+                displayName: art.artistName,
+              )
+            : null,
           onToggleFollow: () => c.toggleFollowArtist(
             art.artistId,
             artistName: art.artistName,
@@ -672,6 +706,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
               ? () => c.toggleWatchLater(art)
               : null,
         );
+    }
 
     final tagsCard = buildSiteTags(
       context,
