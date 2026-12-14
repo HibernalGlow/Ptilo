@@ -66,6 +66,12 @@ const _settingsEntries = <PtiloSettingSearchEntry>[
     section: PtiloSettingSection.navigation,
   ),
   PtiloSettingSearchEntry(
+    title: '单气泡全屏',
+    description: '多气泡减少到单个气泡时默认切换为独占全屏，可改为保持悬浮台',
+    keywords: 'single bubble fullscreen floating workspace 单气泡 全屏 悬浮 窗口模式',
+    section: PtiloSettingSection.navigation,
+  ),
+  PtiloSettingSearchEntry(
     title: '第三种气泡（特殊界面）',
     description: '推荐画师、快速回顾、搜索与设置以悬浮气泡打开',
     keywords: 'bubble special panel 气泡 第三种气泡 特殊界面 悬浮',
@@ -142,6 +148,12 @@ const _settingsEntries = <PtiloSettingSearchEntry>[
     title: '端侧翻译与 AI 标签过滤',
     description: '直接替换/双语对照样式、标题与标签翻译、AI 作品过滤规则',
     keywords: 'translate ai tag model 翻译 对照 替换 端侧 模型',
+    section: PtiloSettingSection.aiTranslate,
+  ),
+  PtiloSettingSearchEntry(
+    title: 'Multi-Site Tag Dictionary & Overrides',
+    description: 'ffdkj/deepghs preset sync, rollback, locked overrides, aliases, Pawchive tags',
+    keywords: 'tag dictionary override alias pawchive 标签 词典 覆写 别名 同步 回滚',
     section: PtiloSettingSection.aiTranslate,
   ),
   PtiloSettingSearchEntry(

@@ -17,6 +17,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_fushi_media_player_pane.da
 import 'package:ptilo_flutter/features/settings/ptilo_network_settings_pane.dart';
 import 'package:ptilo_flutter/features/library/ptilo_site_tag_panel.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_ai_translate_live_stage.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_tag_dictionary_settings_section.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_bookmark_novel_download_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_mute_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_permission_center_pane.dart';
@@ -561,6 +562,12 @@ class _PtiloSystemSettingsDetailPaneState
               ),
             ),
           ],
+        ),
+      ),
+      VenireSettingsWideSlot(
+        child: PtiloTagDictionarySettingsSection(
+          controller: widget.controller,
+          settingsStore: widget.settingsStore,
         ),
       ),
     ];

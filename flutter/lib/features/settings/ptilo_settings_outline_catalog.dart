@@ -343,6 +343,18 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
         icon: Icons.compare_rounded,
         keywords: const ['分屏', '对比', 'compare', 'preview'],
       ),
+      VenireSettingSectionSpec(
+        id: 'aiTranslate.dictionary',
+        title: context.t.ptilo.tag_dict_section_title,
+        icon: Icons.translate_rounded,
+        keywords: const [
+          'tag',
+          'dictionary',
+          'override',
+          'alias',
+          'pawchive',
+        ],
+      ),
     ],
     PtiloSettingSection.download => [
       VenireSettingSectionSpec(
