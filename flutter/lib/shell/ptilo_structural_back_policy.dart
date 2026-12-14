@@ -64,3 +64,25 @@ class PtiloNestedBackScope extends InheritedWidget {
   bool updateShouldNotify(PtiloNestedBackScope oldWidget) =>
       onConsume != oldWidget.onConsume;
 }
+
+/// 气泡内局部详情覆盖背景控件时，背景自身的系统返回/预测返回必须让位：
+/// 返回键应先逐级弹出详情，而不是被背景搜索页/设置页抢去退回面板首页。
+class PtiloCoveredSurfaceBackScope extends InheritedWidget {
+  const PtiloCoveredSurfaceBackScope({
+    super.key,
+    required this.covered,
+    required super.child,
+  });
+
+  final bool covered;
+
+  static bool coveredOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<PtiloCoveredSurfaceBackScope>()
+          ?.covered ??
+      false;
+
+  @override
+  bool updateShouldNotify(PtiloCoveredSurfaceBackScope oldWidget) =>
+      covered != oldWidget.covered;
+}
