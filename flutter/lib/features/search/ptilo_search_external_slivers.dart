@@ -319,7 +319,7 @@ List<Widget> buildPtiloSearchExternalSlivers({
               infoStyle: c.cardInfoStyle,
               enableMultiCarousel: c.masonryMultiImageCarousel,
               enableDragFollow: c.cardDragFollow,
-              aspectRatio: computePtiloAspectRatio(
+              aspectRatio: computePtiloAspectRatioOrNull(
                 width: art.width,
                 height: art.height,
                 mode: layout == PtiloFeedLayoutMode.grid
@@ -329,7 +329,8 @@ List<Widget> buildPtiloSearchExternalSlivers({
               favoriteTags: c.tagsForSite(art.sourceId),
               blockedTags: c.tagsForSite(art.sourceId, muted: true),
               onToggleFavoriteTag: (tag) => c.toggleSiteTag(art.sourceId, tag),
-              onToggleMuteTag: (tag) => c.toggleSiteTag(art.sourceId, tag, muted: true),
+              onToggleMuteTag: (tag) =>
+                  c.toggleSiteTag(art.sourceId, tag, muted: true),
               onOpenDetail: () => onOpenDetail(art),
               onToggleBookmark: () => c.toggleBookmark(art),
               onOpenArtist: () {

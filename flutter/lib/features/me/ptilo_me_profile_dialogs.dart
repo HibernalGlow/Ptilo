@@ -69,8 +69,8 @@ class _PtiloPersonalProfileDialogState
         artistId: 'artist:$author',
         artistName: author,
         translatedArtistName: author,
-        width: 900,
-        height: 1200,
+        width: 0,
+        height: 0,
         pageCount: pages,
         bookmarkCount: 0,
         tags: const [],
@@ -98,8 +98,9 @@ class _PtiloPersonalProfileDialogState
       builder: (context, _) {
         final width = VenireViewportScope.widthOf(context);
         final isPhone = width < 600;
-        final dlgWidth =
-            isPhone ? width * 0.96 : math.min(width * 0.86, 1020.0);
+        final dlgWidth = isPhone
+            ? width * 0.96
+            : math.min(width * 0.86, 1020.0);
         final dlgHeight =
             MediaQuery.sizeOf(context).height * (isPhone ? 0.92 : 0.88);
 
@@ -284,10 +285,11 @@ class _PtiloPersonalProfileDialogState
                                       const SizedBox(width: 6),
                                     ],
                                     IconButton.filledTonal(
-                                      constraints: const BoxConstraints.tightFor(
-                                        width: 36,
-                                        height: 36,
-                                      ),
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                            width: 36,
+                                            height: 36,
+                                          ),
                                       padding: EdgeInsets.zero,
                                       onPressed: c.hydrateFromBackend,
                                       icon: const GlyphIcon(
@@ -298,10 +300,11 @@ class _PtiloPersonalProfileDialogState
                                     ),
                                     const SizedBox(width: 4),
                                     IconButton.filledTonal(
-                                      constraints: const BoxConstraints.tightFor(
-                                        width: 36,
-                                        height: 36,
-                                      ),
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                            width: 36,
+                                            height: 36,
+                                          ),
                                       padding: EdgeInsets.zero,
                                       onPressed: () =>
                                           Navigator.of(context).pop(),
@@ -492,7 +495,8 @@ class _PtiloPersonalProfileDialogState
                                     slivers: [
                                       SliverLayoutBuilder(
                                         builder: (context, constraints) {
-                                          final layout = c.layoutMode;
+                                          final layout =
+                                              c.layoutMode.normalized;
                                           final spacing =
                                               resolvePtiloGridSpacing(context);
                                           if (layout ==
@@ -500,7 +504,8 @@ class _PtiloPersonalProfileDialogState
                                             return buildPtiloStandardSocialFeedSliver(
                                               context,
                                               items: activeItems,
-                                              width: constraints.crossAxisExtent,
+                                              width:
+                                                  constraints.crossAxisExtent,
                                               spacing: spacing,
                                               client: c.client,
                                               sourcePrefix: 'profile',
@@ -571,7 +576,7 @@ class _PtiloPersonalProfileDialogState
                                                   enableDragFollow:
                                                       c.cardDragFollow,
                                                   aspectRatio:
-                                                      computePtiloAspectRatio(
+                                                      computePtiloAspectRatioOrNull(
                                                         width: art.width,
                                                         height: art.height,
                                                         mode:
@@ -583,8 +588,8 @@ class _PtiloPersonalProfileDialogState
                                                             : c.cardAspectMode,
                                                       ),
                                                   favoriteTags: c.favoriteTags,
-                                                  blockedTags:
-                                                      c.mutedTags.toSet(),
+                                                  blockedTags: c.mutedTags
+                                                      .toSet(),
                                                   onOpenDetail: () {
                                                     Navigator.of(context).pop();
                                                     widget.onOpenLibrary();

@@ -121,8 +121,8 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
       artistId: 'artist:$authorName',
       artistName: authorName,
       translatedArtistName: authorName,
-      width: 900,
-      height: 1200,
+      width: 0,
+      height: 0,
       pageCount: 1,
       bookmarkCount: 0,
       tags: const [],
@@ -302,7 +302,8 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                     ),
                     const SizedBox(width: 6),
                     Tooltip(
-                      message: '${t.ptilo.expand_full_page}（${_labelForTab(_previewTab)}）',
+                      message:
+                          '${t.ptilo.expand_full_page}（${_labelForTab(_previewTab)}）',
                       child: IconButton.filledTonal(
                         key: const ValueKey('me_library_open_section_btn'),
                         onPressed: () => _openTabSection(),
@@ -461,8 +462,9 @@ class _MeLibraryWidgetState extends State<MeLibraryWidget> {
                         fit: BoxFit.cover,
                         isThumbnail: true,
                         decodeLogicalWidth: 140,
-                        headers:
-                            art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+                        headers: art.mediaHeaders.isEmpty
+                            ? null
+                            : art.mediaHeaders,
                         fallbackTopColor: art.topColor,
                         fallbackBottomColor: art.bottomColor,
                       ),
@@ -566,10 +568,13 @@ class MeQuickReviewWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final useStack =
-        ptiloQuickReviewPresentation(settingsStore, controller.quickReview) == 'stack';
+        ptiloQuickReviewPresentation(settingsStore, controller.quickReview) ==
+        'stack';
     Future<void> saveLayout(String mode) async {
       final saved = await savePtiloQuickReviewPresentation(
-        settingsStore, controller.quickReview, mode,
+        settingsStore,
+        controller.quickReview,
+        mode,
       );
       if (!saved && context.mounted) {
         VenireToast.show(
@@ -579,6 +584,7 @@ class MeQuickReviewWidget extends StatelessWidget {
         );
       }
     }
+
     final resolvedFanShape =
         VenireExpressiveShapes.resolve(
           scope.shapeToken,
@@ -612,7 +618,12 @@ class MeQuickReviewWidget extends StatelessWidget {
                   width: 30,
                   height: 30,
                   color: scheme.secondary,
-                  child: GlyphIcon(AppGlyphs.play, fill: 1.0, size: 17, color: scheme.onSecondary),
+                  child: GlyphIcon(
+                    AppGlyphs.play,
+                    fill: 1.0,
+                    size: 17,
+                    color: scheme.onSecondary,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -716,7 +727,11 @@ class MeStatisticsWidget extends StatelessWidget {
                     width: 30,
                     height: 30,
                     color: scheme.primary,
-                    child: GlyphIcon(AppGlyphs.trend, size: 15, color: scheme.onPrimary),
+                    child: GlyphIcon(
+                      AppGlyphs.trend,
+                      size: 15,
+                      color: scheme.onPrimary,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -837,7 +852,12 @@ class MeFollowingArtistsWidget extends StatelessWidget {
                     width: 30,
                     height: 30,
                     color: scheme.secondary,
-                    child: GlyphIcon(AppGlyphs.account, fill: 1.0, size: 15, color: scheme.onSecondary),
+                    child: GlyphIcon(
+                      AppGlyphs.account,
+                      fill: 1.0,
+                      size: 15,
+                      color: scheme.onSecondary,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -856,7 +876,9 @@ class MeFollowingArtistsWidget extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSecondaryContainer.withValues(alpha: 0.85),
+                      color: scheme.onSecondaryContainer.withValues(
+                        alpha: 0.85,
+                      ),
                       fontWeight: FontWeight.w700,
                     ),
                   ),

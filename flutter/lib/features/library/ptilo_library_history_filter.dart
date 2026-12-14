@@ -18,8 +18,8 @@ extension _PtiloLibraryHistoryFilter on _PtiloLibraryViewState {
               artistId: 'artist:${h.authorName}',
               artistName: h.authorName,
               translatedArtistName: h.authorName,
-              width: 900,
-              height: 1200,
+              width: h.width,
+              height: h.height,
               pageCount: h.pageCount < 1 ? 1 : h.pageCount,
               bookmarkCount: 0,
               tags: List<String>.from(h.tags),
@@ -60,8 +60,6 @@ extension _PtiloLibraryHistoryFilter on _PtiloLibraryViewState {
       items: _historyAsArtworks(c, scoped),
     );
     final byId = {for (final h in scoped) h.workId.toString(): h};
-    return [
-      for (final a in filteredArtworks) ?byId[a.id],
-    ];
+    return [for (final a in filteredArtworks) ?byId[a.id]];
   }
 }

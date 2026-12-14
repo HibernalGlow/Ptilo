@@ -121,8 +121,8 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
             artistId: 'artist:${item.authorName}',
             artistName: item.authorName,
             translatedArtistName: item.authorName,
-            width: 900,
-            height: 1200,
+            width: 0,
+            height: 0,
             pageCount: 1,
             bookmarkCount: 0,
             tags: const [],
@@ -203,7 +203,7 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
             infoStyle: c.cardInfoStyle,
             enableMultiCarousel: c.masonryMultiImageCarousel,
             enableDragFollow: c.cardDragFollow,
-            aspectRatio: computePtiloAspectRatio(
+            aspectRatio: computePtiloAspectRatioOrNull(
               width: art.width,
               height: art.height,
               mode: layout == PtiloFeedLayoutMode.grid
@@ -321,11 +321,8 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
             bookmarkedAtMsOf: watchLaterAddedAt.isEmpty
                 ? null
                 : (art) => watchLaterAddedAt[art.numericId],
-            sectionGridBuilder: (ctx, slice, _, _) => buildFlatSliver(
-              ctx,
-              slice,
-              allowHorizontalMode: false,
-            ),
+            sectionGridBuilder: (ctx, slice, _, _) =>
+                buildFlatSliver(ctx, slice, allowHorizontalMode: false),
             swimlaneItemBuilder: (ctx, art, _) => buildCard(ctx, art),
             onTapSubGroupHeader: (group) {
               if (timelineConfig.subGroup == VenireTimelineSubGroup.artist &&
@@ -333,19 +330,12 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
                 handleOpenArtist(group.subKey, group.title);
               }
             },
-            fallbackFlatBuilder: (ctx, flatItems) => buildFlatSliver(
-              ctx,
-              flatItems,
-              allowHorizontalMode: true,
-            ),
+            fallbackFlatBuilder: (ctx, flatItems) =>
+                buildFlatSliver(ctx, flatItems, allowHorizontalMode: true),
           );
         }
 
-        return buildFlatSliver(
-          context,
-          items,
-          allowHorizontalMode: true,
-        );
+        return buildFlatSliver(context, items, allowHorizontalMode: true);
       },
     );
   }

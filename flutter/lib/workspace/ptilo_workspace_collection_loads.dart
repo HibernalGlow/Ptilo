@@ -87,6 +87,8 @@ extension PtiloWorkspaceCollectionLoads on PtiloWorkspaceController {
       workType: art.mediaType.apiValue,
       visitedAt: nowMs,
       pageCount: art.pageCount < 1 ? 1 : art.pageCount,
+      width: art.width,
+      height: art.height,
       tags: List<String>.from(art.tags),
       sourceId: art.sourceId.isEmpty ? 'pixiv' : art.sourceId,
     );
@@ -107,6 +109,8 @@ extension PtiloWorkspaceCollectionLoads on PtiloWorkspaceController {
         authorName: item.authorName,
         coverUrl: item.coverUrl,
         pageCount: item.pageCount,
+        width: item.width,
+        height: item.height,
         tags: item.tags,
         sourceId: item.sourceId,
       ),

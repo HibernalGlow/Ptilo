@@ -84,8 +84,8 @@ class _PtiloWatchLaterViewState extends State<PtiloWatchLaterView> {
             artistId: 'artist:${item.authorName}',
             artistName: item.authorName,
             translatedArtistName: item.authorName,
-            width: 900,
-            height: 1200,
+            width: 0,
+            height: 0,
             pageCount: 1,
             bookmarkCount: 0,
             tags: const [],
@@ -138,9 +138,7 @@ class _PtiloWatchLaterViewState extends State<PtiloWatchLaterView> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          added > 0 ? '已将 $added 件作品转入本地留存' : '当前列表作品均已在本地留存中',
-        ),
+        content: Text(added > 0 ? '已将 $added 件作品转入本地留存' : '当前列表作品均已在本地留存中'),
       ),
     );
   }
@@ -156,9 +154,8 @@ class _PtiloWatchLaterViewState extends State<PtiloWatchLaterView> {
       maxWidth: 400,
       builder: (ctx) => Text(
         '将移出当前列表中的 ${items.length} 件稍后再看作品（不会影响已收藏或本地留存的作品）。',
-        style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-        ),
+        style: Theme.of(ctx).textTheme.bodyMedium
+            ?.copyWith(color: Theme.of(ctx).colorScheme.onSurfaceVariant),
       ),
       actionsBuilder: (ctx) => [
         M3EButton.text(
@@ -342,7 +339,12 @@ class _PtiloWatchLaterViewState extends State<PtiloWatchLaterView> {
       key: const PageStorageKey<String>('ptilo_watch_later_standalone_scroll'),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(padH, isPhone ? 10 : kPtiloDesktopHeaderInset, padH, 10),
+          padding: EdgeInsets.fromLTRB(
+            padH,
+            isPhone ? 10 : kPtiloDesktopHeaderInset,
+            padH,
+            10,
+          ),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -452,9 +454,7 @@ class _PtiloWatchLaterViewState extends State<PtiloWatchLaterView> {
               ? SliverFillRemaining(
                   hasScrollBody: false,
                   child: PtiloExpressiveEmptyCard(
-                    title: _searchQuery.isNotEmpty
-                        ? '收件中无匹配作品'
-                        : '收件箱已清空',
+                    title: _searchQuery.isNotEmpty ? '收件中无匹配作品' : '收件箱已清空',
                     subtitle: _searchQuery.isNotEmpty
                         ? '清空搜索或筛选条件后重试'
                         : '浏览作品时点击「稍后再看」即可暂存到这里统一分拣。',
@@ -521,7 +521,7 @@ class _PtiloWatchLaterViewState extends State<PtiloWatchLaterView> {
                               infoStyle: c.cardInfoStyle,
                               enableMultiCarousel: c.masonryMultiImageCarousel,
                               enableDragFollow: c.cardDragFollow,
-                              aspectRatio: computePtiloAspectRatio(
+                              aspectRatio: computePtiloAspectRatioOrNull(
                                 width: art.width,
                                 height: art.height,
                                 mode: layout == PtiloFeedLayoutMode.grid
@@ -532,8 +532,10 @@ class _PtiloWatchLaterViewState extends State<PtiloWatchLaterView> {
                               blockedTags: c.mutedTags.toSet(),
                               onOpenDetail: () => widget.onOpenDetail(art),
                               onToggleBookmark: () => c.toggleBookmark(art),
-                              onOpenArtist: () =>
-                                  handleOpenArtist(art.artistId, art.artistName),
+                              onOpenArtist: () => handleOpenArtist(
+                                art.artistId,
+                                art.artistName,
+                              ),
                               onQuickDownload: () => c.enqueueDownload(art),
                             ),
                             Positioned(

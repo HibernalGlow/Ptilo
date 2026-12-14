@@ -19,7 +19,9 @@ String ptiloQuickReviewPresentation(
   if (legacy == 'stack' || review.useStackMode) return 'stack';
   return switch (legacy) {
     'feed' || 'social' => 'social',
-    'grid' => 'grid',
+    // 旧版把 grid 当成瀑布流开关写入；新契约下它必须回落瀑布流，
+    // 显式等高网格只能通过 `quickReview.presentation` 选择。
+    'grid' => 'masonry',
     'masonry' => 'masonry',
     _
         when store?.boolValue(

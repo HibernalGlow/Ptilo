@@ -174,8 +174,8 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
           artistId: artistKey,
           artistName: authorName.isNotEmpty ? authorName : '未知作者',
           translatedArtistName: authorName.isNotEmpty ? authorName : '未知作者',
-          width: (meta['width'] as num?)?.toInt() ?? 900,
-          height: (meta['height'] as num?)?.toInt() ?? 1200,
+          width: (meta['width'] as num?)?.toInt() ?? 0,
+          height: (meta['height'] as num?)?.toInt() ?? 0,
           pageCount: ((meta['pageCount'] as num?)?.toInt() ?? 1).clamp(1, 999),
           bookmarkCount: (meta['totalBookmarks'] as num?)?.toInt() ?? 0,
           tags: tags,
@@ -216,8 +216,8 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
       translatedArtistName: task.sourceDisplayName.isNotEmpty
           ? task.sourceDisplayName
           : 'Pixiv',
-      width: 900,
-      height: 1200,
+      width: 0,
+      height: 0,
       pageCount: 1,
       bookmarkCount: 0,
       tags: const [],
@@ -701,6 +701,7 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     watchLaterItems =
         await _safeCall(() => client.listWatchLater(accountId: nextAid)) ??
         const [];
+    await reloadBookmarkStatesFromStore();
   }
 
   Future<void> clearAccountLibrary(int accountId) async {
