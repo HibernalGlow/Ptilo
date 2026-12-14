@@ -164,7 +164,10 @@ pub async fn rpc_works(params: &Value) -> Result<Value, PtiloError> {
         let cur = cursor.get(&h.key());
         let creds = creds.clone();
         async move {
-            if h.engine == "pixiv" || cur.exhausted {
+            if h.engine == "pixiv"
+                || !crate::artist_identity::extract::is_in_app_engine(&h.engine)
+                || cur.exhausted
+            {
                 return (h, cur, None);
             }
             let res = fetch_handle(h, &cur, limit, sort, &creds).await;

@@ -40,7 +40,7 @@ const List<String> kPtiloBuiltInSiteKeys = [
 /// 每枚图标均对照站点原始 Logo / SVG 轮廓提炼为统一线宽、圆角与光学重心，
 /// 既与 Venire `AppGlyphs` 视觉体系完全一致，又能一眼辨认各站点。
 Glyph? ptiloSiteGlyphForKey(String key) => switch (key) {
-  'pixiv' => _gSitePixiv,
+  'pixiv' => AppGlyphs.pixiv,
   'danbooru' => _gSiteDanbooru,
   'aibooru' => _gSiteAibooru,
   'gelbooru' => _gSiteGelbooru,
@@ -72,16 +72,6 @@ Glyph? ptiloSiteGlyphForKey(String key) => switch (key) {
   'fapello' => _gSiteFapello,
   _ => null,
 };
-
-// Pixiv: 标志性小写 p 轮廓（修长竖笔 + 圆润右弧，带轻微顶撇）
-const _gSitePixiv = Glyph([
-  GlyphPolyline([
-    GlyphVertex(6.2, 7.2),
-    GlyphVertex(8.2, 5.2, 0.8),
-    GlyphVertex(8.2, 20.5),
-  ], role: GlyphRole.line),
-  GlyphArc(12.2, 10.6, 5.3, -math.pi * 0.72, math.pi * 1.44, role: GlyphRole.line),
-]);
 
 // Danbooru: 对照 danbooru.svg 的三层叠放圆角卡片轮廓
 const _gSiteDanbooru = Glyph([

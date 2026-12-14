@@ -12,6 +12,7 @@ import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/core/ptilo_glyph_icons.dart';
 import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_platform_identities.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_download_feedback.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -234,6 +235,8 @@ class PtiloDetailIdentityActionCard extends StatefulWidget {
     this.onOpenSeries,
     this.isWatchLater = false,
     this.onToggleWatchLater,
+    this.resolvedPixivUserId,
+    this.onOpenPixivArtist,
     this.showCompactHeader = true,
     this.showDragOut = false,
   });
@@ -252,6 +255,8 @@ class PtiloDetailIdentityActionCard extends StatefulWidget {
   final String? seriesTitle;
   final VoidCallback? onOpenSeries;
   final VoidCallback? onToggleWatchLater;
+  final String? resolvedPixivUserId;
+  final VoidCallback? onOpenPixivArtist;
 
   @override
   State<PtiloDetailIdentityActionCard> createState() =>
@@ -391,6 +396,13 @@ class _PtiloDetailIdentityActionCardState
                         ),
                       ),
                     ),
+                    if (widget.onOpenPixivArtist != null)
+                      PtiloPixivJumpButton(
+                        key: const ValueKey('ptilo_detail_author_pixiv_btn'),
+                        pixivUserId: widget.resolvedPixivUserId,
+                        compact: true,
+                        onPressed: widget.onOpenPixivArtist!,
+                      ),
                     FilledButton.tonal(
                       onPressed: widget.onToggleFollow,
                       style: FilledButton.styleFrom(

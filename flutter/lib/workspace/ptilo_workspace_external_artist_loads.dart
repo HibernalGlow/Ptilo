@@ -12,6 +12,8 @@ class PtiloExternalArtistCaches {
   final Set<(String, PtiloExternalArtistSection)> loading = {};
   final Set<(String, PtiloExternalArtistSection)> failed = {};
   final Map<String, PtiloArtistMixState> mix = {};
+  final Map<String, PtiloArtistIdentitySnapshot> identities = {};
+  final Set<String> identityLoading = {};
 
   Map<String, List<Map<String, Object?>>> cacheFor(
     PtiloExternalArtistSection section,
@@ -109,6 +111,9 @@ extension PtiloWorkspaceExternalArtistLoads on PtiloWorkspaceController {
         cache[artistId] = [
           for (final m in items.whereType<Map>()) Map<String, Object?>.from(m),
         ];
+        if (section == PtiloExternalArtistSection.links) {
+          unawaited(resolveArtistIdentity(artistId, fetchRemote: false));
+        }
       } else {
         caches.failed.add(key);
       }
