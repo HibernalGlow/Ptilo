@@ -5,6 +5,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/dialogs/ptilo_expressive_datetime_range_dialog.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_multi_priority_sort_editor.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_filter_policy.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -26,7 +27,9 @@ PtiloUnifiedFilter ptiloUnifiedFilterFromSearchStore(PtiloSettingsStore store) {
   final startDate = store.stringValue('search.startDate', '').trim();
   final endDate = store.stringValue('search.endDate', '').trim();
   return PtiloUnifiedFilter(
-    sort: store.stringValue('search.sort', 'popular_desc'),
+    sort: normalizeSearchFilterUiSort(
+      store.stringValue('search.sort', 'popular_desc'),
+    ),
     usersThreshold: store.stringValue('search.usersThreshold', 'none'),
     minBookmarks: int.tryParse(minBmRaw),
     maxBookmarks: int.tryParse(maxBmRaw),
@@ -91,6 +94,8 @@ Future<void> showPtiloUnifiedSearchFilterSheet(
   BuildContext context,
   PtiloSettingsStore store, {
   String query = 'オリジナル',
+  bool isPremium = false,
+  ValueChanged<String?>? onAutoSwitchNotice,
   VoidCallback? onApply,
 }) {
   return _showUnifiedFilterModal(
@@ -100,6 +105,8 @@ Future<void> showPtiloUnifiedSearchFilterSheet(
     initialFilter: ptiloUnifiedFilterFromSearchStore(store),
     searchStore: store,
     searchQuery: query,
+    isPremium: isPremium,
+    onAutoSwitchNotice: onAutoSwitchNotice,
     onApply: (_) => onApply?.call(),
   );
 }
@@ -139,6 +146,8 @@ Future<void> _showUnifiedFilterModal(
   required ValueChanged<PtiloUnifiedFilter> onApply,
   PtiloSettingsStore? searchStore,
   String searchQuery = '',
+  bool isPremium = false,
+  ValueChanged<String?>? onAutoSwitchNotice,
   String? title,
   String? subtitle,
   int? totalCount,
@@ -163,6 +172,8 @@ Future<void> _showUnifiedFilterModal(
               isDesktopTwoCol: constraints.maxWidth >= 600,
               searchStore: searchStore,
               searchQuery: searchQuery,
+              isPremium: isPremium,
+              onAutoSwitchNotice: onAutoSwitchNotice,
               title: title,
               subtitle: subtitle,
               totalCount: totalCount,
@@ -190,6 +201,8 @@ Future<void> _showUnifiedFilterModal(
         isDesktopTwoCol: false,
         searchStore: searchStore,
         searchQuery: searchQuery,
+        isPremium: isPremium,
+        onAutoSwitchNotice: onAutoSwitchNotice,
         title: title,
         subtitle: subtitle,
         totalCount: totalCount,
@@ -209,6 +222,8 @@ class _UnifiedFilterContent extends StatefulWidget {
     required this.onApply,
     this.searchStore,
     this.searchQuery = '',
+    this.isPremium = false,
+    this.onAutoSwitchNotice,
     this.title,
     this.subtitle,
     this.totalCount,
@@ -222,6 +237,8 @@ class _UnifiedFilterContent extends StatefulWidget {
   final ValueChanged<PtiloUnifiedFilter> onApply;
   final PtiloSettingsStore? searchStore;
   final String searchQuery;
+  final bool isPremium;
+  final ValueChanged<String?>? onAutoSwitchNotice;
   final String? title;
   final String? subtitle;
   final int? totalCount;
@@ -255,6 +272,7 @@ abstract class _UnifiedFilterState extends State<_UnifiedFilterContent> {
   bool _showCustomBookmarks = false;
   bool _showCustomDates = false;
   int _mobileTab = 0;
+  String? _autoSwitchNoticeCode;
 
   bool get _isSearchMode => widget.mode == PtiloUnifiedFilterMode.search;
 
@@ -269,6 +287,22 @@ abstract class _UnifiedFilterState extends State<_UnifiedFilterContent> {
         _filter.timeRange == 'custom' ||
         (_filter.startDate?.isNotEmpty ?? false) ||
         (_filter.endDate?.isNotEmpty ?? false);
+    if (_isSearchMode) {
+      final sanitized = sanitizeSearchFilterForDateConflict(
+        _filter,
+        isPremium: widget.isPremium,
+      );
+      if (sanitized.noticeCode != null || sanitized.filter != _filter) {
+        _filter = sanitized.filter;
+        _autoSwitchNoticeCode = sanitized.noticeCode;
+        if (widget.searchStore != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            syncUnifiedFilterToSearchStore(widget.searchStore!, _filter);
+          });
+        }
+      }
+    }
   }
 
   @override
@@ -282,9 +316,33 @@ abstract class _UnifiedFilterState extends State<_UnifiedFilterContent> {
   }
 
   void _update(PtiloUnifiedFilter next) {
-    setState(() => _filter = next);
+    var resolved = next;
+    var nextNotice = _autoSwitchNoticeCode;
+    if (_isSearchMode) {
+      final hasDate = hasActiveSearchDateFilter(
+        timeRange: next.timeRange,
+        startDate: next.startDate,
+        endDate: next.endDate,
+      );
+      final sanitized = sanitizeSearchFilterForDateConflict(
+        next,
+        isPremium: widget.isPremium,
+      );
+      resolved = sanitized.filter;
+      if (!hasDate) {
+        nextNotice = null;
+      } else if (sanitized.noticeCode != null) {
+        nextNotice = sanitized.noticeCode;
+      } else if (resolved.sort != 'date_desc') {
+        nextNotice = null;
+      }
+    }
+    setState(() {
+      _filter = resolved;
+      _autoSwitchNoticeCode = nextNotice;
+    });
     if (_isSearchMode && widget.searchStore != null) {
-      syncUnifiedFilterToSearchStore(widget.searchStore!, next);
+      syncUnifiedFilterToSearchStore(widget.searchStore!, resolved);
     }
   }
 
@@ -392,6 +450,7 @@ abstract class _UnifiedFilterState extends State<_UnifiedFilterContent> {
     _endDateController.clear();
     _showCustomBookmarks = false;
     _showCustomDates = false;
+    _autoSwitchNoticeCode = null;
     if (_isSearchMode) {
       _update(
         const PtiloUnifiedFilter(
@@ -411,5 +470,127 @@ abstract class _UnifiedFilterState extends State<_UnifiedFilterContent> {
         widget.inlineDimensions.isEmpty ? PtiloUnifiedFilter.empty : next,
       );
     }
+  }
+}
+
+class _UnifiedFilterPillRow extends StatelessWidget {
+  const _UnifiedFilterPillRow({
+    required this.items,
+    required this.current,
+    required this.onSelect,
+    this.toggleOffValue,
+    this.disabledValues = const <String>{},
+    this.onDisabledTap,
+    this.keyPrefix,
+  });
+
+  final List<(String, String, IconData?)> items;
+  final String current;
+  final ValueChanged<String> onSelect;
+  final String? toggleOffValue;
+  final Set<String> disabledValues;
+  final ValueChanged<String>? onDisabledTap;
+  final String? keyPrefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final itemValue = items[i].$1;
+                final isDisabled = disabledValues.contains(itemValue);
+                final isSelected = !isDisabled && current == itemValue;
+                final bgColor = isSelected
+                    ? scheme.primaryContainer
+                    : (isDisabled
+                          ? scheme.surfaceContainerHigh.withValues(alpha: 0.45)
+                          : scheme.surfaceContainerHigh);
+                final fgColor = isDisabled
+                    ? scheme.onSurfaceVariant.withValues(alpha: 0.42)
+                    : (isSelected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurface);
+                final iconColor = isDisabled
+                    ? scheme.onSurfaceVariant.withValues(alpha: 0.42)
+                    : (isSelected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant);
+                return Semantics(
+                  enabled: !isDisabled,
+                  button: true,
+                  selected: isSelected,
+                  child: InkWell(
+                    key: keyPrefix == null
+                        ? null
+                        : ValueKey('${keyPrefix}_$itemValue'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: isDisabled
+                        ? (onDisabledTap == null
+                              ? null
+                              : () => onDisabledTap!(itemValue))
+                        : () {
+                            final next =
+                                toggleOffValue != null && current == itemValue
+                                ? toggleOffValue!
+                                : itemValue;
+                            onSelect(next);
+                          },
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        color: bgColor,
+                        borderRadius: BorderRadius.circular(12),
+                        border: isDisabled
+                            ? Border.all(
+                                color: scheme.outlineVariant.withValues(
+                                  alpha: 0.35,
+                                ),
+                              )
+                            : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (items[i].$3 != null) ...[
+                            VenireAutoGlyphIcon.fromIconData(
+                              items[i].$3,
+                              size: 15,
+                              color: iconColor,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          Flexible(
+                            child: Text(
+                              items[i].$2,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.labelMedium?.copyWith(
+                                fontWeight: isSelected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: fgColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }

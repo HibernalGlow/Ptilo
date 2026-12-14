@@ -22,68 +22,36 @@ class _UnifiedFilterContentState extends _UnifiedFilterState {
       String current,
       ValueChanged<String> onSelect, {
       String? toggleOffValue,
-    }) {
-      return Row(
-        children: [
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(width: 6),
-            Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () {
-                  final next = toggleOffValue != null && current == items[i].$1
-                      ? toggleOffValue
-                      : items[i].$1;
-                  onSelect(next);
-                },
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  decoration: BoxDecoration(
-                    color: current == items[i].$1
-                        ? scheme.primaryContainer
-                        : scheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (items[i].$3 != null) ...[
-                        VenireAutoGlyphIcon.fromIconData(
-                          items[i].$3,
-                          size: 15,
-                          color: current == items[i].$1
-                              ? scheme.onPrimaryContainer
-                              : scheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      Flexible(
-                        child: Text(
-                          items[i].$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.labelMedium?.copyWith(
-                            fontWeight: current == items[i].$1
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            color: current == items[i].$1
-                                ? scheme.onPrimaryContainer
-                                : scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      );
-    }
+      Set<String> disabledValues = const <String>{},
+      ValueChanged<String>? onDisabledTap,
+      String? keyPrefix,
+    }) => _UnifiedFilterPillRow(
+      items: items,
+      current: current,
+      onSelect: onSelect,
+      toggleOffValue: toggleOffValue,
+      disabledValues: disabledValues,
+      onDisabledTap: onDisabledTap,
+      keyPrefix: keyPrefix,
+    );
+
+    final tr = ptiloSettingTranslations(context);
+    final hasDateFilter =
+        _isSearchMode &&
+        hasActiveSearchDateFilter(
+          timeRange: _filter.timeRange,
+          startDate: _filter.startDate,
+          endDate: _filter.endDate,
+        );
+    final disabledSorts = _isSearchMode
+        ? disabledSearchSortsForDateFilter(
+            isPremium: widget.isPremium,
+            hasDateFilter: hasDateFilter,
+          )
+        : const <String>{};
+    final dateValidationIssue = _isSearchMode && _showCustomDates
+        ? validateSearchDateRange(_filter.startDate, _filter.endDate)
+        : null;
 
     final minBmKey = _showCustomBookmarks
         ? 'custom'
@@ -185,7 +153,40 @@ class _UnifiedFilterContentState extends _UnifiedFilterState {
                         sortOptions,
                         _filter.sort,
                         (v) => _update(_filter.copyWith(sort: v)),
+                        disabledValues: disabledSorts,
+                        keyPrefix: 'ptilo_search_sort',
+                        onDisabledTap: (v) {
+                          VenireToast.show(
+                            context,
+                            searchDisabledSortToastMessage(tr, v),
+                            tone: VenireTone.info,
+                          );
+                        },
                       ),
+                      if (hasDateFilter) ...[
+                        const SizedBox(height: 8),
+                        Builder(
+                          builder: (context) {
+                            final hint = searchSortDialogHint(
+                              tr,
+                              isPremium: widget.isPremium,
+                              autoSwitchedNoticeCode: _autoSwitchNoticeCode,
+                            );
+                            return VenireStatusBanner(
+                              key: const ValueKey(
+                                'ptilo_search_filter_date_preview_hint',
+                              ),
+                              animate: false,
+                              tone: _autoSwitchNoticeCode != null
+                                  ? VenireTone.warning
+                                  : VenireTone.info,
+                              icon: Icons.info_outline_rounded,
+                              title: hint.title,
+                              subtitle: hint.subtitle,
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   )
                 : PtiloMultiPrioritySortEditor(
@@ -390,6 +391,7 @@ class _UnifiedFilterContentState extends _UnifiedFilterState {
                       ),
                     );
                   },
+                  keyPrefix: 'ptilo_search_time',
                 ),
                 if (_showCustomDates) ...[
                   const SizedBox(height: 8),
@@ -458,6 +460,18 @@ class _UnifiedFilterContentState extends _UnifiedFilterState {
                         ),
                       ),
                     ],
+                  ),
+                ],
+                if (dateValidationIssue != null) ...[
+                  const SizedBox(height: 8),
+                  VenireStatusBanner(
+                    key: const ValueKey(
+                      'ptilo_search_filter_date_validation_hint',
+                    ),
+                    animate: false,
+                    tone: VenireTone.error,
+                    icon: Icons.error_outline_rounded,
+                    title: searchDateValidationMessage(tr, dateValidationIssue),
                   ),
                 ],
               ],
@@ -902,10 +916,35 @@ class _UnifiedFilterContentState extends _UnifiedFilterState {
                       : const ValueKey('ptilo_collection_filter_apply_btn'),
                   shape: M3EButtonShape.round,
                   size: M3EButtonSize.sm,
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    widget.onApply(_filter);
-                  },
+                  onPressed: _isSearchMode && dateValidationIssue != null
+                      ? null
+                      : () {
+                          var applied = _filter;
+                          if (_isSearchMode &&
+                              applied.timeRange == 'custom' &&
+                              (applied.startDate?.trim().isEmpty ?? true) &&
+                              (applied.endDate?.trim().isEmpty ?? true)) {
+                            applied = applied.copyWith(timeRange: 'all');
+                            if (widget.searchStore != null) {
+                              syncUnifiedFilterToSearchStore(
+                                widget.searchStore!,
+                                applied,
+                              );
+                            }
+                          }
+                          final appliedNotice =
+                              _isSearchMode &&
+                                  hasActiveSearchDateFilter(
+                                    timeRange: applied.timeRange,
+                                    startDate: applied.startDate,
+                                    endDate: applied.endDate,
+                                  )
+                              ? _autoSwitchNoticeCode
+                              : null;
+                          widget.onAutoSwitchNotice?.call(appliedNotice);
+                          Navigator.of(context).pop();
+                          widget.onApply(applied);
+                        },
                   child: Text(
                     _isSearchMode
                         ? ptiloL10n(context, '应用并搜索', 'Apply & Search')

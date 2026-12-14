@@ -151,11 +151,15 @@ Future<void> showPtiloSearchFilterSheet(
   BuildContext context,
   PtiloSettingsStore store, {
   String query = 'オリジナル',
+  bool isPremium = false,
+  ValueChanged<String?>? onAutoSwitchNotice,
   VoidCallback? onApply,
 }) => showPtiloUnifiedSearchFilterSheet(
   context,
   store,
   query: query,
+  isPremium: isPremium,
+  onAutoSwitchNotice: onAutoSwitchNotice,
   onApply: onApply,
 );
 

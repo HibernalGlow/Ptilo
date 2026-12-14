@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_unified_collection_filter_sheet.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_filter_policy.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
 
@@ -356,6 +357,102 @@ void main() {
         expect(call.params['endDate'], '2026-12-09');
         expect(call.params['mediaType'], 'novel');
       }
+    },
+  );
+
+  test(
+    'search filter policy disables preview and non-premium popular sorts when dated',
+    () {
+      expect(
+        disabledSearchSortsForDateFilter(isPremium: false, hasDateFilter: false),
+        isEmpty,
+      );
+      expect(
+        disabledSearchSortsForDateFilter(isPremium: false, hasDateFilter: true),
+        {'preview', 'popular_desc', 'popular_male', 'popular_female'},
+      );
+      expect(
+        disabledSearchSortsForDateFilter(isPremium: true, hasDateFilter: true),
+        {'preview'},
+      );
+
+      final previewFree = sanitizeSearchFilterForDateConflict(
+        const PtiloUnifiedFilter(sort: 'popular_preview', timeRange: '7d'),
+        isPremium: false,
+      );
+      expect(previewFree.filter.sort, 'date_desc');
+      expect(previewFree.noticeCode, kPtiloNoticePopularPreviewDisabledForDate);
+
+      final previewPrem = sanitizeSearchFilterForDateConflict(
+        const PtiloUnifiedFilter(sort: 'preview', timeRange: 'custom'),
+        isPremium: true,
+      );
+      expect(previewPrem.filter.sort, 'date_desc');
+      expect(previewPrem.noticeCode, kPtiloNoticePopularPreviewDisabledForDate);
+
+      final popularFree = sanitizeSearchFilterForDateConflict(
+        const PtiloUnifiedFilter(sort: 'popular_male_desc', timeRange: '1m'),
+        isPremium: false,
+      );
+      expect(popularFree.filter.sort, 'date_desc');
+      expect(
+        popularFree.noticeCode,
+        kPtiloNoticeNonPremiumPopularFallbackForDate,
+      );
+
+      final popularPrem = sanitizeSearchFilterForDateConflict(
+        const PtiloUnifiedFilter(sort: 'popular_desc', timeRange: '1m'),
+        isPremium: true,
+      );
+      expect(popularPrem.filter.sort, 'popular_desc');
+      expect(popularPrem.noticeCode, isNull);
+    },
+  );
+
+  test(
+    'validateSearchDateRange checks format, calendar validity, order, and 1-year limit',
+    () {
+      expect(validateSearchDateRange('2026-10-01', '2026-12-15'), isNull);
+      expect(validateSearchDateRange('2026-01-01', '2027-01-01'), isNull);
+      expect(
+        validateSearchDateRange('2026-10-1', null),
+        PtiloSearchDateValidationIssue.invalidFormat,
+      );
+      expect(
+        validateSearchDateRange('2026-02-30', null),
+        PtiloSearchDateValidationIssue.invalidFormat,
+      );
+      expect(
+        validateSearchDateRange('2026-12-15', '2026-10-01'),
+        PtiloSearchDateValidationIssue.startAfterEnd,
+      );
+      expect(
+        validateSearchDateRange('2025-01-01', '2026-01-03'),
+        PtiloSearchDateValidationIssue.exceedsOneYear,
+      );
+    },
+  );
+
+  test(
+    'resolveSearchDateRangeBounds and formatSearchDateRangeLabel handle custom ranges',
+    () {
+      expect(
+        resolveSearchDateRangeBounds(
+          timeRange: 'custom',
+          startDate: '2026-10-01',
+          endDate: '2026-12-15',
+        ),
+        ('2026-10-01', '2026-12-15'),
+      );
+      expect(
+        formatSearchDateRangeLabel(
+          timeRange: 'custom',
+          startDate: '2026-10-01',
+          endDate: '2026-12-15',
+        ),
+        '2026-10-01 ~ 2026-12-15',
+      );
+      expect(formatSearchDateRangeLabel(timeRange: 'custom'), isNull);
     },
   );
 }
