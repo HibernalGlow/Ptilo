@@ -325,7 +325,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           overflowItems.add(
             VenireMoreMenuItem(
               key: const ValueKey('ptilo_detail_toolbar_customize_btn'),
-              icon: Icons.tune_rounded,
+              icon: Icons.dock_rounded,
               label: '自定义详情页工具区',
               onPressed: previewOnly ? () {} : onCustomize,
             ),
@@ -429,7 +429,7 @@ class PtiloDetailUnifiedToolbar extends StatelessWidget {
           visibleItems.add(
             ConnectedButtonItem(
               key: const ValueKey('ptilo_detail_toolbar_customize_btn'),
-              icon: const GlyphIcon(AppGlyphs.sliders),
+              icon: const GlyphIcon(AppGlyphs.layoutTabs),
               tooltip: '自定义详情页工具区',
               overflowLabel: '自定义详情页工具区',
               onPressed: previewOnly ? () {} : onCustomize,
@@ -655,6 +655,7 @@ class PtiloDetailQuickStripRow extends StatelessWidget {
                 viewOfBuilder: (_) => spec.viewOf,
                 layoutBuilder: (_) => spec.layout,
                 onCustomize: spec.onCustomize,
+                customizeLabel: spec.customizeLabel,
                 size: 32,
               );
             },

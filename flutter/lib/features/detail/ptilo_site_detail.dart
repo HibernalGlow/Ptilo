@@ -11,8 +11,9 @@ Widget buildSiteTags(
   PtiloArtworkItem art,
   PtiloWorkspaceController c,
   ValueChanged<String> onTap,
-  ValueChanged<String> onSearch,
-) {
+  ValueChanged<String> onSearch, {
+  ValueChanged<String>? onInspectTagMeaning,
+}) {
   final s = siteStrings(context);
   Widget build(List<String> values, {String? title}) =>
       PtiloDetailTagsBentoCard(
@@ -25,6 +26,7 @@ Widget buildSiteTags(
         onToggleFavoriteTag: (tag) => c.toggleSiteTag(art.sourceId, tag),
         onToggleMuteTag: (tag) => c.toggleSiteTag(art.sourceId, tag, muted: true),
         onSearchTagFromMenu: onSearch,
+        onInspectTagMeaning: onInspectTagMeaning,
         client: c.client,
       );
   final openArtist = c.openArtistBubble;

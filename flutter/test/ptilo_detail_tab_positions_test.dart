@@ -118,6 +118,42 @@ void main() {
     expect(find.byType(VenireSideDetailTabCover), findsNWidgets(2));
   });
 
+  testWidgets('single open artwork hides the detail tab strip on phone', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(controller.dispose);
+    addTearDown(store.dispose);
+    final art = PtiloWorkspaceController.catalog.first;
+    controller.openArtistBubble(art.artistId, art.artistName);
+    final wsId = controller.bubbles.activeWorkspace!.workspaceId;
+    controller.openBubbleDetail(wsId, art);
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: Scaffold(
+            body: PtiloBubbleWorkspaceHost(
+              controller: controller,
+              settingsStore: store,
+              onOpenDetail: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ptilo_artist_workspace_local_details')),
+      findsNothing,
+    );
+    expect(find.byType(VenireSideDetailTabStrip), findsNothing);
+  });
+
   for (final width in [360.0, 1280.0]) {
     testWidgets('artist tabs follow the active inspector at $width', (
       tester,

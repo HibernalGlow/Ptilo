@@ -429,6 +429,7 @@ class PtiloNovelInspectorPane extends StatelessWidget {
       title: '标签',
       tags: novel.tags,
       onTapTag: onTapTag,
+      client: controller.client,
     );
 
     final captionCard = DetailBentoSurface(

@@ -19,6 +19,7 @@ import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_platform_identities.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_related_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_selection_bar.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
@@ -41,6 +42,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_timeline_feed.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
+import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
@@ -164,9 +166,11 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
         ? detail.pageUrls
         : art.resolvedMediaUrls;
     final totalPages = pageUrls.isNotEmpty ? pageUrls.length : art.pageCount;
-    final comments = c.commentsCache[art.detailCacheKey] ?? const <PtiloIllustComment>[];
+    final comments =
+        c.commentsCache[art.detailCacheKey] ?? const <PtiloIllustComment>[];
     final localComments = c.customCommentsByWorkId[art.id] ?? const <String>[];
-    final related = c.relatedCache[art.detailCacheKey] ?? const <PtiloArtworkItem>[];
+    final related =
+        c.relatedCache[art.detailCacheKey] ?? const <PtiloArtworkItem>[];
 
     final isBookmarked = c.bookmarkedIds.contains(art.id);
     final isKept = c.keptIds.contains(art.numericId);
@@ -217,129 +221,126 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
         );
 
         final mediaStore = widget.settingsStore;
+        Widget buildMediaPager(BuildContext ctx) => VenireDetailMediaView(
+          key: const ValueKey('ptilo_bento_detail_media_pager'),
+          mediaKey: '${art.sourceId}:${art.id}',
+          config: loadPtiloSideDetailConfig(mediaStore, tabsMinWidth: 640),
+          thumbnailSettings: loadPtiloThumbnailBarSettings(mediaStore),
+          pageCount: totalPages.clamp(1, 200),
+          initialPage: _currentPage,
+          pageLabel: (i) => ctx.t.ptilo.detail_page_n(n: i + 1),
+          indicatorSemanticsLabel: (active, total) => '$active/$total',
+          customizeTooltip: '定制多图缩略图底栏',
+          onOpenCustomization: mediaStore == null
+              ? null
+              : () => showPtiloThumbnailBarCustomizeDialog(ctx, mediaStore),
+          onPageChanged: (idx) {
+            if (idx != _currentPage && mounted) {
+              setState(() => _currentPage = idx);
+            }
+          },
+          onOpenPage: (idx) => widget.onHandoffToRossi(art, page: idx),
+          thumbnailBuilder: (context, idx) {
+            final url = idx < pageUrls.length ? pageUrls[idx] : art.previewUrl;
+            return PtiloAsyncImage(
+              url: url,
+              client: c.client,
+              fit: BoxFit.cover,
+              isThumbnail: true,
+              decodeLogicalWidth: 96,
+              headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+              fallbackTopColor: art.topColor,
+              fallbackBottomColor: art.bottomColor,
+            );
+          },
+          pageBuilder: (context, index, active) {
+            final url = index < pageUrls.length
+                ? pageUrls[index]
+                : art.previewUrl;
+            final preview = Stack(
+              fit: StackFit.expand,
+              children: [
+                PtiloAsyncImage(
+                  url: url,
+                  thumbnailUrl: index == 0 ? art.cardThumbnailUrl : null,
+                  priority: active
+                      ? PtiloImageLoadPriority.focused
+                      : PtiloImageLoadPriority.high,
+                  client: c.client,
+                  fit: BoxFit.contain,
+                  headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
+                  fallbackTopColor: art.topColor.withValues(
+                    alpha: active ? 0.85 : 0.45,
+                  ),
+                  fallbackBottomColor: art.bottomColor.withValues(
+                    alpha: active ? 0.92 : 0.55,
+                  ),
+                  allowRetry: true,
+                ),
+                if (url.isEmpty && active)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const GlyphIcon(
+                            AppGlyphs.photos,
+                            size: 46,
+                            color: Colors.white70,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${art.displayTitle(c.translationStyle, c.translationEnabled)} (${index + 1}/$totalPages)',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(color: Colors.white),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${art.artistName} · ${totalPages}P',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+            return InteractiveViewer(
+              minScale: 1.0,
+              maxScale: 4.0,
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: 0.28),
+                child: index == 0
+                    ? ptiloDetailPreview(
+                        art,
+                        c,
+                        preview,
+                        settingsStore: mediaStore,
+                      )
+                    : preview,
+              ),
+            );
+          },
+        );
         final mediaStage = ClipRRect(
           borderRadius: BorderRadius.circular(22),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              VenireDetailMediaView(
-                key: const ValueKey('ptilo_bento_detail_media_pager'),
-                mediaKey: '${art.sourceId}:${art.id}',
-                config: loadPtiloSideDetailConfig(
-                  mediaStore,
-                  tabsMinWidth: 640,
-                ),
-                thumbnailSettings: loadPtiloThumbnailBarSettings(mediaStore),
-                pageCount: totalPages.clamp(1, 200),
-                initialPage: _currentPage,
-                pageLabel: (i) => context.t.ptilo.detail_page_n(n: i + 1),
-                indicatorSemanticsLabel: (active, total) => '$active/$total',
-                customizeTooltip: '定制多图缩略图底栏',
-                onOpenCustomization: mediaStore == null
-                    ? null
-                    : () => showPtiloThumbnailBarCustomizeDialog(
-                        context,
-                        mediaStore,
-                      ),
-                onPageChanged: (idx) {
-                  if (idx != _currentPage && mounted) {
-                    setState(() => _currentPage = idx);
-                  }
-                },
-                onOpenPage: (idx) => widget.onHandoffToRossi(art, page: idx),
-                thumbnailBuilder: (context, idx) {
-                  final url = idx < pageUrls.length
-                      ? pageUrls[idx]
-                      : art.previewUrl;
-                  return PtiloAsyncImage(
-                    url: url,
-                    client: c.client,
-                    fit: BoxFit.cover,
-                    isThumbnail: true,
-                    decodeLogicalWidth: 96,
-                    headers: art.mediaHeaders.isEmpty ? null : art.mediaHeaders,
-                    fallbackTopColor: art.topColor,
-                    fallbackBottomColor: art.bottomColor,
-                  );
-                },
-                pageBuilder: (context, index, active) {
-                  final url = index < pageUrls.length
-                      ? pageUrls[index]
-                      : art.previewUrl;
-                  final preview = Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      PtiloAsyncImage(
-                        url: url,
-                        thumbnailUrl: index == 0 ? art.cardThumbnailUrl : null,
-                        priority: active
-                            ? PtiloImageLoadPriority.focused
-                            : PtiloImageLoadPriority.high,
-                        client: c.client,
-                        fit: BoxFit.contain,
-                        headers: art.mediaHeaders.isEmpty
-                            ? null
-                            : art.mediaHeaders,
-                        fallbackTopColor: art.topColor.withValues(
-                          alpha: active ? 0.85 : 0.45,
-                        ),
-                        fallbackBottomColor: art.bottomColor.withValues(
-                          alpha: active ? 0.92 : 0.55,
-                        ),
-                        allowRetry: true,
-                      ),
-                      if (url.isEmpty && active)
-                        Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const GlyphIcon(
-                                  AppGlyphs.photos,
-                                  size: 46,
-                                  color: Colors.white70,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  '${art.displayTitle(c.translationStyle, c.translationEnabled)} (${index + 1}/$totalPages)',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(color: Colors.white),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${art.artistName} · ${totalPages}P',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelMedium
-                                      ?.copyWith(color: Colors.white70),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                  return InteractiveViewer(
-                    minScale: 1.0,
-                    maxScale: 4.0,
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: 0.28),
-                      child: index == 0
-                          ? ptiloDetailPreview(
-                              art,
-                              c,
-                              preview,
-                              settingsStore: mediaStore,
-                            )
-                          : preview,
-                    ),
-                  );
-                },
-              ),
+              if (mediaStore != null)
+                ListenableBuilder(
+                  listenable: mediaStore,
+                  builder: (ctx, _) => buildMediaPager(ctx),
+                )
+              else
+                buildMediaPager(context),
               if (_showDanmaku)
                 IgnorePointer(
                   child: DanmakuOverlay(
@@ -668,7 +669,7 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                               isKept: c.keptIds.contains(item.numericId),
                               infoStyle: PtiloCardInfoStyle.minimal,
                               enableDragFollow: c.cardDragFollow,
-                              aspectRatio: computePtiloAspectRatio(
+                              aspectRatio: computePtiloAspectRatioOrNull(
                                 width: item.width,
                                 height: item.height,
                                 mode: PtiloCardAspectMode.masonry,
@@ -848,10 +849,13 @@ class _PtiloBentoDetailViewState extends State<PtiloBentoDetailView> {
                           context,
                           artworkTitle: art.title,
                           controller: c,
-                          onOpenArtwork: (work) => widget.onOpenArtwork(work, page: 0),
+                          onOpenArtwork: (work) =>
+                              widget.onOpenArtwork(work, page: 0),
                           authorName: art.artistName,
                           dimensions: '${art.width} × ${art.height}',
-                          imageUrl: _currentPage >= 0 && _currentPage < pageUrls.length
+                          imageUrl:
+                              _currentPage >= 0 &&
+                                  _currentPage < pageUrls.length
                               ? pageUrls[_currentPage]
                               : art.previewUrl,
                         ),
