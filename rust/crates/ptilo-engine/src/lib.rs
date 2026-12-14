@@ -1,3 +1,4 @@
+pub mod agent_ops;
 pub mod artist_identity;
 pub mod artist_tools;
 pub mod artist_works;
