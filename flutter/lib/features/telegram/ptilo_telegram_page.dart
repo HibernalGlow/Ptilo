@@ -6,6 +6,7 @@ import 'telegram_strings.dart';
 
 part 'telegram_chats.dart';
 part 'telegram_thread.dart';
+part 'telegram_image.dart';
 
 extension _TelegramMetrics on BuildContext {
   double get gap => CalmMetrics.of(this).compactRowVPadding;

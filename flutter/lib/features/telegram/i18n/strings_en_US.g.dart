@@ -85,6 +85,10 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String chatId({required Object id}) => 'Chat ${id}';
 	@override String sender({required Object id}) => 'Sender ${id}';
 	@override String reply({required Object id}) => 'Reply to #${id}';
+	@override String get photo => 'Photo';
+	@override String get openPhoto => 'View full image';
+	@override String get spoiler => 'Reveal spoiler image';
+	@override String get imageError => 'Could not load image';
 	@override String get media => 'Non-text message';
 	@override String get compose => 'Write a message';
 	@override String get send => 'Send';

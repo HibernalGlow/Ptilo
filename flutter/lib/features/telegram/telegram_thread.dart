@@ -135,6 +135,7 @@ class _ThreadState extends State<_Thread> {
     final time = DateTime.fromMillisecondsSinceEpoch(item['sentAtMs'] as int);
     final locale = MaterialLocalizations.of(context);
     final text = item['text'];
+    final image = item['image'];
     final gap = context.gap;
     return Padding(
       key: ValueKey(item['id']),
@@ -164,10 +165,19 @@ class _ThreadState extends State<_Thread> {
                   Text(s.reply(id: reply), style: theme.textTheme.labelMedium),
               ],
             ),
-            SelectableText(
-              text is String && text.isNotEmpty ? text : s.media,
-              style: theme.textTheme.bodyLarge,
-            ),
+            if (image is _Data)
+              _MessageImage(
+                key: ObjectKey(item),
+                client: widget.client,
+                chatId: widget.chat.id,
+                messageId: item['id'] as int,
+                image: image,
+                expired: widget.expired,
+              ),
+            if (text is String && text.isNotEmpty)
+              SelectableText(text, style: theme.textTheme.bodyLarge)
+            else if (image is! _Data)
+              SelectableText(s.media, style: theme.textTheme.bodyLarge),
           ],
         ),
       ),

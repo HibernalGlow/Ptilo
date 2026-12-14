@@ -167,6 +167,18 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '回复 #$id'
 	String reply({required Object id}) => '回复 #${id}';
 
+	/// zh-CN: '图片'
+	String get photo => '图片';
+
+	/// zh-CN: '查看大图'
+	String get openPhoto => '查看大图';
+
+	/// zh-CN: '查看剧透图片'
+	String get spoiler => '查看剧透图片';
+
+	/// zh-CN: '图片加载失败'
+	String get imageError => '图片加载失败';
+
 	/// zh-CN: '非文本消息'
 	String get media => '非文本消息';
 

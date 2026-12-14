@@ -163,6 +163,8 @@ class _ChatsState extends State<_Chats> {
                         _messages
                             ? body is String && body.isNotEmpty
                                   ? body
+                                  : item['image'] is Map
+                                  ? s.photo
                                   : s.media
                             : username is String && username.isNotEmpty
                             ? '$kind · @$username'
