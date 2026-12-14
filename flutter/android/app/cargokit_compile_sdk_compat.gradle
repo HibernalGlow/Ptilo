@@ -32,6 +32,20 @@ if (targetPlatforms.isEmpty()) {
     targetPlatforms = ['android-arm64']
 }
 
+// PATH 上的 rustc 是 Homebrew 版（无 Android std），cargokit 的 `rustup run stable cargo`
+// 会沿 PATH 找到它。显式指定 rustup 管理的 rustc，保证目标三元组有 core/std。
+def rustupRustc = null
+try {
+    def probe = new ProcessBuilder('rustup', 'which', 'rustc').redirectErrorStream(true).start()
+    def text = probe.inputStream.text.trim()
+    probe.waitFor()
+    if (text && new File(text).canExecute()) {
+        rustupRustc = text
+    }
+} catch (ignored) {
+    // 没有 rustup 时退回默认 rustc
+}
+
 gradle.afterProject { evaluated ->
     def config = cargokitPlugins[evaluated.name]
     if (config == null) {
@@ -71,6 +85,9 @@ gradle.afterProject { evaluated ->
                 environment 'CARGOKIT_MIN_SDK_VERSION', appAndroidExt.defaultConfig.minSdkVersion.apiLevel
                 environment 'CARGOKIT_TARGET_PLATFORMS', targetPlatforms.join(',')
                 environment 'CARGOKIT_JAVA_HOME', System.getProperty('java.home')
+                if (rustupRustc != null) {
+                    environment 'RUSTC', rustupRustc
+                }
                 if (System.getenv('FLUTTER_ROOT')) {
                     environment 'FLUTTER_ROOT', System.getenv('FLUTTER_ROOT')
                 }
@@ -80,7 +97,7 @@ gradle.afterProject { evaluated ->
     }
 
     pluginProject.tasks.configureEach { candidate ->
-        def matcher = candidate.name =~ /^merge(Debug|Profile|Release)NativeLibs$/
+        def matcher = candidate.name =~ /^merge(Debug|Profile|Release)(NativeLibs|JniLibFolders)$/
         if (matcher.matches()) {
             def mode = matcher.group(1).toLowerCase()
             candidate.dependsOn "cargokitCargoBuild${config.libname.capitalize()}${mode.capitalize()}"
