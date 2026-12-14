@@ -60,6 +60,11 @@
     "segmentChars": "Up to $count characters",
     "parallelEngines": "Engines that share parallel work",
     "parallelHint": "Selected engines take turns with the default engine. Add them to the fallback order first. Apple and the engines after it are fallback-only.",
+    "tagDictionaryTitle": "Tag dictionary (offline)",
+    "tagDictionaryHint": "Tag translations use the local tag dictionary first and fall back to the selected engine only when nothing matches.",
+    "tagDictionaryStatus": "$sites sites imported, $rows entries",
+    "tagDictionaryEmpty": "No tag dictionary imported yet",
+    "tagDictionaryManage": "Manage tag dictionary",
     "save": "Save",
     "saveFailed": "Could not save detail translation settings.",
     "notConfigured": "The translation engine is not configured. Configure it in the engine menu and retry.",
@@ -71,6 +76,17 @@
     "carouselDistanceThresholdValue": "$percent% width/page",
     "carouselDistanceFast": "10% Fast",
     "carouselDistanceDefault": "35% Default",
-    "carouselDistanceOnePerScreen": "100% 1/screen"
+    "carouselDistanceOnePerScreen": "100% 1/screen",
+    "tagOriginDictionary": "Dictionary: $source",
+    "tagOriginOfficial": "Official site translation",
+    "tagOriginEngine": "Translation engine: $engine",
+    "dictSourceLocked": "locked manual entry",
+    "dictSourceManual": "manual entry",
+    "dictSourceSiteNative": "site native",
+    "dictSourceCommunity": "community dictionary",
+    "dictSourceOnlineCache": "online cache",
+    "dictSourceCrossSite": "cross-site inherited",
+    "dictSourceLlm": "dictionary LLM fallback",
+    "dictSourceOffline": "offline dictionary"
   }
 }

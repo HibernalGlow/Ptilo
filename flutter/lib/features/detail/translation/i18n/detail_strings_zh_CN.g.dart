@@ -226,6 +226,21 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '被选中的引擎和默认引擎轮流处理不同段。请先把引擎加入回退顺序；Apple 及其后的引擎只参与回退。'
 	String get parallelHint => '被选中的引擎和默认引擎轮流处理不同段。请先把引擎加入回退顺序；Apple 及其后的引擎只参与回退。';
 
+	/// zh-CN: '标签词典（离线）'
+	String get tagDictionaryTitle => '标签词典（离线）';
+
+	/// zh-CN: '标签翻译优先使用本地标签词典，未命中再回退到所选引擎。'
+	String get tagDictionaryHint => '标签翻译优先使用本地标签词典，未命中再回退到所选引擎。';
+
+	/// zh-CN: '已导入 $sites 个站点，共 $rows 条词条'
+	String tagDictionaryStatus({required Object sites, required Object rows}) => '已导入 ${sites} 个站点，共 ${rows} 条词条';
+
+	/// zh-CN: '尚未导入标签词典'
+	String get tagDictionaryEmpty => '尚未导入标签词典';
+
+	/// zh-CN: '管理标签词典'
+	String get tagDictionaryManage => '管理标签词典';
+
 	/// zh-CN: '保存'
 	String get save => '保存';
 
@@ -261,6 +276,39 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '100% 一屏一张'
 	String get carouselDistanceOnePerScreen => '100% 一屏一张';
+
+	/// zh-CN: '词典：$source'
+	String tagOriginDictionary({required Object source}) => '词典：${source}';
+
+	/// zh-CN: '站点官方译名'
+	String get tagOriginOfficial => '站点官方译名';
+
+	/// zh-CN: '翻译引擎：$engine'
+	String tagOriginEngine({required Object engine}) => '翻译引擎：${engine}';
+
+	/// zh-CN: '人工锁定'
+	String get dictSourceLocked => '人工锁定';
+
+	/// zh-CN: '人工译名'
+	String get dictSourceManual => '人工译名';
+
+	/// zh-CN: '站点原生'
+	String get dictSourceSiteNative => '站点原生';
+
+	/// zh-CN: '社区词典'
+	String get dictSourceCommunity => '社区词典';
+
+	/// zh-CN: '在线缓存'
+	String get dictSourceOnlineCache => '在线缓存';
+
+	/// zh-CN: '跨站继承'
+	String get dictSourceCrossSite => '跨站继承';
+
+	/// zh-CN: '词典 LLM 兜底'
+	String get dictSourceLlm => '词典 LLM 兜底';
+
+	/// zh-CN: '离线词典'
+	String get dictSourceOffline => '离线词典';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -331,6 +379,11 @@ extension on Translations {
 			'ptilo.segmentChars' => ({required Object count}) => '每段最多 ${count} 字符',
 			'ptilo.parallelEngines' => '分担并发的引擎',
 			'ptilo.parallelHint' => '被选中的引擎和默认引擎轮流处理不同段。请先把引擎加入回退顺序；Apple 及其后的引擎只参与回退。',
+			'ptilo.tagDictionaryTitle' => '标签词典（离线）',
+			'ptilo.tagDictionaryHint' => '标签翻译优先使用本地标签词典，未命中再回退到所选引擎。',
+			'ptilo.tagDictionaryStatus' => ({required Object sites, required Object rows}) => '已导入 ${sites} 个站点，共 ${rows} 条词条',
+			'ptilo.tagDictionaryEmpty' => '尚未导入标签词典',
+			'ptilo.tagDictionaryManage' => '管理标签词典',
 			'ptilo.save' => '保存',
 			'ptilo.saveFailed' => '未能保存详情翻译设置。',
 			'ptilo.notConfigured' => '翻译引擎尚未配置。请从引擎菜单配置后重试。',
@@ -343,6 +396,17 @@ extension on Translations {
 			'ptilo.carouselDistanceFast' => '10% 灵敏',
 			'ptilo.carouselDistanceDefault' => '35% 默认',
 			'ptilo.carouselDistanceOnePerScreen' => '100% 一屏一张',
+			'ptilo.tagOriginDictionary' => ({required Object source}) => '词典：${source}',
+			'ptilo.tagOriginOfficial' => '站点官方译名',
+			'ptilo.tagOriginEngine' => ({required Object engine}) => '翻译引擎：${engine}',
+			'ptilo.dictSourceLocked' => '人工锁定',
+			'ptilo.dictSourceManual' => '人工译名',
+			'ptilo.dictSourceSiteNative' => '站点原生',
+			'ptilo.dictSourceCommunity' => '社区词典',
+			'ptilo.dictSourceOnlineCache' => '在线缓存',
+			'ptilo.dictSourceCrossSite' => '跨站继承',
+			'ptilo.dictSourceLlm' => '词典 LLM 兜底',
+			'ptilo.dictSourceOffline' => '离线词典',
 			_ => null,
 		};
 	}

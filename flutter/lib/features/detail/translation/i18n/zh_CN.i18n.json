@@ -60,6 +60,11 @@
     "segmentChars": "每段最多 $count 字符",
     "parallelEngines": "分担并发的引擎",
     "parallelHint": "被选中的引擎和默认引擎轮流处理不同段。请先把引擎加入回退顺序；Apple 及其后的引擎只参与回退。",
+    "tagDictionaryTitle": "标签词典（离线）",
+    "tagDictionaryHint": "标签翻译优先使用本地标签词典，未命中再回退到所选引擎。",
+    "tagDictionaryStatus": "已导入 $sites 个站点，共 $rows 条词条",
+    "tagDictionaryEmpty": "尚未导入标签词典",
+    "tagDictionaryManage": "管理标签词典",
     "save": "保存",
     "saveFailed": "未能保存详情翻译设置。",
     "notConfigured": "翻译引擎尚未配置。请从引擎菜单配置后重试。",
@@ -71,6 +76,17 @@
     "carouselDistanceThresholdValue": "$percent% 屏宽/张",
     "carouselDistanceFast": "10% 灵敏",
     "carouselDistanceDefault": "35% 默认",
-    "carouselDistanceOnePerScreen": "100% 一屏一张"
+    "carouselDistanceOnePerScreen": "100% 一屏一张",
+    "tagOriginDictionary": "词典：$source",
+    "tagOriginOfficial": "站点官方译名",
+    "tagOriginEngine": "翻译引擎：$engine",
+    "dictSourceLocked": "人工锁定",
+    "dictSourceManual": "人工译名",
+    "dictSourceSiteNative": "站点原生",
+    "dictSourceCommunity": "社区词典",
+    "dictSourceOnlineCache": "在线缓存",
+    "dictSourceCrossSite": "跨站继承",
+    "dictSourceLlm": "词典 LLM 兜底",
+    "dictSourceOffline": "离线词典"
   }
 }

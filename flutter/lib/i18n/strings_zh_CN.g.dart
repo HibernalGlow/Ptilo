@@ -4071,6 +4071,66 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: 'P$rank · $source'
 	String tag_dict_priority_badge({required Object rank, required Object source}) => 'P${rank} · ${source}';
 
+	/// zh-CN: '标签分类'
+	String get tag_dict_categories_title => '标签分类';
+
+	/// zh-CN: '$count 作品'
+	String tag_dict_category_posts({required Object count}) => '${count} 作品';
+
+	/// zh-CN: '通用'
+	String get tag_dict_category_general => '通用';
+
+	/// zh-CN: '角色'
+	String get tag_dict_category_character => '角色';
+
+	/// zh-CN: '真人'
+	String get tag_dict_category_person => '真人';
+
+	/// zh-CN: '画师'
+	String get tag_dict_category_artist => '画师';
+
+	/// zh-CN: '作品'
+	String get tag_dict_category_copyright => '作品';
+
+	/// zh-CN: '动画'
+	String get tag_dict_category_anime => '动画';
+
+	/// zh-CN: '漫画'
+	String get tag_dict_category_manga => '漫画';
+
+	/// zh-CN: '小说'
+	String get tag_dict_category_novel => '小说';
+
+	/// zh-CN: '游戏'
+	String get tag_dict_category_game => '游戏';
+
+	/// zh-CN: '原创'
+	String get tag_dict_category_original => '原创';
+
+	/// zh-CN: '设计'
+	String get tag_dict_category_design => '设计';
+
+	/// zh-CN: '美术'
+	String get tag_dict_category_art => '美术';
+
+	/// zh-CN: '音乐'
+	String get tag_dict_category_music => '音乐';
+
+	/// zh-CN: '活动'
+	String get tag_dict_category_event => '活动';
+
+	/// zh-CN: '台词'
+	String get tag_dict_category_quote => '台词';
+
+	/// zh-CN: '同人'
+	String get tag_dict_category_doujin => '同人';
+
+	/// zh-CN: '手办'
+	String get tag_dict_category_figure => '手办';
+
+	/// zh-CN: '元标签'
+	String get tag_dict_category_meta => '元标签';
+
 	/// zh-CN: '本地标注与 Agent 整理'
 	String get bookmark_org_menu_entry => '本地标注与 Agent 整理';
 
@@ -4178,6 +4238,324 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '回滚完成：已恢复 $ok 项（失败 $fail）'
 	String bookmark_org_rollback_done({required Object ok, required Object fail}) => '回滚完成：已恢复 ${ok} 项（失败 ${fail}）';
+
+	/// zh-CN: '跨站对应（Danbooru）'
+	String get tag_dict_cross_site_title => '跨站对应（Danbooru）';
+
+	/// zh-CN: '置信度 $percent%'
+	String tag_dict_cross_site_confidence({required Object percent}) => '置信度 ${percent}%';
+
+	/// zh-CN: '名称匹配'
+	String get tag_dict_cross_site_via_name => '名称匹配';
+
+	/// zh-CN: '别名匹配'
+	String get tag_dict_cross_site_via_alias => '别名匹配';
+
+	/// zh-CN: 'Wiki Other names'
+	String get tag_dict_cross_site_via_other_name => 'Wiki Other names';
+
+	/// zh-CN: '还有 $count 个对应词条'
+	String tag_dict_cross_site_more({required Object count}) => '还有 ${count} 个对应词条';
+
+	/// zh-CN: '其他名称'
+	String get tag_dict_cross_site_other_names => '其他名称';
+
+	/// zh-CN: '按分类'
+	String get tag_dict_group_by_category => '按分类';
+
+	/// zh-CN: '分类中'
+	String get tag_dict_grouping_on => '分类中';
+
+	/// zh-CN: '未分类'
+	String get tag_dict_group_uncategorized => '未分类';
+
+	/// zh-CN: 'Emoji 评价'
+	String get reaction_menu_action => 'Emoji 评价';
+
+	/// zh-CN: '添加评价'
+	String get reaction_add => '添加评价';
+
+	/// zh-CN: '更多'
+	String get reaction_more => '更多';
+
+	/// zh-CN: '关闭'
+	String get reaction_close => '关闭';
+
+	/// zh-CN: '取消'
+	String get reaction_cancel => '取消';
+
+	/// zh-CN: '保存'
+	String get reaction_save => '保存';
+
+	/// zh-CN: '我的评价'
+	String get reaction_artist_section_title => '我的评价';
+
+	/// zh-CN: '评价'
+	String get reaction_detail_section_label => '评价';
+
+	/// zh-CN: '仅留存（未贴 Emoji）'
+	String get reaction_plain_keep_tooltip => '仅留存（未贴 Emoji）';
+
+	/// zh-CN: '为作品添加 Emoji 评价'
+	String get reaction_picker_title_artwork => '为作品添加 Emoji 评价';
+
+	/// zh-CN: '为画师添加 Emoji 评价'
+	String get reaction_picker_title_artist => '为画师添加 Emoji 评价';
+
+	/// zh-CN: '搜索名称、Emoji 或等价标签'
+	String get reaction_picker_search_hint => '搜索名称、Emoji 或等价标签';
+
+	/// zh-CN: '最近使用'
+	String get reaction_picker_recent => '最近使用';
+
+	/// zh-CN: '没有匹配的 Emoji'
+	String get reaction_picker_empty_search => '没有匹配的 Emoji';
+
+	/// zh-CN: '已选 ${count} 项'
+	String reaction_picker_selected_count({required Object count}) => '已选 ${count} 项';
+
+	/// zh-CN: '自定义 Emoji'
+	String get reaction_picker_create_custom => '自定义 Emoji';
+
+	/// zh-CN: '新建自定义 Emoji'
+	String get reaction_custom_dialog_title => '新建自定义 Emoji';
+
+	/// zh-CN: 'Emoji 字符（如 🌟）'
+	String get reaction_custom_glyph_hint => 'Emoji 字符（如 🌟）';
+
+	/// zh-CN: '必填展示名称'
+	String get reaction_custom_name_hint => '必填展示名称';
+
+	/// zh-CN: '可选等价标签（与搜索/收藏标签互通）'
+	String get reaction_custom_tag_hint => '可选等价标签（与搜索/收藏标签互通）';
+
+	/// zh-CN: '喜爱'
+	String get reaction_group_love => '喜爱';
+
+	/// zh-CN: '画风'
+	String get reaction_group_style => '画风';
+
+	/// zh-CN: '构图'
+	String get reaction_group_composition => '构图';
+
+	/// zh-CN: '色彩'
+	String get reaction_group_color => '色彩';
+
+	/// zh-CN: '情绪'
+	String get reaction_group_mood => '情绪';
+
+	/// zh-CN: '用途'
+	String get reaction_group_utility => '用途';
+
+	/// zh-CN: '其他'
+	String get reaction_group_other => '其他';
+
+	/// zh-CN: '已移除 ${emoji} 并移出本地留存'
+	String reaction_removed_with_keep_exit({required Object emoji}) => '已移除 ${emoji} 并移出本地留存';
+
+	/// zh-CN: '已移除 ${emoji}'
+	String reaction_removed({required Object emoji}) => '已移除 ${emoji}';
+
+	/// zh-CN: '撤销'
+	String get reaction_undo => '撤销';
+
+	/// zh-CN: '已撤销评价变更'
+	String get reaction_undone => '已撤销评价变更';
+
+	/// zh-CN: 'Emoji 评价与轮盘'
+	String get reaction_settings_title => 'Emoji 评价与轮盘';
+
+	/// zh-CN: '固定方位肌肉记忆轮盘、可选第二环与留存联动'
+	String get reaction_settings_subtitle => '固定方位肌肉记忆轮盘、可选第二环与留存联动';
+
+	/// zh-CN: '打 Emoji 时同步远端收藏'
+	String get reaction_settings_auto_bookmark_title => '打 Emoji 时同步远端收藏';
+
+	/// zh-CN: '默认关闭（仅纳入本地留存）。开启后添加 Emoji 会同步收藏，移除 Emoji 不会取消收藏。'
+	String get reaction_settings_auto_bookmark_desc => '默认关闭（仅纳入本地留存）。开启后添加 Emoji 会同步收藏，移除 Emoji 不会取消收藏。';
+
+	/// zh-CN: '内圈固定槽位'
+	String get reaction_settings_inner_ring => '内圈固定槽位';
+
+	/// zh-CN: '外圈固定槽位'
+	String get reaction_settings_outer_ring => '外圈固定槽位';
+
+	/// zh-CN: '启用第二环（外圈）'
+	String get reaction_settings_second_ring_title => '启用第二环（外圈）';
+
+	/// zh-CN: '按住拖过外圈边界可触发固定方位第二环槽位'
+	String get reaction_settings_second_ring_desc => '按住拖过外圈边界可触发固定方位第二环槽位';
+
+	/// zh-CN: '槽位数量'
+	String get reaction_settings_slot_count => '槽位数量';
+
+	/// zh-CN: '扇区与越环触觉反馈'
+	String get reaction_settings_haptics => '扇区与越环触觉反馈';
+
+	/// zh-CN: '恢复默认槽位'
+	String get reaction_settings_reset => '恢复默认槽位';
+
+	/// zh-CN: '选择槽位 #${index} 的 Emoji'
+	String reaction_settings_pick_slot_title({required Object index}) => '选择槽位 #${index} 的 Emoji';
+
+	/// zh-CN: 'Emoji 评价筛选'
+	String get reaction_filter_section_title => 'Emoji 评价筛选';
+
+	/// zh-CN: '作品评价'
+	String get reaction_filter_artwork_scope => '作品评价';
+
+	/// zh-CN: '画师评价'
+	String get reaction_filter_artist_scope => '画师评价';
+
+	/// zh-CN: '任一'
+	String get reaction_filter_mode_any => '任一';
+
+	/// zh-CN: '全部'
+	String get reaction_filter_mode_all => '全部';
+
+	/// zh-CN: '排除'
+	String get reaction_filter_mode_exclude => '排除';
+
+	/// zh-CN: '留存范围'
+	String get reaction_filter_keep_scope => '留存范围';
+
+	/// zh-CN: '全部'
+	String get reaction_filter_keep_all => '全部';
+
+	/// zh-CN: '仅留存 / 未贴 Emoji'
+	String get reaction_filter_keep_plain_only => '仅留存 / 未贴 Emoji';
+
+	/// zh-CN: '已贴 Emoji'
+	String get reaction_filter_keep_reacted_only => '已贴 Emoji';
+
+	/// zh-CN: '仅本地留存'
+	String get reaction_filter_keep_only => '仅本地留存';
+
+	/// zh-CN: '全部留存'
+	String get reaction_vault_all_kept => '全部留存';
+
+	/// zh-CN: '仅留存 / 未贴 Emoji'
+	String get reaction_vault_plain_keep => '仅留存 / 未贴 Emoji';
+
+	/// zh-CN: '动态视图'
+	String get reaction_saved_views_title => '动态视图';
+
+	/// zh-CN: '保存当前筛选为视图'
+	String get reaction_saved_view_save => '保存当前筛选为视图';
+
+	/// zh-CN: '保存视图'
+	String get reaction_saved_view_save_short => '保存视图';
+
+	/// zh-CN: '管理视图'
+	String get reaction_saved_view_manage => '管理视图';
+
+	/// zh-CN: '视图名称'
+	String get reaction_saved_view_name_label => '视图名称';
+
+	/// zh-CN: '重命名'
+	String get reaction_saved_view_rename => '重命名';
+
+	/// zh-CN: '更新为当前筛选'
+	String get reaction_saved_view_update_conditions => '更新为当前筛选';
+
+	/// zh-CN: '删除视图'
+	String get reaction_saved_view_delete => '删除视图';
+
+	/// zh-CN: '尚未保存动态视图'
+	String get reaction_saved_view_empty => '尚未保存动态视图';
+
+	/// zh-CN: '仅删除动态视图，不会影响任何 Emoji 评价或本地留存数据。'
+	String get reaction_saved_view_delete_hint => '仅删除动态视图，不会影响任何 Emoji 评价或本地留存数据。';
+
+	/// zh-CN: '已保存动态视图「${name}」'
+	String reaction_saved_view_saved_toast({required Object name}) => '已保存动态视图「${name}」';
+
+	/// zh-CN: 'Emoji 筛选视图'
+	String get reaction_saved_view_default_name => 'Emoji 筛选视图';
+
+	/// zh-CN: '批量评价'
+	String get reaction_batch_add => '批量评价';
+
+	/// zh-CN: '批量移除评价'
+	String get reaction_batch_remove => '批量移除评价';
+
+	/// zh-CN: '为已选 ${count} 件作品追加 Emoji'
+	String reaction_batch_add_title({required Object count}) => '为已选 ${count} 件作品追加 Emoji';
+
+	/// zh-CN: '追加所选 Emoji，不会覆盖各作品已有的其他评价。'
+	String get reaction_batch_add_hint => '追加所选 Emoji，不会覆盖各作品已有的其他评价。';
+
+	/// zh-CN: '从已选 ${count} 件作品移除 Emoji'
+	String reaction_batch_remove_title({required Object count}) => '从已选 ${count} 件作品移除 Emoji';
+
+	/// zh-CN: '仅显示当前选中作品已有的 Emoji 并集。'
+	String get reaction_batch_remove_hint => '仅显示当前选中作品已有的 Emoji 并集。';
+
+	/// zh-CN: '已选作品当前没有任何 Emoji 评价。'
+	String get reaction_batch_remove_empty => '已选作品当前没有任何 Emoji 评价。';
+
+	/// zh-CN: '已更新 ${count} 件作品的评价'
+	String reaction_batch_apply_done({required Object count}) => '已更新 ${count} 件作品的评价';
+
+	/// zh-CN: '多选'
+	String get reaction_select_mode => '多选';
+
+	/// zh-CN: 'Emoji 评价'
+	String get reaction_quick_review_dial_label => 'Emoji 评价';
+
+	/// zh-CN: 'Emoji 评价'
+	String get reaction_sync_include_chip => 'Emoji 评价';
+
+	/// zh-CN: '编辑自定义 Emoji'
+	String get reaction_custom_edit_title => '编辑自定义 Emoji';
+
+	/// zh-CN: 'Unicode 字符'
+	String get reaction_custom_mode_unicode => 'Unicode 字符';
+
+	/// zh-CN: '本地图片'
+	String get reaction_custom_mode_image => '本地图片';
+
+	/// zh-CN: '本地图片路径（PNG / WebP / JPG）'
+	String get reaction_custom_image_ref_hint => '本地图片路径（PNG / WebP / JPG）';
+
+	/// zh-CN: '请输入展示名称'
+	String get reaction_custom_name_required => '请输入展示名称';
+
+	/// zh-CN: '请输入 Emoji 字符或本地图片路径'
+	String get reaction_custom_visual_required => '请输入 Emoji 字符或本地图片路径';
+
+	/// zh-CN: 'Emoji 词表与展示优先级'
+	String get reaction_catalog_manage_title => 'Emoji 词表与展示优先级';
+
+	/// zh-CN: '调整排序决定卡片右上角前 3 枚展示优先级；支持自建、编辑与删除自定义 Emoji'
+	String get reaction_catalog_manage_subtitle => '调整排序决定卡片右上角前 3 枚展示优先级；支持自建、编辑与删除自定义 Emoji';
+
+	/// zh-CN: '上移'
+	String get reaction_catalog_move_up => '上移';
+
+	/// zh-CN: '下移'
+	String get reaction_catalog_move_down => '下移';
+
+	/// zh-CN: '编辑'
+	String get reaction_catalog_edit => '编辑';
+
+	/// zh-CN: '删除'
+	String get reaction_catalog_delete => '删除';
+
+	/// zh-CN: '内置'
+	String get reaction_catalog_builtin_badge => '内置';
+
+	/// zh-CN: '应用到全部作品'
+	String get reaction_artist_apply_all_btn => '应用到全部作品';
+
+	/// zh-CN: '一键应用到该画师全部作品'
+	String get reaction_artist_apply_all_title => '一键应用到该画师全部作品';
+
+	/// zh-CN: '将把画师当前的 ${emojis} 追加到已加载的 ${count} 件作品（不覆盖各作品已有评价，并自动纳入本地留存）。操作可在 5 秒内撤销。'
+	String reaction_artist_apply_all_body({required Object emojis, required Object count}) => '将把画师当前的 ${emojis} 追加到已加载的 ${count} 件作品（不覆盖各作品已有评价，并自动纳入本地留存）。操作可在 5 秒内撤销。';
+
+	/// zh-CN: '已将画师评价应用到 ${count} 件作品'
+	String reaction_artist_apply_all_done({required Object count}) => '已将画师评价应用到 ${count} 件作品';
 }
 
 // Path: novelDownloadStudio
@@ -5693,6 +6071,26 @@ extension on Translations {
 			'ptilo.tag_dict_online_opt_in_hint' => '隐私保护：当前在线补充默认关闭，点击「在线补充查询」才发起请求。',
 			'ptilo.tag_dict_remove_override' => '移除覆写',
 			'ptilo.tag_dict_priority_badge' => ({required Object rank, required Object source}) => 'P${rank} · ${source}',
+			'ptilo.tag_dict_categories_title' => '标签分类',
+			'ptilo.tag_dict_category_posts' => ({required Object count}) => '${count} 作品',
+			'ptilo.tag_dict_category_general' => '通用',
+			'ptilo.tag_dict_category_character' => '角色',
+			'ptilo.tag_dict_category_person' => '真人',
+			'ptilo.tag_dict_category_artist' => '画师',
+			'ptilo.tag_dict_category_copyright' => '作品',
+			'ptilo.tag_dict_category_anime' => '动画',
+			'ptilo.tag_dict_category_manga' => '漫画',
+			'ptilo.tag_dict_category_novel' => '小说',
+			'ptilo.tag_dict_category_game' => '游戏',
+			'ptilo.tag_dict_category_original' => '原创',
+			'ptilo.tag_dict_category_design' => '设计',
+			'ptilo.tag_dict_category_art' => '美术',
+			'ptilo.tag_dict_category_music' => '音乐',
+			'ptilo.tag_dict_category_event' => '活动',
+			'ptilo.tag_dict_category_quote' => '台词',
+			'ptilo.tag_dict_category_doujin' => '同人',
+			'ptilo.tag_dict_category_figure' => '手办',
+			'ptilo.tag_dict_category_meta' => '元标签',
 			'ptilo.bookmark_org_menu_entry' => '本地标注与 Agent 整理',
 			'ptilo.bookmark_org_library_btn' => '整理收藏与标签',
 			'ptilo.bookmark_org_sheet_title' => '收藏管理与 Agent 整理工作台',
@@ -5729,6 +6127,112 @@ extension on Translations {
 			'ptilo.bookmark_org_retry_btn' => '重试',
 			'ptilo.bookmark_org_rollback_btn' => '一键回滚',
 			'ptilo.bookmark_org_rollback_done' => ({required Object ok, required Object fail}) => '回滚完成：已恢复 ${ok} 项（失败 ${fail}）',
+			'ptilo.tag_dict_cross_site_title' => '跨站对应（Danbooru）',
+			'ptilo.tag_dict_cross_site_confidence' => ({required Object percent}) => '置信度 ${percent}%',
+			'ptilo.tag_dict_cross_site_via_name' => '名称匹配',
+			'ptilo.tag_dict_cross_site_via_alias' => '别名匹配',
+			'ptilo.tag_dict_cross_site_via_other_name' => 'Wiki Other names',
+			'ptilo.tag_dict_cross_site_more' => ({required Object count}) => '还有 ${count} 个对应词条',
+			'ptilo.tag_dict_cross_site_other_names' => '其他名称',
+			'ptilo.tag_dict_group_by_category' => '按分类',
+			'ptilo.tag_dict_grouping_on' => '分类中',
+			'ptilo.tag_dict_group_uncategorized' => '未分类',
+			'ptilo.reaction_menu_action' => 'Emoji 评价',
+			'ptilo.reaction_add' => '添加评价',
+			'ptilo.reaction_more' => '更多',
+			'ptilo.reaction_close' => '关闭',
+			'ptilo.reaction_cancel' => '取消',
+			'ptilo.reaction_save' => '保存',
+			'ptilo.reaction_artist_section_title' => '我的评价',
+			'ptilo.reaction_detail_section_label' => '评价',
+			'ptilo.reaction_plain_keep_tooltip' => '仅留存（未贴 Emoji）',
+			'ptilo.reaction_picker_title_artwork' => '为作品添加 Emoji 评价',
+			'ptilo.reaction_picker_title_artist' => '为画师添加 Emoji 评价',
+			'ptilo.reaction_picker_search_hint' => '搜索名称、Emoji 或等价标签',
+			'ptilo.reaction_picker_recent' => '最近使用',
+			'ptilo.reaction_picker_empty_search' => '没有匹配的 Emoji',
+			'ptilo.reaction_picker_selected_count' => ({required Object count}) => '已选 ${count} 项',
+			'ptilo.reaction_picker_create_custom' => '自定义 Emoji',
+			'ptilo.reaction_custom_dialog_title' => '新建自定义 Emoji',
+			'ptilo.reaction_custom_glyph_hint' => 'Emoji 字符（如 🌟）',
+			'ptilo.reaction_custom_name_hint' => '必填展示名称',
+			'ptilo.reaction_custom_tag_hint' => '可选等价标签（与搜索/收藏标签互通）',
+			'ptilo.reaction_group_love' => '喜爱',
+			'ptilo.reaction_group_style' => '画风',
+			'ptilo.reaction_group_composition' => '构图',
+			'ptilo.reaction_group_color' => '色彩',
+			'ptilo.reaction_group_mood' => '情绪',
+			'ptilo.reaction_group_utility' => '用途',
+			'ptilo.reaction_group_other' => '其他',
+			'ptilo.reaction_removed_with_keep_exit' => ({required Object emoji}) => '已移除 ${emoji} 并移出本地留存',
+			'ptilo.reaction_removed' => ({required Object emoji}) => '已移除 ${emoji}',
+			'ptilo.reaction_undo' => '撤销',
+			'ptilo.reaction_undone' => '已撤销评价变更',
+			'ptilo.reaction_settings_title' => 'Emoji 评价与轮盘',
+			'ptilo.reaction_settings_subtitle' => '固定方位肌肉记忆轮盘、可选第二环与留存联动',
+			'ptilo.reaction_settings_auto_bookmark_title' => '打 Emoji 时同步远端收藏',
+			'ptilo.reaction_settings_auto_bookmark_desc' => '默认关闭（仅纳入本地留存）。开启后添加 Emoji 会同步收藏，移除 Emoji 不会取消收藏。',
+			'ptilo.reaction_settings_inner_ring' => '内圈固定槽位',
+			'ptilo.reaction_settings_outer_ring' => '外圈固定槽位',
+			'ptilo.reaction_settings_second_ring_title' => '启用第二环（外圈）',
+			'ptilo.reaction_settings_second_ring_desc' => '按住拖过外圈边界可触发固定方位第二环槽位',
+			'ptilo.reaction_settings_slot_count' => '槽位数量',
+			'ptilo.reaction_settings_haptics' => '扇区与越环触觉反馈',
+			'ptilo.reaction_settings_reset' => '恢复默认槽位',
+			'ptilo.reaction_settings_pick_slot_title' => ({required Object index}) => '选择槽位 #${index} 的 Emoji',
+			'ptilo.reaction_filter_section_title' => 'Emoji 评价筛选',
+			'ptilo.reaction_filter_artwork_scope' => '作品评价',
+			'ptilo.reaction_filter_artist_scope' => '画师评价',
+			'ptilo.reaction_filter_mode_any' => '任一',
+			'ptilo.reaction_filter_mode_all' => '全部',
+			'ptilo.reaction_filter_mode_exclude' => '排除',
+			'ptilo.reaction_filter_keep_scope' => '留存范围',
+			'ptilo.reaction_filter_keep_all' => '全部',
+			'ptilo.reaction_filter_keep_plain_only' => '仅留存 / 未贴 Emoji',
+			'ptilo.reaction_filter_keep_reacted_only' => '已贴 Emoji',
+			'ptilo.reaction_filter_keep_only' => '仅本地留存',
+			'ptilo.reaction_vault_all_kept' => '全部留存',
+			'ptilo.reaction_vault_plain_keep' => '仅留存 / 未贴 Emoji',
+			'ptilo.reaction_saved_views_title' => '动态视图',
+			'ptilo.reaction_saved_view_save' => '保存当前筛选为视图',
+			'ptilo.reaction_saved_view_save_short' => '保存视图',
+			'ptilo.reaction_saved_view_manage' => '管理视图',
+			'ptilo.reaction_saved_view_name_label' => '视图名称',
+			'ptilo.reaction_saved_view_rename' => '重命名',
+			'ptilo.reaction_saved_view_update_conditions' => '更新为当前筛选',
+			'ptilo.reaction_saved_view_delete' => '删除视图',
+			'ptilo.reaction_saved_view_empty' => '尚未保存动态视图',
+			'ptilo.reaction_saved_view_delete_hint' => '仅删除动态视图，不会影响任何 Emoji 评价或本地留存数据。',
+			'ptilo.reaction_saved_view_saved_toast' => ({required Object name}) => '已保存动态视图「${name}」',
+			'ptilo.reaction_saved_view_default_name' => 'Emoji 筛选视图',
+			'ptilo.reaction_batch_add' => '批量评价',
+			'ptilo.reaction_batch_remove' => '批量移除评价',
+			'ptilo.reaction_batch_add_title' => ({required Object count}) => '为已选 ${count} 件作品追加 Emoji',
+			'ptilo.reaction_batch_add_hint' => '追加所选 Emoji，不会覆盖各作品已有的其他评价。',
+			'ptilo.reaction_batch_remove_title' => ({required Object count}) => '从已选 ${count} 件作品移除 Emoji',
+			'ptilo.reaction_batch_remove_hint' => '仅显示当前选中作品已有的 Emoji 并集。',
+			'ptilo.reaction_batch_remove_empty' => '已选作品当前没有任何 Emoji 评价。',
+			'ptilo.reaction_batch_apply_done' => ({required Object count}) => '已更新 ${count} 件作品的评价',
+			'ptilo.reaction_select_mode' => '多选',
+			'ptilo.reaction_quick_review_dial_label' => 'Emoji 评价',
+			'ptilo.reaction_sync_include_chip' => 'Emoji 评价',
+			'ptilo.reaction_custom_edit_title' => '编辑自定义 Emoji',
+			'ptilo.reaction_custom_mode_unicode' => 'Unicode 字符',
+			'ptilo.reaction_custom_mode_image' => '本地图片',
+			'ptilo.reaction_custom_image_ref_hint' => '本地图片路径（PNG / WebP / JPG）',
+			'ptilo.reaction_custom_name_required' => '请输入展示名称',
+			'ptilo.reaction_custom_visual_required' => '请输入 Emoji 字符或本地图片路径',
+			'ptilo.reaction_catalog_manage_title' => 'Emoji 词表与展示优先级',
+			'ptilo.reaction_catalog_manage_subtitle' => '调整排序决定卡片右上角前 3 枚展示优先级；支持自建、编辑与删除自定义 Emoji',
+			'ptilo.reaction_catalog_move_up' => '上移',
+			'ptilo.reaction_catalog_move_down' => '下移',
+			'ptilo.reaction_catalog_edit' => '编辑',
+			'ptilo.reaction_catalog_delete' => '删除',
+			'ptilo.reaction_catalog_builtin_badge' => '内置',
+			'ptilo.reaction_artist_apply_all_btn' => '应用到全部作品',
+			'ptilo.reaction_artist_apply_all_title' => '一键应用到该画师全部作品',
+			'ptilo.reaction_artist_apply_all_body' => ({required Object emojis, required Object count}) => '将把画师当前的 ${emojis} 追加到已加载的 ${count} 件作品（不覆盖各作品已有评价，并自动纳入本地留存）。操作可在 5 秒内撤销。',
+			'ptilo.reaction_artist_apply_all_done' => ({required Object count}) => '已将画师评价应用到 ${count} 件作品',
 			'novelDownloadStudio.merge' => '合并为一本',
 			'novelDownloadStudio.individual' => '逐篇下载',
 			'novelDownloadStudio.mergeDownload' => '合并下载',
@@ -5764,6 +6268,8 @@ extension on Translations {
 			'searchDatePreview.dialogDisabledPreviewSubtitle' => 'Pixiv 热度预览接口不支持投稿时间过滤，已保留标准热度与时间排序。',
 			'searchDatePreview.disabledPreviewToast' => '按投稿时间筛选时不支持「预览」，请先将投稿时间设为不限',
 			'searchDatePreview.disabledNonPremiumPopularToast' => '按投稿时间筛选时，非会员账户不支持该热度排序，已改为使用时间排序',
+			_ => null,
+		} ?? switch (path) {
 			'searchDatePreview.invalidDateFormat' => '日期格式无效，请使用 YYYY-MM-DD（例如 2026-10-01）',
 			'searchDatePreview.startDateAfterEndDate' => '开始日期不能晚于结束日期',
 			'searchDatePreview.dateRangeExceedsOneYear' => 'Pixiv 搜索的投稿时间跨度不能超过 1 年',

@@ -108,6 +108,11 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String segmentChars({required Object count}) => 'Up to ${count} characters';
 	@override String get parallelEngines => 'Engines that share parallel work';
 	@override String get parallelHint => 'Selected engines take turns with the default engine. Add them to the fallback order first. Apple and the engines after it are fallback-only.';
+	@override String get tagDictionaryTitle => 'Tag dictionary (offline)';
+	@override String get tagDictionaryHint => 'Tag translations use the local tag dictionary first and fall back to the selected engine only when nothing matches.';
+	@override String tagDictionaryStatus({required Object sites, required Object rows}) => '${sites} sites imported, ${rows} entries';
+	@override String get tagDictionaryEmpty => 'No tag dictionary imported yet';
+	@override String get tagDictionaryManage => 'Manage tag dictionary';
 	@override String get save => 'Save';
 	@override String get saveFailed => 'Could not save detail translation settings.';
 	@override String get notConfigured => 'The translation engine is not configured. Configure it in the engine menu and retry.';
@@ -120,6 +125,17 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get carouselDistanceFast => '10% Fast';
 	@override String get carouselDistanceDefault => '35% Default';
 	@override String get carouselDistanceOnePerScreen => '100% 1/screen';
+	@override String tagOriginDictionary({required Object source}) => 'Dictionary: ${source}';
+	@override String get tagOriginOfficial => 'Official site translation';
+	@override String tagOriginEngine({required Object engine}) => 'Translation engine: ${engine}';
+	@override String get dictSourceLocked => 'locked manual entry';
+	@override String get dictSourceManual => 'manual entry';
+	@override String get dictSourceSiteNative => 'site native';
+	@override String get dictSourceCommunity => 'community dictionary';
+	@override String get dictSourceOnlineCache => 'online cache';
+	@override String get dictSourceCrossSite => 'cross-site inherited';
+	@override String get dictSourceLlm => 'dictionary LLM fallback';
+	@override String get dictSourceOffline => 'offline dictionary';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -190,6 +206,11 @@ extension on TranslationsEnUs {
 			'ptilo.segmentChars' => ({required Object count}) => 'Up to ${count} characters',
 			'ptilo.parallelEngines' => 'Engines that share parallel work',
 			'ptilo.parallelHint' => 'Selected engines take turns with the default engine. Add them to the fallback order first. Apple and the engines after it are fallback-only.',
+			'ptilo.tagDictionaryTitle' => 'Tag dictionary (offline)',
+			'ptilo.tagDictionaryHint' => 'Tag translations use the local tag dictionary first and fall back to the selected engine only when nothing matches.',
+			'ptilo.tagDictionaryStatus' => ({required Object sites, required Object rows}) => '${sites} sites imported, ${rows} entries',
+			'ptilo.tagDictionaryEmpty' => 'No tag dictionary imported yet',
+			'ptilo.tagDictionaryManage' => 'Manage tag dictionary',
 			'ptilo.save' => 'Save',
 			'ptilo.saveFailed' => 'Could not save detail translation settings.',
 			'ptilo.notConfigured' => 'The translation engine is not configured. Configure it in the engine menu and retry.',
@@ -202,6 +223,17 @@ extension on TranslationsEnUs {
 			'ptilo.carouselDistanceFast' => '10% Fast',
 			'ptilo.carouselDistanceDefault' => '35% Default',
 			'ptilo.carouselDistanceOnePerScreen' => '100% 1/screen',
+			'ptilo.tagOriginDictionary' => ({required Object source}) => 'Dictionary: ${source}',
+			'ptilo.tagOriginOfficial' => 'Official site translation',
+			'ptilo.tagOriginEngine' => ({required Object engine}) => 'Translation engine: ${engine}',
+			'ptilo.dictSourceLocked' => 'locked manual entry',
+			'ptilo.dictSourceManual' => 'manual entry',
+			'ptilo.dictSourceSiteNative' => 'site native',
+			'ptilo.dictSourceCommunity' => 'community dictionary',
+			'ptilo.dictSourceOnlineCache' => 'online cache',
+			'ptilo.dictSourceCrossSite' => 'cross-site inherited',
+			'ptilo.dictSourceLlm' => 'dictionary LLM fallback',
+			'ptilo.dictSourceOffline' => 'offline dictionary',
 			_ => null,
 		};
 	}
