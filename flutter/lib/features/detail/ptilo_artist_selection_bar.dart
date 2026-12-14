@@ -17,6 +17,8 @@ class PtiloArtistSelectionBar extends StatelessWidget {
     required this.onBatchKeep,
     required this.onBatchDownload,
     required this.onExitSelection,
+    this.onBatchAddReactions,
+    this.onBatchRemoveReactions,
   });
 
   final int selectedCount;
@@ -26,6 +28,8 @@ class PtiloArtistSelectionBar extends StatelessWidget {
   final VoidCallback onBatchKeep;
   final VoidCallback onBatchDownload;
   final VoidCallback onExitSelection;
+  final VoidCallback? onBatchAddReactions;
+  final VoidCallback? onBatchRemoveReactions;
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +93,35 @@ class PtiloArtistSelectionBar extends StatelessWidget {
                 ),
               ],
             ),
+            if (onBatchAddReactions != null || onBatchRemoveReactions != null)
+              ConnectedButtonGroup(
+                size: ConnectedButtonSize.s,
+                items: [
+                  if (onBatchAddReactions != null)
+                    ConnectedButtonItem(
+                      key: const ValueKey('artist_batch_add_reactions_btn'),
+                      enabled: selectedCount > 0,
+                      onPressed: selectedCount == 0
+                          ? null
+                          : onBatchAddReactions,
+                      icon: const Icon(Icons.add_reaction_outlined, size: 17),
+                      label: Text(labels.reaction_batch_add),
+                    ),
+                  if (onBatchRemoveReactions != null)
+                    ConnectedButtonItem(
+                      key: const ValueKey('artist_batch_remove_reactions_btn'),
+                      enabled: selectedCount > 0,
+                      onPressed: selectedCount == 0
+                          ? null
+                          : onBatchRemoveReactions,
+                      icon: const Icon(
+                        Icons.remove_circle_outline_rounded,
+                        size: 17,
+                      ),
+                      label: Text(labels.reaction_batch_remove),
+                    ),
+                ],
+              ),
             IconButton.filledTonal(
               tooltip: labels.artist_workspace_finish_selection,
               constraints: const BoxConstraints.tightFor(width: 38, height: 38),

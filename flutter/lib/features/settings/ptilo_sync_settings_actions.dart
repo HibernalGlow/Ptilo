@@ -1,6 +1,12 @@
 part of 'ptilo_sync_settings_pane.dart';
 
 extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
+  void _refreshReactionScopeIfMounted() {
+    if (!mounted) return;
+    final store = PtiloReactionScope.maybeOf(context);
+    if (store != null) unawaited(store.hydrate());
+  }
+
   Future<void> _handleExportZip() async {
     _updateState(() {
       _busy = true;
@@ -72,6 +78,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
           final res = await widget.controller.client.importBackupZip(path);
           await widget.settingsStore.hydrate();
           await widget.controller.refreshLocalStateAfterSync();
+          _refreshReactionScopeIfMounted();
           if (!mounted) return;
           _updateState(() {
             _statusMessage = t.ptilo
@@ -281,6 +288,7 @@ extension _PtiloSyncSettingsActions on _PtiloSyncSettingsPaneState {
         if (dir == 'PULL' || dir == 'MERGE') {
           await widget.settingsStore.hydrate();
           await widget.controller.refreshLocalStateAfterSync();
+          _refreshReactionScopeIfMounted();
         }
         if (res.localDirtyDuringSync) {
           widget.controller.scheduleQuickReviewAutoSync();

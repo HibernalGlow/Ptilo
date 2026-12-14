@@ -450,6 +450,7 @@ class PtiloSyncDomainChipsWrap extends StatelessWidget {
     required this.includeMutes,
     required this.includeCollections,
     required this.includeTagDictionary,
+    this.includeEmojiReactions = true,
     required this.onSettingsChanged,
     required this.onSearchPresetsChanged,
     required this.onHistoryChanged,
@@ -457,6 +458,7 @@ class PtiloSyncDomainChipsWrap extends StatelessWidget {
     required this.onMutesChanged,
     required this.onCollectionsChanged,
     required this.onTagDictionaryChanged,
+    this.onEmojiReactionsChanged,
   });
 
   final bool includeSettings;
@@ -466,6 +468,7 @@ class PtiloSyncDomainChipsWrap extends StatelessWidget {
   final bool includeMutes;
   final bool includeCollections;
   final bool includeTagDictionary;
+  final bool includeEmojiReactions;
   final ValueChanged<bool> onSettingsChanged;
   final ValueChanged<bool> onSearchPresetsChanged;
   final ValueChanged<bool> onHistoryChanged;
@@ -473,6 +476,7 @@ class PtiloSyncDomainChipsWrap extends StatelessWidget {
   final ValueChanged<bool> onMutesChanged;
   final ValueChanged<bool> onCollectionsChanged;
   final ValueChanged<bool> onTagDictionaryChanged;
+  final ValueChanged<bool>? onEmojiReactionsChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -522,6 +526,13 @@ class PtiloSyncDomainChipsWrap extends StatelessWidget {
           selected: includeTagDictionary,
           onSelected: onTagDictionaryChanged,
         ),
+        if (onEmojiReactionsChanged != null)
+          FilterChip(
+            key: const ValueKey('sync_include_emoji_reactions_switch'),
+            label: Text(l10n.reaction_sync_include_chip),
+            selected: includeEmojiReactions,
+            onSelected: onEmojiReactionsChanged,
+          ),
       ],
     );
   }

@@ -18,6 +18,9 @@ import 'package:ptilo_flutter/features/discover/ptilo_artwork_magnifier_lens.dar
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_card_reaction_controls.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_picker_sheet.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -107,9 +110,13 @@ class PtiloOverlayArtworkCard extends StatefulWidget {
 
 class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
   final PageStorageBucket _carouselStorage = PageStorageBucket();
+  final PtiloCardReactionWheelSession _reactionWheel =
+      PtiloCardReactionWheelSession();
   late final CarouselController _carouselController;
   int _activePage = 0;
   double? _resolvedAspectRatio;
+  bool _reactionHovered = false;
+  bool _reactionFocused = false;
 
   bool get _needsIntrinsicAspect =>
       widget.aspectRatio == null && !widget.artwork.hasKnownDimensions;
@@ -157,6 +164,12 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
   @override
   void didUpdateWidget(covariant PtiloOverlayArtworkCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.isKept != widget.isKept) {
+      PtiloReactionScope.maybeOf(context)?.reconcileExternalArtworkKeep(
+        widget.artwork,
+        isKept: widget.isKept,
+      );
+    }
     if (oldWidget.artwork.id != widget.artwork.id ||
         oldWidget.artwork.sourceId != widget.artwork.sourceId) {
       _activePage = 0;
@@ -169,6 +182,7 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
 
   @override
   void dispose() {
+    _reactionWheel.dispose();
     _carouselController
       ..removeListener(_syncActivePage)
       ..dispose();
@@ -197,6 +211,19 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
     final art = widget.artwork;
     final cardInfo = PtiloCardSettingsScope.of(context);
     final isPreviewing = VenireSettingAnchor.isPreviewing(context);
+    final reactionStore = PtiloReactionScope.maybeOf(context);
+    final reactionKey = PtiloReactionStore.artworkSubjectKey(art);
+    final reactionState = reactionStore?.stateFor(
+      PtiloReactionSubject.artwork,
+      reactionKey,
+    );
+    final effectiveKept =
+        reactionStore?.isArtworkKeptEffective(
+          art,
+          fallbackKept: widget.isKept,
+        ) ??
+        widget.isKept;
+    final hasReactions = reactionState?.emojiIds.isNotEmpty ?? false;
     final classifiedTags = cardInfo.showTags
         ? classifyAndSortCardTags(
             tags: art.tags,
@@ -241,7 +268,8 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                       art.seriesId != null ||
                       art.isAi ||
                       art.isR18 ||
-                      widget.isKept);
+                      effectiveKept ||
+                      hasReactions);
           final topReservedHeight = hasTopBadges ? 30.0 : 0.0;
           final minSafeClearance = (containerHeight * 0.35).clamp(
             44.0,
@@ -362,7 +390,8 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                   left: badgeInset,
                   right: widget.rankAction == null
                       ? null
-                      : badgeInset + (widget.isKept ? 29 : 0),
+                      : badgeInset +
+                            ((effectiveKept || hasReactions) ? 29 : 0),
                   child: IgnorePointer(
                     ignoring: !isPreviewing && widget.rankAction == null,
                     child: VenireSettingAnchor(
@@ -386,29 +415,20 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                     ),
                   ),
                 ),
-              // 右上角本地留存 Keep 徽标
-              if (widget.isKept)
+              // 右上角 Emoji Reaction 胶囊（接管 Keep 徽标位）与桌面悬停 [＋] 入口
+              if (effectiveKept ||
+                  hasReactions ||
+                  (reactionStore != null && !isPreviewing))
                 Positioned(
                   top: badgeInset,
                   right: badgeInset,
-                  child: IgnorePointer(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.secondaryContainer.withValues(
-                          alpha: 0.92,
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: GlyphIcon(
-                        AppGlyphs.box,
-                        size: 13,
-                        color: scheme.onSecondaryContainer,
-                      ),
-                    ),
+                  child: PtiloCardReactionOverlaySlot(
+                    artwork: art,
+                    isKept: widget.isKept,
+                    cardWidth: constraints.maxWidth,
+                    hoveredOrFocused: _reactionHovered || _reactionFocused,
+                    wheelSession: _reactionWheel,
+                    isPreviewing: isPreviewing,
                   ),
                 ),
               // 多图轮播指示点（仅非 OVERLAY 模式显示，避免与底部文字碰撞）
@@ -497,6 +517,40 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
                     bookmarked: widget.bookmarked,
                     onToggleBookmark: widget.onToggleBookmark,
                     onOpenArtist: widget.onOpenArtist,
+                    reactionHoldTimeout:
+                        reactionStore?.wheelConfig.longPressDelay,
+                    onReactionHoldStart:
+                        reactionStore == null || isPreviewing
+                        ? null
+                        : (anchorCtx, globalPos) => _reactionWheel.startHoldDrag(
+                            anchorCtx,
+                            globalPosition: globalPos,
+                            store: reactionStore,
+                            subject: PtiloReactionSubject.artwork,
+                            subjectKey: reactionKey,
+                            artwork: art,
+                          ),
+                    onReactionDragUpdate:
+                        reactionStore == null || isPreviewing
+                        ? null
+                        : (globalPos) => _reactionWheel.updateDrag(
+                            globalPos,
+                            config: reactionStore.wheelConfig,
+                          ),
+                    onReactionDragEnd:
+                        reactionStore == null || isPreviewing
+                        ? null
+                        : () => _reactionWheel.endDrag(
+                            context: context,
+                            store: reactionStore,
+                            subject: PtiloReactionSubject.artwork,
+                            subjectKey: reactionKey,
+                            artwork: art,
+                          ),
+                    onReactionDragCancel:
+                        reactionStore == null || isPreviewing
+                        ? null
+                        : _reactionWheel.cancelDrag,
                   ),
                 ),
             ],
@@ -569,33 +623,64 @@ class _PtiloOverlayArtworkCardState extends State<PtiloOverlayArtworkCard> {
             ? () => unawaited(rossiHandoff(art, page: _activePage))
             : null);
     final wrappedCard = RepaintBoundary(
-      child: PtiloSceneContextMenuRegion(
-        title: art.title,
-        artworkId: art.id,
-        bookmarked: widget.bookmarked,
-        isKept: widget.isKept,
-        onOpenDetail: widget.onOpenDetail,
-        onOpenInRossi: effectiveOpenInRossi,
-        onToggleBookmark: widget.onToggleBookmark,
-        onToggleKeep: widget.onToggleKeep,
-        onOpenArtist: widget.onOpenArtist,
-        onQuickDownload: widget.onQuickDownload,
-        onOpenInBubble: widget.onOpenInBubble,
-        child: VenireElasticPress(
-          enabled: widget.enableDragFollow,
-          child: cardInfo.borderWidth <= 0
-              ? card
-              : DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    borderRadius: cardRadius,
-                    border: Border.all(
-                      color: scheme.outlineVariant,
-                      width: cardInfo.borderWidth,
+      child: MouseRegion(
+        onEnter: (_) {
+          if (mounted && !_reactionHovered) {
+            setState(() => _reactionHovered = true);
+          }
+        },
+        onExit: (_) {
+          if (mounted && _reactionHovered) {
+            setState(() => _reactionHovered = false);
+          }
+        },
+        child: Focus(
+          canRequestFocus: false,
+          onFocusChange: (focused) {
+            if (mounted && _reactionFocused != focused) {
+              setState(() => _reactionFocused = focused);
+            }
+          },
+          child: PtiloSceneContextMenuRegion(
+            title: art.title,
+            artworkId: art.id,
+            bookmarked: widget.bookmarked,
+            isKept: effectiveKept,
+            onOpenDetail: widget.onOpenDetail,
+            onOpenInRossi: effectiveOpenInRossi,
+            onToggleBookmark: widget.onToggleBookmark,
+            onToggleKeep: widget.onToggleKeep,
+            onOpenEmojiReaction: reactionStore == null
+                ? null
+                : () => unawaited(
+                    showPtiloReactionPickerSheet(
+                      context,
+                      store: reactionStore,
+                      subject: PtiloReactionSubject.artwork,
+                      subjectKey: reactionKey,
+                      artwork: art,
                     ),
                   ),
-                  child: card,
-                ),
+            onOpenArtist: widget.onOpenArtist,
+            onQuickDownload: widget.onQuickDownload,
+            onOpenInBubble: widget.onOpenInBubble,
+            child: VenireElasticPress(
+              enabled: widget.enableDragFollow,
+              child: cardInfo.borderWidth <= 0
+                  ? card
+                  : DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        borderRadius: cardRadius,
+                        border: Border.all(
+                          color: scheme.outlineVariant,
+                          width: cardInfo.borderWidth,
+                        ),
+                      ),
+                      child: card,
+                    ),
+            ),
+          ),
         ),
       ),
     );

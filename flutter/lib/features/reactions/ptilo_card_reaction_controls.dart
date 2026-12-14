@@ -1,0 +1,330 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+
+import 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_picker_sheet.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
+
+/// Coordinates hold-drag and sticky radial wheel interactions for a single
+/// card or action anchor while preventing overlapping popups.
+class PtiloCardReactionWheelSession {
+  final VenireReactionWheelController controller =
+      VenireReactionWheelController();
+
+  void _open({
+    required BuildContext context,
+    required Offset globalPosition,
+    required bool sticky,
+    required PtiloReactionStore store,
+    required PtiloReactionSubject subject,
+    required String subjectKey,
+    PtiloArtworkItem? artwork,
+  }) {
+    final activeIds =
+        store.stateFor(subject, subjectKey)?.emojiIds.toSet() ?? const {};
+    final config = store.wheelConfig;
+    final labels = context.t.ptilo;
+    controller.open(
+      context: context,
+      anchorGlobal: globalPosition,
+      sticky: sticky,
+      innerItems: store.buildWheelSlots(config.innerSlotIds, activeIds),
+      outerItems: store.buildWheelSlots(config.outerSlotIds, activeIds),
+      config: config,
+      moreLabel: labels.reaction_more,
+      closeLabel: labels.reaction_close,
+      onToggleSlot: (emojiId) => unawaited(
+        store.toggleReaction(
+          subject: subject,
+          subjectKey: subjectKey,
+          emojiId: emojiId,
+          artwork: artwork,
+          snackbarContext: context,
+          showUndoOnRemove: true,
+        ),
+      ),
+      onOpenMore: () {
+        if (!context.mounted) return;
+        unawaited(
+          showPtiloReactionPickerSheet(
+            context,
+            store: store,
+            subject: subject,
+            subjectKey: subjectKey,
+            artwork: artwork,
+          ),
+        );
+      },
+    );
+  }
+
+  void startHoldDrag(
+    BuildContext context, {
+    required Offset globalPosition,
+    required PtiloReactionStore store,
+    required PtiloReactionSubject subject,
+    required String subjectKey,
+    PtiloArtworkItem? artwork,
+  }) {
+    store.ensureLoaded(subject, subjectKey);
+    _open(
+      context: context,
+      globalPosition: globalPosition,
+      sticky: false,
+      store: store,
+      subject: subject,
+      subjectKey: subjectKey,
+      artwork: artwork,
+    );
+  }
+
+  void updateDrag(
+    Offset globalPosition, {
+    required VenireReactionWheelConfig config,
+  }) {
+    controller.updatePointer(globalPosition, config: config);
+  }
+
+  void endDrag({
+    required BuildContext context,
+    required PtiloReactionStore store,
+    required PtiloReactionSubject subject,
+    required String subjectKey,
+    PtiloArtworkItem? artwork,
+  }) {
+    final config = store.wheelConfig;
+    final activeIds =
+        store.stateFor(subject, subjectKey)?.emojiIds.toSet() ?? const {};
+    controller.finishDrag(
+      innerItems: store.buildWheelSlots(config.innerSlotIds, activeIds),
+      outerItems: store.buildWheelSlots(config.outerSlotIds, activeIds),
+      config: config,
+      onToggleSlot: (emojiId) => unawaited(
+        store.toggleReaction(
+          subject: subject,
+          subjectKey: subjectKey,
+          emojiId: emojiId,
+          artwork: artwork,
+          snackbarContext: context,
+          showUndoOnRemove: true,
+        ),
+      ),
+    );
+  }
+
+  void cancelDrag() => controller.dismiss();
+
+  void openSticky(
+    BuildContext context, {
+    required Offset globalPosition,
+    required PtiloReactionStore store,
+    required PtiloReactionSubject subject,
+    required String subjectKey,
+    PtiloArtworkItem? artwork,
+  }) {
+    store.ensureLoaded(subject, subjectKey);
+    _open(
+      context: context,
+      globalPosition: globalPosition,
+      sticky: true,
+      store: store,
+      subject: subject,
+      subjectKey: subjectKey,
+      artwork: artwork,
+    );
+  }
+
+  void dispose() => controller.dispose();
+}
+
+/// Top-right card badge slot uniting:
+/// - empty resting state (0 chrome)
+/// - plain Keep badge `[📦]`
+/// - up to 3 prioritized Emoji pills + `+N` (auto-collapsed on narrow cards)
+/// - desktop hover / focus ghost `[＋]` wheel trigger
+class PtiloCardReactionOverlaySlot extends StatelessWidget {
+  const PtiloCardReactionOverlaySlot({
+    super.key,
+    required this.artwork,
+    required this.isKept,
+    required this.cardWidth,
+    required this.hoveredOrFocused,
+    required this.wheelSession,
+    this.isPreviewing = false,
+  });
+
+  final PtiloArtworkItem artwork;
+  final bool isKept;
+  final double cardWidth;
+  final bool hoveredOrFocused;
+  final PtiloCardReactionWheelSession wheelSession;
+  final bool isPreviewing;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = PtiloReactionScope.maybeOf(context);
+    final subjectKey = PtiloReactionStore.artworkSubjectKey(artwork);
+    if (store == null) {
+      return isKept ? _PlainKeepBadge() : const SizedBox.shrink();
+    }
+    store.ensureLoaded(
+      PtiloReactionSubject.artwork,
+      subjectKey,
+      initialKeptHint: isKept,
+    );
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([store, wheelSession.controller]),
+      builder: (context, _) {
+        final emojis = store.activeEmojisFor(
+          PtiloReactionSubject.artwork,
+          subjectKey,
+        );
+        final effectiveKept = store.isArtworkKeptEffective(
+          artwork,
+          fallbackKept: isKept,
+        );
+        final showAddButton =
+            (hoveredOrFocused || wheelSession.controller.isOpen) &&
+            !isPreviewing;
+        if (emojis.isEmpty && !effectiveKept && !showAddButton) {
+          return const SizedBox.shrink();
+        }
+
+        final scheme = Theme.of(context).colorScheme;
+        final labels = context.t.ptilo;
+        final config = store.wheelConfig;
+        final activeIds = emojis.map((e) => e.emojiId).toSet();
+        final isNarrowCard = cardWidth < 140.0;
+        final availableMaxWidth = isNarrowCard
+            ? (cardWidth * 0.56).clamp(44.0, 64.0)
+            : (cardWidth * 0.78).clamp(44.0, 184.0);
+        final stripMaxWidth = isNarrowCard
+            ? (availableMaxWidth - (showAddButton ? 24.0 : 0.0))
+                  .clamp(36.0, 64.0)
+            : (availableMaxWidth - (showAddButton ? 26.0 : 0.0))
+                  .clamp(40.0, 156.0);
+
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: availableMaxWidth),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (emojis.isNotEmpty || effectiveKept)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: stripMaxWidth),
+                  child: VenireReactionPillStrip(
+                    items: store.toPillItems(emojis, imageSize: 13),
+                    showPlainKeepWhenEmpty: effectiveKept,
+                    plainKeepBadge: Tooltip(
+                      message: labels.reaction_plain_keep_tooltip,
+                      child: _PlainKeepBadge(),
+                    ),
+                    onTapItem: (emojiId) => unawaited(
+                      store.toggleReaction(
+                        subject: PtiloReactionSubject.artwork,
+                        subjectKey: subjectKey,
+                        emojiId: emojiId,
+                        artwork: artwork,
+                        snackbarContext: context,
+                        showUndoOnRemove: true,
+                      ),
+                    ),
+                    onTapOverflow: () => unawaited(
+                      showPtiloReactionPickerSheet(
+                        context,
+                        store: store,
+                        subject: PtiloReactionSubject.artwork,
+                        subjectKey: subjectKey,
+                        artwork: artwork,
+                      ),
+                    ),
+                  ),
+                ),
+              if (showAddButton) ...[
+                if (emojis.isNotEmpty || effectiveKept)
+                  const SizedBox(width: 4),
+                VenireReactionWheelTrigger(
+                  controller: wheelSession.controller,
+                  innerItems: store.buildWheelSlots(
+                    config.innerSlotIds,
+                    activeIds,
+                  ),
+                  outerItems: store.buildWheelSlots(
+                    config.outerSlotIds,
+                    activeIds,
+                  ),
+                  config: config,
+                  moreLabel: labels.reaction_more,
+                  closeLabel: labels.reaction_close,
+                  onToggleSlot: (emojiId) => unawaited(
+                    store.toggleReaction(
+                      subject: PtiloReactionSubject.artwork,
+                      subjectKey: subjectKey,
+                      emojiId: emojiId,
+                      artwork: artwork,
+                      snackbarContext: context,
+                      showUndoOnRemove: true,
+                    ),
+                  ),
+                  onOpenMore: () => unawaited(
+                    showPtiloReactionPickerSheet(
+                      context,
+                      store: store,
+                      subject: PtiloReactionSubject.artwork,
+                      subjectKey: subjectKey,
+                      artwork: artwork,
+                    ),
+                  ),
+                  child: Semantics(
+                    button: true,
+                    label: labels.reaction_add,
+                    child: Material(
+                      key: ValueKey('ptilo_card_reaction_add_${artwork.id}'),
+                      color: scheme.secondaryContainer.withValues(alpha: 0.94),
+                      shape: VenireShapes.pillShape,
+                      clipBehavior: Clip.antiAlias,
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: Icon(
+                          Icons.add_rounded,
+                          size: 14,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PlainKeepBadge extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('ptilo_card_plain_keep_badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: GlyphIcon(
+        AppGlyphs.box,
+        size: 13,
+        color: scheme.onSecondaryContainer,
+      ),
+    );
+  }
+}

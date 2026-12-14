@@ -7,6 +7,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 /// 兼容别名：快速回顾操控形态与停靠位置统一复用 `venire_design_system` 公共 `VenireControlDialPlacement`。
 typedef QuickReviewControlPlacement = VenireControlDialPlacement;
@@ -20,6 +21,7 @@ enum QuickReviewDialAction {
   endBatch('end_batch', '结束批次', Icons.stop_rounded),
   toggleLayout('toggle_layout', '切换布局', Icons.view_quilt_rounded),
   openSettings('open_settings', '回顾设置', Icons.tune_rounded),
+  openEmojiReaction('open_emoji_reaction', 'Emoji 评价', Icons.add_reaction_rounded),
   none('none', '无操作', Icons.block_rounded);
 
   const QuickReviewDialAction(this.storageKey, this.label, this.icon);
@@ -387,10 +389,16 @@ class PtiloQuickReviewControlDial extends StatelessWidget {
         hasActiveBatch && canGoPreviousBatch,
       QuickReviewDialAction.completeBatch ||
       QuickReviewDialAction.nextBatch ||
-      QuickReviewDialAction.endBatch => hasActiveBatch,
+      QuickReviewDialAction.endBatch ||
+      QuickReviewDialAction.openEmojiReaction => hasActiveBatch,
       _ => true,
     };
   }
+
+  String _actionLabel(BuildContext context, QuickReviewDialAction action) =>
+      action == QuickReviewDialAction.openEmojiReaction
+      ? context.t.ptilo.reaction_quick_review_dial_label
+      : action.label;
 
   @override
   Widget build(BuildContext context) {
@@ -402,7 +410,7 @@ class PtiloQuickReviewControlDial extends StatelessWidget {
       bottomInset: bottomInset,
       actionSpecBuilder: (action) => VenireControlDialActionSpec(
         value: action,
-        label: action.label,
+        label: _actionLabel(context, action),
         icon: action.icon,
         badgeCount: action == QuickReviewDialAction.openBubbles
             ? bubbleCount
@@ -463,7 +471,9 @@ class _PtiloQuickReviewControlDialCustomizerState
           availableActions: QuickReviewDialAction.values,
           actionSpecBuilder: (action) => VenireControlDialActionSpec(
             value: action,
-            label: action.label,
+            label: action == QuickReviewDialAction.openEmojiReaction
+                ? context.t.ptilo.reaction_quick_review_dial_label
+                : action.label,
             icon: action.icon,
             isNone: action == QuickReviewDialAction.none,
           ),

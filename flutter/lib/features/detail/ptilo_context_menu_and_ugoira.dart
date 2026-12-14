@@ -23,6 +23,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
     required this.isKept,
     required this.onToggleBookmark,
     this.onToggleKeep,
+    this.onOpenEmojiReaction,
     required this.onOpenArtist,
     this.onQuickDownload,
     this.artworkId,
@@ -42,6 +43,7 @@ class PtiloSceneContextMenuRegion extends StatefulWidget {
   final bool isKept;
   final VoidCallback onToggleBookmark;
   final VoidCallback? onToggleKeep;
+  final VoidCallback? onOpenEmojiReaction;
   final VoidCallback onOpenArtist;
   final VoidCallback? onQuickDownload;
   final String? artworkId;
@@ -126,6 +128,13 @@ class _PtiloSceneContextMenuRegionState
                   ? t.ptilo.remove_from_local_keep
                   : t.ptilo.add_to_local_keep,
               onPressed: widget.onToggleKeep,
+            ),
+          if (widget.onOpenEmojiReaction != null)
+            VenireMoreMenuItem(
+              key: const ValueKey('ptilo_ctx_emoji_reaction'),
+              icon: Icons.add_reaction_outlined,
+              label: t.ptilo.reaction_menu_action,
+              onPressed: widget.onOpenEmojiReaction,
             ),
           if (widget.onToggleWatchLater != null)
             VenireMoreMenuItem(

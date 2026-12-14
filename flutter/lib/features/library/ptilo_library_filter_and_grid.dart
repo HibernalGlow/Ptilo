@@ -1,6 +1,56 @@
 part of 'ptilo_library_and_following_views.dart';
 
 extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
+  Widget _buildLibrarySelectToggleButton(
+    BuildContext context, {
+    required bool hasItems,
+  }) {
+    if (PtiloReactionScope.maybeOf(context) == null || !hasItems) {
+      return const SizedBox.shrink();
+    }
+    final labels = context.t.ptilo;
+    return FilterChip(
+      key: const ValueKey('ptilo_library_select_mode_btn'),
+      selected: _selecting,
+      avatar: Icon(
+        _selecting ? Icons.checklist_rtl_rounded : Icons.checklist_rounded,
+        size: 16,
+      ),
+      label: Text(
+        _selecting
+            ? labels.artist_workspace_finish_selection
+            : labels.artist_workspace_select,
+      ),
+      onSelected: (_) => _updateState(() {
+        _selecting = !_selecting;
+        _selectedIds.clear();
+      }),
+    );
+  }
+
+  Widget _buildLibrarySelectionBar(
+    BuildContext context,
+    List<PtiloArtworkItem> works,
+  ) {
+    return buildPtiloArtworkBatchSelectionBar(
+      context,
+      controller: widget.controller,
+      works: works,
+      selectedIds: _selectedIds,
+      onSelectAll: () => _updateState(() {
+        final allSelected = works.every((a) => _selectedIds.contains(a.id));
+        _selectedIds.clear();
+        if (!allSelected) {
+          _selectedIds.addAll(works.map((a) => a.id));
+        }
+      }),
+      onExitSelection: () => _updateState(() {
+        _selecting = false;
+        _selectedIds.clear();
+      }),
+    );
+  }
+
   Future<void> _syncRustLibraryFilter(
     List<PtiloArtworkItem> sourceItems,
     String section,
@@ -199,7 +249,7 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
             sourcePrefix: prefix,
             bookmarkCue: c.bookmarkCue,
             bookmarked: c.bookmarkedIds.contains(art.id),
-            isKept: c.keptIds.contains(art.numericId),
+            isKept: c.isArtworkKept(art),
             infoStyle: c.cardInfoStyle,
             enableMultiCarousel: c.masonryMultiImageCarousel,
             enableDragFollow: c.cardDragFollow,
@@ -217,35 +267,47 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
             onOpenArtist: () => handleOpenArtist(art.artistId, art.artistName),
             onQuickDownload: () => c.enqueueDownload(art),
           );
-          if (onRemoveBadgeTap == null) return card;
-          return Stack(
-            children: [
-              card,
-              Positioned(
-                top: 8,
-                right: 8,
-                child: Material(
-                  color: Colors.black.withValues(alpha: 0.56),
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => onRemoveBadgeTap(art),
-                    child: Tooltip(
-                      message: removeTooltip ?? t.ptilo.cancel,
-                      child: const SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: GlyphIcon(
-                          AppGlyphs.close,
-                          size: 16,
-                          color: Colors.white,
+          final Widget tile = onRemoveBadgeTap == null
+              ? card
+              : Stack(
+                  children: [
+                    card,
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Material(
+                        color: Colors.black.withValues(alpha: 0.56),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => onRemoveBadgeTap(art),
+                          child: Tooltip(
+                            message: removeTooltip ?? t.ptilo.cancel,
+                            child: const SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: GlyphIcon(
+                                AppGlyphs.close,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-            ],
+                  ],
+                );
+          if (!_selecting) return tile;
+          return PtiloSelectableArtworkTile(
+            artwork: art,
+            selected: _selectedIds.contains(art.id),
+            onToggle: () => _updateState(() {
+              if (!_selectedIds.remove(art.id)) {
+                _selectedIds.add(art.id);
+              }
+            }),
+            child: tile,
           );
         }
 
@@ -264,7 +326,7 @@ extension _PtiloLibraryFilterAndGrid on _PtiloLibraryViewState {
               sourcePrefix: prefix,
               bookmarkCue: c.bookmarkCue,
               isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
-              isKept: (art) => c.keptIds.contains(art.numericId),
+              isKept: (art) => c.isArtworkKept(art),
               favoriteTags: c.favoriteTags,
               blockedTags: c.mutedTags.toSet(),
               headerWidgetOf: onRemoveBadgeTap == null

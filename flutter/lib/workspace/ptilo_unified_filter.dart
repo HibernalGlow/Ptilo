@@ -127,6 +127,98 @@ final class PtiloFormulaWeights {
   int get hashCode => Object.hash(bookmarks, views, rate);
 }
 
+/// Emoji Reaction filter dimension across artwork & artist scopes plus keep bucket.
+final class PtiloReactionFilter {
+  const PtiloReactionFilter({
+    this.artworkEmojiIds = const [],
+    this.artworkMatchMode = 'any',
+    this.artistEmojiIds = const [],
+    this.artistMatchMode = 'any',
+    this.keepScope = 'all',
+  });
+
+  static const empty = PtiloReactionFilter();
+
+  final List<String> artworkEmojiIds;
+  final String artworkMatchMode;
+  final List<String> artistEmojiIds;
+  final String artistMatchMode;
+  final String keepScope;
+
+  bool get isActive =>
+      artworkEmojiIds.isNotEmpty ||
+      artistEmojiIds.isNotEmpty ||
+      (keepScope != 'all' && keepScope.isNotEmpty);
+
+  PtiloReactionFilter copyWith({
+    List<String>? artworkEmojiIds,
+    String? artworkMatchMode,
+    List<String>? artistEmojiIds,
+    String? artistMatchMode,
+    String? keepScope,
+  }) => PtiloReactionFilter(
+    artworkEmojiIds: artworkEmojiIds ?? this.artworkEmojiIds,
+    artworkMatchMode: artworkMatchMode ?? this.artworkMatchMode,
+    artistEmojiIds: artistEmojiIds ?? this.artistEmojiIds,
+    artistMatchMode: artistMatchMode ?? this.artistMatchMode,
+    keepScope: keepScope ?? this.keepScope,
+  );
+
+  Map<String, Object?> toJson() => {
+    if (artworkEmojiIds.isNotEmpty) 'artworkEmojiIds': artworkEmojiIds,
+    if (artworkEmojiIds.isNotEmpty && artworkMatchMode != 'any')
+      'artworkMatchMode': artworkMatchMode,
+    if (artistEmojiIds.isNotEmpty) 'artistEmojiIds': artistEmojiIds,
+    if (artistEmojiIds.isNotEmpty && artistMatchMode != 'any')
+      'artistMatchMode': artistMatchMode,
+    if (keepScope != 'all' && keepScope.isNotEmpty) 'keepScope': keepScope,
+  };
+
+  factory PtiloReactionFilter.fromJson(Object? raw) {
+    if (raw is! Map) return PtiloReactionFilter.empty;
+    List<String> strList(Object? v) => [
+      if (v is List)
+        for (final item in v)
+          if ('${item ?? ''}'.trim().isNotEmpty) '$item'.trim(),
+    ];
+    final scopeRaw = raw['keepScope']?.toString().trim() ?? 'all';
+    return PtiloReactionFilter(
+      artworkEmojiIds: strList(raw['artworkEmojiIds']),
+      artworkMatchMode: raw['artworkMatchMode']?.toString().trim() ?? 'any',
+      artistEmojiIds: strList(raw['artistEmojiIds']),
+      artistMatchMode: raw['artistMatchMode']?.toString().trim() ?? 'any',
+      keepScope: scopeRaw.isEmpty ? 'all' : scopeRaw,
+    );
+  }
+
+  static bool _listEq(List<String> a, List<String> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PtiloReactionFilter &&
+      _listEq(artworkEmojiIds, other.artworkEmojiIds) &&
+      artworkMatchMode == other.artworkMatchMode &&
+      _listEq(artistEmojiIds, other.artistEmojiIds) &&
+      artistMatchMode == other.artistMatchMode &&
+      keepScope == other.keepScope;
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(artworkEmojiIds),
+    artworkMatchMode,
+    Object.hashAll(artistEmojiIds),
+    artistMatchMode,
+    keepScope,
+  );
+}
+
 /// 统一的集合筛选模型：与搜索筛选完全共享全部维度，并支持多条件优先级排序链与综合公式权重，
 /// 适用于搜索结果二次筛选、画师作品、本地热度榜、Pixiv 榜单、收藏/镜像/留存/稍后再看、
 /// 关注动态、推荐流等所有局部集合。
@@ -150,6 +242,7 @@ final class PtiloUnifiedFilter {
     this.r18Mode = 'all',
     this.hideBookmarked = false,
     this.applyMutes = false,
+    this.reactionFilter = PtiloReactionFilter.empty,
   });
 
   static const empty = PtiloUnifiedFilter();
@@ -198,6 +291,7 @@ final class PtiloUnifiedFilter {
 
   final bool hideBookmarked;
   final bool applyMutes;
+  final PtiloReactionFilter reactionFilter;
 
   bool get usesFormula =>
       sort == 'formula' || sortRules.any((r) => r.field == 'formula');
@@ -334,6 +428,38 @@ final class PtiloUnifiedFilter {
     if (applyMutes) {
       chips.add(('mutes', '应用屏蔽规则'));
     }
+    if (reactionFilter.artworkEmojiIds.isNotEmpty) {
+      final modeLabel = switch (reactionFilter.artworkMatchMode) {
+        'all' => t.ptilo.reaction_filter_mode_all,
+        'exclude' => t.ptilo.reaction_filter_mode_exclude,
+        _ => t.ptilo.reaction_filter_mode_any,
+      };
+      chips.add((
+        'reaction_artwork',
+        '${t.ptilo.reaction_filter_artwork_scope}($modeLabel): ${reactionFilter.artworkEmojiIds.length}',
+      ));
+    }
+    if (reactionFilter.artistEmojiIds.isNotEmpty) {
+      final modeLabel = switch (reactionFilter.artistMatchMode) {
+        'all' => t.ptilo.reaction_filter_mode_all,
+        'exclude' => t.ptilo.reaction_filter_mode_exclude,
+        _ => t.ptilo.reaction_filter_mode_any,
+      };
+      chips.add((
+        'reaction_artist',
+        '${t.ptilo.reaction_filter_artist_scope}($modeLabel): ${reactionFilter.artistEmojiIds.length}',
+      ));
+    }
+    if (reactionFilter.keepScope != 'all' &&
+        reactionFilter.keepScope.isNotEmpty) {
+      final label = switch (reactionFilter.keepScope) {
+        'plain_keep_only' => t.ptilo.reaction_filter_keep_plain_only,
+        'reacted_only' => t.ptilo.reaction_filter_keep_reacted_only,
+        'kept_only' => t.ptilo.reaction_filter_keep_only,
+        _ => reactionFilter.keepScope,
+      };
+      chips.add(('reaction_keep_scope', label));
+    }
     return chips;
   }
 
@@ -355,6 +481,21 @@ final class PtiloUnifiedFilter {
     'r18' => copyWith(r18Mode: 'all'),
     'bookmarked' => copyWith(hideBookmarked: false),
     'mutes' => copyWith(applyMutes: false),
+    'reaction_artwork' => copyWith(
+      reactionFilter: reactionFilter.copyWith(
+        artworkEmojiIds: const [],
+        artworkMatchMode: 'any',
+      ),
+    ),
+    'reaction_artist' => copyWith(
+      reactionFilter: reactionFilter.copyWith(
+        artistEmojiIds: const [],
+        artistMatchMode: 'any',
+      ),
+    ),
+    'reaction_keep_scope' => copyWith(
+      reactionFilter: reactionFilter.copyWith(keepScope: 'all'),
+    ),
     _ => this,
   };
 
@@ -382,6 +523,7 @@ final class PtiloUnifiedFilter {
     String? r18Mode,
     bool? hideBookmarked,
     bool? applyMutes,
+    PtiloReactionFilter? reactionFilter,
   }) => PtiloUnifiedFilter(
     query: query ?? this.query,
     tag: clearTag ? null : (tag ?? this.tag),
@@ -405,6 +547,7 @@ final class PtiloUnifiedFilter {
     r18Mode: r18Mode ?? this.r18Mode,
     hideBookmarked: hideBookmarked ?? this.hideBookmarked,
     applyMutes: applyMutes ?? this.applyMutes,
+    reactionFilter: reactionFilter ?? this.reactionFilter,
   );
 
   Map<String, Object?> toJson() => {
@@ -428,6 +571,7 @@ final class PtiloUnifiedFilter {
     if (r18Mode != 'all') 'r18Mode': r18Mode,
     if (hideBookmarked) 'hideBookmarked': true,
     if (applyMutes) 'applyMutes': true,
+    if (reactionFilter.isActive) 'reactionFilter': reactionFilter.toJson(),
   };
 
   factory PtiloUnifiedFilter.fromJson(Object? raw) {
@@ -461,6 +605,9 @@ final class PtiloUnifiedFilter {
       r18Mode: raw['r18Mode']?.toString() ?? 'all',
       hideBookmarked: raw['hideBookmarked'] == true,
       applyMutes: raw['applyMutes'] == true,
+      reactionFilter: raw['reactionFilter'] != null
+          ? PtiloReactionFilter.fromJson(raw['reactionFilter'])
+          : PtiloReactionFilter.empty,
     );
   }
 
@@ -493,27 +640,31 @@ final class PtiloUnifiedFilter {
       aiMode == other.aiMode &&
       r18Mode == other.r18Mode &&
       hideBookmarked == other.hideBookmarked &&
-      applyMutes == other.applyMutes;
+      applyMutes == other.applyMutes &&
+      reactionFilter == other.reactionFilter;
 
   @override
   int get hashCode => Object.hash(
-    query,
-    tag,
-    sort,
-    Object.hashAll(sortRules),
-    formulaWeights,
-    usersThreshold,
-    minBookmarks,
-    maxBookmarks,
-    timeRange,
-    startDate,
-    endDate,
-    ratioPattern,
+    Object.hash(
+      query,
+      tag,
+      sort,
+      Object.hashAll(sortRules),
+      formulaWeights,
+      usersThreshold,
+      minBookmarks,
+      maxBookmarks,
+      timeRange,
+      startDate,
+      endDate,
+      ratioPattern,
+    ),
     resolutionBucket,
     workType,
     aiMode,
     r18Mode,
     hideBookmarked,
     applyMutes,
+    reactionFilter,
   );
 }

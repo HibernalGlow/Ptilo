@@ -90,6 +90,8 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
         (widget.showQuickDownload || info.showQuickDownload) &&
         widget.onQuickDownload != null &&
         !narrowCard;
+    final reactionStore = PtiloReactionScope.maybeOf(context);
+    final reactionKey = PtiloReactionStore.artworkSubjectKey(art);
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -112,6 +114,35 @@ extension _PtiloArtworkCardMetadata on _PtiloOverlayArtworkCardState {
           onToggleBookmark: widget.onToggleBookmark,
           onOpenArtist: widget.onOpenArtist,
           compact: onDarkOverlay,
+          reactionHoldTimeout: reactionStore?.wheelConfig.longPressDelay,
+          onReactionHoldStart: reactionStore == null || isPreviewing
+              ? null
+              : (anchorCtx, globalPos) => _reactionWheel.startHoldDrag(
+                  anchorCtx,
+                  globalPosition: globalPos,
+                  store: reactionStore,
+                  subject: PtiloReactionSubject.artwork,
+                  subjectKey: reactionKey,
+                  artwork: art,
+                ),
+          onReactionDragUpdate: reactionStore == null || isPreviewing
+              ? null
+              : (globalPos) => _reactionWheel.updateDrag(
+                  globalPos,
+                  config: reactionStore.wheelConfig,
+                ),
+          onReactionDragEnd: reactionStore == null || isPreviewing
+              ? null
+              : () => _reactionWheel.endDrag(
+                  context: context,
+                  store: reactionStore,
+                  subject: PtiloReactionSubject.artwork,
+                  subjectKey: reactionKey,
+                  artwork: art,
+                ),
+          onReactionDragCancel: reactionStore == null || isPreviewing
+              ? null
+              : _reactionWheel.cancelDrag,
         ),
       ],
     );

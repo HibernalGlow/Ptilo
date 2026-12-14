@@ -17,6 +17,8 @@ import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_control_dial.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_card_reaction_controls.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 
 import 'ptilo_quick_review_presentation.dart';
 
@@ -157,6 +159,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
   static const _autoEnterSettingKey = 'quickReview.autoEnterReview';
   final _controlStore = PtiloQuickReviewControlConfigStore.instance;
   final _layoutButtonKey = GlobalKey();
+  final _reactionWheel = PtiloCardReactionWheelSession();
   late final PtiloFeedNavigationCoordinator _feedNav;
   bool _headerVisible = true;
   bool _userEndedBatch = false;
@@ -228,6 +231,7 @@ class _PtiloQuickReviewPageState extends State<PtiloQuickReviewPage> {
 
   @override
   void dispose() {
+    _reactionWheel.dispose();
     _feedNav.dispose();
     super.dispose();
   }

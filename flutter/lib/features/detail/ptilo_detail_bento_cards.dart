@@ -15,6 +15,9 @@ import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_platform_identities.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_download_feedback.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_card_reaction_controls.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_inline_row.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/detail/ptilo_detail_bento_sections.dart';
@@ -267,6 +270,8 @@ class _PtiloDetailIdentityActionCardState
     extends State<PtiloDetailIdentityActionCard>
     with SingleTickerProviderStateMixin {
   bool _authorHovered = false;
+  final PtiloCardReactionWheelSession _reactionWheel =
+      PtiloCardReactionWheelSession();
   late final AnimationController _heartBounce;
   late final Animation<double> _heartScale;
 
@@ -292,6 +297,12 @@ class _PtiloDetailIdentityActionCardState
   @override
   void didUpdateWidget(covariant PtiloDetailIdentityActionCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.isKept != widget.isKept) {
+      PtiloReactionScope.maybeOf(context)?.reconcileExternalArtworkKeep(
+        widget.artwork,
+        isKept: widget.isKept,
+      );
+    }
     if (widget.isBookmarked && !oldWidget.isBookmarked) {
       _heartBounce.forward(from: 0);
     }
@@ -299,6 +310,7 @@ class _PtiloDetailIdentityActionCardState
 
   @override
   void dispose() {
+    _reactionWheel.dispose();
     _heartBounce.dispose();
     super.dispose();
   }
@@ -494,8 +506,15 @@ class _PtiloDetailIdentityActionCardState
                   ? ConnectedButtonSize.m
                   : ConnectedButtonSize.s;
               final iconSize = height >= 42 ? 18.0 : 16.0;
+              final reactionStore = PtiloReactionScope.maybeOf(context);
+              final reactionKey = PtiloReactionStore.artworkSubjectKey(artwork);
+              reactionStore?.ensureLoaded(
+                PtiloReactionSubject.artwork,
+                reactionKey,
+                initialKeptHint: widget.isKept,
+              );
               return ListenableBuilder(
-                listenable: controller,
+                listenable: Listenable.merge([controller, ?reactionStore]),
                 builder: (context, _) {
                   final dlTask = findPtiloArtworkDownloadTask(
                     controller,
@@ -503,6 +522,12 @@ class _PtiloDetailIdentityActionCardState
                   );
                   final dlActive = isPtiloDownloadTaskActive(dlTask);
                   final dlDone = dlTask?.status == 'completed';
+                  final effectiveKept =
+                      reactionStore?.isArtworkKeptEffective(
+                        artwork,
+                        fallbackKept: widget.isKept,
+                      ) ??
+                      widget.isKept;
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -577,18 +602,33 @@ class _PtiloDetailIdentityActionCardState
                                   onPressed: widget.onToggleWatchLater,
                                 ),
                               ConnectedButtonItem(
+                                key: const ValueKey('ptilo_detail_keep_btn'),
                                 icon: PtiloGlyphIcon.fromIconData(
-                                  widget.isKept
+                                  effectiveKept
                                       ? Icons.bookmark_rounded
                                       : Icons.bookmark_border_rounded,
-                                  filled: widget.isKept,
+                                  filled: effectiveKept,
                                   animated: true,
                                   size: iconSize,
                                 ),
                                 tooltip: l10n.keep,
                                 overflowLabel: l10n.keep,
-                                selected: widget.isKept,
+                                selected: effectiveKept,
                                 onPressed: widget.onToggleKeep,
+                                onLongPressAnchored: reactionStore == null
+                                    ? null
+                                    : (anchorOf) {
+                                        final rect = anchorOf();
+                                        if (rect == null) return;
+                                        _reactionWheel.openSticky(
+                                          context,
+                                          globalPosition: rect.center,
+                                          store: reactionStore,
+                                          subject: PtiloReactionSubject.artwork,
+                                          subjectKey: reactionKey,
+                                          artwork: artwork,
+                                        );
+                                      },
                               ),
                               ConnectedButtonItem(
                                 icon: PtiloGlyphIcon.fromIconData(
@@ -622,6 +662,10 @@ class _PtiloDetailIdentityActionCardState
                             ),
                         ],
                       ),
+                      if (reactionStore != null) ...[
+                        const SizedBox(height: 8),
+                        PtiloReactionInlineRow.artwork(artwork: artwork),
+                      ],
                       PtiloDetailDownloadProgressBanner(
                         controller: controller,
                         artwork: artwork,

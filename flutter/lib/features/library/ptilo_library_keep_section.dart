@@ -94,6 +94,34 @@ extension _PtiloLibraryKeepSection on _PtiloLibraryViewState {
                   filteredCount: filteredKeep.length,
                 ),
               ],
+              if (PtiloReactionScope.maybeOf(context) != null) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _buildLibrarySelectToggleButton(
+                      context,
+                      hasItems: filteredKeep.isNotEmpty,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                PtiloKeepVaultQuickFilterBar(
+                  controller: c,
+                  scopeKey: 'library:keep',
+                ),
+                const SizedBox(height: 6),
+                PtiloSavedViewsStrip(
+                  controller: c,
+                  scopeKey: 'library:keep',
+                ),
+                if (_selecting && filteredKeep.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  _buildLibrarySelectionBar(context, filteredKeep),
+                ],
+              ],
               const SizedBox(height: 8),
               M3ECard(
                 variant: M3ECardVariant.filled,
@@ -124,7 +152,9 @@ extension _PtiloLibraryKeepSection on _PtiloLibraryViewState {
               .ptilo
               .local_keep_is_fully_independent_of_pixiv_bookmarks_and_watch_later_has_no_rating_field_and_is_persisted_by_pure_kotlin,
           destination: 'library',
-          onRemoveBadgeTap: (art) => c.toggleKeep(art),
+          onRemoveBadgeTap: PtiloReactionScope.maybeOf(context) != null
+              ? null
+              : (art) => c.toggleKeep(art),
           removeTooltip: t.ptilo.cancel_keep,
         ),
       ),

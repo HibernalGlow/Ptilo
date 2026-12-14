@@ -163,6 +163,13 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
   void clearCollectionFilter(String scopeKey) =>
       setCollectionFilter(scopeKey, PtiloUnifiedFilter.empty);
 
+  /// 失效所有集合筛选缓存（当 Emoji Reaction / 留存数据变更时调用以触发重算）。
+  void invalidateCollectionFilterCache() {
+    _cfState.results.clear();
+    _cfState.pending.clear();
+    _notifyWorkspaceListeners();
+  }
+
   /// 使用统一筛选模型（与搜索筛选共享全部能力）对任意局部集合执行筛选。
   List<PtiloArtworkItem> filterCollectionWithUnified({
     required String scope,
@@ -196,6 +203,7 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
       sort: f.sort,
       sortRules: f.sortRules,
       formulaWeights: f.usesFormula ? f.formulaWeights : null,
+      reactionFilter: f.reactionFilter,
     );
   }
 
@@ -225,6 +233,7 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
     String? sort,
     List<PtiloSortRule> sortRules = const [],
     PtiloFormulaWeights? formulaWeights,
+    PtiloReactionFilter reactionFilter = PtiloReactionFilter.empty,
   }) {
     bool blank(String? s) => s == null || s.trim().isEmpty;
     final inactive =
@@ -245,7 +254,8 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         !hideBookmarked &&
         !applyMutes &&
         (blank(sort) || sort == 'default') &&
-        sortRules.isEmpty;
+        sortRules.isEmpty &&
+        !reactionFilter.isActive;
     if (items.isEmpty || inactive) return items;
 
     final signature = Object.hashAll([
@@ -280,6 +290,7 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
       sort,
       ...sortRules,
       formulaWeights,
+      reactionFilter,
       if (features != null)
         ...features.entries.map((e) => '${e.key}=${e.value}'),
     ]);
@@ -314,6 +325,7 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         sort: sort,
         sortRules: sortRules,
         formulaWeights: formulaWeights,
+        reactionFilter: reactionFilter,
       );
     }
     // 结果返回前沿用上一次结果，避免列表闪回全集。
@@ -346,6 +358,7 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
     String? sort,
     List<PtiloSortRule> sortRules = const [],
     PtiloFormulaWeights? formulaWeights,
+    PtiloReactionFilter reactionFilter = PtiloReactionFilter.empty,
   }) async {
     final scopedMutes = applyMutes &&
         items.any((art) => !sourceCapabilities.isPixivBacked(art.sourceId));
@@ -357,10 +370,13 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         <String, Object?>{
           'id': art.id,
           'numericId': art.numericId,
+          'sourceId': art.sourceId,
           'title': art.title,
           'translatedTitle': art.translatedTitle,
           'artistId': art.artistId,
           'numericArtistId': art.numericArtistId,
+          if (artistIdentity(art.artistId)?.identityId.trim().isNotEmpty == true)
+            'artistIdentityId': artistIdentity(art.artistId)!.identityId,
           'artistName': art.artistName,
           'width': art.width,
           'height': art.height,
@@ -407,6 +423,10 @@ extension PtiloCollectionFilter on PtiloWorkspaceController {
         sort: sort,
         sortRules: [for (final r in sortRules) r.toJson()],
         formulaWeights: formulaWeights?.toJson(),
+        reactionFilter: reactionFilter.isActive
+            ? reactionFilter.toJson()
+            : null,
+        accountId: activeAccountId,
       ),
     );
     final state = _cfState;

@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_sync_status_scope.dart';
 import 'package:flutter/services.dart';
 
@@ -746,22 +747,26 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   @override
   Widget build(BuildContext context) => PtiloRossiHandoffScope(
     onOpenInRossi: _handoffArtworkDirectToRossi,
-    child: PtiloCardSettingsScope(
-      store: _settingsStore,
-      child: ListenableBuilder(
-        listenable: _settingsStore,
-        builder: (context, child) => VenireImageLoadFrameScope(
-          config: loadPtiloImageLoadFrameConfig(_settingsStore),
-          child: child!,
-        ),
-        child: PtiloPerformanceHost(
-          store: _settingsStore,
-          ownsWindow: !widget.embedded,
-          child: UnmanagedRestorationScope(
-            bucket: bucket,
-            child: PtiloUiStringsScope(
-              child: VenireSharedOriginScope(
-                child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+    child: PtiloReactionScopeHost(
+      controller: _controller,
+      settingsStore: _settingsStore,
+      child: PtiloCardSettingsScope(
+        store: _settingsStore,
+        child: ListenableBuilder(
+          listenable: _settingsStore,
+          builder: (context, child) => VenireImageLoadFrameScope(
+            config: loadPtiloImageLoadFrameConfig(_settingsStore),
+            child: child!,
+          ),
+          child: PtiloPerformanceHost(
+            store: _settingsStore,
+            ownsWindow: !widget.embedded,
+            child: UnmanagedRestorationScope(
+              bucket: bucket,
+              child: PtiloUiStringsScope(
+                child: VenireSharedOriginScope(
+                  child: VenireExpressiveThemeBridge(child: _buildWorkspace()),
+                ),
               ),
             ),
           ),

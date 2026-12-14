@@ -527,6 +527,22 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
                             : null,
                       ),
                     ),
+                    if (PtiloReactionScope.maybeOf(context) != null)
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                        sliver: SliverToBoxAdapter(
+                          child: PtiloReactionInlineRow.artist(
+                            key: ValueKey('ptilo_artist_reaction_row_$_artistId'),
+                            artistId: _artistId,
+                            identity: c.artistIdentity(_artistId),
+                            trailing: PtiloArtistApplyAllReactionsButton(
+                              artistId: _artistId,
+                              identity: c.artistIdentity(_artistId),
+                              artworks: rawWorks.isNotEmpty ? rawWorks : works,
+                            ),
+                          ),
+                        ),
+                      ),
                     if (tab.showsArtwork &&
                         c.artistMix(_artistId).handles.length > 1)
                       SliverPadding(
@@ -774,28 +790,23 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
     List<PtiloArtworkItem> selectedWorks,
   ) {
     final c = _controller;
-    return PtiloArtistSelectionBar(
-      selectedCount: selectedWorks.length,
-      totalCount: works.length,
+    return buildPtiloArtworkBatchSelectionBar(
+      context,
+      controller: c,
+      works: works,
+      selectedIds: _selected,
       onSelectAll: () => setState(() {
+        final selectedCount = selectedWorks.length;
         _selected.clear();
-        if (selectedWorks.length < works.length) {
+        if (selectedCount < works.length) {
           _selected.addAll(works.map((art) => art.id));
         }
       }),
-      onBatchBookmark: () async {
-        for (final work in selectedWorks) {
-          if (!c.bookmarkedIds.contains(work.id)) await c.toggleBookmark(work);
-        }
-      },
-      onBatchKeep: () async {
-        for (final work in selectedWorks) {
-          if (!c.isArtworkKept(work)) await c.toggleKeep(work);
-        }
-      },
-      onBatchDownload: () async {
-        final novels = selectedWorks.where((work) => work.mediaType == PtiloMediaLens.novel);
-        if (selectedWorks.isNotEmpty && novels.length == selectedWorks.length) {
+      onDownloadOverride: (chosen) async {
+        final novels = chosen.where(
+          (work) => work.mediaType == PtiloMediaLens.novel,
+        );
+        if (chosen.isNotEmpty && novels.length == chosen.length) {
           await showPtiloNovelMergeStudioSheet(
             context,
             client: c.client,
@@ -816,7 +827,7 @@ class _PtiloArtistWorkspaceState extends State<_PtiloArtistWorkspace> {
           );
           return;
         }
-        for (final work in selectedWorks) {
+        for (final work in chosen) {
           await c.enqueueDownload(work);
         }
       },

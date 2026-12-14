@@ -24,6 +24,9 @@ import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_timeline_feed.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_dialogs.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_keep_vault_header_controls.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_batch_dialogs.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -128,6 +131,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
   List<String>? _rustMatchedIds;
   List<String> _rustTopTags = const [];
   int _lastFilterSig = -1;
+  bool _selecting = false;
+  final Set<String> _selectedIds = <String>{};
 
   @override
   void didUpdateWidget(covariant PtiloLibraryView oldWidget) {
@@ -137,6 +142,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
       _sectionIndex = _initialSection;
       _rustMatchedIds = null;
       _lastFilterSig = -1;
+      _selecting = false;
+      _selectedIds.clear();
       if (_sectionIndex == 3) {
         unawaited(widget.controller.loadBookmarksAndHistory(refresh: true));
       }
@@ -205,9 +212,11 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
   @override
   Widget build(BuildContext context) {
     final store = widget.settingsStore;
-    if (store == null) return _buildContent(context);
+    final reactionStore = PtiloReactionScope.maybeOf(context);
+    final listenables = <Listenable>[?store, ?reactionStore];
+    if (listenables.isEmpty) return _buildContent(context);
     return ListenableBuilder(
-      listenable: store,
+      listenable: Listenable.merge(listenables),
       builder: (context, _) => _buildContent(context),
     );
   }
@@ -499,6 +508,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                       if (next == 0 || next == 9) _preferLocal = next == 9;
                       _sectionIndex = next;
                       _rustMatchedIds = null;
+                      _selecting = false;
+                      _selectedIds.clear();
                     });
                     if (next == 3) unawaited(c.loadBookmarksAndHistory(refresh: true));
                   },
@@ -580,6 +591,8 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                     onSwitch: shelf == null || !mirrorEnabled ? null : () => setState(() {
                       _preferLocal = !local;
                       _sectionIndex = local ? 0 : 9;
+                      _selecting = false;
+                      _selectedIds.clear();
                     }),
                     restrictIndex: _mirrorRestrict,
                     onRestrictChanged: (v) =>
@@ -630,6 +643,10 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                         title: t.ptilo.bookmark,
                         totalCount: bookmarked.length,
                       ),
+                      _buildLibrarySelectToggleButton(
+                        context,
+                        hasItems: filteredBookmarks.isNotEmpty,
+                      ),
                       FilledButton.tonalIcon(
                         key: const ValueKey('ptilo_library_agent_organize_btn'),
                         onPressed: filteredBookmarks.isEmpty
@@ -654,6 +671,10 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                       ),
                     ],
                   ),
+                  if (_selecting && filteredBookmarks.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _buildLibrarySelectionBar(context, filteredBookmarks),
+                  ],
                 ],
               ),
             ),
@@ -770,6 +791,25 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
                       ],
                     ],
                   ),
+                  if (PtiloReactionScope.maybeOf(context) != null &&
+                      filteredWatchLater.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _buildLibrarySelectToggleButton(
+                          context,
+                          hasItems: filteredWatchLater.isNotEmpty,
+                        ),
+                      ],
+                    ),
+                    if (_selecting) ...[
+                      const SizedBox(height: 8),
+                      _buildLibrarySelectionBar(context, filteredWatchLater),
+                    ],
+                  ],
                   if (c
                       .collectionFilterFor('library:watch_later')
                       .isActive) ...[
@@ -908,5 +948,9 @@ class _PtiloLibraryViewState extends State<PtiloLibraryView>
     );
   }
 
-  void _closeR18() => setState(() => _sectionIndex = _r18BackSection);
+  void _closeR18() => setState(() {
+    _sectionIndex = _r18BackSection;
+    _selecting = false;
+    _selectedIds.clear();
+  });
 }

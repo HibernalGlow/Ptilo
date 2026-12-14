@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feed_density_popover.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/me/ptilo_me_widgets.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_keep_vault_header_controls.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_batch_dialogs.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
@@ -61,6 +65,8 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
   String _searchQuery = '';
   String _sort = 'recent';
   bool _lockToActiveSite = true;
+  bool _selecting = false;
+  final Set<String> _selectedIds = <String>{};
 
   @override
   void dispose() {
@@ -70,15 +76,32 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
 
   List<PtiloArtworkItem> _filterAndSort(
     PtiloWorkspaceController c,
-    List<PtiloArtworkItem> source,
-  ) {
+    List<PtiloArtworkItem> source, {
+    PtiloReactionStore? reactionStore,
+  }) {
     final q = _searchQuery.trim().toLowerCase();
     var list = source.where((a) {
       if (q.isEmpty) return true;
-      return a.title.toLowerCase().contains(q) ||
+      if (a.title.toLowerCase().contains(q) ||
           a.artistName.toLowerCase().contains(q) ||
           a.id.toLowerCase().contains(q) ||
-          a.tags.any((tag) => tag.toLowerCase().contains(q));
+          a.tags.any((tag) => tag.toLowerCase().contains(q))) {
+        return true;
+      }
+      if (reactionStore != null) {
+        final active = reactionStore.activeEmojisFor(
+          PtiloReactionSubject.artwork,
+          PtiloReactionStore.artworkSubjectKey(a),
+        );
+        for (final emoji in active) {
+          final eq = emoji.equivalentTag?.trim().toLowerCase() ?? '';
+          if ((eq.isNotEmpty && eq.contains(q)) ||
+              emoji.label.toLowerCase().contains(q)) {
+            return true;
+          }
+        }
+      }
+      return false;
     }).toList();
     if (_sort == 'oldest') {
       list = list.reversed.toList();
@@ -95,9 +118,14 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
   @override
   Widget build(BuildContext context) {
     final store = widget.settingsStore;
-    if (store == null) return _buildContent(context);
+    final reactionStore = PtiloReactionScope.maybeOf(context);
+    final listenables = <Listenable>[
+      widget.controller,
+      ?store,
+      ?reactionStore,
+    ];
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.controller, store]),
+      listenable: Listenable.merge(listenables),
       builder: (context, _) => _buildContent(context),
     );
   }
@@ -110,8 +138,13 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
     final isPhone = VenireViewportScope.isCompactOf(context);
     final padH = isPhone ? 12.0 : 22.0;
 
+    final reactionStore = PtiloReactionScope.maybeOf(context);
     final keptWorks = c.keptWorksForSite(site, lockedToSite: _lockToActiveSite);
-    final filteredKeep = _filterAndSort(c, keptWorks);
+    final filteredKeep = _filterAndSort(
+      c,
+      keptWorks,
+      reactionStore: reactionStore,
+    );
     final hasBrandHost =
         widget.onSync != null ||
         widget.onOpenSettings != null ||
@@ -334,6 +367,26 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
                       totalCount: keptWorks.length,
                       compact: isPhone,
                     ),
+                    if (filteredKeep.isNotEmpty)
+                      FilterChip(
+                        key: const ValueKey('ptilo_keep_select_mode_btn'),
+                        selected: _selecting,
+                        avatar: Icon(
+                          _selecting
+                              ? Icons.checklist_rtl_rounded
+                              : Icons.checklist_rounded,
+                          size: 16,
+                        ),
+                        label: Text(
+                          _selecting
+                              ? t.ptilo.artist_workspace_finish_selection
+                              : t.ptilo.artist_workspace_select,
+                        ),
+                        onSelected: (_) => setState(() {
+                          _selecting = !_selecting;
+                          _selectedIds.clear();
+                        }),
+                      ),
                     if (isPhone)
                       ConnectedButtonGroup.singleSelect<String>(
                         size: ConnectedButtonSize.xs,
@@ -363,6 +416,38 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
                     scopeKey: 'library:keep',
                     totalCount: keptWorks.length,
                     filteredCount: filteredKeep.length,
+                  ),
+                ],
+                const SizedBox(height: 8),
+                PtiloKeepVaultQuickFilterBar(
+                  controller: c,
+                  scopeKey: 'library:keep',
+                ),
+                const SizedBox(height: 6),
+                PtiloSavedViewsStrip(
+                  controller: c,
+                  scopeKey: 'library:keep',
+                ),
+                if (_selecting && filteredKeep.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  buildPtiloArtworkBatchSelectionBar(
+                    context,
+                    controller: c,
+                    works: filteredKeep,
+                    selectedIds: _selectedIds,
+                    onSelectAll: () => setState(() {
+                      final allSelected = filteredKeep.every(
+                        (a) => _selectedIds.contains(a.id),
+                      );
+                      _selectedIds.clear();
+                      if (!allSelected) {
+                        _selectedIds.addAll(filteredKeep.map((a) => a.id));
+                      }
+                    }),
+                    onExitSelection: () => setState(() {
+                      _selecting = false;
+                      _selectedIds.clear();
+                    }),
                   ),
                 ],
               ],
@@ -406,7 +491,7 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
                         sourcePrefix: 'keep',
                         bookmarkCue: c.bookmarkCue,
                         isBookmarked: (art) => c.bookmarkedIds.contains(art.id),
-                        isKept: (art) => c.keptIds.contains(art.numericId),
+                        isKept: (art) => c.isArtworkKept(art),
                         favoriteTags: c.favoriteTags,
                         blockedTags: c.mutedTags.toSet(),
                         headerWidgetOf: (art) => Align(
@@ -442,61 +527,45 @@ class _PtiloKeepViewState extends State<PtiloKeepView> {
                       crossAxisSpacing: spacing,
                       allowHorizontalMode: true,
                       itemBuilder: (context, art, _) {
-                        return Stack(
-                          children: [
-                            PtiloOverlayArtworkCard(
-                              artwork: art,
-                              onOpenInBubble: () => c.pinArtworkToBubble(art),
-                              client: c.client,
-                              sourcePrefix: 'keep',
-                              bookmarkCue: c.bookmarkCue,
-                              bookmarked: c.bookmarkedIds.contains(art.id),
-                              isKept: c.keptIds.contains(art.numericId),
-                              infoStyle: c.cardInfoStyle,
-                              enableMultiCarousel: c.masonryMultiImageCarousel,
-                              enableDragFollow: c.cardDragFollow,
-                              aspectRatio: computePtiloAspectRatioOrNull(
-                                width: art.width,
-                                height: art.height,
-                                mode: currentLayout == PtiloFeedLayoutMode.grid
-                                    ? PtiloCardAspectMode.square
-                                    : c.cardAspectMode,
-                              ),
-                              favoriteTags: c.favoriteTags,
-                              blockedTags: c.mutedTags.toSet(),
-                              onOpenDetail: () => widget.onOpenDetail(art),
-                              onToggleBookmark: () => c.toggleBookmark(art),
-                              onOpenArtist: () => handleOpenArtist(
-                                art.artistId,
-                                art.artistName,
-                              ),
-                              onQuickDownload: () => c.enqueueDownload(art),
-                            ),
-                            Positioned(
-                              top: 8,
-                              right: 8,
-                              child: Material(
-                                color: Colors.black.withValues(alpha: 0.56),
-                                shape: const CircleBorder(),
-                                child: InkWell(
-                                  customBorder: const CircleBorder(),
-                                  onTap: () => c.toggleKeep(art),
-                                  child: Tooltip(
-                                    message: t.ptilo.cancel_keep,
-                                    child: const SizedBox(
-                                      width: 28,
-                                      height: 28,
-                                      child: GlyphIcon(
-                                        AppGlyphs.close,
-                                        size: 16,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                        final card = PtiloOverlayArtworkCard(
+                          artwork: art,
+                          onOpenInBubble: () => c.pinArtworkToBubble(art),
+                          client: c.client,
+                          sourcePrefix: 'keep',
+                          bookmarkCue: c.bookmarkCue,
+                          bookmarked: c.bookmarkedIds.contains(art.id),
+                          isKept: c.isArtworkKept(art),
+                          infoStyle: c.cardInfoStyle,
+                          enableMultiCarousel: c.masonryMultiImageCarousel,
+                          enableDragFollow: c.cardDragFollow,
+                          aspectRatio: computePtiloAspectRatioOrNull(
+                            width: art.width,
+                            height: art.height,
+                            mode: currentLayout == PtiloFeedLayoutMode.grid
+                                ? PtiloCardAspectMode.square
+                                : c.cardAspectMode,
+                          ),
+                          favoriteTags: c.favoriteTags,
+                          blockedTags: c.mutedTags.toSet(),
+                          onOpenDetail: () => widget.onOpenDetail(art),
+                          onToggleBookmark: () => c.toggleBookmark(art),
+                          onToggleKeep: () => c.toggleKeep(art),
+                          onOpenArtist: () => handleOpenArtist(
+                            art.artistId,
+                            art.artistName,
+                          ),
+                          onQuickDownload: () => c.enqueueDownload(art),
+                        );
+                        if (!_selecting) return card;
+                        return PtiloSelectableArtworkTile(
+                          artwork: art,
+                          selected: _selectedIds.contains(art.id),
+                          onToggle: () => setState(() {
+                            if (!_selectedIds.remove(art.id)) {
+                              _selectedIds.add(art.id);
+                            }
+                          }),
+                          child: card,
                         );
                       },
                     );

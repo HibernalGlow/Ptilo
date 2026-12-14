@@ -92,9 +92,45 @@ extension _PtiloQuickReviewPageActions on _PtiloQuickReviewPageState {
         _cycleFeedLayoutMode();
       case QuickReviewDialAction.openSettings:
         _openOptions();
+      case QuickReviewDialAction.openEmojiReaction:
+        _openReactionWheelForActiveWork();
       case QuickReviewDialAction.none:
         break;
     }
+  }
+
+  void _openReactionWheelForActiveWork() {
+    final store = PtiloReactionScope.maybeOf(context);
+    if (store == null) return;
+    final ctrl = widget.controller;
+    final activeBatch = ctrl.currentBatch;
+    PtiloArtworkItem? target;
+    if (_latestBatchWorks.isNotEmpty) {
+      final rawIdx = switch (_stackFocus) {
+        (final account, final batchId, final index)
+            when account == ctrl.accountId && batchId == activeBatch?.id =>
+          index,
+        _ => activeBatch?.currentIndex ?? 0,
+      };
+      final safeIdx = rawIdx.clamp(0, _latestBatchWorks.length - 1);
+      target = _latestBatchWorks[safeIdx];
+    } else if (widget.artworks.isNotEmpty) {
+      final safeIdx = widget.currentIndex.clamp(0, widget.artworks.length - 1);
+      target = widget.artworks[safeIdx];
+    }
+    if (target == null) return;
+    final renderObject = context.findRenderObject();
+    final center = renderObject is RenderBox && renderObject.hasSize
+        ? renderObject.localToGlobal(renderObject.size.center(Offset.zero))
+        : MediaQuery.sizeOf(context).center(Offset.zero);
+    _reactionWheel.openSticky(
+      context,
+      globalPosition: center,
+      store: store,
+      subject: PtiloReactionSubject.artwork,
+      subjectKey: PtiloReactionStore.artworkSubjectKey(target),
+      artwork: target,
+    );
   }
 
   void _openOptions() {

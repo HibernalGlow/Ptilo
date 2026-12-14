@@ -72,6 +72,34 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
   }
 
+  /// Syncs in-memory Keep flags after Rust Reaction mutations without
+  /// re-invoking legacy `keep.toggle` (prevents ping-pong with unified Keep).
+  void syncArtworkKeptFromReaction(
+    PtiloArtworkItem art, {
+    required bool kept,
+  }) {
+    final key = canonicalKeepKey(art);
+    if (kept) {
+      keptKeys.add(key);
+      if (art.mediaType != PtiloMediaLens.novel &&
+          sourceCapabilities.isPixivBacked(art.sourceId) &&
+          art.numericId > 0) {
+        keptIds.add(art.numericId);
+      }
+    } else {
+      keptKeys.remove(key);
+      if (art.mediaType != PtiloMediaLens.novel &&
+          sourceCapabilities.isPixivBacked(art.sourceId) &&
+          art.numericId > 0) {
+        keptIds.remove(art.numericId);
+      }
+    }
+    if (stateStore.revision > 0) {
+      unawaited(_safeCall(() => stateStore.setKept(key, kept)));
+    }
+    _notifyWorkspaceListeners();
+  }
+
   Future<void> toggleBookmark(PtiloArtworkItem art) async {
     final scope = similarity.scope;
     final wasBookmarked = bookmarkedIds.contains(art.id);

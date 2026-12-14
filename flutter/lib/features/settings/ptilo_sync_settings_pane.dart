@@ -90,6 +90,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
   bool _syncIncludeCollections = true;
   bool _syncIncludeTagDictionary = true;
   bool _hasWebDavPass = false;
+  bool _syncIncludeEmojiReactions = true;
   bool _hasGithubToken = false;
   int _lastTimestamp = 0;
   String _lastSummary = '';
@@ -193,6 +194,9 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
           (data['syncIncludeTagDictionary'] as bool?) ??
           _syncIncludeTagDictionary;
       _lastTimestamp = (data['lastTimestamp'] as num?)?.toInt() ?? 0;
+      _syncIncludeEmojiReactions =
+          (data['syncIncludeEmojiReactions'] as bool?) ??
+          _syncIncludeEmojiReactions;
       _lastSummary = (data['lastSummary'] as String?) ?? '';
       _configLoaded = true;
     });
@@ -239,6 +243,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
       'syncIncludeCollections': _syncIncludeCollections,
       'syncIncludeTagDictionary': _syncIncludeTagDictionary,
     };
+      'syncIncludeEmojiReactions': _syncIncludeEmojiReactions,
     final saved = await widget.controller.client.saveSyncConfig(payload);
     if (!mounted) return;
     setState(() {
@@ -884,6 +889,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                   includeCollections: _syncIncludeCollections,
                   includeTagDictionary: _syncIncludeTagDictionary,
                   onSettingsChanged: (v) async {
+                  includeEmojiReactions: _syncIncludeEmojiReactions,
                     setState(() => _syncIncludeSettings = v);
                     await _persistFromUi();
                   },
@@ -912,6 +918,10 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                     await _persistFromUi();
                   },
                 ),
+                  onEmojiReactionsChanged: (v) async {
+                    setState(() => _syncIncludeEmojiReactions = v);
+                    await _persistFromUi();
+                  },
               ],
             ),
           ),
