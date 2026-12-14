@@ -1,6 +1,9 @@
+mod bookmarks_commands;
+mod dictionary_commands;
 mod preset_commands;
 pub mod preset_store;
 mod review_commands;
+mod tags_commands;
 
 use std::sync::Arc;
 
@@ -370,6 +373,33 @@ impl CliModule for PtiloCliModule {
             Box::new(PtiloBackupImportHandler),
             Box::new(PtiloSyncStatusHandler),
             Box::new(PtiloSyncRunHandler),
+            Box::new(tags_commands::PtiloTagsLookupHandler),
+            Box::new(tags_commands::PtiloTagsSearchHandler),
+            Box::new(tags_commands::PtiloTagsTranslateHandler),
+            Box::new(tags_commands::PtiloTagsResolveHandler),
+            Box::new(tags_commands::PtiloTagsOverrideSetHandler),
+            Box::new(tags_commands::PtiloTagsOverrideDeleteHandler),
+            Box::new(tags_commands::PtiloTagsOverrideListHandler),
+            Box::new(tags_commands::PtiloTagsAliasAddHandler),
+            Box::new(tags_commands::PtiloTagsAliasDeleteHandler),
+            Box::new(dictionary_commands::PtiloDictPresetsHandler),
+            Box::new(dictionary_commands::PtiloDictStatusHandler),
+            Box::new(dictionary_commands::PtiloDictImportHandler),
+            Box::new(dictionary_commands::PtiloDictSyncHandler),
+            Box::new(dictionary_commands::PtiloDictVersionsHandler),
+            Box::new(dictionary_commands::PtiloDictRollbackHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksListHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksInspectHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksTagsListHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksTagsRenameHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksTagsDeleteHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksLocalTagsPatchHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksOrganizeHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksOpsListHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksOpsInspectHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksOpsRetryHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksOpsRollbackHandler),
+            Box::new(bookmarks_commands::PtiloBookmarksSyncHandler),
         ]
     }
 
@@ -578,6 +608,118 @@ mod tests {
         assert_eq!(sky["data"]["totalCount"], 1);
         assert_eq!(sky["data"]["items"][0]["id"], 100002);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn cli_dictionary_tags_and_agent_bookmark_workflow_isolated_by_freya_root() {
+        let dir = temp_dir("dict_agent_e2e");
+        let freya_root = dir.join("freya");
+        let jsonl = dir.join("danbooru.jsonl");
+        std::fs::write(
+            &jsonl,
+            r#"{"raw_tag":"blue_eyes","canonical_tag":"blue_eyes","aliases":["azure_eyes"],"cn_name":"蓝眼睛","post_count":100}"#,
+        )
+        .unwrap();
+
+        let build_ptilo = || {
+            let mut host = CliHost::new("ptilo", "Ptilo CLI", "0.1.0");
+            host.mount_module(Box::new(PtiloCliModule), MountMode::RootPromoted);
+            host
+        };
+        let root_str = freya_root.to_str().unwrap();
+
+        assert_eq!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "dictionary", "import", "--site", "danbooru", "--input-format", "jsonl_patch",
+                "--path", jsonl.to_str().unwrap(), "--revision", "cli_r1",
+            ]).await,
+            0
+        );
+        assert_eq!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "tags", "lookup", "--site", "danbooru", "azure_eyes",
+            ]).await,
+            0
+        );
+        assert_eq!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "tags", "search", "--site", "danbooru", "蓝眼",
+            ]).await,
+            0
+        );
+        assert_eq!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "tags", "override", "set", "--site", "danbooru", "--locked", "blue_eyes", "人工蓝眼",
+            ]).await,
+            0
+        );
+        assert_eq!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "bookmarks", "local-tags", "patch", "--source", "danbooru", "555", "--add", "精选",
+            ]).await,
+            0
+        );
+        // Dry-run organize produces plan persisted in ptilo_agent_ops.db
+        assert_eq!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "bookmarks", "organize", "--source", "danbooru", "--target-scope", "local_tags",
+                "--work-id", "555", "--add", "待分类",
+            ]).await,
+            0
+        );
+
+        let db = freya_root.join(".freya/projects/ptilo/database/ptilo_rust.db");
+        let engine = LocalEngine::open(&db).unwrap();
+        let plans = engine.try_dispatch("agent_ops.bookmarks.list", &json!({})).unwrap().unwrap();
+        let pid = plans["data"]["items"][0]["planId"].as_str().unwrap().to_string();
+        let phash = plans["data"]["items"][0]["planHash"].as_str().unwrap().to_string();
+
+        // Missing --confirm fails non-zero
+        assert_ne!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "bookmarks", "organize", "--apply", "--plan-id", &pid, "--plan-hash", &phash,
+                "--idempotency-key", "cli-k1",
+            ]).await,
+            0
+        );
+
+        // With --confirm applies cleanly, then rollback restores pre-image
+        assert_eq!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "bookmarks", "organize", "--apply", "--confirm", "--plan-id", &pid,
+                "--plan-hash", &phash, "--idempotency-key", "cli-k1",
+            ]).await,
+            0
+        );
+        assert_eq!(
+            engine.dictionary().list_bookmark_local_tags("danbooru", None, "555").unwrap(),
+            vec!["待分类".to_string(), "精选".to_string()]
+        );
+
+        assert_eq!(
+            build_ptilo().run_with_args([
+                "ptilo", "--format", "json", "--freya-root", root_str,
+                "bookmarks", "ops", "rollback", "--confirm", &pid,
+            ]).await,
+            0
+        );
+        assert_eq!(
+            engine.dictionary().list_bookmark_local_tags("danbooru", None, "555").unwrap(),
+            vec!["精选".to_string()]
+        );
+
+        assert!(freya_root.join(".freya/shared/dictionaries/ptilo/manifest.json").is_file());
+        assert!(freya_root.join(".freya/projects/ptilo/database/ptilo_tag_user.db").is_file());
+        assert!(freya_root.join(".freya/projects/ptilo/database/ptilo_agent_ops.db").is_file());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
