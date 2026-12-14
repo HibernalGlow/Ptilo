@@ -134,6 +134,38 @@ const String kPtiloDetailSwipeSwitchArtworkKey =
 bool loadPtiloDetailSwipeSwitchArtwork(PtiloSettingsStore? store) =>
     store?.boolValue(kPtiloDetailSwipeSwitchArtworkKey, false) ?? false;
 
+/// 多图轮播是否启用按滑动距离连续翻多页（默认关闭，滑动一整屏最多翻 1 张）。
+const String kPtiloDetailCarouselDistancePagingKey =
+    'appearance.detailCarouselDistancePaging';
+
+/// 多图轮播按滑动距离翻页时，每翻 1 张所需滑动距离占视口宽度的百分比（10–100，默认 35）。
+const String kPtiloDetailCarouselDistanceThresholdPercentKey =
+    'appearance.detailCarouselDistanceThresholdPercent';
+
+/// 读取详情页多图轮播滑动灵敏度与距离翻页配置。
+VenireCarouselSwipeConfig loadPtiloDetailCarouselSwipeConfig(
+  PtiloSettingsStore? store,
+) {
+  if (store == null) return const VenireCarouselSwipeConfig();
+  final enabled = store.boolValue(
+    kPtiloDetailCarouselDistancePagingKey,
+    false,
+  );
+  final percent = store
+      .intValue(
+        kPtiloDetailCarouselDistanceThresholdPercentKey,
+        VenireCarouselSwipeConfig.defaultDistanceThresholdPercent,
+      )
+      .clamp(
+        VenireCarouselSwipeConfig.minDistanceThresholdPercent,
+        VenireCarouselSwipeConfig.maxDistanceThresholdPercent,
+      );
+  return VenireCarouselSwipeConfig(
+    distancePaging: enabled,
+    distancePerPageFraction: percent / 100.0,
+  );
+}
+
 /// 从 [PtiloSettingsStore] 读取侧栏多图切换模式、标签位置与图片加载边框配置。
 VenireSideDetailConfig loadPtiloSideDetailConfig(
   PtiloSettingsStore? store, {
@@ -158,5 +190,6 @@ VenireSideDetailConfig loadPtiloSideDetailConfig(
     tabsPlacement: placement,
     imageLoadFrame: loadPtiloImageLoadFrameConfig(store),
     wheelScrollsHorizontally: loadPtiloDetailImageWheelHorizontalScroll(store),
+    carouselSwipe: loadPtiloDetailCarouselSwipeConfig(store),
   );
 }
