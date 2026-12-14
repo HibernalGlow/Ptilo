@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:ptilo_flutter/features/telegram/telegram_strings.dart' show telegramStrings;
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -49,7 +50,8 @@ VenireSidebarWorkspaceConfig buildPtiloSidebarWorkspaceConfig({
   final resolvedActiveId = resolveActiveDirectSiteId(directEntries, registry);
   return VenireSidebarWorkspaceConfig(
     workspaces: [
-      for (final entry in directEntries) entry.toSidebarItem(logoSize: 22),
+      for (final entry in directEntries)
+        entry.toSidebarItem(context: context, logoSize: 22),
     ],
     activeWorkspaceId: resolvedActiveId,
     menuTitle: '切换站点',
@@ -177,7 +179,7 @@ class PtiloWorkspaceSwitcherAnchor extends StatelessWidget {
     final resolvedActiveId = resolveActiveDirectSiteId(directEntries, registry);
     final active = registry.activeWorkspace;
     final items = [
-      for (final entry in directEntries) entry.toSidebarItem(),
+      for (final entry in directEntries) entry.toSidebarItem(context: context),
     ];
     final isPhone = MediaQuery.sizeOf(context).width < 600;
     final result = isPhone
@@ -410,7 +412,7 @@ class PtiloSettingsWorkspaceCard extends StatelessWidget {
                         context,
                         workspaces: [
                           for (final entry in directEntries)
-                            entry.toSidebarItem(),
+                            entry.toSidebarItem(context: context),
                         ],
                         activeWorkspaceId: resolvedActiveId,
                         initialMode: VenireWorkspaceSwitcherMode.fullscreen,
@@ -509,7 +511,7 @@ class PtiloWorkspaceSwitcherWidget extends StatelessWidget {
         return VenireWorkspaceSwitcherWidget(
           workspaces: [
             for (final entry in directEntries)
-              entry.toSidebarItem(logoSize: 22),
+              entry.toSidebarItem(context: context, logoSize: 22),
           ],
           activeWorkspaceId: resolvedActiveId,
           density: density,
@@ -594,7 +596,9 @@ class _SettingsWorkspaceTile extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      ws.subtitle.isNotEmpty
+                      ws.isTelegram
+                          ? telegramStrings(context).subtitle
+                          : ws.subtitle.isNotEmpty
                           ? ws.subtitle
                           : t.ptilo.ws_provider_count(
                               ph1: ws.enabledInstanceIds.length,
@@ -855,18 +859,20 @@ class _WorkspaceManagerRow extends StatelessWidget {
                 onPressed: onMoveDown,
                 icon: const GlyphIcon(AppGlyphs.arrowDown, size: 17),
               ),
-            IconButton(
-              key: ValueKey('ptilo_ws_duplicate_${ws.id}'),
-              tooltip: '复制空间',
-              visualDensity: VisualDensity.compact,
-              onPressed: onDuplicate,
-              icon: const GlyphIcon(AppGlyphs.copy, size: 16),
-            ),
+            if (!ws.isTelegram)
+              IconButton(
+                key: ValueKey('ptilo_ws_duplicate_${ws.id}'),
+                tooltip: '复制空间',
+                visualDensity: VisualDensity.compact,
+                onPressed: onDuplicate,
+                icon: const GlyphIcon(AppGlyphs.copy, size: 16),
+              ),
             TextButton(
               onPressed: onTogglePin,
               child: Text(ws.pinned ? t.ptilo.ws_unpin : t.ptilo.ws_pin),
             ),
-            TextButton(onPressed: onEdit, child: Text(t.ptilo.ws_edit)),
+            if (!ws.isTelegram)
+              TextButton(onPressed: onEdit, child: Text(t.ptilo.ws_edit)),
           ],
         ),
       ),

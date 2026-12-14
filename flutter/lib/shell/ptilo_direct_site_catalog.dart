@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:ptilo_flutter/features/telegram/telegram_strings.dart'
+    show telegramStrings;
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
@@ -51,17 +53,21 @@ final class PtiloDirectSiteEntry {
   Color? get accentColor =>
       accentColorArgb != 0 ? Color(accentColorArgb) : null;
 
-  VenireSidebarWorkspaceItem toSidebarItem({double logoSize = 24}) =>
-      VenireSidebarWorkspaceItem(
-        id: targetId,
-        name: name,
-        iconText: iconText,
-        subtitle: subtitle,
-        badgeText: badgeText,
-        accentColor: accentColor,
-        pinned: pinned,
-        leading: ptiloSiteLogo(canonicalKey, size: logoSize),
-      );
+  VenireSidebarWorkspaceItem toSidebarItem({
+    BuildContext? context,
+    double logoSize = 24,
+  }) => VenireSidebarWorkspaceItem(
+    id: targetId,
+    name: name,
+    iconText: iconText,
+    subtitle: archetype == PtiloSiteArchetype.messaging && context != null
+        ? telegramStrings(context).subtitle
+        : subtitle,
+    badgeText: badgeText,
+    accentColor: accentColor,
+    pinned: pinned,
+    leading: ptiloSiteLogo(canonicalKey, size: logoSize),
+  );
 
   /// 将虚拟直达站点物化为单站 [PtiloWorkspaceDef]。
   PtiloWorkspaceDef toWorkspaceDef() {
@@ -197,7 +203,8 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
       PtiloDirectSiteEntry(
         targetId: existing?.id ?? '$kPtiloDirectSitePrefix$key',
         canonicalKey: key,
-        instanceId: existing?.resolveDefaultSearchInstanceId() ?? resolvedInstance,
+        instanceId:
+            existing?.resolveDefaultSearchInstanceId() ?? resolvedInstance,
         providerId: tpl.providerId,
         name: displayName,
         iconText: existing?.icon.isNotEmpty == true ? existing!.icon : tpl.icon,
@@ -214,7 +221,7 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
     );
   }
 
-  // 2. 先铺入核心预设站点（Pixiv / Pawchive / Danbooru / Yande.re / Gelbooru / Konachan / Wallhaven / Kemono）。
+  // 2. 按模板顺序保留已有快捷位，消息站点与其他直达站点共用注册和切换流程。
   for (final tpl in kPtiloQuickSiteTemplates) {
     addTemplateSite(tpl);
   }
@@ -297,9 +304,7 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
         providerId: 'multi',
         name: ws.name,
         iconText: ws.icon,
-        subtitle: ws.subtitle.isNotEmpty
-            ? ws.subtitle
-            : ws.archetype.subtitle,
+        subtitle: ws.subtitle.isNotEmpty ? ws.subtitle : ws.archetype.subtitle,
         badgeText: ws.switcherBadgeText,
         archetype: ws.archetype,
         accentColorArgb: ws.accentColorArgb,

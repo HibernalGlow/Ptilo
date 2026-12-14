@@ -1,4 +1,6 @@
 import '../features/discover/ptilo_site_home.dart';
+import '../features/telegram/ptilo_telegram_page.dart';
+import '../features/telegram/telegram_strings.dart' show telegramStrings;
 import 'ptilo_site_protocol.dart';
 
 import 'dart:async';
@@ -85,6 +87,7 @@ import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 
 part 'ptilo_mobile_recommend_feed.dart';
 part 'ptilo_workspace_navigation.dart';
+part 'ptilo_workspace_sites.dart';
 part 'ptilo_workspace_frame.dart';
 part 'ptilo_workspace_surfaces.dart';
 part 'ptilo_workspace_reader_presentation.dart';
@@ -124,6 +127,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   late final PtiloFeedNavigationCoordinator _mobileRecommendNav;
   List<PtiloArtworkItem> _mobileRecommendWorks = const [];
   bool _viewportIdentityReady = false;
+  bool _registryReady = false;
+  Future<void>? _galleryStartup;
+  Widget? _lastGallery;
 
   // These keys move the same subtree when the surrounding chrome changes.
   final _workspaceBodyKey = GlobalKey();
@@ -409,8 +415,9 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       );
     };
     _controller.similarity.onFailure = () {
-      if (mounted)
+      if (mounted) {
         VenireToast.show(context, siteStrings(context).similarFailure);
+      }
     };
     _controller.onFollowFailure = () {
       if (mounted) {
@@ -455,37 +462,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
         _controller.siteCredentialVault.hydrate(legacyStore: _settingsStore),
       );
     });
-    Future.wait([
-      _controller.hydrateFromBackend(),
-      _workspaceRegistry.refresh(),
-      settingsHydration,
-    ]).then((_) {
-      if (!mounted) return;
-      _applyStartupHomeTab();
-      // The ad-hoc macOS debug build can prompt for the login keychain
-      // after a rebuild. Restore on account access or refresh instead.
-      final deferPawchive =
-          kDebugMode &&
-          !kIsWeb &&
-          defaultTargetPlatform == TargetPlatform.macOS;
-      if (!deferPawchive) {
-        unawaited(_controller.pawchiveAccount!.restore());
-      }
-      setState(() => _viewportIdentityReady = true);
-      _prepareTab(_activeTab, restorePawchive: false);
-      unawaited(
-        _controller.refreshCloudSyncSchedule().then((_) {
-          if (mounted) {
-            unawaited(
-              _controller.syncQuickReviewCloudSilently(
-                force: true,
-                requireAutoEnabled: true,
-              ),
-            );
-          }
-        }),
-      );
-    });
+    unawaited(_startSites(settingsHydration));
     // 延迟优化：首帧后静默预热 Rossi 图片阅读器与 Fushi 小说阅读器引擎，消除首次打开冷启动等待。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {

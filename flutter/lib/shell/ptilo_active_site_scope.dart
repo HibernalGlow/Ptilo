@@ -51,7 +51,7 @@ final class PtiloActiveSiteContext {
   bool get isPixiv =>
       archetype == PtiloSiteArchetype.pixiv && !isMultiSource;
 
-  bool get isExternal => !isPixiv && !isMultiSource;
+  bool get isExternal => !isMultiSource && (isCreatorArchive || isBooru);
 
   bool get isCreatorArchive => archetype == PtiloSiteArchetype.creatorArchive;
 
@@ -142,6 +142,16 @@ final class PtiloActiveSiteContext {
         archetype: PtiloSiteArchetype.pixiv,
         hasCredentials: profile.authenticated,
         credentialSummary: profile.authenticated ? '已登录 Pixiv' : '未登录 Pixiv',
+      );
+    }
+
+    if (workspace.isTelegram) {
+      return PtiloActiveSiteContext(
+        workspaceId: workspace.id,
+        sourceId: workspace.id,
+        engine: workspace.id,
+        displayName: workspace.name,
+        archetype: workspace.archetype,
       );
     }
 

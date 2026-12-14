@@ -43,6 +43,7 @@ class _PtiloFloatingBottomDock extends StatelessWidget {
   ];
 
   List<PtiloTab> get _preferredMobileTabs => switch (activeArchetype) {
+    PtiloSiteArchetype.messaging => const <PtiloTab>[],
     PtiloSiteArchetype.pixiv => _defaultMobileTabs,
     PtiloSiteArchetype.creatorArchive => const [
       PtiloTab.recommend,

@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
@@ -124,6 +125,7 @@ Widget? ptiloSiteLogo(
   bool? useUnifiedGlyph,
   Color? color,
 }) {
+  if (key == 'telegram') return Icon(Icons.telegram, size: size, color: color);
   final hasGlyph = ptiloSiteGlyphForKey(key) != null;
   final hasAsset = key == 'pixiv' || _bundledSiteIconAssetFile(key) != null;
   if (!hasGlyph && !hasAsset) return null;

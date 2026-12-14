@@ -1,16 +1,7 @@
 part of 'ptilo_interactive_workspace.dart';
 
 extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
-  Widget _buildWorkspace() {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        _controller,
-        _controller.bubbles,
-        _settingsStore,
-        _workspaceRegistry,
-        PtiloQuickReviewControlConfigStore.instance,
-      ]),
-      builder: (context, _) {
+  Widget _buildGallery(BuildContext context) {
         final dockConfig = PtiloDockConfig.fromSettings(
           _settingsStore,
           workspace: _workspaceRegistry.activeWorkspace,
@@ -66,14 +57,7 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
             onSwitchWorkspace: _switchActiveWorkspace,
             onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
             onCrossSiteReSearch: _crossSiteReSearch,
-            child: PopScope(
-              canPop: backAction == null,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop && backAction != null) {
-                  _dispatchStructuredBack(backAction);
-                }
-              },
-              child: VenireResponsiveContainer(
+            child: VenireResponsiveContainer(
                 inSwimlane: widget.embedded,
                 viewportClassResolver:
                     uiLayoutMode.resolveViewportClassOverride,
@@ -975,7 +959,6 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
               ),
             ),
           ),
-        ),
         );
         final syncAwareContent = PtiloSyncStatusScope(
           status: PtiloSyncStatus(
@@ -1001,7 +984,5 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
         );
         if (hasMotionScope) return nestedBackContent;
         return VenireMotionScope(tier: resolvedTier, child: nestedBackContent);
-      },
-    );
   }
 }

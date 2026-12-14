@@ -52,6 +52,7 @@ abstract final class PtiloTopBarPageIds {
       switch (archetype) {
         PtiloSiteArchetype.creatorArchive => archiveHome,
         PtiloSiteArchetype.booru => booruHome,
+        PtiloSiteArchetype.messaging => 'telegram',
         PtiloSiteArchetype.pixiv => recommend,
       };
 

@@ -1,6 +1,7 @@
 import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 
-/// 站点信息架构原型（站点即空间 + 3 原型导航 + 全局资产脊柱）：
+/// 站点信息架构原型（站点即空间 + 分型导航 + 全局资产脊柱）：
+/// - [messaging]：独立会话首页与消息搜索，不绑定图库来源。
 /// - [pixiv]：社交算法流（推荐 / 发现 / 动态 / 榜单 / 搜索），100% 保持原版 Ptilo CMP 体验；
 /// - [creatorArchive]：创作者归档流（Pawchive / Kemono / Coomer：关注创作者 / 投稿与搜索）；
 /// - [booru]：标签帖子流（Danbooru / Yande.re / Gelbooru / Konachan / e621 / Wallhaven：帖子与搜索）。
@@ -25,6 +26,13 @@ enum PtiloSiteArchetype {
     shortBadge: 'Booru',
     subtitle: '标签帖子流',
     defaultHomeTabName: 'SEARCH',
+  ),
+  messaging(
+    id: 'messaging',
+    label: 'Telegram',
+    shortBadge: 'TG',
+    subtitle: '',
+    defaultHomeTabName: 'CHATS',
   );
 
   const PtiloSiteArchetype({
@@ -61,8 +69,12 @@ enum PtiloSiteArchetype {
   /// 全局资产脊柱 Tab 永远放行；站点浏览 Tab 按原型声明式门控，消灭硬编码站名特判。
   bool allowsTabName(String tabName, {bool allowDiscoverForLegacy = false}) {
     final upper = tabName.trim().toUpperCase();
-    if (globalSpineTabNames.contains(upper)) return true;
+    if (this != PtiloSiteArchetype.messaging &&
+        globalSpineTabNames.contains(upper)) {
+      return true;
+    }
     return switch (this) {
+      PtiloSiteArchetype.messaging => upper == defaultHomeTabName,
       PtiloSiteArchetype.pixiv => true,
       PtiloSiteArchetype.creatorArchive =>
         upper == 'FOLLOWING' ||
@@ -85,6 +97,7 @@ enum PtiloSiteArchetype {
 
   /// 判断某 Tab 在当前原型下是否归属侧栏上半区「站点浏览」。
   bool isSiteBrowseTab(PtiloTab tab) => switch (this) {
+    PtiloSiteArchetype.messaging => false,
     PtiloSiteArchetype.pixiv => tab.isBrowseGroup,
     PtiloSiteArchetype.creatorArchive =>
       tab == PtiloTab.following || tab == PtiloTab.search,
@@ -96,6 +109,7 @@ enum PtiloSiteArchetype {
 /// 根据图源实例 ID 推断其所属的 [PtiloSiteArchetype]。
 PtiloSiteArchetype resolvePtiloSiteArchetypeForInstance(String instanceId) {
   final normalized = instanceId.trim().toLowerCase();
+  if (normalized == 'telegram') return PtiloSiteArchetype.messaging;
   if (normalized.isEmpty || normalized == 'pixiv') {
     return PtiloSiteArchetype.pixiv;
   }
@@ -195,6 +209,16 @@ const List<PtiloSitePresetTemplate> kPtiloQuickSiteTemplates = [
     instanceId: 'booru.yandere',
     accentColorArgb: 0xFFB83254,
     archetype: PtiloSiteArchetype.booru,
+  ),
+  PtiloSitePresetTemplate(
+    id: 'telegram',
+    name: 'Telegram',
+    icon: 'TG',
+    subtitle: '',
+    providerId: 'telegram',
+    instanceId: 'telegram',
+    accentColorArgb: 0,
+    archetype: PtiloSiteArchetype.messaging,
   ),
   PtiloSitePresetTemplate(
     id: 'gelbooru',
