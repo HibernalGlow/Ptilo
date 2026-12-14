@@ -225,7 +225,7 @@ pub async fn test_cloud_sync(
 }
 
 /// 由同步配置构造共用 WebDAV 客户端；返回 (client, 远端路径)。未配置地址返回 None。
-fn shared_webdav(
+pub(crate) fn shared_webdav(
     cfg: &Value,
     secrets: &SyncSecrets,
 ) -> Result<Option<(venire_sync_core::WebDavClient, String)>, PtiloError> {

@@ -9,6 +9,7 @@ description = "Unified Single-Rust Ptilo backend engine shared by Venire (Flutte
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+venire_social_core = { path = "../../../../../core/venire_social_core" }
 venire-sync-core = { workspace = true }
 reqwest-middleware = "0.5"
 pixiv-client = { path = "../../../upstream/pixiv-api", features = ["gfw-bypass"] }

@@ -1,0 +1,190 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_secure_store/venire_secure_store.dart';
+
+typedef PtiloXPayload = Map<String, Object?>;
+
+/// Host adapter for one active X account. Session material only travels over
+/// the native bridge during import, local restore and explicit encrypted sync.
+final class PtiloXClient {
+  PtiloXClient(PtiloCoreClient client, {VenireSecureStore? store})
+    : _transport = client.transport,
+      _store =
+          store ?? FlutterVenireSecureStore.withMacOsLoginKeychainFallback();
+
+  static const _slot = 'ptilo.x.session.v1';
+  final PtiloCoreTransport _transport;
+  final VenireSecureStore _store;
+  String? _reference;
+
+  Future<PtiloXPayload> _rpc(
+    String method, [
+    PtiloXPayload params = const {},
+  ]) async {
+    final response = await _transport.invoke(method, params);
+    if (!response.ok) {
+      throw response.error ??
+          const PtiloBridgeError(
+            code: 'X_UNAVAILABLE',
+            message: 'X transport unavailable',
+          );
+    }
+    final result = response.result as PtiloXPayload;
+    return result['data'] as PtiloXPayload;
+  }
+
+  Future<PtiloXPayload?> _read() async {
+    final value = await _store.read(_slot);
+    if (value == null) return null;
+    try {
+      return jsonDecode(value) as PtiloXPayload;
+    } catch (_) {
+      throw const PtiloBridgeError(
+        code: 'X_SYNC_FAILED',
+        message: 'Invalid X session',
+      );
+    }
+  }
+
+  Future<void> _install(PtiloXPayload result, String key) async {
+    final ref = result['sessionRef'] as String;
+    final old = _reference;
+    try {
+      await _store.write(
+        _slot,
+        jsonEncode({'key': key, 'envelope': result['envelope']}),
+      );
+    } catch (_) {
+      if (ref != old) await _rpc('x.session.revoke', {'sessionRef': ref});
+      throw const PtiloBridgeError(
+        code: 'X_SYNC_FAILED',
+        message: 'Secure storage unavailable',
+      );
+    }
+    _reference = ref;
+    if (old != null && old != ref) {
+      await _rpc('x.session.revoke', {'sessionRef': old});
+    }
+  }
+
+  /// A paired host can provide its existing 32-byte key, separately from WebDAV.
+  Future<void> importBrowserJson(String browserJson) async {
+    final random = Random.secure();
+    final key = base64Encode(List.generate(32, (_) => random.nextInt(256)));
+    final result = await _rpc('x.session.importBrowserJson', {
+      'browserJson': browserJson,
+      'key': key,
+    });
+    await _install(result, result['key'] as String? ?? key);
+  }
+
+  Future<bool> restore() async {
+    final saved = await _read();
+    if (saved == null) return false;
+    final data = await _rpc('x.session.sync', saved);
+    _reference = data['sessionRef'] as String;
+    return true;
+  }
+
+  Future<void> push() async {
+    final saved = await _read();
+    if (saved == null) {
+      throw const PtiloBridgeError(
+        code: 'X_AUTHENTICATION_REQUIRED',
+        message: 'No X session',
+      );
+    }
+    await _rpc('x.session.push', saved);
+  }
+
+  Future<void> pull() async {
+    final data = await _rpc('x.session.pull');
+    final key = data['key'] as String? ?? (await _read())?['key'] as String?;
+    if (key == null) {
+      throw const PtiloBridgeError(
+        code: 'X_SYNC_FAILED',
+        message: 'X session key unavailable',
+      );
+    }
+    await _install(data, key);
+  }
+
+  Future<void> revoke({bool removeRemote = false}) async {
+    final ref = _reference;
+    _reference = null;
+    try {
+      if (ref != null) await _rpc('x.session.revoke', {'sessionRef': ref});
+    } finally {
+      await _store.delete(_slot);
+    }
+    if (removeRemote) await _rpc('x.session.removeRemote');
+  }
+
+  Future<PtiloXPayload> _call(
+    String method, [
+    PtiloXPayload params = const {},
+  ]) async {
+    final ref = _reference;
+    try {
+      return await _rpc(method, {...params, 'sessionRef': ?ref});
+    } on PtiloBridgeError catch (e) {
+      if (e.code == 'X_AUTHENTICATION_REQUIRED' &&
+          ref != null &&
+          ref == _reference) {
+        _reference = null;
+        await _store.delete(_slot);
+      }
+      rethrow;
+    }
+  }
+
+  Future<PtiloXPayload> capabilities() => _call('x.capabilities');
+  Future<PtiloXPayload> account() => _call('x.account');
+  Future<PtiloXPayload> searchPosts(
+    String query, {
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) => _call('x.searchPosts', {
+    'query': query,
+    'cursor': cursor,
+    'limit': limit,
+    'requestId': ?requestId,
+  });
+  Future<PtiloXPayload> searchUsers(
+    String query, {
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) => _call('x.searchUsers', {
+    'query': query,
+    'cursor': cursor,
+    'limit': limit,
+    'requestId': ?requestId,
+  });
+  Future<PtiloXPayload> userTimeline(
+    String userId, {
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) => _call('x.userTimeline', {
+    'userId': userId,
+    'cursor': cursor,
+    'limit': limit,
+    'requestId': ?requestId,
+  });
+  Future<PtiloXPayload> action(
+    PtiloXAction action,
+    String targetId, {
+    String? requestId,
+  }) => _call('x.${action.name}', {
+    'targetId': targetId,
+    'requestId': ?requestId,
+  });
+  Future<bool> cancel(String requestId) async =>
+      (await _rpc('x.cancel', {'requestId': requestId}))['cancelled'] == true;
+}
+
+enum PtiloXAction { like, unlike, follow, unfollow }

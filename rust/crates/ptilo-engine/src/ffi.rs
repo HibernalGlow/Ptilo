@@ -13,6 +13,8 @@ pub(crate) mod freya_desktop_storage;
 pub mod state_rpc;
 #[path = "translation_rpc.rs"]
 mod translation_rpc;
+#[path = "x_rpc.rs"]
+mod x_rpc;
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static SERVICE: OnceLock<Result<VendorPixivService, String>> = OnceLock::new();
@@ -190,7 +192,7 @@ fn dispatch_payload(method: &str, params_raw: &str) -> Value {
 
 async fn dispatch_payload_async(method: &str, params_raw: &str) -> Value {
     let started = std::time::Instant::now();
-    let skip_log = method == "system.logs" || method == "system.logs_clear";
+    let skip_log = method.starts_with("x.") || method == "system.logs" || method == "system.logs_clear";
     let params: Value = match serde_json::from_str(params_raw) {
         Ok(v) => v,
         Err(e) => {
@@ -209,6 +211,9 @@ async fn dispatch_payload_async(method: &str, params_raw: &str) -> Value {
             });
         }
     };
+    if method.starts_with("x.") {
+        return x_rpc::dispatch(method, params).await;
+    }
     if method == "translation.translate" {
         return translation_rpc::translate(params).await;
     }
