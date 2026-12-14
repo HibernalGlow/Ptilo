@@ -7,7 +7,9 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use tempfile::TempDir;
 use thiserror::Error;
 
-use crate::importer::{ImportOptions, import_cross_links_file, import_public_dictionary_file};
+use crate::importer::{
+    ImportOptions, import_cross_links_file, import_public_dictionary_file, import_wiki_pages_csv,
+};
 use crate::manifest::{
     DictionaryManifest, SiteManifestEntry, load_manifest, manifest_path, save_manifest_atomic,
     sha256_file,
@@ -134,7 +136,7 @@ impl DictionaryStore {
             .map_err(|e| DictionaryError::InvalidData(format!("user dict lock poisoned: {e}")))
     }
 
-    fn lock_manifest(
+    pub(crate) fn lock_manifest(
         &self,
     ) -> Result<std::sync::MutexGuard<'_, DictionaryManifest>, DictionaryError> {
         self.manifest
@@ -142,7 +144,13 @@ impl DictionaryStore {
             .map_err(|e| DictionaryError::InvalidData(format!("manifest lock poisoned: {e}")))
     }
 
-    fn with_public_conn<T>(
+    pub(crate) fn clear_public_cache(&self, site_namespace: &str) {
+        if let Ok(mut cache) = self.public_cache.lock() {
+            cache.remove(site_namespace);
+        }
+    }
+
+    pub(crate) fn with_public_conn<T>(
         &self,
         site_namespace: &str,
         f: impl FnOnce(Option<&Connection>) -> Result<T, DictionaryError>,
@@ -187,6 +195,11 @@ impl DictionaryStore {
         options: &ImportOptions,
     ) -> Result<ImportReport, DictionaryError> {
         let (ns, _) = normalize_site_scope(site_namespace, None);
+        if format == ImportFormat::DanbooruWikiPagesCsv {
+            let mut guard = self.lock_manifest()?;
+            self.clear_public_cache(&format!("{ns}_wiki"));
+            return import_wiki_pages_csv(&self.dict_dir, &ns, source_path, options, &mut guard);
+        }
         if format == ImportFormat::CrossLinksJsonl || ns == "cross_links" {
             let mut guard = self.lock_manifest()?;
             if let Ok(mut cache) = self.public_cache.lock() {

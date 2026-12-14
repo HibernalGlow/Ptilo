@@ -29,6 +29,15 @@ CREATE TABLE IF NOT EXISTS dict_aliases (
 CREATE INDEX IF NOT EXISTS idx_dict_aliases_canonical ON dict_aliases(canonical_tag);
 CREATE INDEX IF NOT EXISTS idx_dict_aliases_lower ON dict_aliases(LOWER(alias));
 
+CREATE TABLE IF NOT EXISTS dict_other_names (
+    other_name TEXT NOT NULL,
+    canonical_tag TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(other_name, canonical_tag)
+);
+CREATE INDEX IF NOT EXISTS idx_dict_other_names_lower ON dict_other_names(LOWER(other_name));
+CREATE INDEX IF NOT EXISTS idx_dict_other_names_canonical ON dict_other_names(canonical_tag);
+
 CREATE TABLE IF NOT EXISTS dict_translations (
     canonical_tag TEXT NOT NULL,
     locale TEXT NOT NULL,
@@ -151,6 +160,30 @@ pub fn init_user_db(conn: &Connection) -> Result<(), DictionaryError> {
 
 pub fn init_public_release_db(conn: &Connection) -> Result<(), DictionaryError> {
     conn.execute_batch(PUBLIC_RELEASE_SCHEMA_SQL)?;
+    Ok(())
+}
+
+/// Dedicated release schema for bulk wiki `other_names` mirrors.
+///
+/// Kept separate from the tag dictionary so a wiki refresh never rebuilds the
+/// 342k-row tag release and never muddies its revision/rollback history.
+pub const WIKI_RELEASE_SCHEMA_SQL: &str = r#"
+CREATE TABLE IF NOT EXISTS dict_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS wiki_other_names (
+    other_name TEXT NOT NULL,
+    canonical_tag TEXT NOT NULL,
+    PRIMARY KEY(other_name, canonical_tag)
+);
+CREATE INDEX IF NOT EXISTS idx_wiki_other_name_lower ON wiki_other_names(LOWER(other_name));
+CREATE INDEX IF NOT EXISTS idx_wiki_other_name_canonical ON wiki_other_names(canonical_tag);
+"#;
+
+pub fn init_wiki_release_db(conn: &Connection) -> Result<(), DictionaryError> {
+    conn.execute_batch(WIKI_RELEASE_SCHEMA_SQL)?;
     Ok(())
 }
 

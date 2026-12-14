@@ -124,11 +124,23 @@ fn upgrade_and_rollback_preserve_user_overrides_in_three_layer_storage() {
 
     build_ffdkj_pixiv_fixture(
         &src_v1,
-        &[("初音ミク", "初音未来", "Hatsune Miku", 100000, "character")],
+        &[(
+            "初音ミク",
+            "初音未来",
+            "Hatsune Miku",
+            100000,
+            "Character,Game,Anime",
+        )],
     );
     build_ffdkj_pixiv_fixture(
         &src_v2,
-        &[("初音ミク", "初音未来新版", "Hatsune Miku", 120000, "character")],
+        &[(
+            "初音ミク",
+            "初音未来新版",
+            "Hatsune Miku",
+            120000,
+            "Character,Game,Anime",
+        )],
     );
 
     let store = DictionaryStore::open(&tmp.path().join("dicts"), &user_db_path).unwrap();
@@ -166,6 +178,13 @@ fn upgrade_and_rollback_preserve_user_overrides_in_three_layer_storage() {
     // Locked manual override survives v2 upgrade
     let card_v2 = store.lookup("pixiv", None, "初音ミク", "zh_CN").unwrap().unwrap();
     assert_eq!(card_v2.preferred_display.as_ref().unwrap().display_name, "初音宝宝");
+    // ffdkj pixiv ships comma-separated multi-labels; the card exposes both the
+    // raw stored string and stable UI tokens.
+    assert_eq!(card_v2.category, "Character,Game,Anime");
+    assert_eq!(
+        card_v2.categories,
+        vec!["character".to_string(), "game".to_string(), "anime".to_string()]
+    );
     assert!(
         card_v2
             .translations
@@ -591,4 +610,465 @@ fn user_sync_state_roundtrip_respects_tombstones_and_excludes_transient_caches()
         b.list_bookmark_local_tags("danbooru", None, "9001").unwrap(),
         vec!["待整理".to_string(), "精选".to_string()]
     );
+}
+
+#[test]
+fn category_tokens_normalize_multi_label_and_booru_vocabularies() {
+    use crate::models::{canonical_category_token, normalize_category_tokens};
+
+    // Real ffdkj pixiv value: comma separated, mixed case, multi-label.
+    assert_eq!(
+        normalize_category_tokens("General,Art,Design"),
+        vec!["general", "art", "design"]
+    );
+    assert_eq!(
+        normalize_category_tokens("Character, Game ,Anime"),
+        vec!["character", "game", "anime"]
+    );
+    // Order is preserved (upstream orders by relevance) and duplicates collapse.
+    assert_eq!(
+        normalize_category_tokens("Anime,Character;Character|Manga"),
+        vec!["anime", "character", "manga"]
+    );
+    // Danbooru/deepghs single normalized labels stay stable; synonyms unify.
+    assert_eq!(normalize_category_tokens("copyright"), vec!["copyright"]);
+    assert_eq!(normalize_category_tokens("work"), vec!["copyright"]);
+    assert_eq!(normalize_category_tokens("People"), vec!["person"]);
+    // Unknown future vocabulary is surfaced lowercase rather than dropped...
+    assert_eq!(normalize_category_tokens("Ship"), vec!["ship"]);
+    // ...but absurdly long junk is not persisted into the UI.
+    assert!(normalize_category_tokens(&"x".repeat(64)).is_empty());
+    assert!(normalize_category_tokens("  ,  ").is_empty());
+    assert_eq!(canonical_category_token("META"), Some("meta"));
+    assert_eq!(canonical_category_token("doujin"), Some("doujin"));
+}
+
+#[test]
+fn tag_metadata_enrichment_and_cross_site_links_resolve_both_directions() {
+    let tmp = tempdir().unwrap();
+    let pixiv_src = tmp.path().join("pixiv_x.sqlite");
+    let booru_src = tmp.path().join("danbooru_x.sqlite");
+    build_ffdkj_pixiv_fixture(
+        &pixiv_src,
+        &[
+            // Japanese-only tag: only reachable through Danbooru wiki other names.
+            ("黒タイツ", "黑色连裤袜", "", 90000, "Design,General"),
+            // Latin tag: reachable through the exact English name.
+            ("original", "原创", "original", 5000000, "General,Art"),
+        ],
+    );
+    build_ffdkj_danbooru_fixture(
+        &booru_src,
+        &[
+            ("pantyhose", "连裤袜", "pantyhose", 500000, "0"),
+            ("original", "原创", "original", 8000000, "0"),
+            ("hatsune_miku", "初音未来", "hatsune_miku", 151152, "4"),
+        ],
+    );
+
+    let metadata = tmp.path().join("danbooru_metadata.jsonl");
+    std::fs::write(
+        &metadata,
+        concat!(
+            r#"{"name":"pantyhose","aliases":["tights"],"otherNames":["黒タイツ","黒パンスト"]}"#,
+            "\n",
+            r#"{"name":"hatsune_miku","otherNames":["初音ミク"]}"#,
+            "\n",
+            // Unknown canonical must not create a stub row.
+            r#"{"name":"ghost_tag","otherNames":["幽霊"]}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    let store = DictionaryStore::open(&tmp.path().join("dicts"), &tmp.path().join("u.db")).unwrap();
+    store
+        .import_file(
+            "pixiv",
+            ImportFormat::FfdkjPixivSqlite,
+            &pixiv_src,
+            &ImportOptions {
+                revision: Some("p1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store
+        .import_file(
+            "danbooru",
+            ImportFormat::FfdkjDanbooruSqlite,
+            &booru_src,
+            &ImportOptions {
+                revision: Some("d1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let enriched = store
+        .import_file(
+            "danbooru",
+            ImportFormat::TagMetadataJsonl,
+            &metadata,
+            &ImportOptions {
+                revision: Some("d2".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(enriched.row_count, 3);
+    assert_eq!(store.lookup("danbooru", None, "ghost_tag", "zh_CN").unwrap(), None);
+
+    let pantyhose = store
+        .lookup("danbooru", None, "pantyhose", "zh_CN")
+        .unwrap()
+        .unwrap();
+    assert!(pantyhose.other_names.contains(&"黒タイツ".to_string()));
+    assert!(pantyhose.other_names.contains(&"黒パンスト".to_string()));
+    assert!(pantyhose.aliases.contains(&"tights".to_string()));
+    // Other names must not leak into the recall-only alias list.
+    assert!(!pantyhose.aliases.contains(&"黒タイツ".to_string()));
+
+    let report = store.build_cross_site_links("pixiv", "danbooru").unwrap();
+    assert_eq!(report.source_rows, 2);
+    assert_eq!(report.link_count, 2);
+    assert_eq!(report.by_name, 1);
+    assert_eq!(report.by_other_name, 1);
+    assert_eq!(report.by_alias, 0);
+
+    // Pixiv 黒タイツ -> Danbooru pantyhose via wiki other names.
+    let resolved = store
+        .resolve_cross_site("pixiv", None, "黒タイツ", "zh_CN", None)
+        .unwrap();
+    assert_eq!(resolved.links.len(), 1);
+    let link = &resolved.links[0];
+    assert_eq!(link.target_site, "danbooru");
+    assert_eq!(link.target_canonical, "pantyhose");
+    assert_eq!(link.matched_via, "danbooru_other_name");
+    assert!((link.confidence - 0.8).abs() < f64::EPSILON);
+    let booru_card = link.card.as_ref().unwrap();
+    assert_eq!(booru_card.categories, vec!["general".to_string()]);
+    assert_eq!(booru_card.post_count, 500000);
+
+    // Reverse direction: Danbooru pantyhose -> Pixiv 黒タイツ.
+    let reverse = store
+        .resolve_cross_site("danbooru", None, "pantyhose", "zh_CN", None)
+        .unwrap();
+    assert!(
+        reverse
+            .links
+            .iter()
+            .any(|l| l.target_site == "pixiv" && l.target_canonical == "黒タイツ")
+    );
+
+    // Latin name match is also linked.
+    let original = store
+        .resolve_cross_site("pixiv", None, "original", "zh_CN", None)
+        .unwrap();
+    assert!(
+        original
+            .links
+            .iter()
+            .any(|l| l.target_canonical == "original" && l.confidence > 0.9)
+    );
+}
+
+#[test]
+fn danbooru_wiki_csv_builds_isolated_release_and_feeds_cross_links() {
+    let tmp = tempdir().unwrap();
+    let booru_src = tmp.path().join("danbooru_wiki.sqlite");
+    build_ffdkj_danbooru_fixture(
+        &booru_src,
+        &[
+            ("pantyhose", "连裤袜", "pantyhose", 500000, "0"),
+            ("black_pantyhose", "黑色连裤袜", "black_pantyhose", 312301, "0"),
+            ("original", "原创", "original", 8000000, "0"),
+            ("dead_tag", "已删除", "dead_tag", 10, "0"),
+        ],
+    );
+    let pixiv_src = tmp.path().join("pixiv_wiki.sqlite");
+    build_ffdkj_pixiv_fixture(
+        &pixiv_src,
+        &[("黒タイツ", "黑色连裤袜", "", 180904, "Design,General")],
+    );
+    let wiki_csv = tmp.path().join("wiki_pages.csv");
+    {
+        // Built with the csv writer so quoting/escaping matches a real dump.
+        let mut wtr = csv::Writer::from_path(&wiki_csv).unwrap();
+        wtr.write_record([
+            "id",
+            "created_at",
+            "updated_at",
+            "title",
+            "body",
+            "is_locked",
+            "other_names",
+            "is_deleted",
+        ])
+        .unwrap();
+        wtr.write_record([
+            "1",
+            "1.0",
+            "1.0",
+            "pantyhose",
+            "Hosiery, sheer.",
+            "False",
+            r#"["黒タイツ", "タイツ", "裤袜"]"#,
+            "False",
+        ])
+        .unwrap();
+        wtr.write_record([
+            "2",
+            "1.0",
+            "1.0",
+            "black_pantyhose",
+            "",
+            "False",
+            r#"["黒タイツ"]"#,
+            "False",
+        ])
+        .unwrap();
+        wtr.write_record([
+            "3",
+            "1.0",
+            "1.0",
+            "original",
+            "Original works, not fan art.",
+            "False",
+            r#"["オリジナル"]"#,
+            "False",
+        ])
+        .unwrap();
+        wtr.write_record([
+            "4",
+            "1.0",
+            "1.0",
+            "dead_tag",
+            "",
+            "False",
+            r#"["幽霊"]"#,
+            "True",
+        ])
+        .unwrap();
+        wtr.write_record([
+            "5",
+            "1.0",
+            "1.0",
+            "unknown_tag",
+            "",
+            "False",
+            r#"["未知"]"#,
+            "False",
+        ])
+        .unwrap();
+        wtr.flush().unwrap();
+    }
+    let store = DictionaryStore::open(&tmp.path().join("dicts"), &tmp.path().join("u.db")).unwrap();
+    store
+        .import_file(
+            "pixiv",
+            ImportFormat::FfdkjPixivSqlite,
+            &pixiv_src,
+            &ImportOptions {
+                revision: Some("p1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store
+        .import_file(
+            "danbooru",
+            ImportFormat::FfdkjDanbooruSqlite,
+            &booru_src,
+            &ImportOptions {
+                revision: Some("d1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let rep = store
+        .import_file(
+            "danbooru",
+            ImportFormat::DanbooruWikiPagesCsv,
+            &wiki_csv,
+            &ImportOptions {
+                revision: Some("w1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    // Wiki data lands in its own namespace; the tag dictionary is untouched.
+    assert_eq!(rep.site_namespace, "danbooru_wiki");
+    // 3 + 1 + 1 + 1 names; the is_deleted=True page contributed nothing.
+    assert_eq!(rep.row_count, 6);
+    assert_eq!(
+        store
+            .lookup("danbooru", None, "pantyhose", "zh_CN")
+            .unwrap()
+            .unwrap()
+            .other_names,
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        store.wiki_other_names_for("danbooru", "pantyhose").unwrap(),
+        vec![
+            "タイツ".to_string(),
+            "裤袜".to_string(),
+            "黒タイツ".to_string()
+        ]
+    );
+    // Deleted pages are skipped; pages for tags the dictionary does not carry
+    // are still stored (the wiki release is dictionary-independent) but never
+    // surface as cross-links.
+    assert!(
+        store
+            .wiki_other_names_for("danbooru", "dead_tag")
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        store.wiki_other_names_for("danbooru", "unknown_tag").unwrap(),
+        vec!["未知".to_string()]
+    );
+
+    let report = store.build_cross_site_links("pixiv", "danbooru").unwrap();
+    assert_eq!(report.by_other_name, 2);
+    assert_eq!(report.link_count, 2);
+
+    // One Pixiv tag maps to multiple Danbooru tags, and the target card carries
+    // the wiki other names as evidence.
+    let resolved = store
+        .resolve_cross_site("pixiv", None, "黒タイツ", "zh_CN", None)
+        .unwrap();
+    let targets: Vec<&str> = resolved
+        .links
+        .iter()
+        .map(|l| l.target_canonical.as_str())
+        .collect();
+    assert_eq!(targets, vec!["black_pantyhose", "pantyhose"]);
+    assert!(
+        resolved
+            .links
+            .iter()
+            .all(|l| l.matched_via == "danbooru_other_name")
+    );
+    assert!(
+        resolved.links[0]
+            .card
+            .as_ref()
+            .unwrap()
+            .other_names
+            .contains(&"黒タイツ".to_string())
+    );
+}
+
+
+
+#[test]
+fn danbooru_alias_csv_merges_active_aliases_and_skips_unknown_canonicals() {
+    let tmp = tempdir().unwrap();
+    let booru_src = tmp.path().join("danbooru_alias.sqlite");
+    build_ffdkj_danbooru_fixture(
+        &booru_src,
+        &[
+            ("self-cannibalism", "同类相食", "self-cannibalism", 1200, "0"),
+            ("pantyhose", "连裤袜", "pantyhose", 500000, "0"),
+        ],
+    );
+    let pixiv_src = tmp.path().join("pixiv_alias.sqlite");
+    build_ffdkj_pixiv_fixture(
+        &pixiv_src,
+        &[("autocannibalism", "同类相食", "autocannibalism", 800, "General")],
+    );
+    let alias_csv = tmp.path().join("tag_aliases.csv");
+    {
+        let mut wtr = csv::Writer::from_path(&alias_csv).unwrap();
+        wtr.write_record(["id", "antecedent_name", "consequent_name", "status"])
+            .unwrap();
+        // active: merges into the canonical entry
+        wtr.write_record(["1", "autocannibalism", "self-cannibalism", "active"])
+            .unwrap();
+        // identity alias: skipped
+        wtr.write_record(["2", "pantyhose", "pantyhose", "active"])
+            .unwrap();
+        // non-active alias: skipped
+        wtr.write_record(["3", "old_tights", "pantyhose", "deleted"])
+            .unwrap();
+        // unknown canonical: no stub row created
+        wtr.write_record(["4", "ghost_alias", "missing_tag", "active"])
+            .unwrap();
+        wtr.flush().unwrap();
+    }
+
+    let store = DictionaryStore::open(&tmp.path().join("dicts"), &tmp.path().join("u.db")).unwrap();
+    store
+        .import_file(
+            "pixiv",
+            ImportFormat::FfdkjPixivSqlite,
+            &pixiv_src,
+            &ImportOptions {
+                revision: Some("p1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    store
+        .import_file(
+            "danbooru",
+            ImportFormat::FfdkjDanbooruSqlite,
+            &booru_src,
+            &ImportOptions {
+                revision: Some("d1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let rep = store
+        .import_file(
+            "danbooru",
+            ImportFormat::DanbooruTagAliasesCsv,
+            &alias_csv,
+            &ImportOptions {
+                revision: Some("a1".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(rep.site_namespace, "danbooru");
+    assert_eq!(rep.row_count, 2);
+
+    let cannibalism = store
+        .lookup("danbooru", None, "self-cannibalism", "zh_CN")
+        .unwrap()
+        .unwrap();
+    assert_eq!(cannibalism.aliases, vec!["autocannibalism".to_string()]);
+    // Passing through the alias still resolves to the canonical card.
+    assert_eq!(
+        store
+            .lookup("danbooru", None, "autocannibalism", "zh_CN")
+            .unwrap()
+            .unwrap()
+            .canonical_tag,
+        "self-cannibalism"
+    );
+    assert!(
+        store
+            .lookup("danbooru", None, "pantyhose", "zh_CN")
+            .unwrap()
+            .unwrap()
+            .aliases
+            .is_empty()
+    );
+    assert_eq!(store.lookup("danbooru", None, "missing_tag", "zh_CN").unwrap(), None);
+
+    // Alias evidence alone bridges Pixiv -> Danbooru.
+    let report = store.build_cross_site_links("pixiv", "danbooru").unwrap();
+    assert_eq!(report.by_alias, 1);
+    assert_eq!(report.by_name, 0);
+    assert_eq!(report.link_count, 1);
+    let resolved = store
+        .resolve_cross_site("pixiv", None, "autocannibalism", "zh_CN", None)
+        .unwrap();
+    assert_eq!(resolved.links[0].target_canonical, "self-cannibalism");
+    assert_eq!(resolved.links[0].matched_via, "danbooru_alias");
 }

@@ -317,3 +317,32 @@ impl CommandHandler for PtiloTagsAliasDeleteHandler {
         call_service(ctx, "dictionary.alias.delete", input).await
     }
 }
+// ── `tags correspond`：跨站标签对应（Pixiv ⇄ Danbooru 映射层） ──
+pub struct PtiloTagsCorrespondHandler;
+const TAGS_CORRESPOND_ARGS: &[ArgSpec] = &[
+    ArgSpec::positional("tag", "要解析的标签", ArgKind::String),
+    ArgSpec::option("site", "site", "站点命名空间", ArgKind::String).with_default("pixiv"),
+    ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
+    ArgSpec::option("locale", "locale", "目标语言", ArgKind::String).with_default("zh_CN"),
+    ArgSpec::option("target", "target", "目标站点（可重复；缺省使用映射层全部站点）", ArgKind::StringList),
+];
+
+#[async_trait]
+impl CommandHandler for PtiloTagsCorrespondHandler {
+    fn descriptor(&self) -> CommandDescriptor {
+        CommandDescriptor {
+            id: "ptilo.tags.correspond",
+            namespace: "ptilo",
+            path: &["tags", "correspond"],
+            summary: "解析标签并返回跨站对应词条（Danbooru 分类/别名/Other names/热度）",
+            args: TAGS_CORRESPOND_ARGS,
+            permissions: Permissions::ReadOnly,
+            streaming: false,
+            output_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+        call_service(ctx, "tags.correspond", input).await
+    }
+}

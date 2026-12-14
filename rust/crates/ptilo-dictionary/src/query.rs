@@ -261,6 +261,7 @@ impl DictionaryStore {
         matched_via: &str,
     ) -> Result<ResolvedTagCard, DictionaryError> {
         let mut alias_set = BTreeSet::new();
+        let mut other_name_set = BTreeSet::new();
         if let Some(conn) = pub_conn {
             let mut stmt =
                 conn.prepare("SELECT alias FROM dict_aliases WHERE canonical_tag = ?1")?;
@@ -268,6 +269,24 @@ impl DictionaryStore {
                 let val = r?;
                 if !val.trim().is_empty() {
                     alias_set.insert(val);
+                }
+            }
+            // Cross-site alternative names are an optional enrichment table.
+            let has_other_names: bool = conn
+                .query_row(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dict_other_names'",
+                    [],
+                    |_| Ok(()),
+                )
+                .is_ok();
+            if has_other_names {
+                let mut ostmt =
+                    conn.prepare("SELECT other_name FROM dict_other_names WHERE canonical_tag = ?1")?;
+                for r in ostmt.query_map(params![canonical_tag], |r| r.get::<_, String>(0))? {
+                    let val = r?;
+                    if !val.trim().is_empty() && !alias_set.contains(&val) {
+                        other_name_set.insert(val);
+                    }
                 }
             }
         }
@@ -393,16 +412,19 @@ impl DictionaryStore {
                 })
         });
         let preferred_display = translations.first().cloned();
+        let categories = crate::models::normalize_category_tokens(&category);
         Ok(ResolvedTagCard {
             site_namespace: ns.to_string(),
             sub_scope: scope.to_string(),
             raw_tag,
             canonical_tag,
             category: std::mem::take(category),
+            categories,
             post_count,
             description: std::mem::take(description),
             en_name: std::mem::take(en_name),
             aliases: alias_set.into_iter().collect(),
+            other_names: other_name_set.into_iter().collect(),
             translations,
             preferred_display,
             matched_via: matched_via.to_string(),

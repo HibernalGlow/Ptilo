@@ -183,3 +183,29 @@ impl CommandHandler for PtiloDictRollbackHandler {
         call_service(ctx, "dictionary.rollback", input).await
     }
 }
+
+pub struct PtiloDictCrossLinkBuildHandler;
+const DICT_CROSSLINK_BUILD_ARGS: &[ArgSpec] = &[
+    ArgSpec::option("source", "source", "源站点（默认 pixiv）", ArgKind::String).with_default("pixiv"),
+    ArgSpec::option("target", "target", "目标站点（默认 danbooru）", ArgKind::String).with_default("danbooru"),
+];
+
+#[async_trait]
+impl CommandHandler for PtiloDictCrossLinkBuildHandler {
+    fn descriptor(&self) -> CommandDescriptor {
+        CommandDescriptor {
+            id: "ptilo.dictionary.crosslink.build",
+            namespace: "ptilo",
+            path: &["dictionary", "crosslink", "build"],
+            summary: "从已导入词典派生跨站标签映射（名称 / 别名 / Other names）",
+            args: DICT_CROSSLINK_BUILD_ARGS,
+            permissions: Permissions::ReadOnly,
+            streaming: false,
+            output_schema: json!({"type": "object"}),
+        }
+    }
+
+    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+        call_service(ctx, "dictionary.crosslink.build", sanitize_dict_format_input(input)).await
+    }
+}

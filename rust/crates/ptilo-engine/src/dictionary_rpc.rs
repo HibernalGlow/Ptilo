@@ -61,6 +61,30 @@ pub(crate) const DICTIONARY_PRESETS: &[DictionaryPresetSpec] = &[
         ],
     },
     DictionaryPresetSpec {
+        id: "deepghs_danbooru_wiki",
+        site: "danbooru",
+        input_format: "danbooru_wiki_pages_csv",
+        title: "Danbooru Wiki Other names (deepghs/danbooru_wikis_full)",
+        description: "约 68 MB 的 Danbooru Wiki 页 CSV，含 other_names（Pixiv/Twitter 外站别名），用于派生跨站标签映射",
+        approx_size_mb: 68,
+        recommended: true,
+        urls: &[
+            "https://huggingface.co/datasets/deepghs/danbooru_wikis_full/resolve/main/wiki_pages.csv",
+        ],
+    },
+    DictionaryPresetSpec {
+        id: "deepghs_danbooru_alias",
+        site: "danbooru",
+        input_format: "danbooru_tag_aliases_csv",
+        title: "Danbooru Tag Aliases (deepghs/danbooru_wikis_full)",
+        description: "约 3.7 MB 的 Danbooru 别名表（antecedent → consequent，仅 active），补足旧名/拼写变体的跨站映射",
+        approx_size_mb: 4,
+        recommended: true,
+        urls: &[
+            "https://huggingface.co/datasets/deepghs/danbooru_wikis_full/resolve/main/tag_aliases.csv",
+        ],
+    },
+    DictionaryPresetSpec {
         id: "deepghs_e621",
         site: "e621",
         input_format: "deepghs_site_tags_sqlite",
@@ -257,6 +281,27 @@ pub(crate) fn try_dispatch_local(
                 .lookup(site, service, tag, locale)
                 .map_err(map_dict_error)?;
             json!({ "found": card.is_some(), "card": card })
+        }
+        "tags.correspond" => {
+            let site = opt_str(params, "site").unwrap_or("pixiv");
+            let service = opt_str(params, "service");
+            let tag = req_str(params, "tag")?;
+            let locale = opt_str(params, "locale").unwrap_or("zh_CN");
+            let mut targets = str_list(params, "targets");
+            targets.extend(str_list(params, "target"));
+            let targets = if targets.is_empty() { None } else { Some(targets) };
+            let resolution = store
+                .resolve_cross_site(site, service, tag, locale, targets.as_deref())
+                .map_err(map_dict_error)?;
+            to_json(resolution)?
+        }
+        "dictionary.crosslink.build" => {
+            let source = opt_str(params, "source").unwrap_or("pixiv");
+            let target = opt_str(params, "target").unwrap_or("danbooru");
+            let report = store
+                .build_cross_site_links(source, target)
+                .map_err(map_dict_error)?;
+            to_json(report)?
         }
         "tags.search" => {
             let site = opt_str(params, "site").unwrap_or("pixiv");

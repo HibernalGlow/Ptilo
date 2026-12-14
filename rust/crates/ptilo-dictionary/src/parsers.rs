@@ -40,6 +40,7 @@ pub(crate) struct ExtractedTagRow {
     pub(crate) description: String,
     pub(crate) en_name: String,
     pub(crate) aliases: BTreeSet<String>,
+    pub(crate) other_names: BTreeSet<String>,
     pub(crate) translations: BTreeMap<(String, String), TagTranslationEntry>, // (locale, source) -> entry
 }
 
@@ -53,6 +54,7 @@ impl ExtractedTagRow {
             description: String::new(),
             en_name: String::new(),
             aliases: BTreeSet::new(),
+            other_names: BTreeSet::new(),
             translations: BTreeMap::new(),
         }
     }
@@ -399,6 +401,8 @@ struct JsonlTagInput {
     description: Option<String>,
     en_name: Option<String>,
     aliases: Option<Vec<String>>,
+    #[serde(alias = "otherNames", alias = "other_names")]
+    other_names: Option<Vec<String>>,
     translations: Option<Vec<JsonlTranslationInput>>,
     cn_name: Option<String>,
     display_name: Option<String>,
@@ -461,6 +465,14 @@ pub(crate) fn extract_from_jsonl(
                 let clean = a.trim().to_string();
                 if !clean.is_empty() {
                     entry.aliases.insert(clean);
+                }
+            }
+        }
+        if let Some(other_names) = item.other_names {
+            for name in other_names {
+                let clean = name.trim().to_string();
+                if !clean.is_empty() {
+                    entry.other_names.insert(clean);
                 }
             }
         }
@@ -657,6 +669,27 @@ pub(crate) fn load_active_rows_for_merge(
             }
         }
     }
+    // Optional enrichment table (older releases may predate it).
+    let has_other_names: bool = conn
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dict_other_names'",
+            [],
+            |_| Ok(()),
+        )
+        .is_ok();
+    if has_other_names {
+        let mut ostmt = conn.prepare("SELECT other_name, canonical_tag FROM dict_other_names")?;
+        for r in ostmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+            let (other, canon) = r?;
+            if let Some(raws) = by_canon.get(&canon) {
+                for raw in raws {
+                    if let Some(row) = out.get_mut(raw) {
+                        row.other_names.insert(other.clone());
+                    }
+                }
+            }
+        }
+    }
     let mut trstmt = conn.prepare(
         "SELECT canonical_tag, locale, display_name, source, revision, confidence, priority_rank
          FROM dict_translations",
@@ -687,3 +720,123 @@ pub(crate) fn load_active_rows_for_merge(
     Ok(out)
 }
 
+
+/// Streams a Danbooru wiki-page CSV dump (`deepghs/danbooru_wikis_full`).
+///
+/// Columns used: `title`, `other_names` (JSON array string), `is_deleted`.
+/// `body` is ignored, deleted pages are skipped, and the callback receives
+/// `(title, other_names)` one page at a time so memory stays bounded.
+pub(crate) fn for_each_danbooru_wiki_row(
+    source_path: &Path,
+    mut on_page: impl FnMut(&str, &[String]) -> Result<(), DictionaryError>,
+) -> Result<(usize, usize), DictionaryError> {
+    let mut reader = csv::ReaderBuilder::new()
+        .flexible(true)
+        .from_path(source_path)
+        .map_err(|e| DictionaryError::InvalidData(format!("open wiki CSV failed: {e}")))?;
+    let headers = reader
+        .headers()
+        .map_err(|e| DictionaryError::InvalidData(format!("read wiki CSV header failed: {e}")))?
+        .clone();
+    let title_idx = headers
+        .iter()
+        .position(|h| h.eq_ignore_ascii_case("title"))
+        .ok_or_else(|| DictionaryError::InvalidData("wiki CSV missing 'title' column".into()))?;
+    let names_idx = headers
+        .iter()
+        .position(|h| h.eq_ignore_ascii_case("other_names"))
+        .ok_or_else(|| {
+            DictionaryError::InvalidData("wiki CSV missing 'other_names' column".into())
+        })?;
+    let deleted_idx = headers.iter().position(|h| h.eq_ignore_ascii_case("is_deleted"));
+
+    let mut pages = 0usize;
+    let mut names_total = 0usize;
+    for record in reader.records() {
+        let record =
+            record.map_err(|e| DictionaryError::InvalidData(format!("wiki CSV row failed: {e}")))?;
+        if let Some(idx) = deleted_idx {
+            if let Some(flag) = record.get(idx) {
+                let flag = flag.trim();
+                if flag.eq_ignore_ascii_case("true") || flag == "1" {
+                    continue;
+                }
+            }
+        }
+        let title = record.get(title_idx).map(str::trim).unwrap_or("");
+        if title.is_empty() {
+            continue;
+        }
+        let raw_names = record.get(names_idx).map(str::trim).unwrap_or("");
+        if raw_names.is_empty() || raw_names == "[]" {
+            continue;
+        }
+        let Ok(names) = serde_json::from_str::<Vec<String>>(raw_names) else {
+            continue;
+        };
+        let names: Vec<String> = names
+            .into_iter()
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .collect();
+        if names.is_empty() {
+            continue;
+        }
+        pages += 1;
+        names_total += names.len();
+        on_page(title, &names)?;
+    }
+    Ok((pages, names_total))
+}
+
+/// Streams a Danbooru tag-alias CSV dump (`deepghs/danbooru_wikis_full`).
+///
+/// Columns used: `antecedent_name`, `consequent_name`, optional `status`.
+/// Only `status = active` rows are emitted; identical antecedent/consequent
+/// pairs are skipped by the caller.
+pub(crate) fn for_each_danbooru_alias_row(
+    source_path: &Path,
+    mut on_alias: impl FnMut(&str, &str) -> Result<(), DictionaryError>,
+) -> Result<usize, DictionaryError> {
+    let mut reader = csv::ReaderBuilder::new()
+        .flexible(true)
+        .from_path(source_path)
+        .map_err(|e| DictionaryError::InvalidData(format!("open alias CSV failed: {e}")))?;
+    let headers = reader
+        .headers()
+        .map_err(|e| DictionaryError::InvalidData(format!("read alias CSV header failed: {e}")))?
+        .clone();
+    let antecedent_idx = headers
+        .iter()
+        .position(|h| h.eq_ignore_ascii_case("antecedent_name"))
+        .ok_or_else(|| {
+            DictionaryError::InvalidData("alias CSV missing 'antecedent_name' column".into())
+        })?;
+    let consequent_idx = headers
+        .iter()
+        .position(|h| h.eq_ignore_ascii_case("consequent_name"))
+        .ok_or_else(|| {
+            DictionaryError::InvalidData("alias CSV missing 'consequent_name' column".into())
+        })?;
+    let status_idx = headers.iter().position(|h| h.eq_ignore_ascii_case("status"));
+
+    let mut count = 0usize;
+    for record in reader.records() {
+        let record =
+            record.map_err(|e| DictionaryError::InvalidData(format!("alias CSV row failed: {e}")))?;
+        if let Some(idx) = status_idx {
+            let status = record.get(idx).map(str::trim).unwrap_or("");
+            if !status.is_empty() && !status.eq_ignore_ascii_case("active") {
+                continue;
+            }
+        }
+        let antecedent = record.get(antecedent_idx).map(str::trim).unwrap_or("");
+        let consequent = record.get(consequent_idx).map(str::trim).unwrap_or("");
+        if antecedent.is_empty() || consequent.is_empty() || antecedent == consequent {
+            continue;
+        }
+        count += 1;
+        on_alias(antecedent, consequent)?;
+    }
+    Ok(count)
+}

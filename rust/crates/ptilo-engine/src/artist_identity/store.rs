@@ -681,6 +681,34 @@ pub fn upsert_artist_identity(
         .map_err(sql_err)?;
     }
 
+    let mut candidate_keys = vec![primary.key()];
+    for old_id in &existing_ids {
+        candidate_keys.push(old_id.clone());
+        candidate_keys.push(format!("identity:{old_id}"));
+    }
+    for p in &all_platforms {
+        let kind = match p.handle_kind.as_str() {
+            "creator" => HandleKind::Creator,
+            "tag" => HandleKind::Tag,
+            _ => HandleKind::User,
+        };
+        let handle = SourceHandle {
+            engine: p.platform.clone(),
+            kind,
+            native_id: p.native_id.clone(),
+            service: (!p.service.is_empty()).then(|| p.service.clone()),
+            confidence: p.confidence,
+            link_origin: LinkOrigin::Primary,
+        };
+        candidate_keys.push(handle.key());
+    }
+    crate::reactions::consolidate_artist_reactions_for_identity(
+        conn,
+        &canonical_id,
+        &candidate_keys,
+        now_ms,
+    )?;
+
     load_identity_by_id(conn, &canonical_id, Some(primary), fetched_from_remote)?.ok_or_else(|| {
         PtiloError::Internal {
             message: format!("failed to reload persisted identity {canonical_id}"),
