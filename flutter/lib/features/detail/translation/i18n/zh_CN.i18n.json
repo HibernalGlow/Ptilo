@@ -64,6 +64,13 @@
     "saveFailed": "未能保存详情翻译设置。",
     "notConfigured": "翻译引擎尚未配置。请从引擎菜单配置后重试。",
     "credentialSaveFailed": "无法写入系统安全存储，凭据仅在当前详情页有效。",
-    "invalidLocal": "请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。"
+    "invalidLocal": "请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。",
+    "carouselDistancePaging": "按滑动距离连续翻页",
+    "carouselDistancePagingHint": "关闭时滑动一整屏最多翻 1 张；开启后按滑动距离连续翻多张",
+    "carouselDistanceThreshold": "每翻一张所需滑动距离",
+    "carouselDistanceThresholdValue": "$percent% 屏宽/张",
+    "carouselDistanceFast": "10% 灵敏",
+    "carouselDistanceDefault": "35% 默认",
+    "carouselDistanceOnePerScreen": "100% 一屏一张"
   }
 }

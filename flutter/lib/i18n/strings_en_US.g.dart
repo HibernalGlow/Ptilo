@@ -41,6 +41,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	// Translations
 	@override late final _Translations$ptilo$en_US ptilo = _Translations$ptilo$en_US._(_root);
 	@override late final _Translations$novelDownloadStudio$en_US novelDownloadStudio = _Translations$novelDownloadStudio$en_US._(_root);
+	@override late final _Translations$searchDatePreview$en_US searchDatePreview = _Translations$searchDatePreview$en_US._(_root);
 }
 
 // Path: ptilo
@@ -180,6 +181,10 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get recommend_artists => 'Recommended artists';
 	@override String get recommend_artists_no_refresh => 'Do not refresh recommended artists on entry';
 	@override String get recommend_artists_no_refresh_hint => 'Restore the previous list; fetch only when empty or manually refreshed';
+	@override String get recommend_artists_follow => 'Follow';
+	@override String get recommend_artists_collapse_followed => 'Collapse followed artists';
+	@override String get recommend_artists_expand_followed => 'Show followed artists';
+	@override String get recommend_artists_all_followed => 'All recommended artists are followed; see the chips below';
 	@override String get recommend_auto_more => 'Automatically load more recommendations';
 	@override String get recommend_auto_more_hint => 'Load the next page when scrolling near the bottom';
 	@override String get recommend_novels => 'Recommended novels';
@@ -275,6 +280,15 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get artist_workspace_website => 'Website';
 	@override String get artist_workspace_mute => 'Mute works by this artist';
 	@override String get artist_workspace_mute_description => 'Hide their works from feeds and search results';
+	@override String get artist_open_pixiv => 'Open in Pixiv';
+	@override String artist_open_pixiv_uid({required Object uid}) => 'Open in Pixiv (UID: ${uid})';
+	@override String get artist_search_on_pixiv => 'Search this artist on Pixiv';
+	@override String get artist_platform_identities => 'Cross-platform IDs & profiles';
+	@override String get artist_platform_identities_empty => 'No external platform IDs discovered yet. Tap the Pixiv icon to search.';
+	@override String get artist_aliases => 'Aliases';
+	@override String get artist_platform_inactive => 'Inactive';
+	@override String get artist_copy_platform_id => 'Copy platform ID';
+	@override String artist_copied_platform_id({required Object platform, required Object id}) => 'Copied ${platform} ID: ${id}';
 	@override String get artwork_api_probe => 'Artwork API probe';
 	@override String artwork_api_probe_illustid({required Object ph1}) => 'Artwork API probe · #${ph1}';
 	@override String get artwork_comment_danmaku_sources_spam_filter => 'Artwork comment danmaku sources & spam filter';
@@ -361,6 +375,10 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get cloud_bookmark => 'Cloud Bookmark';
 	@override String cloud_bookmarks_bookmarked_length({required Object ph1}) => 'Cloud bookmarks (${ph1})';
 	@override String get cloud_sync => 'Cloud Sync';
+	@override String get cloud_sync_syncing => 'Syncing…';
+	@override String get cloud_sync_succeeded => 'Cloud sync complete';
+	@override String get cloud_sync_failed_short => 'Cloud sync failed';
+	@override String cloud_sync_pending_n({required Object ph1}) => '${ph1} pending item(s)';
 	@override String get cloud_sync_overwrote_local_title => 'Cloud sync overwrote local settings';
 	@override String cloud_sync_overwrote_local_detail({required Object ph1, required Object ph2}) => '${ph1} and ${ph2} item(s) were replaced by cloud values (conflict policy: prefer cloud)';
 	@override String notify_merged_suffix({required Object ph1}) => ' (+${ph1} similar)';
@@ -1295,6 +1313,119 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String preset_gallery_collected({required Object ph1}) => '${ph1} collected';
 	@override String get preset_gallery_layout_switch => 'Switch layout';
 	@override String get preset_gallery_layout_switch_tooltip => 'Switch layout (long-press for density)';
+	@override String get tag_dict_section_title => 'Multi-Site Tag Dictionary & Overrides';
+	@override String get tag_dict_section_subtitle => 'Offline 3-layer storage (public dict / locked overrides / aliases) with preset sync, rollback, and Pawchive tag capture';
+	@override String get tag_dict_search_keywords => 'tag dictionary override alias pawchive sync rollback';
+	@override String get tag_dict_sync_include_chip => 'Tag dictionary overrides / aliases / local tags';
+	@override String tag_dict_stat_sites({required Object count}) => 'Sites ${count}';
+	@override String tag_dict_stat_overrides({required Object count}) => 'Overrides ${count}';
+	@override String tag_dict_stat_aliases({required Object count}) => 'Aliases ${count}';
+	@override String tag_dict_stat_observed({required Object count}) => 'Observed ${count}';
+	@override String get tag_dict_presets_title => 'Recommended Upstream Dictionaries';
+	@override String get tag_dict_sync_preset => 'Sync Online';
+	@override String get tag_dict_syncing => 'Downloading & verifying dictionary release…';
+	@override String get tag_dict_import_local => 'Import Local / Custom';
+	@override String get tag_dict_versions => 'Versions & Rollback';
+	@override String get tag_dict_online_lookup_title => 'Allow online fallback for missing tags';
+	@override String get tag_dict_online_lookup_subtitle => 'Off by default; queries Pixiv Web translation API only on explicit miss and caches locally';
+	@override String get tag_dict_llm_fallback_title => 'Allow on-device / LLM fallback for rare tags';
+	@override String get tag_dict_llm_fallback_subtitle => 'Off by default; lowest priority and never overwrites curated or locked translations';
+	@override String get tag_dict_tab_lookup => 'Lookup & Search';
+	@override String get tag_dict_tab_user_layer => 'Overrides & Aliases';
+	@override String get tag_dict_tab_observed => 'Archive Observed';
+	@override String get tag_dict_site_label => 'Site Namespace';
+	@override String get tag_dict_service_label => 'Sub-service (Optional)';
+	@override String get tag_dict_query_hint => 'Search by raw tag, alias, or translated display name';
+	@override String get tag_dict_search_action => 'Search Dictionary';
+	@override String get tag_dict_empty_search => 'No dictionary entries matched. Sync a preset or inspect a tag card to create a manual override.';
+	@override String get tag_dict_overrides_title => 'User Overrides';
+	@override String get tag_dict_aliases_title => 'User Search Aliases';
+	@override String get tag_dict_add_override => 'Add Override';
+	@override String get tag_dict_add_alias => 'Add Alias';
+	@override String get tag_dict_edit => 'Edit';
+	@override String get tag_dict_delete => 'Delete';
+	@override String get tag_dict_locked_badge => 'Locked';
+	@override String get tag_dict_unlocked_badge => 'Unlocked';
+	@override String get tag_dict_no_overrides => 'No user overrides yet. Inspect any tag card to add one.';
+	@override String get tag_dict_no_aliases => 'No custom aliases yet. Aliases aid search recall only and are never pushed to remote sites.';
+	@override String get tag_dict_observed_hint => 'Passively captured raw post tags from Pawchive / Kemono, isolated per sub-service.';
+	@override String get tag_dict_observed_empty => 'No observed tags captured for this service yet.';
+	@override String tag_dict_observed_posts({required Object count}) => '${count} posts';
+	@override String get tag_dict_create_override_for_tag => 'Set Override';
+	@override String get tag_dict_import_dialog_title => 'Import or Sync Site Tag Dictionary';
+	@override String get tag_dict_import_mirror => 'Download Route';
+	@override String get tag_dict_mirror_direct => 'Official Direct / CDN';
+	@override String get tag_dict_mirror_gh_proxy => 'GH-Proxy Mirror';
+	@override String get tag_dict_mirror_ghfast => 'GHFast Mirror';
+	@override String get tag_dict_input_format => 'Input Format';
+	@override String get tag_dict_local_path => 'Local File Path (Optional)';
+	@override String get tag_dict_custom_url => 'Custom URL (Optional)';
+	@override String tag_dict_import_success({required Object site, required Object rev, required Object rows}) => 'Dictionary active: ${site} (${rev}) · ${rows} rows';
+	@override String get tag_dict_versions_dialog_title => 'Dictionary Releases & Rollback';
+	@override String tag_dict_active_rev({required Object rev}) => 'Active: ${rev}';
+	@override String get tag_dict_rollback_btn => 'Rollback to Revision';
+	@override String tag_dict_rollback_done({required Object site, required Object rev}) => 'Rolled back ${site} to ${rev}';
+	@override String get tag_dict_no_versions => 'No versioned dictionary releases imported yet.';
+	@override String get tag_dict_override_dialog_title => 'Edit User Tag Override';
+	@override String get tag_dict_raw_tag_label => 'Raw Tag';
+	@override String get tag_dict_display_name_label => 'Localized Display Name';
+	@override String get tag_dict_note_label => 'Note (Optional)';
+	@override String get tag_dict_lock_override_title => 'Lock this translation (highest priority)';
+	@override String get tag_dict_lock_override_subtitle => 'Prevents upstream dictionary sync or online lookups from overwriting it';
+	@override String get tag_dict_alias_dialog_title => 'Add User Search Alias';
+	@override String get tag_dict_alias_label => 'Alias Keyword (search recall only)';
+	@override String get tag_dict_target_canonical_label => 'Target Canonical Tag';
+	@override String get tag_dict_save => 'Save';
+	@override String get tag_dict_cancel => 'Cancel';
+	@override String get tag_dict_close => 'Close';
+	@override String get tag_dict_meaning_title => 'Tag 5-Concept Inspector & Override';
+	@override String get tag_dict_concept_raw => 'Raw Tag';
+	@override String get tag_dict_concept_canonical => 'Canonical Tag';
+	@override String tag_dict_concept_category_posts({required Object category, required Object count}) => '${category} · ${count} works';
+	@override String get tag_dict_concept_aliases => 'Aliases (recall only, never submitted remotely)';
+	@override String get tag_dict_concept_translations => 'Layered Translations';
+	@override String get tag_dict_concept_description => 'Wiki / Description';
+	@override String get tag_dict_no_translation_yet => 'No offline display translation found for this tag yet.';
+	@override String get tag_dict_online_lookup_now => 'Online Lookup';
+	@override String get tag_dict_online_opt_in_hint => 'Privacy guard: online fallback is off by default; tap Online Lookup to fetch.';
+	@override String get tag_dict_remove_override => 'Remove Override';
+	@override String tag_dict_priority_badge({required Object rank, required Object source}) => 'P${rank} · ${source}';
+	@override String get bookmark_org_menu_entry => 'Local Tags & Agent Organize';
+	@override String get bookmark_org_library_btn => 'Organize Bookmarks & Tags';
+	@override String get bookmark_org_sheet_title => 'Bookmark Manager & Agent Workbench';
+	@override String get bookmark_org_tab_local => 'Local Tags';
+	@override String get bookmark_org_tab_agent => 'Agent Organize';
+	@override String get bookmark_org_tab_audit => 'Audit & Rollback';
+	@override String bookmark_org_work_count({required Object count, required Object source}) => '${count} works selected (${source})';
+	@override String get bookmark_org_remote_tags_readonly => 'Remote Site Tags (raw tags only)';
+	@override String get bookmark_org_local_tags_title => 'Private Local Tags (synced in Layer 3, never sent to remote site)';
+	@override String get bookmark_org_add_local_hint => 'Add a local tag (any language)';
+	@override String get bookmark_org_add_btn => 'Add';
+	@override String get bookmark_org_empty_tags => 'No tags yet';
+	@override String get bookmark_org_target_scope => 'Target Scope';
+	@override String get bookmark_org_scope_remote_tags => 'Pixiv Remote Bookmark Tags';
+	@override String get bookmark_org_scope_local_tags => 'Private Local Tags';
+	@override String get bookmark_org_scope_remote_favorite => 'External Remote Favorite';
+	@override String get bookmark_org_resolution_mode => 'Remote Tag Safety Mode';
+	@override String get bookmark_org_mode_strict => 'Strict Raw Tags (blocks display names)';
+	@override String get bookmark_org_mode_canonical => 'Resolve Unique Canonical';
+	@override String get bookmark_org_add_tags_input => 'Tags to add (comma-separated)';
+	@override String get bookmark_org_remove_tags_input => 'Tags to remove (comma-separated)';
+	@override String get bookmark_org_preview_plan => 'Preview Plan (Dry-Run)';
+	@override String get bookmark_org_guard_blocked_title => 'Remote Tag Guard Blocked: Display-only tag detected';
+	@override String get bookmark_org_guard_blocked_hint => 'Translated display names cannot be submitted to remote APIs. Pick a raw candidate or target Private Local Tags.';
+	@override String bookmark_org_guard_candidates({required Object candidates}) => 'Candidate raw tags: ${candidates}';
+	@override String bookmark_org_plan_hash({required Object hash}) => 'Plan Digest: ${hash}';
+	@override String bookmark_org_diff_before({required Object tags}) => 'Before: ${tags}';
+	@override String bookmark_org_diff_after({required Object add, required Object remove}) => 'Resolved add: ${add} · remove: ${remove}';
+	@override String get bookmark_org_confirm_checkbox => 'I reviewed the Dry-Run diff above and authorize execution';
+	@override String get bookmark_org_apply_btn => 'Confirm & Apply Plan';
+	@override String bookmark_org_applied_summary({required Object ok, required Object skip, required Object fail}) => 'Applied: ${ok} succeeded, ${skip} skipped, ${fail} failed';
+	@override String get bookmark_org_refresh_logs => 'Refresh Audit Log';
+	@override String get bookmark_org_no_logs => 'No Agent operation plans recorded yet.';
+	@override String get bookmark_org_retry_btn => 'Retry';
+	@override String get bookmark_org_rollback_btn => 'Rollback';
+	@override String bookmark_org_rollback_done({required Object ok, required Object fail}) => 'Rolled back ${ok} items (${fail} failed)';
 }
 
 // Path: novelDownloadStudio
@@ -1331,6 +1462,36 @@ class _Translations$novelDownloadStudio$en_US extends Translations$novelDownload
 	@override String failed({required Object error}) => 'Operation failed: ${error}';
 	@override String get empty => 'No novels to download';
 	@override String get retry => 'Retry';
+}
+
+// Path: searchDatePreview
+class _Translations$searchDatePreview$en_US extends Translations$searchDatePreview$zh_CN {
+	_Translations$searchDatePreview$en_US._(TranslationsEnUs root) : this._root = root, super.internal(root);
+
+	final TranslationsEnUs _root; // ignore: unused_field
+
+	// Translations
+	@override String get dialogAutoSwitchedNonPremiumTitle => 'Preview and non-Premium popularity sorts disabled; switched to Newest';
+	@override String get dialogAutoSwitchedPreviewTitle => 'Popularity Preview disabled; switched to Newest';
+	@override String get dialogDisabledNonPremiumTitle => 'Preview and non-Premium popularity sorts are unavailable with date filters';
+	@override String get dialogDisabledPreviewTitle => 'Popularity Preview is unavailable with date filters';
+	@override String get dialogDisabledNonPremiumSubtitle => 'Pixiv\'s preview endpoint ignores post-time filters, and non-Premium accounts cannot sort by popularity; Newest and Oldest remain available.';
+	@override String get dialogDisabledPreviewSubtitle => 'Pixiv\'s preview endpoint ignores post-time filters; standard popularity and date sorts remain available.';
+	@override String get disabledPreviewToast => 'Popularity Preview is unavailable while a post-time filter is active; clear the date filter first';
+	@override String get disabledNonPremiumPopularToast => 'Non-Premium accounts cannot combine this popularity sort with a post-time filter';
+	@override String get invalidDateFormat => 'Invalid date format; use YYYY-MM-DD (e.g. 2026-10-01)';
+	@override String get startDateAfterEndDate => 'Start date cannot be later than end date';
+	@override String get dateRangeExceedsOneYear => 'Pixiv post-time filter range cannot exceed 1 year';
+	@override String get resultsPreviewDisabledTitle => 'Popularity Preview disabled for date search; showing Newest results';
+	@override String get resultsPreviewDisabledSubtitle => 'Pixiv\'s Popularity Preview does not support post-time filters. Clear the date filter to use Preview sorting.';
+	@override String get resultsNonPremiumFallbackTitle => 'Switched to Newest sorting for date-filtered search';
+	@override String get resultsNonPremiumFallbackSubtitle => 'Non-Premium accounts bypass Popularity Preview when filtering by post time so date ranges are respected.';
+	@override String get adjustFilters => 'Adjust Filters';
+	@override String get clearDateFilter => 'Clear Post Time';
+	@override String get emptyTitle => 'No matching works found';
+	@override String get emptySubtitle => 'Try adjusting keywords, switching modes, or relaxing filters';
+	@override String emptyWithDateRange({required Object range}) => 'No matching works found in post-time range "${range}"; try clearing the date filter or relaxing other filters';
+	@override String get backToBoard => 'Back to Board';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -1471,6 +1632,10 @@ extension on TranslationsEnUs {
 			'ptilo.recommend_artists' => 'Recommended artists',
 			'ptilo.recommend_artists_no_refresh' => 'Do not refresh recommended artists on entry',
 			'ptilo.recommend_artists_no_refresh_hint' => 'Restore the previous list; fetch only when empty or manually refreshed',
+			'ptilo.recommend_artists_follow' => 'Follow',
+			'ptilo.recommend_artists_collapse_followed' => 'Collapse followed artists',
+			'ptilo.recommend_artists_expand_followed' => 'Show followed artists',
+			'ptilo.recommend_artists_all_followed' => 'All recommended artists are followed; see the chips below',
 			'ptilo.recommend_auto_more' => 'Automatically load more recommendations',
 			'ptilo.recommend_auto_more_hint' => 'Load the next page when scrolling near the bottom',
 			'ptilo.recommend_novels' => 'Recommended novels',
@@ -1566,6 +1731,15 @@ extension on TranslationsEnUs {
 			'ptilo.artist_workspace_website' => 'Website',
 			'ptilo.artist_workspace_mute' => 'Mute works by this artist',
 			'ptilo.artist_workspace_mute_description' => 'Hide their works from feeds and search results',
+			'ptilo.artist_open_pixiv' => 'Open in Pixiv',
+			'ptilo.artist_open_pixiv_uid' => ({required Object uid}) => 'Open in Pixiv (UID: ${uid})',
+			'ptilo.artist_search_on_pixiv' => 'Search this artist on Pixiv',
+			'ptilo.artist_platform_identities' => 'Cross-platform IDs & profiles',
+			'ptilo.artist_platform_identities_empty' => 'No external platform IDs discovered yet. Tap the Pixiv icon to search.',
+			'ptilo.artist_aliases' => 'Aliases',
+			'ptilo.artist_platform_inactive' => 'Inactive',
+			'ptilo.artist_copy_platform_id' => 'Copy platform ID',
+			'ptilo.artist_copied_platform_id' => ({required Object platform, required Object id}) => 'Copied ${platform} ID: ${id}',
 			'ptilo.artwork_api_probe' => 'Artwork API probe',
 			'ptilo.artwork_api_probe_illustid' => ({required Object ph1}) => 'Artwork API probe · #${ph1}',
 			'ptilo.artwork_comment_danmaku_sources_spam_filter' => 'Artwork comment danmaku sources & spam filter',
@@ -1652,6 +1826,10 @@ extension on TranslationsEnUs {
 			'ptilo.cloud_bookmark' => 'Cloud Bookmark',
 			'ptilo.cloud_bookmarks_bookmarked_length' => ({required Object ph1}) => 'Cloud bookmarks (${ph1})',
 			'ptilo.cloud_sync' => 'Cloud Sync',
+			'ptilo.cloud_sync_syncing' => 'Syncing…',
+			'ptilo.cloud_sync_succeeded' => 'Cloud sync complete',
+			'ptilo.cloud_sync_failed_short' => 'Cloud sync failed',
+			'ptilo.cloud_sync_pending_n' => ({required Object ph1}) => '${ph1} pending item(s)',
 			'ptilo.cloud_sync_overwrote_local_title' => 'Cloud sync overwrote local settings',
 			'ptilo.cloud_sync_overwrote_local_detail' => ({required Object ph1, required Object ph2}) => '${ph1} and ${ph2} item(s) were replaced by cloud values (conflict policy: prefer cloud)',
 			'ptilo.notify_merged_suffix' => ({required Object ph1}) => ' (+${ph1} similar)',
@@ -1836,6 +2014,8 @@ extension on TranslationsEnUs {
 			'ptilo.filter_ai_generated_artworks_in_place' => 'Filter AI-generated artworks in place',
 			'ptilo.filter_field_name_or_type' => 'Filter field name or type...',
 			'ptilo.finish_layout' => 'Finish layout',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.finish_recording' => 'Finish recording',
 			'ptilo.finish_sign_in' => 'Finish sign-in',
 			'ptilo.floating_center' => 'Floating Center',
@@ -1853,8 +2033,6 @@ extension on TranslationsEnUs {
 			'ptilo.following_feed_loaded_controller_activefollowinglist_length' => ({required Object ph1}) => 'Following feed loaded: ${ph1}',
 			'ptilo.follows_the_pixez_flutter_adr_0010_routing_policy' => 'Follows the PixEz-Flutter / ADR-0010 routing policy',
 			'ptilo.fontsize_sp_grid_wheel' => ({required Object ph1}) => '${ph1}sp · grid & wheel',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.footprint_history_bookmarks_bookmarked_filter' => 'Footprint history, bookmarks & bookmarked filter',
 			'ptilo.footprints_bookmarks' => 'Footprints & Bookmarks',
 			'ptilo.for_artwork_titles_artist_names_tags_and_comments_supports_direct_replacement_or_bilingual_comparison' => 'For artwork titles, artist names, tags and comments; supports direct replacement or bilingual comparison',
@@ -2350,6 +2528,8 @@ extension on TranslationsEnUs {
 			'ptilo.tab_me' => 'Me',
 			'ptilo.tab_downloads' => 'Downloads',
 			'ptilo.tab_settings' => 'Settings',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.network_direct_2' => 'Network & Direct',
 			'ptilo.proxy_free_direct_ech_quic_doh_image_host_mirrors_and_network_diagnostics' => 'Proxy-free direct, ECH/QUIC, DoH, image-host mirrors and network diagnostics',
 			'ptilo.multi_source_booru_2' => 'Multi-source & Booru',
@@ -2367,8 +2547,6 @@ extension on TranslationsEnUs {
 			'ptilo.reader_controls' => 'Reader & Controls',
 			'ptilo.multi_image_viewer_engine_reading_direction_action_bindings_and_novel_reader_typography' => 'Multi-image viewer engine, reading direction, action bindings and novel reader typography',
 			'ptilo.browse_filter_2' => 'Browse & Filter',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.footprint_history_private_bookmarks_bookmarked_filter_waterfall_checkpoint_memory_and_novel_comment_filter' => 'Footprint history, private bookmarks, bookmarked filter, waterfall checkpoint memory and novel comment filter',
 			'ptilo.quick_review_2' => 'Quick Review',
 			'ptilo.browse_layout_artwork_source_unread_filter_batch_size_and_read_record_reset' => 'Browse layout, artwork source, unread filter, batch size and read-record reset',
@@ -2590,6 +2768,119 @@ extension on TranslationsEnUs {
 			'ptilo.preset_gallery_collected' => ({required Object ph1}) => '${ph1} collected',
 			'ptilo.preset_gallery_layout_switch' => 'Switch layout',
 			'ptilo.preset_gallery_layout_switch_tooltip' => 'Switch layout (long-press for density)',
+			'ptilo.tag_dict_section_title' => 'Multi-Site Tag Dictionary & Overrides',
+			'ptilo.tag_dict_section_subtitle' => 'Offline 3-layer storage (public dict / locked overrides / aliases) with preset sync, rollback, and Pawchive tag capture',
+			'ptilo.tag_dict_search_keywords' => 'tag dictionary override alias pawchive sync rollback',
+			'ptilo.tag_dict_sync_include_chip' => 'Tag dictionary overrides / aliases / local tags',
+			'ptilo.tag_dict_stat_sites' => ({required Object count}) => 'Sites ${count}',
+			'ptilo.tag_dict_stat_overrides' => ({required Object count}) => 'Overrides ${count}',
+			'ptilo.tag_dict_stat_aliases' => ({required Object count}) => 'Aliases ${count}',
+			'ptilo.tag_dict_stat_observed' => ({required Object count}) => 'Observed ${count}',
+			'ptilo.tag_dict_presets_title' => 'Recommended Upstream Dictionaries',
+			'ptilo.tag_dict_sync_preset' => 'Sync Online',
+			'ptilo.tag_dict_syncing' => 'Downloading & verifying dictionary release…',
+			'ptilo.tag_dict_import_local' => 'Import Local / Custom',
+			'ptilo.tag_dict_versions' => 'Versions & Rollback',
+			'ptilo.tag_dict_online_lookup_title' => 'Allow online fallback for missing tags',
+			'ptilo.tag_dict_online_lookup_subtitle' => 'Off by default; queries Pixiv Web translation API only on explicit miss and caches locally',
+			'ptilo.tag_dict_llm_fallback_title' => 'Allow on-device / LLM fallback for rare tags',
+			'ptilo.tag_dict_llm_fallback_subtitle' => 'Off by default; lowest priority and never overwrites curated or locked translations',
+			'ptilo.tag_dict_tab_lookup' => 'Lookup & Search',
+			'ptilo.tag_dict_tab_user_layer' => 'Overrides & Aliases',
+			'ptilo.tag_dict_tab_observed' => 'Archive Observed',
+			'ptilo.tag_dict_site_label' => 'Site Namespace',
+			'ptilo.tag_dict_service_label' => 'Sub-service (Optional)',
+			'ptilo.tag_dict_query_hint' => 'Search by raw tag, alias, or translated display name',
+			'ptilo.tag_dict_search_action' => 'Search Dictionary',
+			'ptilo.tag_dict_empty_search' => 'No dictionary entries matched. Sync a preset or inspect a tag card to create a manual override.',
+			'ptilo.tag_dict_overrides_title' => 'User Overrides',
+			'ptilo.tag_dict_aliases_title' => 'User Search Aliases',
+			'ptilo.tag_dict_add_override' => 'Add Override',
+			'ptilo.tag_dict_add_alias' => 'Add Alias',
+			'ptilo.tag_dict_edit' => 'Edit',
+			'ptilo.tag_dict_delete' => 'Delete',
+			'ptilo.tag_dict_locked_badge' => 'Locked',
+			'ptilo.tag_dict_unlocked_badge' => 'Unlocked',
+			'ptilo.tag_dict_no_overrides' => 'No user overrides yet. Inspect any tag card to add one.',
+			'ptilo.tag_dict_no_aliases' => 'No custom aliases yet. Aliases aid search recall only and are never pushed to remote sites.',
+			'ptilo.tag_dict_observed_hint' => 'Passively captured raw post tags from Pawchive / Kemono, isolated per sub-service.',
+			'ptilo.tag_dict_observed_empty' => 'No observed tags captured for this service yet.',
+			'ptilo.tag_dict_observed_posts' => ({required Object count}) => '${count} posts',
+			'ptilo.tag_dict_create_override_for_tag' => 'Set Override',
+			'ptilo.tag_dict_import_dialog_title' => 'Import or Sync Site Tag Dictionary',
+			'ptilo.tag_dict_import_mirror' => 'Download Route',
+			'ptilo.tag_dict_mirror_direct' => 'Official Direct / CDN',
+			'ptilo.tag_dict_mirror_gh_proxy' => 'GH-Proxy Mirror',
+			'ptilo.tag_dict_mirror_ghfast' => 'GHFast Mirror',
+			'ptilo.tag_dict_input_format' => 'Input Format',
+			'ptilo.tag_dict_local_path' => 'Local File Path (Optional)',
+			'ptilo.tag_dict_custom_url' => 'Custom URL (Optional)',
+			'ptilo.tag_dict_import_success' => ({required Object site, required Object rev, required Object rows}) => 'Dictionary active: ${site} (${rev}) · ${rows} rows',
+			'ptilo.tag_dict_versions_dialog_title' => 'Dictionary Releases & Rollback',
+			'ptilo.tag_dict_active_rev' => ({required Object rev}) => 'Active: ${rev}',
+			'ptilo.tag_dict_rollback_btn' => 'Rollback to Revision',
+			'ptilo.tag_dict_rollback_done' => ({required Object site, required Object rev}) => 'Rolled back ${site} to ${rev}',
+			'ptilo.tag_dict_no_versions' => 'No versioned dictionary releases imported yet.',
+			'ptilo.tag_dict_override_dialog_title' => 'Edit User Tag Override',
+			'ptilo.tag_dict_raw_tag_label' => 'Raw Tag',
+			'ptilo.tag_dict_display_name_label' => 'Localized Display Name',
+			'ptilo.tag_dict_note_label' => 'Note (Optional)',
+			'ptilo.tag_dict_lock_override_title' => 'Lock this translation (highest priority)',
+			'ptilo.tag_dict_lock_override_subtitle' => 'Prevents upstream dictionary sync or online lookups from overwriting it',
+			'ptilo.tag_dict_alias_dialog_title' => 'Add User Search Alias',
+			'ptilo.tag_dict_alias_label' => 'Alias Keyword (search recall only)',
+			'ptilo.tag_dict_target_canonical_label' => 'Target Canonical Tag',
+			'ptilo.tag_dict_save' => 'Save',
+			'ptilo.tag_dict_cancel' => 'Cancel',
+			'ptilo.tag_dict_close' => 'Close',
+			'ptilo.tag_dict_meaning_title' => 'Tag 5-Concept Inspector & Override',
+			'ptilo.tag_dict_concept_raw' => 'Raw Tag',
+			'ptilo.tag_dict_concept_canonical' => 'Canonical Tag',
+			'ptilo.tag_dict_concept_category_posts' => ({required Object category, required Object count}) => '${category} · ${count} works',
+			'ptilo.tag_dict_concept_aliases' => 'Aliases (recall only, never submitted remotely)',
+			'ptilo.tag_dict_concept_translations' => 'Layered Translations',
+			'ptilo.tag_dict_concept_description' => 'Wiki / Description',
+			'ptilo.tag_dict_no_translation_yet' => 'No offline display translation found for this tag yet.',
+			'ptilo.tag_dict_online_lookup_now' => 'Online Lookup',
+			'ptilo.tag_dict_online_opt_in_hint' => 'Privacy guard: online fallback is off by default; tap Online Lookup to fetch.',
+			'ptilo.tag_dict_remove_override' => 'Remove Override',
+			'ptilo.tag_dict_priority_badge' => ({required Object rank, required Object source}) => 'P${rank} · ${source}',
+			'ptilo.bookmark_org_menu_entry' => 'Local Tags & Agent Organize',
+			'ptilo.bookmark_org_library_btn' => 'Organize Bookmarks & Tags',
+			'ptilo.bookmark_org_sheet_title' => 'Bookmark Manager & Agent Workbench',
+			'ptilo.bookmark_org_tab_local' => 'Local Tags',
+			'ptilo.bookmark_org_tab_agent' => 'Agent Organize',
+			'ptilo.bookmark_org_tab_audit' => 'Audit & Rollback',
+			'ptilo.bookmark_org_work_count' => ({required Object count, required Object source}) => '${count} works selected (${source})',
+			'ptilo.bookmark_org_remote_tags_readonly' => 'Remote Site Tags (raw tags only)',
+			'ptilo.bookmark_org_local_tags_title' => 'Private Local Tags (synced in Layer 3, never sent to remote site)',
+			'ptilo.bookmark_org_add_local_hint' => 'Add a local tag (any language)',
+			'ptilo.bookmark_org_add_btn' => 'Add',
+			'ptilo.bookmark_org_empty_tags' => 'No tags yet',
+			'ptilo.bookmark_org_target_scope' => 'Target Scope',
+			'ptilo.bookmark_org_scope_remote_tags' => 'Pixiv Remote Bookmark Tags',
+			'ptilo.bookmark_org_scope_local_tags' => 'Private Local Tags',
+			'ptilo.bookmark_org_scope_remote_favorite' => 'External Remote Favorite',
+			'ptilo.bookmark_org_resolution_mode' => 'Remote Tag Safety Mode',
+			'ptilo.bookmark_org_mode_strict' => 'Strict Raw Tags (blocks display names)',
+			'ptilo.bookmark_org_mode_canonical' => 'Resolve Unique Canonical',
+			'ptilo.bookmark_org_add_tags_input' => 'Tags to add (comma-separated)',
+			'ptilo.bookmark_org_remove_tags_input' => 'Tags to remove (comma-separated)',
+			'ptilo.bookmark_org_preview_plan' => 'Preview Plan (Dry-Run)',
+			'ptilo.bookmark_org_guard_blocked_title' => 'Remote Tag Guard Blocked: Display-only tag detected',
+			'ptilo.bookmark_org_guard_blocked_hint' => 'Translated display names cannot be submitted to remote APIs. Pick a raw candidate or target Private Local Tags.',
+			'ptilo.bookmark_org_guard_candidates' => ({required Object candidates}) => 'Candidate raw tags: ${candidates}',
+			'ptilo.bookmark_org_plan_hash' => ({required Object hash}) => 'Plan Digest: ${hash}',
+			'ptilo.bookmark_org_diff_before' => ({required Object tags}) => 'Before: ${tags}',
+			'ptilo.bookmark_org_diff_after' => ({required Object add, required Object remove}) => 'Resolved add: ${add} · remove: ${remove}',
+			'ptilo.bookmark_org_confirm_checkbox' => 'I reviewed the Dry-Run diff above and authorize execution',
+			'ptilo.bookmark_org_apply_btn' => 'Confirm & Apply Plan',
+			'ptilo.bookmark_org_applied_summary' => ({required Object ok, required Object skip, required Object fail}) => 'Applied: ${ok} succeeded, ${skip} skipped, ${fail} failed',
+			'ptilo.bookmark_org_refresh_logs' => 'Refresh Audit Log',
+			'ptilo.bookmark_org_no_logs' => 'No Agent operation plans recorded yet.',
+			'ptilo.bookmark_org_retry_btn' => 'Retry',
+			'ptilo.bookmark_org_rollback_btn' => 'Rollback',
+			'ptilo.bookmark_org_rollback_done' => ({required Object ok, required Object fail}) => 'Rolled back ${ok} items (${fail} failed)',
 			'novelDownloadStudio.merge' => 'Merge into one',
 			'novelDownloadStudio.individual' => 'Download separately',
 			'novelDownloadStudio.mergeDownload' => 'Download merged book',
@@ -2617,6 +2908,27 @@ extension on TranslationsEnUs {
 			'novelDownloadStudio.failed' => ({required Object error}) => 'Operation failed: ${error}',
 			'novelDownloadStudio.empty' => 'No novels to download',
 			'novelDownloadStudio.retry' => 'Retry',
+			'searchDatePreview.dialogAutoSwitchedNonPremiumTitle' => 'Preview and non-Premium popularity sorts disabled; switched to Newest',
+			'searchDatePreview.dialogAutoSwitchedPreviewTitle' => 'Popularity Preview disabled; switched to Newest',
+			'searchDatePreview.dialogDisabledNonPremiumTitle' => 'Preview and non-Premium popularity sorts are unavailable with date filters',
+			'searchDatePreview.dialogDisabledPreviewTitle' => 'Popularity Preview is unavailable with date filters',
+			'searchDatePreview.dialogDisabledNonPremiumSubtitle' => 'Pixiv\'s preview endpoint ignores post-time filters, and non-Premium accounts cannot sort by popularity; Newest and Oldest remain available.',
+			'searchDatePreview.dialogDisabledPreviewSubtitle' => 'Pixiv\'s preview endpoint ignores post-time filters; standard popularity and date sorts remain available.',
+			'searchDatePreview.disabledPreviewToast' => 'Popularity Preview is unavailable while a post-time filter is active; clear the date filter first',
+			'searchDatePreview.disabledNonPremiumPopularToast' => 'Non-Premium accounts cannot combine this popularity sort with a post-time filter',
+			'searchDatePreview.invalidDateFormat' => 'Invalid date format; use YYYY-MM-DD (e.g. 2026-10-01)',
+			'searchDatePreview.startDateAfterEndDate' => 'Start date cannot be later than end date',
+			'searchDatePreview.dateRangeExceedsOneYear' => 'Pixiv post-time filter range cannot exceed 1 year',
+			'searchDatePreview.resultsPreviewDisabledTitle' => 'Popularity Preview disabled for date search; showing Newest results',
+			'searchDatePreview.resultsPreviewDisabledSubtitle' => 'Pixiv\'s Popularity Preview does not support post-time filters. Clear the date filter to use Preview sorting.',
+			'searchDatePreview.resultsNonPremiumFallbackTitle' => 'Switched to Newest sorting for date-filtered search',
+			'searchDatePreview.resultsNonPremiumFallbackSubtitle' => 'Non-Premium accounts bypass Popularity Preview when filtering by post time so date ranges are respected.',
+			'searchDatePreview.adjustFilters' => 'Adjust Filters',
+			'searchDatePreview.clearDateFilter' => 'Clear Post Time',
+			'searchDatePreview.emptyTitle' => 'No matching works found',
+			'searchDatePreview.emptySubtitle' => 'Try adjusting keywords, switching modes, or relaxing filters',
+			'searchDatePreview.emptyWithDateRange' => ({required Object range}) => 'No matching works found in post-time range "${range}"; try clearing the date filter or relaxing other filters',
+			'searchDatePreview.backToBoard' => 'Back to Board',
 			_ => null,
 		};
 	}

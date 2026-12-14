@@ -113,6 +113,13 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get notConfigured => 'The translation engine is not configured. Configure it in the engine menu and retry.';
 	@override String get credentialSaveFailed => 'Secure storage is unavailable. Credentials only apply to this detail page.';
 	@override String get invalidLocal => 'Enter a local HTTP URL without credentials or query parameters, and a model name.';
+	@override String get carouselDistancePaging => 'Swipe distance multi-page';
+	@override String get carouselDistancePagingHint => 'Off: one screen width flips at most 1 page. On: drag distance flips multiple pages';
+	@override String get carouselDistanceThreshold => 'Swipe distance per page';
+	@override String carouselDistanceThresholdValue({required Object percent}) => '${percent}% width/page';
+	@override String get carouselDistanceFast => '10% Fast';
+	@override String get carouselDistanceDefault => '35% Default';
+	@override String get carouselDistanceOnePerScreen => '100% 1/screen';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -188,6 +195,13 @@ extension on TranslationsEnUs {
 			'ptilo.notConfigured' => 'The translation engine is not configured. Configure it in the engine menu and retry.',
 			'ptilo.credentialSaveFailed' => 'Secure storage is unavailable. Credentials only apply to this detail page.',
 			'ptilo.invalidLocal' => 'Enter a local HTTP URL without credentials or query parameters, and a model name.',
+			'ptilo.carouselDistancePaging' => 'Swipe distance multi-page',
+			'ptilo.carouselDistancePagingHint' => 'Off: one screen width flips at most 1 page. On: drag distance flips multiple pages',
+			'ptilo.carouselDistanceThreshold' => 'Swipe distance per page',
+			'ptilo.carouselDistanceThresholdValue' => ({required Object percent}) => '${percent}% width/page',
+			'ptilo.carouselDistanceFast' => '10% Fast',
+			'ptilo.carouselDistanceDefault' => '35% Default',
+			'ptilo.carouselDistanceOnePerScreen' => '100% 1/screen',
 			_ => null,
 		};
 	}

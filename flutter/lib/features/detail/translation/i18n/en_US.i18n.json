@@ -64,6 +64,13 @@
     "saveFailed": "Could not save detail translation settings.",
     "notConfigured": "The translation engine is not configured. Configure it in the engine menu and retry.",
     "credentialSaveFailed": "Secure storage is unavailable. Credentials only apply to this detail page.",
-    "invalidLocal": "Enter a local HTTP URL without credentials or query parameters, and a model name."
+    "invalidLocal": "Enter a local HTTP URL without credentials or query parameters, and a model name.",
+    "carouselDistancePaging": "Swipe distance multi-page",
+    "carouselDistancePagingHint": "Off: one screen width flips at most 1 page. On: drag distance flips multiple pages",
+    "carouselDistanceThreshold": "Swipe distance per page",
+    "carouselDistanceThresholdValue": "$percent% width/page",
+    "carouselDistanceFast": "10% Fast",
+    "carouselDistanceDefault": "35% Default",
+    "carouselDistanceOnePerScreen": "100% 1/screen"
   }
 }

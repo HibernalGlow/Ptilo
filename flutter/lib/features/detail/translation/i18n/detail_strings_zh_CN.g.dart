@@ -240,6 +240,27 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。'
 	String get invalidLocal => '请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。';
+
+	/// zh-CN: '按滑动距离连续翻页'
+	String get carouselDistancePaging => '按滑动距离连续翻页';
+
+	/// zh-CN: '关闭时滑动一整屏最多翻 1 张；开启后按滑动距离连续翻多张'
+	String get carouselDistancePagingHint => '关闭时滑动一整屏最多翻 1 张；开启后按滑动距离连续翻多张';
+
+	/// zh-CN: '每翻一张所需滑动距离'
+	String get carouselDistanceThreshold => '每翻一张所需滑动距离';
+
+	/// zh-CN: '$percent% 屏宽/张'
+	String carouselDistanceThresholdValue({required Object percent}) => '${percent}% 屏宽/张';
+
+	/// zh-CN: '10% 灵敏'
+	String get carouselDistanceFast => '10% 灵敏';
+
+	/// zh-CN: '35% 默认'
+	String get carouselDistanceDefault => '35% 默认';
+
+	/// zh-CN: '100% 一屏一张'
+	String get carouselDistanceOnePerScreen => '100% 一屏一张';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -315,6 +336,13 @@ extension on Translations {
 			'ptilo.notConfigured' => '翻译引擎尚未配置。请从引擎菜单配置后重试。',
 			'ptilo.credentialSaveFailed' => '无法写入系统安全存储，凭据仅在当前详情页有效。',
 			'ptilo.invalidLocal' => '请填写不含凭据和查询参数的本机 HTTP 地址及模型名称。',
+			'ptilo.carouselDistancePaging' => '按滑动距离连续翻页',
+			'ptilo.carouselDistancePagingHint' => '关闭时滑动一整屏最多翻 1 张；开启后按滑动距离连续翻多张',
+			'ptilo.carouselDistanceThreshold' => '每翻一张所需滑动距离',
+			'ptilo.carouselDistanceThresholdValue' => ({required Object percent}) => '${percent}% 屏宽/张',
+			'ptilo.carouselDistanceFast' => '10% 灵敏',
+			'ptilo.carouselDistanceDefault' => '35% 默认',
+			'ptilo.carouselDistanceOnePerScreen' => '100% 一屏一张',
 			_ => null,
 		};
 	}

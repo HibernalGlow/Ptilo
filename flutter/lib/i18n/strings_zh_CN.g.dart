@@ -43,6 +43,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	// Translations
 	late final Translations$ptilo$zh_CN ptilo = Translations$ptilo$zh_CN.internal(_root);
 	late final Translations$novelDownloadStudio$zh_CN novelDownloadStudio = Translations$novelDownloadStudio$zh_CN.internal(_root);
+	late final Translations$searchDatePreview$zh_CN searchDatePreview = Translations$searchDatePreview$zh_CN.internal(_root);
 }
 
 // Path: ptilo
@@ -443,6 +444,18 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '先恢复上次的画师；只在没有记录或手动刷新时联网'
 	String get recommend_artists_no_refresh_hint => '先恢复上次的画师；只在没有记录或手动刷新时联网';
 
+	/// zh-CN: '关注'
+	String get recommend_artists_follow => '关注';
+
+	/// zh-CN: '折叠已关注画师'
+	String get recommend_artists_collapse_followed => '折叠已关注画师';
+
+	/// zh-CN: '展开已关注画师'
+	String get recommend_artists_expand_followed => '展开已关注画师';
+
+	/// zh-CN: '推荐画师都已关注，可在下方展开查看'
+	String get recommend_artists_all_followed => '推荐画师都已关注，可在下方展开查看';
+
 	/// zh-CN: '自动加载更多推荐'
 	String get recommend_auto_more => '自动加载更多推荐';
 
@@ -728,6 +741,33 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '在信息流与搜索结果中隐藏该作者的作品'
 	String get artist_workspace_mute_description => '在信息流与搜索结果中隐藏该作者的作品';
 
+	/// zh-CN: '跳转 Pixiv'
+	String get artist_open_pixiv => '跳转 Pixiv';
+
+	/// zh-CN: '跳转 Pixiv (UID: $uid)'
+	String artist_open_pixiv_uid({required Object uid}) => '跳转 Pixiv (UID: ${uid})';
+
+	/// zh-CN: '在 Pixiv 搜索该画师'
+	String get artist_search_on_pixiv => '在 Pixiv 搜索该画师';
+
+	/// zh-CN: '关联平台与身份 ID'
+	String get artist_platform_identities => '关联平台与身份 ID';
+
+	/// zh-CN: '暂未采集到其他平台账号，点击上方图标可前往 Pixiv 检索'
+	String get artist_platform_identities_empty => '暂未采集到其他平台账号，点击上方图标可前往 Pixiv 检索';
+
+	/// zh-CN: '已知别名'
+	String get artist_aliases => '已知别名';
+
+	/// zh-CN: '已停用/不活跃'
+	String get artist_platform_inactive => '已停用/不活跃';
+
+	/// zh-CN: '复制平台 ID'
+	String get artist_copy_platform_id => '复制平台 ID';
+
+	/// zh-CN: '已复制 $platform ID：$id'
+	String artist_copied_platform_id({required Object platform, required Object id}) => '已复制 ${platform} ID：${id}';
+
 	/// zh-CN: '作品 API 探测'
 	String get artwork_api_probe => '作品 API 探测';
 
@@ -985,6 +1025,18 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '云同步'
 	String get cloud_sync => '云同步';
+
+	/// zh-CN: '正在云同步…'
+	String get cloud_sync_syncing => '正在云同步…';
+
+	/// zh-CN: '云同步成功'
+	String get cloud_sync_succeeded => '云同步成功';
+
+	/// zh-CN: '云同步失败'
+	String get cloud_sync_failed_short => '云同步失败';
+
+	/// zh-CN: '${ph1} 条待同步'
+	String cloud_sync_pending_n({required Object ph1}) => '${ph1} 条待同步';
 
 	/// zh-CN: '云端同步覆盖了本地设置'
 	String get cloud_sync_overwrote_local_title => '云端同步覆盖了本地设置';
@@ -3787,6 +3839,345 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '切换布局（长按调整密度）'
 	String get preset_gallery_layout_switch_tooltip => '切换布局（长按调整密度）';
+
+	/// zh-CN: '多站点标签词典与手工覆写'
+	String get tag_dict_section_title => '多站点标签词典与手工覆写';
+
+	/// zh-CN: '离线 3 层存储（公共词典 / 锁定覆写 / 别名），支持预设同步、版本回滚与 Pawchive 标签采集'
+	String get tag_dict_section_subtitle => '离线 3 层存储（公共词典 / 锁定覆写 / 别名），支持预设同步、版本回滚与 Pawchive 标签采集';
+
+	/// zh-CN: 'tag dictionary override alias pawchive 标签 词典 覆写 别名 同步 回滚'
+	String get tag_dict_search_keywords => 'tag dictionary override alias pawchive 标签 词典 覆写 别名 同步 回滚';
+
+	/// zh-CN: '标签词典手工覆写/别名/本地标注'
+	String get tag_dict_sync_include_chip => '标签词典手工覆写/别名/本地标注';
+
+	/// zh-CN: '站点词库 $count'
+	String tag_dict_stat_sites({required Object count}) => '站点词库 ${count}';
+
+	/// zh-CN: '手工覆写 $count'
+	String tag_dict_stat_overrides({required Object count}) => '手工覆写 ${count}';
+
+	/// zh-CN: '用户别名 $count'
+	String tag_dict_stat_aliases({required Object count}) => '用户别名 ${count}';
+
+	/// zh-CN: 'Archive 采集 $count'
+	String tag_dict_stat_observed({required Object count}) => 'Archive 采集 ${count}';
+
+	/// zh-CN: '官方推荐预设词库'
+	String get tag_dict_presets_title => '官方推荐预设词库';
+
+	/// zh-CN: '在线同步'
+	String get tag_dict_sync_preset => '在线同步';
+
+	/// zh-CN: '正在下载并校验同步词库…'
+	String get tag_dict_syncing => '正在下载并校验同步词库…';
+
+	/// zh-CN: '本地/自定义导入'
+	String get tag_dict_import_local => '本地/自定义导入';
+
+	/// zh-CN: '版本与回滚'
+	String get tag_dict_versions => '版本与回滚';
+
+	/// zh-CN: '允许在线补充查询未收录标签'
+	String get tag_dict_online_lookup_title => '允许在线补充查询未收录标签';
+
+	/// zh-CN: '默认关闭；仅当离线词典未命中且显式触发时访问 Pixiv Web 翻译接口并写入可清理缓存'
+	String get tag_dict_online_lookup_subtitle => '默认关闭；仅当离线词典未命中且显式触发时访问 Pixiv Web 翻译接口并写入可清理缓存';
+
+	/// zh-CN: '允许端侧/AI 兜底翻译低频标签'
+	String get tag_dict_llm_fallback_title => '允许端侧/AI 兜底翻译低频标签';
+
+	/// zh-CN: '默认关闭；优先级最低，绝不会覆盖社区词典或手工锁定译名'
+	String get tag_dict_llm_fallback_subtitle => '默认关闭；优先级最低，绝不会覆盖社区词典或手工锁定译名';
+
+	/// zh-CN: '查词与检索'
+	String get tag_dict_tab_lookup => '查词与检索';
+
+	/// zh-CN: '手工覆写与别名'
+	String get tag_dict_tab_user_layer => '手工覆写与别名';
+
+	/// zh-CN: 'Archive 采集'
+	String get tag_dict_tab_observed => 'Archive 采集';
+
+	/// zh-CN: '站点命名空间'
+	String get tag_dict_site_label => '站点命名空间';
+
+	/// zh-CN: '子服务 (可选)'
+	String get tag_dict_service_label => '子服务 (可选)';
+
+	/// zh-CN: '输入原始标签、别名或中文译名进行查询'
+	String get tag_dict_query_hint => '输入原始标签、别名或中文译名进行查询';
+
+	/// zh-CN: '查询词条'
+	String get tag_dict_search_action => '查询词条';
+
+	/// zh-CN: '未找到匹配词条，可先同步预设词典或直接查看标签释义卡片新建手工覆写。'
+	String get tag_dict_empty_search => '未找到匹配词条，可先同步预设词典或直接查看标签释义卡片新建手工覆写。';
+
+	/// zh-CN: '手工覆写规则'
+	String get tag_dict_overrides_title => '手工覆写规则';
+
+	/// zh-CN: '用户检索别名'
+	String get tag_dict_aliases_title => '用户检索别名';
+
+	/// zh-CN: '新建覆写'
+	String get tag_dict_add_override => '新建覆写';
+
+	/// zh-CN: '新建别名'
+	String get tag_dict_add_alias => '新建别名';
+
+	/// zh-CN: '编辑'
+	String get tag_dict_edit => '编辑';
+
+	/// zh-CN: '删除'
+	String get tag_dict_delete => '删除';
+
+	/// zh-CN: '已锁定'
+	String get tag_dict_locked_badge => '已锁定';
+
+	/// zh-CN: '未锁定'
+	String get tag_dict_unlocked_badge => '未锁定';
+
+	/// zh-CN: '暂无手工覆写，点击标签菜单「查看中文含义 / 百科解释」即可添加。'
+	String get tag_dict_no_overrides => '暂无手工覆写，点击标签菜单「查看中文含义 / 百科解释」即可添加。';
+
+	/// zh-CN: '暂无自定义别名；别名仅用于搜索召回，不会提交为远端标签。'
+	String get tag_dict_no_aliases => '暂无自定义别名；别名仅用于搜索召回，不会提交为远端标签。';
+
+	/// zh-CN: '被动记录 Pawchive / Kemono 等站点实际出现的帖子标签（按服务严格隔离）。'
+	String get tag_dict_observed_hint => '被动记录 Pawchive / Kemono 等站点实际出现的帖子标签（按服务严格隔离）。';
+
+	/// zh-CN: '当前服务下暂无已采集标签。'
+	String get tag_dict_observed_empty => '当前服务下暂无已采集标签。';
+
+	/// zh-CN: '$count 次出现'
+	String tag_dict_observed_posts({required Object count}) => '${count} 次出现';
+
+	/// zh-CN: '设为覆写'
+	String get tag_dict_create_override_for_tag => '设为覆写';
+
+	/// zh-CN: '导入或同步站点标签词典'
+	String get tag_dict_import_dialog_title => '导入或同步站点标签词典';
+
+	/// zh-CN: '下载路线'
+	String get tag_dict_import_mirror => '下载路线';
+
+	/// zh-CN: '官方直连 / CDN'
+	String get tag_dict_mirror_direct => '官方直连 / CDN';
+
+	/// zh-CN: 'GH-Proxy 镜像'
+	String get tag_dict_mirror_gh_proxy => 'GH-Proxy 镜像';
+
+	/// zh-CN: 'GHFast 镜像'
+	String get tag_dict_mirror_ghfast => 'GHFast 镜像';
+
+	/// zh-CN: '数据格式'
+	String get tag_dict_input_format => '数据格式';
+
+	/// zh-CN: '本地文件路径（可选）'
+	String get tag_dict_local_path => '本地文件路径（可选）';
+
+	/// zh-CN: '自定义下载 URL（可选）'
+	String get tag_dict_custom_url => '自定义下载 URL（可选）';
+
+	/// zh-CN: '词库已激活：$site ($rev) · $rows 条标签'
+	String tag_dict_import_success({required Object site, required Object rev, required Object rows}) => '词库已激活：${site} (${rev}) · ${rows} 条标签';
+
+	/// zh-CN: '词典发布版本与回滚'
+	String get tag_dict_versions_dialog_title => '词典发布版本与回滚';
+
+	/// zh-CN: '当前版本：$rev'
+	String tag_dict_active_rev({required Object rev}) => '当前版本：${rev}';
+
+	/// zh-CN: '回滚到此版本'
+	String get tag_dict_rollback_btn => '回滚到此版本';
+
+	/// zh-CN: '已回滚 $site 至版本 $rev'
+	String tag_dict_rollback_done({required Object site, required Object rev}) => '已回滚 ${site} 至版本 ${rev}';
+
+	/// zh-CN: '尚未导入任何版本化公共词典。'
+	String get tag_dict_no_versions => '尚未导入任何版本化公共词典。';
+
+	/// zh-CN: '编辑手工标签覆写'
+	String get tag_dict_override_dialog_title => '编辑手工标签覆写';
+
+	/// zh-CN: '原始标签 (Raw Tag)'
+	String get tag_dict_raw_tag_label => '原始标签 (Raw Tag)';
+
+	/// zh-CN: '中文显示译名'
+	String get tag_dict_display_name_label => '中文显示译名';
+
+	/// zh-CN: '备注说明 (可选)'
+	String get tag_dict_note_label => '备注说明 (可选)';
+
+	/// zh-CN: '锁定该译名（最高优先级）'
+	String get tag_dict_lock_override_title => '锁定该译名（最高优先级）';
+
+	/// zh-CN: '启用后公共词典更新或在线查询都不会覆盖你的手工翻译'
+	String get tag_dict_lock_override_subtitle => '启用后公共词典更新或在线查询都不会覆盖你的手工翻译';
+
+	/// zh-CN: '新增标签检索别名'
+	String get tag_dict_alias_dialog_title => '新增标签检索别名';
+
+	/// zh-CN: '别名关键词 (仅用于检索)'
+	String get tag_dict_alias_label => '别名关键词 (仅用于检索)';
+
+	/// zh-CN: '指向规范标签 (Canonical Tag)'
+	String get tag_dict_target_canonical_label => '指向规范标签 (Canonical Tag)';
+
+	/// zh-CN: '保存'
+	String get tag_dict_save => '保存';
+
+	/// zh-CN: '取消'
+	String get tag_dict_cancel => '取消';
+
+	/// zh-CN: '关闭'
+	String get tag_dict_close => '关闭';
+
+	/// zh-CN: '标签五概念百科与覆写'
+	String get tag_dict_meaning_title => '标签五概念百科与覆写';
+
+	/// zh-CN: '原始标签 Raw Tag'
+	String get tag_dict_concept_raw => '原始标签 Raw Tag';
+
+	/// zh-CN: '规范标签 Canonical Tag'
+	String get tag_dict_concept_canonical => '规范标签 Canonical Tag';
+
+	/// zh-CN: '$category · $count 作品'
+	String tag_dict_concept_category_posts({required Object category, required Object count}) => '${category} · ${count} 作品';
+
+	/// zh-CN: '别名 (仅召回，不提交远端)'
+	String get tag_dict_concept_aliases => '别名 (仅召回，不提交远端)';
+
+	/// zh-CN: '多来源译名列表'
+	String get tag_dict_concept_translations => '多来源译名列表';
+
+	/// zh-CN: '百科释义 / 说明'
+	String get tag_dict_concept_description => '百科释义 / 说明';
+
+	/// zh-CN: '离线词典暂未收录该标签的中文译名。'
+	String get tag_dict_no_translation_yet => '离线词典暂未收录该标签的中文译名。';
+
+	/// zh-CN: '在线补充查询'
+	String get tag_dict_online_lookup_now => '在线补充查询';
+
+	/// zh-CN: '隐私保护：当前在线补充默认关闭，点击「在线补充查询」才发起请求。'
+	String get tag_dict_online_opt_in_hint => '隐私保护：当前在线补充默认关闭，点击「在线补充查询」才发起请求。';
+
+	/// zh-CN: '移除覆写'
+	String get tag_dict_remove_override => '移除覆写';
+
+	/// zh-CN: 'P$rank · $source'
+	String tag_dict_priority_badge({required Object rank, required Object source}) => 'P${rank} · ${source}';
+
+	/// zh-CN: '本地标注与 Agent 整理'
+	String get bookmark_org_menu_entry => '本地标注与 Agent 整理';
+
+	/// zh-CN: '整理收藏与标签'
+	String get bookmark_org_library_btn => '整理收藏与标签';
+
+	/// zh-CN: '收藏管理与 Agent 整理工作台'
+	String get bookmark_org_sheet_title => '收藏管理与 Agent 整理工作台';
+
+	/// zh-CN: '本地私有标签'
+	String get bookmark_org_tab_local => '本地私有标签';
+
+	/// zh-CN: 'Agent 批量整理'
+	String get bookmark_org_tab_agent => 'Agent 批量整理';
+
+	/// zh-CN: '审计日志与回滚'
+	String get bookmark_org_tab_audit => '审计日志与回滚';
+
+	/// zh-CN: '已选 $count 项作品 ($source)'
+	String bookmark_org_work_count({required Object count, required Object source}) => '已选 ${count} 项作品 (${source})';
+
+	/// zh-CN: '远端站点标签（只读提交，仅使用原始标签）'
+	String get bookmark_org_remote_tags_readonly => '远端站点标签（只读提交，仅使用原始标签）';
+
+	/// zh-CN: '本地私有标签（跨设备云同步，不上传站点）'
+	String get bookmark_org_local_tags_title => '本地私有标签（跨设备云同步，不上传站点）';
+
+	/// zh-CN: '输入新增本地标签（支持中文或英文短语）'
+	String get bookmark_org_add_local_hint => '输入新增本地标签（支持中文或英文短语）';
+
+	/// zh-CN: '添加'
+	String get bookmark_org_add_btn => '添加';
+
+	/// zh-CN: '暂无标签'
+	String get bookmark_org_empty_tags => '暂无标签';
+
+	/// zh-CN: '作用范围'
+	String get bookmark_org_target_scope => '作用范围';
+
+	/// zh-CN: 'Pixiv 远端收藏标签'
+	String get bookmark_org_scope_remote_tags => 'Pixiv 远端收藏标签';
+
+	/// zh-CN: '本地私有标签'
+	String get bookmark_org_scope_local_tags => '本地私有标签';
+
+	/// zh-CN: '外站远端收藏状态'
+	String get bookmark_org_scope_remote_favorite => '外站远端收藏状态';
+
+	/// zh-CN: '远端标签安全解析策略'
+	String get bookmark_org_resolution_mode => '远端标签安全解析策略';
+
+	/// zh-CN: '严格原始标签 (阻止中文译名)'
+	String get bookmark_org_mode_strict => '严格原始标签 (阻止中文译名)';
+
+	/// zh-CN: '唯一反查规范标签'
+	String get bookmark_org_mode_canonical => '唯一反查规范标签';
+
+	/// zh-CN: '计划添加标签（逗号分隔）'
+	String get bookmark_org_add_tags_input => '计划添加标签（逗号分隔）';
+
+	/// zh-CN: '计划移除标签（逗号分隔）'
+	String get bookmark_org_remove_tags_input => '计划移除标签（逗号分隔）';
+
+	/// zh-CN: '生成预览计划 (Dry-Run)'
+	String get bookmark_org_preview_plan => '生成预览计划 (Dry-Run)';
+
+	/// zh-CN: '远端标签防护已拦截：检测到未解析的展示译名'
+	String get bookmark_org_guard_blocked_title => '远端标签防护已拦截：检测到未解析的展示译名';
+
+	/// zh-CN: '展示译名不可直接提交至站点收藏接口；请改用候选原始标签或切换至「本地私有标签」。'
+	String get bookmark_org_guard_blocked_hint => '展示译名不可直接提交至站点收藏接口；请改用候选原始标签或切换至「本地私有标签」。';
+
+	/// zh-CN: '候选原始标签：$candidates'
+	String bookmark_org_guard_candidates({required Object candidates}) => '候选原始标签：${candidates}';
+
+	/// zh-CN: '计划校验摘要：$hash'
+	String bookmark_org_plan_hash({required Object hash}) => '计划校验摘要：${hash}';
+
+	/// zh-CN: '变更前：$tags'
+	String bookmark_org_diff_before({required Object tags}) => '变更前：${tags}';
+
+	/// zh-CN: '计划新增：$add · 计划移除：$remove'
+	String bookmark_org_diff_after({required Object add, required Object remove}) => '计划新增：${add} · 计划移除：${remove}';
+
+	/// zh-CN: '我已核对以上 Dry-Run 差异，授权核心按此计划执行变更'
+	String get bookmark_org_confirm_checkbox => '我已核对以上 Dry-Run 差异，授权核心按此计划执行变更';
+
+	/// zh-CN: '确认并执行计划'
+	String get bookmark_org_apply_btn => '确认并执行计划';
+
+	/// zh-CN: '执行完成：成功 $ok，幂等跳过 $skip，失败 $fail'
+	String bookmark_org_applied_summary({required Object ok, required Object skip, required Object fail}) => '执行完成：成功 ${ok}，幂等跳过 ${skip}，失败 ${fail}';
+
+	/// zh-CN: '刷新审计记录'
+	String get bookmark_org_refresh_logs => '刷新审计记录';
+
+	/// zh-CN: '暂无 Agent 整理执行记录。'
+	String get bookmark_org_no_logs => '暂无 Agent 整理执行记录。';
+
+	/// zh-CN: '重试'
+	String get bookmark_org_retry_btn => '重试';
+
+	/// zh-CN: '一键回滚'
+	String get bookmark_org_rollback_btn => '一键回滚';
+
+	/// zh-CN: '回滚完成：已恢复 $ok 项（失败 $fail）'
+	String bookmark_org_rollback_done({required Object ok, required Object fail}) => '回滚完成：已恢复 ${ok} 项（失败 ${fail}）';
 }
 
 // Path: novelDownloadStudio
@@ -3877,6 +4268,78 @@ class Translations$novelDownloadStudio$zh_CN {
 
 	/// zh-CN: '重试'
 	String get retry => '重试';
+}
+
+// Path: searchDatePreview
+class Translations$searchDatePreview$zh_CN {
+	Translations$searchDatePreview$zh_CN.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh-CN: '已自动禁用预览与非会员热度排序，并切换为「最新」'
+	String get dialogAutoSwitchedNonPremiumTitle => '已自动禁用预览与非会员热度排序，并切换为「最新」';
+
+	/// zh-CN: '已自动禁用「预览」，并切换为「最新」'
+	String get dialogAutoSwitchedPreviewTitle => '已自动禁用「预览」，并切换为「最新」';
+
+	/// zh-CN: '按日期筛选时已禁用「预览」及非会员热度排序'
+	String get dialogDisabledNonPremiumTitle => '按日期筛选时已禁用「预览」及非会员热度排序';
+
+	/// zh-CN: '按日期筛选时已禁用「预览」'
+	String get dialogDisabledPreviewTitle => '按日期筛选时已禁用「预览」';
+
+	/// zh-CN: 'Pixiv 热度预览接口不支持投稿时间过滤，且非会员无法使用按热度/男女性向排序；已保留「最新」与「最早」排序。'
+	String get dialogDisabledNonPremiumSubtitle => 'Pixiv 热度预览接口不支持投稿时间过滤，且非会员无法使用按热度/男女性向排序；已保留「最新」与「最早」排序。';
+
+	/// zh-CN: 'Pixiv 热度预览接口不支持投稿时间过滤，已保留标准热度与时间排序。'
+	String get dialogDisabledPreviewSubtitle => 'Pixiv 热度预览接口不支持投稿时间过滤，已保留标准热度与时间排序。';
+
+	/// zh-CN: '按投稿时间筛选时不支持「预览」，请先将投稿时间设为不限'
+	String get disabledPreviewToast => '按投稿时间筛选时不支持「预览」，请先将投稿时间设为不限';
+
+	/// zh-CN: '按投稿时间筛选时，非会员账户不支持该热度排序，已改为使用时间排序'
+	String get disabledNonPremiumPopularToast => '按投稿时间筛选时，非会员账户不支持该热度排序，已改为使用时间排序';
+
+	/// zh-CN: '日期格式无效，请使用 YYYY-MM-DD（例如 2026-10-01）'
+	String get invalidDateFormat => '日期格式无效，请使用 YYYY-MM-DD（例如 2026-10-01）';
+
+	/// zh-CN: '开始日期不能晚于结束日期'
+	String get startDateAfterEndDate => '开始日期不能晚于结束日期';
+
+	/// zh-CN: 'Pixiv 搜索的投稿时间跨度不能超过 1 年'
+	String get dateRangeExceedsOneYear => 'Pixiv 搜索的投稿时间跨度不能超过 1 年';
+
+	/// zh-CN: '已自动屏蔽「预览」，改为按「最新」排序搜索'
+	String get resultsPreviewDisabledTitle => '已自动屏蔽「预览」，改为按「最新」排序搜索';
+
+	/// zh-CN: 'Pixiv 热度预览不支持按投稿时间筛选；如需使用预览排序，请先清除投稿时间限制。'
+	String get resultsPreviewDisabledSubtitle => 'Pixiv 热度预览不支持按投稿时间筛选；如需使用预览排序，请先清除投稿时间限制。';
+
+	/// zh-CN: '按日期筛选时已自动切换为「最新」排序'
+	String get resultsNonPremiumFallbackTitle => '按日期筛选时已自动切换为「最新」排序';
+
+	/// zh-CN: '当前非会员账号在使用投稿时间筛选时会自动绕过热度预览接口，避免日期筛选失效。'
+	String get resultsNonPremiumFallbackSubtitle => '当前非会员账号在使用投稿时间筛选时会自动绕过热度预览接口，避免日期筛选失效。';
+
+	/// zh-CN: '调整筛选'
+	String get adjustFilters => '调整筛选';
+
+	/// zh-CN: '清除投稿时间'
+	String get clearDateFilter => '清除投稿时间';
+
+	/// zh-CN: '没有找到符合条件的作品'
+	String get emptyTitle => '没有找到符合条件的作品';
+
+	/// zh-CN: '试试调整关键词、切换搜索模式或放宽筛选条件'
+	String get emptySubtitle => '试试调整关键词、切换搜索模式或放宽筛选条件';
+
+	/// zh-CN: '当前限定投稿时间「$range」下暂无匹配结果；可清除投稿时间或放宽筛选后重试'
+	String emptyWithDateRange({required Object range}) => '当前限定投稿时间「${range}」下暂无匹配结果；可清除投稿时间或放宽筛选后重试';
+
+	/// zh-CN: '返回小组件看板'
+	String get backToBoard => '返回小组件看板';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -4017,6 +4480,10 @@ extension on Translations {
 			'ptilo.recommend_artists' => '推荐画师',
 			'ptilo.recommend_artists_no_refresh' => '进入动态时不自动刷新推荐画师',
 			'ptilo.recommend_artists_no_refresh_hint' => '先恢复上次的画师；只在没有记录或手动刷新时联网',
+			'ptilo.recommend_artists_follow' => '关注',
+			'ptilo.recommend_artists_collapse_followed' => '折叠已关注画师',
+			'ptilo.recommend_artists_expand_followed' => '展开已关注画师',
+			'ptilo.recommend_artists_all_followed' => '推荐画师都已关注，可在下方展开查看',
 			'ptilo.recommend_auto_more' => '自动加载更多推荐',
 			'ptilo.recommend_auto_more_hint' => '滚动接近列表底部时继续加载',
 			'ptilo.recommend_novels' => '推荐小说',
@@ -4112,6 +4579,15 @@ extension on Translations {
 			'ptilo.artist_workspace_website' => '个人网站',
 			'ptilo.artist_workspace_mute' => '屏蔽该作者的作品',
 			'ptilo.artist_workspace_mute_description' => '在信息流与搜索结果中隐藏该作者的作品',
+			'ptilo.artist_open_pixiv' => '跳转 Pixiv',
+			'ptilo.artist_open_pixiv_uid' => ({required Object uid}) => '跳转 Pixiv (UID: ${uid})',
+			'ptilo.artist_search_on_pixiv' => '在 Pixiv 搜索该画师',
+			'ptilo.artist_platform_identities' => '关联平台与身份 ID',
+			'ptilo.artist_platform_identities_empty' => '暂未采集到其他平台账号，点击上方图标可前往 Pixiv 检索',
+			'ptilo.artist_aliases' => '已知别名',
+			'ptilo.artist_platform_inactive' => '已停用/不活跃',
+			'ptilo.artist_copy_platform_id' => '复制平台 ID',
+			'ptilo.artist_copied_platform_id' => ({required Object platform, required Object id}) => '已复制 ${platform} ID：${id}',
 			'ptilo.artwork_api_probe' => '作品 API 探测',
 			'ptilo.artwork_api_probe_illustid' => ({required Object ph1}) => '作品 API 探测 · #${ph1}',
 			'ptilo.artwork_comment_danmaku_sources_spam_filter' => '作品评论弹幕数据源与垃圾过滤',
@@ -4198,6 +4674,10 @@ extension on Translations {
 			'ptilo.cloud_bookmark' => '云端收藏',
 			'ptilo.cloud_bookmarks_bookmarked_length' => ({required Object ph1}) => '云端收藏 (${ph1})',
 			'ptilo.cloud_sync' => '云同步',
+			'ptilo.cloud_sync_syncing' => '正在云同步…',
+			'ptilo.cloud_sync_succeeded' => '云同步成功',
+			'ptilo.cloud_sync_failed_short' => '云同步失败',
+			'ptilo.cloud_sync_pending_n' => ({required Object ph1}) => '${ph1} 条待同步',
 			'ptilo.cloud_sync_overwrote_local_title' => '云端同步覆盖了本地设置',
 			'ptilo.cloud_sync_overwrote_local_detail' => ({required Object ph1, required Object ph2}) => '${ph1} 等 ${ph2} 项已被云端值替换（冲突策略：以云端为准）',
 			'ptilo.notify_merged_suffix' => ({required Object ph1}) => '，另有 ${ph1} 次同类提示',
@@ -4382,6 +4862,8 @@ extension on Translations {
 			'ptilo.filter_ai_generated_artworks_in_place' => '列表就地过滤 AI 生成作品',
 			'ptilo.filter_field_name_or_type' => '筛选字段名或类型...',
 			'ptilo.finish_layout' => '完成布局',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.finish_recording' => '完成录制',
 			'ptilo.finish_sign_in' => '完成登录',
 			'ptilo.floating_center' => '悬浮居中',
@@ -4399,8 +4881,6 @@ extension on Translations {
 			'ptilo.following_feed_loaded_controller_activefollowinglist_length' => ({required Object ph1}) => '已载入关注流作品：${ph1} 项',
 			'ptilo.follows_the_pixez_flutter_adr_0010_routing_policy' => '遵循 PixEz-Flutter / ADR-0010 路由策略',
 			'ptilo.fontsize_sp_grid_wheel' => ({required Object ph1}) => '${ph1}sp · 九宫格与轮盘',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.footprint_history_bookmarks_bookmarked_filter' => '足迹历史、收藏与已收藏过滤',
 			'ptilo.footprints_bookmarks' => '足迹与收藏',
 			'ptilo.for_artwork_titles_artist_names_tags_and_comments_supports_direct_replacement_or_bilingual_comparison' => '针对作品标题、画师名、标签与评论，支持直接替换或双语对照',
@@ -4896,6 +5376,8 @@ extension on Translations {
 			'ptilo.tab_me' => '我的',
 			'ptilo.tab_downloads' => '下载',
 			'ptilo.tab_settings' => '设置',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.network_direct_2' => '网络与直连',
 			'ptilo.proxy_free_direct_ech_quic_doh_image_host_mirrors_and_network_diagnostics' => '免代理直连、ECH/QUIC、DoH、图床镜像与网络诊断',
 			'ptilo.multi_source_booru_2' => '多图源与 Booru',
@@ -4913,8 +5395,6 @@ extension on Translations {
 			'ptilo.reader_controls' => '阅读器与操作',
 			'ptilo.multi_image_viewer_engine_reading_direction_action_bindings_and_novel_reader_typography' => '多图查看引擎、阅读方向、操作绑定与小说阅读器排版',
 			'ptilo.browse_filter_2' => '浏览与过滤',
-			_ => null,
-		} ?? switch (path) {
 			'ptilo.footprint_history_private_bookmarks_bookmarked_filter_waterfall_checkpoint_memory_and_novel_comment_filter' => '足迹历史、私密收藏、已收藏过滤、瀑布流断点记忆与小说评论过滤',
 			'ptilo.quick_review_2' => '快速回顾',
 			'ptilo.browse_layout_artwork_source_unread_filter_batch_size_and_read_record_reset' => '浏览布局、作品来源、未读过滤、批次数量与已读记录重置',
@@ -5136,6 +5616,119 @@ extension on Translations {
 			'ptilo.preset_gallery_collected' => ({required Object ph1}) => '已采集 ${ph1} 篇',
 			'ptilo.preset_gallery_layout_switch' => '切换布局',
 			'ptilo.preset_gallery_layout_switch_tooltip' => '切换布局（长按调整密度）',
+			'ptilo.tag_dict_section_title' => '多站点标签词典与手工覆写',
+			'ptilo.tag_dict_section_subtitle' => '离线 3 层存储（公共词典 / 锁定覆写 / 别名），支持预设同步、版本回滚与 Pawchive 标签采集',
+			'ptilo.tag_dict_search_keywords' => 'tag dictionary override alias pawchive 标签 词典 覆写 别名 同步 回滚',
+			'ptilo.tag_dict_sync_include_chip' => '标签词典手工覆写/别名/本地标注',
+			'ptilo.tag_dict_stat_sites' => ({required Object count}) => '站点词库 ${count}',
+			'ptilo.tag_dict_stat_overrides' => ({required Object count}) => '手工覆写 ${count}',
+			'ptilo.tag_dict_stat_aliases' => ({required Object count}) => '用户别名 ${count}',
+			'ptilo.tag_dict_stat_observed' => ({required Object count}) => 'Archive 采集 ${count}',
+			'ptilo.tag_dict_presets_title' => '官方推荐预设词库',
+			'ptilo.tag_dict_sync_preset' => '在线同步',
+			'ptilo.tag_dict_syncing' => '正在下载并校验同步词库…',
+			'ptilo.tag_dict_import_local' => '本地/自定义导入',
+			'ptilo.tag_dict_versions' => '版本与回滚',
+			'ptilo.tag_dict_online_lookup_title' => '允许在线补充查询未收录标签',
+			'ptilo.tag_dict_online_lookup_subtitle' => '默认关闭；仅当离线词典未命中且显式触发时访问 Pixiv Web 翻译接口并写入可清理缓存',
+			'ptilo.tag_dict_llm_fallback_title' => '允许端侧/AI 兜底翻译低频标签',
+			'ptilo.tag_dict_llm_fallback_subtitle' => '默认关闭；优先级最低，绝不会覆盖社区词典或手工锁定译名',
+			'ptilo.tag_dict_tab_lookup' => '查词与检索',
+			'ptilo.tag_dict_tab_user_layer' => '手工覆写与别名',
+			'ptilo.tag_dict_tab_observed' => 'Archive 采集',
+			'ptilo.tag_dict_site_label' => '站点命名空间',
+			'ptilo.tag_dict_service_label' => '子服务 (可选)',
+			'ptilo.tag_dict_query_hint' => '输入原始标签、别名或中文译名进行查询',
+			'ptilo.tag_dict_search_action' => '查询词条',
+			'ptilo.tag_dict_empty_search' => '未找到匹配词条，可先同步预设词典或直接查看标签释义卡片新建手工覆写。',
+			'ptilo.tag_dict_overrides_title' => '手工覆写规则',
+			'ptilo.tag_dict_aliases_title' => '用户检索别名',
+			'ptilo.tag_dict_add_override' => '新建覆写',
+			'ptilo.tag_dict_add_alias' => '新建别名',
+			'ptilo.tag_dict_edit' => '编辑',
+			'ptilo.tag_dict_delete' => '删除',
+			'ptilo.tag_dict_locked_badge' => '已锁定',
+			'ptilo.tag_dict_unlocked_badge' => '未锁定',
+			'ptilo.tag_dict_no_overrides' => '暂无手工覆写，点击标签菜单「查看中文含义 / 百科解释」即可添加。',
+			'ptilo.tag_dict_no_aliases' => '暂无自定义别名；别名仅用于搜索召回，不会提交为远端标签。',
+			'ptilo.tag_dict_observed_hint' => '被动记录 Pawchive / Kemono 等站点实际出现的帖子标签（按服务严格隔离）。',
+			'ptilo.tag_dict_observed_empty' => '当前服务下暂无已采集标签。',
+			'ptilo.tag_dict_observed_posts' => ({required Object count}) => '${count} 次出现',
+			'ptilo.tag_dict_create_override_for_tag' => '设为覆写',
+			'ptilo.tag_dict_import_dialog_title' => '导入或同步站点标签词典',
+			'ptilo.tag_dict_import_mirror' => '下载路线',
+			'ptilo.tag_dict_mirror_direct' => '官方直连 / CDN',
+			'ptilo.tag_dict_mirror_gh_proxy' => 'GH-Proxy 镜像',
+			'ptilo.tag_dict_mirror_ghfast' => 'GHFast 镜像',
+			'ptilo.tag_dict_input_format' => '数据格式',
+			'ptilo.tag_dict_local_path' => '本地文件路径（可选）',
+			'ptilo.tag_dict_custom_url' => '自定义下载 URL（可选）',
+			'ptilo.tag_dict_import_success' => ({required Object site, required Object rev, required Object rows}) => '词库已激活：${site} (${rev}) · ${rows} 条标签',
+			'ptilo.tag_dict_versions_dialog_title' => '词典发布版本与回滚',
+			'ptilo.tag_dict_active_rev' => ({required Object rev}) => '当前版本：${rev}',
+			'ptilo.tag_dict_rollback_btn' => '回滚到此版本',
+			'ptilo.tag_dict_rollback_done' => ({required Object site, required Object rev}) => '已回滚 ${site} 至版本 ${rev}',
+			'ptilo.tag_dict_no_versions' => '尚未导入任何版本化公共词典。',
+			'ptilo.tag_dict_override_dialog_title' => '编辑手工标签覆写',
+			'ptilo.tag_dict_raw_tag_label' => '原始标签 (Raw Tag)',
+			'ptilo.tag_dict_display_name_label' => '中文显示译名',
+			'ptilo.tag_dict_note_label' => '备注说明 (可选)',
+			'ptilo.tag_dict_lock_override_title' => '锁定该译名（最高优先级）',
+			'ptilo.tag_dict_lock_override_subtitle' => '启用后公共词典更新或在线查询都不会覆盖你的手工翻译',
+			'ptilo.tag_dict_alias_dialog_title' => '新增标签检索别名',
+			'ptilo.tag_dict_alias_label' => '别名关键词 (仅用于检索)',
+			'ptilo.tag_dict_target_canonical_label' => '指向规范标签 (Canonical Tag)',
+			'ptilo.tag_dict_save' => '保存',
+			'ptilo.tag_dict_cancel' => '取消',
+			'ptilo.tag_dict_close' => '关闭',
+			'ptilo.tag_dict_meaning_title' => '标签五概念百科与覆写',
+			'ptilo.tag_dict_concept_raw' => '原始标签 Raw Tag',
+			'ptilo.tag_dict_concept_canonical' => '规范标签 Canonical Tag',
+			'ptilo.tag_dict_concept_category_posts' => ({required Object category, required Object count}) => '${category} · ${count} 作品',
+			'ptilo.tag_dict_concept_aliases' => '别名 (仅召回，不提交远端)',
+			'ptilo.tag_dict_concept_translations' => '多来源译名列表',
+			'ptilo.tag_dict_concept_description' => '百科释义 / 说明',
+			'ptilo.tag_dict_no_translation_yet' => '离线词典暂未收录该标签的中文译名。',
+			'ptilo.tag_dict_online_lookup_now' => '在线补充查询',
+			'ptilo.tag_dict_online_opt_in_hint' => '隐私保护：当前在线补充默认关闭，点击「在线补充查询」才发起请求。',
+			'ptilo.tag_dict_remove_override' => '移除覆写',
+			'ptilo.tag_dict_priority_badge' => ({required Object rank, required Object source}) => 'P${rank} · ${source}',
+			'ptilo.bookmark_org_menu_entry' => '本地标注与 Agent 整理',
+			'ptilo.bookmark_org_library_btn' => '整理收藏与标签',
+			'ptilo.bookmark_org_sheet_title' => '收藏管理与 Agent 整理工作台',
+			'ptilo.bookmark_org_tab_local' => '本地私有标签',
+			'ptilo.bookmark_org_tab_agent' => 'Agent 批量整理',
+			'ptilo.bookmark_org_tab_audit' => '审计日志与回滚',
+			'ptilo.bookmark_org_work_count' => ({required Object count, required Object source}) => '已选 ${count} 项作品 (${source})',
+			'ptilo.bookmark_org_remote_tags_readonly' => '远端站点标签（只读提交，仅使用原始标签）',
+			'ptilo.bookmark_org_local_tags_title' => '本地私有标签（跨设备云同步，不上传站点）',
+			'ptilo.bookmark_org_add_local_hint' => '输入新增本地标签（支持中文或英文短语）',
+			'ptilo.bookmark_org_add_btn' => '添加',
+			'ptilo.bookmark_org_empty_tags' => '暂无标签',
+			'ptilo.bookmark_org_target_scope' => '作用范围',
+			'ptilo.bookmark_org_scope_remote_tags' => 'Pixiv 远端收藏标签',
+			'ptilo.bookmark_org_scope_local_tags' => '本地私有标签',
+			'ptilo.bookmark_org_scope_remote_favorite' => '外站远端收藏状态',
+			'ptilo.bookmark_org_resolution_mode' => '远端标签安全解析策略',
+			'ptilo.bookmark_org_mode_strict' => '严格原始标签 (阻止中文译名)',
+			'ptilo.bookmark_org_mode_canonical' => '唯一反查规范标签',
+			'ptilo.bookmark_org_add_tags_input' => '计划添加标签（逗号分隔）',
+			'ptilo.bookmark_org_remove_tags_input' => '计划移除标签（逗号分隔）',
+			'ptilo.bookmark_org_preview_plan' => '生成预览计划 (Dry-Run)',
+			'ptilo.bookmark_org_guard_blocked_title' => '远端标签防护已拦截：检测到未解析的展示译名',
+			'ptilo.bookmark_org_guard_blocked_hint' => '展示译名不可直接提交至站点收藏接口；请改用候选原始标签或切换至「本地私有标签」。',
+			'ptilo.bookmark_org_guard_candidates' => ({required Object candidates}) => '候选原始标签：${candidates}',
+			'ptilo.bookmark_org_plan_hash' => ({required Object hash}) => '计划校验摘要：${hash}',
+			'ptilo.bookmark_org_diff_before' => ({required Object tags}) => '变更前：${tags}',
+			'ptilo.bookmark_org_diff_after' => ({required Object add, required Object remove}) => '计划新增：${add} · 计划移除：${remove}',
+			'ptilo.bookmark_org_confirm_checkbox' => '我已核对以上 Dry-Run 差异，授权核心按此计划执行变更',
+			'ptilo.bookmark_org_apply_btn' => '确认并执行计划',
+			'ptilo.bookmark_org_applied_summary' => ({required Object ok, required Object skip, required Object fail}) => '执行完成：成功 ${ok}，幂等跳过 ${skip}，失败 ${fail}',
+			'ptilo.bookmark_org_refresh_logs' => '刷新审计记录',
+			'ptilo.bookmark_org_no_logs' => '暂无 Agent 整理执行记录。',
+			'ptilo.bookmark_org_retry_btn' => '重试',
+			'ptilo.bookmark_org_rollback_btn' => '一键回滚',
+			'ptilo.bookmark_org_rollback_done' => ({required Object ok, required Object fail}) => '回滚完成：已恢复 ${ok} 项（失败 ${fail}）',
 			'novelDownloadStudio.merge' => '合并为一本',
 			'novelDownloadStudio.individual' => '逐篇下载',
 			'novelDownloadStudio.mergeDownload' => '合并下载',
@@ -5163,6 +5756,27 @@ extension on Translations {
 			'novelDownloadStudio.failed' => ({required Object error}) => '操作失败：${error}',
 			'novelDownloadStudio.empty' => '没有可下载的小说',
 			'novelDownloadStudio.retry' => '重试',
+			'searchDatePreview.dialogAutoSwitchedNonPremiumTitle' => '已自动禁用预览与非会员热度排序，并切换为「最新」',
+			'searchDatePreview.dialogAutoSwitchedPreviewTitle' => '已自动禁用「预览」，并切换为「最新」',
+			'searchDatePreview.dialogDisabledNonPremiumTitle' => '按日期筛选时已禁用「预览」及非会员热度排序',
+			'searchDatePreview.dialogDisabledPreviewTitle' => '按日期筛选时已禁用「预览」',
+			'searchDatePreview.dialogDisabledNonPremiumSubtitle' => 'Pixiv 热度预览接口不支持投稿时间过滤，且非会员无法使用按热度/男女性向排序；已保留「最新」与「最早」排序。',
+			'searchDatePreview.dialogDisabledPreviewSubtitle' => 'Pixiv 热度预览接口不支持投稿时间过滤，已保留标准热度与时间排序。',
+			'searchDatePreview.disabledPreviewToast' => '按投稿时间筛选时不支持「预览」，请先将投稿时间设为不限',
+			'searchDatePreview.disabledNonPremiumPopularToast' => '按投稿时间筛选时，非会员账户不支持该热度排序，已改为使用时间排序',
+			'searchDatePreview.invalidDateFormat' => '日期格式无效，请使用 YYYY-MM-DD（例如 2026-10-01）',
+			'searchDatePreview.startDateAfterEndDate' => '开始日期不能晚于结束日期',
+			'searchDatePreview.dateRangeExceedsOneYear' => 'Pixiv 搜索的投稿时间跨度不能超过 1 年',
+			'searchDatePreview.resultsPreviewDisabledTitle' => '已自动屏蔽「预览」，改为按「最新」排序搜索',
+			'searchDatePreview.resultsPreviewDisabledSubtitle' => 'Pixiv 热度预览不支持按投稿时间筛选；如需使用预览排序，请先清除投稿时间限制。',
+			'searchDatePreview.resultsNonPremiumFallbackTitle' => '按日期筛选时已自动切换为「最新」排序',
+			'searchDatePreview.resultsNonPremiumFallbackSubtitle' => '当前非会员账号在使用投稿时间筛选时会自动绕过热度预览接口，避免日期筛选失效。',
+			'searchDatePreview.adjustFilters' => '调整筛选',
+			'searchDatePreview.clearDateFilter' => '清除投稿时间',
+			'searchDatePreview.emptyTitle' => '没有找到符合条件的作品',
+			'searchDatePreview.emptySubtitle' => '试试调整关键词、切换搜索模式或放宽筛选条件',
+			'searchDatePreview.emptyWithDateRange' => ({required Object range}) => '当前限定投稿时间「${range}」下暂无匹配结果；可清除投稿时间或放宽筛选后重试',
+			'searchDatePreview.backToBoard' => '返回小组件看板',
 			_ => null,
 		};
 	}
