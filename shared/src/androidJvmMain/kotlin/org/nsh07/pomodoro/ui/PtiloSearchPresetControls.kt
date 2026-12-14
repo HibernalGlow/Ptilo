@@ -435,11 +435,23 @@ internal fun SaveOrUpdatePresetDialog(
             }
         }.joinToString(" · ").take(42)
     }
-    var updateExisting by remember(existingPresets.isNotEmpty(), activePresetId) {
-        mutableStateOf(activePresetId != null && existingPresets.any { it.id == activePresetId })
+    // 仅当当前关键词与筛选条件已经完整落在某个预设组合里时才默认“更新已有”；
+    // 用户改了标签/关键词组合后应默认新建，避免误覆盖无关预设。
+    val matchedPreset = remember(query, effectiveFilter, existingPresets) {
+        val trimmedQuery = query.trim()
+        existingPresets.firstOrNull { preset ->
+            preset.query.trim() == trimmedQuery && filterFromSearchPreset(preset) == effectiveFilter
+        }
     }
-    var selectedTargetId by remember(existingPresets, activePresetId) {
-        mutableStateOf(activePresetId?.takeIf { id -> existingPresets.any { it.id == id } } ?: existingPresets.firstOrNull()?.id)
+    var updateExisting by remember(matchedPreset?.id, existingPresets.isNotEmpty()) {
+        mutableStateOf(matchedPreset != null)
+    }
+    var selectedTargetId by remember(existingPresets, activePresetId, matchedPreset?.id) {
+        mutableStateOf(
+            matchedPreset?.id
+                ?: activePresetId?.takeIf { id -> existingPresets.any { it.id == id } }
+                ?: existingPresets.firstOrNull()?.id
+        )
     }
     val selectedTarget = existingPresets.firstOrNull { it.id == selectedTargetId }
     var presetName by remember(suggestedName, updateExisting, selectedTarget?.id) {

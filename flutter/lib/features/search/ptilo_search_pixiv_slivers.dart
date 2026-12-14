@@ -11,8 +11,15 @@ List<Widget> _pixivResultSlivers({
   required ValueChanged<String> searchWithTerm,
   required VoidCallback backToBoard,
   required void Function(String, String) handleOpenArtist,
+  VoidCallback? onOpenFilter,
+  VoidCallback? onClearDateFilter,
 }) {
   final c = view.controller;
+  final tr = ptiloSettingTranslations(context);
+  final noticeCopy = searchMode == 0 && c.lastSearchError == null
+      ? searchResultsNoticeCopy(tr, c.searchNoticeCode)
+      : null;
+  final activeDateLabel = c.activeSearchDateRangeLabel;
   return [
     if (c.lastSearchError != null)
       SliverPadding(
@@ -31,6 +38,27 @@ List<Widget> _pixivResultSlivers({
                         c.executeRemoteSearch(refresh: true, mode: searchMode),
               child: Text(t.ptilo.retry),
             ),
+          ),
+        ),
+      ),
+    if (noticeCopy != null)
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 10),
+        sliver: SliverToBoxAdapter(
+          child: VenireStatusBanner(
+            key: const ValueKey('ptilo_pixiv_search_notice_banner'),
+            tone: VenireTone.info,
+            icon: Icons.info_outline_rounded,
+            title: noticeCopy.title,
+            subtitle: noticeCopy.subtitle,
+            action: onOpenFilter == null
+                ? null
+                : TextButton(
+                    key: const ValueKey('ptilo_pixiv_search_notice_filter_btn'),
+                    onPressed: onOpenFilter,
+                    child: Text(tr.searchDatePreview.adjustFilters),
+                  ),
+            onDismiss: c.dismissSearchNotice,
           ),
         ),
       ),
@@ -96,7 +124,16 @@ List<Widget> _pixivResultSlivers({
       SliverPadding(
         padding: EdgeInsets.fromLTRB(horizontalPad, 8, horizontalPad, 96),
         sliver: SliverToBoxAdapter(
-          child: PtiloSearchEmptyStateCard(onBackToBoard: backToBoard),
+          child: PtiloSearchEmptyStateCard(
+            onBackToBoard: backToBoard,
+            activeDateRangeLabel: activeDateLabel,
+            activeFilterCount: c.activeSearchFilterCount,
+            onClearDateFilter: activeDateLabel == null
+                ? null
+                : (onClearDateFilter ??
+                      () => c.clearSearchFilterDimension('time')),
+            onOpenFilter: onOpenFilter,
+          ),
         ),
       )
     else ...[
@@ -123,7 +160,7 @@ List<Widget> _pixivResultSlivers({
               infoStyle: c.cardInfoStyle,
               enableMultiCarousel: c.masonryMultiImageCarousel,
               enableDragFollow: c.cardDragFollow,
-              aspectRatio: computePtiloAspectRatio(
+              aspectRatio: computePtiloAspectRatioOrNull(
                 width: art.width,
                 height: art.height,
                 mode: layout == PtiloFeedLayoutMode.grid

@@ -242,15 +242,23 @@ Future<void> showSaveOrUpdatePresetDialog(
   required String currentQuery,
 }) {
   final existing = controller.searchPresets;
-  var updateExisting =
-      controller.activeSearchPresetId != null &&
-      existing.any((p) => p.id == controller.activeSearchPresetId);
+  final activePreset = existing
+      .where((p) => p.id == controller.activeSearchPresetId)
+      .firstOrNull;
+  // 仅当当前关键词与筛选条件已经完整落在某个预设组合里时才默认“更新已有”；
+  // 用户改了标签/关键词组合后应默认新建，避免误覆盖无关预设。
+  bool matchesCurrentSearch(PtiloSearchPreset preset) =>
+      preset.query.trim() == currentQuery.trim() &&
+      preset.hideAi == controller.searchHideAi &&
+      preset.hideR18 == controller.searchHideR18 &&
+      preset.sort == controller.searchSort;
+  final matchedPreset =
+      (activePreset != null && matchesCurrentSearch(activePreset))
+      ? activePreset
+      : existing.where(matchesCurrentSearch).firstOrNull;
+  var updateExisting = matchedPreset != null;
   var selectedTargetId =
-      existing
-          .where((p) => p.id == controller.activeSearchPresetId)
-          .firstOrNull
-          ?.id ??
-      existing.firstOrNull?.id;
+      matchedPreset?.id ?? activePreset?.id ?? existing.firstOrNull?.id;
   final nameCtrl = TextEditingController(
     text: updateExisting
         ? (existing.where((p) => p.id == selectedTargetId).firstOrNull?.name ??

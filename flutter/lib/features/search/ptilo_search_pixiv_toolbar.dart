@@ -12,6 +12,7 @@ class _PixivResultToolbar extends StatelessWidget {
     required this.onSavePreset,
     required this.onQuickReview,
     required this.onHandoff,
+    this.onClearFilterDimension,
   });
 
   final PtiloWorkspaceController controller;
@@ -19,6 +20,7 @@ class _PixivResultToolbar extends StatelessWidget {
   final int resultCount;
   final ValueChanged<int> onSelectMode;
   final VoidCallback onOpenFilter;
+  final ValueChanged<String>? onClearFilterDimension;
   final VoidCallback onCycleLayout;
   final void Function(Rect? Function()) onOpenLayoutPopover;
   final VoidCallback? onSavePreset;
@@ -264,6 +266,7 @@ class _PixivResultToolbar extends StatelessWidget {
                       PtiloActiveFilterChipsBar(
                         controller: c,
                         onOpenFilter: onOpenFilter,
+                        onClearDimension: onClearFilterDimension,
                       ),
                     PtiloCollectionActiveFilterChips(
                       controller: c,

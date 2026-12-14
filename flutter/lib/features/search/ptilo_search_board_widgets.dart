@@ -91,6 +91,7 @@ class PtiloSearchBarWidgetCard extends StatelessWidget {
     required this.onAppendAutocomplete,
     required this.onSelectSmartSuggestion,
     required this.onOpenFilter,
+    this.onClearFilterDimension,
     this.onSavePreset,
     this.isEditing = false,
   });
@@ -113,6 +114,7 @@ class PtiloSearchBarWidgetCard extends StatelessWidget {
   final ValueChanged<String> onAppendAutocomplete;
   final ValueChanged<PtiloSearchSmartSuggestion> onSelectSmartSuggestion;
   final VoidCallback onOpenFilter;
+  final ValueChanged<String>? onClearFilterDimension;
   final VoidCallback? onSavePreset;
   final bool isEditing;
 
@@ -190,6 +192,7 @@ class PtiloSearchBarWidgetCard extends StatelessWidget {
             PtiloActiveFilterChipsBar(
               controller: controller,
               onOpenFilter: onOpenFilter,
+              onClearDimension: onClearFilterDimension,
             ),
           ],
         ],
@@ -204,10 +207,12 @@ class PtiloActiveFilterChipsBar extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onOpenFilter,
+    this.onClearDimension,
   });
 
   final PtiloWorkspaceController controller;
   final VoidCallback onOpenFilter;
+  final ValueChanged<String>? onClearDimension;
 
   @override
   Widget build(BuildContext context) {
@@ -228,7 +233,13 @@ class PtiloActiveFilterChipsBar extends StatelessWidget {
             selectedForegroundColor: scheme.onTertiaryContainer,
             trailing: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => controller.clearSearchFilterDimension(dimKey),
+              onTap: () {
+                if (onClearDimension != null) {
+                  onClearDimension!(dimKey);
+                } else {
+                  controller.clearSearchFilterDimension(dimKey);
+                }
+              },
               child: GlyphIcon(AppGlyphs.close, size: 16, color: scheme.onTertiaryContainer),
             ),
             onTap: onOpenFilter,

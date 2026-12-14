@@ -17,6 +17,7 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_tool_action_specs.dart';
 import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart';
+import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
@@ -25,8 +26,10 @@ import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_result_menus.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_compact_and_results.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_external_slivers.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_filter_policy.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/shell/ptilo_structural_back_policy.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
@@ -129,6 +132,18 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
     final results = isExternalSource
         ? const <PtiloArtworkItem>[]
         : c.searchResultArtworks;
+    _latestSearchResults = results;
+    if (showResultsMode && !isExternalSource) {
+      _feedNav.sync(
+        streamKey: _searchStreamKey(c),
+        itemsProvider: () => _latestSearchResults,
+        onRequestMore: () async {
+          final before = c.searchResultArtworks.length;
+          await c.executeRemoteSearch(refresh: false, mode: _searchMode);
+          return c.searchResultArtworks.length > before;
+        },
+      );
+    }
 
     void handleRemoveSearchChip(String chip) {
       final next = chips.where((e) => e != chip).join(' ');
@@ -376,6 +391,16 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
         defaultPlacement: PtiloHeaderItemPlacement.overflow,
         onPressed: () => refreshSearchPage(),
       ),
+      if (showResultsMode && !isExternalSource)
+        ..._feedNav.buildHeaderActions(
+          context,
+          itemCount: results.length,
+          onLoadMore: c.searchNextCursor != null
+              ? () => c.executeRemoteSearch(refresh: false, mode: _searchMode)
+              : null,
+          defaultResumePlacement: PtiloHeaderItemPlacement.overflow,
+          defaultJumpPlacement: PtiloHeaderItemPlacement.overflow,
+        ),
     ];
     final searchPreviewTabs = <PtiloHeaderTabOption<int>>[
       PtiloHeaderTabOption<int>(
@@ -463,6 +488,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
     return VenirePredictiveBackContainer(
       enabled:
           widget.allowSystemBack &&
+          !PtiloCoveredSurfaceBackScope.coveredOf(context) &&
           canPredictiveBack &&
           TickerMode.valuesOf(context).enabled,
       interceptPopScope: true,
@@ -478,9 +504,11 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
       },
       child: VenireTopEdgeRefresh(
         onRefresh: refreshSearchPage,
-        child: CustomScrollView(
-          key: const ValueKey('ptilo_search_page'),
-          restorationId: 'search_scroll',
+        child: _feedNav.wrapWithPagerScope(
+          CustomScrollView(
+            controller: _feedNav.scrollController,
+            key: const ValueKey('ptilo_search_page'),
+            restorationId: 'search_scroll',
           slivers: [
             SliverPadding(
               padding: EdgeInsets.fromLTRB(
@@ -582,6 +610,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
                           resultCount: activeResultCount,
                           onSelectMode: _selectSearchMode,
                           onOpenFilter: () => _openFilterSheet(context, c),
+                          onClearFilterDimension: _clearSearchFilterDimension,
                           onCycleLayout: () => _cycleSearchLayout(c),
                           onOpenLayoutPopover: (anchorOf) =>
                               _openLayoutDensityPopover(context, anchorOf),
@@ -606,6 +635,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
                                   ),
                                 ),
                         ),
+                        _feedNav.buildTopPromptBanner(),
                       ],
                     ],
                   ],
@@ -682,6 +712,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
                         onAppendAutocomplete: handleAppendAutocomplete,
                         onSelectSmartSuggestion: handleSmartSuggestion,
                         onOpenFilter: () => _openFilterSheet(context, c),
+                        onClearFilterDimension: _clearSearchFilterDimension,
                         onSavePreset: savePresetCallback(),
                         isEditing: _isEditingBoard,
                       ),
@@ -732,6 +763,8 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
                 searchWithTerm: _searchWithTerm,
                 backToBoard: () => setState(() => _showSearchResults = false),
                 handleOpenArtist: handleOpenArtist,
+                onOpenFilter: () => _openFilterSheet(context, c),
+                onClearDateFilter: () => _clearSearchFilterDimension('time'),
               )
             else
               ...buildPtiloSearchExternalSlivers(
@@ -832,6 +865,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

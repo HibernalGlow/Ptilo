@@ -324,16 +324,28 @@ class PtiloSearchNovelResultsSliver extends StatelessWidget {
   }
 }
 
-/// 空搜索结果态卡片（一键返回小组件看板）。
+/// 空搜索结果态卡片（支持日期筛选快捷清除与一键返回小组件看板）。
 class PtiloSearchEmptyStateCard extends StatelessWidget {
-  const PtiloSearchEmptyStateCard({super.key, required this.onBackToBoard});
+  const PtiloSearchEmptyStateCard({
+    super.key,
+    required this.onBackToBoard,
+    this.activeDateRangeLabel,
+    this.activeFilterCount = 0,
+    this.onClearDateFilter,
+    this.onOpenFilter,
+  });
 
   final VoidCallback onBackToBoard;
+  final String? activeDateRangeLabel;
+  final int activeFilterCount;
+  final VoidCallback? onClearDateFilter;
+  final VoidCallback? onOpenFilter;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final msg = ptiloSettingTranslations(context).searchDatePreview;
     return M3ECard(
       key: const ValueKey('ptilo_search_empty_card'),
       variant: M3ECardVariant.filled,
@@ -345,22 +357,51 @@ class PtiloSearchEmptyStateCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GlyphIcon(AppGlyphs.searchOff, size: 36, color: scheme.onSurfaceVariant),
+            GlyphIcon(
+              AppGlyphs.searchOff,
+              size: 36,
+              color: scheme.onSurfaceVariant,
+            ),
             const SizedBox(height: 10),
             Text(
-              '没有找到符合条件的作品',
+              msg.emptyTitle,
               style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 6),
             Text(
-              '试试调整关键词、切换搜索模式或放宽筛选条件',
+              activeDateRangeLabel != null
+                  ? msg.emptyWithDateRange(range: activeDateRangeLabel!)
+                  : msg.emptySubtitle,
+              textAlign: TextAlign.center,
               style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 14),
-            FilledButton.tonalIcon(
-              onPressed: onBackToBoard,
-              icon: const GlyphIcon(AppGlyphs.dashboard, size: 16),
-              label: const Text('返回小组件看板'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                if (onClearDateFilter != null)
+                  FilledButton.icon(
+                    key: const ValueKey('ptilo_search_empty_clear_date_btn'),
+                    onPressed: onClearDateFilter,
+                    icon: const GlyphIcon(AppGlyphs.calendar, size: 16),
+                    label: Text(msg.clearDateFilter),
+                  ),
+                if (onOpenFilter != null &&
+                    (activeFilterCount > 0 || activeDateRangeLabel != null))
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('ptilo_search_empty_open_filter_btn'),
+                    onPressed: onOpenFilter,
+                    icon: const GlyphIcon(AppGlyphs.sliders, size: 16),
+                    label: Text(msg.adjustFilters),
+                  ),
+                FilledButton.tonalIcon(
+                  onPressed: onBackToBoard,
+                  icon: const GlyphIcon(AppGlyphs.dashboard, size: 16),
+                  label: Text(msg.backToBoard),
+                ),
+              ],
             ),
           ],
         ),
