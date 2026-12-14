@@ -1,11 +1,13 @@
 mod settings_activity;
+mod sync_pending;
 mod sync_safety;
 mod sync_snapshot;
 pub use sync_safety::{list_pre_sync_backups, restore_pre_sync_backup};
 pub use sync_snapshot::{
     SyncApplyReport, apply_merged_sync_snapshot, apply_merged_sync_snapshot_guarded,
-    build_cloud_sync_snapshot_json, load_sync_base_snapshot, load_sync_hlc_watermark,
-    save_sync_hlc_watermark,
+    apply_merged_sync_snapshot_guarded_with_dict, apply_merged_sync_snapshot_with_dict,
+    build_cloud_sync_snapshot_json, build_cloud_sync_snapshot_json_with_dict,
+    load_sync_base_snapshot, load_sync_hlc_watermark, save_sync_hlc_watermark,
 };
 
 use std::collections::BTreeMap;
@@ -53,6 +55,8 @@ CREATE TABLE IF NOT EXISTS ptilo_browse_history (
     authorName TEXT NOT NULL DEFAULT '',
     coverUrl TEXT NOT NULL DEFAULT '',
     pageCount INTEGER NOT NULL DEFAULT 1,
+    width INTEGER NOT NULL DEFAULT 0,
+    height INTEGER NOT NULL DEFAULT 0,
     tagsJson TEXT NOT NULL DEFAULT '[]',
     sourceId TEXT NOT NULL DEFAULT 'pixiv',
     visitedAt INTEGER NOT NULL,
@@ -256,6 +260,16 @@ pub fn try_dispatch_extended(
     params: &Value,
     now_ms: i64,
 ) -> Result<Option<Value>, PtiloError> {
+    try_dispatch_extended_with_dict(conn, None, method, params, now_ms)
+}
+
+pub fn try_dispatch_extended_with_dict(
+    conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+    method: &str,
+    params: &Value,
+    now_ms: i64,
+) -> Result<Option<Value>, PtiloError> {
     if let Some(timeline_res) =
         crate::timeline_rpc::try_dispatch_timeline(conn, method, params, now_ms)?
     {
@@ -408,15 +422,15 @@ pub fn try_dispatch_extended(
                 .clamp(1, 500);
             let mut stmt = conn
                 .prepare(
-                    "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, tagsJson, sourceId, visitedAt \
+                    "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, width, height, tagsJson, sourceId, visitedAt \
                      FROM ptilo_browse_history ORDER BY visitedAt DESC LIMIT ?1;",
                 )
                 .map_err(sql_err)?;
             let rows = stmt
                 .query_map(params![limit], |r| {
-                    let tags_raw: String = r.get(7)?;
+                    let tags_raw: String = r.get(9)?;
                     let tags: Vec<String> = serde_json::from_str(&tags_raw).unwrap_or_default();
-                    let source_id: String = r.get(8)?;
+                    let source_id: String = r.get(10)?;
                     Ok(json!({
                         "workId": r.get::<_, i64>(0)?,
                         "workType": r.get::<_, String>(1)?,
@@ -425,9 +439,11 @@ pub fn try_dispatch_extended(
                         "authorName": r.get::<_, String>(4)?,
                         "coverUrl": r.get::<_, String>(5)?,
                         "pageCount": r.get::<_, i64>(6)?,
+                        "width": r.get::<_, i64>(7)?,
+                        "height": r.get::<_, i64>(8)?,
                         "tags": tags,
                         "sourceId": if source_id.is_empty() { "pixiv".to_string() } else { source_id },
-                        "visitedAt": r.get::<_, i64>(9)?,
+                        "visitedAt": r.get::<_, i64>(11)?,
                     }))
                 })
                 .map_err(sql_err)?;
@@ -452,6 +468,16 @@ pub fn try_dispatch_extended(
                 .unwrap_or("");
             let cover_url = params.get("coverUrl").and_then(Value::as_str).unwrap_or("");
             let page_count = params.get("pageCount").and_then(Value::as_i64).unwrap_or(1);
+            let width = params
+                .get("width")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
+            let height = params
+                .get("height")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .max(0);
             let tags: Vec<String> = params
                 .get("tags")
                 .and_then(Value::as_array)
@@ -470,9 +496,9 @@ pub fn try_dispatch_extended(
                 .unwrap_or("pixiv");
             conn.execute(
                 "INSERT OR REPLACE INTO ptilo_browse_history \
-                 (workId, workType, title, authorId, authorName, coverUrl, pageCount, tagsJson, sourceId, visitedAt) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
-                params![work_id, work_type, title, author_id, author_name, cover_url, page_count, tags_json, source_id, now_ms],
+                 (workId, workType, title, authorId, authorName, coverUrl, pageCount, width, height, tagsJson, sourceId, visitedAt) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12);",
+                params![work_id, work_type, title, author_id, author_name, cover_url, page_count, width, height, tags_json, source_id, now_ms],
             )
             .map_err(sql_err)?;
             envelope(json!({ "workId": work_id, "recorded": true }))
@@ -500,7 +526,14 @@ pub fn try_dispatch_extended(
         }
 
         // ── Local Sync Config, ZIP Backup & Widget Boards (GAP-SYNC-002 / GAP-SYNC-004) ──
-        "sync.status" => envelope(load_sync_config(conn)?),
+        "sync.status" => {
+            let mut config = load_sync_config(conn)?;
+            let pending = sync_pending::count_pending_sync_changes_with_dict(conn, dict).unwrap_or(0);
+            if let Some(object) = config.as_object_mut() {
+                object.insert("pendingChanges".into(), json!(pending));
+            }
+            envelope(config)
+        }
         "sync.config.save" => {
             let mut cfg = load_sync_config(conn)?;
             let mut secrets = load_sync_secrets(conn)?;
@@ -529,6 +562,7 @@ pub fn try_dispatch_extended(
                                 | "syncIncludeWatchLater"
                                 | "syncIncludeMutes"
                                 | "syncIncludeCollections"
+                                | "syncIncludeTagDictionary"
                         ) && let Some(b) = v.as_bool()
                         {
                             let kv_key = format!("cloudSync.{k}");
@@ -561,8 +595,9 @@ pub fn try_dispatch_extended(
                 .map(PathBuf::from)
                 .unwrap_or_else(|| std::env::temp_dir().join(format!("ptilo-backup-{now_ms}.zip")));
             let boards = load_widget_boards_json(conn)?;
-            let summary =
-                crate::sync_backup_domains::export_backup_zip(conn, &dest, flags, &boards)?;
+            let summary = crate::sync_backup_domains::export_backup_zip_with_dict(
+                conn, dict, &dest, flags, &boards,
+            )?;
             envelope(summary)
         }
         "sync.import_zip" => {
@@ -572,8 +607,9 @@ pub fn try_dispatch_extended(
                 .or_else(|| params.get("restoreAccount"))
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            let summary = crate::sync_backup_domains::import_backup_zip_transactional(
+            let summary = crate::sync_backup_domains::import_backup_zip_transactional_with_dict(
                 conn,
+                dict,
                 &src,
                 include_account,
                 now_ms,
@@ -918,6 +954,7 @@ pub fn load_sync_config(conn: &Connection) -> Result<Value, PtiloError> {
                 ("syncIncludeWatchLater", true),
                 ("syncIncludeMutes", true),
                 ("syncIncludeCollections", true),
+                ("syncIncludeTagDictionary", true),
             ] {
                 obj.entry(k.to_string()).or_insert_with(|| json!(def));
             }
@@ -946,6 +983,7 @@ pub fn load_sync_config(conn: &Connection) -> Result<Value, PtiloError> {
         "syncIncludeWatchLater": true,
         "syncIncludeMutes": true,
         "syncIncludeCollections": true,
+        "syncIncludeTagDictionary": true,
         "lastTimestamp": 0,
         "lastSummary": "",
         "widgetBoardCount": board_count,
@@ -1008,13 +1046,21 @@ fn io_err(err: std::io::Error) -> PtiloError {
     }
 }
 
-fn ensure_history_meta_columns(conn: &Connection) {
+pub(crate) fn ensure_history_meta_columns(conn: &Connection) {
     let _ = conn.execute(
         "ALTER TABLE ptilo_browse_history ADD COLUMN tagsJson TEXT NOT NULL DEFAULT '[]';",
         [],
     );
     let _ = conn.execute(
         "ALTER TABLE ptilo_browse_history ADD COLUMN sourceId TEXT NOT NULL DEFAULT 'pixiv';",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE ptilo_browse_history ADD COLUMN width INTEGER NOT NULL DEFAULT 0;",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE ptilo_browse_history ADD COLUMN height INTEGER NOT NULL DEFAULT 0;",
         [],
     );
 }

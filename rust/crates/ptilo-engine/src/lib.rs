@@ -11,6 +11,10 @@ pub mod dart_migrated;
 pub mod desktop_storage_ext;
 pub mod diag_log;
 pub mod direct_config;
+#[cfg(test)]
+mod dictionary_and_bookmarks_tests;
+pub mod dictionary_enrichment;
+pub mod dictionary_rpc;
 pub mod direct_dns;
 pub mod direct_origin_race;
 pub mod direct_origin_verify;

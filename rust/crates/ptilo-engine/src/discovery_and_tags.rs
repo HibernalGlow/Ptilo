@@ -331,6 +331,81 @@ pub fn rank_discovery_for_you(
 
 /// Maps a raw tag query across Pixiv / Booru sources with safe degradation.
 pub fn map_query_for_source(raw_query: &str, source_id: &str, engine_type: Option<&str>) -> Value {
+    map_query_for_source_with_dict(raw_query, source_id, engine_type, None)
+}
+
+fn lookup_dict_mapped_token(
+    dict: &ptilo_dictionary::DictionaryStore,
+    bare: &str,
+    norm: &str,
+    source_id: &str,
+    is_pixiv: bool,
+) -> Option<(String, &'static str)> {
+    if is_pixiv {
+        if let Ok(Some(card)) = dict.lookup("pixiv", None, bare, "zh_CN")
+            && card.canonical_tag != bare
+        {
+            return Some((card.canonical_tag, "Dictionary → Pixiv 规范标签"));
+        }
+        for src in ["danbooru", "e621", "gelbooru"] {
+            if let Ok(links) = dict.cross_site_links(src, "pixiv", norm)
+                && let Some(first) = links.first()
+                && !first.target_canonical.is_empty()
+            {
+                return Some((first.target_canonical.clone(), "Dictionary cross_links → Pixiv"));
+            }
+        }
+        if let Ok(hits) = dict.search("pixiv", None, bare, "zh_CN", 5) {
+            for card in hits {
+                if card
+                    .preferred_display
+                    .as_ref()
+                    .is_some_and(|d| d.display_name.eq_ignore_ascii_case(bare))
+                    || card.aliases.iter().any(|a| a.eq_ignore_ascii_case(bare))
+                {
+                    return Some((card.raw_tag, "Dictionary → Pixiv 原始标签"));
+                }
+            }
+        }
+        return None;
+    }
+
+    let (site_ns, sub_scope) = ptilo_dictionary::normalize_site_scope(source_id, None);
+    let svc_opt = (!sub_scope.is_empty()).then_some(sub_scope.as_str());
+    if let Ok(Some(card)) = dict.lookup(&site_ns, svc_opt, bare, "zh_CN")
+        && card.canonical_tag != bare
+    {
+        return Some((card.canonical_tag, "Dictionary → Booru/站点规范标签"));
+    }
+    if let Ok(hits) = dict.search(&site_ns, svc_opt, bare, "zh_CN", 5) {
+        for card in hits {
+            if card
+                .translations
+                .iter()
+                .any(|t| t.display_name.eq_ignore_ascii_case(bare))
+                || card.aliases.iter().any(|a| a.eq_ignore_ascii_case(bare))
+            {
+                return Some((card.canonical_tag, "Dictionary → 规范原始标签"));
+            }
+        }
+    }
+    if let Ok(links) = dict.cross_site_links("pixiv", &site_ns, bare)
+        && let Some(first) = links.first()
+        && !first.target_canonical.is_empty()
+    {
+        return Some((first.target_canonical.clone(), "Dictionary cross_links → 站点标签"));
+    }
+    None
+}
+
+/// Maps a raw tag query across Pixiv / Booru sources using `DictionaryStore` first,
+/// falling back to built-in seed tables.
+pub fn map_query_for_source_with_dict(
+    raw_query: &str,
+    source_id: &str,
+    engine_type: Option<&str>,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+) -> Value {
     let tokens: Vec<&str> = raw_query
         .split_whitespace()
         .filter(|t| !t.is_empty())
@@ -376,7 +451,13 @@ pub fn map_query_for_source(raw_query: &str, source_id: &str, engine_type: Optio
         }
 
         if is_pixiv {
-            if let Some(&(_, ja)) = BOORU_TO_PIXIV_JA.iter().find(|&&(b, _)| b == norm) {
+            if let Some(d) = dict
+                && let Some((mapped, note)) = lookup_dict_mapped_token(d, bare, &norm, source_id, true)
+            {
+                mapped_tokens.push(mapped.clone());
+                translated_count += 1;
+                mappings.push(json!({ "originalTag": raw, "mappedTag": mapped, "status": "TRANSLATED_MAPPING", "note": note }));
+            } else if let Some(&(_, ja)) = BOORU_TO_PIXIV_JA.iter().find(|&&(b, _)| b == norm) {
                 mapped_tokens.push(ja.to_string());
                 translated_count += 1;
                 mappings.push(json!({ "originalTag": raw, "mappedTag": ja, "status": "TRANSLATED_MAPPING", "note": "Booru → Pixiv 日文标签" }));
@@ -394,35 +475,48 @@ pub fn map_query_for_source(raw_query: &str, source_id: &str, engine_type: Optio
                 }));
             }
         } else {
-            let mapped = ZH_TO_BOORU
-                .iter()
-                .find(|&&(zh, _)| zh == norm)
-                .map(|&(_, b)| b)
-                .or_else(|| {
-                    BOORU_TO_PIXIV_JA
-                        .iter()
-                        .find(|&&(_, ja)| ja.to_lowercase() == norm)
-                        .map(|&(b, _)| b)
-                });
-            if let Some(booru) = mapped {
+            let dict_hit = dict
+                .and_then(|d| lookup_dict_mapped_token(d, bare, &norm, source_id, false));
+            if let Some((booru, note)) = dict_hit {
                 let final_tok = if negated {
                     format!("-{booru}")
                 } else {
-                    booru.to_string()
+                    booru
                 };
                 mapped_tokens.push(final_tok.clone());
                 translated_count += 1;
-                mappings.push(json!({ "originalTag": raw, "mappedTag": final_tok, "status": "TRANSLATED_MAPPING", "note": "中文/日文 → Booru 规范标签" }));
+                mappings.push(json!({ "originalTag": raw, "mappedTag": final_tok, "status": "TRANSLATED_MAPPING", "note": note }));
             } else {
-                let final_tok = if negated {
-                    format!("-{bare}")
+                let mapped = ZH_TO_BOORU
+                    .iter()
+                    .find(|&&(zh, _)| zh == norm)
+                    .map(|&(_, b)| b)
+                    .or_else(|| {
+                        BOORU_TO_PIXIV_JA
+                            .iter()
+                            .find(|&&(_, ja)| ja.to_lowercase() == norm)
+                            .map(|&(b, _)| b)
+                    });
+                if let Some(booru) = mapped {
+                    let final_tok = if negated {
+                        format!("-{booru}")
+                    } else {
+                        booru.to_string()
+                    };
+                    mapped_tokens.push(final_tok.clone());
+                    translated_count += 1;
+                    mappings.push(json!({ "originalTag": raw, "mappedTag": final_tok, "status": "TRANSLATED_MAPPING", "note": "中文/日文 → Booru 规范标签" }));
                 } else {
-                    bare.to_string()
-                };
-                mapped_tokens.push(final_tok.clone());
-                mappings.push(
-                    json!({ "originalTag": raw, "mappedTag": final_tok, "status": "EXACT_MATCH" }),
-                );
+                    let final_tok = if negated {
+                        format!("-{bare}")
+                    } else {
+                        bare.to_string()
+                    };
+                    mapped_tokens.push(final_tok.clone());
+                    mappings.push(
+                        json!({ "originalTag": raw, "mappedTag": final_tok, "status": "EXACT_MATCH" }),
+                    );
+                }
             }
         }
     }

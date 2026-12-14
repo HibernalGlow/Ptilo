@@ -56,15 +56,41 @@ fn failed(_: reqwest::Error) -> PtiloError {
     }
 }
 
+#[allow(dead_code)]
 pub(super) async fn candidates(args: &Value) -> Result<Value, PtiloError> {
+    candidates_with_dict_opt(None, args).await
+}
+
+pub(super) async fn candidates_with_dict(
+    dict: &ptilo_dictionary::DictionaryStore,
+    args: &Value,
+) -> Result<Value, PtiloError> {
+    candidates_with_dict_opt(Some(dict), args).await
+}
+
+async fn candidates_with_dict_opt(
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+    args: &Value,
+) -> Result<Value, PtiloError> {
     let tags = args["tags"]
         .as_array()
         .ok_or_else(|| invalid("missing tags"))?;
     let to_pixiv = args["targetId"] == "pixiv";
+    let src_site = args["sourceId"].as_str().unwrap_or("danbooru");
+    let tgt_site = args["targetId"].as_str().unwrap_or("pixiv");
     let mut rows = json!({});
     for tag in tags.iter().filter_map(Value::as_str) {
         let options = if args["sourceId"] != "pixiv" && !to_pixiv {
-            BTreeSet::from([tag.to_owned()])
+            let mut set = BTreeSet::new();
+            if let Some(d) = dict
+                && let Ok(Some(card)) = d.lookup(src_site, None, tag, "zh_CN")
+            {
+                set.insert(card.canonical_tag);
+            }
+            if set.is_empty() {
+                set.insert(tag.to_owned());
+            }
+            set
         } else if args["wiki"] == true {
             if tags.len() != 1 {
                 return Err(invalid("expected one wiki query"));
@@ -91,7 +117,19 @@ pub(super) async fn candidates(args: &Value) -> Result<Value, PtiloError> {
                 .map_err(failed)?;
             aliases(&pages, tag, to_pixiv)
         } else {
-            local(tag, to_pixiv)
+            let mut set = BTreeSet::new();
+            if let Some(d) = dict {
+                if let Ok(links) = d.cross_site_links(src_site, tgt_site, tag) {
+                    for link in links {
+                        set.insert(link.target_canonical);
+                    }
+                }
+                if let Ok(Some(card)) = d.lookup(tgt_site, None, tag, "zh_CN") {
+                    set.insert(card.canonical_tag);
+                }
+            }
+            set.extend(local(tag, to_pixiv));
+            set
         };
         rows[tag] = json!(options);
     }
