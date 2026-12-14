@@ -605,6 +605,12 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
     final showCompactHeader =
         geometry.stage != ImagePresentationStage.thumbnail || totalPages > 1;
     final foldCommentsFirst = _flipProgress > 0.35;
+    // Keep the docked canvas layout while it fades into the thumbnail.
+    // A collapsing viewport can be smaller than the pager and comment lanes.
+    final viewportHeight = geometry.mediaRect.height.clamp(1.0, box.maxHeight);
+    final canvasHeight = geometry.thumbnailDockAlpha > 0
+        ? math.max(120.0, viewportHeight)
+        : viewportHeight;
 
     final commentsWidget = buildCommentsCard(
       compactTeaser: !ample && !foldCommentsFirst,
@@ -620,7 +626,7 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
           left: geometry.mediaRect.left,
           top: geometry.mediaRect.top,
           width: geometry.mediaRect.width.clamp(1.0, box.maxWidth),
-          height: geometry.mediaRect.height.clamp(1.0, box.maxHeight),
+          height: viewportHeight,
           child: Offstage(
             offstage: geometry.mediaContentAlpha <= 0.01,
             child: Opacity(
@@ -631,7 +637,14 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                   ..setEntry(3, 2, 0.0015)
                   ..rotateX(-geometry.flipTiltDegrees * math.pi / 180.0),
                 transformHitTests: false,
-                child: buildCanvas(geometry.baseImageRect.width),
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: canvasHeight,
+                    maxHeight: canvasHeight,
+                    child: buildCanvas(geometry.baseImageRect.width),
+                  ),
+                ),
               ),
             ),
           ),
