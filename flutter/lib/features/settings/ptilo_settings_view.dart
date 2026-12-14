@@ -370,6 +370,7 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
             final interceptBack =
                 _showDetailOnCompact &&
                 widget.allowSystemBack &&
+                !PtiloCoveredSurfaceBackScope.coveredOf(context) &&
                 TickerMode.valuesOf(context).enabled;
             return PopScope(
               canPop: !interceptBack,
@@ -482,6 +483,21 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
         ],
       ],
     );
+    final showBrandBar = isCompact && !widget.isFloatingWindow;
+    final popOutBubbleSpec =
+        !hasFloatingWindowControls && widget.onPopOutToBubble != null
+        ? PtiloHeaderActionSpec(
+            id: 'popOutBubble',
+            key: const ValueKey('special_panel_pop_out_bubble'),
+            label: t.ptilo.pop_out_to_bubble,
+            tooltip: t.ptilo.pop_out_to_bubble,
+            icon: GlyphIcon(AppGlyphs.apps, size: showBrandBar ? 17 : 18),
+            onPressed: widget.onPopOutToBubble,
+          )
+        : null;
+    final extraTopBarSpecs = <PtiloHeaderActionSpec>[
+      if (showBrandBar && popOutBubbleSpec != null) popOutBubbleSpec,
+    ];
     final pageActionSpecs = <PtiloHeaderActionSpec>[
       if (!isCompact)
         PtiloHeaderActionSpec(
@@ -495,15 +511,7 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
           ),
           onPressed: _toggleBentoCollapsed,
         ),
-      if (!hasFloatingWindowControls && widget.onPopOutToBubble != null)
-        PtiloHeaderActionSpec(
-          id: 'popOutBubble',
-          key: const ValueKey('special_panel_pop_out_bubble'),
-          label: t.ptilo.pop_out_to_bubble,
-          tooltip: t.ptilo.pop_out_to_bubble,
-          icon: const GlyphIcon(AppGlyphs.apps, size: 18),
-          onPressed: widget.onPopOutToBubble,
-        ),
+      if (!showBrandBar && popOutBubbleSpec != null) popOutBubbleSpec,
     ];
 
     return Column(
@@ -514,13 +522,13 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
             pageId: PtiloTopBarPageIds.settings,
             settingsStore: _store,
             brandTitle: t.ptilo.settings,
-            showBrandBar: isCompact && !widget.isFloatingWindow,
+            showBrandBar: showBrandBar,
             showControlRow:
                 pageActionSpecs.isNotEmpty || hasFloatingWindowControls,
             showBackButton: widget.showBackButton,
             onBack: widget.onBack,
             brandLeading: titleWidget,
-            desktopLeading: isCompact && !widget.isFloatingWindow
+            desktopLeading: showBrandBar
                 ? null
                 : Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -540,6 +548,7 @@ class _PtiloSettingsViewState extends State<PtiloSettingsView>
             onOpenSearch: widget.onOpenSearch,
             onSubmitSearch: widget.onSubmitSearch,
             onOpenQuickReview: widget.onOpenQuickReview,
+            extraTopBarSpecs: extraTopBarSpecs,
             pageActionSpecs: pageActionSpecs,
           ),
         ),

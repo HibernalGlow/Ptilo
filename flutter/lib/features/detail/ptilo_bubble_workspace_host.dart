@@ -349,6 +349,12 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
       child: body,
     );
     final localDetailId = current.activeLocalDetailId;
+    final guardedBackground = localDetailId == null
+        ? background
+        : PtiloCoveredSurfaceBackScope(
+            covered: true,
+            child: background,
+          );
     final isPhone = VenireViewportScope.isCompactOf(context);
     final viewportWidth = VenireViewportScope.widthOf(context);
     final isTablet = !isPhone && viewportWidth < 1024;
@@ -407,7 +413,6 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
                     detailStripKey: isPhone
                         ? const ValueKey('ptilo_artist_workspace_local_details')
                         : const ValueKey('ptilo_artist_artwork_tab_strip'),
-                    showSingleDetailTab: isPhone,
                     detailTabLeading: isPhone
                         ? IconButton(
                             tooltip: t.ptilo.back_one_level,
@@ -466,7 +471,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
                             ?.page ??
                         0,
                     background: detailArt.id == localDetailId
-                        ? background
+                        ? guardedBackground
                         : const SizedBox.expand(),
                     onClose: c.bubbles.popOneLevel,
                     onPinToBubble: c.bubbles.collapseToFeed,

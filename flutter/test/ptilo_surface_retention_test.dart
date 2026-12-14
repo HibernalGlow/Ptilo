@@ -288,6 +288,45 @@ void main() {
     expect(_discoverScrollable(tester), isNot(same(scrollable)));
     expect(_discoverScrollable(tester).position.pixels, closeTo(offset, .01));
   });
+
+  testWidgets('bubble local detail consumes system back before search landing', (
+    tester,
+  ) async {
+    final controller = await _start(tester, width: 550);
+    final bubbles = controller.bubbles;
+    bubbles.openSpecialPanel(SpecialPanelKind.search);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('ptilo_search_input')).first,
+      '白面鸮',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('ptilo_search_submit_btn')).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ptilo_search_save_preset_chip')),
+      findsOneWidget,
+    );
+
+    final searchId = bubbles.selectedWorkspaceId!;
+    final art = PtiloWorkspaceController.catalog.first;
+    controller.openBubbleDetail(searchId, art);
+    await tester.pumpAndSettle();
+    expect(find.byType(PtiloLiveDetailHost), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(bubbles.activeWorkspace?.localDetailStack, isEmpty);
+    expect(find.byType(PtiloLiveDetailHost), findsNothing);
+    expect(find.byType(PtiloSearchView), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_search_save_preset_chip')),
+      findsOneWidget,
+    );
+    expect(bubbles.isWorkspaceFocused, isTrue);
+  });
 }
 
 ScrollableState _discoverScrollable(WidgetTester tester) => _scrollableInside(
