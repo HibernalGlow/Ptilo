@@ -77,12 +77,12 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
   final OverlayPortalController _overlayController = OverlayPortalController();
   final LayerLink _layerLink = LayerLink();
   final FocusNode _focusNode = FocusNode();
-  final GlobalKey _anchorKey = GlobalKey();
   final Object _tapRegionGroupId = Object();
 
   bool _hasFocus = false;
   double _anchorWidth = 320;
   bool _syncScheduled = false;
+  bool _active = true;
 
   @override
   void initState() {
@@ -106,6 +106,19 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
       widget.controller.addListener(_handleInputOrControllerChange);
     }
     _scheduleOverlaySync();
+  }
+
+  @override
+  void deactivate() {
+    _active = false;
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _active = true;
+    _scheduleOverlaySync(rebuildIfShowing: true);
   }
 
   @override
@@ -157,11 +170,10 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
     _syncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _syncScheduled = false;
-      if (!mounted) return;
-      final box = _anchorKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null && box.hasSize && box.size.width > 0) {
-        _anchorWidth = box.size.width;
-      }
+      // A retained search bar can be deactivated before this callback runs.
+      if (!mounted || !_active) return;
+      final width = _layerLink.leaderSize?.width;
+      if (width != null && width > 0) _anchorWidth = width;
       final wantShow = _shouldShowDropdown();
       if (wantShow && !_overlayController.isShowing) {
         _overlayController.show();
@@ -177,6 +189,12 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
     if (_overlayController.isShowing) {
       _overlayController.hide();
     }
+  }
+
+  void _submit() {
+    _hideOverlayNow();
+    _focusNode.unfocus();
+    widget.onSubmit();
   }
 
   void _dismissDropdown() {
@@ -476,118 +494,108 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                   groupId: _tapRegionGroupId,
                   child: CompositedTransformTarget(
                     link: _layerLink,
-                    child: Container(
-                      key: _anchorKey,
-                      child: VenireEnergyHaloDecorator(
-                        active: _hasFocus,
-                        isLoading: widget.isLoading,
-                        child: Material(
-                          color: energy != null
-                              ? (energy.brightness == Brightness.light
-                                    ? Colors.white
-                                    : const Color(0xFF121419))
-                              : scheme.surfaceContainerHigh,
-                          elevation:
-                              energy != null &&
-                                  energy.brightness == Brightness.light
-                              ? 0.5
-                              : 1,
-                          shadowColor:
-                              energy != null &&
-                                  energy.brightness == Brightness.light
-                              ? const Color(0x14000000)
-                              : Colors.transparent,
-                          shape: StadiumBorder(
-                            side: energy != null
-                                ? BorderSide(
-                                    color: energy.brightness == Brightness.light
-                                        ? const Color(0x14000000)
-                                        : const Color(0x1FFFFFFF),
-                                    width: 1.0,
-                                  )
-                                : BorderSide.none,
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: SizedBox(
-                            key: const ValueKey('ptilo_search_bar_face'),
-                            height: widget.isCompact ? 46 : 48,
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 8, right: 6),
-                              child: Row(
-                                children: [
-                                  PtiloSearchTypeSwitcher(
-                                    selectedType: widget.searchType,
-                                    onSelectType: widget.onSearchTypeChange,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: VenireSearchHost(
-                                      child: SearchField(
-                                        key: const ValueKey(
-                                          'ptilo_search_input',
-                                        ),
-                                        controller: widget.queryTextController,
-                                        focusNode: _focusNode,
-                                        height: widget.isCompact ? 40 : 42,
-                                        hintText:
-                                            widget
-                                                    .controller
-                                                    .activeSearchSourceId ==
-                                                'fapello'
-                                            ? '输入模特 slug（如 anna-model）浏览其作品…'
-                                            : widget.searchType
-                                                  .placeholderForMode(
-                                                    widget.searchMode,
-                                                  ),
-                                        onChanged: (v) {
-                                          if (v.isEmpty) {
-                                            widget.onClear();
-                                          } else {
-                                            widget.onDraftChanged(v);
-                                          }
-                                        },
-                                        onSubmitted: () {
-                                          _hideOverlayNow();
-                                          _focusNode.unfocus();
-                                          widget.onSubmit();
-                                        },
+                    child: VenireEnergyHaloDecorator(
+                      active: _hasFocus,
+                      isLoading: widget.isLoading,
+                      child: Material(
+                        color: energy != null
+                            ? (energy.brightness == Brightness.light
+                                  ? Colors.white
+                                  : const Color(0xFF121419))
+                            : scheme.surfaceContainerHigh,
+                        elevation:
+                            energy != null &&
+                                energy.brightness == Brightness.light
+                            ? 0.5
+                            : 1,
+                        shadowColor:
+                            energy != null &&
+                                energy.brightness == Brightness.light
+                            ? const Color(0x14000000)
+                            : Colors.transparent,
+                        shape: StadiumBorder(
+                          side: energy != null
+                              ? BorderSide(
+                                  color: energy.brightness == Brightness.light
+                                      ? const Color(0x14000000)
+                                      : const Color(0x1FFFFFFF),
+                                  width: 1.0,
+                                )
+                              : BorderSide.none,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: SizedBox(
+                          key: const ValueKey('ptilo_search_bar_face'),
+                          height: widget.isCompact ? 46 : 48,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8, right: 6),
+                            child: Row(
+                              children: [
+                                PtiloSearchTypeSwitcher(
+                                  selectedType: widget.searchType,
+                                  onSelectType: widget.onSearchTypeChange,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: VenireSearchHost(
+                                    child: SearchField(
+                                      key: const ValueKey(
+                                        'ptilo_search_input',
                                       ),
+                                      controller: widget.queryTextController,
+                                      focusNode: _focusNode,
+                                      height: widget.isCompact ? 40 : 42,
+                                      hintText:
+                                          widget
+                                                  .controller
+                                                  .activeSearchSourceId ==
+                                              'fapello'
+                                          ? '输入模特 slug（如 anna-model）浏览其作品…'
+                                          : widget.searchType
+                                                .placeholderForMode(
+                                                  widget.searchMode,
+                                                ),
+                                      onChanged: (v) {
+                                        if (v.isEmpty) {
+                                          widget.onClear();
+                                        } else {
+                                          widget.onDraftChanged(v);
+                                        }
+                                      },
+                                      onSubmitted: _submit,
                                     ),
                                   ),
-                                  const SizedBox(width: 4),
-                                  FilledButton(
-                                    key: const ValueKey(
-                                      'ptilo_search_submit_btn',
+                                ),
+                                const SizedBox(width: 4),
+                                FilledButton(
+                                  key: const ValueKey(
+                                    'ptilo_search_submit_btn',
+                                  ),
+                                  onPressed: widget.isLoading
+                                      ? null
+                                      : _submit,
+                                  style: FilledButton.styleFrom(
+                                    shape: const StadiumBorder(),
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: widget.isCompact ? 14 : 16,
                                     ),
-                                    onPressed: widget.isLoading
-                                        ? null
-                                        : () {
-                                            _focusNode.unfocus();
-                                            widget.onSubmit();
-                                          },
-                                    style: FilledButton.styleFrom(
-                                      shape: const StadiumBorder(),
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: widget.isCompact ? 14 : 16,
-                                      ),
-                                      minimumSize: Size.zero,
-                                      fixedSize: const Size.fromHeight(34),
-                                      visualDensity: VisualDensity.standard,
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.padded,
-                                      textStyle: textTheme.labelLarge?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      widget.searchType ==
-                                              PtiloSearchType.urlJump
-                                          ? t.ptilo.search_go_to
-                                          : t.ptilo.search,
+                                    minimumSize: Size.zero,
+                                    fixedSize: const Size.fromHeight(34),
+                                    visualDensity: VisualDensity.standard,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.padded,
+                                    textStyle: textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                ],
-                              ),
+                                  child: Text(
+                                    widget.searchType ==
+                                            PtiloSearchType.urlJump
+                                        ? t.ptilo.search_go_to
+                                        : t.ptilo.search,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
