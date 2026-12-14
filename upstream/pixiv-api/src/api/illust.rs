@@ -96,13 +96,12 @@ impl PixivApi {
         .await
     }
 
-    /// Add an illustration bookmark.
-    pub async fn illust_bookmark_add(
-        &self,
+    /// Build form parameters for `/v2/illust/bookmark/add`.
+    pub fn build_bookmark_add_form_params(
         illust_id: u64,
         restrict: Option<&str>,
         tags: Option<&[&str]>,
-    ) -> crate::Result<ApiResponse<serde_json::Value>> {
+    ) -> Vec<(String, String)> {
         let effective_restrict = restrict
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -112,8 +111,24 @@ impl PixivApi {
             ("restrict".to_string(), effective_restrict.to_string()),
         ];
         if let Some(t) = tags {
-            params.push(("tags".to_string(), t.join(" ")));
+            for tag in t {
+                let trimmed = tag.trim();
+                if !trimmed.is_empty() {
+                    params.push(("tags[]".to_string(), trimmed.to_string()));
+                }
+            }
         }
+        params
+    }
+
+    /// Add an illustration bookmark.
+    pub async fn illust_bookmark_add(
+        &self,
+        illust_id: u64,
+        restrict: Option<&str>,
+        tags: Option<&[&str]>,
+    ) -> crate::Result<ApiResponse<serde_json::Value>> {
+        let params = Self::build_bookmark_add_form_params(illust_id, restrict, tags);
         self.post_form("/v2/illust/bookmark/add", params).await
     }
 
@@ -127,5 +142,70 @@ impl PixivApi {
             vec![("illust_id".to_string(), illust_id.to_string())],
         )
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    #[test]
+    fn bookmark_add_form_params_use_repeated_tags_brackets_and_trim_blanks() {
+        let params = PixivApi::build_bookmark_add_form_params(
+            12345,
+            Some(" private "),
+            Some(&["初音ミク", "blue eyes", "   ", "  vocaloid "]),
+        );
+        assert_eq!(
+            params,
+            vec![
+                ("illust_id".to_string(), "12345".to_string()),
+                ("restrict".to_string(), "private".to_string()),
+                ("tags[]".to_string(), "初音ミク".to_string()),
+                ("tags[]".to_string(), "blue eyes".to_string()),
+                ("tags[]".to_string(), "vocaloid".to_string()),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn illust_bookmark_add_posts_repeated_tags_brackets_over_http() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("accept");
+            let mut buf = vec![0u8; 4096];
+            let n = socket.read(&mut buf).await.expect("read");
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+            socket.write_all(resp.as_bytes()).await.expect("write");
+            req
+        });
+
+        let api = PixivApi::with_clients(
+            crate::Config::default(),
+            reqwest::Client::new(),
+            reqwest::Client::new(),
+            Some(format!("http://{addr}")),
+            None,
+        );
+        api.set_auth("acc_tok", "ref_tok", 1).await;
+        api.illust_bookmark_add(98765, Some("public"), Some(&["初音ミク", "blue eyes"]))
+            .await
+            .expect("bookmark add");
+
+        let req = server.await.expect("server join");
+        let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
+        assert!(req.starts_with("POST /v2/illust/bookmark/add "));
+        assert!(
+            body.contains("illust_id=98765")
+                && body.contains("restrict=public")
+                && body.contains("tags%5B%5D=%E5%88%9D%E9%9F%B3%E3%83%9F%E3%82%AF")
+                && body.contains("tags%5B%5D=blue+eyes"),
+            "unexpected form body: {body}"
+        );
     }
 }

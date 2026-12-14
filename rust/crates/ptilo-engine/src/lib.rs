@@ -60,6 +60,7 @@ pub mod sync_backup_domains;
 pub mod timeline_rpc;
 pub mod ugoira;
 pub mod workspace_and_query;
+pub mod unified_bookmarks;
 pub mod workspace_bubbles_state;
 pub mod workspace_registry;
 

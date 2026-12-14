@@ -157,16 +157,22 @@ impl VendorPixivService {
         Ok(data)
     }
 
-    pub(super) async fn bookmark_list(&self, params: &Value) -> Result<Value, PtiloError> {
+    pub(crate) async fn bookmark_list(&self, params: &Value) -> Result<Value, PtiloError> {
         let restrict = if params["restrict"] == "private" {
             "private"
         } else {
             "public"
         };
-        self.fetch_bookmark_page(
+        let tag = params
+            .get("tag")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        self.fetch_bookmark_page_with_tag(
             restrict,
             params["maxBookmarkId"].as_u64(),
             params["accountId"].as_u64(),
+            tag,
         )
         .await
         .map(envelope)
@@ -178,8 +184,20 @@ impl VendorPixivService {
         max_id: Option<u64>,
         account: Option<u64>,
     ) -> Result<Value, PtiloError> {
+        self.fetch_bookmark_page_with_tag(restrict, max_id, account, None)
+            .await
+    }
+
+    async fn fetch_bookmark_page_with_tag(
+        &self,
+        restrict: &str,
+        max_id: Option<u64>,
+        account: Option<u64>,
+        tag: Option<&str>,
+    ) -> Result<Value, PtiloError> {
+        let tag_owned = tag.map(ToOwned::to_owned);
         let resp = self
-            .call_with_refresh(async |api| {
+            .call_with_refresh(async move |api| {
                 let uid = api
                     .user_id()
                     .await
@@ -187,11 +205,14 @@ impl VendorPixivService {
                 if account.is_some_and(|id| id != uid) {
                     return Err(PixivError::Auth("Mirror account changed".into()));
                 }
-                api.user_bookmarks_illust(uid, Some(restrict), max_id, None)
+                api.user_bookmarks_illust(uid, Some(restrict), max_id, tag_owned.as_deref())
                     .await
             })
             .await?;
         let data = unwrap_api_data(resp, "mirror.sync")?;
+        for illust in &data.illusts {
+            crate::dictionary_enrichment::record_pixiv_illust_tags(&self.local.dictionary, illust);
+        }
         let mut page = mapper::map_paged_illusts(&data.illusts, data.next_url.as_deref());
         if let Some(url) = data.next_url.as_deref().filter(|s| !s.is_empty()) {
             let next = crate::quick_review_sources::bookmark_cursor(url)

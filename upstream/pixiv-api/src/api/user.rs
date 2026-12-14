@@ -187,9 +187,23 @@ impl PixivApi {
         user_id: u64,
         restrict: Option<&str>,
     ) -> crate::Result<ApiResponse<serde_json::Value>> {
+        self.user_bookmark_tags_illust_page(user_id, restrict, None)
+            .await
+    }
+
+    /// Get user's bookmark tags for illustrations with optional pagination offset.
+    pub async fn user_bookmark_tags_illust_page(
+        &self,
+        user_id: u64,
+        restrict: Option<&str>,
+        offset: Option<u32>,
+    ) -> crate::Result<ApiResponse<serde_json::Value>> {
         let mut path = format!("/v1/user/bookmark-tags/illust?user_id={user_id}");
         if let Some(r) = restrict {
             path.push_str(&format!("&restrict={r}"));
+        }
+        if let Some(o) = offset {
+            path.push_str(&format!("&offset={o}"));
         }
         self.request(Method::GET, &path).await
     }

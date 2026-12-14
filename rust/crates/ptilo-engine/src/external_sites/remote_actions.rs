@@ -167,21 +167,13 @@ async fn fetch_pawchive_related_creators(
     let rec_url = format!("{base}/api/v1/{svc}/user/{clean_id}/recommended");
     let client = build_http_client(&creds.proxy_url, 15)?;
     let mut results = Vec::new();
-    if let Ok(resp) =
-        pawchive::favorites::build_archive_get(&client, engine, base, &rec_url, creds)
-            .send()
-            .await
+    if let Ok(resp) = pawchive::favorites::build_archive_get(&client, engine, base, &rec_url, creds)
+        .send()
+        .await
         && resp.status().is_success()
         && let Ok(val) = resp.json::<Value>().await
     {
-        results = map_pawchive_creators_to_related(
-            &val,
-            source_id,
-            base,
-            &svc,
-            &clean_id,
-            limit,
-        );
+        results = map_pawchive_creators_to_related(&val, source_id, base, &svc, &clean_id, limit);
     }
 
     if results.is_empty()
@@ -537,30 +529,15 @@ mod tests {
                 "https://img/a1.jpg",
                 &["arknights", "ptilopsis"],
             ),
-            sample_post(
-                "peer_a",
-                50,
-                "https://img/a2.jpg",
-                &["arknights"],
-            ),
-            sample_post(
-                "peer_b",
-                200,
-                "https://img/b1.jpg",
-                &["ptilopsis"],
-            ),
+            sample_post("peer_a", 50, "https://img/a2.jpg", &["arknights"]),
+            sample_post("peer_b", 200, "https://img/b1.jpg", &["ptilopsis"]),
         ];
         let tags = extract_distinctive_tags(&posts, "self_artist", 2);
         assert!(tags.contains(&"arknights".to_string()));
         assert!(tags.contains(&"ptilopsis".to_string()));
 
-        let related = aggregate_related_artists_from_posts(
-            &posts,
-            "danbooru",
-            "self_artist",
-            &tags,
-            5,
-        );
+        let related =
+            aggregate_related_artists_from_posts(&posts, "danbooru", "self_artist", &tags, 5);
         assert_eq!(related.len(), 2);
         assert_eq!(related[0]["artistKey"], "booru:danbooru:peer_a");
         assert_eq!(related[0]["sampleIllustUrls"].as_array().unwrap().len(), 2);

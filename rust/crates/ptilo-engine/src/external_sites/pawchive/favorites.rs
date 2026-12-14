@@ -165,7 +165,11 @@ pub(crate) async fn fetch_remote_favorite_creators(
     };
     let mut out = Vec::new();
     for item in rows {
-        let Some(id) = item.get("id").and_then(value_to_string).filter(|s| !s.is_empty()) else {
+        let Some(id) = item
+            .get("id")
+            .and_then(value_to_string)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
         let Some(service) = item
