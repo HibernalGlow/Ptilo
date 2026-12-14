@@ -1,9 +1,3 @@
-[submodule "upstream/pixiv-shaft"]
-	path = upstream/pixiv-shaft
-	url = https://github.com/CeuiLiSA/Pixiv-Shaft.git
-[submodule "upstream/pipixiv"]
-	path = upstream/pipixiv
-	url = https://github.com/darriousliu/PiPixiv.git
 [submodule "upstream/kototoro"]
 	path = upstream/kototoro
 	url = https://github.com/Kototoro-app/Kototoro.git
