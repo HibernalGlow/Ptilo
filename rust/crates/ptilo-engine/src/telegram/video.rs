@@ -1,0 +1,180 @@
+//! Per-view, loopback-only playback. No public file URL, disk cache, or chat identifiers.
+use futures_util::{StreamExt, stream};
+use http_body_util::{BodyExt, Empty, StreamBody, combinators::UnsyncBoxBody};
+use hyper::{
+    Method, Request, Response,
+    body::{Bytes, Frame, Incoming},
+    header,
+    server::conn::http1,
+    service::service_fn,
+};
+use hyper_util::rt::TokioIo;
+use std::{convert::Infallible, io, sync::Arc, time::Duration};
+use tgcli_embedded::{TelegramError, VideoDownload};
+use tokio::{
+    net::TcpListener,
+    task::{JoinHandle, JoinSet},
+    time::timeout,
+};
+
+pub(super) struct Playback {
+    pub id: String,
+    pub url: String,
+    server: JoinHandle<()>,
+}
+
+impl Drop for Playback {
+    fn drop(&mut self) {
+        self.server.abort();
+    }
+}
+
+impl Playback {
+    pub async fn start(video: VideoDownload) -> Result<Self, TelegramError> {
+        let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .map_err(|_| TelegramError::Unavailable)?;
+        let host = listener
+            .local_addr()
+            .map_err(|_| TelegramError::Unavailable)?
+            .to_string();
+        let id = hex::encode(rand::random::<[u8; 24]>());
+        let path = format!("/{id}/media");
+        let url = format!("http://{host}{path}");
+        let video = Arc::new(video);
+        let server = tokio::spawn(async move {
+            // Aborting the listener also drops in-flight connections and downloads.
+            let mut connections = JoinSet::new();
+            loop {
+                tokio::select! {
+                    _ = connections.join_next(), if !connections.is_empty() => {},
+                    accepted = listener.accept(), if connections.len() < 6 => {
+                        let Ok((socket, _)) = accepted else { break };
+                        let (video, host, path) = (video.clone(), host.clone(), path.clone());
+                        connections.spawn(async move {
+                            let service = service_fn(move |request| {
+                                serve(request, video.clone(), host.clone(), path.clone())
+                            });
+                            let mut http = http1::Builder::new();
+                            http.keep_alive(false)
+                                .max_buf_size(16384)
+                                .timer(hyper_util::rt::TokioTimer::new())
+                                .header_read_timeout(Duration::from_secs(10));
+                            let _ = http.serve_connection(TokioIo::new(socket), service).await;
+                        });
+                    }
+                }
+            }
+        });
+        Ok(Self { id, url, server })
+    }
+}
+
+// Inclusive byte bounds for HTTP single-range requests.
+fn bounds(header: &str, size: u64) -> Option<(u64, u64)> {
+    let (first, last) = header.strip_prefix("bytes=")?.split_once('-')?;
+    let end = size.checked_sub(1)?;
+    if first.is_empty() {
+        let suffix = last.parse::<u64>().ok()?;
+        return (suffix > 0).then_some((size.saturating_sub(suffix), end));
+    }
+    let start = first.parse::<u64>().ok()?;
+    let end = if last.is_empty() {
+        end
+    } else {
+        last.parse::<u64>().ok()?.min(end)
+    };
+    (start <= end).then_some((start, end))
+}
+
+type Body = UnsyncBoxBody<Bytes, io::Error>;
+fn empty() -> Body {
+    Empty::<Bytes>::new()
+        .map_err(|never| match never {})
+        .boxed_unsync()
+}
+
+async fn serve(
+    request: Request<Incoming>,
+    video: Arc<VideoDownload>,
+    host: String,
+    path: String,
+) -> Result<Response<Body>, Infallible> {
+    let response = Response::builder()
+        .header(header::CACHE_CONTROL, "private, no-store")
+        .header("X-Content-Type-Options", "nosniff");
+    if !matches!(*request.method(), Method::GET | Method::HEAD)
+        || request.uri().path() != path
+        || request
+            .headers()
+            .get(header::HOST)
+            .and_then(|v| v.to_str().ok())
+            != Some(&host)
+    {
+        return Ok(response.status(404).body(empty()).unwrap());
+    }
+    let size = video.size();
+    let mut response = response
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_TYPE, video.mime());
+    let (start, end) = if let Some(range) = request.headers().get(header::RANGE) {
+        let Some((start, end)) = range.to_str().ok().and_then(|v| bounds(v, size)) else {
+            return Ok(response
+                .status(416)
+                .header(header::CONTENT_RANGE, format!("bytes */{size}"))
+                .body(empty())
+                .unwrap());
+        };
+        response = response
+            .status(206)
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"));
+        (start, end)
+    } else {
+        (0, size - 1)
+    };
+    let response = response.header(header::CONTENT_LENGTH, end - start + 1);
+    if request.method() == Method::HEAD {
+        return Ok(response.body(empty()).unwrap());
+    }
+    const CHUNK: u64 = VideoDownload::CHUNK;
+    let chunks = stream::iter(start / CHUNK..=end / CHUNK)
+        .map(move |index| {
+            let video = video.clone();
+            async move {
+                let bytes = timeout(Duration::from_secs(45), video.chunk(index))
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
+                    .ok_or_else(|| io::Error::other("Video unavailable"))?;
+                let at = index * CHUNK;
+                let from = start.saturating_sub(at) as usize;
+                let to = (end - at + 1).min(bytes.len() as u64) as usize;
+                Ok::<_, io::Error>(Frame::data(Bytes::from(bytes).slice(from..to)))
+            }
+        })
+        .buffered(3);
+    Ok(response
+        .body(StreamBody::new(chunks).boxed_unsync())
+        .unwrap())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ranges_support_seeking_and_reject_invalid_reads() {
+        for (range, expected) in [
+            ("bytes=0-0", Some((0, 0))),
+            ("bytes=7-", Some((7, 9))),
+            ("bytes=-2", Some((8, 9))),
+            ("bytes=-20", Some((0, 9))),
+            ("bytes=8-12", Some((8, 9))),
+            ("bytes=-0", None),
+            ("bytes=10-", None),
+            ("bytes=0-2,7-9", None),
+            ("bytes=7-2", None),
+        ] {
+            assert_eq!(bounds(range, 10), expected);
+        }
+    }
+}

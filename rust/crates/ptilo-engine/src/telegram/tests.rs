@@ -12,6 +12,7 @@ async fn telegram_offline_requests_never_create_sessions_or_return_fake_data() {
     );
     for (operation, params) in [
         ("chats.list", json!({})),
+        ("messages.video", json!({"chatId":1,"messageId":3})),
         ("chats.search", json!({"query":"private fixture"})),
         (
             "messages.search",
@@ -55,6 +56,8 @@ async fn telegram_validates_before_connecting_and_fails_closed_in_memory() {
         ("auth.request_code", json!({"phone":"invalid"})),
         ("auth.submit_code", json!({"code":"  "})),
         ("chats.list", json!({"limit":0})),
+        ("messages.video", json!({"chatId":1,"messageId":0})),
+        ("messages.video.close", json!({"id":""})),
         ("chats.list", json!({"limit":101})),
         ("messages.history", json!({"chatId":0})),
         (
@@ -123,15 +126,23 @@ fn telegram_history_only_advertises_another_page_with_lookahead() {
         sent_at_ms: 100,
         text: "sample".into(),
         reply_to_id: Some(4),
+        attribution: Default::default(),
+        video: None,
         image: None,
     };
     let page = history_page(vec![fixture(9), fixture(8), fixture(7)], 2);
     assert_eq!(page["nextBeforeMessageId"], 8);
     assert_eq!(page["items"].as_array().unwrap().len(), 2);
-    assert_eq!(
-        page["items"][0],
+    let first = &page["items"][0];
+    for (key, value) in
         json!({"id":9,"chatId":-12,"senderId":12,"sentAtMs":100,"text":"sample","replyToId":4})
-    );
+            .as_object()
+            .unwrap()
+    {
+        assert_eq!(&first[key], value);
+    }
+    assert_eq!(first["work"]["summary"]["type"], "text");
+    assert_eq!(first["work"]["caption"], "sample");
     assert!(history_page(vec![fixture(7), fixture(6)], 2)["nextBeforeMessageId"].is_null());
     assert!(history_page(vec![], 2)["nextBeforeMessageId"].is_null());
 }
@@ -221,6 +232,8 @@ fn telegram_image_requires_valid_ids_and_explicit_size() {
         sent_at_ms: 0,
         reply_to_id: None,
         text: "caption".into(),
+        attribution: Default::default(),
+        video: None,
         image: Some(tgcli_embedded::ImageSummary {
             width: 800,
             height: 600,
@@ -237,4 +250,44 @@ fn telegram_image_requires_valid_ids_and_explicit_size() {
         image_payload(&[0, 255, 1]),
         json!({"ok":true,"data":{"bytes":"AP8B"}})
     );
+}
+
+#[test]
+fn telegram_video_work_keeps_attribution_and_scopes_duplicate_numbers() {
+    let make = |chat_id| {
+        work::project(MessageSummary {
+            id: 9,
+            chat_id,
+            sender_id: Some(-12),
+            sent_at_ms: 1000,
+            reply_to_id: None,
+            text: "title\n#abc".into(),
+            attribution: tgcli_embedded::Attribution {
+                sender_name: Some("Sample".into()),
+                forwarded_from_id: Some(78),
+                tags: vec!["abc".into()],
+                ..Default::default()
+            },
+            image: None,
+            video: Some(tgcli_embedded::VideoSummary {
+                width: 1280,
+                height: 720,
+                size_bytes: 12000000,
+                duration_ms: 12000,
+                spoiler: false,
+            }),
+        })
+    };
+    let item = make(-12);
+    assert_ne!(item["work"]["key"], make(12)["work"]["key"]);
+    assert_eq!(item["forwardedFromId"], 78);
+    let summary = &item["work"]["summary"];
+    assert_eq!(summary["authorName"], "Sample");
+    assert_eq!(summary["authorId"], -12);
+    assert_eq!(summary["tagDetails"][0]["name"], "abc");
+    assert_eq!(summary["title"], "title");
+    assert_eq!(summary["type"], "video");
+    assert_eq!(summary["width"], 1280);
+    assert_eq!(item["work"]["caption"], "title\n#abc");
+    assert!(item["work"]["summary"]["previewUrl"].is_null());
 }

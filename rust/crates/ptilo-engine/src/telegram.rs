@@ -8,11 +8,14 @@ use tokio::sync::{Mutex, Semaphore, watch};
 
 #[cfg(test)]
 mod tests;
+mod video;
+mod work;
 
 pub(crate) struct TelegramService {
     session_path: Option<PathBuf>,
     client: Mutex<Option<Client>>,
     images: Semaphore,
+    playback: Mutex<Option<video::Playback>>,
     logout: watch::Sender<()>,
 }
 
@@ -28,6 +31,8 @@ enum Request<'a> {
     Search(&'a str, Option<i64>, usize),
     History(i64, Option<i32>, usize),
     Image(i64, i32, bool),
+    Play(i64, i32),
+    Close(&'a str),
     Send(i64, &'a str),
 }
 
@@ -85,13 +90,17 @@ impl<'a> Request<'a> {
                 object.contains_key("chatId").then(chat).transpose()?,
                 limit(50)?,
             ),
-            "messages.image" => {
+            "messages.video.close" => Self::Close(string("id")?),
+            "messages.image" | "messages.video" => {
                 let id = object
                     .get("messageId")
                     .and_then(Value::as_i64)
                     .and_then(|n| i32::try_from(n).ok())
                     .filter(|n| *n > 0)
                     .ok_or(INVALID)?;
+                if operation == "messages.video" {
+                    return Ok(Self::Play(chat()?, id));
+                }
                 let full = object.get("full").and_then(Value::as_bool).ok_or(INVALID)?;
                 Self::Image(chat()?, id, full)
             }
@@ -123,6 +132,7 @@ impl TelegramService {
             session_path,
             client: Mutex::new(None),
             images: Semaphore::new(3),
+            playback: Mutex::new(None),
             logout: watch::channel(()).0,
         }
     }
@@ -132,6 +142,41 @@ impl TelegramService {
             Ok(request) => request,
             Err(code) => return failure(code, false),
         };
+        if let Request::Close(id) = request {
+            let mut slot = self.playback.lock().await;
+            if slot.as_ref().is_some_and(|v| v.id == id) {
+                slot.take();
+            }
+            return json!({"ok":true,"data":{"closed":true}});
+        }
+        if let Request::Play(chat, id) = request {
+            let mut logout = self.logout.subscribe();
+            let open = async {
+                let source = self
+                    .client
+                    .lock()
+                    .await
+                    .as_ref()
+                    .filter(|c| c.pending_step().is_none())
+                    .ok_or(TelegramError::NotAuthorized)?
+                    .message_image(chat, id, true)?;
+                // Always resolve the client before locking playback, just as logout does.
+                let mut slot = self.playback.lock().await;
+                let playback = video::Playback::start(source.open_video().await?).await?;
+                let result = json!({"ok":true,"data":{"url":playback.url,"id":playback.id}});
+                *slot = Some(playback);
+                Ok(result)
+            };
+            return tokio::select! {
+                biased;
+                _=logout.changed()=>error_payload(TelegramError::NotAuthorized,false),
+                result=tokio::time::timeout(Duration::from_secs(45),open)=>match result{
+                    Ok(Ok(result))=>result,
+                    Ok(Err(error))=>error_payload(error,false),
+                    Err(_)=>failure("TELEGRAM_TIMEOUT",false),
+                }
+            };
+        }
         if let Request::Image(chat, id, full) = request {
             let mut logout = self.logout.subscribe();
             let read = async {
@@ -206,6 +251,7 @@ impl TelegramService {
         }
         if matches!(request, Logout) {
             self.logout.send_replace(());
+            self.playback.lock().await.take();
             slot.take().ok_or(Error::Storage)?.logout().await?;
             return Ok(json!({"loggedOut":true}));
         }
@@ -224,15 +270,15 @@ impl TelegramService {
             }
             List(limit) => Ok(json!({"items":client.list_dialogs(limit).await?})),
             Chats(query, limit) => Ok(json!({"items":client.search_chats(query,limit).await?})),
-            Search(query, chat, limit) => {
-                Ok(json!({"items":client.search_messages(query,chat,limit).await?}))
-            }
+            Search(query, chat, limit) => Ok(
+                json!({"items":client.search_messages(query,chat,limit).await?.into_iter().map(work::project).collect::<Vec<_>>()}),
+            ),
             History(chat, before, limit) => Ok(history_page(
                 client.history(chat, before, limit + 1).await?,
                 limit,
             )),
-            Send(chat, text) => Ok(json!(client.send_text(chat, text).await?)),
-            Image(..) | Logout => unreachable!(),
+            Send(chat, text) => Ok(work::project(client.send_text(chat, text).await?)),
+            Play(..) | Close(..) | Image(..) | Logout => unreachable!(),
         }
     }
 }
@@ -245,7 +291,7 @@ fn history_page(mut items: Vec<MessageSummary>, limit: usize) -> Value {
     let has_more = items.len() > limit;
     items.truncate(limit);
     let next = items.last().filter(|_| has_more).map(|item| item.id);
-    json!({"items":items, "nextBeforeMessageId":next})
+    json!({"items":items.into_iter().map(work::project).collect::<Vec<_>>(), "nextBeforeMessageId":next})
 }
 
 fn error_payload(error: TelegramError, sending: bool) -> Value {

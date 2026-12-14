@@ -31,6 +31,9 @@ chrono = { version = "0.4", features = ["serde"] }
 crdts = { version = "7.3", default-features = false }
 czkawka_core = { version = "=12.0.2", default-features = false }
 image_hasher = "3.0"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 tempfile = "3.13"
 flate2 = "1.1"
 futures-util = "0.3"
