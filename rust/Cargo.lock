@@ -4054,6 +4054,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ptilo-dictionary"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ptilo-domain"
 version = "0.1.0"
 dependencies = [
@@ -4081,6 +4094,7 @@ dependencies = [
  "pixiv-client",
  "ptilo-contracts",
  "ptilo-core",
+ "ptilo-dictionary",
  "ptilo-domain",
  "ptilo-gesture",
  "ptilo-network",

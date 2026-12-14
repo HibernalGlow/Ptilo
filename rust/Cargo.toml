@@ -7,6 +7,7 @@ members = [
     "crates/ptilo-network",
     "crates/ptilo-storage",
     "crates/ptilo-core",
+    "crates/ptilo-dictionary",
     "crates/ptilo-engine",
     "crates/ptilo-cli",
     "bindings/ptilo-frb",
@@ -37,4 +38,5 @@ ptilo-domain = { path = "crates/ptilo-domain" }
 ptilo-network = { path = "crates/ptilo-network" }
 ptilo-storage = { path = "crates/ptilo-storage" }
 ptilo-core = { path = "crates/ptilo-core" }
+ptilo-dictionary = { path = "crates/ptilo-dictionary" }
 ptilo-engine = { path = "crates/ptilo-engine" }
