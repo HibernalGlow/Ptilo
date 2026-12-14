@@ -19,7 +19,7 @@ class PixivEchLiveTest {
     @Test
     fun appApiAndOAuthReachPixivApplicationOverBundledEch() {
         assumeTrue(System.getenv("PTILO_ECH_LIVE_TEST") == "1")
-        assertTrue(PixivNetworkFactory.supportsEnhanced(PixivNetworkTarget.APP_API))
+        assumeTrue(PixivNetworkFactory.supportsEnhanced(PixivNetworkTarget.APP_API))
         for (mode in listOf(PixivNetworkMode.ENHANCED, PixivNetworkMode.AUTO)) {
             val settings = PtiloSettings(
                 network = PixivConnectionSettings(

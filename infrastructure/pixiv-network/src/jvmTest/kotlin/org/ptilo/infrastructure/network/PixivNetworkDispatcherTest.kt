@@ -17,6 +17,20 @@ import java.net.Proxy
 
 class PixivNetworkDispatcherTest {
     @Test
+    fun retiredTransportCannotSilentlyDowngradeExplicitEch() {
+        val settings = PtiloSettings(network = PixivConnectionSettings(
+            directConnect = true,
+            pixivNetworkPolicy = PixivNetworkPolicy(appApi = ENHANCED, oauth = ENHANCED),
+        ))
+        for (target in listOf(APP_API, OAUTH)) {
+            assertTrue(!PixivNetworkFactory.supportsEnhanced(target))
+            assertNull(PixivNetworkDispatcher.plan(settings, target).backend)
+        }
+        val auto = PtiloSettings(network = PixivConnectionSettings(directConnect = true))
+        assertTrue(PixivNetworkDispatcher.plan(auto, APP_API).directConnect)
+    }
+
+    @Test
     fun modesAreAppliedIndependentlyToClients() {
         val settings = PtiloSettings(
             network = PixivConnectionSettings(

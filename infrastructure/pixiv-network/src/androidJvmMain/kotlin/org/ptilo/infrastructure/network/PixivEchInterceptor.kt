@@ -2,7 +2,6 @@ package org.ptilo.infrastructure.network
 
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
@@ -11,12 +10,11 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.UnknownHostException
-import java.util.concurrent.TimeUnit
 
-/** Routes requests to PiPixiv's isolated strict client and governs Ptilo fallback only. */
+/** Requires an explicitly supplied ECH client. Never substitute a standard TLS client. */
 internal class PixivEchInterceptor(
     private val strict: Boolean,
-    private val client: OkHttpClient = echClient()
+    private val client: OkHttpClient
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -58,19 +56,8 @@ private fun Request.withOneShotBody(): Request {
 }
 
 internal fun isSafeEchFallback(error: IOException): Boolean =
-    PiPixivApiBridge.wasEchRejected(error) || error is ConnectException || error is NoRouteToHostException ||
+    error is ConnectException || error is NoRouteToHostException ||
         error is UnknownHostException
-
-private fun echClient(): OkHttpClient = PiPixivApiBridge.ech(OkHttpClient.Builder())
-    // HTTP/1.1 avoids relying on platform-specific ALPN for the per-client Conscrypt provider.
-    .protocols(listOf(Protocol.HTTP_1_1))
-    // Recover from an unreachable edge without repeating an OAuth or other body-bearing request.
-    .retryOnConnectionFailure(true)
-    .followRedirects(false)
-    .callTimeout(20, TimeUnit.SECONDS)
-    .connectTimeout(4, TimeUnit.SECONDS)
-    .build()
-    .let { upstream -> upstream.newBuilder().dns(upstream.dns.withoutFakeEchOrigins()).build() }
 
 private fun Request.withEchTrace(status: String): Request = newBuilder().tag(EchTrace::class.java, EchTrace(status)).build()
 

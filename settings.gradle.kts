@@ -61,7 +61,6 @@ include(":infrastructure:config")
 include(":infrastructure:pixiv-network")
 include(":infrastructure:booru-network")
 include(":infrastructure:media-player")
-include(":infrastructure:pipixiv-transport")
 include(":infrastructure:storage")
 include(":infrastructure:sync")
 

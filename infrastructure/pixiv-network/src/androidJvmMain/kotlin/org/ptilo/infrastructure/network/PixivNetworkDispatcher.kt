@@ -35,17 +35,14 @@ internal object PixivNetworkDispatcher {
         if (requested == PixivNetworkMode.STANDARD || (requested == PixivNetworkMode.AUTO && !settings.directConnect)) {
             return plan(StandardPixivNetworkBackend, "使用标准 HTTPS")
         }
-        val ech = PixivEchNetworkBackend
         val quic = ShaftQuicNetworkBackend
         val compatible = PixivCompatibleNetworkBackend
         return when (requested) {
-            PixivNetworkMode.ENHANCED -> if (ech.supports(target) && ech.available) plan(ech, "要求握手接受 ECH")
-            else plan(null, if (ech.supports(target)) "当前平台未提供 ECH 后端" else "该目标不支持 ECH")
+            PixivNetworkMode.ENHANCED -> plan(null, "当前平台未提供 ECH 后端")
             PixivNetworkMode.QUIC -> if (quic.supports(target) && quic.available) plan(quic, "优先尝试 QUIC")
             else plan(compatible, if (quic.supports(target)) "没有可用的 QUIC 运行时" else "该目标不支持 Shaft QUIC")
             PixivNetworkMode.COMPATIBLE -> plan(compatible, "使用自定义 DNS 与经验证的 HTTPS")
             PixivNetworkMode.AUTO -> when {
-                ech.supports(target) && ech.available -> plan(ech, "优先尝试 ECH")
                 target != PixivNetworkTarget.WEB && quic.supports(target) && quic.available ->
                     plan(quic, "ECH 不可用，优先尝试 QUIC")
                 else -> plan(compatible, "使用经验证的兼容直连")
@@ -56,11 +53,6 @@ internal object PixivNetworkDispatcher {
 
     fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, plan: PixivNetworkPlan) {
         if (plan.backend?.install(builder, settings, plan.target) == true) {
-            if (plan.backend == PixivEchNetworkBackend && plan.requestedMode == PixivNetworkMode.AUTO &&
-                ShaftQuicNetworkBackend.supports(plan.target)
-            ) {
-                ShaftQuicNetworkBackend.install(builder, settings, plan.target)
-            }
             return
         }
         // OkHttp is already configured for verified compatibility when QUIC failed to load.

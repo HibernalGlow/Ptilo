@@ -9,6 +9,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -51,7 +52,7 @@ class DoHDnsResolver(
     private val json = Json { ignoreUnknownKeys = true }
     private val dohClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .apply { if (bypassProxy) PiPixivApiBridge.direct(this) }
+            .apply { if (bypassProxy) proxy(Proxy.NO_PROXY) }
             .protocols(listOf(Protocol.HTTP_1_1))
             .followRedirects(false)
             .connectTimeout(3, TimeUnit.SECONDS)
@@ -162,13 +163,13 @@ class DoHDnsResolver(
             "210.140.139.135", "210.140.139.136", "210.140.139.137", "210.140.139.138")
 
         val PIXIV_API_HOSTS = setOf(
-            "app-api.pixiv.net",
-            "oauth.secure.pixiv.net",
-            "www.pixiv.net",
+            PIXIV_APP_API_HOST,
+            PIXIV_OAUTH_HOST,
+            PIXIV_WEB_HOST,
             "accounts.pixiv.net",
             "comic.pixiv.net",
             "api.fanbox.cc"
         )
-        val PIXIV_IMAGE_HOSTS = setOf(PiPixivApiBridge.IMAGE_HOST, PiPixivApiBridge.STATIC_IMAGE_HOST)
+        val PIXIV_IMAGE_HOSTS = setOf("i.pximg.net", "s.pximg.net")
     }
 }

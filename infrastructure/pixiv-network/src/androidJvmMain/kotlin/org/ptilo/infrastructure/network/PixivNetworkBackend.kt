@@ -21,21 +21,6 @@ internal object StandardPixivNetworkBackend : PixivNetworkBackend {
     override fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, target: PixivNetworkTarget): Boolean = true
 }
 
-/** PiPixiv strict ECH over a separately configured OkHttp client. */
-internal object PixivEchNetworkBackend : PixivNetworkBackend {
-    override val id: String = "ech"
-    override val available: Boolean get() = PiPixivApiBridge.available
-    override val mode: PixivNetworkMode = PixivNetworkMode.ENHANCED
-    override fun supports(target: PixivNetworkTarget): Boolean =
-        target == PixivNetworkTarget.APP_API || target == PixivNetworkTarget.OAUTH
-
-    override fun install(builder: OkHttpClient.Builder, settings: PtiloSettings, target: PixivNetworkTarget): Boolean {
-        if (!available) return false
-        builder.addInterceptor(PixivEchInterceptor(strict = settings.pixivNetworkPolicy.modeFor(target) == mode))
-        return true
-    }
-}
-
 internal object PixivCompatibleNetworkBackend : PixivNetworkBackend {
     override val id: String = "compatible"
     override val mode: PixivNetworkMode = PixivNetworkMode.COMPATIBLE

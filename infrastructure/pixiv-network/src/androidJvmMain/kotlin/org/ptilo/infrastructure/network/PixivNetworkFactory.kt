@@ -20,9 +20,8 @@ import java.util.concurrent.TimeUnit
  * 直接复用 `upstream/pixiv-shaft` 的 `PixivHeaders`、`AppApiTimeouts` 与 `ImageHostManager` 源码。
  */
 object PixivNetworkFactory {
-    /** Native capability, not proof of a successful handshake. */
-    fun supportsEnhanced(target: PixivNetworkTarget): Boolean =
-        PixivEchNetworkBackend.supports(target) && PixivEchNetworkBackend.available
+    // The legacy Kotlin client no longer bundles an ECH provider.
+    fun supportsEnhanced(@Suppress("UNUSED_PARAMETER") target: PixivNetworkTarget): Boolean = false
 
 
     fun createApiClient(
@@ -137,9 +136,6 @@ object PixivNetworkFactory {
             .withShaftImageIntegrityGuard()
 
         configureProxy(builder, settings, plan.directConnect)
-        if (plan.directConnect && PixivEchNetworkBackend.available) {
-            PiPixivApiBridge.images(builder)
-        }
 
         builder.addInterceptor { chain ->
             val req = chain.request()
@@ -178,7 +174,7 @@ object PixivNetworkFactory {
         settings: PtiloSettings,
         directConnect: Boolean = settings.directConnect
     ) {
-        if (directConnect) PiPixivApiBridge.direct(builder)
+        if (directConnect) builder.proxy(Proxy.NO_PROXY)
         when (settings.desktopProxyType) {
             ProxyType.DIRECT -> builder.proxy(Proxy.NO_PROXY)
             // Direct mode is an explicit transport choice. Do not let a JVM/OS

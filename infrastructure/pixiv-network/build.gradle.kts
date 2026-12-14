@@ -437,7 +437,6 @@ kotlin {
             kotlin.srcDir(syncShaftCommunityAndFanboxApis.map { it.outputSource.get().asFile.parentFile })
             dependencies {
                 api(libs.okhttp)
-                implementation(project(":infrastructure:pipixiv-transport"))
                 api(libs.kotlinx.serialization.json)
                 implementation("com.google.code.gson:gson:2.11.0")
                 implementation("com.squareup.retrofit2:retrofit:3.0.0")
@@ -451,15 +450,11 @@ kotlin {
             kotlin.srcDir(syncUpstreamShaftAndroidNetworkSources)
             dependencies {
                 implementation(libs.cronet)
-                implementation(libs.conscrypt.android)
             }
         }
 
         val jvmMain by getting {
             dependsOn(androidJvmMain)
-            dependencies {
-                implementation(libs.conscrypt.openjdk)
-            }
         }
 
         val commonTest by getting {
