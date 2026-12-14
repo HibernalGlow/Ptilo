@@ -977,7 +977,18 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
           ),
         ),
         );
-        final gestureWrapped = _withWorkspaceGestures(context, shellContent);
+        final syncAwareContent = PtiloSyncStatusScope(
+          status: PtiloSyncStatus(
+            phase: _controller.syncPhase,
+            pendingCount: _controller.pendingSyncCount,
+            configured: _controller.cloudSyncConfigured,
+          ),
+          child: shellContent,
+        );
+        final gestureWrapped = _withWorkspaceGestures(
+          context,
+          syncAwareContent,
+        );
         final nestedBackContent = PtiloNestedBackScope(
           onConsume: _consumeNestedBack,
           child: VenireMagneticLensScope(

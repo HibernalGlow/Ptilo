@@ -223,6 +223,7 @@ extension PtiloWorkspaceLocalRankingRunActions on PtiloWorkspaceController {
     final cfg = res?['config'];
     if (cfg is Map) localRankingConfig = cfg.cast<String, Object?>();
     _notifyWorkspaceListeners();
+    if (res != null) scheduleDebouncedCloudAutoSync();
   }
 
   /// 导出当前已加载榜单（对齐 CMP `exportPresetRankingCsv/Json`）。

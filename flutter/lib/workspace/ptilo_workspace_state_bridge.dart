@@ -115,6 +115,40 @@ extension PtiloWorkspaceStateBridge on PtiloWorkspaceController {
     );
   }
 
+  /// 云同步后从 SQLite 回灌本机收藏状态（含取消收藏墓碑），避免详情页
+  /// 在收藏镜像下一次扫描前仍显示旧状态。
+  Future<void> reloadBookmarkStatesFromStore() async {
+    final aid = activeAccountId;
+    if (aid <= 0) return;
+    final states = await _safeCall(
+      () => client.listBookmarkStates(accountId: aid),
+    );
+    if (_disposed || states == null) return;
+    var changed = false;
+    for (final entry in states.entries) {
+      final id = entry.key.toString();
+      if (entry.value) {
+        changed = bookmarkedIds.add(id) || changed;
+      } else {
+        changed = bookmarkedIds.remove(id) || changed;
+      }
+    }
+    if (stateStore.revision > 0) {
+      await _safeCall(
+        () => stateStore.hydrateAccountLibrary(
+          accountId: 'pixiv:$aid',
+          keptKeys: keptKeys,
+          bookmarkedIds: bookmarkedIds,
+          mutedTags: mutedTags,
+          mutedPixivUserIds: [for (final id in mutedUserIds) '$id'],
+          mutedPixivWorkIds: [for (final id in mutedWorkIds) '$id'],
+          mutedExternalKeys: stateStore.current.libraryGuard.mutedExternalKeys,
+        ),
+      );
+    }
+    if (changed && !_disposed) _notifyWorkspaceListeners();
+  }
+
   bool isArtworkMuted(PtiloArtworkItem art) {
     final pixiv = sourceCapabilities.isPixivBacked(art.sourceId);
     if (!pixiv) {
