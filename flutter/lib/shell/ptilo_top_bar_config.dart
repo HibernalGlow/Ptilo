@@ -88,6 +88,8 @@ abstract final class PtiloTopBarActionIds {
   static const String quickReview = 'quickReview';
   static const String refresh = 'refresh';
   static const String customize = 'customize';
+  static const String resumeProgress = 'resumeProgress';
+  static const String jumpPage = 'jumpPage';
 
   static const List<String> all = [
     bubble,

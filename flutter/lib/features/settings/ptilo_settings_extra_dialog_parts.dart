@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_tabs_l10n.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -45,6 +46,8 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
           );
           final wheelHorizontalScroll =
               loadPtiloDetailImageWheelHorizontalScroll(store);
+          final carouselSwipe = loadPtiloDetailCarouselSwipeConfig(store);
+          final detailTr = context.detailStrings;
           final mediaMode = store.stringValue(
             'appearance.detailMediaMode',
             'auto',
@@ -93,6 +96,14 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
                     store.setValue('appearance.thumbnailStripCount', 0);
                     store.setValue('appearance.thumbnailShowCounter', true);
                     store.setValue(kPtiloDetailImageWheelHorizontalScrollKey, true);
+                    store.setValue(
+                      kPtiloDetailCarouselDistancePagingKey,
+                      false,
+                    );
+                    store.setValue(
+                      kPtiloDetailCarouselDistanceThresholdPercentKey,
+                      VenireCarouselSwipeConfig.defaultDistanceThresholdPercent,
+                    );
                     store.setValue('appearance.detailMediaMode', 'auto');
                     store.setValue('appearance.detailTabsPlacement', 'overlay');
                   },
@@ -483,6 +494,67 @@ Future<void> showPtiloThumbnailBarCustomizeDialog(
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            detailTr.carouselDistancePaging,
+                            style: tt.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            detailTr.carouselDistancePagingHint,
+                            style: tt.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    VenireSwitch(
+                      key: const ValueKey(
+                        'ptilo_detail_carousel_distance_paging_switch',
+                      ),
+                      value: carouselSwipe.distancePaging,
+                      onChanged: (v) => store.setValue(
+                        kPtiloDetailCarouselDistancePagingKey,
+                        v,
+                      ),
+                    ),
+                  ],
+                ),
+                if (carouselSwipe.distancePaging) ...[
+                  const SizedBox(height: 10),
+                  PtiloLabeledSliderRow(
+                    sliderKey: const ValueKey(
+                      'ptilo_detail_carousel_distance_threshold_slider',
+                    ),
+                    label: detailTr.carouselDistanceThreshold,
+                    valueText: detailTr.carouselDistanceThresholdValue(
+                      percent: carouselSwipe.distanceThresholdPercent,
+                    ),
+                    value: carouselSwipe.distanceThresholdPercent.toDouble(),
+                    min: VenireCarouselSwipeConfig.minDistanceThresholdPercent
+                        .toDouble(),
+                    max: VenireCarouselSwipeConfig.maxDistanceThresholdPercent
+                        .toDouble(),
+                    divisions: 18,
+                    minLabel: detailTr.carouselDistanceFast,
+                    midLabel: detailTr.carouselDistanceDefault,
+                    maxLabel: detailTr.carouselDistanceOnePerScreen,
+                    onChanged: (v) => store.setValue(
+                      kPtiloDetailCarouselDistanceThresholdPercentKey,
+                      v.round(),
+                    ),
+                  ),
+                ],
               ],
             ),
           );

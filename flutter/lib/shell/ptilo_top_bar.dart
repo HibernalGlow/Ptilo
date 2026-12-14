@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/shell/ptilo_sync_action.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -106,7 +107,7 @@ List<PtiloHeaderActionSpec> buildPtiloDefaultTopBarSpecs({
     PtiloHeaderActionSpec(
       id: PtiloTopBarActionIds.sync,
       label: t.ptilo.cloud_sync,
-      icon: PtiloVectorIcon(PtiloVectorIconData.backup, size: 17),
+      icon: const PtiloSyncActionGlyph(size: 17),
       tooltip: t.ptilo.cloud_sync,
       onPressed: onSync,
       defaultPlacement: PtiloHeaderItemPlacement.visible,

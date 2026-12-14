@@ -438,3 +438,91 @@ class PtiloSyncJsonSection extends StatelessWidget {
     );
   }
 }
+
+/// 同步域名范围筛选芯片组（独立拆出以保证同步设置主文件精简）。
+class PtiloSyncDomainChipsWrap extends StatelessWidget {
+  const PtiloSyncDomainChipsWrap({
+    super.key,
+    required this.includeSettings,
+    required this.includeSearchPresets,
+    required this.includeHistory,
+    required this.includeWatchLater,
+    required this.includeMutes,
+    required this.includeCollections,
+    required this.includeTagDictionary,
+    required this.onSettingsChanged,
+    required this.onSearchPresetsChanged,
+    required this.onHistoryChanged,
+    required this.onWatchLaterChanged,
+    required this.onMutesChanged,
+    required this.onCollectionsChanged,
+    required this.onTagDictionaryChanged,
+  });
+
+  final bool includeSettings;
+  final bool includeSearchPresets;
+  final bool includeHistory;
+  final bool includeWatchLater;
+  final bool includeMutes;
+  final bool includeCollections;
+  final bool includeTagDictionary;
+  final ValueChanged<bool> onSettingsChanged;
+  final ValueChanged<bool> onSearchPresetsChanged;
+  final ValueChanged<bool> onHistoryChanged;
+  final ValueChanged<bool> onWatchLaterChanged;
+  final ValueChanged<bool> onMutesChanged;
+  final ValueChanged<bool> onCollectionsChanged;
+  final ValueChanged<bool> onTagDictionaryChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.t.ptilo;
+    return Wrap(
+      spacing: 6,
+      children: [
+        FilterChip(
+          key: const ValueKey('sync_include_settings_switch'),
+          label: Text(l10n.settings),
+          selected: includeSettings,
+          onSelected: onSettingsChanged,
+        ),
+        FilterChip(
+          key: const ValueKey('sync_include_search_presets_switch'),
+          label: Text(l10n.preset_gallery_layout_list),
+          selected: includeSearchPresets,
+          onSelected: onSearchPresetsChanged,
+        ),
+        FilterChip(
+          key: const ValueKey('sync_include_history_switch'),
+          label: Text(l10n.browse_stage_footprint),
+          selected: includeHistory,
+          onSelected: onHistoryChanged,
+        ),
+        FilterChip(
+          key: const ValueKey('sync_include_watch_later_switch'),
+          label: Text(l10n.watch_later),
+          selected: includeWatchLater,
+          onSelected: onWatchLaterChanged,
+        ),
+        FilterChip(
+          key: const ValueKey('sync_include_mutes_switch'),
+          label: Text(l10n.bookmarks_mutes_2),
+          selected: includeMutes,
+          onSelected: onMutesChanged,
+        ),
+        FilterChip(
+          key: const ValueKey('sync_include_collections_switch'),
+          label: Text(l10n.tab_library),
+          selected: includeCollections,
+          onSelected: onCollectionsChanged,
+        ),
+        FilterChip(
+          key: const ValueKey('sync_include_tag_dictionary_switch'),
+          label: Text(l10n.tag_dict_sync_include_chip),
+          selected: includeTagDictionary,
+          onSelected: onTagDictionaryChanged,
+        ),
+      ],
+    );
+  }
+}

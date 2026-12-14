@@ -88,6 +88,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
   bool _syncIncludeWatchLater = true;
   bool _syncIncludeMutes = true;
   bool _syncIncludeCollections = true;
+  bool _syncIncludeTagDictionary = true;
   bool _hasWebDavPass = false;
   bool _hasGithubToken = false;
   int _lastTimestamp = 0;
@@ -188,6 +189,9 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
           (data['syncIncludeMutes'] as bool?) ?? _syncIncludeMutes;
       _syncIncludeCollections =
           (data['syncIncludeCollections'] as bool?) ?? _syncIncludeCollections;
+      _syncIncludeTagDictionary =
+          (data['syncIncludeTagDictionary'] as bool?) ??
+          _syncIncludeTagDictionary;
       _lastTimestamp = (data['lastTimestamp'] as num?)?.toInt() ?? 0;
       _lastSummary = (data['lastSummary'] as String?) ?? '';
       _configLoaded = true;
@@ -233,6 +237,7 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
       'syncIncludeWatchLater': _syncIncludeWatchLater,
       'syncIncludeMutes': _syncIncludeMutes,
       'syncIncludeCollections': _syncIncludeCollections,
+      'syncIncludeTagDictionary': _syncIncludeTagDictionary,
     };
     final saved = await widget.controller.client.saveSyncConfig(payload);
     if (!mounted) return;
@@ -870,84 +875,42 @@ class _PtiloSyncSettingsPaneState extends State<PtiloSyncSettingsPane> {
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    FilterChip(
-                      key: const ValueKey('sync_include_settings_switch'),
-                      label: Text(
-                        ptiloL10n(context, '包含应用设置', 'Include Settings'),
-                      ),
-                      selected: _syncIncludeSettings,
-                      onSelected: (v) async {
-                        setState(() => _syncIncludeSettings = v);
-                        await _persistFromUi();
-                      },
-                    ),
-                    FilterChip(
-                      key: const ValueKey('sync_include_search_presets_switch'),
-                      label: Text(
-                        ptiloL10n(
-                          context,
-                          '包含搜索预设与置顶词',
-                          'Include Search Presets',
-                        ),
-                      ),
-                      selected: _syncIncludeSearchPresets,
-                      onSelected: (v) async {
-                        setState(() => _syncIncludeSearchPresets = v);
-                        await _persistFromUi();
-                      },
-                    ),
-                    FilterChip(
-                      key: const ValueKey('sync_include_history_switch'),
-                      label: Text(
-                        ptiloL10n(context, '包含浏览历史', 'Include Browse History'),
-                      ),
-                      selected: _syncIncludeHistory,
-                      onSelected: (v) async {
-                        setState(() => _syncIncludeHistory = v);
-                        await _persistFromUi();
-                      },
-                    ),
-                    FilterChip(
-                      key: const ValueKey('sync_include_watch_later_switch'),
-                      label: Text(
-                        ptiloL10n(context, '包含稍后再看', 'Include Watch Later'),
-                      ),
-                      selected: _syncIncludeWatchLater,
-                      onSelected: (v) async {
-                        setState(() => _syncIncludeWatchLater = v);
-                        await _persistFromUi();
-                      },
-                    ),
-                    FilterChip(
-                      key: const ValueKey('sync_include_mutes_switch'),
-                      label: Text(
-                        ptiloL10n(context, '包含屏蔽规则', 'Include Mute Rules'),
-                      ),
-                      selected: _syncIncludeMutes,
-                      onSelected: (v) async {
-                        setState(() => _syncIncludeMutes = v);
-                        await _persistFromUi();
-                      },
-                    ),
-                    FilterChip(
-                      key: const ValueKey('sync_include_collections_switch'),
-                      label: Text(
-                        ptiloL10n(
-                          context,
-                          '包含标签池与本地收藏集',
-                          'Include Collections & Pools',
-                        ),
-                      ),
-                      selected: _syncIncludeCollections,
-                      onSelected: (v) async {
-                        setState(() => _syncIncludeCollections = v);
-                        await _persistFromUi();
-                      },
-                    ),
-                  ],
+                PtiloSyncDomainChipsWrap(
+                  includeSettings: _syncIncludeSettings,
+                  includeSearchPresets: _syncIncludeSearchPresets,
+                  includeHistory: _syncIncludeHistory,
+                  includeWatchLater: _syncIncludeWatchLater,
+                  includeMutes: _syncIncludeMutes,
+                  includeCollections: _syncIncludeCollections,
+                  includeTagDictionary: _syncIncludeTagDictionary,
+                  onSettingsChanged: (v) async {
+                    setState(() => _syncIncludeSettings = v);
+                    await _persistFromUi();
+                  },
+                  onSearchPresetsChanged: (v) async {
+                    setState(() => _syncIncludeSearchPresets = v);
+                    await _persistFromUi();
+                  },
+                  onHistoryChanged: (v) async {
+                    setState(() => _syncIncludeHistory = v);
+                    await _persistFromUi();
+                  },
+                  onWatchLaterChanged: (v) async {
+                    setState(() => _syncIncludeWatchLater = v);
+                    await _persistFromUi();
+                  },
+                  onMutesChanged: (v) async {
+                    setState(() => _syncIncludeMutes = v);
+                    await _persistFromUi();
+                  },
+                  onCollectionsChanged: (v) async {
+                    setState(() => _syncIncludeCollections = v);
+                    await _persistFromUi();
+                  },
+                  onTagDictionaryChanged: (v) async {
+                    setState(() => _syncIncludeTagDictionary = v);
+                    await _persistFromUi();
+                  },
                 ),
               ],
             ),

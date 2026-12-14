@@ -51,10 +51,11 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     await syncQuickReviewForActiveAccount();
     await restoreQuickReviewWorks();
     await onCloudSyncApplied?.call();
+    await reloadBookmarkStatesFromStore();
     _notifyWorkspaceListeners();
   }
 
-  /// 读取云同步配置并刷新自动后台定时同步计划。
+  /// 读取云同步配置并刷新自动后台定时同步计划与待上传记录数。
   Future<void> refreshCloudSyncSchedule() async {
     if (!isLiveBackend || _disposed) return;
     final status = await _safeCall(() => client.getSyncStatus());
@@ -64,6 +65,11 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     final autoEnabled = status['autoEnabled'] as bool? ?? false;
     final intervalMinutes =
         ((status['intervalMinutes'] as num?)?.toInt() ?? 60).clamp(15, 360);
+    final pending = ((status['pendingChanges'] as num?)?.toInt() ?? 0)
+        .clamp(0, 1 << 31)
+        .toInt();
+    final pendingChanged = pending != pendingSyncCount;
+    pendingSyncCount = pending;
     _cloudSyncConfigured = configured;
     _autoSyncEnabled = autoEnabled;
     _autoSyncIntervalMinutes = intervalMinutes;
@@ -74,6 +80,46 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
         Duration(minutes: _autoSyncIntervalMinutes),
         (_) => unawaited(syncQuickReviewCloudSilently(force: true)),
       );
+    }
+    if (pendingChanged) _notifyWorkspaceListeners();
+  }
+
+  /// 拉取「待上传记录数」；只在真正变化时通知页面重建。
+  Future<void> refreshPendingSyncCount() async {
+    if (_disposed || !isLiveBackend) return;
+    final status = await _safeCall(() => client.getSyncStatus());
+    if (_disposed || status == null) return;
+    final next = ((status['pendingChanges'] as num?)?.toInt() ?? 0)
+        .clamp(0, 1 << 31)
+        .toInt();
+    if (next == pendingSyncCount) return;
+    pendingSyncCount = next;
+    _notifyWorkspaceListeners();
+  }
+
+  /// 本地写入后延迟刷新待上传数，避免每次按键都跑一次状态查询。
+  void _schedulePendingSyncRefresh() {
+    if (_disposed || !isLiveBackend) return;
+    _pendingSyncRefreshDebounce?.cancel();
+    _pendingSyncRefreshDebounce = Timer(const Duration(milliseconds: 1500), () {
+      if (!_disposed) unawaited(refreshPendingSyncCount());
+    });
+  }
+
+  /// 设置云同步图标相位；成功 / 失败会在短暂停留后回到常态。
+  void _setSyncPhase(PtiloSyncPhase phase) {
+    if (_disposed) return;
+    _syncPhaseResetTimer?.cancel();
+    if (syncPhase != phase) {
+      syncPhase = phase;
+      _notifyWorkspaceListeners();
+    }
+    if (phase == PtiloSyncPhase.success || phase == PtiloSyncPhase.failure) {
+      _syncPhaseResetTimer = Timer(const Duration(milliseconds: 2600), () {
+        if (_disposed || _cloudSyncing || syncPhase != phase) return;
+        syncPhase = PtiloSyncPhase.idle;
+        _notifyWorkspaceListeners();
+      });
     }
   }
 
@@ -89,10 +135,9 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
 
   /// 设置、搜索预设、稍后再看、屏蔽规则与收藏标签变更后，按 5 秒防抖自动推送（仅在已开启自动云同步时生效）。
   void scheduleDebouncedCloudAutoSync() {
-    if (_disposed ||
-        !isLiveBackend ||
-        !_cloudSyncConfigured ||
-        !_autoSyncEnabled) {
+    if (_disposed || !isLiveBackend) return;
+    _schedulePendingSyncRefresh();
+    if (!_cloudSyncConfigured || !_autoSyncEnabled) {
       return;
     }
     _cloudAutoSyncDebounce?.cancel();
@@ -123,6 +168,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
       return;
     }
     _cloudSyncing = true;
+    _setSyncPhase(PtiloSyncPhase.syncing);
     _lastSilentCloudSyncAt = now;
     try {
       await quickReview.pendingPersistence;
@@ -135,6 +181,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
       if (dir == 'PULL' || dir == 'MERGE') {
         await refreshLocalStateAfterSync();
       }
+      await refreshPendingSyncCount();
       if (res.localDirtyDuringSync) {
         scheduleQuickReviewAutoSync();
       }
@@ -147,6 +194,9 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
       );
     } finally {
       _cloudSyncing = false;
+      if (syncPhase == PtiloSyncPhase.syncing) {
+        _setSyncPhase(PtiloSyncPhase.idle);
+      }
     }
   }
 
@@ -192,6 +242,7 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
   Future<void> triggerCloudSync() async {
     if (_cloudSyncing) return;
     _cloudSyncing = true;
+    _setSyncPhase(PtiloSyncPhase.syncing);
     lastSyncStatus = t.ptilo.running_cloud_two_way_sync;
     _notifyWorkspaceListeners();
     try {
@@ -208,15 +259,24 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
         if (dir == 'PULL' || dir == 'MERGE') {
           await hydrateFromBackend();
           await onCloudSyncApplied?.call();
+          await reloadBookmarkStatesFromStore();
         }
         if (res.localDirtyDuringSync) {
           scheduleQuickReviewAutoSync();
         }
+        await refreshPendingSyncCount();
+        _setSyncPhase(PtiloSyncPhase.success);
+      } else {
+        _setSyncPhase(PtiloSyncPhase.failure);
       }
     } catch (e) {
       lastSyncStatus = t.ptilo.cloud_sync_failed_e(ph1: e);
+      _setSyncPhase(PtiloSyncPhase.failure);
     } finally {
       _cloudSyncing = false;
+      if (syncPhase == PtiloSyncPhase.syncing) {
+        _setSyncPhase(PtiloSyncPhase.idle);
+      }
       _notifyWorkspaceListeners();
     }
   }
