@@ -51,7 +51,9 @@ dependencies:
   venire_media_ai: any
   venire_assets: any
   prism_ui:
-    path: ../../FlClash/plugins/prism_ui
+    git:
+      url: https://github.com/chen08209/prism_ui.git
+      ref: cae9a43572bddb9b20b9350ef7fde3f434a758c7
 
 dev_dependencies:
   flutter_test:
