@@ -20,10 +20,11 @@ class _Chats extends StatefulWidget {
   State<_Chats> createState() => _ChatsState();
 }
 
-class _ChatsState extends State<_Chats> {
+class _ChatsState extends State<_Chats> with _WorkOpener<_Chats> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   final _drafts = <int, String>{};
+  final _savedIds = <int>{};
   final _titles = <int, String>{};
   List<_Data> _items = [];
   _Chat? _chat;
@@ -68,6 +69,9 @@ class _ChatsState extends State<_Chats> {
       if (!mounted || request != _request) return;
       final items = (result['items'] as List).cast<_Data>();
       for (final item in items) {
+        if (!_messages && item['kind'] == 'saved') {
+          _savedIds.add(item['id'] as int);
+        }
         if (!_messages) _titles[item['id'] as int] = item['title'] as String;
       }
       _items = items;
@@ -135,11 +139,12 @@ class _ChatsState extends State<_Chats> {
                   itemBuilder: (context, index) {
                     final item = _items[index];
                     final id = item[_messages ? 'chatId' : 'id'] as int;
-                    final name = _titles[id];
+                    final name = _savedIds.contains(id) ? s.saved : _titles[id];
                     final title = name == null || name.isEmpty
                         ? s.chatId(id: id)
                         : name;
                     final (icon, kind) = switch (item['kind']) {
+                      'saved' => (Icons.bookmark_outline, s.saved),
                       'user' => (Icons.person_outline, s.user),
                       'channel' => (Icons.campaign_outlined, s.channel),
                       _ => (Icons.groups_outlined, s.group),
@@ -163,15 +168,34 @@ class _ChatsState extends State<_Chats> {
                         _messages
                             ? body is String && body.isNotEmpty
                                   ? body
+                                  : item['video'] is Map
+                                  ? s.video
                                   : item['image'] is Map
                                   ? s.photo
                                   : s.media
+                            : item['kind'] == 'saved'
+                            ? (item['title'] as String)
                             : username is String && username.isNotEmpty
                             ? '$kind · @$username'
                             : kind,
                         maxLines: _messages ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      trailing: _messages
+                          ? IconButton(
+                              tooltip: s.details,
+                              icon: const Icon(Icons.info_outline),
+                              onPressed: () => openWork(
+                                item,
+                                widget.client,
+                                widget.expired,
+                                (tag) {
+                                  _search.text = '#$tag';
+                                  _load();
+                                },
+                              ),
+                            )
+                          : null,
                       onTap: _sending
                           ? null
                           : () {

@@ -173,8 +173,8 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '查看大图'
 	String get openPhoto => '查看大图';
 
-	/// zh-CN: '查看剧透图片'
-	String get spoiler => '查看剧透图片';
+	/// zh-CN: '查看剧透内容'
+	String get spoiler => '查看剧透内容';
 
 	/// zh-CN: '图片加载失败'
 	String get imageError => '图片加载失败';
@@ -193,4 +193,64 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '未能发送，请检查会话权限后重试。'
 	String get failed => '未能发送，请检查会话权限后重试。';
+
+	/// zh-CN: '我的收藏'
+	String get saved => '我的收藏';
+
+	/// zh-CN: '作品详情'
+	String get details => '作品详情';
+
+	/// zh-CN: '视频'
+	String get video => '视频';
+
+	/// zh-CN: '播放视频'
+	String get play => '播放视频';
+
+	/// zh-CN: '暂停'
+	String get pause => '暂停';
+
+	/// zh-CN: '视频加载失败'
+	String get videoError => '视频加载失败';
+
+	/// zh-CN: '作品标签'
+	String get tags => '作品标签';
+
+	/// zh-CN: '转发自 $source'
+	String forwarded({required Object source}) => '转发自 ${source}';
+
+	/// zh-CN: '未知发送者'
+	String get senderUnknown => '未知发送者';
+
+	/// zh-CN: '消息 #$id'
+	String messageNumber({required Object id}) => '消息 #${id}';
+
+	/// zh-CN: '全屏'
+	String get fullscreen => '全屏';
+
+	/// zh-CN: '退出全屏'
+	String get exitFullscreen => '退出全屏';
+
+	/// zh-CN: '播放速度'
+	String get speed => '播放速度';
+
+	/// zh-CN: '音量'
+	String get volume => '音量';
+
+	/// zh-CN: '字幕'
+	String get subtitles => '字幕';
+
+	/// zh-CN: '缓冲中…'
+	String get buffering => '缓冲中…';
+
+	/// zh-CN: '后退 10 秒'
+	String get backward => '后退 10 秒';
+
+	/// zh-CN: '前进 10 秒'
+	String get forward => '前进 10 秒';
+
+	/// zh-CN: '更多'
+	String get more => '更多';
+
+	/// zh-CN: '媒体信息'
+	String get info => '媒体信息';
 }

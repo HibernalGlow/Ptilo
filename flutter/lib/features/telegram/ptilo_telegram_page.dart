@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_media_player/venire_media_player.dart';
 
+import '../detail/ptilo_detail_presentation.dart';
 import 'telegram_strings.dart';
 
 part 'telegram_chats.dart';
 part 'telegram_thread.dart';
 part 'telegram_image.dart';
+part 'telegram_work.dart';
+part 'telegram_video.dart';
 
 extension _TelegramMetrics on BuildContext {
   double get gap => CalmMetrics.of(this).compactRowVPadding;

@@ -22,7 +22,7 @@ class _Thread extends StatefulWidget {
   State<_Thread> createState() => _ThreadState();
 }
 
-class _ThreadState extends State<_Thread> {
+class _ThreadState extends State<_Thread> with _WorkOpener<_Thread> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   late final _draft = TextEditingController(
@@ -132,10 +132,15 @@ class _ThreadState extends State<_Thread> {
   Widget _message(_Data item) {
     final theme = Theme.of(context);
     final s = context.t.ptilo;
-    final time = DateTime.fromMillisecondsSinceEpoch(item['sentAtMs'] as int);
-    final locale = MaterialLocalizations.of(context);
     final text = item['text'];
     final image = item['image'];
+    final video = item['video'];
+    void open() => openWork(item, widget.client, widget.expired, (tag) {
+      if (_sending) return;
+      _searching = true;
+      _search.text = '#$tag';
+      _load();
+    });
     final gap = context.gap;
     return Padding(
       key: ValueKey(item['id']),
@@ -145,27 +150,50 @@ class _ThreadState extends State<_Thread> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: gap / 2,
           children: [
-            Wrap(
-              spacing: gap,
+            Row(
               children: [
-                if (item['senderId'] case final int sender)
-                  Text(
-                    s.sender(id: sender),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                Text(
-                  '${locale.formatShortDate(time)} · ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(time))}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: Wrap(
+                    spacing: gap,
+                    children: [
+                      Text(
+                        _author(context, item),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      Text(
+                        _timestamp(context, item),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (item['replyToId'] case final int reply)
+                        Text(
+                          s.reply(id: reply),
+                          style: theme.textTheme.labelMedium,
+                        ),
+                    ],
                   ),
                 ),
-                if (item['replyToId'] case final int reply)
-                  Text(s.reply(id: reply), style: theme.textTheme.labelMedium),
+                IconButton(
+                  key: ValueKey("telegram-details-${item['id']}"),
+                  onPressed: open,
+                  tooltip: s.details,
+                  icon: const Icon(Icons.info_outline),
+                ),
               ],
             ),
-            if (image is _Data)
+            if (video is _Data)
+              _VideoPreview(
+                key: ObjectKey(item),
+                client: widget.client,
+                item: item,
+                video: video,
+                open: open,
+                expired: widget.expired,
+              )
+            else if (image is _Data)
               _MessageImage(
                 key: ObjectKey(item),
                 client: widget.client,
@@ -173,10 +201,11 @@ class _ThreadState extends State<_Thread> {
                 messageId: item['id'] as int,
                 image: image,
                 expired: widget.expired,
+                open: open,
               ),
             if (text is String && text.isNotEmpty)
               SelectableText(text, style: theme.textTheme.bodyLarge)
-            else if (image is! _Data)
+            else if (image is! _Data && video is! _Data)
               SelectableText(s.media, style: theme.textTheme.bodyLarge),
           ],
         ),

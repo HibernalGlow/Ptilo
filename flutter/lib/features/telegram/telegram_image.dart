@@ -8,6 +8,8 @@ class _MessageImage extends StatefulWidget {
     required this.messageId,
     required this.image,
     required this.expired,
+    this.open,
+    this.videoPoster = false,
     this.full = false,
   });
 
@@ -16,7 +18,9 @@ class _MessageImage extends StatefulWidget {
   final int messageId;
   final _Data image;
   final VoidCallback expired;
+  final VoidCallback? open;
   final bool full;
+  final bool videoPoster;
 
   @override
   State<_MessageImage> createState() => _MessageImageState();
@@ -24,7 +28,6 @@ class _MessageImage extends StatefulWidget {
 
 class _MessageImageState extends State<_MessageImage> {
   ImageProvider? _provider;
-  DialogRoute<void>? _dialog;
   bool _failed = false;
   bool get _hidden => !widget.full && widget.image['spoiler'] == true;
 
@@ -37,13 +40,6 @@ class _MessageImageState extends State<_MessageImage> {
   @override
   void dispose() {
     _provider?.evict();
-    // A parallel request can expire the account while the modal is visible.
-    final dialog = _dialog;
-    if (dialog != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
-      });
-    }
     super.dispose();
   }
 
@@ -74,40 +70,6 @@ class _MessageImageState extends State<_MessageImage> {
     }
   }
 
-  Future<void> _open() async {
-    if (_dialog != null) return;
-    final image = _MessageImage(
-      client: widget.client,
-      chatId: widget.chatId,
-      messageId: widget.messageId,
-      image: widget.image,
-      expired: () {
-        if (mounted) widget.expired();
-      },
-      full: true,
-    );
-    final dialog = DialogRoute<void>(
-      context: context,
-      builder: (context) => Dialog.fullscreen(
-        child: SafeArea(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              image,
-              const Align(
-                alignment: AlignmentDirectional.topEnd,
-                child: CloseButton(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    _dialog = dialog;
-    await Navigator.of(context).push(dialog);
-    _dialog = null;
-  }
-
   Widget _retry() {
     final s = context.t.ptilo;
     return Center(
@@ -131,7 +93,7 @@ class _MessageImageState extends State<_MessageImage> {
     if (_hidden) {
       return Center(
         child: FilledButton.tonalIcon(
-          onPressed: _open,
+          onPressed: widget.open,
           icon: const Icon(Icons.visibility_off_outlined),
           label: Text(s.spoiler),
         ),
@@ -150,7 +112,7 @@ class _MessageImageState extends State<_MessageImage> {
     return Image(
       image: provider,
       fit: BoxFit.contain,
-      semanticLabel: s.photo,
+      semanticLabel: widget.videoPoster ? s.video : s.photo,
       errorBuilder: (_, _, _) => _retry(),
       frameBuilder: (context, child, frame, _) {
         if (frame == null) {
@@ -159,8 +121,8 @@ class _MessageImageState extends State<_MessageImage> {
         if (widget.full) return InteractiveViewer(maxScale: 6, child: child);
         return Semantics(
           button: true,
-          label: s.openPhoto,
-          child: VenireInteractiveSurface(onTap: _open, child: child),
+          label: widget.videoPoster ? s.play : s.openPhoto,
+          child: VenireInteractiveSurface(onTap: widget.open, child: child),
         );
       },
     );
