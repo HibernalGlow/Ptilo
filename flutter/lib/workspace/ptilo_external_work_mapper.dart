@@ -7,21 +7,20 @@ import 'ptilo_external_video_metadata.dart';
 /// 否则画师气泡会把裸 ID 当作 Pixiv 画师加载。
 String _externalArtistHandle(String sid, Map<String, Object?> m) {
   final raw = '${m['authorNativeId'] ?? m['authorId'] ?? 'unknown'}';
+  final cleanSid = sid.trim();
+  if (cleanSid.isEmpty || cleanSid == 'pixiv') return raw;
+  if (raw.startsWith('booru:')) return raw;
   final service = (m['creatorService'] as String?)?.trim() ?? '';
-  final engine = ptiloResolveRustEngineForSource(sid);
-  if (engine == 'gelbooru' || engine == 'danbooru') {
-    if (raw.isEmpty || raw == 'unknown') return '';
-    return raw.startsWith('booru:') ? raw : 'booru:$engine:$raw';
-  }
+  final engine = ptiloResolveRustEngineForSource(cleanSid);
+  if (raw.isEmpty || raw == 'unknown') return '';
   const pawchiveEngines = {'pawchive', 'pawarchive', 'kemono', 'coomer'};
   if (engine != null &&
       pawchiveEngines.contains(engine.toLowerCase()) &&
-      service.isNotEmpty &&
-      raw.isNotEmpty &&
-      raw != 'unknown') {
+      service.isNotEmpty) {
     return 'booru:$engine:$service:$raw';
   }
-  return raw;
+  final handleSite = (engine != null && engine.isNotEmpty) ? engine : cleanSid;
+  return 'booru:$handleSite:$raw';
 }
 
 List<MediaWork> mapPtiloRustExternalItems(
@@ -41,9 +40,9 @@ List<MediaWork> mapPtiloRustExternalItems(
     final artistHandle = _externalArtistHandle(sid, m);
     final nativeId = '${m['nativeId'] ?? m['id'] ?? ''}';
     if (nativeId.isEmpty) continue;
-    final w = (m['width'] as num?)?.toDouble() ?? 900.0;
-    final h = (m['height'] as num?)?.toDouble() ?? 1200.0;
-    final ratio = (w > 0 && h > 0) ? (w / h).clamp(0.35, 3.0) : 0.75;
+    final w = (m['width'] as num?)?.toDouble() ?? 0;
+    final h = (m['height'] as num?)?.toDouble() ?? 0;
+    final ratio = (w > 0 && h > 0) ? (w / h).clamp(0.35, 3.0) : 0.0;
     final pageUrls = [
       if (m['pageUrls'] is List)
         for (final u in m['pageUrls'] as List)

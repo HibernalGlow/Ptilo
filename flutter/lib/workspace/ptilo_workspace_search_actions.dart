@@ -66,6 +66,9 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     _notifyWorkspaceListeners();
     if (activeSearchPresetId != null && activeSearchPresetId!.isNotEmpty) {
       await loadLocalRankingForPreset(activeSearchPresetId!);
+      if (localRankingConfig != null) {
+        await loadLocalRankingConfig(activeSearchPresetId!);
+      }
     }
   }
 
@@ -149,6 +152,22 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
   /// 计算当前激活的搜索筛选维度数量（对齐原版 `PtiloSearchFilterSheet.kt`）。
   int get activeSearchFilterCount => activeSearchFilterSummaryChips.length;
 
+  String? get activeSearchDateRangeLabel => formatSearchDateRangeLabel(
+    timeRange: searchTimeRange,
+    startDate: searchStartDate,
+    endDate: searchEndDate,
+  );
+
+  void setPendingSearchNotice(String? code) {
+    _pendingSearchNoticeCode = (code == null || code.isEmpty) ? null : code;
+  }
+
+  void dismissSearchNotice() {
+    if (searchNoticeCode == null) return;
+    searchNoticeCode = null;
+    _notifyWorkspaceListeners();
+  }
+
   /// 返回已激活筛选项的 `(key, label)` 列表，供结果页与手机端紧凑条直接展示及一键清除。
   List<(String, String)> get activeSearchFilterSummaryChips {
     final chips = <(String, String)>[];
@@ -172,16 +191,9 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     if (searchMinBookmarks != null && searchMinBookmarks! > 0) {
       chips.add(('bookmarks', '收藏≥$searchMinBookmarks'));
     }
-    if (searchTimeRange != 'all' && searchTimeRange.isNotEmpty) {
-      final label = switch (searchTimeRange) {
-        '24h' => '24小时内',
-        '7d' => '1周内',
-        '1m' => '1月内',
-        '6m' => '半年内',
-        '1y' => '1年内',
-        _ => searchTimeRange,
-      };
-      chips.add(('time', label));
+    final dateLabel = activeSearchDateRangeLabel;
+    if (dateLabel != null) {
+      chips.add(('time', dateLabel));
     }
     if (searchRatioPattern != 'all' && searchRatioPattern.isNotEmpty) {
       final label = switch (searchRatioPattern) {
@@ -212,6 +224,7 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     switch (dimKey) {
       case 'sort':
         searchSort = 'popular_desc';
+        searchNoticeCode = null;
       case 'target':
         searchTarget = 'partial';
       case 'users':
@@ -220,6 +233,9 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
         searchMinBookmarks = null;
       case 'time':
         searchTimeRange = 'all';
+        searchStartDate = null;
+        searchEndDate = null;
+        searchNoticeCode = null;
       case 'ratio':
         searchRatioPattern = 'all';
       case 'resolution':
@@ -366,6 +382,20 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     searchHideAi = preset.hideAi;
     searchHideR18 = preset.hideR18;
     searchSort = preset.sort;
+    final start = preset.startDate?.trim();
+    final end = preset.endDate?.trim();
+    if ((start != null && start.isNotEmpty) ||
+        (end != null && end.isNotEmpty)) {
+      searchTimeRange = 'custom';
+      searchStartDate = (start == null || start.isEmpty) ? null : start;
+      searchEndDate = (end == null || end.isEmpty) ? null : end;
+    } else {
+      searchTimeRange = 'all';
+      searchStartDate = null;
+      searchEndDate = null;
+    }
+    searchNoticeCode = null;
+    _pendingSearchNoticeCode = null;
     final idx = searchPresets.indexWhere((p) => p.id == preset.id);
     if (idx >= 0 && searchPresets[idx].unreadNewCount > 0) {
       searchPresets[idx] = searchPresets[idx].copyWith(unreadNewCount: 0);
@@ -589,6 +619,50 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     }
     final baseKw = searchQuery.trim().replaceFirst(RegExp(r'^#+'), '').trim();
     if (!isLiveBackend || baseKw.isEmpty) return;
+
+    if (searchMode == 0) {
+      final dateRange = _resolveSearchDateRange(searchTimeRange);
+      final dateIssue = validateSearchDateRange(dateRange.$1, dateRange.$2);
+      if (dateIssue != null) {
+        if (refresh) {
+          remoteSearchItems = [];
+          searchNextCursor = null;
+        }
+        _pendingSearchNoticeCode = null;
+        searchNoticeCode = null;
+        lastSearchError = searchDateValidationMessage(t, dateIssue);
+        loadingSearch = false;
+        _notifyWorkspaceListeners();
+        return;
+      }
+      var effectiveNotice = refresh
+          ? _pendingSearchNoticeCode
+          : searchNoticeCode;
+      if (refresh) {
+        _pendingSearchNoticeCode = null;
+      }
+      final hasDateFilter = dateRange.$1 != null || dateRange.$2 != null;
+      final isPremium = resolvedActiveAccountProfile.isPremium;
+      if (hasDateFilter &&
+          isSearchSortDisabledForDateFilter(
+            searchSort,
+            isPremium: isPremium,
+            hasDateFilter: true,
+          )) {
+        effectiveNotice ??=
+            normalizeSearchFilterUiSort(searchSort) == 'preview'
+            ? kPtiloNoticePopularPreviewDisabledForDate
+            : kPtiloNoticeNonPremiumPopularFallbackForDate;
+        searchSort = 'date_desc';
+      }
+      if (refresh) {
+        searchNoticeCode = effectiveNotice;
+      }
+    } else if (refresh) {
+      _pendingSearchNoticeCode = null;
+      searchNoticeCode = null;
+    }
+
     loadingSearch = true;
     lastSearchError = null;
     if (refresh) {
@@ -654,6 +728,12 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
           refresh ? null : searchNextCursor,
         );
         if (_disposed || gen != _searchGeneration) return;
+        if (page.noticeCode != null && page.noticeCode!.isNotEmpty) {
+          searchNoticeCode = page.noticeCode;
+        }
+        if (page.effectiveSort != null && page.effectiveSort!.isNotEmpty) {
+          searchSort = page.effectiveSort!;
+        }
         final mapped = _mapSummaries(page.items);
         if (refresh) {
           final seen = <String>{};
@@ -703,24 +783,12 @@ extension PtiloWorkspaceSearchActions on PtiloWorkspaceController {
     return '$baseKw $suffix';
   }
 
-  (String?, String?) _resolveSearchDateRange(String range) {
-    if (range == 'all' || range.isEmpty || range == 'custom') {
-      return (null, null);
-    }
-    final now = DateTime.now();
-    final start = switch (range) {
-      '24h' => now.subtract(const Duration(days: 1)),
-      '7d' => now.subtract(const Duration(days: 7)),
-      '1m' => now.subtract(const Duration(days: 30)),
-      '6m' => now.subtract(const Duration(days: 180)),
-      '1y' => now.subtract(const Duration(days: 365)),
-      _ => null,
-    };
-    if (start == null) return (null, null);
-    String fmt(DateTime d) =>
-        '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    return (fmt(start), fmt(now));
-  }
+  (String?, String?) _resolveSearchDateRange(String range) =>
+      resolveSearchDateRangeBounds(
+        timeRange: range,
+        startDate: searchStartDate,
+        endDate: searchEndDate,
+      );
 
   void clearAutocomplete() {
     _autocompleteDebounce?.cancel();

@@ -20,6 +20,24 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
     );
   }
 
+  /// 在独立浮动气泡中以 Pixiv 画师检索模式搜索指定画师名。
+  void openPixivArtistSearch(String query) {
+    final clean = query.trim();
+    if (clean.isEmpty) return;
+    final id = 'search_artist:pixiv:$clean';
+    if (bubbles.workspaces.any((w) => w.workspaceId == id)) {
+      bubbles.selectWorkspace(id);
+      return;
+    }
+    bubbles.openCustomWorkspace(
+      workspaceId: id,
+      displayTitle: clean,
+      customKind: 'search_query',
+      preferredWindowMode: WorkspaceWindowMode.floating,
+      metadata: {'query': clean, 'sourceId': 'pixiv', 'mode': '1'},
+    );
+  }
+
   PtiloWorkspaceController createBubbleSearch(WorkspaceBubbleItem item) {
     final source = item.metadata['sourceId'] ?? '';
     final mode = int.tryParse(item.metadata['mode'] ?? '') ?? 0;
@@ -29,6 +47,9 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
       ..searchQuery = item.metadata['query'] ?? ''
       ..searchSort = searchSort
       ..searchTarget = searchTarget
+      ..searchTimeRange = searchTimeRange
+      ..searchStartDate = searchStartDate
+      ..searchEndDate = searchEndDate
       ..searchHideAi = searchHideAi
       ..searchHideR18 = searchHideR18
       ..searchHideBookmarked = searchHideBookmarked

@@ -40,6 +40,9 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
       _activeTab = tab;
     });
     _persistActiveTab();
+    if (isChangingTab && tab == PtiloTab.recommend) {
+      _mobileRecommendNav.onBecameActive();
+    }
     if (isChangingTab && prepare) _prepareTab(tab);
   }
 

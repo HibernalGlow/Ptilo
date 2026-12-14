@@ -167,9 +167,17 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
     // External Booru artist workspace (`booru:<engine>:<artistTag>`)
     if (artistId.startsWith('booru:')) {
       final parts = artistId.split(':');
-      final engine = parts.length >= 2 && parts[1].isNotEmpty
+      final sourceId = parts.length >= 2 && parts[1].isNotEmpty
           ? parts[1]
           : 'danbooru';
+      final engine =
+          PtiloExternalSourcesMixin.resolveRustEngineForSource(sourceId) ??
+          sourceId;
+      final creds = sourceRegistry.credentialsFor(sourceId);
+      final source = sourceRegistry.byId(sourceId);
+      final baseUrl = creds.customBaseUrl.trim().isNotEmpty
+          ? creds.customBaseUrl.trim()
+          : source?.descriptor.baseUrl;
       final artistTag = parts.length >= 3
           ? parts.sublist(2).join(':')
           : artistId.replaceFirst('booru:', '');
@@ -182,19 +190,36 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
         if (creator != null) {
           final result = await PtiloQjsSiteBridge.creator(
             sourceRegistry,
-            engine,
+            sourceId,
             service: creator.service,
             creatorId: creator.creatorId,
             method: 'creatorPosts',
           );
           if (result?['items'] is List) {
+            final items = result!['items'] as List;
             if (_isCurrentBubbleLoad(artistId, request)) {
               artistIllustsCache[artistId] = PtiloQjsSiteBridge.creatorWorks(
                 sourceRegistry,
-                result!['items'],
-                engine,
+                items,
+                sourceId,
               ).map(externalWorkToArtworkItem).toList();
               _notifyWorkspaceListeners();
+              final postSources = <String>[
+                for (final m in items.whereType<Map>())
+                  if ('${m['source'] ?? m['sourceUrl'] ?? ''}'
+                      .trim()
+                      .isNotEmpty)
+                    '${m['source'] ?? m['sourceUrl']}',
+              ];
+              if (postSources.isNotEmpty) {
+                unawaited(
+                  resolveArtistIdentity(
+                    artistId,
+                    postSources: postSources,
+                    fetchRemote: false,
+                  ),
+                );
+              }
             }
             return;
           }
@@ -203,15 +228,25 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
           () => creator != null
               ? client.transport.invoke('pawchive.creator_posts', {
                   'engine': engine,
-                  'sourceId': engine,
+                  'sourceId': sourceId,
                   'service': creator.service,
                   'artistId': creator.creatorId,
+                  if (baseUrl != null && baseUrl.isNotEmpty) 'baseUrl': baseUrl,
+                  if (creds.apiKey.isNotEmpty) 'apiKey': creds.apiKey,
+                  if (creds.userId.isNotEmpty) 'userId': creds.userId,
+                  if (creds.username.isNotEmpty) 'login': creds.username,
+                  if (creds.cookie.isNotEmpty) 'cookie': creds.cookie,
                   'page': 0,
                   'limit': 50,
                 })
               : client.transport.invoke('booru.search', {
                   'engine': engine,
-                  'sourceId': engine,
+                  'sourceId': sourceId,
+                  if (baseUrl != null && baseUrl.isNotEmpty) 'baseUrl': baseUrl,
+                  if (creds.apiKey.isNotEmpty) 'apiKey': creds.apiKey,
+                  if (creds.userId.isNotEmpty) 'userId': creds.userId,
+                  if (creds.username.isNotEmpty) 'login': creds.username,
+                  if (creds.cookie.isNotEmpty) 'cookie': creds.cookie,
                   'tags': [artistTag.trim()],
                   'page': 1,
                   'limit': 30,
@@ -231,6 +266,20 @@ extension PtiloWorkspaceBubbleLoads on PtiloWorkspaceController {
               .toList(growable: false);
           artistIllustsCache[artistId] = _mapSummaries(summaries);
           _notifyWorkspaceListeners();
+          final postSources = <String>[
+            for (final m in rawItems.whereType<Map>())
+              if ('${m['source'] ?? m['sourceUrl'] ?? ''}'.trim().isNotEmpty)
+                '${m['source'] ?? m['sourceUrl']}',
+          ];
+          if (postSources.isNotEmpty) {
+            unawaited(
+              resolveArtistIdentity(
+                artistId,
+                postSources: postSources,
+                fetchRemote: false,
+              ),
+            );
+          }
         }
       } finally {
         _finishBubbleLoad(artistId, request.token);

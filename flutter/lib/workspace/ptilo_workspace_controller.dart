@@ -26,6 +26,7 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/gesture/ptilo_gesture_commands.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_filter_policy.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_presentation_settings.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
@@ -36,6 +37,7 @@ import 'package:ptilo_flutter/core/ptilo_source_capability_registry.dart';
 import 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
 import 'package:ptilo_flutter/workspace/ptilo_rust_external_sources.dart';
 import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
+import 'package:ptilo_flutter/workspace/ptilo_sync_status_scope.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_download_opener.dart';
 
@@ -361,6 +363,10 @@ final class PtiloWorkspaceController extends ChangeNotifier
   String searchUsersThreshold = 'none';
   int? searchMinBookmarks;
   String searchTimeRange = 'all';
+  String? searchStartDate;
+  String? searchEndDate;
+  String? searchNoticeCode;
+  String? _pendingSearchNoticeCode;
   String searchRatioPattern = 'all';
   String searchResolutionBucket = 'all';
   @override
@@ -428,7 +434,18 @@ final class PtiloWorkspaceController extends ChangeNotifier
   Timer? _quickReviewAutoSyncDebounce;
   Timer? _cloudAutoSyncDebounce;
   Timer? _periodicCloudSyncTimer;
+  Timer? _pendingSyncRefreshDebounce;
+  Timer? _syncPhaseResetTimer;
   DateTime? _lastSilentCloudSyncAt;
+
+  /// 顶栏云同步图标的可视状态。
+  PtiloSyncPhase syncPhase = PtiloSyncPhase.idle;
+
+  /// 相对上次云同步基线尚未上传的记录数。
+  int pendingSyncCount = 0;
+
+  bool get cloudSyncConfigured => _cloudSyncConfigured;
+  bool get cloudSyncing => _cloudSyncing;
   Future<void> Function()? beforeCloudSyncFlush;
   Future<void> Function()? onCloudSyncApplied;
 
@@ -951,6 +968,8 @@ final class PtiloWorkspaceController extends ChangeNotifier
     _quickReviewAutoSyncDebounce?.cancel();
     _cloudAutoSyncDebounce?.cancel();
     _periodicCloudSyncTimer?.cancel();
+    _pendingSyncRefreshDebounce?.cancel();
+    _syncPhaseResetTimer?.cancel();
     detachExternalSourceListener();
     if (_owner == null) {
       bookmarkChanges.dispose();

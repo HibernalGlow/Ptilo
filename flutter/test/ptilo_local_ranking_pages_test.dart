@@ -12,8 +12,10 @@ const _scope = 'local_ranking:p';
 
 class _Pages implements PtiloCoreTransport {
   final requests = <Map<String, Object?>>[];
+  final methods = <String>[];
   Completer<void>? delayNext;
   bool failNext = false;
+  Map<String, Object?> rankingConfig = {'automatic': false, 'maxPages': 40};
 
   @override
   String get transportName => 'rust-frb-test';
@@ -28,7 +30,41 @@ class _Pages implements PtiloCoreTransport {
     String method, [
     Map<String, Object?> params = const {},
   ]) async {
+    methods.add(method);
     final data = <String, Object?>{};
+    if (method == 'sync.status') {
+      data.addAll({
+        'provider': 'WEBDAV',
+        'autoEnabled': true,
+        'intervalMinutes': 60,
+      });
+    }
+    if (method == 'sync.now') {
+      data.addAll({
+        'ok': true,
+        'direction': 'PUSH',
+        'message': 'ok',
+        'lastSummary': 'ok',
+      });
+    }
+    if (method == 'local_ranking.config.get') {
+      data.addAll({
+        'presetId': params['presetId'],
+        'config': Map<String, Object?>.from(rankingConfig),
+      });
+    }
+    if (method == 'local_ranking.config.set') {
+      final patch = params['config'];
+      if (patch is Map) {
+        for (final entry in patch.entries) {
+          rankingConfig['${entry.key}'] = entry.value;
+        }
+      }
+      data.addAll({
+        'presetId': params['presetId'],
+        'config': Map<String, Object?>.from(rankingConfig),
+      });
+    }
     if (method == 'local_ranking.collect') {
       data.addAll({
         'totalCount': 2000,
@@ -194,6 +230,31 @@ void main() {
       expect(c.localRankingItems.last.id, '2000');
       expect(c.hasMoreLocalRanking, isFalse);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'saveLocalRankingConfig schedules debounced cloud auto-sync',
+    (tester) async {
+      final controller = PtiloWorkspaceController(
+        client: PtiloCoreClient(transport: transport),
+      )..searchPresets.add(_preset);
+      addTearDown(controller.dispose);
+      await controller.refreshCloudSyncSchedule();
+      await controller.loadLocalRankingConfig('p');
+      expect(controller.localRankingConfig?['automatic'], isFalse);
+
+      await controller.saveLocalRankingConfig('p', {
+        'automatic': true,
+        'maxPages': 80,
+      });
+      expect(controller.localRankingConfig?['automatic'], isTrue);
+      expect(transport.methods, contains('local_ranking.config.set'));
+      expect(transport.methods, isNot(contains('sync.now')));
+
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+      expect(transport.methods, contains('sync.now'));
     },
   );
 }

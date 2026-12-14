@@ -585,7 +585,10 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
           }
           activeExternalBlacklistHiddenCount =
               (res['hiddenCount'] as num?)?.toInt() ?? 0;
-          final filtered = await _applyRustBlacklistIfNeeded(works, isCurrent: isCurrent);
+          final filtered = await _applyRustBlacklistIfNeeded(
+            works,
+            isCurrent: isCurrent,
+          );
           if (!isCurrent()) return;
           activeExternalPage = targetPage;
           activeExternalHasNextPage = res['hasNextPage'] == true;
@@ -643,10 +646,13 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     if (sources.length > 1) {
       final kept = <MediaWork>{};
       for (final source in sources) {
-        kept.addAll(await _applyRustBlacklistIfNeeded(
-          works.where((w) => w.sourceId == source).toList(),
-          isCurrent: isCurrent, countSearchHidden: countSearchHidden,
-        ));
+        kept.addAll(
+          await _applyRustBlacklistIfNeeded(
+            works.where((w) => w.sourceId == source).toList(),
+            isCurrent: isCurrent,
+            countSearchHidden: countSearchHidden,
+          ),
+        );
       }
       return works.where(kept.contains).toList();
     }
@@ -825,11 +831,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       MediaWorkKind.novel => PtiloMediaLens.novel,
       _ => PtiloMediaLens.illust,
     };
-    final safeRatio = work.aspectRatio > 0 ? work.aspectRatio : 0.75;
-    final width = (work.width ?? 0) > 0 ? work.width! : 900;
-    final height = (work.height ?? 0) > 0
-        ? work.height!
-        : (width / safeRatio).round().clamp(480, 2000);
+    final width = (work.width ?? 0) > 0 ? work.width! : 0;
+    final height = (work.height ?? 0) > 0 ? work.height! : 0;
     final videoUrls = ptiloExternalVideoUrls(work);
     final resolvedPageUrls = work.resolvedPageUrls;
     String artistLabel(String name) =>

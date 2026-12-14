@@ -94,7 +94,8 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         externalBookmarkItems.insert(0, art);
       }
       if (!isLiveBackend || quickReviewReady) {
-        final detailPages = detailCache[art.detailCacheKey]?.pageUrls.length ?? 0;
+        final detailPages =
+            detailCache[art.detailCacheKey]?.pageUrls.length ?? 0;
         final resolvedTotal = detailPages > 0 ? detailPages : art.pageCount;
         quickReview.recordBookmarked(
           quickReviewKeyFor(art),
@@ -119,13 +120,24 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         }
         await (wasBookmarked
             ? client.removeBookmark(art.numericId)
-            : client.addBookmark(art.numericId, restrict: restrict, summary: {
-                'title': art.title, 'authorId': art.numericArtistId,
-                'authorName':art.artistName,'previewUrl':art.previewUrl,
-                'width':art.width,'height':art.height,'pageCount':art.pageCount,
-                'tags':art.tags,'isAi':art.isAi,'isR18':art.isR18,
-                'type':art.mediaType.apiValue,'totalBookmarks':art.bookmarkCount,
-              }));
+            : client.addBookmark(
+                art.numericId,
+                restrict: restrict,
+                summary: {
+                  'title': art.title,
+                  'authorId': art.numericArtistId,
+                  'authorName': art.artistName,
+                  'previewUrl': art.previewUrl,
+                  'width': art.width,
+                  'height': art.height,
+                  'pageCount': art.pageCount,
+                  'tags': art.tags,
+                  'isAi': art.isAi,
+                  'isR18': art.isR18,
+                  'type': art.mediaType.apiValue,
+                  'totalBookmarks': art.bookmarkCount,
+                },
+              ));
         persisted = true;
         if (!_disposed && scope == similarity.scope) bookmarkChanges.value++;
       });
@@ -163,7 +175,8 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
                   'rating': art.isR18 ? 'e' : 's',
                   'score': art.bookmarkCount,
                   'favoriteCount': art.bookmarkCount,
-                  'sourceUrl': externalExtrasCache[art.detailCacheKey]?.sourceUrl,
+                  'sourceUrl':
+                      externalExtrasCache[art.detailCacheKey]?.sourceUrl,
                   'mediaType': art.mediaType.apiValue,
                   'mediaHeaders': art.mediaHeaders,
                 }),
@@ -218,6 +231,7 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
         bookmarkedIds.contains(art.id) != wasBookmarked) {
       similarity.change(art, remove: wasBookmarked);
     }
+    _schedulePendingSyncRefresh();
     if (!wasBookmarked) {
       if (bookmarkAutoFollowAfterStar &&
           art.artistId.isNotEmpty &&
@@ -587,8 +601,8 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
     final title = (row['title'] as String?)?.trim() ?? '';
     final authorName = (row['authorName'] as String?)?.trim() ?? '';
     final authorTag = (row['authorTag'] as String?)?.trim() ?? '';
-    final width = (row['width'] as num?)?.toInt() ?? 1000;
-    final height = (row['height'] as num?)?.toInt() ?? 1000;
+    final width = (row['width'] as num?)?.toInt() ?? 0;
+    final height = (row['height'] as num?)?.toInt() ?? 0;
     final pageCount = (row['pageCount'] as num?)?.toInt() ?? 1;
     final previewUrl = (row['previewUrl'] as String?)?.trim() ?? '';
     final pageUrls = (row['pageUrls'] as List<Object?>? ?? const [])
@@ -629,8 +643,8 @@ extension PtiloWorkspaceUserActions on PtiloWorkspaceController {
       artistId: resolvedArtistId,
       artistName: authorName.isNotEmpty ? authorName : sourceId,
       translatedArtistName: authorName.isNotEmpty ? authorName : sourceId,
-      width: width > 0 ? width : 1000,
-      height: height > 0 ? height : 1000,
+      width: width,
+      height: height,
       pageCount: pageCount > 0 ? pageCount : 1,
       bookmarkCount: favCount,
       tags: tags,
