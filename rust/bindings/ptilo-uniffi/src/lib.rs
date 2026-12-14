@@ -181,6 +181,11 @@ pub fn dispatch(method: String, params_json: String) -> String {
 }
 
 #[uniffi::export]
+pub async fn dispatch_telegram(method: String, params_json: String) -> String {
+    ptilo_engine::ffi::dispatch_telegram(method, params_json).await
+}
+
+#[uniffi::export]
 pub fn state_view_json() -> String {
     ptilo_engine::ffi::state_rpc::state_view_json_string()
 }

@@ -99,5 +99,11 @@ public object NoPointer
 
 public expect fun `dispatch`(`method`: kotlin.String, `paramsJson`: kotlin.String): kotlin.String
 
+public expect suspend fun `dispatchTelegram`(`method`: kotlin.String, `paramsJson`: kotlin.String): kotlin.String
+
 public expect fun `openAndroidDatabase`(`dbPath`: kotlin.String): kotlin.String?
+
+public expect fun `stateDispatchJson`(`eventJson`: kotlin.String): kotlin.String
+
+public expect fun `stateViewJson`(): kotlin.String
 

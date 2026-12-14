@@ -19,6 +19,16 @@ package org.ptilo.bindings.rust
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Structure
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 
 internal typealias Pointer = com.sun.jna.Pointer
@@ -949,6 +959,12 @@ internal interface UniffiForeignFutureCompleteVoid: com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
 @Synchronized
 private fun findLibraryName(componentName: String): String {
     val libOverride = System.getProperty("uniffi.component.$componentName.libraryOverride")
@@ -991,7 +1007,16 @@ internal object IntegrityCheckingUniffiLib : Library {
         if (uniffi_ptilo_uniffi_checksum_func_dispatch() != 56957.toShort()) {
             throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
         }
+        if (uniffi_ptilo_uniffi_checksum_func_dispatch_telegram() != 20318.toShort()) {
+            throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+        }
         if (uniffi_ptilo_uniffi_checksum_func_open_android_database() != 41103.toShort()) {
+            throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+        }
+        if (uniffi_ptilo_uniffi_checksum_func_state_dispatch_json() != 36406.toShort()) {
+            throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+        }
+        if (uniffi_ptilo_uniffi_checksum_func_state_view_json() != 41311.toShort()) {
             throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
         }
     }
@@ -1001,7 +1026,16 @@ internal object IntegrityCheckingUniffiLib : Library {
     external fun uniffi_ptilo_uniffi_checksum_func_dispatch(
     ): Short
     @JvmStatic
+    external fun uniffi_ptilo_uniffi_checksum_func_dispatch_telegram(
+    ): Short
+    @JvmStatic
     external fun uniffi_ptilo_uniffi_checksum_func_open_android_database(
+    ): Short
+    @JvmStatic
+    external fun uniffi_ptilo_uniffi_checksum_func_state_dispatch_json(
+    ): Short
+    @JvmStatic
+    external fun uniffi_ptilo_uniffi_checksum_func_state_view_json(
     ): Short
     @JvmStatic
     external fun ffi_ptilo_uniffi_uniffi_contract_version(
@@ -1025,8 +1059,22 @@ internal object UniffiLib : Library {
         uniffiCallStatus: UniffiRustCallStatus,
     ): RustBufferByValue
     @JvmStatic
+    external fun uniffi_ptilo_uniffi_fn_func_dispatch_telegram(
+        `method`: RustBufferByValue,
+        `paramsJson`: RustBufferByValue,
+    ): Long
+    @JvmStatic
     external fun uniffi_ptilo_uniffi_fn_func_open_android_database(
         `dbPath`: RustBufferByValue,
+        uniffiCallStatus: UniffiRustCallStatus,
+    ): RustBufferByValue
+    @JvmStatic
+    external fun uniffi_ptilo_uniffi_fn_func_state_dispatch_json(
+        `eventJson`: RustBufferByValue,
+        uniffiCallStatus: UniffiRustCallStatus,
+    ): RustBufferByValue
+    @JvmStatic
+    external fun uniffi_ptilo_uniffi_fn_func_state_view_json(
         uniffiCallStatus: UniffiRustCallStatus,
     ): RustBufferByValue
     @JvmStatic
@@ -1385,6 +1433,17 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 }
 
 
+
+
+
+
+
+
+
+
+
+
+
 public actual fun `dispatch`(`method`: kotlin.String, `paramsJson`: kotlin.String): kotlin.String {
     return FfiConverterString.lift(uniffiRustCall { uniffiRustCallStatus ->
         UniffiLib.uniffi_ptilo_uniffi_fn_func_dispatch(
@@ -1393,6 +1452,23 @@ public actual fun `dispatch`(`method`: kotlin.String, `paramsJson`: kotlin.Strin
             uniffiRustCallStatus,
         )
     })
+}
+
+public actual suspend fun `dispatchTelegram`(`method`: kotlin.String, `paramsJson`: kotlin.String): kotlin.String {
+    return uniffiRustCallAsync(
+        UniffiLib.uniffi_ptilo_uniffi_fn_func_dispatch_telegram(
+            FfiConverterString.lower(`method`),
+            FfiConverterString.lower(`paramsJson`),
+        ),
+        { future, callback, continuation -> UniffiLib.ffi_ptilo_uniffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_ptilo_uniffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_ptilo_uniffi_rust_future_free_rust_buffer(future) },
+        { future -> UniffiLib.ffi_ptilo_uniffi_rust_future_cancel_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        UniffiNullRustCallStatusErrorHandler,
+    )
 }
 
 public actual fun `openAndroidDatabase`(`dbPath`: kotlin.String): kotlin.String? {
@@ -1404,5 +1480,68 @@ public actual fun `openAndroidDatabase`(`dbPath`: kotlin.String): kotlin.String?
     })
 }
 
+public actual fun `stateDispatchJson`(`eventJson`: kotlin.String): kotlin.String {
+    return FfiConverterString.lift(uniffiRustCall { uniffiRustCallStatus ->
+        UniffiLib.uniffi_ptilo_uniffi_fn_func_state_dispatch_json(
+            FfiConverterString.lower(`eventJson`),
+            uniffiRustCallStatus,
+        )
+    })
+}
+
+public actual fun `stateViewJson`(): kotlin.String {
+    return FfiConverterString.lift(uniffiRustCall { uniffiRustCallStatus ->
+        UniffiLib.uniffi_ptilo_uniffi_fn_func_state_view_json(
+            uniffiRustCallStatus,
+        )
+    })
+}
+
 
 // Async support
+
+internal const val UNIFFI_RUST_FUTURE_POLL_READY = 0.toByte()
+internal const val UNIFFI_RUST_FUTURE_POLL_MAYBE_READY = 1.toByte()
+
+internal val uniffiContinuationHandleMap = UniffiHandleMap<CancellableContinuation<Byte>>()
+
+// FFI type for Rust future continuations
+internal suspend fun<T, F, E: kotlin.Exception> uniffiRustCallAsync(
+    rustFuture: Long,
+    pollFunc: (Long, UniffiRustFutureContinuationCallback, Long) -> Unit,
+    completeFunc: (Long, UniffiRustCallStatus) -> F,
+    freeFunc: (Long) -> Unit,
+    cancelFunc: (Long) -> Unit,
+    liftFunc: (F) -> T,
+    errorHandler: UniffiRustCallStatusErrorHandler<E>
+): T {
+    return withContext(Dispatchers.IO) {
+        try {
+            do {
+                val pollResult = suspendCancellableCoroutine<Byte> { continuation ->
+                    val handle = uniffiContinuationHandleMap.insert(continuation)
+                    continuation.invokeOnCancellation {
+                        cancelFunc(rustFuture)
+                    }
+                    pollFunc(
+                        rustFuture,
+                        uniffiRustFutureContinuationCallbackCallback,
+                        handle
+                    )
+                }
+            } while (pollResult != UNIFFI_RUST_FUTURE_POLL_READY);
+
+            return@withContext liftFunc(
+                uniffiRustCallWithError(errorHandler) { status -> completeFunc(rustFuture, status) }
+            )
+        } finally {
+            freeFunc(rustFuture)
+        }
+    }
+}
+
+internal object uniffiRustFutureContinuationCallbackCallback: UniffiRustFutureContinuationCallback {
+    override fun callback(data: Long, pollResult: Byte) {
+        uniffiContinuationHandleMap.remove(data).resume(pollResult)
+    }
+}

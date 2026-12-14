@@ -46,7 +46,10 @@ pub fn initialize_service_at(db_path: &std::path::Path) -> Result<(), String> {
     if SERVICE.get().is_some() {
         return Ok(());
     }
-    let service = VendorPixivService::with_db_path(&resolved).map_err(|err| err.to_string())?;
+    let mut service = VendorPixivService::with_db_path(&resolved).map_err(|err| err.to_string())?;
+    if let Some(private) = freya_desktop_storage::private_database_path(db_path)? {
+        service.telegram = crate::telegram::TelegramService::new(&private);
+    }
     let _ = SERVICE.set(Ok(service));
     Ok(())
 }
@@ -64,6 +67,35 @@ pub struct DirectImageCacheEntry {
 /// and Ptilo Compose Multiplatform (`ptilo-uniffi` / Gobley / JNA / JNI).
 pub fn dispatch_json_string(method: &str, params_raw: &str) -> String {
     serialize_payload(dispatch_payload(method, params_raw))
+}
+
+/// Both generated bindings await the same engine runtime. Never expose the general
+/// dispatcher through this entry or include request data in diagnostics.
+pub async fn dispatch_telegram(method: String, params_json: String) -> String {
+    let sending = method == "telegram.messages.send";
+    let task = runtime().spawn(async move {
+        let Some(operation) = method.strip_prefix("telegram.") else {
+            return telegram_error("NOT_FOUND");
+        };
+        let Ok(params) = serde_json::from_str::<Value>(&params_json) else {
+            return telegram_error("INVALID_JSON");
+        };
+        let Ok(service) = service() else {
+            return telegram_error("STORAGE_UNAVAILABLE");
+        };
+        service.telegram.dispatch(operation, &params).await
+    });
+    serialize_payload(task.await.unwrap_or_else(|_| {
+        telegram_error(if sending {
+            "SEND_RESULT_UNKNOWN"
+        } else {
+            "TELEGRAM_UNAVAILABLE"
+        })
+    }))
+}
+
+fn telegram_error(code: &str) -> Value {
+    json!({"ok":false, "error":{"code":code,"message":"Telegram request failed","retryable":false}})
 }
 
 /// Direct zero-JSON async image fetch fast-path for Flutter Discover/Feed high-concurrency scrolling.
@@ -150,6 +182,9 @@ pub fn dispatch_cmp_json_string(method: &str, params_raw: &str) -> String {
 }
 
 fn dispatch_payload(method: &str, params_raw: &str) -> Value {
+    if method.starts_with("telegram.") {
+        return telegram_error("ASYNC_BINDING_REQUIRED");
+    }
     runtime().block_on(dispatch_payload_async(method, params_raw))
 }
 

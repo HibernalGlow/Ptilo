@@ -39,6 +39,11 @@ pub fn ptilo_frb_dispatch_json(method: String, params_json: String) -> String {
     ptilo_engine::ffi::dispatch_json_string(&method, &params_json)
 }
 
+/// Telegram has a long-lived MTProto connection owned by the engine runtime.
+pub async fn ptilo_frb_telegram(method: String, params_json: String) -> String {
+    ptilo_engine::ffi::dispatch_telegram(method, params_json).await
+}
+
 /// Mode 2 (Direct Fast-Path): zero-JSON typed async image fetch with Rust singleflight
 /// deduplication, 12-way foreground concurrency, and HTTP/2 ECH/DirectTLS routing.
 pub async fn ptilo_frb_fetch_image_direct(

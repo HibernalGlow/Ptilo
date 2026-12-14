@@ -12,7 +12,6 @@ mod novel_actions;
 mod novel_download_studio;
 mod site_pool;
 pub(crate) use helpers::*;
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -25,11 +24,11 @@ use serde_json::{Value, json};
 use crate::direct_config::PixivNetworkTarget;
 use crate::direct_tls::PixivDirectTransport;
 use crate::local_store::LocalEngine;
-use crate::mapper;
 use crate::media_pipeline::{self, MediaPipeline};
 use crate::pixiv_session::PixivSession;
 use crate::pixiv_web_reads::{self, PixivWebReads};
 use crate::response_cache::ResponseCache;
+use crate::{mapper, telegram::TelegramService};
 
 const ARTIST_DETAIL_TTL: Duration = Duration::from_secs(180);
 const ARTIST_LIST_TTL: Duration = Duration::from_secs(120);
@@ -47,6 +46,7 @@ pub struct VendorPixivService {
     pub(crate) local: LocalEngine,
     pub(crate) cache: Arc<ResponseCache>,
     pub(crate) media: Arc<MediaPipeline>,
+    pub(crate) telegram: TelegramService,
 }
 
 impl VendorPixivService {
@@ -88,6 +88,9 @@ impl VendorPixivService {
     /// Dispatches a `PtiloCoreClient` bridge method onto self-owned Rust local
     /// engines first, then `vendor/pixiv-api` + `vendor/freepiv`.
     pub async fn dispatch_json(&self, method: &str, params: &Value) -> Result<Value, PtiloError> {
+        if let Some(operation) = method.strip_prefix("telegram.") {
+            return Ok(self.telegram.dispatch(operation, params).await);
+        }
         if matches!(
             method,
             "auth.save_session" | "auth.update_tokens" | "auth.remove"

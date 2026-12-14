@@ -196,6 +196,21 @@ struct AndroidFreyaInitSpec {
 
 const FREYA_INIT_PREFIX: &str = "freya-init:";
 
+/// The Android host supplies its app-private SQLite fallback even when the live
+/// Pixiv database is on shared storage. Telegram keys must stay inside the sandbox.
+pub(crate) fn private_database_path(spec: &Path) -> Result<Option<PathBuf>, String> {
+    let Some(raw) = spec.to_str().and_then(|s| s.strip_prefix(FREYA_INIT_PREFIX)) else {
+        return Ok(None);
+    };
+    let init: AndroidFreyaInitSpec = serde_json::from_str(raw)
+        .map_err(|_| "Invalid Android storage spec".to_string())?;
+    let path = PathBuf::from(init.fallback_db_path.trim());
+    if !path.is_absolute() {
+        return Err("Private database path must be absolute".into());
+    }
+    Ok(Some(path))
+}
+
 /// Resolves an Android storage initialization spec (`freya-init:{...}`) or raw path.
 pub(crate) fn resolve_android_init_path(db_path: &Path) -> Result<PathBuf, String> {
     let Some(raw) = db_path.to_str() else {

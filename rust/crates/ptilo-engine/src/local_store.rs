@@ -38,6 +38,16 @@ CREATE TABLE IF NOT EXISTS ptilo_muted_tags (
 "#;
 
 const SUPPORTED_METHODS: &[&str] = &[
+    "telegram.auth.status",
+    "telegram.auth.request_code",
+    "telegram.auth.submit_code",
+    "telegram.auth.submit_password",
+    "telegram.auth.logout",
+    "telegram.chats.list",
+    "telegram.chats.search",
+    "telegram.messages.search",
+    "telegram.messages.history",
+    "telegram.messages.send",
     "system.ping",
     "system.capabilities",
     "system.resolve_pixiv_ip",
@@ -319,6 +329,7 @@ const SUPPORTED_METHODS: &[&str] = &[
 pub struct LocalEngine {
     pub(crate) mirror_run: tokio::sync::Mutex<()>,
     facade: PtiloCoreFacade,
+    database_path: PathBuf,
     conn: Mutex<Connection>,
     pub(crate) dictionary: Arc<ptilo_dictionary::DictionaryStore>,
     pub(crate) agent_ops: Arc<crate::agent_ops::AgentOpsStore>,
@@ -414,6 +425,10 @@ impl LocalEngine {
         &self.dictionary
     }
 
+    pub(crate) fn database_path(&self) -> &Path {
+        &self.database_path
+    }
+
     fn open_internal(
         db_path: &Path,
         dict_override: Option<Arc<ptilo_dictionary::DictionaryStore>>,
@@ -463,6 +478,7 @@ impl LocalEngine {
         Ok(Self {
             mirror_run: Default::default(),
             facade,
+            database_path: db_path.to_path_buf(),
             conn: Mutex::new(conn),
             dictionary,
             agent_ops,

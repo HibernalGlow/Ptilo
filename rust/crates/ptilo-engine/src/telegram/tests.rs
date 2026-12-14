@@ -1,0 +1,196 @@
+use super::*;
+use tgcli_embedded::{ChatSummary, LoginStep, TelegramAccount};
+
+#[tokio::test]
+async fn telegram_offline_requests_never_create_sessions_or_return_fake_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = TelegramService::new(&dir.path().join("test.db"));
+    let empty = json!({});
+    assert_eq!(
+        service.dispatch("auth.status", &empty).await["data"]["authenticated"],
+        false
+    );
+    for (operation, params) in [
+        ("chats.list", json!({})),
+        ("chats.search", json!({"query":"private fixture"})),
+        (
+            "messages.search",
+            json!({"query":"private fixture","chatId":-1}),
+        ),
+        ("messages.history", json!({"chatId":1})),
+        (
+            "messages.send",
+            json!({"chatId":-1,"text":"private fixture"}),
+        ),
+    ] {
+        let result = service.dispatch(operation, &params).await;
+        assert_eq!(result["error"]["code"], "AUTHENTICATION_REQUIRED");
+        assert_eq!(result["error"]["retryable"], false);
+        assert!(!result.to_string().contains("private fixture"));
+    }
+    for (op, params) in [
+        ("auth.submit_code", json!({"code":"fixture"})),
+        ("auth.submit_password", json!({"password":"fixture"})),
+    ] {
+        let result = service.dispatch(op, &params).await;
+        assert_eq!(result["error"]["code"], "LOGIN_CHALLENGE_REQUIRED");
+        assert!(!result.to_string().contains("fixture"));
+    }
+    assert_eq!(
+        service.dispatch("auth.logout", &empty).await["data"]["loggedOut"],
+        true
+    );
+    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn telegram_validates_before_connecting_and_fails_closed_in_memory() {
+    let service = TelegramService::new(Path::new(":memory:"));
+    assert!(service.session_path.is_none());
+    for (op, params) in [
+        ("auth.request_code", json!({"phone":"invalid"})),
+        ("auth.submit_code", json!({"code":"  "})),
+        ("chats.list", json!({"limit":0})),
+        ("chats.list", json!({"limit":101})),
+        ("messages.history", json!({"chatId":0})),
+        (
+            "messages.history",
+            json!({"chatId":1,"beforeMessageId":2147483648_i64}),
+        ),
+        ("messages.history", json!({"chatId":1,"beforeMessageId":-1})),
+        (
+            "messages.send",
+            json!({"chatId":-1000000000000_i64,"text":"fixture"}),
+        ),
+        ("messages.send", json!({"chatId":1,"text":"  "})),
+        ("messages.search", json!({"query":"fixture","chatId":"1"})),
+        ("messages.search", json!({"query":"fixture","chatId":null})),
+    ] {
+        assert_eq!(
+            service.dispatch(op, &params).await["error"]["code"],
+            "INVALID_ARGUMENT"
+        );
+    }
+    assert_eq!(
+        service
+            .dispatch("auth.request_code", &json!({"phone":"+12345678"}))
+            .await["error"]["code"],
+        "STORAGE_UNAVAILABLE"
+    );
+    assert_eq!(
+        service.dispatch("unknown", &json!({})).await["error"]["code"],
+        "NOT_FOUND"
+    );
+}
+
+#[test]
+fn telegram_preserves_input_and_typed_identifiers() {
+    let params = json!({"text":"  sample\n","password":" secret ","chatId":-1000000000007_i64});
+    assert!(matches!(
+        Request::parse("messages.send", &params),
+        Ok(Request::Send(-1000000000007, "  sample\n"))
+    ));
+    assert!(matches!(
+        Request::parse("auth.submit_password", &params),
+        Ok(Request::Password(" secret "))
+    ));
+    assert!(matches!(
+        Request::parse("messages.search", &json!({"query":"term"})),
+        Ok(Request::Search("term", None, 50))
+    ));
+    let chat = ChatSummary {
+        id: -7,
+        kind: "group".into(),
+        title: "title".into(),
+        username: None,
+    };
+    assert_eq!(
+        json!(chat),
+        json!({"id":-7,"kind":"group","title":"title","username":null})
+    );
+}
+
+#[test]
+fn telegram_history_only_advertises_another_page_with_lookahead() {
+    let fixture = |id| MessageSummary {
+        id,
+        chat_id: -12,
+        sender_id: Some(12),
+        sent_at_ms: 100,
+        text: "sample".into(),
+        reply_to_id: Some(4),
+    };
+    let page = history_page(vec![fixture(9), fixture(8), fixture(7)], 2);
+    assert_eq!(page["nextBeforeMessageId"], 8);
+    assert_eq!(page["items"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        page["items"][0],
+        json!({"id":9,"chatId":-12,"senderId":12,"sentAtMs":100,"text":"sample","replyToId":4})
+    );
+    assert!(history_page(vec![fixture(7), fixture(6)], 2)["nextBeforeMessageId"].is_null());
+    assert!(history_page(vec![], 2)["nextBeforeMessageId"].is_null());
+}
+
+#[test]
+fn telegram_authentication_steps_and_errors_have_distinct_wire_values() {
+    assert_eq!(json!(LoginStep::CodeSent)["step"], "code_sent");
+    assert_eq!(
+        json!(LoginStep::PasswordRequired { hint: None })["step"],
+        "password_required"
+    );
+    let account = TelegramAccount {
+        user_id: 123,
+        display_name: "fixture".into(),
+        username: None,
+    };
+    let authorized = json!(LoginStep::Authorized { account });
+    assert_eq!(authorized["step"], "authorized");
+    assert_eq!(authorized["account"]["userId"], 123);
+    for (err, code) in [
+        (TelegramError::InvalidCode, "INVALID_OR_EXPIRED_CODE"),
+        (TelegramError::InvalidPassword, "INVALID_PASSWORD"),
+    ] {
+        let result = error_payload(err, false);
+        assert_eq!(result["error"]["code"], code);
+        assert_eq!(result["error"]["retryable"], true);
+    }
+    for (err, code) in [
+        (TelegramError::RateLimited, "RATE_LIMITED"),
+        (TelegramError::ChatUnavailable, "CHAT_UNAVAILABLE"),
+        (TelegramError::Rejected, "TELEGRAM_REJECTED"),
+        (TelegramError::SendResultUnknown, "SEND_RESULT_UNKNOWN"),
+    ] {
+        let result = error_payload(err, true);
+        assert_eq!(result["error"]["code"], code);
+        assert_eq!(result["error"]["retryable"], false);
+        assert_eq!(result["ok"], false);
+    }
+}
+
+#[test]
+fn telegram_android_private_fallback_never_uses_shared_root() {
+    let root = tempfile::tempdir().unwrap();
+    let private = root.path().join("internal/test.db");
+    let spec = json!({"fallbackDbPath":private,"platformOverrideRoot":root.path().join("shared"),"hasStoragePermission":true});
+    let path = crate::ffi::freya_desktop_storage::private_database_path(Path::new(&format!(
+        "freya-init:{spec}"
+    )))
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        TelegramService::new(&path).session_path.unwrap(),
+        root.path().join("internal/telegram/session.db")
+    );
+}
+
+#[tokio::test]
+async fn telegram_generated_route_rejects_sync_wrong_domain_and_malformed_json() {
+    use crate::ffi::{dispatch_json_string, dispatch_telegram};
+    let sync = dispatch_json_string("telegram.messages.send", "fixture");
+    assert!(sync.contains("ASYNC_BINDING_REQUIRED"));
+    let wrong = dispatch_telegram("system.ping".into(), "{}".into()).await;
+    assert!(wrong.contains("NOT_FOUND"));
+    let invalid = dispatch_telegram("telegram.auth.submit_password".into(), "fixture".into()).await;
+    assert!(invalid.contains("INVALID_JSON"));
+    assert!(!invalid.contains("fixture"));
+}

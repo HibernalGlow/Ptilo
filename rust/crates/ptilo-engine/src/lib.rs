@@ -61,6 +61,7 @@ pub mod settings_detail_media;
 pub mod source_and_search;
 pub mod sync_backup_domains;
 pub mod timeline_rpc;
+mod telegram;
 pub mod ugoira;
 pub mod unified_bookmarks;
 pub mod workspace_and_query;

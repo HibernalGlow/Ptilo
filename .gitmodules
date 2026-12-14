@@ -1,0 +1,4 @@
+[submodule "vendor/tgcli"]
+	path = vendor/tgcli
+	url = https://github.com/HibernalGlow/tgcli.git
+	branch = venire

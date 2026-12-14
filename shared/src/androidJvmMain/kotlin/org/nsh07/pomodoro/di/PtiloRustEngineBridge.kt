@@ -1,5 +1,7 @@
 package org.nsh07.pomodoro.di
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,6 +16,7 @@ import org.nsh07.pomodoro.ui.PtiloRustDebugController
 import org.nsh07.pomodoro.ui.PtiloRustDebugSnapshot
 import org.nsh07.pomodoro.ui.openPtiloLocalDirectory
 import org.ptilo.bindings.rust.dispatch as gobleyDispatch
+import org.ptilo.bindings.rust.dispatchTelegram as gobleyTelegram
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -227,7 +230,16 @@ object PtiloRustEngineBridge {
         publishSnapshot()
     }
 
+    // Telegram never enters the legacy parameter logger or Kotlin fallback.
+    suspend fun dispatchTelegram(method: String, params: JsonObject = buildJsonObject {}): JsonObject =
+        withContext(Dispatchers.IO) {
+            require(method.startsWith("telegram."))
+            check(isAvailable) { "Rust engine unavailable" }
+            json.parseToJsonElement(gobleyTelegram(method, params.toString())).jsonObject
+        }
+
     fun dispatch(method: String, params: JsonObject = buildJsonObject {}): JsonObject? {
+        require(!method.startsWith("telegram.")) { "Use dispatchTelegram" }
         if (!isAvailable) {
             lastError = "engine not loaded"
             rustErrCounter.incrementAndGet()
