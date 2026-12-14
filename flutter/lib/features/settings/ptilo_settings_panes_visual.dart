@@ -7,6 +7,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_wheel_settings_section.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_appearance_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_browse_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets.dart';
@@ -142,6 +143,11 @@ class _PtiloVisualSettingsDetailPaneState
               )(),
             ),
           ),
+        ),
+      ),
+      VenireSettingsWideSlot(
+        child: PtiloReactionWheelSettingsSection(
+          settingsStore: settingsStore,
         ),
       ),
     ];

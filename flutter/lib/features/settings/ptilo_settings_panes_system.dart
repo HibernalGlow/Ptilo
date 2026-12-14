@@ -566,7 +566,7 @@ class _PtiloSystemSettingsDetailPaneState
       ),
       VenireSettingsWideSlot(
         child: PtiloTagDictionarySettingsSection(
-          controller: widget.controller,
+          client: widget.controller.client,
           settingsStore: widget.settingsStore,
         ),
       ),

@@ -12,8 +12,11 @@ import 'translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_tag_category_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_external_detail_widgets.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_tag_action_menu.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 export 'package:ptilo_flutter/features/detail/ptilo_detail_preview_works_card.dart';
@@ -36,6 +39,7 @@ class PtiloDetailTagsBentoCard extends StatefulWidget {
     this.onSearchTagFromMenu,
     this.onInspectTagMeaning,
     this.client,
+    this.settingsStore,
   });
 
   final List<String> tags;
@@ -49,6 +53,10 @@ class PtiloDetailTagsBentoCard extends StatefulWidget {
   final ValueChanged<String>? onInspectTagMeaning;
   final PtiloCoreClient? client;
 
+  /// When provided, the card starts in grouped mode according to the
+  /// detail-page preference and follows later changes.
+  final PtiloSettingsStore? settingsStore;
+
   @override
   State<PtiloDetailTagsBentoCard> createState() =>
       _PtiloDetailTagsBentoCardState();
@@ -57,12 +65,46 @@ class PtiloDetailTagsBentoCard extends StatefulWidget {
 class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
   bool _multiSelectMode = false;
   bool _collapsed = false;
+  bool _groupByCategory = false;
+
+  /// Once the user taps the pill, the manual choice wins over the preference.
+  bool _groupTouched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _groupByCategory = loadPtiloDetailTagsGroupByCategory(widget.settingsStore);
+    widget.settingsStore?.addListener(_syncGroupFromStore);
+  }
+
+  @override
+  void dispose() {
+    widget.settingsStore?.removeListener(_syncGroupFromStore);
+    super.dispose();
+  }
+
+  void _syncGroupFromStore() {
+    if (!mounted || _groupTouched) return;
+    final next = loadPtiloDetailTagsGroupByCategory(widget.settingsStore);
+    if (next != _groupByCategory) {
+      setState(() => _groupByCategory = next);
+    }
+  }
+
   final Set<String> _selectedTags = <String>{};
   String? _batchFeedback;
 
   @override
   void didUpdateWidget(covariant PtiloDetailTagsBentoCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.settingsStore != widget.settingsStore) {
+      oldWidget.settingsStore?.removeListener(_syncGroupFromStore);
+      widget.settingsStore?.addListener(_syncGroupFromStore);
+      _groupTouched = false;
+      _groupByCategory = loadPtiloDetailTagsGroupByCategory(
+        widget.settingsStore,
+      );
+    }
     if (_selectedTags.isEmpty) return;
     final available = widget.tags.map((t) => t.trim()).toSet();
     final before = _selectedTags.length;
@@ -184,6 +226,74 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
     }
   }
 
+  List<_TagCategorySection> _groupTagsByCategory(
+    BuildContext context,
+    List<ClassifiedCardTag> tags,
+  ) {
+    final buckets = <String, List<ClassifiedCardTag>>{};
+    for (final tag in tags) {
+      final tokens = ptiloSortTagCategories(
+        PtiloDetailTranslationScope.categoryTokens(context, tag.name),
+      );
+      final key = tokens.isEmpty ? '' : tokens.first;
+      buckets.putIfAbsent(key, () => <ClassifiedCardTag>[]).add(tag);
+    }
+    final ordered = <_TagCategorySection>[];
+    for (final token in ptiloTagCategoryDisplayOrder) {
+      final items = buckets.remove(token);
+      if (items != null && items.isNotEmpty) {
+        ordered.add(_TagCategorySection(token: token, tags: items));
+      }
+    }
+    for (final entry in buckets.entries) {
+      if (entry.value.isEmpty) continue;
+      ordered.add(_TagCategorySection(token: entry.key, tags: entry.value));
+    }
+    return ordered;
+  }
+
+  Widget _buildTagChip(BuildContext context, ClassifiedCardTag classified) {
+    final tag = classified.name;
+    final label = PtiloDetailTranslationScope.displayTag(context, tag);
+    final selected = _selectedTags.contains(tag);
+    final isFav = classified.kind == TagHighlightKind.favorite;
+    final isMuted = classified.kind == TagHighlightKind.blocked;
+    final scopeInspect = PtiloDetailDictionaryScope.maybeOf(context);
+    final VoidCallback? onMeaning = widget.onInspectTagMeaning != null
+        ? () => widget.onInspectTagMeaning!(tag)
+        : (scopeInspect == null ? null : () => scopeInspect(tag));
+    return PtiloTagMenuRegion(
+      tag: tag,
+      isFavorite: isFav,
+      isMuted: isMuted,
+      isSelected: selected,
+      multiSelectMode: _multiSelectMode,
+      openMenuOnTap: true,
+      onTapDirect: () => widget.onTapTag(tag),
+      onToggleFavorite: widget.onToggleFavoriteTag == null
+          ? null
+          : () => widget.onToggleFavoriteTag!(tag),
+      onToggleMute: widget.onToggleMuteTag == null
+          ? null
+          : () => widget.onToggleMuteTag!(tag),
+      onSearchTagFromMenu: widget.onSearchTagFromMenu ?? widget.onTapTag,
+      onToggleSelection: () => _toggleTagSelection(tag),
+      onInspectMeaning: onMeaning,
+      child: _DetailExpressiveTagChip(
+        rawTag: tag,
+        displayLabel: label,
+        kind: classified.kind,
+        selectable: _multiSelectMode,
+        selected: selected,
+        // Grouped view already shows the category icon in the section header;
+        // repeating it on every chip is noise.
+        categoryTokens: _groupByCategory
+            ? const <String>[]
+            : PtiloDetailTranslationScope.categoryTokens(context, tag),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -226,6 +336,18 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                 }),
               ),
               DetailMiniPill(
+                key: const ValueKey('ptilo_detail_tags_group_pill'),
+                label: _groupByCategory
+                    ? context.t.ptilo.tag_dict_grouping_on
+                    : context.t.ptilo.tag_dict_group_by_category,
+                leadingIcon: Icons.category_outlined,
+                highlighted: _groupByCategory,
+                onTap: () => setState(() {
+                  _groupTouched = true;
+                  _groupByCategory = !_groupByCategory;
+                }),
+              ),
+              DetailMiniPill(
                 key: const ValueKey('ptilo_detail_tags_collapse_pill'),
                 label: _collapsed ? '展开' : '收起',
                 trailingIcon: _collapsed
@@ -238,62 +360,49 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
           ),
           if (!_collapsed) ...[
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final classified in sortedTags)
-                  Builder(
-                    builder: (context) {
-                      final tag = classified.name;
-                      final label = PtiloDetailTranslationScope.displayTag(
-                        context,
-                        tag,
-                      );
-                      final selected = _selectedTags.contains(tag);
-                      final isFav =
-                          classified.kind == TagHighlightKind.favorite;
-                      final isMuted =
-                          classified.kind == TagHighlightKind.blocked;
-                      final scopeInspect = PtiloDetailDictionaryScope.maybeOf(
-                        context,
-                      );
-                      final VoidCallback? onMeaning =
-                          widget.onInspectTagMeaning != null
-                          ? () => widget.onInspectTagMeaning!(tag)
-                          : (scopeInspect == null
-                                ? null
-                                : () => scopeInspect(tag));
-                      return PtiloTagMenuRegion(
-                        tag: tag,
-                        isFavorite: isFav,
-                        isMuted: isMuted,
-                        isSelected: selected,
-                        multiSelectMode: _multiSelectMode,
-                        openMenuOnTap: true,
-                        onTapDirect: () => widget.onTapTag(tag),
-                        onToggleFavorite: widget.onToggleFavoriteTag == null
-                            ? null
-                            : () => widget.onToggleFavoriteTag!(tag),
-                        onToggleMute: widget.onToggleMuteTag == null
-                            ? null
-                            : () => widget.onToggleMuteTag!(tag),
-                        onSearchTagFromMenu:
-                            widget.onSearchTagFromMenu ?? widget.onTapTag,
-                        onToggleSelection: () => _toggleTagSelection(tag),
-                        onInspectMeaning: onMeaning,
-                        child: _DetailExpressiveTagChip(
-                          rawTag: tag,
-                          displayLabel: label,
-                          kind: classified.kind,
-                          selectable: _multiSelectMode,
-                          selected: selected,
-                        ),
-                      );
-                    },
-                  ),
-              ],
-            ),
+            if (!_groupByCategory)
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final classified in sortedTags)
+                    _buildTagChip(context, classified),
+                ],
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final section in _groupTagsByCategory(
+                    context,
+                    sortedTags,
+                  ))
+                    Padding(
+                      key: ValueKey(
+                        'ptilo_detail_tags_group_${section.token.isEmpty ? 'uncategorized' : section.token}',
+                      ),
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _CategoryGroupHeader(
+                            token: section.token,
+                            count: section.tags.length,
+                          ),
+                          const SizedBox(height: 5),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final classified in section.tags)
+                                _buildTagChip(context, classified),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             AnimatedSize(
               duration: reduceMotion
                   ? Duration.zero
@@ -349,7 +458,9 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                           Opacity(
                             opacity: hasSelection ? 1.0 : 0.48,
                             child: Wrap(
-                              key: const ValueKey('ptilo_detail_tags_batch_bar'),
+                              key: const ValueKey(
+                                'ptilo_detail_tags_batch_bar',
+                              ),
                               spacing: 6,
                               runSpacing: 6,
                               children: [
@@ -366,8 +477,7 @@ class _PtiloDetailTagsBentoCardState extends State<PtiloDetailTagsBentoCard> {
                                 ),
                                 DetailMiniPill(
                                   label: '批量屏蔽',
-                                  leadingIcon:
-                                      Icons.do_not_disturb_on_outlined,
+                                  leadingIcon: Icons.do_not_disturb_on_outlined,
                                   onTap: hasSelection ? _batchMute : null,
                                 ),
                                 DetailMiniPill(
@@ -401,6 +511,7 @@ class _DetailExpressiveTagChip extends StatefulWidget {
     required this.kind,
     required this.selectable,
     required this.selected,
+    this.categoryTokens = const [],
   });
 
   final String rawTag;
@@ -408,6 +519,9 @@ class _DetailExpressiveTagChip extends StatefulWidget {
   final TagHighlightKind kind;
   final bool selectable;
   final bool selected;
+
+  /// 词典分类 token（`character`/`game`/`anime` …）；为空时不显示分类徽标。
+  final List<String> categoryTokens;
 
   @override
   State<_DetailExpressiveTagChip> createState() =>
@@ -615,17 +729,18 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
         scheme.onErrorContainer,
         scheme.error,
       ),
-      TagHighlightKind.normal => checked
-          ? (
-              scheme.primaryContainer,
-              scheme.onPrimaryContainer,
-              scheme.primary,
-            )
-          : (
-              scheme.surfaceContainerHigh,
-              scheme.onSurfaceVariant,
-              scheme.primary,
-            ),
+      TagHighlightKind.normal =>
+        checked
+            ? (
+                scheme.primaryContainer,
+                scheme.onPrimaryContainer,
+                scheme.primary,
+              )
+            : (
+                scheme.surfaceContainerHigh,
+                scheme.onSurfaceVariant,
+                scheme.primary,
+              ),
     };
 
     final bgColor = (_chipHovered || _bubbleHovered)
@@ -643,11 +758,10 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
       borderSide = BorderSide.none;
     }
 
-    final labelStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: fg,
-      fontWeight: FontWeight.w600,
-    );
+    final labelStyle = Theme.of(context).textTheme.labelSmall
+        ?.copyWith(color: fg, fontWeight: FontWeight.w600);
     final cleanTag = _cleanTag;
+    final origin = PtiloDetailTranslationScope.originOf(context, widget.rawTag);
 
     return CompositedTransformTarget(
       link: _layerLink,
@@ -717,15 +831,25 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
                     ),
                   },
                   const SizedBox(width: 3),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 160),
+                  Flexible(
                     child: Text(
                       _cleanDisplayLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      softWrap: true,
                       style: labelStyle,
                     ),
                   ),
+                  if (widget.categoryTokens.isNotEmpty) ...[
+                    const SizedBox(width: 3),
+                    PtiloTagCategoryMark(
+                      tokens: widget.categoryTokens,
+                      color: fg,
+                      debugKeySuffix: cleanTag,
+                    ),
+                  ],
+                  if (origin != null) ...[
+                    const SizedBox(width: 3),
+                    PtiloTagOriginBadge(origin: origin, color: fg),
+                  ],
                   AnimatedSize(
                     duration: effectDuration,
                     curve: VenireMotion.fastSpatialCurve,
@@ -760,6 +884,52 @@ class _DetailExpressiveTagChipState extends State<_DetailExpressiveTagChip> {
           ),
         ),
       ),
+    );
+  }
+}
+
+@immutable
+final class _TagCategorySection {
+  const _TagCategorySection({required this.token, required this.tags});
+
+  /// Empty string means the dictionary has no classification for these tags.
+  final String token;
+  final List<ClassifiedCardTag> tags;
+}
+
+class _CategoryGroupHeader extends StatelessWidget {
+  const _CategoryGroupHeader({required this.token, required this.count});
+
+  final String token;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final l10n = context.t.ptilo;
+    final info = token.isEmpty ? null : ptiloTagCategoryInfo(context, token);
+    final color = info == null
+        ? scheme.onSurfaceVariant
+        : ptiloTagCategoryColor(scheme, info.tone);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(info?.icon ?? Icons.label_outline_rounded, size: 13, color: color),
+        const SizedBox(width: 4),
+        Text(
+          info?.label ?? l10n.tag_dict_group_uncategorized,
+          style: tt.labelSmall?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          '$count',
+          style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
     );
   }
 }
@@ -1106,7 +1276,11 @@ class _PtiloDetailCommentsBentoCardState
                                       fontWeight: FontWeight.w700,
                                     ),
                               ),
-                              GlyphIcon(AppGlyphs.chevronForward, size: 14, color: scheme.primary),
+                              GlyphIcon(
+                                AppGlyphs.chevronForward,
+                                size: 14,
+                                color: scheme.primary,
+                              ),
                             ],
                           ),
                         ),
@@ -1178,10 +1352,8 @@ class _PtiloDetailCommentsBentoCardState
                                     if (canOpenUser)
                                       InkResponse(
                                         radius: 18,
-                                        onTap: () => onOpenUser(
-                                          cm.userId,
-                                          resolvedName,
-                                        ),
+                                        onTap: () =>
+                                            onOpenUser(cm.userId, resolvedName),
                                         child: avatar,
                                       )
                                     else
@@ -1218,16 +1390,19 @@ class _PtiloDetailCommentsBentoCardState
                                                             overflow:
                                                                 TextOverflow
                                                                     .ellipsis,
-                                                            style: Theme.of(context)
-                                                                .textTheme
-                                                                .labelSmall
-                                                                ?.copyWith(
-                                                                  color: scheme
-                                                                      .primary,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w700,
-                                                                ),
+                                                            style:
+                                                                Theme.of(
+                                                                      context,
+                                                                    )
+                                                                    .textTheme
+                                                                    .labelSmall
+                                                                    ?.copyWith(
+                                                                      color: scheme
+                                                                          .primary,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w700,
+                                                                    ),
                                                           ),
                                                         ),
                                                       )

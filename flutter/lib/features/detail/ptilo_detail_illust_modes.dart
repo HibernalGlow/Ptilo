@@ -534,60 +534,60 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       // 多图轮播的滑动配置来自设置存储；必须在 ListenableBuilder 内重新读取，
       // 否则修改「按滑动距离连续翻页」后当前详情页不会实时生效。
       Widget buildMainStage() {
-      final mediaConfig = loadPtiloSideDetailConfig(
-        widget.settingsStore,
-        tabsMinWidth: ptiloSideDetailTabsMinWidth,
-      );
+        final mediaConfig = loadPtiloSideDetailConfig(
+          widget.settingsStore,
+          tabsMinWidth: ptiloSideDetailTabsMinWidth,
+        );
         final thumbSettings = loadPtiloThumbnailBarSettings(
           widget.settingsStore,
         );
         return totalPages > 1
-          ? VenireDetailMediaView(
-              key: const ValueKey('ptilo_detail_media_pager'),
-              mediaKey: '${art.sourceId}:${art.id}',
-              config: mediaConfig,
-              thumbnailSettings: thumbSettings,
-              pageCount: totalPages,
-              initialPage: _activePage,
-              pageLabel: (i) => context.t.ptilo.detail_page_n(n: i + 1),
-              indicatorSemanticsLabel: (active, total) => '$active/$total',
-              customizeTooltip: '定制多图缩略图底栏',
-              onOpenCustomization: store == null
-                  ? null
+            ? VenireDetailMediaView(
+                key: const ValueKey('ptilo_detail_media_pager'),
+                mediaKey: '${art.sourceId}:${art.id}',
+                config: mediaConfig,
+                thumbnailSettings: thumbSettings,
+                pageCount: totalPages,
+                initialPage: _activePage,
+                pageLabel: (i) => context.t.ptilo.detail_page_n(n: i + 1),
+                indicatorSemanticsLabel: (active, total) => '$active/$total',
+                customizeTooltip: '定制多图缩略图底栏',
+                onOpenCustomization: store == null
+                    ? null
                     : () =>
                           showPtiloThumbnailBarCustomizeDialog(context, store),
-              onPageChanged: (idx) {
-                if (idx != _activePage && mounted) {
-                  setState(() => _activePage = idx);
-                  widget.onPageChanged?.call(idx);
-                }
-              },
-              onOpenPage: _openMediaPage,
-              thumbnailBuilder: (context, idx) {
-                final url = idx < pageUrls.length
-                    ? pageUrls[idx]
-                    : art.previewUrl;
-                final cover = videoUrls.contains(url) ? videoCover : url;
-                return cover.isNotEmpty
-                    ? PtiloAsyncImage(
-                        url: cover,
-                        client: c.client,
-                        headers: headers,
-                        isThumbnail: true,
-                        decodeLogicalWidth: 120,
-                        fit: BoxFit.cover,
-                        fallbackTopColor: scheme.surfaceContainerHigh,
-                        fallbackBottomColor: scheme.surfaceContainer,
-                      )
-                    : ColoredBox(
-                        color: scheme.surfaceContainerHigh.withValues(
-                          alpha: 0.65,
-                        ),
-                      );
-              },
-              pageBuilder: (context, idx, _) => pageTile(idx),
-            )
-          : pageTile(0);
+                onPageChanged: (idx) {
+                  if (idx != _activePage && mounted) {
+                    setState(() => _activePage = idx);
+                    widget.onPageChanged?.call(idx);
+                  }
+                },
+                onOpenPage: _openMediaPage,
+                thumbnailBuilder: (context, idx) {
+                  final url = idx < pageUrls.length
+                      ? pageUrls[idx]
+                      : art.previewUrl;
+                  final cover = videoUrls.contains(url) ? videoCover : url;
+                  return cover.isNotEmpty
+                      ? PtiloAsyncImage(
+                          url: cover,
+                          client: c.client,
+                          headers: headers,
+                          isThumbnail: true,
+                          decodeLogicalWidth: 120,
+                          fit: BoxFit.cover,
+                          fallbackTopColor: scheme.surfaceContainerHigh,
+                          fallbackBottomColor: scheme.surfaceContainer,
+                        )
+                      : ColoredBox(
+                          color: scheme.surfaceContainerHigh.withValues(
+                            alpha: 0.65,
+                          ),
+                        );
+                },
+                pageBuilder: (context, idx, _) => pageTile(idx),
+              )
+            : pageTile(0);
       }
 
       final wrappedStage = ListenableBuilder(
@@ -666,18 +666,18 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
           art.artistId.startsWith('booru:') ||
           !c.sourceCapabilities.isPixivBacked(art.sourceId);
       return PtiloDetailIdentityActionCard(
-          artwork: art,
-          controller: c,
-          isBookmarked: isBookmarked,
-          isKept: isKept,
-          isFollowed: isFollowed,
-          showCompactHeader: showCompactHeader,
-          showDragOut: loadPtiloDetailCustomization(widget.settingsStore)
-              .resolveForContext(widget.detailContextId)
-              .showDragOut,
-          seriesTitle: detail?.summary.seriesTitle ?? art.seriesTitle,
-          onOpenSeries: widget.onOpenSeries,
-          onOpenArtist: widget.onOpenArtist,
+        artwork: art,
+        controller: c,
+        isBookmarked: isBookmarked,
+        isKept: isKept,
+        isFollowed: isFollowed,
+        showCompactHeader: showCompactHeader,
+        showDragOut: loadPtiloDetailCustomization(widget.settingsStore)
+            .resolveForContext(widget.detailContextId)
+            .showDragOut,
+        seriesTitle: detail?.summary.seriesTitle ?? art.seriesTitle,
+        onOpenSeries: widget.onOpenSeries,
+        onOpenArtist: widget.onOpenArtist,
         resolvedPixivUserId: isExternalArtist
             ? c.resolvedPixivUserIdForArtist(art.artistId)
             : null,
@@ -687,25 +687,25 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
                 displayName: art.artistName,
               )
             : null,
-          onToggleFollow: () => c.toggleFollowArtist(
-            art.artistId,
-            artistName: art.artistName,
-            avatarUrl: art.authorAvatarUrl,
-          ),
-          onDownload: () => c.enqueueDownload(art, context: context),
-          onToggleBookmark: () => c.toggleBookmark(art),
-          onToggleKeep: () => c.toggleKeep(art),
-          onOpenReader: () => _openMediaPage(_activePage),
-          isWatchLater:
-              c.sourceCapabilities.isPixivBacked(art.sourceId) &&
-              art.numericId > 0 &&
-              c.watchLaterItems.any((item) => item.workId == art.numericId),
-          onToggleWatchLater:
-              c.sourceCapabilities.isPixivBacked(art.sourceId) &&
-                  art.numericId > 0
-              ? () => c.toggleWatchLater(art)
-              : null,
-        );
+        onToggleFollow: () => c.toggleFollowArtist(
+          art.artistId,
+          artistName: art.artistName,
+          avatarUrl: art.authorAvatarUrl,
+        ),
+        onDownload: () => c.enqueueDownload(art, context: context),
+        onToggleBookmark: () => c.toggleBookmark(art),
+        onToggleKeep: () => c.toggleKeep(art),
+        onOpenReader: () => _openMediaPage(_activePage),
+        isWatchLater:
+            c.sourceCapabilities.isPixivBacked(art.sourceId) &&
+            art.numericId > 0 &&
+            c.watchLaterItems.any((item) => item.workId == art.numericId),
+        onToggleWatchLater:
+            c.sourceCapabilities.isPixivBacked(art.sourceId) &&
+                art.numericId > 0
+            ? () => c.toggleWatchLater(art)
+            : null,
+      );
     }
 
     final tagsCard = buildSiteTags(
@@ -714,6 +714,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       c,
       widget.onOpenTagSearch,
       widget.onSearchTagFromMenu ?? widget.onOpenTagSearch,
+      settingsStore: widget.settingsStore,
     );
     final statsCard = withSiteMetadata(
       context,

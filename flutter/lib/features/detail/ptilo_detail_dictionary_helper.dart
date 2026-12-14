@@ -22,14 +22,14 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
     final head = parts.first.trim();
     final tail = parts.sublist(1).join(':').trim();
     final mapped = ptiloResolveRustEngineForSource(head) ?? head;
-    return (
-      siteNamespace: mapped,
-      service: tail.isEmpty ? null : tail,
-    );
+    return (siteNamespace: mapped, service: tail.isEmpty ? null : tail);
   }
   final engine = ptiloResolveRustEngineForSource(rawSource);
   if (engine == null) {
-    return (siteNamespace: rawSource.isEmpty ? 'pixiv' : rawSource, service: null);
+    return (
+      siteNamespace: rawSource.isEmpty ? 'pixiv' : rawSource,
+      service: null,
+    );
   }
   return (siteNamespace: engine, service: null);
 }
@@ -61,8 +61,17 @@ class PtiloDetailDictionaryScope extends InheritedWidget {
 class PtiloDetailDictionaryCache extends ChangeNotifier {
   String _signature = '';
   Map<String, String> _translations = const {};
+  Map<String, List<String>> _categories = const {};
+  Map<String, String> _origins = const {};
 
   Map<String, String> get translations => _translations;
+
+  /// 词典为每个译名记录的来源（`user_manual` / `curated_community` …）。
+  Map<String, String> get origins => _origins;
+
+  /// 每个标签在词典里的分类 token（`character` / `game` / `anime` …）。
+  /// 与译名同批返回，不额外发请求；未收录或未分类的标签不在此表中。
+  Map<String, List<String>> get categories => _categories;
 
   void syncForArtwork({
     required PtiloCoreClient client,
@@ -73,18 +82,31 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
         .map((t) => t.trim())
         .where((t) => t.isNotEmpty)
         .toList(growable: false);
-    final nextSig = '${artwork.sourceId}::${artwork.id}::${cleanTags.join('|')}';
+    final nextSig =
+        '${artwork.sourceId}::${artwork.id}::${cleanTags.join('|')}';
     if (!force && nextSig == _signature) return;
     _signature = nextSig;
     if (cleanTags.isEmpty) {
-      if (_translations.isNotEmpty) {
+      if (_translations.isNotEmpty ||
+          _categories.isNotEmpty ||
+          _origins.isNotEmpty) {
         _translations = const {};
+        _categories = const {};
+        _origins = const {};
         scheduleMicrotask(notifyListeners);
       }
       return;
     }
     final scope = ptiloResolveDictionaryScope(artwork);
-    unawaited(_fetchOffline(client, scope.siteNamespace, scope.service, cleanTags, nextSig));
+    unawaited(
+      _fetchOffline(
+        client,
+        scope.siteNamespace,
+        scope.service,
+        cleanTags,
+        nextSig,
+      ),
+    );
   }
 
   Future<void> _fetchOffline(
@@ -104,13 +126,23 @@ class PtiloDetailDictionaryCache extends ChangeNotifier {
       );
       if (expectedSig != _signature) return;
       final next = <String, String>{};
+      final nextCategories = <String, List<String>>{};
+      final nextOrigins = <String, String>{};
       for (final item in res.items) {
         final dn = item.displayName?.trim();
         if (dn != null && dn.isNotEmpty) {
           next[item.tag] = dn;
+          final source = item.card?.preferredDisplay?.source.trim() ?? '';
+          if (source.isNotEmpty) nextOrigins[item.tag] = source;
+        }
+        final tokens = item.card?.categories;
+        if (tokens != null && tokens.isNotEmpty) {
+          nextCategories[item.tag] = tokens;
         }
       }
       _translations = next;
+      _categories = nextCategories;
+      _origins = nextOrigins;
       notifyListeners();
     } catch (_) {
       // 离线词典尚未初始化或暂不可用时静默回退到 API 原生翻译。

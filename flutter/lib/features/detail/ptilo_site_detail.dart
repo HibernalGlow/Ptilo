@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ptilo_site_detail_sections.dart';
+import '../settings/ptilo_settings_store.dart';
 import '../../shell/ptilo_site_strings.dart';
 import '../../workspace/ptilo_workspace_controller.dart';
 import '../../workspace/ptilo_external_engine_resolver.dart';
@@ -13,6 +14,7 @@ Widget buildSiteTags(
   ValueChanged<String> onTap,
   ValueChanged<String> onSearch, {
   ValueChanged<String>? onInspectTagMeaning,
+  PtiloSettingsStore? settingsStore,
 }) {
   final s = siteStrings(context);
   Widget build(List<String> values, {String? title}) =>
@@ -24,10 +26,12 @@ Widget buildSiteTags(
         favoriteTags: c.tagsForSite(art.sourceId),
         mutedTags: c.tagsForSite(art.sourceId, muted: true),
         onToggleFavoriteTag: (tag) => c.toggleSiteTag(art.sourceId, tag),
-        onToggleMuteTag: (tag) => c.toggleSiteTag(art.sourceId, tag, muted: true),
+        onToggleMuteTag: (tag) =>
+            c.toggleSiteTag(art.sourceId, tag, muted: true),
         onSearchTagFromMenu: onSearch,
         onInspectTagMeaning: onInspectTagMeaning,
         client: c.client,
+        settingsStore: settingsStore,
       );
   final openArtist = c.openArtistBubble;
   final work = art.externalWork;

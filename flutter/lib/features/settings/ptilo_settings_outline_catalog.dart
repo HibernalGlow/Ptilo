@@ -135,6 +135,22 @@ List<VenireSettingSectionSpec> ptiloSettingSubsectionsFor(
           'recommended',
         ],
       ),
+      VenireSettingSectionSpec(
+        id: 'cards.reactions',
+        title: t.ptilo.reaction_settings_title,
+        subtitle: t.ptilo.reaction_settings_subtitle,
+        icon: Icons.add_reaction_rounded,
+        keywords: const [
+          'emoji',
+          'reaction',
+          'wheel',
+          '轮盘',
+          '第二环',
+          '自动收藏',
+          '留存',
+          '评价',
+        ],
+      ),
     ],
     PtiloSettingSection.theme => [
       VenireSettingSectionSpec(

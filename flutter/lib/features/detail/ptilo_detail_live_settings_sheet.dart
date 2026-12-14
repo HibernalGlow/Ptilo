@@ -478,6 +478,35 @@ class _PtiloDetailLiveSettingsBodyState
                   ),
                 ),
                 const SizedBox(height: 14),
+                PtiloSettingsGroupCard(
+                  title: ptiloL10n(context, '标签展示', 'Tag Display'),
+                  child: PtiloSegmentedSwitchTile(
+                    tileKey: const ValueKey(
+                      'detail_live_tags_group_by_category',
+                    ),
+                    index: 0,
+                    count: 1,
+                    icon: Icons.category_outlined,
+                    title: ptiloL10n(
+                      context,
+                      '标签默认按分类分组',
+                      'Group Tags by Category',
+                    ),
+                    subtitle: ptiloL10n(
+                      context,
+                      '默认开启；关闭后标签卡恢复原始标签流，仍可在卡片内临时切换',
+                      'On by default; turning it off restores the flat tag flow, and the card keeps its own toggle',
+                    ),
+                    value: loadPtiloDetailTagsGroupByCategory(
+                      widget.settingsStore,
+                    ),
+                    onChanged: (v) => widget.settingsStore.setValue(
+                      kPtiloDetailTagsGroupByCategoryKey,
+                      v,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 PtiloUgoiraSettings(store: widget.settingsStore),
                 const SizedBox(height: 14),
 

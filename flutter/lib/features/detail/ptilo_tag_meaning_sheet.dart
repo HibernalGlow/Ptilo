@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_tag_category_badges.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -17,7 +18,8 @@ Future<bool?> showPtiloTagMeaningSheet(
   return showVenireDialog<bool>(
     context: context,
     title: context.t.ptilo.tag_dict_meaning_title,
-    subtitle: '$siteNamespace${service?.isNotEmpty == true ? ' · $service' : ''} · $rawTag',
+    subtitle:
+        '$siteNamespace${service?.isNotEmpty == true ? ' · $service' : ''} · $rawTag',
     icon: Icons.auto_stories_rounded,
     maxWidth: 540,
     builder: (dialogCtx) => _PtiloTagMeaningBody(
@@ -60,6 +62,7 @@ class _PtiloTagMeaningBodyState extends State<_PtiloTagMeaningBody> {
   bool _isLocked = true;
   bool _hasUserOverride = false;
   PtiloResolvedTagCard? _card;
+  PtiloCrossSiteResolution? _crossSite;
   String? _error;
 
   @override
@@ -96,6 +99,16 @@ class _PtiloTagMeaningBodyState extends State<_PtiloTagMeaningBody> {
         service: widget.service,
         tag: widget.rawTag,
       );
+      PtiloCrossSiteResolution? crossSite;
+      try {
+        crossSite = await widget.client.correspondTag(
+          site: widget.siteNamespace,
+          service: widget.service,
+          tag: card?.canonicalTag ?? widget.rawTag,
+        );
+      } catch (_) {
+        // The derived cross-link layer is optional; older stores may not have it.
+      }
       final overrides = await widget.client.dictionaryListOverrides(
         site: widget.siteNamespace,
         service: widget.service,
@@ -110,6 +123,7 @@ class _PtiloTagMeaningBodyState extends State<_PtiloTagMeaningBody> {
       if (!mounted) return;
       setState(() {
         _card = card;
+        _crossSite = crossSite;
         _hasUserOverride = matchedOv != null;
         if (matchedOv != null) {
           _displayCtrl.text = matchedOv.displayName;
@@ -187,7 +201,8 @@ class _PtiloTagMeaningBodyState extends State<_PtiloTagMeaningBody> {
     final tt = Theme.of(context).textTheme;
     final tokens = context.venireTokens;
     final card = _card;
-    final onlineOptIn = widget.settingsStore?.boolValue(
+    final onlineOptIn =
+        widget.settingsStore?.boolValue(
           'tagDictionary.enableOnlineLookup',
           false,
         ) ??
@@ -220,21 +235,19 @@ class _PtiloTagMeaningBodyState extends State<_PtiloTagMeaningBody> {
                 value: card?.canonicalTag ?? widget.rawTag,
               ),
               if (card != null) ...[
-                const SizedBox(height: 6),
-                Chip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text(
-                    l10n.tag_dict_concept_category_posts(
-                      category:
-                          card.category.isEmpty ? 'general' : card.category,
-                      count: card.postCount,
-                    ),
-                  ),
+                const SizedBox(height: 8),
+                PtiloTagCategoryChips(
+                  tokens: card.categories,
+                  postCount: card.postCount,
                 ),
               ],
             ],
           ),
         ),
+        if (_crossSite != null && _crossSite!.links.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _CrossSiteLinks(links: _crossSite!.links),
+        ],
         const SizedBox(height: 10),
         if (card != null && card.aliases.isNotEmpty) ...[
           Text(
@@ -437,6 +450,129 @@ class _ConceptRow extends StatelessWidget {
             style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// 跨站对应词条（Danbooru 分类 / 别名 / Wiki Other names / 热度）。
+///
+/// 映射来自 Rust `cross_links` 层：Pixiv 与 Danbooru 两份词典保持独立，
+/// 这里只展示“对应关系 + 对方词卡”，不合并数据。
+class _CrossSiteLinks extends StatelessWidget {
+  const _CrossSiteLinks({required this.links});
+
+  final List<PtiloCrossSiteLinkCard> links;
+
+  static const int _maxShown = 4;
+
+  String _viaLabel(BuildContext context, String matchedVia) {
+    final l10n = context.t.ptilo;
+    if (matchedVia.endsWith('_other_name')) {
+      return l10n.tag_dict_cross_site_via_other_name;
+    }
+    if (matchedVia.endsWith('_alias')) {
+      return l10n.tag_dict_cross_site_via_alias;
+    }
+    return l10n.tag_dict_cross_site_via_name;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.t.ptilo;
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final tokens = context.venireTokens;
+    final shown = links.take(_maxShown).toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.tag_dict_cross_site_title,
+          style: tt.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 6),
+        for (final link in shown)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: VenireSurfaceCard(
+              key: ValueKey(
+                'ptilo_cross_site_link_${link.targetSite}_${link.targetCanonical}',
+              ),
+              variant: VenireSurfaceVariant.tonal,
+              borderRadius: tokens.cardRadius,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${link.targetSite} · ${link.targetCanonical}',
+                          style: tt.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        l10n.tag_dict_cross_site_confidence(
+                          percent: (link.confidence * 100).round(),
+                        ),
+                        style: tt.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _viaLabel(context, link.matchedVia),
+                    style: tt.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (link.card != null) ...[
+                    const SizedBox(height: 6),
+                    PtiloTagCategoryChips(
+                      tokens: link.card!.categories,
+                      postCount: link.card!.postCount,
+                      keyPrefix: 'ptilo_cross_site_',
+                    ),
+                    if (link.card!.preferredDisplay != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          link.card!.preferredDisplay!.displayName,
+                          style: tt.bodySmall,
+                        ),
+                      ),
+                    if (link.card!.otherNames.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '${l10n.tag_dict_cross_site_other_names}: '
+                          '${link.card!.otherNames.take(6).join(' · ')}',
+                          style: tt.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        if (links.length > shown.length)
+          Text(
+            l10n.tag_dict_cross_site_more(count: links.length - shown.length),
+            style: tt.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
       ],
     );
   }

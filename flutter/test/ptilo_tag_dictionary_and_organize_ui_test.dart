@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_sections.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_tag_category_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_tag_meaning_sheet.dart';
+import 'package:ptilo_flutter/features/detail/translation/i18n/detail_strings.g.dart'
+    as detail;
+import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/features/library/ptilo_bookmark_organize_sheet.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_sync_settings_pane.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_tag_dictionary_dialogs.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_tag_dictionary_settings_section.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
@@ -91,7 +98,7 @@ void main() {
             brightness: spec.brightness,
             size: spec.size,
             child: PtiloTagDictionarySettingsSection(
-              controller: controller,
+              client: client,
               settingsStore: store,
             ),
           ),
@@ -107,6 +114,17 @@ void main() {
           find.byKey(const ValueKey('ptilo_dict_sync_preset_ffdkj_pixiv')),
           findsOneWidget,
         );
+        // Wiki + alias mirrors are backend-driven presets and must be
+        // downloadable from the same panel.
+        for (final presetId in [
+          'deepghs_danbooru_wiki',
+          'deepghs_danbooru_alias',
+        ]) {
+          expect(
+            find.byKey(ValueKey('ptilo_dict_sync_preset_$presetId')),
+            findsOneWidget,
+          );
+        }
 
         // Sync preset updates revision
         final syncBtn = find.byKey(
@@ -288,6 +306,22 @@ void main() {
         expect(find.text('初音ミク'), findsWidgets);
         expect(find.text('miku'), findsOneWidget);
         expect(find.textContaining('Crypton Future Media'), findsOneWidget);
+        // Category comes from the dictionary tokens, not the raw upstream text.
+        expect(
+          find.byKey(const ValueKey('ptilo_tag_category_chip_character')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('ptilo_tag_category_posts_chip')),
+          findsOneWidget,
+        );
+        // Cross-site mapping: Pixiv 初音ミク -> Danbooru hatsune_miku (character).
+        expect(
+          find.byKey(
+            const ValueKey('ptilo_cross_site_link_danbooru_hatsune_miku'),
+          ),
+          findsOneWidget,
+        );
 
         await tester.enterText(
           find.byKey(const ValueKey('ptilo_tag_meaning_display_field')),
@@ -449,4 +483,321 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'detail translation settings links to tag dictionary status and management',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+      final store = PtiloSettingsStore(client: client);
+      await store.hydrate();
+      addTearDown(store.dispose);
+
+      final strings = detail.DetailTranslationLocale.zhCn.translations.ptilo;
+
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: MaterialApp(
+            theme: VenireTheme.build(
+              brightness: Brightness.light,
+              preset: VenirePalettePreset.ptiloSage,
+            ),
+            home: Scaffold(
+              body: PtiloDetailTranslationScope(
+                workKey: 'work-1',
+                texts: const ['テキスト'],
+                target: 'zh-CN',
+                bilingual: false,
+                client: client,
+                settingsStore: store,
+                child: const Center(child: PtiloDetailTranslateAction()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_detail_translation_engine')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings.settings));
+      await tester.pumpAndSettle();
+
+      expect(find.text(strings.tagDictionaryTitle), findsOneWidget);
+      final manage = find.byKey(
+        const ValueKey('ptilo_translation_manage_dictionary'),
+      );
+      expect(manage, findsOneWidget);
+
+      // 窄屏下入口不应溢出
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(manage);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_dictionary_settings_section')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('local import dialog offers wiki and alias CSV formats', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    await client.connect();
+
+    await tester.pumpWidget(
+      _themedHarness(
+        packId: ExpressiveThemePack.packId,
+        brightness: Brightness.light,
+        child: Builder(
+          builder: (context) => ElevatedButton(
+            key: const ValueKey('open_import_btn'),
+            onPressed: () => showPtiloDictImportDialog(
+              context,
+              client: client,
+              initialSite: 'danbooru',
+              initialFormat: 'danbooru_wiki_pages_csv',
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('open_import_btn')));
+    await tester.pumpAndSettle();
+
+    // The dialog opens on the wiki CSV format and can switch to the alias CSV.
+    expect(find.text('danbooru_wiki_pages_csv'), findsWidgets);
+    await tester.tap(
+      find.byKey(const ValueKey('ptilo_dict_import_format_field')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('danbooru_tag_aliases_csv'), findsWidgets);
+    expect(find.text('tag_metadata_jsonl'), findsWidgets);
+  });
+
+  testWidgets(
+    'tag category badges dedupe, order by priority, and render compact marks',
+    (tester) async {
+      expect(
+        ptiloSortTagCategories([
+          'general',
+          'game',
+          'Character',
+          'anime',
+          'game',
+          ' ',
+        ]),
+        ['character', 'anime', 'game', 'general'],
+      );
+
+      await tester.pumpWidget(
+        _themedHarness(
+          packId: ExpressiveThemePack.packId,
+          brightness: Brightness.light,
+          scrollable: false,
+          child: Builder(
+            builder: (context) => Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  PtiloTagCategoryChips(
+                    tokens: ['general', 'game', 'character'],
+                    postCount: 12345,
+                  ),
+                  SizedBox(height: 12),
+                  PtiloTagCategoryMark(
+                    tokens: ['general', 'character'],
+                    color: Colors.black,
+                    debugKeySuffix: 'miku',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final character = find.byKey(
+        const ValueKey('ptilo_tag_category_chip_character'),
+      );
+      final game = find.byKey(const ValueKey('ptilo_tag_category_chip_game'));
+      expect(character, findsOneWidget);
+      expect(game, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_category_chip_general')),
+        findsOneWidget,
+      );
+      // Priority sort puts character before game even though upstream listed it last.
+      expect(
+        tester.getTopLeft(character).dx,
+        lessThan(tester.getTopLeft(game).dx),
+      );
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_category_mark_miku')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('detail tags card follows the detail grouping preference live', (
+    tester,
+  ) async {
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    await client.connect();
+    final store = PtiloSettingsStore(client: client);
+    await store.hydrate();
+    await store.setValue(kPtiloDetailTagsGroupByCategoryKey, true);
+    addTearDown(store.dispose);
+
+    // Start with the preference off, then flip it while the card is mounted:
+    // this is exactly what the detail-settings switch does.
+    await store.setValue(kPtiloDetailTagsGroupByCategoryKey, false);
+    await tester.pumpWidget(
+      _themedHarness(
+        packId: ExpressiveThemePack.packId,
+        brightness: Brightness.light,
+        scrollable: false,
+        child: PtiloDetailTranslationScope(
+          workKey: 'shot',
+          texts: const [],
+          target: 'zh-CN',
+          bilingual: false,
+          client: client,
+          tagCategories: const {
+            '初音ミク': ['character', 'music'],
+            '風景': ['general'],
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: PtiloDetailTagsBentoCard(
+              tags: const ['初音ミク', '風景'],
+              onTapTag: (_) {},
+              client: client,
+              settingsStore: store,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_tags_group_character')),
+      findsNothing,
+    );
+
+    await store.setValue(kPtiloDetailTagsGroupByCategoryKey, true);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_tags_group_character')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_tags_group_general')),
+      findsOneWidget,
+    );
+    // Manual toggle still wins for the current card.
+    await tester.tap(
+      find.byKey(const ValueKey('ptilo_detail_tags_group_pill')),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.byKey(const ValueKey('ptilo_detail_tags_group_character')),
+      findsNothing,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'detail tags card groups by dictionary category and wraps labels by default',
+    (tester) async {
+      final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+      await client.connect();
+
+      await tester.pumpWidget(
+        _themedHarness(
+          packId: ExpressiveThemePack.packId,
+          brightness: Brightness.light,
+          scrollable: false,
+          child: PtiloDetailTranslationScope(
+            workKey: 'shot',
+            texts: const [],
+            target: 'zh-CN',
+            bilingual: false,
+            client: client,
+            tagTranslations: const {'初音ミク': '初音未来（VOCALOID）'},
+            tagCategories: const {
+              '初音ミク': ['character', 'music'],
+              '風景': ['general'],
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: PtiloDetailTagsBentoCard(
+                tags: const ['初音ミク', '風景', '未收录标签'],
+                onTapTag: (_) {},
+                client: client,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Wrapping is the default: label text is not ellipsized to one line.
+      final label = tester.widget<Text>(
+        find.textContaining('初音未来（VOCALOID）').first,
+      );
+      expect(label.maxLines, isNull);
+      expect(label.softWrap, isTrue);
+
+      // Grouping is on by default; the section header owns the category icon.
+      expect(
+        find.byKey(const ValueKey('ptilo_detail_tags_group_character')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('ptilo_detail_tags_group_general')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('ptilo_detail_tags_group_uncategorized')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_category_mark_初音ミク')),
+        findsNothing,
+      );
+
+      // Manual toggle still flattens the card and restores per-chip marks.
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_detail_tags_group_pill')),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        find.byKey(const ValueKey('ptilo_detail_tags_group_character')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_category_mark_初音ミク')),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

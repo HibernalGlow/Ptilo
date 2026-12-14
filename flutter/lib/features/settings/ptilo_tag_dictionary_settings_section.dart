@@ -4,7 +4,6 @@ import 'package:ptilo_flutter/features/detail/ptilo_tag_meaning_sheet.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_tag_dictionary_dialogs.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
-import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 const _kSearchSites = ['pixiv', 'danbooru', 'e621', 'gelbooru', 'pawchive'];
@@ -22,11 +21,11 @@ const _kObservedServices = [
 class PtiloTagDictionarySettingsSection extends StatefulWidget {
   const PtiloTagDictionarySettingsSection({
     super.key,
-    required this.controller,
+    required this.client,
     required this.settingsStore,
   });
 
-  final PtiloWorkspaceController controller;
+  final PtiloCoreClient client;
   final PtiloSettingsStore settingsStore;
 
   @override
@@ -69,7 +68,7 @@ class _PtiloTagDictionarySettingsSectionState
     setState(() {
       _loading = true;
     });
-    final client = widget.controller.client;
+    final client = widget.client;
     try {
       final results = await Future.wait<Object?>([
         client.dictionaryStatus(),
@@ -105,9 +104,7 @@ class _PtiloTagDictionarySettingsSectionState
       _statusIsError = false;
     });
     try {
-      final rep = await widget.controller.client.dictionarySync(
-        preset: preset.id,
-      );
+      final rep = await widget.client.dictionarySync(preset: preset.id);
       if (!mounted) return;
       setState(() {
         _syncingPreset = false;
@@ -134,7 +131,7 @@ class _PtiloTagDictionarySettingsSectionState
     if (q.isEmpty) return;
     setState(() => _loading = true);
     try {
-      final hits = await widget.controller.client.searchTags(
+      final hits = await widget.client.searchTags(
         site: _searchSite,
         query: q,
         limit: 20,
@@ -157,7 +154,7 @@ class _PtiloTagDictionarySettingsSectionState
   Future<void> _loadObservedOnly() async {
     setState(() => _loading = true);
     try {
-      final items = await widget.controller.client.listObservedArchiveTags(
+      final items = await widget.client.listObservedArchiveTags(
         service: _observedService,
         limit: 30,
       );
@@ -252,7 +249,9 @@ class _PtiloTagDictionarySettingsSectionState
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      _StatChip(label: l10n.tag_dict_stat_sites(count: st.siteCount)),
+                      _StatChip(
+                        label: l10n.tag_dict_stat_sites(count: st.siteCount),
+                      ),
                       _StatChip(
                         label: l10n.tag_dict_stat_overrides(
                           count: st.userOverrideCount,
@@ -321,9 +320,12 @@ class _PtiloTagDictionarySettingsSectionState
                             ),
                             const SizedBox(height: 8),
                             FilledButton.tonalIcon(
-                              key: ValueKey('ptilo_dict_sync_preset_${preset.id}'),
-                              onPressed:
-                                  _syncingPreset ? null : () => _syncPreset(preset),
+                              key: ValueKey(
+                                'ptilo_dict_sync_preset_${preset.id}',
+                              ),
+                              onPressed: _syncingPreset
+                                  ? null
+                                  : () => _syncPreset(preset),
                               icon: const Icon(Icons.sync_rounded, size: 16),
                               label: Text(l10n.tag_dict_sync_preset),
                             ),
@@ -342,7 +344,7 @@ class _PtiloTagDictionarySettingsSectionState
                       onPressed: () async {
                         final rep = await showPtiloDictImportDialog(
                           context,
-                          client: widget.controller.client,
+                          client: widget.client,
                         );
                         if (rep != null && mounted) {
                           setState(() {
@@ -364,7 +366,7 @@ class _PtiloTagDictionarySettingsSectionState
                       onPressed: () async {
                         final rolled = await showPtiloDictVersionsDialog(
                           context,
-                          client: widget.controller.client,
+                          client: widget.client,
                         );
                         if (rolled == true && mounted) {
                           await _loadAll();
@@ -505,7 +507,7 @@ class _PtiloTagDictionarySettingsSectionState
                 onTap: () async {
                   final changed = await showPtiloTagMeaningSheet(
                     context,
-                    client: widget.controller.client,
+                    client: widget.client,
                     siteNamespace: card.siteNamespace,
                     service: card.subScope.isEmpty ? null : card.subScope,
                     rawTag: card.rawTag,
@@ -567,7 +569,7 @@ class _PtiloTagDictionarySettingsSectionState
               onPressed: () async {
                 final ok = await showPtiloDictOverrideDialog(
                   context,
-                  client: widget.controller.client,
+                  client: widget.client,
                 );
                 if (ok == true) await _loadAll();
               },
@@ -619,7 +621,7 @@ class _PtiloTagDictionarySettingsSectionState
                       onPressed: () async {
                         final ok = await showPtiloDictOverrideDialog(
                           context,
-                          client: widget.controller.client,
+                          client: widget.client,
                           initialSite: ov.siteNamespace,
                           initialService: ov.subScope,
                           initialRawTag: ov.rawTag,
@@ -635,7 +637,7 @@ class _PtiloTagDictionarySettingsSectionState
                       key: ValueKey('ptilo_dict_del_override_${ov.rawTag}'),
                       tooltip: l10n.tag_dict_delete,
                       onPressed: () async {
-                        await widget.controller.client.dictionaryDeleteOverride(
+                        await widget.client.dictionaryDeleteOverride(
                           site: ov.siteNamespace,
                           service: ov.subScope.isEmpty ? null : ov.subScope,
                           rawTag: ov.rawTag,
@@ -643,7 +645,11 @@ class _PtiloTagDictionarySettingsSectionState
                         );
                         await _loadAll();
                       },
-                      icon: Icon(Icons.delete_outline, color: scheme.error, size: 18),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: scheme.error,
+                        size: 18,
+                      ),
                     ),
                   ],
                 ),
@@ -663,7 +669,7 @@ class _PtiloTagDictionarySettingsSectionState
               onPressed: () async {
                 final ok = await showPtiloDictAliasDialog(
                   context,
-                  client: widget.controller.client,
+                  client: widget.client,
                 );
                 if (ok == true) await _loadAll();
               },
@@ -692,13 +698,15 @@ class _PtiloTagDictionarySettingsSectionState
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('${al.alias} ↦ ${al.targetCanonical} (${al.siteNamespace})'),
+                      child: Text(
+                        '${al.alias} ↦ ${al.targetCanonical} (${al.siteNamespace})',
+                      ),
                     ),
                     IconButton(
                       key: ValueKey('ptilo_dict_del_alias_${al.alias}'),
                       tooltip: l10n.tag_dict_delete,
                       onPressed: () async {
-                        await widget.controller.client.dictionaryDeleteAlias(
+                        await widget.client.dictionaryDeleteAlias(
                           site: al.siteNamespace,
                           service: al.subScope.isEmpty ? null : al.subScope,
                           alias: al.alias,
@@ -706,7 +714,11 @@ class _PtiloTagDictionarySettingsSectionState
                         );
                         await _loadAll();
                       },
-                      icon: Icon(Icons.delete_outline, color: scheme.error, size: 18),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: scheme.error,
+                        size: 18,
+                      ),
                     ),
                   ],
                 ),
@@ -784,11 +796,13 @@ class _PtiloTagDictionarySettingsSectionState
                       ),
                     ),
                     OutlinedButton(
-                      key: ValueKey('ptilo_dict_observed_override_${tag.rawTag}'),
+                      key: ValueKey(
+                        'ptilo_dict_observed_override_${tag.rawTag}',
+                      ),
                       onPressed: () async {
                         final ok = await showPtiloDictOverrideDialog(
                           context,
-                          client: widget.controller.client,
+                          client: widget.client,
                           initialSite: tag.siteNamespace,
                           initialService: tag.service,
                           initialRawTag: tag.rawTag,
@@ -812,8 +826,6 @@ class _StatChip extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Chip(
-    label: Text(label),
-    visualDensity: VisualDensity.compact,
-  );
+  Widget build(BuildContext context) =>
+      Chip(label: Text(label), visualDensity: VisualDensity.compact);
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_bento_sections.dart';
+import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -81,6 +83,47 @@ void main() {
     },
   );
 
+  testWidgets('tag chips show the translation origin badge', (tester) async {
+    await tester.pumpWidget(
+      _wrapTestApp(
+        PtiloDetailTranslationScope(
+          workKey: 'origin-demo',
+          client: PtiloCoreClient(transport: LoopbackPtiloTransport()),
+          texts: const [],
+          target: 'zh-CN',
+          bilingual: true,
+          tagTranslations: const {'タグ': 'Tag', '初音ミク': '初音未来'},
+          tagOrigins: const {
+            'タグ': PtiloTagTranslationOrigin.official(),
+            '初音ミク': PtiloTagTranslationOrigin.dictionary('curated_community'),
+          },
+          child: PtiloDetailTagsBentoCard(
+            tags: const ['タグ', '初音ミク', '素のタグ'],
+            onTapTag: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('ptilo_tag_origin_official')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('ptilo_tag_origin_dictionary_curated_community'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.menu_book_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.verified_rounded), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_tag_origin_engine_google')),
+      findsNothing,
+    );
+  });
+
   testWidgets(
     'CMP-TAG-PARITY: tri-state sort/visuals, M3E multi-select morph, hover copy, and didUpdateWidget pruning',
     (tester) async {
@@ -114,7 +157,9 @@ void main() {
 
       // 1. Case-insensitive & trimmed sorting: favorite > blocked > normal
       final favLeft = tester
-          .getTopLeft(find.byKey(const ValueKey('ptilo_detail_tag_chip_FavTag')))
+          .getTopLeft(
+            find.byKey(const ValueKey('ptilo_detail_tag_chip_FavTag')),
+          )
           .dx;
       final blockedLeft = tester
           .getTopLeft(
@@ -219,7 +264,9 @@ void main() {
       final scheme = Theme.of(
         tester.element(find.byType(PtiloDetailTagsBentoCard)),
       ).colorScheme;
-      await tester.tap(find.byKey(const ValueKey('ptilo_tag_region_NormalTag')));
+      await tester.tap(
+        find.byKey(const ValueKey('ptilo_tag_region_NormalTag')),
+      );
       await tester.tap(find.byKey(const ValueKey('ptilo_tag_region_FavTag')));
       await tester.pumpAndSettle();
 

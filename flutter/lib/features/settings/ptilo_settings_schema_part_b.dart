@@ -804,6 +804,16 @@ const List<PtiloSettingFieldSpec> kPtiloSettingsSchemaPartB = [
     defaultValue: 'true',
   ),
   PtiloSettingFieldSpec(
+    key: 'cloudSync.syncIncludeEmojiReactions',
+    groupKey: 'cloudSync',
+    sectionName: 'backup',
+    fieldName: 'syncIncludeEmojiReactions',
+    label: 'Sync Include Emoji Reactions',
+    ktType: 'Boolean',
+    kind: PtiloSettingFieldKind.toggle,
+    defaultValue: 'true',
+  ),
+  PtiloSettingFieldSpec(
     key: 'cloudSync.syncLastTimestamp',
     groupKey: 'cloudSync',
     sectionName: 'backup',
