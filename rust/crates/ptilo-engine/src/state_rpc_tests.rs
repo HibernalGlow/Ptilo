@@ -252,3 +252,44 @@ async fn cold_start_hydrates_all_domains_from_sqlite_after_runtime_drop() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn dart_state_store_payloads_match_rust_event_schema() {
+    let register: VenireEvent = serde_json::from_value(json!({
+        "domain": "account_sync",
+        "payload": {
+            "type": "register_account",
+            "profile": {
+                "account_id": "pixiv:29371886",
+                "display_name": "canwang",
+                "provider": "pixiv"
+            },
+            "activate": true
+        }
+    }))
+    .expect("Dart upsertAccount payload must deserialize");
+    assert!(matches!(register, VenireEvent::AccountSync(_)));
+
+    let hydrate: VenireEvent = serde_json::from_value(json!({
+        "domain": "library_guard",
+        "payload": {
+            "type": "hydrate_account_library",
+            "account_id": "pixiv:29371886",
+            "state": {
+                "kept_keys": ["pixiv:127948300"],
+                "bookmarked_ids": ["150408603"],
+                "muted_tags": [],
+                "muted_pixiv_user_ids": [],
+                "muted_pixiv_work_ids": [],
+                "muted_external_keys": []
+            }
+        }
+    }))
+    .expect("Dart hydrateAccountLibrary payload must deserialize");
+    match hydrate {
+        VenireEvent::LibraryGuard(LibraryGuardEvent::HydrateAccountLibrary { state, .. }) => {
+            assert!(state.bookmarked_ids.contains("150408603"));
+        }
+        _ => panic!("unexpected event"),
+    }
+}

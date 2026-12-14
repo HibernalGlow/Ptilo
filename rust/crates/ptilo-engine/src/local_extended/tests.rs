@@ -271,3 +271,81 @@ fn top_bar_settings_survive_snapshot_round_trip() {
         assert_eq!(actual["data"]["value"], value);
     }
 }
+
+#[test]
+fn sync_status_reports_pending_changes_against_last_sync_base() {
+    let conn = mem_conn();
+
+    let status = try_dispatch_extended(&conn, "sync.status", &json!({}), 1000)
+        .unwrap()
+        .unwrap();
+    assert_eq!(status["data"]["pendingChanges"], json!(0));
+
+    let base = build_cloud_sync_snapshot_json(&conn, 2000).unwrap();
+    super::sync_snapshot::save_sync_base_snapshot(&conn, &base, 2000).unwrap();
+    let status = try_dispatch_extended(&conn, "sync.status", &json!({}), 2500)
+        .unwrap()
+        .unwrap();
+    assert_eq!(status["data"]["pendingChanges"], json!(0));
+
+    try_dispatch_extended(
+        &conn,
+        "settings.set",
+        &json!({ "key": "navigation.pendingProbe", "value": "1" }),
+        3000,
+    )
+    .unwrap()
+    .unwrap();
+
+    let status = try_dispatch_extended(&conn, "sync.status", &json!({}), 3500)
+        .unwrap()
+        .unwrap();
+    assert_eq!(status["data"]["pendingChanges"], json!(1));
+}
+
+#[test]
+fn browse_history_round_trips_width_and_height() {
+    let conn = mem_conn();
+    try_dispatch_extended(
+        &conn,
+        "history.add",
+        &json!({
+            "workId": 4242,
+            "title": "dimensions",
+            "width": 1600,
+            "height": 900
+        }),
+        1000,
+    )
+    .unwrap();
+    let list = try_dispatch_extended(&conn, "history.list", &json!({}), 1200)
+        .unwrap()
+        .unwrap();
+    assert_eq!(list["data"][0]["width"], json!(1600));
+    assert_eq!(list["data"][0]["height"], json!(900));
+}
+
+#[test]
+fn browse_history_migration_adds_dimension_columns() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE ptilo_browse_history (
+            workId INTEGER NOT NULL,
+            workType TEXT NOT NULL DEFAULT 'illust',
+            title TEXT NOT NULL DEFAULT '',
+            authorId INTEGER NOT NULL DEFAULT 0,
+            authorName TEXT NOT NULL DEFAULT '',
+            coverUrl TEXT NOT NULL DEFAULT '',
+            pageCount INTEGER NOT NULL DEFAULT 1,
+            visitedAt INTEGER NOT NULL,
+            PRIMARY KEY(workId, workType)
+        );
+        INSERT INTO ptilo_browse_history(workId, workType, visitedAt) VALUES (9, 'illust', 1000);",
+    )
+    .unwrap();
+    let list = try_dispatch_extended(&conn, "history.list", &json!({}), 1200)
+        .unwrap()
+        .unwrap();
+    assert_eq!(list["data"][0]["width"], json!(0));
+    assert_eq!(list["data"][0]["height"], json!(0));
+}

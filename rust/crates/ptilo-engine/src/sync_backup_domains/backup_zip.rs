@@ -10,6 +10,16 @@ pub fn export_backup_zip(
     flags: SyncIncludeFlags,
     boards_raw: &str,
 ) -> Result<Value, PtiloError> {
+    export_backup_zip_with_dict(conn, None, dest, flags, boards_raw)
+}
+
+pub fn export_backup_zip_with_dict(
+    conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+    dest: &Path,
+    flags: SyncIncludeFlags,
+    boards_raw: &str,
+) -> Result<Value, PtiloError> {
     if let Some(parent) = dest.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -255,6 +265,19 @@ pub fn export_backup_zip(
         }
     }
 
+    if flags.tag_dictionary
+        && let Some(d) = dict
+    {
+        let val = load_tag_dictionary_user_value(d)?;
+        writer
+            .start_file("tag_dictionary_user.json", opts)
+            .map_err(zip_err)?;
+        writer
+            .write_all(&serde_json::to_vec_pretty(&val).map_err(serde_err)?)
+            .map_err(io_err)?;
+        included_domains.push("tagDictionaryUser");
+    }
+
     if flags.downloads_in_zip {
         let val = load_downloads_backup_value(conn)?;
         writer.start_file("downloads.json", opts).map_err(zip_err)?;
@@ -310,6 +333,7 @@ pub(super) struct ParsedZipBackup {
     provider_visibility: Option<Value>,
     feed_layouts: Option<Value>,
     preset_inspector: Option<Value>,
+    tag_dictionary_user: Option<Value>,
 }
 
 pub(super) fn read_zip_bytes_entry(
@@ -353,6 +377,16 @@ pub fn import_backup_zip_transactional(
     include_account: bool,
     now_ms: i64,
 ) -> Result<Value, PtiloError> {
+    import_backup_zip_transactional_with_dict(conn, None, src, include_account, now_ms)
+}
+
+pub fn import_backup_zip_transactional_with_dict(
+    conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+    src: &Path,
+    include_account: bool,
+    now_ms: i64,
+) -> Result<Value, PtiloError> {
     let file = std::fs::File::open(src).map_err(io_err)?;
     let mut archive = ZipArchive::new(file).map_err(|e| PtiloError::InvalidArgument {
         message: format!("invalid backup ZIP archive: {e}"),
@@ -383,6 +417,7 @@ pub fn import_backup_zip_transactional(
         provider_visibility: None,
         feed_layouts: None,
         preset_inspector: None,
+        tag_dictionary_user: None,
     };
     let mut recognized = 0usize;
 
@@ -528,6 +563,7 @@ pub fn import_backup_zip_transactional(
         ),
         ("feed_layouts.json", &mut parsed.feed_layouts, false),
         ("preset_inspector.json", &mut parsed.preset_inspector, true),
+        ("tag_dictionary_user.json", &mut parsed.tag_dictionary_user, false),
     ] {
         if let Some((_, val)) = read_zip_json_entry(&mut archive, file_name)? {
             let ok = if expect_array {
@@ -566,6 +602,7 @@ pub fn import_backup_zip_transactional(
         let mut restored_mutes = 0usize;
         let mut restored_collections = 0usize;
         let mut restored_read_marks = 0usize;
+        let mut restored_tag_dict = 0usize;
 
         if let Some(cmp_env) = &parsed.cmp_envelope {
             let normalized = crate::ptilo_compat_sync::normalize_remote_snapshot(cmp_env, now_ms);
@@ -586,6 +623,11 @@ pub fn import_backup_zip_transactional(
             restored_mutes += cmp_stats.restored_mutes;
             restored_collections += cmp_stats.restored_collections;
             restored_read_marks += cmp_stats.restored_read_marks;
+            if let Some(val) = normalized.get("tagDictionaryUser")
+                && let Some(d) = dict
+            {
+                restored_tag_dict += restore_tag_dictionary_user(d, val)?;
+            }
         }
 
         if let Some(raw) = &parsed.settings_raw {
@@ -666,6 +708,11 @@ pub fn import_backup_zip_transactional(
         if let Some(val) = &parsed.preset_inspector {
             let _ = restore_preset_inspector(conn, val, now_ms)?;
         }
+        if let Some(val) = &parsed.tag_dictionary_user
+            && let Some(d) = dict
+        {
+            restored_tag_dict += restore_tag_dictionary_user(d, val)?;
+        }
 
         if include_account && let Some(accts) = parsed.accounts.as_ref().and_then(Value::as_array) {
             for a in accts {
@@ -716,6 +763,7 @@ pub fn import_backup_zip_transactional(
         summary.insert("restoredCollections".into(), json!(restored_collections));
         summary.insert("restoredReadMarks".into(), json!(restored_read_marks));
         summary.insert("restoredAccounts".into(), json!(restored_accounts));
+        summary.insert("restoredTagDictionaryEntries".into(), json!(restored_tag_dict));
         summary.insert("failedCount".into(), json!(0));
         Ok(summary)
     })();

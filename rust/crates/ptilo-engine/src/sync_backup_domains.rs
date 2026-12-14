@@ -3,6 +3,10 @@ pub(crate) use history::{apply_sync_history, prune_synced_history};
 pub use history::{load_history_value, restore_history};
 mod extra_domains;
 pub use extra_domains::*;
+mod bookmark_states;
+pub use bookmark_states::*;
+mod tag_dictionary;
+pub use tag_dictionary::*;
 mod backup_zip;
 pub use backup_zip::*;
 
@@ -28,6 +32,7 @@ pub struct SyncIncludeFlags {
     pub watch_later: bool,
     pub mutes: bool,
     pub collections: bool,
+    pub tag_dictionary: bool,
     pub widget_layouts: bool,
     pub downloads_in_zip: bool,
     pub account: bool,
@@ -49,6 +54,7 @@ impl SyncIncludeFlags {
             watch_later: pick("syncIncludeWatchLater", "syncIncludeWatchLater", true),
             mutes: pick("syncIncludeMutes", "syncIncludeMutes", true),
             collections: pick("syncIncludeCollections", "syncIncludeCollections", true),
+            tag_dictionary: pick("syncIncludeTagDictionary", "syncIncludeTagDictionary", true),
             widget_layouts: pick("includeWidgetLayouts", "includeWidgetLayouts", true),
             downloads_in_zip: pick("includeDownloadsInZip", "includeDownloadsInZip", false),
             account: pick("includeAccount", "includeAccount", false),

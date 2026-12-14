@@ -1,0 +1,221 @@
+//! 本地待上传变更计数：云同步按钮用「还有多少条没同步」提示用户。
+
+use std::collections::BTreeMap;
+
+use ptilo_contracts::PtiloError;
+use rusqlite::Connection;
+use serde_json::Value;
+
+use super::sync_snapshot::{build_cloud_sync_snapshot_json_with_dict, load_sync_base_snapshot};
+
+const SKIP_KEYS: &[&str] = &["timestamp", "settingsUpdatedAt", "widgetBoardsUpdatedAt"];
+
+fn skipped(key: &str) -> bool {
+    key.starts_with("__") || SKIP_KEYS.contains(&key)
+}
+
+/// 统计当前快照相对 `__sync_base_snapshot__` 的新增 / 删除 / 变更记录数。
+///
+/// 对象按 key 递归，数组优先按稳定身份（`workId` / `illustId` / `nativeId` / `key` …）
+/// 配对，每条变化记录计 1；时间戳与内部 `__` 键不参与计数。
+/// 没有同步基线时返回 0（尚未建立可比较的基线）。
+pub fn count_pending_sync_changes(conn: &Connection) -> Result<i64, PtiloError> {
+    count_pending_sync_changes_with_dict(conn, None)
+}
+
+pub fn count_pending_sync_changes_with_dict(
+    conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+) -> Result<i64, PtiloError> {
+    let Some(base_raw) = load_sync_base_snapshot(conn)? else {
+        return Ok(0);
+    };
+    let Ok(base) = serde_json::from_str::<Value>(&base_raw) else {
+        return Ok(0);
+    };
+    let current_raw = build_cloud_sync_snapshot_json_with_dict(conn, dict, 0)?;
+    let current: Value = serde_json::from_str(&current_raw).map_err(|e| PtiloError::Internal {
+        message: e.to_string(),
+    })?;
+    Ok(count_changes(&current, &base))
+}
+
+fn count_changes(current: &Value, base: &Value) -> i64 {
+    match (current, base) {
+        (Value::Object(current), Value::Object(base)) => {
+            let mut total = 0;
+            for (key, value) in current {
+                if skipped(key) {
+                    continue;
+                }
+                total += match base.get(key) {
+                    Some(previous) => count_changes(value, previous),
+                    None => 1,
+                };
+            }
+            for key in base.keys() {
+                if skipped(key) || current.contains_key(key) {
+                    continue;
+                }
+                total += 1;
+            }
+            total
+        }
+        (Value::Array(current), Value::Array(base)) => count_array_changes(current, base),
+        _ => i64::from(current != base),
+    }
+}
+
+fn count_array_changes(current: &[Value], base: &[Value]) -> i64 {
+    if let (Some(current_index), Some(base_index)) = (identity_index(current), identity_index(base))
+    {
+        let mut total = 0;
+        for (identity, value) in &current_index {
+            match base_index.get(identity) {
+                Some(previous) if previous == value => {}
+                Some(_) => total += 1,
+                None => total += 1,
+            }
+        }
+        for identity in base_index.keys() {
+            if !current_index.contains_key(identity) {
+                total += 1;
+            }
+        }
+        return total;
+    }
+    let mut remaining: Vec<&Value> = base.iter().collect();
+    let mut total = 0;
+    for value in current {
+        match remaining.iter().position(|previous| *previous == value) {
+            Some(index) => {
+                remaining.remove(index);
+            }
+            None => total += 1,
+        }
+    }
+    total + remaining.len() as i64
+}
+
+fn identity_index(items: &[Value]) -> Option<BTreeMap<String, Value>> {
+    if items.is_empty() {
+        return Some(BTreeMap::new());
+    }
+    let mut index = BTreeMap::new();
+    for item in items {
+        index.insert(identity_of(item)?, item.clone());
+    }
+    Some(index)
+}
+
+fn identity_of(value: &Value) -> Option<String> {
+    let object = value.as_object()?;
+    let part = |key: &str| {
+        object.get(key).map(|value| match value {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        })
+    };
+    if let (Some(ns), Some(raw)) = (part("siteNamespace"), part("rawTag")) {
+        return Some(format!(
+            "dict_ovr:{ns}:{}:{raw}:{}",
+            part("subScope").unwrap_or_default(),
+            part("locale").unwrap_or_default()
+        ));
+    }
+    if let (Some(ns), Some(alias)) = (part("siteNamespace"), part("alias")) {
+        return Some(format!(
+            "dict_alias:{ns}:{}:{alias}:{}",
+            part("subScope").unwrap_or_default(),
+            part("locale").unwrap_or_default()
+        ));
+    }
+    if let (Some(src), Some(work), Some(tag)) = (part("sourceId"), part("workId"), part("tag")) {
+        return Some(format!(
+            "local_tag:{src}:{}:{work}:{tag}",
+            part("service").unwrap_or_default()
+        ));
+    }
+    if let Some(work) = part("workId") {
+        return Some(format!(
+            "work:{work}:{}",
+            part("workType").unwrap_or_default()
+        ));
+    }
+    if let Some(illust) = part("illustId") {
+        return Some(format!(
+            "illust:{}:{}:{illust}",
+            part("accountId").unwrap_or_default(),
+            part("sourceId").unwrap_or_default()
+        ));
+    }
+    if let Some(native) = part("nativeId") {
+        return Some(format!(
+            "native:{}:{}:{native}",
+            part("accountId").unwrap_or_default(),
+            part("sourceId").unwrap_or_default()
+        ));
+    }
+    if let Some(term) = part("term") {
+        return Some(format!(
+            "term:{}:{}:{}",
+            part("providerId").unwrap_or_default(),
+            part("isPinned").unwrap_or_default(),
+            term
+        ));
+    }
+    for key in [
+        "canonicalKey",
+        "id",
+        "providerId",
+        "tagName",
+        "userId",
+        "presetId",
+        "bookmarkId",
+        "highlightId",
+        "key",
+    ] {
+        if let Some(value) = part(key) {
+            return Some(format!("{key}:{value}"));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn counts_objects_arrays_and_identity_records() {
+        let base = json!({
+            "timestamp": 1,
+            "settings": {"a": "1", "b": "2"},
+            "history": [
+                {"workId": 1, "workType": "illust", "title": "old"},
+                {"workId": 2, "workType": "illust", "title": "keep"}
+            ],
+            "mutes": {"tags": [{"tagName": "x"}]}
+        });
+        let current = json!({
+            "timestamp": 999,
+            "settings": {"a": "1", "b": "changed", "c": "new"},
+            "history": [
+                {"workId": 1, "workType": "illust", "title": "new"},
+                {"workId": 2, "workType": "illust", "title": "keep"},
+                {"workId": 3, "workType": "novel", "title": "added"}
+            ],
+            "mutes": {"tags": [{"tagName": "y"}]}
+        });
+        // b 变更 + c 新增 + work 1 变更 + work 3 新增 + tag x 删除 + tag y 新增 = 6
+        assert_eq!(count_changes(&current, &base), 6);
+    }
+
+    #[test]
+    fn ignores_timestamp_only_differences() {
+        let base = json!({"timestamp": 1, "settings": {"a": "1"}});
+        let current = json!({"timestamp": 2, "settings": {"a": "1"}});
+        assert_eq!(count_changes(&current, &base), 0);
+    }
+}

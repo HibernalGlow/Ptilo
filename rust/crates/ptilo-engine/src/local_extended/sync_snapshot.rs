@@ -16,6 +16,14 @@ pub fn build_cloud_sync_snapshot_json(
     conn: &Connection,
     now_ms: i64,
 ) -> Result<String, PtiloError> {
+    build_cloud_sync_snapshot_json_with_dict(conn, None, now_ms)
+}
+
+pub fn build_cloud_sync_snapshot_json_with_dict(
+    conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+    now_ms: i64,
+) -> Result<String, PtiloError> {
     let cfg = load_sync_config(conn)?;
     let flags =
         crate::sync_backup_domains::SyncIncludeFlags::from_config_and_params(&cfg, &json!({}));
@@ -83,6 +91,7 @@ pub fn build_cloud_sync_snapshot_json(
     if flags.collections {
         payload["collections"] = crate::sync_backup_domains::load_collections_value(conn)?;
         payload["keeps"] = crate::sync_backup_domains::load_keeps_value(conn)?;
+        payload["bookmarkStates"] = crate::sync_backup_domains::load_bookmark_states_value(conn)?;
         payload["subscriptions"] = crate::sync_backup_domains::load_subscriptions_value(conn)?;
     }
     if flags.history || flags.settings {
@@ -90,6 +99,12 @@ pub fn build_cloud_sync_snapshot_json(
         if !qr_map.is_empty() {
             payload["quickReviewStates"] = Value::Object(qr_map);
         }
+    }
+    if flags.tag_dictionary
+        && let Some(d) = dict
+    {
+        payload["tagDictionaryUser"] =
+            crate::sync_backup_domains::load_tag_dictionary_user_value(d)?;
     }
     serde_json::to_string(&payload).map_err(|e| PtiloError::Internal {
         message: e.to_string(),
@@ -156,7 +171,25 @@ pub fn apply_merged_sync_snapshot(
     merged: &Value,
     now_ms: i64,
 ) -> Result<(), PtiloError> {
-    apply_merged_sync_snapshot_guarded(conn, None, merged, now_ms).map(|_| ())
+    apply_merged_sync_snapshot_guarded_with_dict(conn, None, None, merged, now_ms).map(|_| ())
+}
+
+pub fn apply_merged_sync_snapshot_with_dict(
+    conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+    merged: &Value,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
+    apply_merged_sync_snapshot_guarded_with_dict(conn, dict, None, merged, now_ms).map(|_| ())
+}
+
+pub fn apply_merged_sync_snapshot_guarded(
+    conn: &Connection,
+    captured_local: Option<&Value>,
+    merged: &Value,
+    now_ms: i64,
+) -> Result<SyncApplyReport, PtiloError> {
+    apply_merged_sync_snapshot_guarded_with_dict(conn, None, captured_local, merged, now_ms)
 }
 
 /// Transactionally applies a merged cloud sync snapshot to SQLite while guarding against
@@ -167,8 +200,9 @@ pub fn apply_merged_sync_snapshot(
 /// domain that changed locally since capture is preserved (or re-merged with local winning ties)
 /// and `SyncApplyReport::local_dirty_during_sync` is set to `true` so the caller can schedule
 /// an immediate follow-up push.
-pub fn apply_merged_sync_snapshot_guarded(
+pub fn apply_merged_sync_snapshot_guarded_with_dict(
     conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
     captured_local: Option<&Value>,
     merged: &Value,
     now_ms: i64,
@@ -222,6 +256,7 @@ pub fn apply_merged_sync_snapshot_guarded(
         };
         apply_snapshot_domains_guarded(
             &tx,
+            dict,
             prior_val.as_ref(),
             &Value::Object(changes),
             &mut effective_base,
@@ -260,6 +295,7 @@ pub fn apply_merged_sync_snapshot_guarded(
     let mut effective_base = merged.clone();
     apply_snapshot_domains_guarded(
         &tx,
+        dict,
         captured_local,
         merged,
         &mut effective_base,
@@ -272,7 +308,11 @@ pub fn apply_merged_sync_snapshot_guarded(
     Ok(report)
 }
 
-fn load_current_domain_value(conn: &Connection, domain: &str) -> Result<Value, PtiloError> {
+fn load_current_domain_value(
+    conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
+    domain: &str,
+) -> Result<Value, PtiloError> {
     match domain {
         "searchPresets" => crate::sync_backup_domains::load_search_presets_value(conn),
         "searchHistory" => crate::sync_backup_domains::load_search_history_terms_value(conn),
@@ -287,6 +327,7 @@ fn load_current_domain_value(conn: &Connection, domain: &str) -> Result<Value, P
         "workspaces" => crate::sync_backup_domains::load_workspaces_value(conn),
         "feedProgress" => crate::sync_backup_domains::load_feed_progress_value(conn),
         "keeps" => crate::sync_backup_domains::load_keeps_value(conn),
+        "bookmarkStates" => crate::sync_backup_domains::load_bookmark_states_value(conn),
         "subscriptions" => crate::sync_backup_domains::load_subscriptions_value(conn),
         "readerArchive" => crate::sync_backup_domains::load_reader_archive_value(conn),
         "workspaceBubbles" => crate::sync_backup_domains::load_workspace_bubbles_value(conn),
@@ -294,12 +335,17 @@ fn load_current_domain_value(conn: &Connection, domain: &str) -> Result<Value, P
         "providerVisibility" => crate::sync_backup_domains::load_provider_visibility_value(conn),
         "feedLayouts" => crate::sync_backup_domains::load_feed_layouts_value(conn),
         "presetInspector" => crate::sync_backup_domains::load_preset_inspector_value(conn),
+        "tagDictionaryUser" => match dict {
+            Some(d) => crate::sync_backup_domains::load_tag_dictionary_user_value(d),
+            None => Ok(Value::Null),
+        },
         _ => Ok(Value::Null),
     }
 }
 
 fn resolve_in_flight_collection(
     conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
     domain: &str,
     captured_local: Option<&Value>,
     target: &Value,
@@ -308,7 +354,7 @@ fn resolve_in_flight_collection(
     let Some(captured) = captured_local else {
         return Ok(target.clone());
     };
-    let current = load_current_domain_value(conn, domain)?;
+    let current = load_current_domain_value(conn, dict, domain)?;
     let prior = captured.get(domain);
     let unchanged = match prior {
         Some(p) => p == &current,
@@ -337,6 +383,7 @@ fn resolve_in_flight_collection(
 #[allow(clippy::too_many_arguments)]
 fn apply_snapshot_domains_guarded(
     conn: &Connection,
+    dict: Option<&ptilo_dictionary::DictionaryStore>,
     captured_local: Option<&Value>,
     merged: &Value,
     effective_base: &mut Value,
@@ -505,21 +552,21 @@ fn apply_snapshot_domains_guarded(
         if delta { result.map(|_| ()) } else { Ok(()) }
     };
     if let Some(v) = merged.get("searchPresets") {
-        let safe = resolve_in_flight_collection(conn, "searchPresets", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "searchPresets", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_search_presets(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_search_presets(conn, &safe);
     }
     if let Some(v) = merged.get("searchHistory") {
-        let safe = resolve_in_flight_collection(conn, "searchHistory", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "searchHistory", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_search_history_terms(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_search_history_terms(conn, &safe);
     }
     if let Some(v) = merged.get("favoriteTags") {
-        let safe = resolve_in_flight_collection(conn, "favoriteTags", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "favoriteTags", captured_local, v, report)?;
         applied(crate::search_presets_and_ranking::restore_favorite_tags(
             conn, &safe, now_ms,
         ))?;
@@ -547,14 +594,14 @@ fn apply_snapshot_domains_guarded(
         }
     }
     if let Some(v) = merged.get("watchLater") {
-        let safe = resolve_in_flight_collection(conn, "watchLater", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "watchLater", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_watch_later(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_watch_later(conn, &safe);
     }
     if let Some(v) = merged.get("mutes") {
-        let safe = resolve_in_flight_collection(conn, "mutes", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "mutes", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_mutes(
             conn, &safe, now_ms,
         ))?;
@@ -568,12 +615,12 @@ fn apply_snapshot_domains_guarded(
             "users": merged.get("mutedUsers").cloned().unwrap_or_else(|| json!([])),
             "works": merged.get("mutedWorks").cloned().unwrap_or_else(|| json!([])),
         });
-        let safe = resolve_in_flight_collection(conn, "mutes", captured_local, &mutes_obj, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "mutes", captured_local, &mutes_obj, report)?;
         let _ = crate::sync_backup_domains::restore_mutes(conn, &safe, now_ms);
         let _ = crate::sync_backup_domains::prune_synced_mutes(conn, &safe);
     }
     if let Some(v) = merged.get("collections") {
-        let safe = resolve_in_flight_collection(conn, "collections", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "collections", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_collections(
             conn, &safe, now_ms,
         ))?;
@@ -585,7 +632,7 @@ fn apply_snapshot_domains_guarded(
             .and_then(|d| d.get("presetCollections"))
     }) {
         let safe =
-            resolve_in_flight_collection(conn, "presetCollections", captured_local, v, report)?;
+            resolve_in_flight_collection(conn, dict, "presetCollections", captured_local, v, report)?;
         applied(
             crate::search_presets_and_ranking::restore_preset_collected_works_sync(
                 conn, &safe, now_ms,
@@ -611,7 +658,7 @@ fn apply_snapshot_domains_guarded(
         crate::ptilo_compat_sync::import_quick_review_states_value(conn, v, now_ms, true)?;
     }
     if let Some(v) = merged.get("workspaces") {
-        let safe = resolve_in_flight_collection(conn, "workspaces", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "workspaces", captured_local, v, report)?;
         if !safe.is_null() {
             applied(crate::sync_backup_domains::restore_workspaces(
                 conn, &safe, now_ms,
@@ -619,28 +666,34 @@ fn apply_snapshot_domains_guarded(
         }
     }
     if let Some(v) = merged.get("feedProgress") {
-        let safe = resolve_in_flight_collection(conn, "feedProgress", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "feedProgress", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_feed_progress(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_feed_progress(conn, &safe);
     }
     if let Some(v) = merged.get("keeps") {
-        let safe = resolve_in_flight_collection(conn, "keeps", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "keeps", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_keeps(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_keeps(conn, &safe);
     }
+    if let Some(v) = merged.get("bookmarkStates") {
+        let safe = resolve_in_flight_collection(conn, dict, "bookmarkStates", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_bookmark_states(
+            conn, &safe, now_ms,
+        ))?;
+    }
     if let Some(v) = merged.get("subscriptions") {
-        let safe = resolve_in_flight_collection(conn, "subscriptions", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "subscriptions", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_subscriptions(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_subscriptions(conn, &safe);
     }
     if let Some(v) = merged.get("readerArchive") {
-        let safe = resolve_in_flight_collection(conn, "readerArchive", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "readerArchive", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_reader_archive(
             conn, &safe, now_ms,
         ))?;
@@ -648,7 +701,7 @@ fn apply_snapshot_domains_guarded(
     }
     if let Some(v) = merged.get("workspaceBubbles") {
         let safe =
-            resolve_in_flight_collection(conn, "workspaceBubbles", captured_local, v, report)?;
+            resolve_in_flight_collection(conn, dict, "workspaceBubbles", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_workspace_bubbles(
             conn, &safe, now_ms,
         ))?;
@@ -656,7 +709,7 @@ fn apply_snapshot_domains_guarded(
     }
     if let Some(v) = merged.get("discoveryProfile") {
         let safe =
-            resolve_in_flight_collection(conn, "discoveryProfile", captured_local, v, report)?;
+            resolve_in_flight_collection(conn, dict, "discoveryProfile", captured_local, v, report)?;
         if !safe.is_null() {
             applied(crate::sync_backup_domains::restore_discovery_profile(
                 conn, &safe, now_ms,
@@ -665,14 +718,14 @@ fn apply_snapshot_domains_guarded(
     }
     if let Some(v) = merged.get("providerVisibility") {
         let safe =
-            resolve_in_flight_collection(conn, "providerVisibility", captured_local, v, report)?;
+            resolve_in_flight_collection(conn, dict, "providerVisibility", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_provider_visibility(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_provider_visibility(conn, &safe);
     }
     if let Some(v) = merged.get("feedLayouts") {
-        let safe = resolve_in_flight_collection(conn, "feedLayouts", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(conn, dict, "feedLayouts", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_feed_layouts(
             conn, &safe, now_ms,
         ))?;
@@ -680,11 +733,18 @@ fn apply_snapshot_domains_guarded(
     }
     if let Some(v) = merged.get("presetInspector") {
         let safe =
-            resolve_in_flight_collection(conn, "presetInspector", captured_local, v, report)?;
+            resolve_in_flight_collection(conn, dict, "presetInspector", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_preset_inspector(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_preset_inspector(conn, &safe);
+    }
+    if let Some(v) = merged.get("tagDictionaryUser")
+        && let Some(d) = dict
+    {
+        let safe =
+            resolve_in_flight_collection(conn, dict, "tagDictionaryUser", captured_local, v, report)?;
+        applied(crate::sync_backup_domains::restore_tag_dictionary_user(d, &safe))?;
     }
     Ok(())
 }

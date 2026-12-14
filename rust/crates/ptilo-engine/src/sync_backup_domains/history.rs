@@ -9,12 +9,20 @@ fn ensure_history_meta_columns(conn: &Connection) {
         "ALTER TABLE ptilo_browse_history ADD COLUMN sourceId TEXT NOT NULL DEFAULT 'pixiv';",
         [],
     );
+    let _ = conn.execute(
+        "ALTER TABLE ptilo_browse_history ADD COLUMN width INTEGER NOT NULL DEFAULT 0;",
+        [],
+    );
+    let _ = conn.execute(
+        "ALTER TABLE ptilo_browse_history ADD COLUMN height INTEGER NOT NULL DEFAULT 0;",
+        [],
+    );
 }
 
 pub fn load_history_value(conn: &Connection) -> Result<Value, PtiloError> {
     ensure_history_meta_columns(conn);
     let mut stmt = match conn.prepare(
-        "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt, \
+        "SELECT workId, workType, title, authorId, authorName, coverUrl, pageCount, width, height, visitedAt, \
          COALESCE(tagsJson, '[]'), COALESCE(NULLIF(sourceId, ''), 'pixiv') \
          FROM ptilo_browse_history ORDER BY visitedAt DESC, workId DESC, workType DESC;",
     ) {
@@ -23,9 +31,9 @@ pub fn load_history_value(conn: &Connection) -> Result<Value, PtiloError> {
     };
     let rows = stmt
         .query_map([], |r| {
-            let tags_raw: String = r.get(8)?;
+            let tags_raw: String = r.get(10)?;
             let tags: Vec<String> = serde_json::from_str(&tags_raw).unwrap_or_default();
-            let source_id: String = r.get(9)?;
+            let source_id: String = r.get(11)?;
             Ok(json!({
                 "workId": r.get::<_, i64>(0)?,
                 "workType": r.get::<_, String>(1)?,
@@ -34,7 +42,9 @@ pub fn load_history_value(conn: &Connection) -> Result<Value, PtiloError> {
                 "authorName": r.get::<_, String>(4)?,
                 "coverUrl": r.get::<_, String>(5)?,
                 "pageCount": r.get::<_, i64>(6)?,
-                "visitedAt": r.get::<_, i64>(7)?,
+                "width": r.get::<_, i64>(7)?,
+                "height": r.get::<_, i64>(8)?,
+                "visitedAt": r.get::<_, i64>(9)?,
                 "tags": tags,
                 "sourceId": source_id,
             }))
@@ -71,6 +81,12 @@ pub fn restore_history(conn: &Connection, val: &Value, now_ms: i64) -> Result<us
         let author_name = obj.get("authorName").and_then(Value::as_str).unwrap_or("");
         let cover_url = obj.get("coverUrl").and_then(Value::as_str).unwrap_or("");
         let page_count = obj.get("pageCount").and_then(Value::as_i64).unwrap_or(1);
+        let width = obj.get("width").and_then(Value::as_i64).unwrap_or(0).max(0);
+        let height = obj
+            .get("height")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .max(0);
         let visited_at = obj
             .get("visitedAt")
             .and_then(Value::as_i64)
@@ -96,11 +112,12 @@ pub fn restore_history(conn: &Connection, val: &Value, now_ms: i64) -> Result<us
             .unwrap_or("pixiv");
         conn.execute(
             "INSERT INTO ptilo_browse_history \
-             (workId, workType, title, authorId, authorName, coverUrl, pageCount, visitedAt, tagsJson, sourceId) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
+             (workId, workType, title, authorId, authorName, coverUrl, pageCount, width, height, visitedAt, tagsJson, sourceId) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
              ON CONFLICT(workId, workType) DO UPDATE SET title = excluded.title, \
              authorId = excluded.authorId, authorName = excluded.authorName, \
-             coverUrl = excluded.coverUrl, pageCount = excluded.pageCount, visitedAt = excluded.visitedAt, \
+             coverUrl = excluded.coverUrl, pageCount = excluded.pageCount, \
+             width = excluded.width, height = excluded.height, visitedAt = excluded.visitedAt, \
              tagsJson = excluded.tagsJson, sourceId = excluded.sourceId;",
             params![
                 work_id,
@@ -110,6 +127,8 @@ pub fn restore_history(conn: &Connection, val: &Value, now_ms: i64) -> Result<us
                 author_name,
                 cover_url,
                 page_count,
+                width,
+                height,
                 visited_at,
                 tags_json,
                 source_id
