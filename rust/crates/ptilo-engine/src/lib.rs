@@ -11,11 +11,11 @@ pub mod collection_filter;
 pub mod dart_migrated;
 pub mod desktop_storage_ext;
 pub mod diag_log;
-pub mod direct_config;
 #[cfg(test)]
 mod dictionary_and_bookmarks_tests;
 pub mod dictionary_enrichment;
 pub mod dictionary_rpc;
+pub mod direct_config;
 pub mod direct_dns;
 pub mod direct_origin_race;
 pub mod direct_origin_verify;
@@ -60,8 +60,8 @@ pub mod source_and_search;
 pub mod sync_backup_domains;
 pub mod timeline_rpc;
 pub mod ugoira;
-pub mod workspace_and_query;
 pub mod unified_bookmarks;
+pub mod workspace_and_query;
 pub mod workspace_bubbles_state;
 pub mod workspace_registry;
 

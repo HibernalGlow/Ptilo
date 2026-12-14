@@ -19,6 +19,7 @@ venire_timeline_core.workspace = true
 venire-translation-core = { path = "../../../../../core/venire_translation_core" }
 ptilo-contracts.workspace = true
 ptilo-core.workspace = true
+ptilo-dictionary.workspace = true
 ptilo-domain.workspace = true
 ptilo-gesture.workspace = true
 ptilo-network.workspace = true
