@@ -41,6 +41,10 @@ void main() {
     transport.resolve(['Work', 'Description']);
     await tester.pumpAndSettle();
     expect(find.text('作品\nWork'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_tag_origin_engine_google')),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_surface(client, texts: ['作品', 'new']));
     expect(find.text('作品\nWork'), findsOneWidget);
@@ -59,6 +63,53 @@ void main() {
     expect(transport.params, hasLength(2));
   });
 
+  testWidgets(
+    'tag origin badge distinguishes dictionary, official and engine',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Wrap(
+              children: [
+                PtiloTagOriginBadge(
+                  origin: const PtiloTagTranslationOrigin.dictionary(
+                    'curated_community',
+                  ),
+                  color: Colors.black,
+                ),
+                PtiloTagOriginBadge(
+                  origin: const PtiloTagTranslationOrigin.official(),
+                  color: Colors.black,
+                ),
+                PtiloTagOriginBadge(
+                  origin: const PtiloTagTranslationOrigin.engine('local_model'),
+                  color: Colors.black,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.byKey(
+          const ValueKey('ptilo_tag_origin_dictionary_curated_community'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.menu_book_rounded), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_origin_official')),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.verified_rounded), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_origin_engine_local_model')),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.memory_rounded), findsOneWidget);
+    },
+  );
+
   testWidgets('bilingual display, source tags, and reopen from cache', (
     tester,
   ) async {
@@ -67,6 +118,10 @@ void main() {
     expect(find.text('作品'), findsOneWidget);
     // Pixiv 官方 translated_name 默认展示，无需点翻译。
     expect(find.text('タグ / Tag'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ptilo_tag_origin_official')),
+      findsOneWidget,
+    );
     await tester.tap(_button);
     await tester.pump();
     expect(transport.params.single['texts'], ['作品', '説明']);
@@ -149,6 +204,10 @@ void main() {
       transport.resolve(['Work', 'Description']);
       await tester.pumpAndSettle();
       expect(find.text('作品\nWork'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ptilo_tag_origin_engine_local_model')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -560,6 +619,7 @@ Widget _surface(
         settingsStore: store,
         secureStore: secureStore,
         tagTranslations: const {'タグ': 'Tag'},
+        tagOrigins: const {'タグ': PtiloTagTranslationOrigin.official()},
         target: 'en',
         bilingual: bilingual,
         child: Builder(
@@ -568,6 +628,10 @@ Widget _surface(
               const PtiloDetailTranslateAction(),
               Text(PtiloDetailTranslationScope.display(context, '作品')),
               Text(PtiloDetailTranslationScope.displayTag(context, 'タグ')),
+              for (final tag in const ['作品', 'タグ'])
+                if (PtiloDetailTranslationScope.originOf(context, tag)
+                    case final origin?)
+                  PtiloTagOriginBadge(origin: origin, color: Colors.black),
             ],
           ),
         ),
@@ -622,6 +686,6 @@ final class _Transport implements PtiloCoreTransport {
     result: {'ok': true, 'data': data},
   );
 
-  void resolve(List<String?> texts) =>
-      _pending!.complete(_ok({'texts': texts}));
+  void resolve(List<String?> texts, {List<int?>? providers}) =>
+      _pending!.complete(_ok({'texts': texts, 'providers': ?providers}));
 }

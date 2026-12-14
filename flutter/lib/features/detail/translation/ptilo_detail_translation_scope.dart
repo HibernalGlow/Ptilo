@@ -11,6 +11,7 @@ import '../../../core/ptilo_content_cache.dart';
 import '../../../core/ptilo_lru_cache.dart';
 import '../../settings/ptilo_settings_store.dart';
 import '../../settings/ptilo_settings_l10n.dart';
+import '../../settings/ptilo_tag_dictionary_settings_section.dart';
 import '../../../i18n/strings.g.dart' as app;
 import 'i18n/detail_strings.g.dart';
 
@@ -20,6 +21,114 @@ part 'ptilo_detail_translation_credentials.dart';
 part 'ptilo_detail_translation_preferences.dart';
 part 'ptilo_detail_translation_plan_adapter.dart';
 part 'ptilo_detail_translation_settings.dart';
+
+enum PtiloTagTranslationOriginKind { dictionary, official, engine }
+
+/// Where a tag's displayed translation came from: local dictionary, official
+/// site translation, or the fallback translation engine.
+@immutable
+class PtiloTagTranslationOrigin {
+  const PtiloTagTranslationOrigin.dictionary(this.dictionarySource)
+    : kind = PtiloTagTranslationOriginKind.dictionary,
+      engine = null;
+
+  const PtiloTagTranslationOrigin.official()
+    : kind = PtiloTagTranslationOriginKind.official,
+      dictionarySource = null,
+      engine = null;
+
+  const PtiloTagTranslationOrigin.engine(this.engine)
+    : kind = PtiloTagTranslationOriginKind.engine,
+      dictionarySource = null;
+
+  final PtiloTagTranslationOriginKind kind;
+  final String? dictionarySource;
+  final String? engine;
+
+  String get debugKey => switch (kind) {
+    PtiloTagTranslationOriginKind.dictionary =>
+      'ptilo_tag_origin_dictionary_${dictionarySource ?? 'unknown'}',
+    PtiloTagTranslationOriginKind.official => 'ptilo_tag_origin_official',
+    PtiloTagTranslationOriginKind.engine => 'ptilo_tag_origin_engine_$engine',
+  };
+
+  IconData get icon => switch (kind) {
+    PtiloTagTranslationOriginKind.dictionary => Icons.menu_book_rounded,
+    PtiloTagTranslationOriginKind.official => Icons.verified_rounded,
+    PtiloTagTranslationOriginKind.engine => switch (engine) {
+      'google' => Icons.language_rounded,
+      'index_translate' => Icons.auto_awesome_rounded,
+      'local_model' => Icons.memory_rounded,
+      'apple' => Icons.translate_rounded,
+      _ => Icons.cloud_queue_rounded,
+    },
+  };
+
+  String label(Translations$ptilo$zh_CN t) => switch (kind) {
+    PtiloTagTranslationOriginKind.dictionary => t.tagOriginDictionary(
+      source: _dictionaryLabel(t),
+    ),
+    PtiloTagTranslationOriginKind.official => t.tagOriginOfficial,
+    PtiloTagTranslationOriginKind.engine => t.tagOriginEngine(
+      engine: _engineLabel(t),
+    ),
+  };
+
+  String _dictionaryLabel(Translations$ptilo$zh_CN t) =>
+      switch (dictionarySource) {
+        'user_manual_locked' => t.dictSourceLocked,
+        'user_manual' => t.dictSourceManual,
+        'site_native' => t.dictSourceSiteNative,
+        'curated_community' => t.dictSourceCommunity,
+        'online_cache' => t.dictSourceOnlineCache,
+        'cross_site_inherited' => t.dictSourceCrossSite,
+        'llm_fallback' => t.dictSourceLlm,
+        _ => t.dictSourceOffline,
+      };
+
+  String _engineLabel(Translations$ptilo$zh_CN t) => switch (engine) {
+    'google' => t.google,
+    'index_translate' => t.indexTranslate,
+    'baidu' => t.baidu,
+    'microsoft' => t.microsoft,
+    'apple' => t.apple,
+    'local_model' => t.local,
+    _ => engine ?? t.engine,
+  };
+}
+
+/// Small, non-interactive badge that explains which path produced a tag label.
+class PtiloTagOriginBadge extends StatelessWidget {
+  const PtiloTagOriginBadge({
+    super.key,
+    required this.origin,
+    required this.color,
+    this.size = 13,
+  });
+
+  final PtiloTagTranslationOrigin origin;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = origin.label(_strings(context));
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        label: label,
+        child: ExcludeSemantics(
+          child: Icon(
+            origin.icon,
+            key: ValueKey(origin.debugKey),
+            size: size,
+            color: color.withValues(alpha: 0.8),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 String ptiloDetailPlainCaption(String value) => value
     .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
@@ -44,6 +153,8 @@ class PtiloDetailTranslationScope extends StatefulWidget {
     this.settingsStore,
     this.secureStore,
     this.tagTranslations = const {},
+    this.tagOrigins = const {},
+    this.tagCategories = const {},
     this.source = 'ja',
     required this.child,
   });
@@ -51,6 +162,10 @@ class PtiloDetailTranslationScope extends StatefulWidget {
   final Object workKey;
   final Iterable<String> texts;
   final Map<String, String> tagTranslations;
+  final Map<String, PtiloTagTranslationOrigin> tagOrigins;
+
+  /// 词典给出的标签分类 token（`character`/`game`/`anime` …），仅用于展示徽标。
+  final Map<String, List<String>> tagCategories;
   final String target;
   final String source;
   final bool bilingual;
@@ -67,6 +182,27 @@ class PtiloDetailTranslationScope extends StatefulWidget {
       knownTranslation: view?.tagTranslations[tag],
       separator: ' / ',
     );
+  }
+
+  /// 词典已收录该标签时的分类 token；未收录返回空列表（不显示徽标）。
+  static List<String> categoryTokens(BuildContext context, String tag) {
+    final view = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
+    return view?.tagCategories[tag] ?? const <String>[];
+  }
+
+  /// Icon-level provenance for [displayTag]; null when the tag is untranslated.
+  static PtiloTagTranslationOrigin? originOf(BuildContext context, String tag) {
+    final view = context.dependOnInheritedWidgetOfExactType<_TranslationView>();
+    if (view == null) return null;
+    final known = view.tagOrigins[tag];
+    if (known != null && view.tagTranslations[tag] != tag) return known;
+    if (!view.showTranslated) return null;
+    final translated = view.translations[tag];
+    if (translated == null || translated == tag) return null;
+    final engine = view.engines[tag];
+    return engine == null
+        ? null
+        : PtiloTagTranslationOrigin.engine(engine.wireId);
   }
 
   static String display(
@@ -107,6 +243,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   bool _resume = false;
   final _attempted = <String>{};
   Map<String, String> _translations = const {};
+  Map<String, _Engine> _engines = const {};
   late final _platformSecureStore = FlutterVenireSecureStore();
   VenireSecureStore? get _secureStore =>
       widget.secureStore ??
@@ -243,6 +380,7 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
     if (!keepVisible) _visible = false;
     _failed = false;
     _translations = const {};
+    _engines = const {};
     _attempted.clear();
   }
 
@@ -276,6 +414,8 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
       builder: (_) => _TranslationSettingsDialog(
         initial: _preferences,
         strings: _strings(context),
+        client: widget.client,
+        settingsStore: widget.settingsStore,
       ),
     );
     if (mounted && next != null) await _save(next);
@@ -419,7 +559,12 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
         _translations = {
           ..._translations,
           for (var i = 0; i < texts.length; i++)
-            if (translated[i] case final value?) texts[i]: value,
+            if (translated[i] case final value?) texts[i]: value.text,
+        };
+        _engines = {
+          ..._engines,
+          for (var i = 0; i < texts.length; i++)
+            if (translated[i] case final value?) texts[i]: value.engine,
         };
         _visible =
             _translations.isNotEmpty || widget.tagTranslations.isNotEmpty;
@@ -468,7 +613,10 @@ class _PtiloDetailTranslationState extends State<PtiloDetailTranslationScope> {
   Widget build(BuildContext context) => _TranslationView(
     controller: this,
     translations: _translations,
+    engines: _engines,
     tagTranslations: widget.tagTranslations,
+    tagOrigins: widget.tagOrigins,
+    tagCategories: widget.tagCategories,
     showTranslated: _visible,
     bilingual: widget.bilingual,
     busy: _busy,
@@ -484,7 +632,10 @@ class _TranslationView extends InheritedWidget {
   const _TranslationView({
     required this.controller,
     required this.translations,
+    required this.engines,
     required this.tagTranslations,
+    required this.tagOrigins,
+    required this.tagCategories,
     required this.showTranslated,
     required this.bilingual,
     required this.busy,
@@ -497,6 +648,9 @@ class _TranslationView extends InheritedWidget {
 
   final _PtiloDetailTranslationState controller;
   final Map<String, String> translations, tagTranslations;
+  final Map<String, _Engine> engines;
+  final Map<String, PtiloTagTranslationOrigin> tagOrigins;
+  final Map<String, List<String>> tagCategories;
   final bool showTranslated, bilingual, busy, failed, enabled;
   final _EngineChoice choice;
   final bool automatic;
@@ -511,5 +665,8 @@ class _TranslationView extends InheritedWidget {
       choice != oldWidget.choice ||
       automatic != oldWidget.automatic ||
       translations != oldWidget.translations ||
-      tagTranslations != oldWidget.tagTranslations;
+      engines != oldWidget.engines ||
+      tagTranslations != oldWidget.tagTranslations ||
+      tagOrigins != oldWidget.tagOrigins ||
+      tagCategories != oldWidget.tagCategories;
 }

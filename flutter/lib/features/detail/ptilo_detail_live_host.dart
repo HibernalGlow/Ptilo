@@ -474,11 +474,18 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final caption = ptiloDetailPlainCaption(
       extras?.cleanedCaption ?? detail?.caption ?? art.caption,
     );
-    final tagTranslations = _dictCache.mergeWithNative({
+    final nativeTagTranslations = {
       for (final tag in detail?.summary.tagDetails ?? const <PtiloWorkTag>[])
         if (tag.translatedName?.trim().isNotEmpty == true)
           tag.name: tag.translatedName!,
-    });
+    };
+    final tagTranslations = _dictCache.mergeWithNative(nativeTagTranslations);
+    final tagOrigins = <String, PtiloTagTranslationOrigin>{
+      for (final tag in nativeTagTranslations.keys)
+        tag: const PtiloTagTranslationOrigin.official(),
+      for (final entry in _dictCache.origins.entries)
+        entry.key: PtiloTagTranslationOrigin.dictionary(entry.value),
+    };
     final Widget detailPane;
     final strip = _buildTabStrip(context);
     final mode =
@@ -740,136 +747,143 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         cache: _dictCache,
       ),
       child: PtiloDetailTranslationScope(
-      workKey: (art.sourceId, art.mediaType, art.id),
-      client: c.client,
-      settingsStore: widget.settingsStore,
-      target:
-          widget.settingsStore?.stringValue(
-            'novelReader.translateTargetLang',
+        workKey: (art.sourceId, art.mediaType, art.id),
+        client: c.client,
+        settingsStore: widget.settingsStore,
+        target:
+            widget.settingsStore?.stringValue(
+              'novelReader.translateTargetLang',
+              'zh-CN',
+            ) ??
             'zh-CN',
-          ) ??
-          'zh-CN',
-      bilingual:
-          widget.settingsStore?.stringValue(
-            'novelReader.translateDisplayStyle',
-            'REPLACE',
-          ) ==
-          'BILINGUAL',
-      tagTranslations: tagTranslations,
-      texts: [
-        art.title,
-        art.artistName.trim(),
-        caption,
-        for (final tag in art.tags)
-          if (!tagTranslations.containsKey(tag)) tag,
-        for (final comment in comments) ...[comment.userName, comment.comment],
-      ],
-      child: Builder(
-        builder: (context) {
-          Widget buildForWidth(double width) {
-            final placement = _effectivePlacementForWidth(width);
-            final hostWrapsPredictiveBack =
-                widget.predictiveBackEnabled != null;
-            // 停靠形态下列表与详情在 Row 中并排，整体缩放即可；只有非停靠形态需要把
-            // 真实列表移到缩放层之下作为目的地预览。
-            final hostOwnsPredictiveBack =
-                hostWrapsPredictiveBack && !placement.isDocked;
-            final overlayCore = PtiloDetailOverlayHost(
-              placement: placement,
-              isPhone: widget.isPhone,
-              sidebarWidth: _sidebarWidth,
-              availableWidth: width,
-              onResizeSidebarDelta: (delta) => setState(
-                () =>
-                    _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0),
-              ),
-              onResizeSidebarEnd: () {
-                final store = widget.settingsStore;
-                if (store == null) return;
-                final current = loadPtiloDetailCustomization(store);
-                final next = current.updateEffectiveForContext(
-                  widget.detailContextId,
-                  (c) => c.copyWith(sidebarWidth: _sidebarWidth),
-                );
-                savePtiloDetailCustomization(store, next);
-              },
-              onClose: widget.onClose,
-              // 宿主接管预测性返回时，真实列表由外层容器绘制在缩放层之下，这里不再重复挂载。
-              background: hostOwnsPredictiveBack
-                  ? const SizedBox.expand()
-                  : widget.background,
-              detail: KeyedSubtree(
-                key: _inspectorKey,
-                child: _wrapDetailWithMultiTabs(
-                  context,
-                  strip: strip,
-                  mode: mode,
-                  placement: placement,
-                  body: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      PtiloRetainedSurface(
-                        visible: !_showFullComments,
-                        child: detailPane,
-                      ),
-                      if (_visitedFullComments)
+        bilingual:
+            widget.settingsStore?.stringValue(
+              'novelReader.translateDisplayStyle',
+              'REPLACE',
+            ) ==
+            'BILINGUAL',
+        tagTranslations: tagTranslations,
+        tagOrigins: tagOrigins,
+        tagCategories: _dictCache.categories,
+        texts: [
+          art.title,
+          art.artistName.trim(),
+          caption,
+          for (final tag in art.tags)
+            if (!tagTranslations.containsKey(tag)) tag,
+          for (final comment in comments) ...[
+            comment.userName,
+            comment.comment,
+          ],
+        ],
+        child: Builder(
+          builder: (context) {
+            Widget buildForWidth(double width) {
+              final placement = _effectivePlacementForWidth(width);
+              final hostWrapsPredictiveBack =
+                  widget.predictiveBackEnabled != null;
+              // 停靠形态下列表与详情在 Row 中并排，整体缩放即可；只有非停靠形态需要把
+              // 真实列表移到缩放层之下作为目的地预览。
+              final hostOwnsPredictiveBack =
+                  hostWrapsPredictiveBack && !placement.isDocked;
+              final overlayCore = PtiloDetailOverlayHost(
+                placement: placement,
+                isPhone: widget.isPhone,
+                sidebarWidth: _sidebarWidth,
+                availableWidth: width,
+                onResizeSidebarDelta: (delta) => setState(
+                  () => _sidebarWidth = (_sidebarWidth + delta).clamp(
+                    280.0,
+                    820.0,
+                  ),
+                ),
+                onResizeSidebarEnd: () {
+                  final store = widget.settingsStore;
+                  if (store == null) return;
+                  final current = loadPtiloDetailCustomization(store);
+                  final next = current.updateEffectiveForContext(
+                    widget.detailContextId,
+                    (c) => c.copyWith(sidebarWidth: _sidebarWidth),
+                  );
+                  savePtiloDetailCustomization(store, next);
+                },
+                onClose: widget.onClose,
+                // 宿主接管预测性返回时，真实列表由外层容器绘制在缩放层之下，这里不再重复挂载。
+                background: hostOwnsPredictiveBack
+                    ? const SizedBox.expand()
+                    : widget.background,
+                detail: KeyedSubtree(
+                  key: _inspectorKey,
+                  child: _wrapDetailWithMultiTabs(
+                    context,
+                    strip: strip,
+                    mode: mode,
+                    placement: placement,
+                    body: Stack(
+                      fit: StackFit.expand,
+                      children: [
                         PtiloRetainedSurface(
-                          visible: _showFullComments,
-                          child: Material(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerLow,
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: PtiloDetailFullCommentsPane(
-                                comments: comments,
-                                localComments: localComments,
-                                commentController: _commentController,
-                                client: c.client,
-                                onOpenUser: art.sourceId == 'pixiv'
-                                    ? _openCommentUser
-                                    : null,
-                                onBack: () =>
-                                    setState(() => _showFullComments = false),
-                                onSendComment: () {
-                                  final text = _commentController.text.trim();
-                                  if (text.isEmpty) return;
-                                  c.addComment(art.id, text);
-                                  _commentController.clear();
-                                },
+                          visible: !_showFullComments,
+                          child: detailPane,
+                        ),
+                        if (_visitedFullComments)
+                          PtiloRetainedSurface(
+                            visible: _showFullComments,
+                            child: Material(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerLow,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: PtiloDetailFullCommentsPane(
+                                  comments: comments,
+                                  localComments: localComments,
+                                  commentController: _commentController,
+                                  client: c.client,
+                                  onOpenUser: art.sourceId == 'pixiv'
+                                      ? _openCommentUser
+                                      : null,
+                                  onBack: () =>
+                                      setState(() => _showFullComments = false),
+                                  onSendComment: () {
+                                    final text = _commentController.text.trim();
+                                    if (text.isEmpty) return;
+                                    c.addComment(art.id, text);
+                                    _commentController.clear();
+                                  },
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-            return hostWrapsPredictiveBack
-                ? VenirePredictiveBackContainer(
-                    enabled: widget.predictiveBackEnabled!,
-                    predictiveEnabled: widget.predictiveBackAnimated,
-                    showDestinationScrim: !hostOwnsPredictiveBack,
-                    onBack: widget.onClose,
-                    background: hostOwnsPredictiveBack
-                        ? widget.background
-                        : null,
-                    child: overlayCore,
-                  )
-                : overlayCore;
-          }
+              );
+              return hostWrapsPredictiveBack
+                  ? VenirePredictiveBackContainer(
+                      enabled: widget.predictiveBackEnabled!,
+                      predictiveEnabled: widget.predictiveBackAnimated,
+                      showDestinationScrim: !hostOwnsPredictiveBack,
+                      onBack: widget.onClose,
+                      background: hostOwnsPredictiveBack
+                          ? widget.background
+                          : null,
+                      child: overlayCore,
+                    )
+                  : overlayCore;
+            }
 
-          final providedWidth = widget.availableWidth;
-          if (providedWidth != null) {
-            return buildForWidth(providedWidth);
-          }
-          return LayoutBuilder(
-            builder: (context, constraints) =>
-                buildForWidth(constraints.maxWidth),
-          );
-        },
-      ),
+            final providedWidth = widget.availableWidth;
+            if (providedWidth != null) {
+              return buildForWidth(providedWidth);
+            }
+            return LayoutBuilder(
+              builder: (context, constraints) =>
+                  buildForWidth(constraints.maxWidth),
+            );
+          },
+        ),
       ),
     );
   }

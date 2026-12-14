@@ -4,10 +4,14 @@ class _TranslationSettingsDialog extends StatefulWidget {
   const _TranslationSettingsDialog({
     required this.initial,
     required this.strings,
+    required this.client,
+    this.settingsStore,
   });
 
   final _TranslationPreferences initial;
   final Translations$ptilo$zh_CN strings;
+  final PtiloCoreClient client;
+  final PtiloSettingsStore? settingsStore;
 
   @override
   State<_TranslationSettingsDialog> createState() =>
@@ -18,6 +22,70 @@ class _TranslationSettingsDialogState
     extends State<_TranslationSettingsDialog> {
   late _TranslationPreferences _draft = widget.initial;
   Translations$ptilo$zh_CN get t => widget.strings;
+
+  late final PtiloSettingsStore _store =
+      widget.settingsStore ??
+      (PtiloSettingsStore(client: widget.client)..hydrate());
+  bool _ownsStore = false;
+
+  PtiloDictionaryStatus? _dictStatus;
+  bool _dictLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsStore = widget.settingsStore == null;
+    _loadDictionaryStatus();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsStore) _store.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDictionaryStatus() async {
+    try {
+      final status = await widget.client.dictionaryStatus();
+      if (!mounted) return;
+      setState(() {
+        _dictStatus = status;
+        _dictLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _dictLoading = false);
+    }
+  }
+
+  Future<void> _openDictionaryManager() async {
+    await showVenireOverlay<void>(
+      context: context,
+      builder: (ctx) => VenireDialogShell(
+        title: app.t.ptilo.tag_dict_section_title,
+        icon: Icons.translate_rounded,
+        maxWidth: 720,
+        scrollable: false,
+        actions: [
+          M3EButton.text(
+            size: M3EButtonSize.sm,
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(app.t.ptilo.tag_dict_close),
+          ),
+        ],
+        child: SizedBox(
+          height: MediaQuery.sizeOf(ctx).height * 0.68,
+          child: SingleChildScrollView(
+            child: PtiloTagDictionarySettingsSection(
+              client: widget.client,
+              settingsStore: _store,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) await _loadDictionaryStatus();
+  }
 
   List<_Engine> get _fallbacks => [
     for (final engine in _draft.fallbacks)
@@ -68,6 +136,13 @@ class _TranslationSettingsDialogState
       ],
     ),
   );
+
+  String _dictionarySummary() {
+    final status = _dictStatus;
+    if (status == null || status.siteCount == 0) return t.tagDictionaryEmpty;
+    final rows = status.sites.fold<int>(0, (sum, site) => sum + site.rowCount);
+    return t.tagDictionaryStatus(sites: status.siteCount, rows: rows);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -125,6 +200,35 @@ class _TranslationSettingsDialogState
                 value: _draft.automatic,
                 onChanged: (value) =>
                     setState(() => _draft = _draft.copyWith(automatic: value)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          VenireSheetSectionHeader(title: t.tagDictionaryTitle),
+          const SizedBox(height: 4),
+          Text(
+            t.tagDictionaryHint,
+            style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _dictLoading
+                    ? const LinearProgressIndicator(minHeight: 2)
+                    : Text(
+                        _dictionarySummary(),
+                        style: tt.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 8),
+              M3EButton.tonal(
+                key: const ValueKey('ptilo_translation_manage_dictionary'),
+                size: M3EButtonSize.sm,
+                onPressed: _openDictionaryManager,
+                child: Text(t.tagDictionaryManage),
               ),
             ],
           ),

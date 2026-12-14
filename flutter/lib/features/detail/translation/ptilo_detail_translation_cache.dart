@@ -2,6 +2,7 @@ part of 'ptilo_detail_translation_scope.dart';
 
 typedef _Work = (Object, String, String);
 typedef _TextKey = (_Work, String, String);
+typedef _TranslationEntry = ({String text, _Engine engine});
 typedef _Display = ({
   _EngineChoice? choice,
   bool paused,
@@ -13,7 +14,7 @@ final _sessions = Expando<_TranslationSession>();
 
 class _TranslationSession {
   final display = PtiloLruMap<_Work, _Display>(maxEntries: 128);
-  final texts = PtiloContentCache<_TextKey, String>(capacity: 4096);
+  final texts = PtiloContentCache<_TextKey, _TranslationEntry>(capacity: 4096);
 }
 
 extension _TranslationReuse on _PtiloDetailTranslationState {
@@ -56,9 +57,15 @@ extension _TranslationReuse on _PtiloDetailTranslationState {
     final plan = _planKey(_choice);
     final cache = _session.texts;
     final work = _work;
-    _translations = {
+    final restored = <String, _TranslationEntry>{
       for (final text in _texts)
         if (cache.peek((work, plan, text)) case final value?) text: value,
+    };
+    _translations = {
+      for (final entry in restored.entries) entry.key: entry.value.text,
+    };
+    _engines = {
+      for (final entry in restored.entries) entry.key: entry.value.engine,
     };
     _attempted.addAll(_translations.keys);
     _visible =
@@ -67,7 +74,7 @@ extension _TranslationReuse on _PtiloDetailTranslationState {
     _resume = !_paused;
   }
 
-  Future<List<String?>> _loadTexts(List<String> texts) {
+  Future<List<_TranslationEntry?>> _loadTexts(List<String> texts) {
     final plan = _planKey(_choice);
     final work = _work;
     final session = _session;
@@ -94,7 +101,7 @@ extension _TranslationReuse on _PtiloDetailTranslationState {
               ),
         );
         return [
-          for (final v in values) v == null || v.trim().isEmpty ? null : v,
+          for (final v in values) v == null || v.text.trim().isEmpty ? null : v,
         ];
       },
     );

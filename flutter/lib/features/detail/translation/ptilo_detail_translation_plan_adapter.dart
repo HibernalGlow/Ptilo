@@ -1,8 +1,10 @@
 part of 'ptilo_detail_translation_scope.dart';
 
+typedef _TranslatedField = ({String text, _Engine engine});
+
 /// Adapts the Apple host channel at its position in the chain. All network
 /// scheduling, splitting, ordering and fallback inside a Rust phase is native.
-Future<List<String?>> _runTranslationPlan({
+Future<List<_TranslatedField?>> _runTranslationPlan({
   required PtiloCoreClient client,
   required _TranslationPreferences preferences,
   required _EngineChoice primary,
@@ -12,34 +14,22 @@ Future<List<String?>> _runTranslationPlan({
   required Future<_CloudCredentials?> Function(_Engine) credentialsFor,
 }) async {
   final chain = {primary.engine, ...preferences.fallbacks}.toList();
-  final results = List<String?>.filled(texts.length, null);
+  final results = List<_TranslatedField?>.filled(texts.length, null);
   Object? firstError;
   var missingConfiguration = false;
   final appleIndex = chain.indexOf(_Engine.apple);
 
-  Future<void> resolve(Future<List<String?>> Function(List<String>) run) async {
-    final indices = [
-      for (var i = 0; i < texts.length; i++)
-        if (results[i] == null) i,
-    ];
-    if (indices.isEmpty) return;
-    try {
-      final translated = await run([for (final i in indices) texts[i]]);
-      if (translated.length != indices.length) {
-        throw const TranslationException(TranslationFailure.invalidResponse);
-      }
-      for (var i = 0; i < indices.length; i++) {
-        results[indices[i]] = translated[i];
-      }
-    } catch (error) {
-      firstError ??= error;
-    }
-  }
+  List<int> pending() => [
+    for (var i = 0; i < texts.length; i++)
+      if (results[i] == null) i,
+  ];
 
   Future<void> rustPhase(List<_Engine> engines, {required bool spread}) async {
-    if (engines.isEmpty) return;
-    await resolve((pending) async {
+    final indices = pending();
+    if (engines.isEmpty || indices.isEmpty) return;
+    try {
       final providers = <Map<String, Object?>>[];
+      final requestEngines = <_Engine>[];
       final parallel = <int>[];
       for (final engine in engines) {
         final credentials = engine.requiresCredentials
@@ -75,29 +65,68 @@ Future<List<String?>> _runTranslationPlan({
             'model': local.model,
           },
         });
+        requestEngines.add(engine);
       }
-      if (providers.isEmpty) return List.filled(pending.length, null);
-      return client.translateTextPlan({
+      if (providers.isEmpty) return;
+      final result = await client.translateTextPlan({
         'target': target,
-        'texts': pending,
+        'texts': [for (final i in indices) texts[i]],
         'providers': providers,
         'parallelProviders': parallel.length > 1 ? parallel : const <int>[],
         'concurrency': preferences.concurrency,
         'segmentChars': preferences.segmentChars,
       });
-    });
+      final translated = result.texts;
+      if (translated.length != indices.length) {
+        throw const TranslationException(TranslationFailure.invalidResponse);
+      }
+      for (var i = 0; i < indices.length; i++) {
+        final value = translated[i];
+        if (value == null) continue;
+        final provider = i < result.providers.length
+            ? result.providers[i]
+            : null;
+        final engine =
+            provider != null &&
+                provider >= 0 &&
+                provider < requestEngines.length
+            ? requestEngines[provider]
+            : requestEngines.first;
+        results[indices[i]] = (text: value, engine: engine);
+      }
+    } catch (error) {
+      firstError ??= error;
+    }
+  }
+
+  Future<void> applePhase() async {
+    final indices = pending();
+    if (indices.isEmpty) return;
+    try {
+      final translated = await translateTextBatch(
+        const AppleSystemTranslator().call,
+        TranslationRequest(
+          texts: [for (final i in indices) texts[i]],
+          source: source,
+          target: target,
+        ),
+      );
+      if (translated.length != indices.length) {
+        throw const TranslationException(TranslationFailure.invalidResponse);
+      }
+      for (var i = 0; i < indices.length; i++) {
+        results[indices[i]] = (text: translated[i], engine: _Engine.apple);
+      }
+    } catch (error) {
+      firstError ??= error;
+    }
   }
 
   if (appleIndex == -1) {
     await rustPhase(chain, spread: true);
   } else {
     await rustPhase(chain.sublist(0, appleIndex), spread: true);
-    await resolve(
-      (pending) => translateTextBatch(
-        const AppleSystemTranslator().call,
-        TranslationRequest(texts: pending, source: source, target: target),
-      ),
-    );
+    await applePhase();
     await rustPhase(chain.sublist(appleIndex + 1), spread: false);
   }
   if (results.every((result) => result == null)) {

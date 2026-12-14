@@ -12,7 +12,17 @@ pub(super) async fn translate(params: Value) -> Value {
             return failure("INVALID_ARGUMENT", "invalid translation plan", false);
         };
         return match translator.translate_plan(&plan).await {
-            Ok(texts) => crate::service::envelope(json!({ "texts": texts })),
+            Ok(fields) => {
+                let providers: Vec<Option<usize>> = fields
+                    .iter()
+                    .map(|field| field.as_ref().and_then(|(_, provider)| *provider))
+                    .collect();
+                let texts: Vec<Option<String>> = fields
+                    .into_iter()
+                    .map(|field| field.map(|(text, _)| text))
+                    .collect();
+                crate::service::envelope(json!({ "texts": texts, "providers": providers }))
+            }
             Err(error) => translation_error(error),
         };
     }
