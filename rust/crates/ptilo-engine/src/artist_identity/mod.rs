@@ -1,13 +1,20 @@
-//! Unified artist identity across sites (ADR-0026).
+//! Unified artist identity across sites (ADR-0026 + cross-platform persistence).
 //!
-//! Framework-free: parses workspace IDs into `SourceHandle`s and derives
-//! cross-site links (with confidence) from creator links / wiki URLs.
+//! Framework-free: parses workspace IDs into `SourceHandle`s, extracts
+//! multi-platform identities (`PlatformIdentity`) from creator links / artist
+//! URLs / wiki bios / Pixiv profiles / post sources, fetches remote artist
+//! records when available, and persists all collected platform IDs in SQLite
+//! independently of follow state.
+
+pub mod extract;
+pub mod remote;
+pub mod store;
 
 use ptilo_contracts::PtiloError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-const PAWCHIVE_FAMILY: &[&str] = &["pawchive", "pawarchive", "kemono", "coomer"];
+pub const PAWCHIVE_FAMILY: &[&str] = &["pawchive", "pawarchive", "kemono", "coomer"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -69,6 +76,68 @@ pub struct ArtistIdentity {
     pub handles: Vec<SourceHandle>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformIdentity {
+    pub platform: String,
+    #[serde(default)]
+    pub service: String,
+    pub native_id: String,
+    pub handle_kind: String,
+    #[serde(default)]
+    pub workspace_id: String,
+    #[serde(default)]
+    pub profile_url: String,
+    #[serde(default)]
+    pub display_label: String,
+    pub confidence: f32,
+    pub link_origin: String,
+    #[serde(default = "default_true")]
+    pub is_active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistIdentityRecord {
+    pub identity_id: String,
+    pub display_name: String,
+    pub primary: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pixiv_user_id: Option<String>,
+    pub bio: String,
+    pub bio_markdown: String,
+    pub avatar_url: String,
+    pub banner_url: String,
+    pub aliases: Vec<String>,
+    pub raw_urls: Vec<String>,
+    pub source_meta: Value,
+    pub platform_ids: Vec<PlatformIdentity>,
+    pub handles: Vec<Value>,
+    pub fetched_from_remote: bool,
+    pub updated_at: i64,
+}
+
+pub fn pixiv_uid_from_platform_ids(platforms: &[PlatformIdentity]) -> Option<String> {
+    let best_active = platforms
+        .iter()
+        .filter(|p| {
+            p.platform == "pixiv" && p.is_active && extract::is_ascii_positive_digits(&p.native_id)
+        })
+        .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
+    if let Some(p) = best_active {
+        return Some(p.native_id.clone());
+    }
+    platforms
+        .iter()
+        .filter(|p| p.platform == "pixiv" && extract::is_ascii_positive_digits(&p.native_id))
+        .max_by(|a, b| a.confidence.total_cmp(&b.confidence))
+        .map(|p| p.native_id.clone())
+}
+
 fn primary(engine: &str, kind: HandleKind, id: &str, service: Option<&str>) -> SourceHandle {
     SourceHandle {
         engine: engine.to_ascii_lowercase(),
@@ -99,12 +168,12 @@ pub fn parse_workspace_id(raw: &str) -> Result<SourceHandle, PtiloError> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(bad)?;
-    if PAWCHIVE_FAMILY.contains(&engine.to_ascii_lowercase().as_str()) {
-        if let Some((service, id)) = tail.split_once(':') {
-            if !service.is_empty() && !id.is_empty() {
-                return Ok(primary(engine, HandleKind::Creator, id, Some(service)));
-            }
-        }
+    if PAWCHIVE_FAMILY.contains(&engine.to_ascii_lowercase().as_str())
+        && let Some((service, id)) = tail.split_once(':')
+        && !service.is_empty()
+        && !id.is_empty()
+    {
+        return Ok(primary(engine, HandleKind::Creator, id, Some(service)));
     }
     Ok(primary(engine, HandleKind::Tag, tail, None))
 }
@@ -198,7 +267,7 @@ pub fn resolve(
     })
 }
 
-/// `artist.resolve` RPC: `{ workspaceId, displayName?, links?: [url|{url}] }`.
+/// Pure stateless `artist.resolve` fallback (kept for offline unit tests).
 pub fn rpc_resolve(params: &Value) -> Result<Value, PtiloError> {
     let id = params
         .get("workspaceId")

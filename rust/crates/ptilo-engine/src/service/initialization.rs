@@ -23,6 +23,32 @@ impl VendorPixivService {
         ))
     }
 
+    pub fn with_local_engine(local: LocalEngine) -> Self {
+        Self::with_config(local, Config::default(), ClientConfig::default())
+    }
+
+    pub fn with_freya_layout(layout: &freya_core::FreyaLayout) -> Result<Self, PtiloError> {
+        let local = LocalEngine::open_with_paths(
+            &layout.ptilo_rust_db_path(),
+            &layout.shared_ptilo_dictionaries_dir(),
+            &layout.ptilo_tag_user_db_path(),
+            &layout.ptilo_agent_ops_db_path(),
+        )?;
+        Ok(Self::with_config(
+            local,
+            Config::default(),
+            ClientConfig::default(),
+        ))
+    }
+
+    pub fn with_in_memory() -> Result<Self, PtiloError> {
+        Ok(Self::with_config(
+            LocalEngine::open_in_memory()?,
+            Config::default(),
+            ClientConfig::default(),
+        ))
+    }
+
     pub fn with_proxy(proxy_url: Option<String>) -> Self {
         let client_config = ClientConfig {
             proxy: proxy_url,

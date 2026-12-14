@@ -636,6 +636,24 @@ pub fn try_dispatch_source_and_search(
         }
         "source_follow.add" => {
             let key = upsert_local_source_follow(conn, params, now_ms)?;
+            if let Ok(primary) = crate::artist_identity::parse_workspace_id(&key) {
+                let name = params
+                    .get("artistName")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let (mut patch, pids) =
+                    crate::artist_identity::store::collect_platform_ids_from_params(
+                        params, &primary,
+                    );
+                if patch.avatar_url.is_empty()
+                    && let Some(av) = params.get("avatarUrl").and_then(Value::as_str)
+                {
+                    patch.avatar_url = av.trim().to_string();
+                }
+                let _ = crate::artist_identity::store::upsert_artist_identity(
+                    conn, &primary, name, &patch, &pids, false, false, now_ms,
+                );
+            }
             json!({ "ok": true, "data": { "canonicalKey": key, "following": true } })
         }
         "source_follow.remove" => {

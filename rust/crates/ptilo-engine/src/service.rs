@@ -1,3 +1,4 @@
+mod artist_identity;
 mod bookmark_actions;
 mod bookmark_mirror_sync;
 mod download_paths;
@@ -720,6 +721,7 @@ impl VendorPixivService {
                 );
                 let (profile, profile_cached) = profile_res?;
                 let (illusts, illusts_cached) = illusts_res?;
+                self.record_pixiv_profile_identity(&profile);
                 let mut extra_urls = Vec::new();
                 if let Some(av) = profile.get("avatarUrl").and_then(Value::as_str) {
                     extra_urls.push(av.to_string());
@@ -759,6 +761,7 @@ impl VendorPixivService {
                         Ok(mapper::map_user_detail(&data))
                     })
                     .await?;
+                self.record_pixiv_profile_identity(&mapped);
                 Ok(envelope(mapped))
             }
             "user.illustrations" | "user.manga" => {
@@ -947,6 +950,15 @@ impl VendorPixivService {
                 self.cache
                     .invalidate_prefix(&format!("user:{user_id}:"))
                     .await;
+                let name = params
+                    .get("artistName")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let avatar = params
+                    .get("avatarUrl")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                self.record_follow_identity(&user_id.to_string(), name, avatar, params);
                 Ok(envelope(json!({ "userId": user_id, "followed": true })))
             }
             "user.unfollow" => {
@@ -974,7 +986,7 @@ impl VendorPixivService {
             | "novel.import_txt" | "download.novel" | "novel.series" | "download.novels" => {
                 self.dispatch_novel_actions(method, params).await
             }
-            "artist.resolve" => Ok(envelope(crate::artist_identity::rpc_resolve(params)?)),
+            "artist.resolve" => self.resolve_artist_identity(params).await,
             "artist.works" => Ok(envelope(crate::artist_works_rpc::rpc_works(params).await?)),
             "source.capabilities" => Ok(envelope(
                 crate::external_sites::source_capabilities::rpc_source_capabilities(params)?,

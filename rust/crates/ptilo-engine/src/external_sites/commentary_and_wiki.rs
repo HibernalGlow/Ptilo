@@ -252,11 +252,7 @@ pub fn parse_tags_metadata(engine: ExternalSiteEngine, raw: &Value) -> Vec<Exter
     };
     arr.iter()
         .filter_map(|v| {
-            let name = v
-                .get("name")
-                .and_then(Value::as_str)?
-                .trim()
-                .to_string();
+            let name = v.get("name").and_then(Value::as_str)?.trim().to_string();
             if name.is_empty() {
                 return None;
             }
@@ -304,8 +300,7 @@ pub async fn fetch_tags_metadata(
         ExternalSiteEngine::Danbooru => {
             for chunk in clean.chunks(80) {
                 let joined = chunk.join(",");
-                let enc: String =
-                    url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
+                let enc: String = url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
                 let url = format!(
                     "{base}/tags.json?search[name_comma]={enc}&limit={}",
                     chunk.len().min(100)
@@ -319,8 +314,7 @@ pub async fn fetch_tags_metadata(
             let client = build_http_client(&creds.proxy_url, 15)?;
             for chunk in clean.chunks(80) {
                 let joined = chunk.join(",");
-                let enc: String =
-                    url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
+                let enc: String = url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
                 let url = format!(
                     "{base}/tags.json?search[name_comma]={enc}&limit={}",
                     chunk.len().min(100)
@@ -340,8 +334,7 @@ pub async fn fetch_tags_metadata(
         ExternalSiteEngine::Gelbooru => {
             for chunk in clean.chunks(60) {
                 let joined = chunk.join(" ");
-                let enc: String =
-                    url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
+                let enc: String = url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();
                 let url = format!(
                     "{base}/index.php?page=dapi&s=tag&q=index&json=1&names={enc}&limit={}",
                     chunk.len().min(100)
@@ -358,7 +351,9 @@ pub async fn fetch_tags_metadata(
                 let url = format!("{base}/tag.json?name={enc}&limit=5");
                 if let Ok(raw) = super::classic_booru::get_json(engine, &url, creds).await {
                     let parsed = parse_tags_metadata(engine, &raw);
-                    if let Some(exact) = parsed.into_iter().find(|m| m.name.eq_ignore_ascii_case(tag))
+                    if let Some(exact) = parsed
+                        .into_iter()
+                        .find(|m| m.name.eq_ignore_ascii_case(tag))
                     {
                         out.push(exact);
                     }
