@@ -9,7 +9,9 @@ PtiloArtworkItem ptiloBookmarkRowToArtwork(
   ColorScheme scheme, {
   String fallbackSourceId = '',
 }) {
-  final id = (row['workId'] ?? row['nativeId'] ?? row['targetId'] ?? row['id'] ?? '0').toString();
+  final id =
+      (row['workId'] ?? row['nativeId'] ?? row['targetId'] ?? row['id'] ?? '0')
+          .toString();
   final title = (row['title'] ?? 'Artwork #$id').toString();
   final artistId =
       (row['authorId'] ?? row['artistId'] ?? row['authorTag'] ?? '0')
@@ -60,8 +62,8 @@ PtiloArtworkItem ptiloBookmarkRowToArtwork(
           url,
     },
     tags: tags,
-    width: (row['width'] as num?)?.toInt() ?? 900,
-    height: (row['height'] as num?)?.toInt() ?? 1200,
+    width: (row['width'] as num?)?.toInt() ?? 0,
+    height: (row['height'] as num?)?.toInt() ?? 0,
     pageCount: (row['pageCount'] as num?)?.toInt() ?? 1,
     bookmarkCount:
         ((row['totalBookmarks'] ?? row['favoriteCount']) as num?)?.toInt() ?? 0,
