@@ -134,6 +134,14 @@ const String kPtiloDetailSwipeSwitchArtworkKey =
 bool loadPtiloDetailSwipeSwitchArtwork(PtiloSettingsStore? store) =>
     store?.boolValue(kPtiloDetailSwipeSwitchArtworkKey, false) ?? false;
 
+/// 详情页标签卡是否默认按词典分类分组展示（默认开启）。
+const String kPtiloDetailTagsGroupByCategoryKey =
+    'appearance.detailTagsGroupByCategory';
+
+/// 读取详情页标签卡默认分类分组开关（默认开启）。
+bool loadPtiloDetailTagsGroupByCategory(PtiloSettingsStore? store) =>
+    store?.boolValue(kPtiloDetailTagsGroupByCategoryKey, true) ?? true;
+
 /// 多图轮播是否启用按滑动距离连续翻多页（默认关闭，滑动一整屏最多翻 1 张）。
 const String kPtiloDetailCarouselDistancePagingKey =
     'appearance.detailCarouselDistancePaging';
