@@ -8,9 +8,9 @@ import 'translation/ptilo_detail_translation_scope.dart';
 import 'ptilo_detail_tabs_l10n.dart';
 
 import 'package:ptilo_flutter/core/ptilo_retained_surface.dart';
-import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_danmaku_overlay.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_comments_pane.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_dictionary_helper.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_settings_sheet.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_novel_inspector.dart';
@@ -19,7 +19,6 @@ import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_manga_series_workspace_host.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
-import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -50,7 +49,6 @@ class PtiloLiveDetailHost extends StatefulWidget {
     this.detailTabs = const <VenireSideDetailTab>[],
     this.detailTabLeading,
     this.detailStripKey,
-    this.showSingleDetailTab = false,
     this.activeDetailTabId,
     this.onSelectDetailTab,
     this.onCloseDetailTab,
@@ -99,7 +97,6 @@ class PtiloLiveDetailHost extends StatefulWidget {
   final List<VenireSideDetailTab> detailTabs;
   final Widget? detailTabLeading;
   final Key? detailStripKey;
-  final bool showSingleDetailTab;
   final String? activeDetailTabId;
   final ValueChanged<String>? onSelectDetailTab;
   final ValueChanged<String>? onCloseDetailTab;
@@ -135,6 +132,11 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   late int _activePage;
   int _artworkTransitionDirection = 1;
   int? _pendingSwitchDirection;
+  final PtiloDetailDictionaryCache _dictCache = PtiloDetailDictionaryCache();
+
+  void _onDictChanged() {
+    if (mounted) setState(() {});
+  }
 
   void _triggerSwitchPrevious() {
     _pendingSwitchDirection = -1;
@@ -229,6 +231,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     _activePage = widget.initialPage;
     _syncPresentationFromStore();
     widget.settingsStore?.addListener(_onSettingsChanged);
+    _dictCache.addListener(_onDictChanged);
     _loadDetail();
   }
 
@@ -262,6 +265,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final artwork = widget.artwork;
     final controller = widget.controller;
     controller.loadArtworkDetailExtras(artwork);
+    _dictCache.syncForArtwork(client: controller.client, artwork: artwork);
     // Recording notifies QuickReview listeners; defer it past the current
     // build so initState/didUpdateWidget never mark ancestors dirty mid-build.
     final page = _activePage;
@@ -284,6 +288,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   @override
   void dispose() {
     widget.settingsStore?.removeListener(_onSettingsChanged);
+    _dictCache
+      ..removeListener(_onDictChanged)
+      ..dispose();
     _commentController.dispose();
     super.dispose();
   }
@@ -353,7 +360,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
       if (store != null)
         VenireMoreMenuItem(
           key: const ValueKey('detail_more_open_live_settings'),
-          icon: Icons.tune_rounded,
+          icon: Icons.dock_rounded,
           label: '自定义详情页与工具区',
           detail: PtiloDetailContextIds.labelOf(widget.detailContextId),
           onPressed: () => _openCustomizeSheet(context),
@@ -407,6 +414,12 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         onPressed: () => _handleMoreAction('reverse_search'),
       ),
       VenireMoreMenuItem(
+        key: const ValueKey('ptilo_detail_more_organize_bookmark'),
+        icon: Icons.auto_fix_high_rounded,
+        label: context.t.ptilo.bookmark_org_menu_entry,
+        onPressed: () => _handleMoreAction('organize_bookmark'),
+      ),
+      VenireMoreMenuItem(
         icon: Icons.close_rounded,
         label: context.t.ptilo.detail_close,
         dividerBefore: true,
@@ -427,33 +440,18 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         widget.onHandoffToRossi?.call(art, page: _activePage);
       case 'danmaku_control':
         showPtiloDanmakuControlSheet(context, c);
-      case 'ai_compare':
-        final url = _activePage < pageUrls.length
-            ? pageUrls[_activePage]
-            : art.previewUrl;
-        showPtiloAiCompareDialog(
-          context,
-          title: art.displayTitle(c.translationStyle, c.translationEnabled),
-          originalUrl: url,
-          enhancedUrl: url,
-          client: c.client,
-          fallbackTopColor: art.topColor,
-          fallbackBottomColor: art.bottomColor,
-        );
-      case 'reverse_search':
-        showPtiloReverseSearchDialog(
-          context,
-          artworkTitle: art.title,
-          controller: c,
-          onOpenArtwork: (work) => widget.onOpenArtwork(work, page: 0),
-          authorName: art.artistName,
-          dimensions: '${art.width} × ${art.height}',
-          imageUrl: _activePage >= 0 && _activePage < pageUrls.length
-              ? pageUrls[_activePage]
-              : art.previewUrl,
-        );
       case 'close_detail':
         widget.onClose();
+      default:
+        ptiloDispatchDetailMoreDialogAction(
+          context,
+          action: action,
+          controller: c,
+          artwork: art,
+          pageUrls: pageUrls,
+          activePage: _activePage,
+          onOpenArtwork: widget.onOpenArtwork,
+        );
     }
   }
 
@@ -476,11 +474,11 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     final caption = ptiloDetailPlainCaption(
       extras?.cleanedCaption ?? detail?.caption ?? art.caption,
     );
-    final tagTranslations = <String, String>{
+    final tagTranslations = _dictCache.mergeWithNative({
       for (final tag in detail?.summary.tagDetails ?? const <PtiloWorkTag>[])
         if (tag.translatedName?.trim().isNotEmpty == true)
           tag.name: tag.translatedName!,
-    };
+    });
     final Widget detailPane;
     final strip = _buildTabStrip(context);
     final mode =
@@ -583,6 +581,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           onOpenCustomizeToolbar: store == null
               ? null
               : () => _openCustomizeSheet(context),
+          onOpenBookmarkOrganize: () => _handleMoreAction('organize_bookmark'),
           onClose: widget.onClose,
         ),
         onClose: widget.onClose,
@@ -725,12 +724,22 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           onOpenDanmakuControl: () => _handleMoreAction('danmaku_control'),
           onOpenAiCompare: () => _handleMoreAction('ai_compare'),
           onOpenReverseSearch: () => _handleMoreAction('reverse_search'),
+          onOpenBookmarkOrganize: () => _handleMoreAction('organize_bookmark'),
           onClose: widget.onClose,
         ),
       );
     }
 
-    return PtiloDetailTranslationScope(
+    return PtiloDetailDictionaryScope(
+      onInspectTag: (rawTag) => openPtiloDetailTagMeaningSheet(
+        context,
+        client: c.client,
+        artwork: art,
+        rawTag: rawTag,
+        settingsStore: widget.settingsStore,
+        cache: _dictCache,
+      ),
+      child: PtiloDetailTranslationScope(
       workKey: (art.sourceId, art.mediaType, art.id),
       client: c.client,
       settingsStore: widget.settingsStore,
@@ -861,6 +870,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
           );
         },
       ),
+      ),
     );
   }
 
@@ -868,54 +878,22 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
     BuildContext context, {
     required VenireSideDetailTab tab,
     required int index,
-  }) {
-    final total = widget.detailTabs.length;
-    final close = widget.onCloseDetailTab;
-    final closeOthers = widget.onCloseOtherDetailTabs;
-    final closeToRight = widget.onCloseDetailTabsToRight;
-    final closeAll = widget.onCloseAllDetailTabs;
-    final strings = context.detailStrings;
-    return [
-      if (close != null)
-        VenireSideDetailTabMenuAction(
-          id: 'close',
-          label: strings.tabClose,
-          icon: Icons.close_rounded,
-          onInvoke: () => close(tab.id),
-        ),
-      if (closeOthers != null && total > 1)
-        VenireSideDetailTabMenuAction(
-          id: 'close_others',
-          label: strings.tabCloseOthers,
-          icon: Icons.close_fullscreen_rounded,
-          dividerBefore: true,
-          onInvoke: () => closeOthers(tab.id),
-        ),
-      if (closeToRight != null && index < total - 1)
-        VenireSideDetailTabMenuAction(
-          id: 'close_right',
-          label: strings.tabCloseToRight,
-          icon: Icons.keyboard_tab_rounded,
-          onInvoke: () => closeToRight(tab.id),
-        ),
-      if (closeAll != null && total > 1)
-        VenireSideDetailTabMenuAction(
-          id: 'close_all',
-          label: strings.tabCloseAll,
-          icon: Icons.tab_unselected_rounded,
-          danger: true,
-          dividerBefore: true,
-          onInvoke: closeAll,
-        ),
-    ];
-  }
+  }) => ptiloBuildDetailTabMenuActions(
+    context,
+    tab: tab,
+    index: index,
+    total: widget.detailTabs.length,
+    close: widget.onCloseDetailTab,
+    closeOthers: widget.onCloseOtherDetailTabs,
+    closeToRight: widget.onCloseDetailTabsToRight,
+    closeAll: widget.onCloseAllDetailTabs,
+  );
 
   Widget? _buildTabStrip(BuildContext context) {
     final select = widget.onSelectDetailTab;
     final tabs = widget.detailTabs;
-    if (select == null ||
-        tabs.isEmpty ||
-        (tabs.length == 1 && !widget.showSingleDetailTab)) {
+    // 只有一个作品时不显示标签栏：单个标签没有切换价值，还额外占用图片空间。
+    if (select == null || tabs.length <= 1) {
       return null;
     }
     final cfg = _resolvedZoneConfig;
@@ -946,12 +924,16 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         if (widget.onCloseAllDetailTabs != null)
           IconButton(
             key: const ValueKey('ptilo_detail_close_all_tabs'),
-            tooltip: '${context.t.ptilo.detail_close} (${tabs.length})',
+            tooltip: tabs.length > 1
+                ? '${context.t.ptilo.detail_close} (${tabs.length})'
+                : context.t.ptilo.detail_close,
             onPressed: widget.onCloseAllDetailTabs,
-            icon: Badge.count(
-              count: tabs.length,
-              child: const GlyphIcon(AppGlyphs.close),
-            ),
+            icon: tabs.length > 1
+                ? Badge.count(
+                    count: tabs.length,
+                    child: const GlyphIcon(AppGlyphs.close),
+                  )
+                : const GlyphIcon(AppGlyphs.close),
           ),
       ],
     );

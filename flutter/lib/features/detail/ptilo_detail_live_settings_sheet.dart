@@ -168,7 +168,7 @@ class _PtiloDetailLiveSettingsBodyState
     PtiloDetailToolbarActionIds.layout => Icons.view_sidebar_rounded,
     PtiloDetailToolbarActionIds.danmaku => Icons.subtitles_rounded,
     PtiloDetailToolbarActionIds.close => Icons.close_rounded,
-    PtiloDetailToolbarActionIds.customize => Icons.tune_rounded,
+    PtiloDetailToolbarActionIds.customize => Icons.dock_rounded,
     _ => Icons.circle_outlined,
   };
 
@@ -211,7 +211,7 @@ class _PtiloDetailLiveSettingsBodyState
                       height: 34,
                       color: scheme.primaryContainer,
                       child: GlyphIcon(
-                        AppGlyphs.sliders,
+                        AppGlyphs.layoutTabs,
                         size: 17,
                         color: scheme.onPrimaryContainer,
                       ),

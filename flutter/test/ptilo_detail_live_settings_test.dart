@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_and_workspace_views.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_detail_illust_modes.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_live_host.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_presentation.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_detail_toolbar_config.dart';
+import 'package:ptilo_flutter/features/detail/ptilo_side_detail_settings.dart';
+import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_discover_view.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_media_preferences.dart';
@@ -391,6 +395,8 @@ void main() {
       -300,
       scrollable: settingsScroll,
     );
+    await tester.ensureVisible(clearOverrideBtn);
+    await _pumpSettings(tester);
     await tester.tap(clearOverrideBtn);
     await _pumpSettings(tester);
     expect(
@@ -736,5 +742,258 @@ void main() {
       store.stringValue(PtiloMediaPreferences.backendKey, ''),
       MediaPlayerBackendKind.fushi.name,
     );
+  });
+
+  testWidgets('详情自定义「图片交互」支持多图轮播距离翻页开关、阈值调节与恢复默认', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 860);
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(() {
+      controller.dispose();
+      store.dispose();
+    });
+
+    await tester.pumpWidget(
+      _buildHostApp(
+        artwork: PtiloWorkspaceController.catalog.first,
+        controller: controller,
+        store: store,
+        isPhone: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ptilo_detail_more_menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('detail_more_open_live_settings')),
+    );
+    await _pumpSettings(tester);
+
+    final settingsScroll = find
+        .descendant(
+          of: find.byKey(const ValueKey('ptilo_detail_live_settings_sheet')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final toggle = find.byKey(
+      const ValueKey('detail_live_carousel_distance_paging'),
+    );
+    final slider = find.byKey(
+      const ValueKey('detail_live_carousel_distance_threshold'),
+    );
+
+    await tester.scrollUntilVisible(toggle, 300, scrollable: settingsScroll);
+    await _pumpSettings(tester);
+    expect(toggle, findsOneWidget);
+    expect(slider, findsNothing);
+    expect(loadPtiloDetailCarouselSwipeConfig(store).distancePaging, isFalse);
+
+    await tester.tap(toggle);
+    await _pumpSettings(tester);
+    expect(
+      store.boolValue(kPtiloDetailCarouselDistancePagingKey, false),
+      isTrue,
+    );
+    expect(slider, findsOneWidget);
+
+    await tester.scrollUntilVisible(slider, 200, scrollable: settingsScroll);
+    await _pumpSettings(tester);
+    final sliderWidget = tester.widget<VenireSlider>(slider);
+    sliderWidget.onChanged!(25);
+    await _pumpSettings(tester);
+
+    final sideConfig = loadPtiloSideDetailConfig(store, tabsMinWidth: 640);
+    expect(sideConfig.carouselSwipe.distancePaging, isTrue);
+    expect(sideConfig.carouselSwipe.distanceThresholdPercent, 25);
+
+    final restoreBtn = find.byKey(const ValueKey('detail_live_preset_restore'));
+    // 「重置全局默认」只在全局作用域可用；先切回全局再重置。
+    final globalScope = find.byKey(const ValueKey('detail_scope_global'));
+    await tester.scrollUntilVisible(
+      globalScope,
+      -400,
+      scrollable: settingsScroll,
+    );
+    await _pumpSettings(tester);
+    await tester.tap(globalScope);
+    await _pumpSettings(tester);
+    await tester.scrollUntilVisible(
+      restoreBtn,
+      -400,
+      scrollable: settingsScroll,
+    );
+    await _pumpSettings(tester);
+    await tester.tap(restoreBtn);
+    await _pumpSettings(tester);
+    expect(
+      store.boolValue(kPtiloDetailCarouselDistancePagingKey, true),
+      isFalse,
+    );
+    expect(
+      store.intValue(kPtiloDetailCarouselDistanceThresholdPercentKey, 0),
+      35,
+    );
+  });
+
+  testWidgets('缩略条自定义弹窗同步支持轮播距离翻页开关、阈值调节与恢复默认', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 860);
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+          theme: VenireTheme.build(
+            brightness: Brightness.dark,
+            preset: VenirePalettePreset.ptiloSage,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: FilledButton(
+                  key: const ValueKey('open_thumb_customize'),
+                  onPressed: () =>
+                      showPtiloThumbnailBarCustomizeDialog(context, store),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('open_thumb_customize')));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(
+      const ValueKey('ptilo_detail_carousel_distance_paging_switch'),
+    );
+    final slider = find.byKey(
+      const ValueKey('ptilo_detail_carousel_distance_threshold_slider'),
+    );
+    await tester.ensureVisible(toggle);
+    expect(toggle, findsOneWidget);
+    expect(slider, findsNothing);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(
+      store.boolValue(kPtiloDetailCarouselDistancePagingKey, false),
+      isTrue,
+    );
+    expect(slider, findsOneWidget);
+
+    await tester.ensureVisible(slider);
+    tester.widget<VenireSlider>(slider).onChanged!(45);
+    await tester.pumpAndSettle();
+    expect(
+      loadPtiloDetailCarouselSwipeConfig(store).distanceThresholdPercent,
+      45,
+    );
+
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    expect(loadPtiloDetailCarouselSwipeConfig(store).distancePaging, isFalse);
+    expect(
+      loadPtiloDetailCarouselSwipeConfig(store).distanceThresholdPercent,
+      35,
+    );
+    expect(slider, findsNothing);
+  });
+
+  testWidgets('移动端 10 页多图详情默认滑一屏翻 1 张，开启距离翻页后实时连续翻多张', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 820);
+    addTearDown(tester.view.reset);
+
+    final client = PtiloCoreClient(transport: LoopbackPtiloTransport());
+    final controller = PtiloWorkspaceController(client: client);
+    final store = PtiloSettingsStore(client: client);
+    addTearDown(() {
+      controller.dispose();
+      store.dispose();
+    });
+
+    const tenPageArt = PtiloArtworkItem(
+      id: '9001',
+      title: '十页多图作品',
+      translatedTitle: '十页多图作品',
+      artistId: 'artist:maki',
+      artistName: '街子まき',
+      translatedArtistName: '街子まき',
+      width: 1000,
+      height: 1400,
+      pageCount: 10,
+      bookmarkCount: 1200,
+      totalViews: 5000,
+      tags: ['test'],
+      topColor: Colors.teal,
+      bottomColor: Colors.green,
+      artistStatus: ArtistStatusSnapshot(
+        state: ArtistRelationshipState.neutral,
+      ),
+    );
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+          theme: VenireTheme.build(
+            brightness: Brightness.light,
+            preset: VenirePalettePreset.ptiloSage,
+          ),
+          home: Scaffold(
+            body: PtiloIllustInspectorPane(
+              artwork: tenPageArt,
+              controller: controller,
+              settingsStore: store,
+              presentationStyle: PtiloDetailPresentationStyle.floatingCenter,
+              sidebarSide: PtiloDetailSidebarSide.right,
+              sidebarPinned: false,
+              isPhone: true,
+              onChangeStyle: (_, _) {},
+              onTogglePinned: () {},
+              onClose: () {},
+              onOpenArtwork: (_) {},
+              onOpenArtist: () {},
+              onOpenTagSearch: (_) {},
+              onOpenReader: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final pager = find.byKey(const ValueKey('ptilo_detail_media_pager'));
+    final width = tester.getSize(pager).width;
+    expect(find.text('1/10'), findsOneWidget);
+
+    await tester.drag(pager, Offset(-width, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('2/10'), findsOneWidget);
+
+    await store.setValues({
+      kPtiloDetailCarouselDistancePagingKey: true,
+      kPtiloDetailCarouselDistanceThresholdPercentKey: 25,
+    });
+    await tester.pumpAndSettle();
+
+    await tester.drag(pager, Offset(-width, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('6/10'), findsOneWidget);
   });
 }
