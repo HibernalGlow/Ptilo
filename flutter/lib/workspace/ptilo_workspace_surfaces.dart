@@ -19,7 +19,6 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
       'Main tab children (${children.length}) must match PtiloTab.values (${PtiloTab.values.length})',
     );
     return VenireRetainedTabSwitcher(
-      key: _mainTabsKey,
       index: _activeTab.index,
       reduceMotion: reduceMotion,
       children: [
@@ -169,15 +168,20 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
         detailZoneConfig.presentationStyle ==
             PtiloDetailPresentationStyle.sidePanel &&
         detailZoneConfig.sidebarPinned;
-    final mainFeedSurface = Semantics(
-      key: const ValueKey('main_feed'),
-      container: true,
-      explicitChildNodes: true,
-      child: VenirePredictiveBackContainer(
-        enabled: canPredictQuickTabBack,
-        predictiveEnabled: predictiveBackEnabled,
-        onBack: _backToPreviousTab,
-        child: baseContent,
+    // Move the semantics boundary with the retained tabs. Replacing it when
+    // opening the inspector would reparent every accessible feed control.
+    final mainFeedSurface = KeyedSubtree(
+      key: _mainTabsKey,
+      child: Semantics(
+        key: const ValueKey('main_feed'),
+        container: true,
+        explicitChildNodes: true,
+        child: VenirePredictiveBackContainer(
+          enabled: !_tabDetails.containsKey(activeTab) && canPredictQuickTabBack,
+          predictiveEnabled: predictiveBackEnabled,
+          onBack: _backToPreviousTab,
+          child: baseContent,
+        ),
       ),
     );
     // 在常规 build 阶段直接基于视口与侧栏宽度计算可用宽度，不再用 LayoutBuilder 包裹
@@ -313,7 +317,7 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
                     ? () => _stepTabDetail(entry.key, 1)
                     : null,
                 background: entry.key == activeTab
-                    ? baseContent
+                    ? mainFeedSurface
                     : const SizedBox.expand(),
                 onClose: () => _closeActiveTabDetail(entry.key),
                 onPinToBubble: () {
