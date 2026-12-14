@@ -45,6 +45,8 @@ class _PtiloRecommendedArtistsWidgetState
     extends State<PtiloRecommendedArtistsWidget> {
   static const String _styleSettingKey =
       'following.recommendedArtistsWidgetStyle';
+  static const String _collapseFollowedSettingKey =
+      'following.recommendedArtistsCollapseFollowed';
   static const VenireWidgetPlacement _defaultPlacement = VenireWidgetPlacement(
     id: PtiloFollowingWidgetIds.recommendedArtists,
     span: WidgetSpan.full4x1,
@@ -54,16 +56,54 @@ class _PtiloRecommendedArtistsWidgetState
   );
 
   bool _autoLoaded = false;
+  bool _collapseFollowed = true;
   VenireWidgetPlacement _placement = _defaultPlacement;
 
   @override
   void initState() {
     super.initState();
+    _collapseFollowed =
+        widget.settingsStore?.boolValue(_collapseFollowedSettingKey, true) ??
+        true;
+    widget.settingsStore?.addListener(_syncCollapseFollowed);
     if (widget.scope == null) {
       _loadSavedStyle();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAutoLoad());
   }
+
+  @override
+  void dispose() {
+    widget.settingsStore?.removeListener(_syncCollapseFollowed);
+    super.dispose();
+  }
+
+  void _syncCollapseFollowed() {
+    final next =
+        widget.settingsStore?.boolValue(_collapseFollowedSettingKey, true) ??
+        true;
+    if (!mounted || next == _collapseFollowed) return;
+    setState(() => _collapseFollowed = next);
+  }
+
+  void _toggleCollapseFollowed() {
+    final next = !_collapseFollowed;
+    setState(() => _collapseFollowed = next);
+    widget.settingsStore?.setValue(_collapseFollowedSettingKey, next);
+  }
+
+  String _artistIdOf(PtiloRecommendationSnapshot artist) {
+    final rawId = '${artist['id'] ?? ''}';
+    return rawId.startsWith('artist:') ? rawId : 'artist:$rawId';
+  }
+
+  String _artistNameOf(PtiloRecommendationSnapshot artist) {
+    final rawTitle = (artist['title'] as String?)?.trim() ?? '';
+    return rawTitle.isNotEmpty ? rawTitle : '#${artist['id'] ?? ''}';
+  }
+
+  String _artistAvatarOf(PtiloRecommendationSnapshot artist) =>
+      artist['previewUrl'] as String? ?? '';
 
   void _loadSavedStyle() {
     final raw = widget.settingsStore?.stringValue(_styleSettingKey, '') ?? '';
@@ -135,6 +175,11 @@ class _PtiloRecommendedArtistsWidgetState
       builder: (context, _) {
         final feed = c.recommendHistory.feed(PtiloRecommendationType.artist);
         final artists = feed.items;
+        final followedCount = artists
+            .where(
+              (artist) => c.followedArtistIds.contains(_artistIdOf(artist)),
+            )
+            .length;
         return VenireWidgetCardShell(
           cardKey: const ValueKey('following_widget_recommended_artists'),
           icon: Icons.people_outline_rounded,
@@ -159,6 +204,10 @@ class _PtiloRecommendedArtistsWidgetState
           extraTrailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (followedCount > 0) ...[
+                _buildCollapseButton(context),
+                const SizedBox(width: 4),
+              ],
               IconButton.filledTonal(
                 key: const ValueKey('following_recommended_artists_customize'),
                 visualDensity: VisualDensity.compact,
@@ -209,6 +258,7 @@ class _PtiloRecommendedArtistsWidgetState
             context,
             loading: feed.loading,
             artists: artists,
+            followedCount: followedCount,
             inBoard: inBoard,
             isAmbient: chromeMode == WidgetChromeMode.ambient,
             rows: scope?.effectiveSpan.rows ?? 1,
@@ -219,10 +269,38 @@ class _PtiloRecommendedArtistsWidgetState
     );
   }
 
+  Widget _buildCollapseButton(BuildContext context, {double size = 28}) {
+    final texts = context.t.ptilo;
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton.filledTonal(
+      key: const ValueKey('following_recommended_artists_collapse_toggle'),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: BoxConstraints.tightFor(width: size, height: size),
+      style: IconButton.styleFrom(
+        backgroundColor: _collapseFollowed
+            ? scheme.secondaryContainer
+            : scheme.surfaceContainerHigh,
+        foregroundColor: _collapseFollowed
+            ? scheme.onSecondaryContainer
+            : scheme.onSurfaceVariant,
+      ),
+      tooltip: _collapseFollowed
+          ? texts.recommend_artists_expand_followed
+          : texts.recommend_artists_collapse_followed,
+      onPressed: _toggleCollapseFollowed,
+      icon: GlyphIcon(
+        _collapseFollowed ? AppGlyphs.unfold : AppGlyphs.fold,
+        size: size >= 28 ? 15 : 14,
+      ),
+    );
+  }
+
   Widget _buildAmbientHeader(
     BuildContext context, {
     required bool loading,
     required int count,
+    required int followedCount,
     required M3EShapeKind resolvedShape,
   }) {
     final c = widget.controller;
@@ -251,6 +329,10 @@ class _PtiloRecommendedArtistsWidgetState
             ),
           ),
         ),
+        if (followedCount > 0) ...[
+          _buildCollapseButton(context, size: 26),
+          const SizedBox(width: 4),
+        ],
         IconButton(
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,
@@ -299,6 +381,7 @@ class _PtiloRecommendedArtistsWidgetState
     BuildContext context, {
     required bool loading,
     required List<PtiloRecommendationSnapshot> artists,
+    required int followedCount,
     required bool inBoard,
     required bool isAmbient,
     required int rows,
@@ -307,6 +390,17 @@ class _PtiloRecommendedArtistsWidgetState
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
     final texts = context.t.ptilo;
+    final followedArtists = <PtiloRecommendationSnapshot>[];
+    final otherArtists = <PtiloRecommendationSnapshot>[];
+    for (final artist in artists) {
+      if (c.followedArtistIds.contains(_artistIdOf(artist))) {
+        followedArtists.add(artist);
+      } else {
+        otherArtists.add(artist);
+      }
+    }
+    final collapseFollowed =
+        inBoard && _collapseFollowed && followedArtists.isNotEmpty;
 
     Widget content;
     if (loading && artists.isEmpty) {
@@ -345,8 +439,21 @@ class _PtiloRecommendedArtistsWidgetState
           ],
         ),
       );
+    } else if (collapseFollowed && otherArtists.isEmpty) {
+      content = Center(
+        child: Text(
+          texts.recommend_artists_all_followed,
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      );
     } else {
-      final visibleArtists = artists.take(12).toList(growable: false);
+      final visibleArtists = (collapseFollowed ? otherArtists : artists)
+          .take(12)
+          .toList(growable: false);
       if (inBoard && rows >= 2) {
         content = GridView.builder(
           scrollDirection: Axis.horizontal,
@@ -374,6 +481,20 @@ class _PtiloRecommendedArtistsWidgetState
       }
     }
 
+    if (collapseFollowed) {
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: content),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 32,
+            child: _buildFollowedRail(context, followedArtists),
+          ),
+        ],
+      );
+    }
+
     if (!isAmbient) return content;
 
     return Column(
@@ -383,11 +504,93 @@ class _PtiloRecommendedArtistsWidgetState
           context,
           loading: loading,
           count: artists.length,
+          followedCount: followedCount,
           resolvedShape: resolvedShape,
         ),
         const SizedBox(height: 8),
         if (inBoard) Expanded(child: content) else content,
       ],
+    );
+  }
+
+  Widget _buildFollowedRail(
+    BuildContext context,
+    List<PtiloRecommendationSnapshot> artists,
+  ) {
+    final c = widget.controller;
+    return ListView.separated(
+      key: const ValueKey('following_recommended_artists_followed_rail'),
+      scrollDirection: Axis.horizontal,
+      itemCount: artists.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 6),
+      itemBuilder: (context, index) {
+        final artist = artists[index];
+        final artistId = _artistIdOf(artist);
+        final artistName = _artistNameOf(artist);
+        final avatarUrl = _artistAvatarOf(artist);
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 156),
+          child: VenireAnimatedPill(
+            label: artistName,
+            selected: true,
+            minHeight: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            leading: ClipOval(
+              child: PtiloAvatarImage(
+                url: avatarUrl,
+                name: artistName,
+                client: c.client,
+                size: 20,
+              ),
+            ),
+            icon: Icons.check_rounded,
+            onTap: () => widget.onOpenArtist(artistId, artistName),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFollowButton(
+    BuildContext context, {
+    required String artistId,
+    required String artistName,
+    required String avatarUrl,
+    required bool isFollowed,
+  }) {
+    final c = widget.controller;
+    final texts = context.t.ptilo;
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: isFollowed
+          ? texts.artist_workspace_unfollow
+          : texts.artist_workspace_follow,
+      child: FilledButton.tonalIcon(
+        key: ValueKey('recommended_artist_follow_$artistId'),
+        style: FilledButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          minimumSize: const Size(0, 28),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const StadiumBorder(),
+          backgroundColor: isFollowed ? scheme.primaryContainer : null,
+          foregroundColor: isFollowed ? scheme.onPrimaryContainer : null,
+          textStyle: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        onPressed: () => c.toggleFollowArtist(
+          artistId,
+          artistName: artistName,
+          avatarUrl: avatarUrl,
+        ),
+        icon: GlyphIcon(
+          isFollowed ? AppGlyphs.check : AppGlyphs.personAdd,
+          size: 13,
+        ),
+        label: Text(
+          isFollowed ? texts.following : texts.recommend_artists_follow,
+        ),
+      ),
     );
   }
 
@@ -397,12 +600,10 @@ class _PtiloRecommendedArtistsWidgetState
   ) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
-    final rawId = '${artist['id'] ?? ''}';
-    final artistId = rawId.startsWith('artist:') ? rawId : 'artist:$rawId';
-    final artistName = (artist['title'] as String?)?.trim().isNotEmpty == true
-        ? (artist['title'] as String).trim()
-        : '#$rawId';
-    final avatarUrl = artist['previewUrl'] as String? ?? '';
+    final artistId = _artistIdOf(artist);
+    final artistName = _artistNameOf(artist);
+    final avatarUrl = _artistAvatarOf(artist);
+    final isFollowed = c.followedArtistIds.contains(artistId);
     final works = (artist['works'] as List<Object?>? ?? const [])
         .whereType<PtiloRecommendationSnapshot>()
         .toList(growable: false);
@@ -417,6 +618,24 @@ class _PtiloRecommendedArtistsWidgetState
           client: c.client,
           size: 28,
         ),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildFollowButton(
+            context,
+            artistId: artistId,
+            artistName: artistName,
+            avatarUrl: avatarUrl,
+            isFollowed: isFollowed,
+          ),
+          const SizedBox(width: 2),
+          GlyphIcon(
+            AppGlyphs.chevronForward,
+            size: 14,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
       ),
       onTapArtist: () => widget.onOpenArtist(artistId, artistName),
       onTapPreview: (workIdx) => widget.onOpenDetail(
