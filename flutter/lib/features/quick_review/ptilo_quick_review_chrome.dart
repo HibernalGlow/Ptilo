@@ -21,6 +21,7 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
     this.onBack,
     this.headerConfig,
     this.actionSpecs = const [],
+    this.fallbackOverflowActions = const [],
     this.onOpenCustomize,
   });
 
@@ -43,6 +44,7 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
   final VoidCallback? onBack;
   final PtiloTopBarZoneConfig? headerConfig;
   final List<PtiloHeaderActionSpec> actionSpecs;
+  final List<PtiloHeaderActionSpec> fallbackOverflowActions;
   final VoidCallback? onOpenCustomize;
 
   @override
@@ -219,6 +221,16 @@ class _QuickReviewExpressiveHeader extends StatelessWidget {
                         icon: VenireAutoGlyphIcon.fromIconData(isBubble
                               ? Icons.open_in_full_rounded
                               : Icons.picture_in_picture_alt_rounded),
+                      ),
+                  ],
+                  overflowMenuItems: [
+                    for (final extra in fallbackOverflowActions)
+                      VenireMoreMenuItem(
+                        key: extra.key,
+                        leading: extra.icon,
+                        label: extra.label,
+                        checked: extra.selected ? true : null,
+                        onPressed: extra.enabled ? extra.onPressed : null,
                       ),
                   ],
                 ),
