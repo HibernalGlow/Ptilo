@@ -49,6 +49,7 @@ dependencies:
   venire_search: any
   venire_media_player: any
   venire_media_ai: any
+  venire_assets: any
   prism_ui:
     path: ../../FlClash/plugins/prism_ui
 
@@ -59,29 +60,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  fonts:
-    - family: Pacifico-Regular
-      fonts:
-        - asset: asset/fonts/Pacifico-Regular.ttf
-    - family: JetBrainsMonoNL-Regular
-      fonts:
-        - asset: asset/fonts/JetBrainsMonoNL-Regular.ttf
   assets:
     - packages/ptilo_flutter/site_icons/
-    - path: asset/image/app_icon.ico
-      platforms: [windows, linux, macos]
-    - path: asset/image/app-icon.png
-    - path: asset/image/menu_bar_icon.png
-    - path: asset/image/error_image/404.png
-    - path: asset/image/bika_image/cat_forum.jpg
-    - path: asset/image/bika_image/cat_latest.jpg
-    - path: asset/image/bika_image/cat_leaderboard.jpg
-    - path: asset/image/bika_image/cat_random.jpg
-    - path: asset/image/assets/default_cover.png
-    - path: asset/image/processing_examples/trim_before.png
-    - path: asset/image/processing_examples/trim_after.png
-    - path: asset/image/processing_examples/denoise_before.png
-    - path: asset/image/processing_examples/denoise_after.png
-    - path: asset/tag_translation/etht.json.gz
-    - asset/fonts/LXGWWenKaiLite-Regular.ttf
-    - asset/fonts/LXGWWenKaiLite-OFL.txt

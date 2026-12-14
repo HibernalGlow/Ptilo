@@ -45,7 +45,7 @@ Future<void> setupPtiloStageGoldenEnv() async {
   LocaleSettings.setLocale(AppLocale.zhCn);
   await _loadFont('Roboto', ['Roboto-Regular.ttf']);
   await _loadFont('PtiloTestCJK', [
-    '/Users/glow/Base/Code/Freya/Venire/vendor/rossi/asset/fonts/LXGWWenKaiLite-Regular.ttf',
+    '/Users/glow/Base/Code/Freya/Venire/flutter/packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf',
   ]);
   await _loadFont('MaterialIcons', ['MaterialIcons-Regular.otf']);
 }
