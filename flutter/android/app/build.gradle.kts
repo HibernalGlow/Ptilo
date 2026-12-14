@@ -245,6 +245,13 @@ val ptiloMinSdk = checkNotNull(androidApp.defaultConfig.minSdk)
 val buildPtiloRust = tasks.register<Exec>("buildPtiloRust") {
     val script = ptiloRepo.file("tools/ptilo_native/build_android.sh").asFile
     inputs.file(script)
+    inputs.file(ptiloRepo.file("tools/ptilo_native/build_xsh_android.sh"))
+    inputs.files(fileTree(ptiloRepo.dir("vendor/xsh")) {
+        include("**/*.go", "go.mod", "go.sum")
+    })
+    inputs.files(fileTree(ptiloRepo.dir("core/venire_social_core")) {
+        include("**/*.rs", "Cargo.toml")
+    })
     inputs.files(fileTree(ptiloRepo.dir("vendor/ptilo/rust")) {
         include("**/*.rs", "**/Cargo.toml", "Cargo.lock", "**/*.sql")
         exclude("target/**")
