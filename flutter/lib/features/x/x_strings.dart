@@ -8,6 +8,11 @@ final class PtiloXStrings {
     required this.homeTab,
     required this.followingTab,
     required this.searchTab,
+    required this.searchPrompt,
+    required this.searchPromptBody,
+    required this.profileTitle,
+    required this.profileTimelineTitle,
+    required this.profileRefresh,
     required this.refreshCapabilities,
     required this.degradedTitle,
     required this.degradedBody,
@@ -85,6 +90,11 @@ final class PtiloXStrings {
   final String homeTab;
   final String followingTab;
   final String searchTab;
+  final String searchPrompt;
+  final String searchPromptBody;
+  final String profileTitle;
+  final String profileTimelineTitle;
+  final String profileRefresh;
   final String refreshCapabilities;
   final String degradedTitle;
   final String degradedBody;
@@ -172,10 +182,15 @@ final class PtiloXStrings {
 const _zhStrings = PtiloXStrings(
   title: 'X',
   subtitle: '社交会话与受控查询',
-  overviewTab: '会话与能力',
+  overviewTab: '我的主页',
   homeTab: '主页',
   followingTab: '正在关注',
   searchTab: '检索与动态',
+  searchPrompt: '搜索 X',
+  searchPromptBody: '输入关键词查找帖子或用户，也可以切换到用户动态并输入数字用户 ID。',
+  profileTitle: '我的主页',
+  profileTimelineTitle: '我的动态',
+  profileRefresh: '刷新我的动态',
   refreshCapabilities: '刷新状态',
   degradedTitle: 'X 在线后端当前已暂停',
   degradedBody: '在线传输层暂不可用。你仍可在此导入 Cookie Editor JSON、通过 WebDAV 同步加密会话或撤销本地凭据。',
@@ -250,10 +265,15 @@ const _zhStrings = PtiloXStrings(
 const _enStrings = PtiloXStrings(
   title: 'X',
   subtitle: 'Social session & controlled queries',
-  overviewTab: 'Session & status',
+  overviewTab: 'Profile',
   homeTab: 'Home',
   followingTab: 'Following',
   searchTab: 'Search & timeline',
+  searchPrompt: 'Search X',
+  searchPromptBody: 'Enter a keyword to find posts or people, or switch to Timeline and enter a numeric user ID.',
+  profileTitle: 'My profile',
+  profileTimelineTitle: 'My posts',
+  profileRefresh: 'Refresh my posts',
   refreshCapabilities: 'Refresh status',
   degradedTitle: 'X online backend is currently paused',
   degradedBody: 'Online transport is unavailable. You can still import Cookie Editor JSON, sync the encrypted session over WebDAV, or revoke local credentials.',

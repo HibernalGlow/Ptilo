@@ -32,10 +32,11 @@ Future<void> _selectMobileSection(WidgetTester tester, String label) async {
 Future<void> _pumpXPage(
   WidgetTester tester,
   XFixture fixture,
-  InMemoryXSecureStore store,
-) async {
+  InMemoryXSecureStore store, {
+  Size size = const Size(720, 1800),
+}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(720, 1800);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     TranslationProvider(
@@ -55,6 +56,197 @@ Future<void> _pumpXPage(
 }
 
 void main() {
+  for (final width in [360.0, 400.0, 1280.0]) {
+    testWidgets('search content remains reachable at $width pixels', (
+      tester,
+    ) async {
+      final fixture = XFixture(
+        authenticated: true,
+        available: true,
+        transport: 'twikit',
+      );
+      fixture.handlers['searchPosts'] = (_) => {
+        'items': [
+          {'id': 'responsive-post', 'text': 'Responsive search result'},
+        ],
+        'nextCursor': null,
+      };
+
+      await _pumpXPage(
+        tester,
+        fixture,
+        InMemoryXSecureStore(),
+        size: Size(width, 890),
+      );
+      await _selectMobileSection(tester, 'Search & timeline');
+      expect(
+        find.byKey(const ValueKey('x_search_mode_switch')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('x_search_query_input')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('x_search_query_input')),
+        'flutter',
+      );
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('x_search_submit_btn')));
+      await _settle(tester);
+      expect(find.text('Responsive search result'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('shows verified profile and loads its own timeline pages', (
+    tester,
+  ) async {
+    final fixture = XFixture(
+      authenticated: true,
+      available: true,
+      transport: 'twikit',
+    );
+    fixture.handlers['userTimeline'] = (params) {
+      expect(params['userId'], '1001');
+      if (params['cursor'] == 'profile-next') {
+        return {
+          'items': [
+            {'id': 'self-1', 'authorId': '1001', 'text': 'Own first post'},
+            {'id': 'self-2', 'authorId': '1001', 'text': 'Own second post'},
+            {
+              'id': 'self-1',
+              'authorId': '1001',
+              'text': 'Duplicate first post',
+            },
+          ],
+          'nextCursor': null,
+        };
+      }
+      return {
+        'items': [
+          {'id': 'self-1', 'authorId': '1001', 'text': 'Own first post'},
+        ],
+        'nextCursor': 'profile-next',
+      };
+    };
+
+    await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+    await _selectMobileSection(tester, 'Profile');
+
+    expect(find.byKey(const ValueKey('x_profile_title')), findsOneWidget);
+    expect(find.textContaining('@test_account'), findsWidgets);
+    expect(find.text('Fixture account'), findsOneWidget);
+    expect(find.text('Own first post'), findsOneWidget);
+    expect(find.byKey(const ValueKey('x_profile_load_more')), findsOneWidget);
+    expect(find.byKey(const ValueKey('x_import_session_btn')), findsOneWidget);
+
+    final more = find.byKey(const ValueKey('x_profile_load_more'));
+    await tester.ensureVisible(more);
+    await tester.tap(more);
+    await _settle(tester);
+    expect(find.text('Own second post'), findsOneWidget);
+    expect(find.text('Own first post'), findsOneWidget);
+    expect(find.text('Duplicate first post'), findsNothing);
+    expect(
+      fixture.calls.where((call) => call.$1 == 'userTimeline'),
+      hasLength(2),
+    );
+    expect(
+      fixture.calls.lastWhere((call) => call.$1 == 'userTimeline').$2['cursor'],
+      'profile-next',
+    );
+  });
+
+  testWidgets('profile request failure stays an error and can be retried', (
+    tester,
+  ) async {
+    final fixture = XFixture(
+      authenticated: true,
+      available: true,
+      transport: 'twikit',
+    );
+    var fail = true;
+    fixture.handlers['userTimeline'] = (_) {
+      if (fail) {
+        throw const PtiloBridgeError(
+          code: 'X_RATE_LIMITED',
+          message: 'rate limited',
+        );
+      }
+      return {'items': <XData>[], 'nextCursor': null};
+    };
+
+    await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+    await _selectMobileSection(tester, 'Profile');
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('x_error_message')), findsOneWidget);
+    expect(find.text('No results'), findsNothing);
+
+    fail = false;
+    await tester.tap(find.byKey(const ValueKey('x_profile_refresh')));
+    await _settle(tester);
+    expect(find.text('No results'), findsOneWidget);
+    expect(find.byKey(const ValueKey('x_error_message')), findsNothing);
+  });
+
+  testWidgets(
+    'unverified profile shows session recovery and no empty profile',
+    (tester) async {
+      final fixture = XFixture(available: true, transport: 'twikit');
+
+      await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+      await _selectMobileSection(tester, 'Profile');
+
+      expect(find.byKey(const ValueKey('x_profile_title')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('x_import_session_btn')),
+        findsOneWidget,
+      );
+      expect(fixture.calls.where((call) => call.$1 == 'userTimeline'), isEmpty);
+    },
+  );
+
+  testWidgets('editing a search clears its previous request error', (
+    tester,
+  ) async {
+    final fixture = XFixture(
+      authenticated: true,
+      available: true,
+      transport: 'twikit',
+    );
+    var fail = true;
+    fixture.handlers['searchPosts'] = (_) {
+      if (fail) {
+        throw const PtiloBridgeError(
+          code: 'X_RATE_LIMITED',
+          message: 'rate limited',
+        );
+      }
+      return {'items': <XData>[], 'nextCursor': null};
+    };
+
+    await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+    await _selectMobileSection(tester, 'Search & timeline');
+    final input = find.byKey(const ValueKey('x_search_query_input'));
+    await tester.enterText(input, 'first query');
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('x_search_submit_btn')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('x_error_message')), findsOneWidget);
+    expect(find.text('No results'), findsNothing);
+
+    fail = false;
+    await tester.enterText(input, 'second query');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('x_error_message')), findsNothing);
+    expect(find.text('Search X'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('x_search_submit_btn')));
+    await _settle(tester);
+    expect(find.text('No results'), findsOneWidget);
+    expect(find.byKey(const ValueKey('x_error_message')), findsNothing);
+  });
+
   testWidgets(
     'verified account loads Home, switches feed, and paginates per feed',
     (tester) async {
@@ -260,7 +452,7 @@ void main() {
       expect(find.textContaining('secret_ct0_888'), findsNothing);
       expect(find.byKey(const ValueKey('x_notice_message')), findsOneWidget);
       expect(find.byKey(const ValueKey('x_degraded_banner')), findsOneWidget);
-      await _selectMobileSection(tester, 'Session & status');
+      await _selectMobileSection(tester, 'Profile');
       final inputWidget = tester.widget<TextField>(inputFinder);
       expect(inputWidget.controller!.text, isEmpty);
       expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
@@ -373,7 +565,7 @@ void main() {
       return {'revoked': true};
     };
     await _pumpXPage(tester, fixture, store);
-    await _selectMobileSection(tester, 'Session & status');
+    await _selectMobileSection(tester, 'Profile');
 
     final pushBtn = find.byKey(const ValueKey('x_push_session_btn'));
     await tester.ensureVisible(pushBtn);
@@ -387,7 +579,7 @@ void main() {
     await _settle(tester);
     expect(fixture.calls.where((c) => c.$1 == 'session.pull'), hasLength(1));
 
-    await _selectMobileSection(tester, 'Session & status');
+    await _selectMobileSection(tester, 'Profile');
     final revokeBtn = find.byKey(const ValueKey('x_revoke_session_btn'));
     await tester.ensureVisible(revokeBtn);
     await tester.tap(revokeBtn);
@@ -450,6 +642,9 @@ void main() {
       expect(find.byKey(const ValueKey('x_degraded_banner')), findsNothing);
 
       await _selectMobileSection(tester, 'Search & timeline');
+
+      expect(find.text('Search X'), findsOneWidget);
+      expect(find.text('No results'), findsNothing);
 
       await tester.enterText(
         find.byKey(const ValueKey('x_search_query_input')),
@@ -625,7 +820,7 @@ void main() {
       hasLength(1),
     );
     expect(fixture.calls.where((c) => c.$1 == 'account'), hasLength(1));
-    await _selectMobileSection(tester, 'Session & status');
+    await _selectMobileSection(tester, 'Profile');
     expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
     expect(store.values['ptilo.x.session.v1'], isNotNull);
   });

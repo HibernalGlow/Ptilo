@@ -64,6 +64,11 @@ final class XFixture implements PtiloCoreTransport {
       'nextCursor': null,
       'source': 'x',
     };
+    handlers['userTimeline'] = (_) => {
+      'items': <XData>[],
+      'nextCursor': null,
+      'source': 'x',
+    };
     handlers['like'] = (_) => {'status': 'success'};
     handlers['unlike'] = (_) => {'status': 'success'};
     handlers['follow'] = (_) => {'status': 'success'};

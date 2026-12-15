@@ -63,6 +63,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
   _XSearchMode _searchMode = _XSearchMode.posts;
   List<Map<String, Object?>> _items = const [];
   String? _nextCursor;
+  bool _queryCompleted = false;
+  List<Map<String, Object?>> _profileItems = const [];
+  String? _profileCursor;
+  bool _profileLoaded = false;
   final Map<String, bool> _likedOverrides = <String, bool>{};
   final Map<String, bool> _followedOverrides = <String, bool>{};
   final Map<PtiloXSection, List<Map<String, Object?>>> _feedItems = {};
@@ -99,6 +103,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
     setState(() {
       _capabilities = caps;
       _sessionAccount = null;
+      _profileItems = const [];
+      _profileCursor = null;
+      _profileLoaded = false;
     });
     if (caps['authenticated'] != true) return null;
     final account = await _x.account();
@@ -126,6 +133,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
       if (code == 'X_AUTHENTICATION_REQUIRED') {
         _capabilities = caps;
         _sessionAccount = null;
+        _profileItems = const [];
+        _profileCursor = null;
+        _profileLoaded = false;
       }
     });
   }
@@ -364,6 +374,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
       setState(() {
         _items = const [];
         _nextCursor = null;
+        _profileItems = const [];
+        _profileCursor = null;
+        _profileLoaded = false;
         _feedItems.clear();
         _feedCursors.clear();
         _likedOverrides.clear();
@@ -446,6 +459,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
         !_feedItems.containsKey(section)) {
       unawaited(_loadFeed(section));
     }
+    if (section == PtiloXSection.account && _authenticated && !_profileLoaded) {
+      unawaited(_loadProfileTimeline());
+    }
   }
 
   Future<void> _runQuery({bool append = false}) async {
@@ -455,6 +471,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
       _busy = true;
       _errorCode = null;
       _notice = null;
+      _queryCompleted = false;
       if (!append) {
         _items = const [];
         _nextCursor = null;
@@ -475,6 +492,52 @@ class _PtiloXPageState extends State<PtiloXPage> {
       setState(() {
         _items = append ? [..._items, ...rawItems] : rawItems;
         _nextCursor = page['nextCursor'] as String?;
+        _queryCompleted = true;
+      });
+    } catch (e) {
+      await _recordError(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _loadProfileTimeline({bool append = false}) async {
+    final account = _sessionAccount;
+    if (account == null || !_available || !_cap('userTimeline') || _busy) {
+      return;
+    }
+    final userId = account['id']?.toString() ?? '';
+    if (userId.isEmpty) return;
+    final cursor = append ? _profileCursor : null;
+    if (append && (cursor == null || cursor.isEmpty)) return;
+    setState(() {
+      _busy = true;
+      _errorCode = null;
+      _notice = null;
+      if (!append) {
+        _profileItems = const [];
+        _profileCursor = null;
+      }
+    });
+    try {
+      final page = await _x.userTimeline(userId, cursor: cursor);
+      if (!mounted) return;
+      final rows = (page['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, Object?>.from(row))
+          .toList(growable: false);
+      setState(() {
+        final merged = <Map<String, Object?>>[];
+        final seenIds = <String>{};
+        for (final row in [if (append) ..._profileItems, ...rows]) {
+          final id = row['id']?.toString() ?? '';
+          if (id.isEmpty || seenIds.add(id)) {
+            merged.add(row);
+          }
+        }
+        _profileItems = merged;
+        _profileCursor = page['nextCursor'] as String?;
+        _profileLoaded = true;
       });
     } catch (e) {
       await _recordError(e);
@@ -980,6 +1043,98 @@ class _PtiloXPageState extends State<PtiloXPage> {
               _buildFeedbackBanner(context, s),
               SizedBox(height: gap * 1.5),
             ],
+            if (_sessionAccount != null) ...[
+              _buildSurfaceCard(
+                context,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if ((_sessionAccount!['profileImageUrl'] as String?)
+                        case final String avatar when avatar.isNotEmpty)
+                      Padding(
+                        padding: EdgeInsets.only(right: gap * 1.5),
+                        child: ClipOval(
+                          child: SizedBox.square(
+                            dimension: 56,
+                            child: PtiloAsyncImage(
+                              url: avatar,
+                              client: widget.client,
+                              isThumbnail: true,
+                              fallbackIcon: Icons.person_outline_rounded,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: gap / 2,
+                        children: [
+                          Text(
+                            s.profileTitle,
+                            style: tt.titleMedium,
+                            key: const ValueKey('x_profile_title'),
+                          ),
+                          Text(
+                            '${_sessionAccount!['name'] ?? ''} '
+                            '(@${_sessionAccount!['handle'] ?? ''})',
+                            style: tt.bodyMedium,
+                            key: const ValueKey('x_profile_identity'),
+                          ),
+                          if ((_sessionAccount!['description'] as String?)
+                              case final String description
+                              when description.isNotEmpty)
+                            Text(description, style: tt.bodySmall),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: gap),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(s.profileTimelineTitle, style: tt.titleMedium),
+                  ),
+                  IconButton(
+                    key: const ValueKey('x_profile_refresh'),
+                    tooltip: s.profileRefresh,
+                    onPressed: _busy || !_cap('userTimeline')
+                        ? null
+                        : () => _loadProfileTimeline(),
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
+                ],
+              ),
+              if (!_cap('userTimeline'))
+                _buildSurfaceCard(
+                  context,
+                  child: Text(s.degradedSearchHint, style: tt.bodyMedium),
+                )
+              else if (_profileItems.isEmpty &&
+                  _profileLoaded &&
+                  !_busy &&
+                  _errorCode == null)
+                _buildSurfaceCard(
+                  context,
+                  child: Text(s.noResults, style: tt.bodyMedium),
+                )
+              else
+                for (final post in _profileItems) ...[
+                  _buildTimelinePostCard(context, s, post, gap),
+                  SizedBox(height: gap),
+                ],
+              if (_profileCursor != null && _profileCursor!.isNotEmpty)
+                OutlinedButton(
+                  key: const ValueKey('x_profile_load_more'),
+                  onPressed: _busy
+                      ? null
+                      : () => _loadProfileTimeline(append: true),
+                  child: Text(s.loadMoreButton),
+                ),
+              SizedBox(height: gap),
+            ],
             _buildSurfaceCard(
               context,
               child: Column(
@@ -1272,6 +1427,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
                       _searchMode = selection.first;
                       _items = const [];
                       _nextCursor = null;
+                      _queryCompleted = false;
+                      _errorCode = null;
+                      _notice = null;
                     }),
                   ),
                   TextField(
@@ -1286,6 +1444,13 @@ class _PtiloXPageState extends State<PtiloXPage> {
                       prefixIcon: const Icon(Icons.search_rounded),
                     ),
                     onSubmitted: (_) => _runQuery(),
+                    onChanged: (_) => setState(() {
+                      _items = const [];
+                      _nextCursor = null;
+                      _queryCompleted = false;
+                      _errorCode = null;
+                      _notice = null;
+                    }),
                   ),
                   ValueListenableBuilder<TextEditingValue>(
                     valueListenable: _queryInput,
@@ -1310,7 +1475,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
               ),
             ),
             SizedBox(height: gap * 1.5),
-            if (_items.isEmpty && onlineReady && !_busy)
+            if (_items.isEmpty && onlineReady && !_busy && _queryCompleted)
               Center(
                 child: Padding(
                   padding: EdgeInsets.all(gap * 2),
@@ -1320,6 +1485,23 @@ class _PtiloXPageState extends State<PtiloXPage> {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                ),
+              ),
+            if (_items.isEmpty && onlineReady && !_busy && !_queryCompleted)
+              _buildSurfaceCard(
+                context,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: gap,
+                  children: [
+                    Text(s.searchPrompt, style: tt.titleMedium),
+                    Text(
+                      s.searchPromptBody,
+                      style: tt.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             for (final item in _items) ...[
