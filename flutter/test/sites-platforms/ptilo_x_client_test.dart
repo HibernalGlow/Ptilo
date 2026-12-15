@@ -11,6 +11,8 @@ class _Transport implements PtiloCoreTransport {
   final requests = <(String, Map<String, Object?>)>[];
   String? code;
   Map<String, Object?>? responseData;
+  Map<String, Object?>? localSession;
+  bool migrationChecked = false;
   @override
   bool get isConnected => true;
   @override
@@ -26,6 +28,25 @@ class _Transport implements PtiloCoreTransport {
   ]) async {
     calls.add(method);
     requests.add((method, Map<String, Object?>.from(params)));
+    final localResponse = switch (method) {
+      'x.session.local.read' => {
+        'session': localSession,
+        'migrationChecked': localSession != null || migrationChecked,
+      },
+      'x.session.local.write' => {'written': true},
+      'x.session.local.delete' => {'deleted': true},
+      'x.session.local.mark-checked' => {'checked': true},
+      _ => null,
+    };
+    if (method == 'x.session.local.read') {
+      // Rust file state is modeled independently from the legacy secure store.
+    } else if (method == 'x.session.local.write') {
+      localSession = Map<String, Object?>.from(params);
+    } else if (method == 'x.session.local.delete') {
+      localSession = null;
+    } else if (method == 'x.session.local.mark-checked') {
+      migrationChecked = true;
+    }
     if (!method.startsWith('x.session.')) {
       expect(params.containsKey('browserJson'), false);
       expect(params.containsKey('key'), false);
@@ -40,6 +61,7 @@ class _Transport implements PtiloCoreTransport {
       result: {
         'ok': true,
         'data':
+            localResponse ??
             responseData ??
             {
               'sessionRef': 'opaque',
@@ -52,6 +74,28 @@ class _Transport implements PtiloCoreTransport {
 
 Matcher fails(String code) =>
     throwsA(isA<PtiloBridgeError>().having((e) => e.code, 'code', code));
+
+final class _RecordingSecureStore implements VenireSecureStore {
+  final values = <String, String>{};
+  var reads = 0;
+
+  @override
+  Future<String?> read(String key) async {
+    reads++;
+    return values[key];
+  }
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
+
 void main() {
   test(
     'X methods are Rust-only, propagate codes and never replay writes',
@@ -69,14 +113,9 @@ void main() {
         store: store,
       );
       await client.importBrowserJson('private browser export');
-      expect(
-        store.values.values.single,
-        isNot(contains('private browser export')),
-      );
-      expect(
-        base64Decode(jsonDecode(store.values.values.single)['key']),
-        hasLength(32),
-      );
+      expect(store.values, isEmpty);
+      expect(client, isNotNull);
+      expect(rust.localSession?['key'], isNotEmpty);
       await client.push();
       await client.pull();
       await client.restore();
@@ -100,6 +139,36 @@ void main() {
         expect(rust.calls.length, count + 1);
       }
       expect(kotlin.calls, isEmpty);
+      expect(store.values, isEmpty);
+    },
+  );
+
+  test(
+    'migrates the legacy secure-store session once into Rust storage',
+    () async {
+      final rust = _Transport();
+      final store = _RecordingSecureStore()
+        ..values['ptilo.x.session.v1'] = jsonEncode({
+          'key': 'legacy-key',
+          'envelope': {'ciphertext': 'legacy-envelope'},
+        });
+      final client = PtiloXClient(
+        PtiloCoreClient(transport: rust),
+        store: store,
+      );
+
+      expect(await client.restore(), true);
+      expect(rust.localSession?['key'], 'legacy-key');
+      expect(store.values, isEmpty);
+      final localReads = rust.calls
+          .where((method) => method == 'x.session.local.read')
+          .length;
+      expect(await client.restore(), true);
+      expect(
+        rust.calls.where((method) => method == 'x.session.local.read').length,
+        localReads + 1,
+      );
+      expect(store.reads, 1);
       expect(store.values, isEmpty);
     },
   );

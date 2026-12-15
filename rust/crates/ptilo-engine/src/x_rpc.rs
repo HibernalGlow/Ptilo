@@ -37,6 +37,14 @@ pub async fn dispatch_for_local<T: XTransport>(
     method: &str,
     params: Value,
 ) -> Value {
+    if method.starts_with("x.session.local.") {
+        return match local {
+            Some(local) => {
+                crate::x_session_storage::dispatch(local.database_path(), method, &params)
+            }
+            None => error_payload(XTransportError::SyncFailed),
+        };
+    }
     if method == "x.browser.profiles" {
         let listed = tokio::task::spawn_blocking(|| {
             let profiles = browser_cookies::list_browser_profiles()?;
@@ -314,6 +322,35 @@ mod tests {
         assert_eq!(
             run("x.like", p)["error"]["code"],
             "X_AUTHENTICATION_REQUIRED"
+        );
+    }
+
+    #[tokio::test]
+    async fn local_session_rpc_uses_the_initialized_freya_ptilo_path() {
+        let root = tempfile::tempdir().unwrap();
+        let db = root.path().join("projects/ptilo/database/ptilo_rust.db");
+        let engine = crate::VendorPixivService::with_db_path(&db).unwrap();
+        let x = new_production_x_service();
+        let session = json!({
+            "key":"fixture-local-key",
+            "envelope":{"version":1,"ciphertext":"fixture-sealed"}
+        });
+        let written = dispatch_for_local(
+            Some(&engine.local),
+            &x,
+            "x.session.local.write",
+            session.clone(),
+        )
+        .await;
+        assert_eq!(written["ok"], true);
+        let loaded =
+            dispatch_for_local(Some(&engine.local), &x, "x.session.local.read", json!({})).await;
+        assert_eq!(loaded["data"]["session"], session);
+        assert_eq!(loaded["data"]["migrationChecked"], true);
+        assert_eq!(
+            dispatch_for_local(Some(&engine.local), &x, "x.session.local.delete", json!({})).await
+                ["ok"],
+            true
         );
     }
 }

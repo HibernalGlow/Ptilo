@@ -26,64 +26,48 @@ class _XPrivatePlayback
       const [];
 }
 
-Future<void> _openXVideo(
-  BuildContext context,
-  Map<String, Object?> media,
-  String postId,
-) async {
-  final source = media['playbackUrl']?.toString().trim() ?? '';
+Widget _buildXVideoSurface(
+  BuildContext context, {
+  required String playbackUrl,
+  required String postId,
+  int pageIndex = 0,
+  bool compactControls = false,
+  VoidCallback? onFullscreenToggle,
+}) {
   final labels = context.t.ptilo;
-  if (source.isEmpty) return;
   final target = VideoPageTarget(
     sourcePath: 'X',
     entryName: postId,
-    pageIndex: 0,
-    progressKey: 'x-private-$postId-${media['playbackUrl'].hashCode}',
-    resolveDirectPath: () async => source,
+    pageIndex: pageIndex,
+    progressKey: 'x-private-$postId-$pageIndex-${playbackUrl.hashCode}',
+    resolveDirectPath: () async => playbackUrl,
     readBytes: () async => null,
   );
-  await showDialog<void>(
-    context: context,
-    builder: (dialogContext) => Dialog.fullscreen(
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text('X · ${labels.x_video_label}'),
-          actions: [
-            IconButton(
-              tooltip: MaterialLocalizations.of(dialogContext)
-                  .closeButtonTooltip,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              icon: const Icon(Icons.close_rounded),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: VideoPageSurface(
-            target: target,
-            labels: VideoLabels(
-              play: labels.x_video_play,
-              pause: labels.x_video_pause,
-              backward: labels.x_video_backward,
-              forward: labels.x_video_forward,
-              volume: labels.x_video_volume,
-              subtitles: labels.x_video_subtitles,
-              speed: labels.x_video_speed,
-              more: labels.x_video_more,
-              info: labels.x_video_info,
-              fullscreen: labels.x_video_fullscreen,
-              cannotPlay: labels.x_video_error,
-              retry: labels.x_video_retry,
-              buffering: labels.x_video_buffering,
-            ),
-            progressStore: const _XPrivatePlayback(),
-            historyStore: const _XPrivatePlayback(),
-            participatesInReaderBindings: false,
-            enableFramePreview: false,
-            enableKeyboardShortcuts: true,
-            reduceMotion: MediaQuery.disableAnimationsOf(dialogContext),
-          ),
-        ),
-      ),
+  return VideoPageSurface(
+    key: ValueKey('x_detail_video_${postId}_$pageIndex'),
+    target: target,
+    labels: VideoLabels(
+      play: labels.x_video_play,
+      pause: labels.x_video_pause,
+      backward: labels.x_video_backward,
+      forward: labels.x_video_forward,
+      volume: labels.x_video_volume,
+      subtitles: labels.x_video_subtitles,
+      speed: labels.x_video_speed,
+      more: labels.x_video_more,
+      info: labels.x_video_info,
+      fullscreen: labels.x_video_fullscreen,
+      cannotPlay: labels.x_video_error,
+      retry: labels.x_video_retry,
+      buffering: labels.x_video_buffering,
     ),
+    progressStore: const _XPrivatePlayback(),
+    historyStore: const _XPrivatePlayback(),
+    participatesInReaderBindings: false,
+    enableFramePreview: false,
+    enableKeyboardShortcuts: true,
+    compactControls: compactControls,
+    onFullscreenToggle: onFullscreenToggle,
+    reduceMotion: MediaQuery.disableAnimationsOf(context),
   );
 }

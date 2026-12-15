@@ -3,15 +3,30 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_bento_detail/venire_bento_detail.dart';
+import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_media_player/venire_media_player.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
 
-import '../../core/ptilo_x_client.dart';
 import '../../core/ptilo_async_image.dart';
+import '../../core/ptilo_x_client.dart';
 import '../../i18n/strings.g.dart';
+import '../../workspace/ptilo_workspace_controller.dart';
+import '../detail/ptilo_artist_and_tag_badges.dart';
+import '../detail/ptilo_detail_live_host.dart';
+import '../detail/ptilo_detail_presentation.dart';
+import '../detail/ptilo_detail_toolbar_config.dart';
+import '../discover/ptilo_masonry_grid.dart';
+import '../discover/ptilo_social_feed_layout.dart';
+import '../reader/ptilo_reader_handoff.dart';
+import '../settings/ptilo_settings_store.dart';
 import 'x_strings.dart';
 
 part 'ptilo_x_video.dart';
+part 'ptilo_x_work.dart';
+part 'ptilo_x_feed.dart';
+part 'ptilo_x_sections.dart';
 
 enum PtiloXSection { home, following, search, account }
 
@@ -27,14 +42,32 @@ class PtiloXPage extends StatefulWidget {
     super.key,
     required this.client,
     this.xClient,
+    this.workspaceController,
+    this.dispatcher,
+    this.embedded = false,
+    this.settingsStore,
     this.siteTitle,
     this.sidebar,
+    this.topBarBubble,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenLayoutPopover,
+    this.desktopMoreMenu,
   });
 
   final PtiloCoreClient client;
   final PtiloXClient? xClient;
+  final PtiloWorkspaceController? workspaceController;
+  final CapabilityDispatcher? dispatcher;
+  final bool embedded;
+  final PtiloSettingsStore? settingsStore;
   final Widget? siteTitle;
   final XSidebarBuilder? sidebar;
+  final Widget? topBarBubble;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final void Function([Rect? Function()? anchorOf])? onOpenLayoutPopover;
+  final Widget? desktopMoreMenu;
 
   @override
   State<PtiloXPage> createState() => _PtiloXPageState();
@@ -44,6 +77,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
   late final PtiloXClient _x = widget.xClient ?? PtiloXClient(widget.client);
   final _cookieInput = TextEditingController();
   final _queryInput = TextEditingController();
+  final BookmarkArtistCueStore _bookmarkCue = BookmarkArtistCueStore();
 
   PtiloXPayload? _capabilities;
   PtiloXPayload? _sessionAccount;
@@ -51,8 +85,22 @@ class _PtiloXPageState extends State<PtiloXPage> {
   String? _selectedProfileId;
   bool _busy = false;
   PtiloXSection _section = PtiloXSection.account;
+  _XViewMode _viewMode = _XViewMode.feed;
   String? _errorCode;
   String? _notice;
+
+  // 多标签作品详情状态（对齐 Telegram PtiloLiveDetailHost / PtiloDetailOverlayHost 逻辑）
+  List<_XWorkEntry> _works = const [];
+  String? _activeWorkId;
+  int _activeInitialPage = 0;
+  PtiloDetailPresentationStyle _presentationStyle =
+      PtiloDetailPresentationStyle.sidePanel;
+  PtiloDetailSidebarSide _sidebarSide = PtiloDetailSidebarSide.right;
+  bool _sidebarPinned = true;
+  double _sidebarWidth = 440;
+  bool _autoAdaptForNarrowWidth = true;
+  PtiloDetailPresentationStyle _narrowWidthFallbackStyle =
+      PtiloDetailPresentationStyle.floatingCenter;
 
   bool get _isDesktop =>
       !kIsWeb &&
@@ -61,15 +109,15 @@ class _PtiloXPageState extends State<PtiloXPage> {
           defaultTargetPlatform == TargetPlatform.linux);
 
   _XSearchMode _searchMode = _XSearchMode.posts;
-  List<Map<String, Object?>> _items = const [];
+  List<_XPostData> _items = const [];
   String? _nextCursor;
   bool _queryCompleted = false;
-  List<Map<String, Object?>> _profileItems = const [];
+  List<_XPostData> _profileItems = const [];
   String? _profileCursor;
   bool _profileLoaded = false;
   final Map<String, bool> _likedOverrides = <String, bool>{};
   final Map<String, bool> _followedOverrides = <String, bool>{};
-  final Map<PtiloXSection, List<Map<String, Object?>>> _feedItems = {};
+  final Map<PtiloXSection, List<_XPostData>> _feedItems = {};
   final Map<PtiloXSection, String?> _feedCursors = {};
 
   bool get _hasSession => _capabilities?['authenticated'] == true;
@@ -80,14 +128,175 @@ class _PtiloXPageState extends State<PtiloXPage> {
 
   bool _cap(String key) => _capabilities?[key] == true;
 
+  _XWorkEntry? get _activeWork {
+    if (_works.isEmpty) return null;
+    final id = _activeWorkId;
+    if (id != null) {
+      for (final entry in _works) {
+        if (_xPostId(entry.item) == id) return entry;
+      }
+    }
+    return _works.last;
+  }
+
+  void _syncDetailPresentation({bool notify = false}) {
+    final cfg = loadPtiloDetailCustomization(
+      widget.settingsStore,
+    ).resolveForContext(PtiloDetailContextIds.other);
+    void apply() {
+      _presentationStyle = cfg.presentationStyle;
+      _sidebarSide = cfg.sidebarSide;
+      _sidebarPinned = cfg.sidebarPinned;
+      _sidebarWidth = cfg.sidebarWidth.clamp(280.0, 820.0);
+      _autoAdaptForNarrowWidth = cfg.autoAdaptForNarrowWidth;
+      _narrowWidthFallbackStyle = cfg.narrowWidthFallbackStyle;
+    }
+
+    if (notify && mounted) {
+      setState(apply);
+    } else {
+      apply();
+    }
+  }
+
+  void _onSettingsChanged() => _syncDetailPresentation(notify: true);
+
+  void _setViewMode(_XViewMode mode) {
+    if (_viewMode == mode) return;
+    setState(() => _viewMode = mode);
+  }
+
+  void _openWork(
+    _XPostData item, {
+    int initialPage = 0,
+    List<_XPostData> pool = const [],
+  }) {
+    final id = _xPostId(item);
+    if (id.isEmpty) return;
+    final existingIdx = _works.indexWhere((e) => _xPostId(e.item) == id);
+    final entry = (item: item, pool: pool, initialPage: initialPage);
+    setState(() {
+      if (existingIdx >= 0) {
+        final next = List<_XWorkEntry>.of(_works);
+        next[existingIdx] = entry;
+        _works = next;
+      } else {
+        _works = [..._works, entry];
+      }
+      _activeWorkId = id;
+      _activeInitialPage = initialPage;
+    });
+  }
+
+  void _selectWorkTab(String id) {
+    final idx = _works.indexWhere((e) => _xPostId(e.item) == id);
+    if (idx < 0) return;
+    setState(() {
+      _activeWorkId = id;
+      _activeInitialPage = _works[idx].initialPage;
+    });
+  }
+
+  void _closeWorkTab(String id) {
+    final idx = _works.indexWhere((e) => _xPostId(e.item) == id);
+    if (idx < 0) return;
+    setState(() {
+      final next = List<_XWorkEntry>.of(_works)..removeAt(idx);
+      _works = next;
+      if (next.isEmpty) {
+        _activeWorkId = null;
+        _activeInitialPage = 0;
+      } else if (_activeWorkId == id) {
+        final fallback = next[(idx - 1).clamp(0, next.length - 1)];
+        _activeWorkId = _xPostId(fallback.item);
+        _activeInitialPage = fallback.initialPage;
+      }
+    });
+  }
+
+  void _reorderWorkTabs(int oldIndex, int newIndex) {
+    setState(() {
+      final next = List<_XWorkEntry>.of(_works);
+      final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
+      final item = next.removeAt(oldIndex);
+      next.insert(target, item);
+      _works = next;
+    });
+  }
+
+  void _closeAllWorkTabs() {
+    setState(() {
+      _works = const [];
+      _activeWorkId = null;
+      _activeInitialPage = 0;
+    });
+  }
+
+  void _switchRelativeWork(int delta) {
+    final current = _activeWork;
+    if (current == null || current.pool.length < 2) return;
+    final currentId = _xPostId(current.item);
+    final idx = current.pool.indexWhere((p) => _xPostId(p) == currentId);
+    if (idx < 0) return;
+    final nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= current.pool.length) return;
+    _openWork(current.pool[nextIdx], initialPage: 0, pool: current.pool);
+  }
+
+  void _handleChangeDetailStyle(
+    PtiloDetailPresentationStyle style,
+    PtiloDetailSidebarSide side,
+  ) {
+    setState(() {
+      _presentationStyle = style;
+      _sidebarSide = side;
+    });
+    final store = widget.settingsStore;
+    if (store != null) {
+      final current = loadPtiloDetailCustomization(store);
+      final next = current.updateEffectiveForContext(
+        PtiloDetailContextIds.other,
+        (c) => c.copyWith(presentationStyle: style, sidebarSide: side),
+      );
+      unawaited(savePtiloDetailCustomization(store, next));
+    }
+  }
+
+  void _handleToggleDetailPinned() {
+    final nextPinned = !_sidebarPinned;
+    setState(() => _sidebarPinned = nextPinned);
+    final store = widget.settingsStore;
+    if (store != null) {
+      final current = loadPtiloDetailCustomization(store);
+      final next = current.updateEffectiveForContext(
+        PtiloDetailContextIds.other,
+        (c) => c.copyWith(sidebarPinned: nextPinned),
+      );
+      unawaited(savePtiloDetailCustomization(store, next));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _syncDetailPresentation();
+    widget.settingsStore?.addListener(_onSettingsChanged);
     unawaited(_bootstrap());
   }
 
   @override
+  void didUpdateWidget(covariant PtiloXPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settingsStore != widget.settingsStore) {
+      oldWidget.settingsStore?.removeListener(_onSettingsChanged);
+      widget.settingsStore?.addListener(_onSettingsChanged);
+      _syncDetailPresentation();
+    }
+  }
+
+  @override
   void dispose() {
+    widget.settingsStore?.removeListener(_onSettingsChanged);
     _cookieInput.clear();
     _cookieInput.dispose();
     _queryInput.dispose();
@@ -123,9 +332,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
     if (code == 'X_AUTHENTICATION_REQUIRED') {
       try {
         caps = await _x.capabilities();
-      } catch (_) {
-        // Keep the last capability snapshot while the invalid session is cleared.
-      }
+      } catch (_) {}
     }
     if (!mounted) return;
     setState(() {
@@ -136,6 +343,8 @@ class _PtiloXPageState extends State<PtiloXPage> {
         _profileItems = const [];
         _profileCursor = null;
         _profileLoaded = false;
+        _works = const [];
+        _activeWorkId = null;
       }
     });
   }
@@ -148,9 +357,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
     try {
       try {
         await _x.restore();
-      } catch (_) {
-        // Keep local restore non-fatal so capability probing still runs.
-      }
+      } catch (_) {}
       try {
         await _refreshSessionStatus();
       } catch (e) {
@@ -381,6 +588,8 @@ class _PtiloXPageState extends State<PtiloXPage> {
         _feedCursors.clear();
         _likedOverrides.clear();
         _followedOverrides.clear();
+        _works = const [];
+        _activeWorkId = null;
         _notice = s.revokeSuccess;
       });
     } catch (e) {
@@ -433,13 +642,13 @@ class _PtiloXPageState extends State<PtiloXPage> {
           .toList(growable: false);
       setState(() {
         final existing = append
-            ? (_feedItems[section] ?? const <Map<String, Object?>>[])
-            : const <Map<String, Object?>>[];
-        final byId = <String, Map<String, Object?>>{
-          for (final row in existing) row['id']?.toString() ?? '': row,
+            ? (_feedItems[section] ?? const <_XPostData>[])
+            : const <_XPostData>[];
+        final byId = <String, _XPostData>{
+          for (final row in existing) _xPostId(row): row,
         };
         for (final row in rows) {
-          final id = row['id']?.toString() ?? '';
+          final id = _xPostId(row);
           if (id.isNotEmpty) byId[id] = row;
         }
         _feedItems[section] = byId.values.toList(growable: false);
@@ -527,10 +736,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
           .map((row) => Map<String, Object?>.from(row))
           .toList(growable: false);
       setState(() {
-        final merged = <Map<String, Object?>>[];
+        final merged = <_XPostData>[];
         final seenIds = <String>{};
         for (final row in [if (append) ..._profileItems, ...rows]) {
-          final id = row['id']?.toString() ?? '';
+          final id = _xPostId(row);
           if (id.isEmpty || seenIds.add(id)) {
             merged.add(row);
           }
@@ -582,269 +791,21 @@ class _PtiloXPageState extends State<PtiloXPage> {
     }
   }
 
-  bool _isLiked(Map<String, Object?> item) {
-    final id = item['id']?.toString() ?? '';
+  bool _isLiked(_XPostData item) {
+    final id = _xPostId(item);
     return _likedOverrides[id] ?? item['favorited'] == true;
   }
 
-  bool _isFollowed(Map<String, Object?> item) {
-    final id = item['id']?.toString() ?? '';
-    return _followedOverrides[id] ??
-        item['following'] == true || item['authorFollowing'] == true;
-  }
-
-  Widget _buildTimelineTab(
-    BuildContext context,
-    PtiloXStrings s,
-    double gap,
-    PtiloXSection feed,
-  ) {
-    final tt = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final rows = _feedItems[feed] ?? const <Map<String, Object?>>[];
-    final cursor = _feedCursors[feed];
-    final canLoad = _canLoadFeed(feed);
-    return ListView(
-      key: ValueKey('x_feed_${feed.name}'),
-      padding: EdgeInsets.all(gap * 2),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                feed == PtiloXSection.home ? s.homeTab : s.followingTab,
-                style: tt.headlineSmall,
-              ),
-            ),
-            IconButton(
-              key: ValueKey('x_feed_refresh_${feed.name}'),
-              tooltip: s.refreshCapabilities,
-              onPressed: _busy || !canLoad ? null : () => _loadFeed(feed),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
-        if (_sessionAccount != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Chip(
-              key: const ValueKey('x_auth_status_chip'),
-              avatar: const Icon(Icons.check_circle_outline_rounded, size: 18),
-              label: Text('@${_sessionAccount!['handle'] ?? ''}'),
-            ),
-          ),
-        if (_capabilities != null && !_available) ...[
-          _buildDegradedBanner(context, s, gap),
-          SizedBox(height: gap),
-        ],
-        if (_errorCode != null || _notice != null) ...[
-          _buildFeedbackBanner(context, s),
-          SizedBox(height: gap),
-        ],
-        if (!_authenticated)
-          _buildSurfaceCard(
-            context,
-            child: Text(s.signInRequiredFeedHint, style: tt.bodyMedium),
-          )
-        else if (!canLoad)
-          _buildSurfaceCard(
-            context,
-            child: Text(s.degradedSearchHint, style: tt.bodyMedium),
-          )
-        else if (rows.isEmpty && !_busy)
-          _buildSurfaceCard(
-            context,
-            child: Center(
-              child: Text(
-                s.noResults,
-                style: tt.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ),
-          )
-        else
-          for (final row in rows) ...[
-            _buildTimelinePostCard(context, s, row, gap),
-            SizedBox(height: gap),
-          ],
-        if (cursor != null && cursor.isNotEmpty)
-          OutlinedButton(
-            key: ValueKey('x_feed_more_${feed.name}'),
-            onPressed: _busy ? null : () => _loadFeed(feed, append: true),
-            child: Text(s.loadMoreButton),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildTimelinePostCard(
-    BuildContext context,
-    PtiloXStrings s,
-    Map<String, Object?> item,
-    double gap,
-  ) {
-    final tt = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final id = item['id']?.toString() ?? '';
+  bool _isFollowed(_XPostData item) {
     final authorId = item['authorId']?.toString() ?? '';
-    final handle = item['authorHandle']?.toString() ?? '';
-    final authorName = item['authorName']?.toString() ?? handle;
-    final avatar = item['authorAvatarUrl']?.toString() ?? '';
-    final text = item['text']?.toString() ?? '';
-    final liked = _isLiked(item);
-    final followed = _isFollowed(item);
-    final media = (item['media'] as List? ?? const [])
-        .whereType<Map>()
-        .map((entry) => Map<String, Object?>.from(entry))
-        .toList(growable: false);
-    return _buildSurfaceCard(
-      context,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: gap,
-        children: [
-          Row(
-            children: [
-              if (avatar.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(right: gap),
-                  child: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: scheme.surfaceContainerHighest,
-                    child: ClipOval(
-                      child: SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: PtiloAsyncImage(
-                          url: avatar,
-                          client: widget.client,
-                          isThumbnail: true,
-                          fallbackIcon: Icons.person_outline_rounded,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (authorName.isNotEmpty)
-                      Text(authorName, style: tt.titleSmall),
-                    if (handle.isNotEmpty)
-                      Text(
-                        '@${handle.replaceFirst(RegExp(r'^@'), '')}',
-                        style: tt.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (authorId.isNotEmpty)
-                TextButton(
-                  key: ValueKey('x_feed_follow_$authorId'),
-                  onPressed: !_canInteract || !_cap('follow')
-                      ? null
-                      : () => _performAction(
-                          followed
-                              ? PtiloXAction.unfollow
-                              : PtiloXAction.follow,
-                          authorId,
-                        ),
-                  child: Text(followed ? s.unfollowAction : s.followAction),
-                ),
-            ],
-          ),
-          if (text.isNotEmpty) SelectableText(text, style: tt.bodyMedium),
-          for (final entry in media)
-            if (entry['previewUrl'] case final String url when url.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: AspectRatio(
-                  aspectRatio: _mediaAspectRatio(entry),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      PtiloAsyncImage(
-                        url: url,
-                        client: widget.client,
-                        isThumbnail: true,
-                        fit: BoxFit.contain,
-                        fallbackTopColor: scheme.surfaceContainerHighest,
-                        fallbackBottomColor: scheme.surfaceContainerLow,
-                        fallbackIcon: Icons.image_not_supported_outlined,
-                      ),
-                      if (entry['kind'] == 'video' ||
-                          entry['kind'] == 'animated_gif') ...[
-                        Align(
-                          alignment: Alignment.center,
-                          child: IconButton(
-                            key: ValueKey(
-                              'x_video_play_${id}_${media.indexOf(entry)}',
-                            ),
-                            tooltip: context.t.ptilo.x_video_play,
-                            onPressed:
-                                (entry['playbackUrl'] as String?)?.isNotEmpty ==
-                                    true
-                                ? () => _openXVideo(context, entry, id)
-                                : null,
-                            icon: Icon(
-                              Icons.play_circle_fill_rounded,
-                              size: 56,
-                              color: scheme.onSurface.withValues(alpha: .88),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-          Row(
-            children: [
-              if (item['replyCount'] is num)
-                Text(
-                  '${item['replyCount']} ${s.replyLabel}',
-                  style: tt.labelMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              const Spacer(),
-              if (item['favoriteCount'] is num)
-                Padding(
-                  padding: EdgeInsets.only(right: gap),
-                  child: Text('${item['favoriteCount']}'),
-                ),
-              FilledButton.tonalIcon(
-                key: ValueKey('x_like_btn_$id'),
-                onPressed: !_canInteract || id.isEmpty || !_cap('like')
-                    ? null
-                    : () => _performAction(
-                        liked ? PtiloXAction.unlike : PtiloXAction.like,
-                        id,
-                      ),
-                icon: Icon(
-                  liked
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  size: 18,
-                ),
-                label: Text(liked ? s.unlikeAction : s.likeAction),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  double _mediaAspectRatio(Map<String, Object?> media) {
-    final width = media['width'];
-    final height = media['height'];
-    if (width is num && height is num && width > 0 && height > 0) {
-      return (width / height).clamp(.55, 1.9).toDouble();
+    final id = _xPostId(item);
+    if (authorId.isNotEmpty && _followedOverrides.containsKey(authorId)) {
+      return _followedOverrides[authorId]!;
     }
-    return 1.2;
+    if (id.isNotEmpty && _followedOverrides.containsKey(id)) {
+      return _followedOverrides[id]!;
+    }
+    return item['following'] == true || item['authorFollowing'] == true;
   }
 
   @override
@@ -855,12 +816,14 @@ class _PtiloXPageState extends State<PtiloXPage> {
       appBar: AppBar(
         title: widget.siteTitle ?? Text(s.title),
         actions: [
+          if (widget.topBarBubble != null) widget.topBarBubble!,
           IconButton(
             key: const ValueKey('x_refresh_capabilities_btn'),
             tooltip: s.refreshCapabilities,
             onPressed: _busy ? null : _refreshCapabilities,
             icon: const Icon(Icons.refresh_rounded),
           ),
+          if (widget.desktopMoreMenu != null) widget.desktopMoreMenu!,
         ],
       ),
       body: SafeArea(
@@ -921,700 +884,12 @@ class _PtiloXPageState extends State<PtiloXPage> {
     return Row(
       children: [
         if (widget.sidebar != null) widget.sidebar!(_section, _selectSection),
-        Expanded(key: const ValueKey('x-content'), child: content),
+        Expanded(
+          key: const ValueKey('x-content'),
+          child: _wrapWithWorkDetail(context, content),
+        ),
       ],
     );
   }
 
-  Widget _buildSurfaceCard(
-    BuildContext context, {
-    required Widget child,
-    Color? color,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final gap = CalmMetrics.of(context).compactRowVPadding;
-    return Material(
-      color: color ?? scheme.surfaceContainerLow,
-      shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(16)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(padding: EdgeInsets.all(gap * 2), child: child),
-    );
-  }
-
-  Widget _buildDegradedBanner(
-    BuildContext context,
-    PtiloXStrings s,
-    double gap,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    return _buildSurfaceCard(
-      context,
-      color: scheme.secondaryContainer,
-      child: Row(
-        key: const ValueKey('x_degraded_banner'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: gap * 1.5,
-        children: [
-          Icon(
-            Icons.pause_circle_outline_rounded,
-            color: scheme.onSecondaryContainer,
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: gap * 0.5,
-              children: [
-                Text(
-                  s.degradedTitle,
-                  style: tt.titleSmall?.copyWith(
-                    color: scheme.onSecondaryContainer,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  s.degradedBody,
-                  style: tt.bodyMedium?.copyWith(
-                    color: scheme.onSecondaryContainer,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFeedbackBanner(BuildContext context, PtiloXStrings s) {
-    final scheme = Theme.of(context).colorScheme;
-    if (_errorCode != null) {
-      return Semantics(
-        liveRegion: true,
-        child: _buildSurfaceCard(
-          context,
-          color: scheme.errorContainer,
-          child: Text(
-            s.errorForCode(_errorCode!),
-            key: const ValueKey('x_error_message'),
-            style: TextStyle(color: scheme.onErrorContainer),
-          ),
-        ),
-      );
-    }
-    if (_notice != null) {
-      return Semantics(
-        liveRegion: true,
-        child: _buildSurfaceCard(
-          context,
-          color: scheme.primaryContainer,
-          child: Text(
-            _notice!,
-            key: const ValueKey('x_notice_message'),
-            style: TextStyle(color: scheme.onPrimaryContainer),
-          ),
-        ),
-      );
-    }
-    return const SizedBox.shrink();
-  }
-
-  Widget _buildOverviewTab(BuildContext context, PtiloXStrings s, double gap) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final capabilities = [
-      (s.capSearchPosts, _cap('searchPosts')),
-      (s.capSearchUsers, _cap('searchUsers')),
-      (s.capUserTimeline, _cap('userTimeline')),
-      (s.capLike, _cap('like')),
-      (s.capFollow, _cap('follow')),
-    ];
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView(
-          padding: EdgeInsets.all(gap * 2),
-          children: [
-            if (_capabilities != null && !_available) ...[
-              _buildDegradedBanner(context, s, gap),
-              SizedBox(height: gap * 1.5),
-            ],
-            if (_errorCode != null || _notice != null) ...[
-              _buildFeedbackBanner(context, s),
-              SizedBox(height: gap * 1.5),
-            ],
-            if (_sessionAccount != null) ...[
-              _buildSurfaceCard(
-                context,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if ((_sessionAccount!['profileImageUrl'] as String?)
-                        case final String avatar when avatar.isNotEmpty)
-                      Padding(
-                        padding: EdgeInsets.only(right: gap * 1.5),
-                        child: ClipOval(
-                          child: SizedBox.square(
-                            dimension: 56,
-                            child: PtiloAsyncImage(
-                              url: avatar,
-                              client: widget.client,
-                              isThumbnail: true,
-                              fallbackIcon: Icons.person_outline_rounded,
-                            ),
-                          ),
-                        ),
-                      ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: gap / 2,
-                        children: [
-                          Text(
-                            s.profileTitle,
-                            style: tt.titleMedium,
-                            key: const ValueKey('x_profile_title'),
-                          ),
-                          Text(
-                            '${_sessionAccount!['name'] ?? ''} '
-                            '(@${_sessionAccount!['handle'] ?? ''})',
-                            style: tt.bodyMedium,
-                            key: const ValueKey('x_profile_identity'),
-                          ),
-                          if ((_sessionAccount!['description'] as String?)
-                              case final String description
-                              when description.isNotEmpty)
-                            Text(description, style: tt.bodySmall),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: gap),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(s.profileTimelineTitle, style: tt.titleMedium),
-                  ),
-                  IconButton(
-                    key: const ValueKey('x_profile_refresh'),
-                    tooltip: s.profileRefresh,
-                    onPressed: _busy || !_cap('userTimeline')
-                        ? null
-                        : () => _loadProfileTimeline(),
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
-              ),
-              if (!_cap('userTimeline'))
-                _buildSurfaceCard(
-                  context,
-                  child: Text(s.degradedSearchHint, style: tt.bodyMedium),
-                )
-              else if (_profileItems.isEmpty &&
-                  _profileLoaded &&
-                  !_busy &&
-                  _errorCode == null)
-                _buildSurfaceCard(
-                  context,
-                  child: Text(s.noResults, style: tt.bodyMedium),
-                )
-              else
-                for (final post in _profileItems) ...[
-                  _buildTimelinePostCard(context, s, post, gap),
-                  SizedBox(height: gap),
-                ],
-              if (_profileCursor != null && _profileCursor!.isNotEmpty)
-                OutlinedButton(
-                  key: const ValueKey('x_profile_load_more'),
-                  onPressed: _busy
-                      ? null
-                      : () => _loadProfileTimeline(append: true),
-                  child: Text(s.loadMoreButton),
-                ),
-              SizedBox(height: gap),
-            ],
-            _buildSurfaceCard(
-              context,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: gap,
-                children: [
-                  Text(s.sessionSectionTitle, style: tt.titleMedium),
-                  Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      Chip(
-                        key: const ValueKey('x_auth_status_chip'),
-                        avatar: Icon(
-                          _authenticated
-                              ? Icons.check_circle_outline_rounded
-                              : _hasSession
-                              ? Icons.sync_rounded
-                              : Icons.lock_outline_rounded,
-                          size: 18,
-                        ),
-                        label: Text(
-                          _authenticated
-                              ? s.sessionAuthenticated
-                              : _hasSession
-                              ? s.sessionNeedsVerification
-                              : s.sessionNotAuthenticated,
-                        ),
-                      ),
-                      Chip(
-                        key: const ValueKey('x_transport_chip'),
-                        label: Text('${s.transportLabel}: $_transport'),
-                      ),
-                    ],
-                  ),
-                  if (_sessionAccount != null)
-                    Text(
-                      '${s.accountLabel}: ${_sessionAccount!['name'] ?? ''} '
-                      '(@${_sessionAccount!['handle'] ?? ''})',
-                      key: const ValueKey('x_verified_account'),
-                      style: tt.bodyMedium,
-                    )
-                  else if (_hasSession)
-                    Text(
-                      s.sessionNeedsVerification,
-                      key: const ValueKey('x_account_unverified'),
-                      style: tt.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  Text(
-                    s.capabilitiesTitle,
-                    style: tt.labelLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      for (final (label, ok) in capabilities)
-                        Chip(
-                          avatar: Icon(
-                            ok ? Icons.check_rounded : Icons.block_rounded,
-                            size: 16,
-                            color: ok
-                                ? scheme.primary
-                                : scheme.onSurfaceVariant,
-                          ),
-                          label: Text(
-                            '$label · ${ok ? s.capAvailable : s.capUnavailable}',
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            if (_isDesktop) ...[
-              SizedBox(height: gap * 1.5),
-              _buildSurfaceCard(
-                context,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: gap * 1.5,
-                  children: [
-                    Text(s.browserLoginTitle, style: tt.titleMedium),
-                    Text(
-                      s.browserLoginNotice,
-                      style: tt.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (_browserProfiles.isNotEmpty)
-                      DropdownButtonFormField<String?>(
-                        key: const ValueKey('x_browser_profile_dropdown'),
-                        initialValue: _selectedProfileId,
-                        isExpanded: true,
-                        decoration: venireInputDecoration(context),
-                        items: [
-                          DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text(s.browserProfileAuto),
-                          ),
-                          for (final profile in _browserProfiles)
-                            DropdownMenuItem<String?>(
-                              value: profile['id']?.toString(),
-                              child: Text(
-                                profile['displayLabel']?.toString() ??
-                                    profile['id']?.toString() ??
-                                    '',
-                              ),
-                            ),
-                        ],
-                        onChanged: _busy
-                            ? null
-                            : (value) =>
-                                  setState(() => _selectedProfileId = value),
-                      ),
-                    Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: [
-                        OutlinedButton.icon(
-                          key: const ValueKey('x_open_browser_btn'),
-                          onPressed: _busy ? null : _openLoginInBrowser,
-                          icon: const Icon(Icons.open_in_browser_rounded),
-                          label: Text(s.openBrowserButton),
-                        ),
-                        FilledButton.icon(
-                          key: const ValueKey('x_import_from_browser_btn'),
-                          onPressed: _busy ? null : _importFromBrowser,
-                          icon: const Icon(Icons.auto_fix_high_rounded),
-                          label: Text(s.importFromBrowserButton),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            SizedBox(height: gap * 1.5),
-            _buildSurfaceCard(
-              context,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: gap * 1.5,
-                children: [
-                  Text(s.importTitle, style: tt.titleMedium),
-                  Text(
-                    s.importNotice,
-                    style: tt.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  TextField(
-                    key: const ValueKey('x_cookie_json_input'),
-                    controller: _cookieInput,
-                    enabled: !_busy,
-                    minLines: 2,
-                    maxLines: 4,
-                    enableIMEPersonalizedLearning: false,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: venireInputDecoration(
-                      context,
-                      labelText: s.importLabel,
-                      hintText: s.importHint,
-                    ),
-                  ),
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _cookieInput,
-                    builder: (_, value, child) => FilledButton(
-                      key: const ValueKey('x_import_session_btn'),
-                      onPressed: _busy || value.text.trim().isEmpty
-                          ? null
-                          : _importSession,
-                      child: child,
-                    ),
-                    child: Text(s.importButton),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: gap * 1.5),
-            _buildSurfaceCard(
-              context,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: gap * 1.5,
-                children: [
-                  Text(s.syncSectionTitle, style: tt.titleMedium),
-                  Text(
-                    s.syncNotice,
-                    style: tt.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Wrap(
-                    spacing: gap,
-                    runSpacing: gap,
-                    children: [
-                      FilledButton.tonalIcon(
-                        key: const ValueKey('x_push_session_btn'),
-                        onPressed: _busy || !_hasSession ? null : _pushSession,
-                        icon: const Icon(Icons.cloud_upload_outlined),
-                        label: Text(s.pushButton),
-                      ),
-                      FilledButton.tonalIcon(
-                        key: const ValueKey('x_pull_session_btn'),
-                        onPressed: _busy ? null : _pullSession,
-                        icon: const Icon(Icons.cloud_download_outlined),
-                        label: Text(s.pullButton),
-                      ),
-                      OutlinedButton.icon(
-                        key: const ValueKey('x_revoke_session_btn'),
-                        onPressed: _busy || !_hasSession
-                            ? null
-                            : _revokeSession,
-                        icon: const Icon(Icons.logout_rounded),
-                        label: Text(s.revokeButton),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchTab(BuildContext context, PtiloXStrings s, double gap) {
-    final tt = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final onlineReady = _available && _authenticated;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView(
-          padding: EdgeInsets.all(gap * 2),
-          children: [
-            if (!_available) ...[
-              _buildDegradedBanner(context, s, gap),
-              SizedBox(height: gap * 1.5),
-            ] else if (!_authenticated) ...[
-              _buildSurfaceCard(
-                context,
-                color: scheme.secondaryContainer,
-                child: Text(
-                  _hasSession
-                      ? s.sessionNeedsVerification
-                      : s.signInRequiredSearchHint,
-                  style: tt.bodyMedium?.copyWith(
-                    color: scheme.onSecondaryContainer,
-                  ),
-                ),
-              ),
-              SizedBox(height: gap * 1.5),
-            ],
-            if (_errorCode != null || _notice != null) ...[
-              _buildFeedbackBanner(context, s),
-              SizedBox(height: gap * 1.5),
-            ],
-            _buildSurfaceCard(
-              context,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: gap * 1.5,
-                children: [
-                  SegmentedButton<_XSearchMode>(
-                    key: const ValueKey('x_search_mode_switch'),
-                    segments: [
-                      ButtonSegment(
-                        value: _XSearchMode.posts,
-                        label: Text(s.searchPostsMode),
-                      ),
-                      ButtonSegment(
-                        value: _XSearchMode.users,
-                        label: Text(s.searchUsersMode),
-                      ),
-                      ButtonSegment(
-                        value: _XSearchMode.timeline,
-                        label: Text(s.userTimelineMode),
-                      ),
-                    ],
-                    selected: {_searchMode},
-                    onSelectionChanged: (selection) => setState(() {
-                      _searchMode = selection.first;
-                      _items = const [];
-                      _nextCursor = null;
-                      _queryCompleted = false;
-                      _errorCode = null;
-                      _notice = null;
-                    }),
-                  ),
-                  TextField(
-                    key: const ValueKey('x_search_query_input'),
-                    controller: _queryInput,
-                    enabled: onlineReady && !_busy,
-                    decoration: venireInputDecoration(
-                      context,
-                      labelText: _searchMode == _XSearchMode.timeline
-                          ? s.userIdLabel
-                          : s.searchQueryLabel,
-                      prefixIcon: const Icon(Icons.search_rounded),
-                    ),
-                    onSubmitted: (_) => _runQuery(),
-                    onChanged: (_) => setState(() {
-                      _items = const [];
-                      _nextCursor = null;
-                      _queryCompleted = false;
-                      _errorCode = null;
-                      _notice = null;
-                    }),
-                  ),
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _queryInput,
-                    builder: (_, value, child) => FilledButton(
-                      key: const ValueKey('x_search_submit_btn'),
-                      onPressed:
-                          _canRunCurrentQuery && value.text.trim().isNotEmpty
-                          ? () => _runQuery()
-                          : null,
-                      child: child,
-                    ),
-                    child: Text(s.searchButton),
-                  ),
-                  if (!_available)
-                    Text(
-                      s.degradedSearchHint,
-                      style: tt.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            SizedBox(height: gap * 1.5),
-            if (_items.isEmpty && onlineReady && !_busy && _queryCompleted)
-              Center(
-                child: Padding(
-                  padding: EdgeInsets.all(gap * 2),
-                  child: Text(
-                    s.noResults,
-                    style: tt.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            if (_items.isEmpty && onlineReady && !_busy && !_queryCompleted)
-              _buildSurfaceCard(
-                context,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: gap,
-                  children: [
-                    Text(s.searchPrompt, style: tt.titleMedium),
-                    Text(
-                      s.searchPromptBody,
-                      style: tt.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            for (final item in _items) ...[
-              _buildResultCard(context, s, item, gap),
-              SizedBox(height: gap),
-            ],
-            if (_nextCursor != null && _nextCursor!.isNotEmpty && onlineReady)
-              OutlinedButton(
-                key: const ValueKey('x_load_more_btn'),
-                onPressed: _busy ? null : () => _runQuery(append: true),
-                child: Text(s.loadMoreButton),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildResultCard(
-    BuildContext context,
-    PtiloXStrings s,
-    Map<String, Object?> item,
-    double gap,
-  ) {
-    final tt = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final id = item['id']?.toString() ?? '';
-    if (_searchMode == _XSearchMode.users) {
-      final handle = item['handle']?.toString() ?? '';
-      final name = item['name']?.toString() ?? handle;
-      final followed = _isFollowed(item);
-      return _buildSurfaceCard(
-        context,
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(name, style: tt.titleSmall),
-                  if (handle.isNotEmpty)
-                    Text(
-                      '@$handle',
-                      style: tt.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            TextButton(
-              key: ValueKey('x_view_timeline_btn_$id'),
-              onPressed: !_canInteract || id.isEmpty || !_cap('userTimeline')
-                  ? null
-                  : () {
-                      setState(() {
-                        _searchMode = _XSearchMode.timeline;
-                        _queryInput.text = id;
-                      });
-                      unawaited(_runQuery());
-                    },
-              child: Text(s.viewTimelineAction),
-            ),
-            FilledButton.tonal(
-              key: ValueKey('x_follow_btn_$id'),
-              onPressed: !_canInteract || id.isEmpty || !_cap('follow')
-                  ? null
-                  : () => _performAction(
-                      followed ? PtiloXAction.unfollow : PtiloXAction.follow,
-                      id,
-                    ),
-              child: Text(followed ? s.unfollowAction : s.followAction),
-            ),
-          ],
-        ),
-      );
-    }
-    final author =
-        item['authorHandle']?.toString() ?? item['authorId']?.toString() ?? '';
-    final text = item['text']?.toString() ?? '';
-    final liked = _isLiked(item);
-    return _buildSurfaceCard(
-      context,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: gap,
-        children: [
-          if (author.isNotEmpty)
-            Text(
-              author.startsWith('@') ? author : '@$author',
-              style: tt.labelLarge?.copyWith(color: scheme.primary),
-            ),
-          if (text.isNotEmpty) Text(text, style: tt.bodyMedium),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.tonalIcon(
-              key: ValueKey('x_like_btn_$id'),
-              onPressed: !_canInteract || id.isEmpty || !_cap('like')
-                  ? null
-                  : () => _performAction(
-                      liked ? PtiloXAction.unlike : PtiloXAction.like,
-                      id,
-                    ),
-              icon: Icon(
-                liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                size: 18,
-              ),
-              label: Text(liked ? s.unlikeAction : s.likeAction),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

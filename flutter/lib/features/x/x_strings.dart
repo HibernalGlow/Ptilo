@@ -82,6 +82,14 @@ final class PtiloXStrings {
     required this.errCancelled,
     required this.errUnsupported,
     required this.errGeneric,
+    required this.feedModeLabel,
+    required this.waterfallModeLabel,
+    required this.layoutDensityTooltip,
+    required this.repostLabel,
+    required this.expandTextLabel,
+    required this.collapseTextLabel,
+    required this.openDetailTooltip,
+    required this.noMediaWaterfallHint,
   });
 
   final String title;
@@ -164,6 +172,14 @@ final class PtiloXStrings {
   final String errCancelled;
   final String errUnsupported;
   final String errGeneric;
+  final String feedModeLabel;
+  final String waterfallModeLabel;
+  final String layoutDensityTooltip;
+  final String repostLabel;
+  final String expandTextLabel;
+  final String collapseTextLabel;
+  final String openDetailTooltip;
+  final String noMediaWaterfallHint;
 
   String errorForCode(String code) => switch (code) {
     'X_AUTHENTICATION_REQUIRED' => errAuthRequired,
@@ -260,6 +276,14 @@ const _zhStrings = PtiloXStrings(
   errCancelled: '请求已取消。',
   errUnsupported: '当前平台或阶段不支持该 X 操作。',
   errGeneric: 'X 请求未能完成，请检查当前能力与会话状态后重试。',
+  feedModeLabel: '信息流',
+  waterfallModeLabel: '瀑布流',
+  layoutDensityTooltip: '布局与密度',
+  repostLabel: '转发',
+  expandTextLabel: '展开全文',
+  collapseTextLabel: '收起',
+  openDetailTooltip: '查看详情',
+  noMediaWaterfallHint: '当前动态暂无图片或视频，已展示全部帖子卡片。',
 );
 
 const _enStrings = PtiloXStrings(
@@ -346,6 +370,14 @@ const _enStrings = PtiloXStrings(
   errUnsupported: 'This X operation is not supported on this platform.',
   errGeneric:
       'The X request could not be completed. Check status and try again.',
+  feedModeLabel: 'Feed',
+  waterfallModeLabel: 'Waterfall',
+  layoutDensityTooltip: 'Layout & density',
+  repostLabel: 'reposts',
+  expandTextLabel: 'Show full text',
+  collapseTextLabel: 'Show less',
+  openDetailTooltip: 'Open detail',
+  noMediaWaterfallHint: 'Showing all posts in waterfall layout.',
 );
 
 PtiloXStrings xStrings(BuildContext context) =>

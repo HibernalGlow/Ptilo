@@ -27,6 +27,8 @@ final class XFixture implements PtiloCoreTransport {
   XData? initialWorkspaces;
   final calls = <(String, XData)>[];
   final handlers = <String, FutureOr<XData> Function(XData)>{};
+  XData? storedSession;
+  bool legacyChecked = false;
   final fallback = LoopbackPtiloTransport();
   late final client = PtiloCoreClient(transport: this);
 
@@ -36,6 +38,22 @@ final class XFixture implements PtiloCoreTransport {
     String transport = 'disabled',
   }) {
     handlers['session.sync'] = (_) => {'sessionRef': 'ref-restored'};
+    handlers['session.local.read'] = (_) => {
+      'session': storedSession,
+      'migrationChecked': storedSession != null || legacyChecked,
+    };
+    handlers['session.local.write'] = (params) {
+      storedSession = Map<String, Object?>.from(params);
+      return {'written': true};
+    };
+    handlers['session.local.delete'] = (_) {
+      storedSession = null;
+      return {'deleted': true};
+    };
+    handlers['session.local.mark-checked'] = (_) {
+      legacyChecked = true;
+      return {'checked': true};
+    };
     handlers['capabilities'] = (_) => {
       'authenticated': authenticated,
       'available': available,
@@ -91,18 +109,33 @@ final class XFixture implements PtiloCoreTransport {
     };
     handlers['session.importFromBrowser'] = (params) => {
       'sessionRef': 'ref-browser',
-      'envelope': 'enc-envelope-browser',
+      'envelope': {
+        'version': 1,
+        'reference': 'r1',
+        'nonce': 'nonce',
+        'ciphertext': 'sealed',
+      },
       'browser': 'Google Chrome · Personal',
       'profileId': params['profileId'] ?? 'chrome:Default',
     };
     handlers['session.importBrowserJson'] = (_) => {
       'sessionRef': 'ref-imported',
-      'envelope': 'enc-envelope-1',
+      'envelope': {
+        'version': 1,
+        'reference': 'r1',
+        'nonce': 'nonce',
+        'ciphertext': 'sealed',
+      },
     };
     handlers['session.push'] = (_) => {'pushed': true};
     handlers['session.pull'] = (_) => {
       'sessionRef': 'ref-pulled',
-      'envelope': 'enc-envelope-2',
+      'envelope': {
+        'version': 1,
+        'reference': 'r2',
+        'nonce': 'nonce',
+        'ciphertext': 'sealed',
+      },
       'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
     };
     handlers['session.revoke'] = (_) => {'revoked': true};

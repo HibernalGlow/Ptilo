@@ -419,7 +419,15 @@ void main() {
       final store = InMemoryXSecureStore();
       fixture.handlers['session.importBrowserJson'] = (_) {
         authed = true;
-        return {'sessionRef': 'ref-1', 'envelope': 'encrypted-payload'};
+        return {
+          'sessionRef': 'ref-1',
+          'envelope': {
+            'version': 1,
+            'reference': 'r1',
+            'nonce': 'nonce',
+            'ciphertext': 'sealed',
+          },
+        };
       };
       fixture.handlers['capabilities'] = (_) => {
         'authenticated': authed,
@@ -458,7 +466,7 @@ void main() {
       expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
       expect(find.textContaining('@test_account'), findsAtLeastNWidgets(2));
       expect(fixture.calls.where((c) => c.$1 == 'account'), hasLength(1));
-      expect(store.values['ptilo.x.session.v1'], isNotNull);
+      expect(fixture.storedSession, isNotNull);
     },
   );
 
@@ -470,7 +478,7 @@ void main() {
     final store = InMemoryXSecureStore()
       ..values['ptilo.x.session.v1'] = jsonEncode({
         'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        'envelope': 'saved-envelope',
+        'envelope': {'ciphertext': 'saved-envelope'},
       });
     fixture.handlers['capabilities'] = (_) => {
       'authenticated': authenticated,
@@ -493,6 +501,7 @@ void main() {
     await _pumpXPage(tester, fixture, store);
 
     expect(store.values, isEmpty);
+    expect(fixture.storedSession, isNull);
     expect(find.byKey(const ValueKey('x_verified_account')), findsNothing);
     expect(find.text('No local session'), findsOneWidget);
     await _selectMobileSection(tester, 'Search & timeline');
@@ -510,7 +519,7 @@ void main() {
     final store = InMemoryXSecureStore()
       ..values['ptilo.x.session.v1'] = jsonEncode({
         'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        'envelope': 'saved-envelope',
+        'envelope': {'ciphertext': 'saved-envelope'},
       });
     fixture.handlers['account'] = (_) => throw const PtiloBridgeError(
       code: 'X_REQUEST_FAILED',
@@ -519,7 +528,7 @@ void main() {
 
     await _pumpXPage(tester, fixture, store);
 
-    expect(store.values['ptilo.x.session.v1'], isNotNull);
+    expect(fixture.storedSession, isNotNull);
     expect(find.byKey(const ValueKey('x_account_unverified')), findsOneWidget);
     await _selectMobileSection(tester, 'Search & timeline');
     final submit = tester.widget<FilledButton>(
@@ -537,7 +546,7 @@ void main() {
     final store = InMemoryXSecureStore()
       ..values['ptilo.x.session.v1'] = jsonEncode({
         'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
-        'envelope': 'saved-envelope',
+        'envelope': {'ciphertext': 'saved-envelope'},
       });
     fixture.handlers['capabilities'] = (_) => {
       'authenticated': authed,
@@ -554,7 +563,12 @@ void main() {
       currentRef = 'ref-pulled';
       return {
         'sessionRef': currentRef,
-        'envelope': 'enc-envelope-2',
+        'envelope': {
+          'version': 1,
+          'reference': 'r2',
+          'nonce': 'nonce',
+          'ciphertext': 'sealed',
+        },
         'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
       };
     };
@@ -667,6 +681,9 @@ void main() {
       expect(find.byKey(const ValueKey('x_error_message')), findsOneWidget);
       expect(find.textContaining('could not be confirmed'), findsOneWidget);
       expect(fixture.calls.where((c) => c.$1 == 'like'), hasLength(1));
+      await tester.tap(find.byKey(const ValueKey('x_like_btn_p1')));
+      await _settle(tester);
+      expect(fixture.calls.where((c) => c.$1 == 'like'), hasLength(2));
     },
   );
 
@@ -796,7 +813,12 @@ void main() {
       authenticated = true;
       return {
         'sessionRef': 'ref-browser',
-        'envelope': 'enc-envelope-browser',
+        'envelope': {
+          'version': 1,
+          'reference': 'r1',
+          'nonce': 'nonce',
+          'ciphertext': 'sealed',
+        },
         'browser': 'Google Chrome · Personal',
         'profileId': params['profileId'] ?? 'chrome:Default',
       };
@@ -822,6 +844,94 @@ void main() {
     expect(fixture.calls.where((c) => c.$1 == 'account'), hasLength(1));
     await _selectMobileSection(tester, 'Profile');
     expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
-    expect(store.values['ptilo.x.session.v1'], isNotNull);
+    expect(fixture.storedSession, isNotNull);
   });
+
+  testWidgets(
+    'switches between Flare social feed and waterfall and opens image detail on tap',
+    (tester) async {
+      final fixture = XFixture(
+        authenticated: true,
+        available: true,
+        transport: 'twikit',
+      );
+      fixture.handlers['homeTimeline'] = (_) => {
+        'items': [
+          {
+            'id': 'photo-post-1',
+            'authorId': 'u-99',
+            'authorHandle': 'flare_artist',
+            'authorName': 'Flare Artist',
+            'text': 'Sunset study over the bay',
+            'createdAt': '2026-12-15T05:00:00Z',
+            'replyCount': 4,
+            'retweetCount': 12,
+            'favoriteCount': 88,
+            'media': [
+              {
+                'kind': 'photo',
+                'previewUrl': 'https://img.example/sunset-1.jpg',
+                'width': 1200,
+                'height': 900,
+              },
+              {
+                'kind': 'photo',
+                'previewUrl': 'https://img.example/sunset-2.jpg',
+                'width': 1200,
+                'height': 900,
+              },
+            ],
+          },
+        ],
+        'nextCursor': null,
+      };
+      final store = InMemoryXSecureStore();
+      await _pumpXPage(tester, fixture, store);
+
+      // Default mode is Flare-styled social feed.
+      expect(find.byKey(const ValueKey('x_view_mode_switch')), findsOneWidget);
+      expect(find.text('@flare_artist'), findsOneWidget);
+      expect(find.text('Sunset study over the bay'), findsOneWidget);
+
+      // Tapping an image in feed opens the detail pane at that media index.
+      final secondTile = find.byKey(
+        const ValueKey('x_media_tile_photo-post-1_1'),
+      );
+      expect(secondTile, findsOneWidget);
+      await tester.tap(secondTile);
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('x_work_detail_pane')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('x_detail_image_photo-post-1_1')),
+        findsOneWidget,
+      );
+
+      // Close detail pane.
+      await tester.tap(find.byKey(const ValueKey('x_detail_close_btn')));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('x_work_detail_pane')), findsNothing);
+
+      // Switch to Waterfall mode and tap media card to open detail pane.
+      await tester.tap(find.text('Waterfall'));
+      await _settle(tester);
+      expect(
+        find.byKey(const ValueKey('x_waterfall_grid_home')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('x_waterfall_card_photo-post-1')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('x_media_tile_photo-post-1_0')),
+      );
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('x_work_detail_pane')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('x_detail_image_photo-post-1_0')),
+        findsOneWidget,
+      );
+    },
+  );
 }

@@ -50,14 +50,26 @@ final class PtiloXClient {
   }
 
   Future<PtiloXPayload?> _read() async {
+    final local = await _rpc('x.session.local.read');
+    final stored = local['session'];
+    if (stored is Map) {
+      return Map<String, Object?>.from(stored);
+    }
+    if (local['migrationChecked'] == true) return null;
     final value = await _store.read(_slot);
-    if (value == null) return null;
+    if (value == null) {
+      await _rpc('x.session.local.mark-checked');
+      return null;
+    }
     try {
-      return jsonDecode(value) as PtiloXPayload;
+      final legacy = jsonDecode(value) as PtiloXPayload;
+      await _rpc('x.session.local.write', legacy);
+      await _store.delete(_slot);
+      return legacy;
     } catch (_) {
       throw const PtiloBridgeError(
         code: 'X_SYNC_FAILED',
-        message: 'Invalid X session',
+        message: 'X session migration failed',
       );
     }
   }
@@ -66,15 +78,15 @@ final class PtiloXClient {
     final ref = result['sessionRef'] as String;
     final old = _reference;
     try {
-      await _store.write(
-        _slot,
-        jsonEncode({'key': key, 'envelope': result['envelope']}),
-      );
+      await _rpc('x.session.local.write', {
+        'key': key,
+        'envelope': result['envelope'],
+      });
     } catch (_) {
       if (ref != old) await _rpc('x.session.revoke', {'sessionRef': ref});
       throw const PtiloBridgeError(
         code: 'X_SYNC_FAILED',
-        message: 'Secure storage unavailable',
+        message: 'Freya session storage unavailable',
       );
     }
     _reference = ref;
@@ -166,7 +178,11 @@ final class PtiloXClient {
     try {
       if (ref != null) await _rpc('x.session.revoke', {'sessionRef': ref});
     } finally {
-      await _store.delete(_slot);
+      try {
+        await _rpc('x.session.local.delete');
+      } finally {
+        await _store.delete(_slot);
+      }
     }
     if (removeRemote) await _rpc('x.session.removeRemote');
   }
@@ -183,6 +199,7 @@ final class PtiloXClient {
           ref != null &&
           ref == _reference) {
         _reference = null;
+        await _rpc('x.session.local.delete');
         await _store.delete(_slot);
       }
       rethrow;
