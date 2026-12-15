@@ -3519,6 +3519,9 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '导航定制'
 	String get nav_customize_title => '导航定制';
 
+	/// zh-CN: '侧栏系统材质'
+	String get sidebar_material => '侧栏系统材质';
+
 	/// zh-CN: '拖动调整顺序，点击隐藏或移动快捷动作。'
 	String get nav_customize_hint => '拖动调整顺序，点击隐藏或移动快捷动作。';
 
@@ -4604,6 +4607,48 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '已将画师评价应用到 ${count} 件作品'
 	String reaction_artist_apply_all_done({required Object count}) => '已将画师评价应用到 ${count} 件作品';
+
+	/// zh-CN: '视频'
+	String get x_video_label => '视频';
+
+	/// zh-CN: '播放视频'
+	String get x_video_play => '播放视频';
+
+	/// zh-CN: '暂停'
+	String get x_video_pause => '暂停';
+
+	/// zh-CN: '后退 10 秒'
+	String get x_video_backward => '后退 10 秒';
+
+	/// zh-CN: '前进 10 秒'
+	String get x_video_forward => '前进 10 秒';
+
+	/// zh-CN: '音量'
+	String get x_video_volume => '音量';
+
+	/// zh-CN: '字幕'
+	String get x_video_subtitles => '字幕';
+
+	/// zh-CN: '播放速度'
+	String get x_video_speed => '播放速度';
+
+	/// zh-CN: '更多'
+	String get x_video_more => '更多';
+
+	/// zh-CN: '媒体信息'
+	String get x_video_info => '媒体信息';
+
+	/// zh-CN: '全屏'
+	String get x_video_fullscreen => '全屏';
+
+	/// zh-CN: '视频加载失败'
+	String get x_video_error => '视频加载失败';
+
+	/// zh-CN: '重试'
+	String get x_video_retry => '重试';
+
+	/// zh-CN: '缓冲中…'
+	String get x_video_buffering => '缓冲中…';
 }
 
 // Path: novelDownloadStudio
@@ -5935,6 +5980,7 @@ extension on Translations {
 			'ptilo.settings_sidebar_order_title' => '设置侧栏顺序',
 			'ptilo.settings_sidebar_order_hint' => '拖动调整顺序，默认与设置首页一致。',
 			'ptilo.nav_customize_title' => '导航定制',
+			'ptilo.sidebar_material' => '侧栏系统材质',
 			'ptilo.nav_customize_hint' => '拖动调整顺序，点击隐藏或移动快捷动作。',
 			'ptilo.nav_customize_desktop_tab' => '桌面侧栏',
 			'ptilo.nav_customize_mobile_tab' => '移动端 Dock',
@@ -6297,10 +6343,26 @@ extension on Translations {
 			'ptilo.reaction_artist_apply_all_title' => '一键应用到该画师全部作品',
 			'ptilo.reaction_artist_apply_all_body' => ({required Object emojis, required Object count}) => '将把画师当前的 ${emojis} 追加到已加载的 ${count} 件作品（不覆盖各作品已有评价，并自动纳入本地留存）。操作可在 5 秒内撤销。',
 			'ptilo.reaction_artist_apply_all_done' => ({required Object count}) => '已将画师评价应用到 ${count} 件作品',
+			'ptilo.x_video_label' => '视频',
+			'ptilo.x_video_play' => '播放视频',
+			'ptilo.x_video_pause' => '暂停',
+			'ptilo.x_video_backward' => '后退 10 秒',
+			'ptilo.x_video_forward' => '前进 10 秒',
+			'ptilo.x_video_volume' => '音量',
+			'ptilo.x_video_subtitles' => '字幕',
+			'ptilo.x_video_speed' => '播放速度',
+			'ptilo.x_video_more' => '更多',
+			'ptilo.x_video_info' => '媒体信息',
+			'ptilo.x_video_fullscreen' => '全屏',
+			'ptilo.x_video_error' => '视频加载失败',
+			'ptilo.x_video_retry' => '重试',
+			'ptilo.x_video_buffering' => '缓冲中…',
 			'novelDownloadStudio.merge' => '合并为一本',
 			'novelDownloadStudio.individual' => '逐篇下载',
 			'novelDownloadStudio.mergeDownload' => '合并下载',
 			'novelDownloadStudio.batchDownload' => '批量下载',
+			_ => null,
+		} ?? switch (path) {
 			'novelDownloadStudio.downloadSeries' => '下载系列',
 			'novelDownloadStudio.bookTitle' => '书名（留空自动命名）',
 			'novelDownloadStudio.smartOrder' => '智能排序',
@@ -6316,8 +6378,6 @@ extension on Translations {
 			'novelDownloadStudio.manualOrder' => '手动顺序',
 			'novelDownloadStudio.moveUp' => '上移',
 			'novelDownloadStudio.moveDown' => '下移',
-			_ => null,
-		} ?? switch (path) {
 			'novelDownloadStudio.search' => '筛选小说',
 			'novelDownloadStudio.selectAll' => '全选',
 			'novelDownloadStudio.selectNone' => '全不选',

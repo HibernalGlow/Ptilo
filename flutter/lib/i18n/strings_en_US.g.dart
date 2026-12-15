@@ -1206,6 +1206,7 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get settings_sidebar_order_title => 'Settings Sidebar Order';
 	@override String get settings_sidebar_order_hint => 'Drag to reorder. The default follows the settings home layout.';
 	@override String get nav_customize_title => 'Customize Navigation';
+	@override String get sidebar_material => 'Sidebar system material';
 	@override String get nav_customize_hint => 'Drag to reorder, or hide and move quick actions.';
 	@override String get nav_customize_desktop_tab => 'Desktop Sidebar';
 	@override String get nav_customize_mobile_tab => 'Mobile Dock';
@@ -1568,6 +1569,20 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get reaction_artist_apply_all_title => 'Apply to all works by this artist';
 	@override String reaction_artist_apply_all_body({required Object emojis, required Object count}) => 'Appends ${emojis} to all ${count} loaded works without overwriting existing reactions (auto-enters local Keep). Undoable for 5 seconds.';
 	@override String reaction_artist_apply_all_done({required Object count}) => 'Applied artist reactions to ${count} works';
+	@override String get x_video_label => 'Video';
+	@override String get x_video_play => 'Play video';
+	@override String get x_video_pause => 'Pause';
+	@override String get x_video_backward => 'Back 10 seconds';
+	@override String get x_video_forward => 'Forward 10 seconds';
+	@override String get x_video_volume => 'Volume';
+	@override String get x_video_subtitles => 'Subtitles';
+	@override String get x_video_speed => 'Speed';
+	@override String get x_video_more => 'More';
+	@override String get x_video_info => 'Media info';
+	@override String get x_video_fullscreen => 'Fullscreen';
+	@override String get x_video_error => 'Could not load video';
+	@override String get x_video_retry => 'Retry';
+	@override String get x_video_buffering => 'Buffering…';
 }
 
 // Path: novelDownloadStudio
@@ -2803,6 +2818,7 @@ extension on TranslationsEnUs {
 			'ptilo.settings_sidebar_order_title' => 'Settings Sidebar Order',
 			'ptilo.settings_sidebar_order_hint' => 'Drag to reorder. The default follows the settings home layout.',
 			'ptilo.nav_customize_title' => 'Customize Navigation',
+			'ptilo.sidebar_material' => 'Sidebar system material',
 			'ptilo.nav_customize_hint' => 'Drag to reorder, or hide and move quick actions.',
 			'ptilo.nav_customize_desktop_tab' => 'Desktop Sidebar',
 			'ptilo.nav_customize_mobile_tab' => 'Mobile Dock',
@@ -3165,10 +3181,26 @@ extension on TranslationsEnUs {
 			'ptilo.reaction_artist_apply_all_title' => 'Apply to all works by this artist',
 			'ptilo.reaction_artist_apply_all_body' => ({required Object emojis, required Object count}) => 'Appends ${emojis} to all ${count} loaded works without overwriting existing reactions (auto-enters local Keep). Undoable for 5 seconds.',
 			'ptilo.reaction_artist_apply_all_done' => ({required Object count}) => 'Applied artist reactions to ${count} works',
+			'ptilo.x_video_label' => 'Video',
+			'ptilo.x_video_play' => 'Play video',
+			'ptilo.x_video_pause' => 'Pause',
+			'ptilo.x_video_backward' => 'Back 10 seconds',
+			'ptilo.x_video_forward' => 'Forward 10 seconds',
+			'ptilo.x_video_volume' => 'Volume',
+			'ptilo.x_video_subtitles' => 'Subtitles',
+			'ptilo.x_video_speed' => 'Speed',
+			'ptilo.x_video_more' => 'More',
+			'ptilo.x_video_info' => 'Media info',
+			'ptilo.x_video_fullscreen' => 'Fullscreen',
+			'ptilo.x_video_error' => 'Could not load video',
+			'ptilo.x_video_retry' => 'Retry',
+			'ptilo.x_video_buffering' => 'Buffering…',
 			'novelDownloadStudio.merge' => 'Merge into one',
 			'novelDownloadStudio.individual' => 'Download separately',
 			'novelDownloadStudio.mergeDownload' => 'Download merged book',
 			'novelDownloadStudio.batchDownload' => 'Download selected',
+			_ => null,
+		} ?? switch (path) {
 			'novelDownloadStudio.downloadSeries' => 'Download series',
 			'novelDownloadStudio.bookTitle' => 'Book title (optional)',
 			'novelDownloadStudio.smartOrder' => 'Smart order',
@@ -3184,8 +3216,6 @@ extension on TranslationsEnUs {
 			'novelDownloadStudio.manualOrder' => 'Manual order',
 			'novelDownloadStudio.moveUp' => 'Move up',
 			'novelDownloadStudio.moveDown' => 'Move down',
-			_ => null,
-		} ?? switch (path) {
 			'novelDownloadStudio.search' => 'Filter novels',
 			'novelDownloadStudio.selectAll' => 'Select all',
 			'novelDownloadStudio.selectNone' => 'Deselect all',
