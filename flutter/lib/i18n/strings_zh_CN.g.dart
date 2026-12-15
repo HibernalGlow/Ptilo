@@ -4413,6 +4413,33 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '扇区与越环触觉反馈'
 	String get reaction_settings_haptics => '扇区与越环触觉反馈';
 
+	/// zh-CN: '轮盘下方显示含义'
+	String get reaction_settings_show_labels => '轮盘下方显示含义';
+
+	/// zh-CN: '下方含义'
+	String get reaction_settings_show_labels_short => '下方含义';
+
+	/// zh-CN: '推特 Emoji 字体'
+	String get reaction_settings_twitter_font => '推特 Emoji 字体';
+
+	/// zh-CN: '推特字体'
+	String get reaction_settings_twitter_font_short => '推特字体';
+
+	/// zh-CN: '同步收藏'
+	String get reaction_settings_auto_bookmark_short => '同步收藏';
+
+	/// zh-CN: '第二环'
+	String get reaction_settings_second_ring_short => '第二环';
+
+	/// zh-CN: '触感'
+	String get reaction_settings_haptics_short => '触感';
+
+	/// zh-CN: '槽位与管理'
+	String get reaction_settings_customize_slots => '槽位与管理';
+
+	/// zh-CN: '试滑轮盘'
+	String get reaction_settings_preview_wheel => '试滑轮盘';
+
 	/// zh-CN: '恢复默认槽位'
 	String get reaction_settings_reset => '恢复默认槽位';
 
@@ -6206,6 +6233,15 @@ extension on Translations {
 			'ptilo.reaction_settings_second_ring_desc' => '按住拖过外圈边界可触发固定方位第二环槽位',
 			'ptilo.reaction_settings_slot_count' => '槽位数量',
 			'ptilo.reaction_settings_haptics' => '扇区与越环触觉反馈',
+			'ptilo.reaction_settings_show_labels' => '轮盘下方显示含义',
+			'ptilo.reaction_settings_show_labels_short' => '下方含义',
+			'ptilo.reaction_settings_twitter_font' => '推特 Emoji 字体',
+			'ptilo.reaction_settings_twitter_font_short' => '推特字体',
+			'ptilo.reaction_settings_auto_bookmark_short' => '同步收藏',
+			'ptilo.reaction_settings_second_ring_short' => '第二环',
+			'ptilo.reaction_settings_haptics_short' => '触感',
+			'ptilo.reaction_settings_customize_slots' => '槽位与管理',
+			'ptilo.reaction_settings_preview_wheel' => '试滑轮盘',
 			'ptilo.reaction_settings_reset' => '恢复默认槽位',
 			'ptilo.reaction_settings_pick_slot_title' => ({required Object index}) => '选择槽位 #${index} 的 Emoji',
 			'ptilo.reaction_filter_section_title' => 'Emoji 评价筛选',
@@ -6280,6 +6316,8 @@ extension on Translations {
 			'novelDownloadStudio.manualOrder' => '手动顺序',
 			'novelDownloadStudio.moveUp' => '上移',
 			'novelDownloadStudio.moveDown' => '下移',
+			_ => null,
+		} ?? switch (path) {
 			'novelDownloadStudio.search' => '筛选小说',
 			'novelDownloadStudio.selectAll' => '全选',
 			'novelDownloadStudio.selectNone' => '全不选',
@@ -6289,8 +6327,6 @@ extension on Translations {
 			'novelDownloadStudio.empty' => '没有可下载的小说',
 			'novelDownloadStudio.retry' => '重试',
 			'searchDatePreview.dialogAutoSwitchedNonPremiumTitle' => '已自动禁用预览与非会员热度排序，并切换为「最新」',
-			_ => null,
-		} ?? switch (path) {
 			'searchDatePreview.dialogAutoSwitchedPreviewTitle' => '已自动禁用「预览」，并切换为「最新」',
 			'searchDatePreview.dialogDisabledNonPremiumTitle' => '按日期筛选时已禁用「预览」及非会员热度排序',
 			'searchDatePreview.dialogDisabledPreviewTitle' => '按日期筛选时已禁用「预览」',

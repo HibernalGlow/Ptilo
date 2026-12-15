@@ -219,6 +219,7 @@ class PtiloCardReactionOverlaySlot extends StatelessWidget {
                   constraints: BoxConstraints(maxWidth: stripMaxWidth),
                   child: VenireReactionPillStrip(
                     items: store.toPillItems(emojis, imageSize: 13),
+                    useTwitterEmojiFont: config.useTwitterEmojiFont,
                     showPlainKeepWhenEmpty: effectiveKept,
                     plainKeepBadge: Tooltip(
                       message: labels.reaction_plain_keep_tooltip,

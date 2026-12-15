@@ -1504,6 +1504,15 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get reaction_settings_second_ring_desc => 'Drag past the outer boundary to trigger fixed outer-ring slots';
 	@override String get reaction_settings_slot_count => 'Slot count';
 	@override String get reaction_settings_haptics => 'Sector & ring boundary haptics';
+	@override String get reaction_settings_show_labels => 'Show meaning below wheel slots';
+	@override String get reaction_settings_show_labels_short => 'Slot labels';
+	@override String get reaction_settings_twitter_font => 'Twitter Emoji font';
+	@override String get reaction_settings_twitter_font_short => 'Twemoji';
+	@override String get reaction_settings_auto_bookmark_short => 'Auto-bookmark';
+	@override String get reaction_settings_second_ring_short => '2nd ring';
+	@override String get reaction_settings_haptics_short => 'Haptics';
+	@override String get reaction_settings_customize_slots => 'Slots & Catalog';
+	@override String get reaction_settings_preview_wheel => 'Test wheel';
 	@override String get reaction_settings_reset => 'Reset defaults';
 	@override String reaction_settings_pick_slot_title({required Object index}) => 'Pick emoji for slot #${index}';
 	@override String get reaction_filter_section_title => 'Emoji Reaction Filter';
@@ -3092,6 +3101,15 @@ extension on TranslationsEnUs {
 			'ptilo.reaction_settings_second_ring_desc' => 'Drag past the outer boundary to trigger fixed outer-ring slots',
 			'ptilo.reaction_settings_slot_count' => 'Slot count',
 			'ptilo.reaction_settings_haptics' => 'Sector & ring boundary haptics',
+			'ptilo.reaction_settings_show_labels' => 'Show meaning below wheel slots',
+			'ptilo.reaction_settings_show_labels_short' => 'Slot labels',
+			'ptilo.reaction_settings_twitter_font' => 'Twitter Emoji font',
+			'ptilo.reaction_settings_twitter_font_short' => 'Twemoji',
+			'ptilo.reaction_settings_auto_bookmark_short' => 'Auto-bookmark',
+			'ptilo.reaction_settings_second_ring_short' => '2nd ring',
+			'ptilo.reaction_settings_haptics_short' => 'Haptics',
+			'ptilo.reaction_settings_customize_slots' => 'Slots & Catalog',
+			'ptilo.reaction_settings_preview_wheel' => 'Test wheel',
 			'ptilo.reaction_settings_reset' => 'Reset defaults',
 			'ptilo.reaction_settings_pick_slot_title' => ({required Object index}) => 'Pick emoji for slot #${index}',
 			'ptilo.reaction_filter_section_title' => 'Emoji Reaction Filter',
@@ -3166,6 +3184,8 @@ extension on TranslationsEnUs {
 			'novelDownloadStudio.manualOrder' => 'Manual order',
 			'novelDownloadStudio.moveUp' => 'Move up',
 			'novelDownloadStudio.moveDown' => 'Move down',
+			_ => null,
+		} ?? switch (path) {
 			'novelDownloadStudio.search' => 'Filter novels',
 			'novelDownloadStudio.selectAll' => 'Select all',
 			'novelDownloadStudio.selectNone' => 'Deselect all',
@@ -3175,8 +3195,6 @@ extension on TranslationsEnUs {
 			'novelDownloadStudio.empty' => 'No novels to download',
 			'novelDownloadStudio.retry' => 'Retry',
 			'searchDatePreview.dialogAutoSwitchedNonPremiumTitle' => 'Preview and non-Premium popularity sorts disabled; switched to Newest',
-			_ => null,
-		} ?? switch (path) {
 			'searchDatePreview.dialogAutoSwitchedPreviewTitle' => 'Popularity Preview disabled; switched to Newest',
 			'searchDatePreview.dialogDisabledNonPremiumTitle' => 'Preview and non-Premium popularity sorts are unavailable with date filters',
 			'searchDatePreview.dialogDisabledPreviewTitle' => 'Popularity Preview is unavailable with date filters',

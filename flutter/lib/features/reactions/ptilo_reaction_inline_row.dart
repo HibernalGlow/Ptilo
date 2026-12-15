@@ -111,7 +111,11 @@ class _PtiloReactionInlineRowState extends State<PtiloReactionInlineRow> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        PtiloReactionStore.buildEmojiVisual(emoji, size: 15),
+                        PtiloReactionStore.buildEmojiVisual(
+                          emoji,
+                          size: 15,
+                          useTwitterEmojiFont: config.useTwitterEmojiFont,
+                        ),
                         const SizedBox(width: 5),
                         Text(
                           emoji.label,

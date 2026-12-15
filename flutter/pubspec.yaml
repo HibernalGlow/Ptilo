@@ -40,6 +40,7 @@ dependencies:
   venire_source_contracts: any
   venire_widget_board: any
   venire_widget_grid: any
+  venire_shared_download: any
   ptilo_bridge: any
   module_rossi: any
   module_novel: any

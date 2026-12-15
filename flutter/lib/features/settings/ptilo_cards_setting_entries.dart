@@ -7,6 +7,7 @@ import 'package:ptilo_flutter/features/dialogs/ptilo_layout_density_sheet.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_feed_cards.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_wheel_settings_section.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_controls.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -923,6 +924,13 @@ List<VenireSettingEntry> ptiloCardsSettingEntries(
           ),
         ),
       ),
+    ),
+    // ---- Ring 4 (importance: 2)：Emoji 评价与轮盘，纳入画框与卡片连线系统 ----
+    buildPtiloReactionCardsSettingEntry(
+      context,
+      store: store,
+      sectionLabel: sectionLabel,
+      onOpenCardsSettings: onOpenCardsSettings,
     ),
   ];
 }

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_store.dart';
+import 'package:ptilo_flutter/features/reactions/ptilo_reaction_wheel_settings_section.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_cards_setting_entries.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
@@ -27,6 +31,8 @@ class PtiloCardsLiveStage extends StatefulWidget {
 }
 
 class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
+  final Set<String> _previewSelectedReactions = <String>{'heart', 'style'};
+
   PtiloSettingsStore get _store => widget.settingsStore;
 
   void _onChanged() {
@@ -244,11 +250,114 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
       ),
     );
 
-    // 3) 主舞台真实推荐画师组件（由 cards.recommended_artists 引线直连控制作品预览数）
+    // 3) 主舞台实时 Emoji 评价与轮盘预览条（由 cards.reactions 引线直连控制，支持点按/长按拖甩试滑真实轮盘）
+    final scopeReactionStore = PtiloReactionScope.maybeOf(context);
+    final wheelConfig = readPtiloReactionWheelConfig(
+      _store,
+      scopeStore: scopeReactionStore,
+    );
+    final catalog =
+        scopeReactionStore?.catalog ?? PtiloReactionEmoji.builtinDefaults;
+    final catalogById = {for (final e in catalog) e.emojiId: e};
+    List<VenireReactionSlotItem> buildPreviewSlots(List<String> ids) => [
+      for (final id in ids)
+        if (catalogById[id] != null)
+          VenireReactionSlotItem(
+            id: catalogById[id]!.emojiId,
+            glyph: catalogById[id]!.glyph,
+            label: catalogById[id]!.label,
+            selected: _previewSelectedReactions.contains(id),
+          ),
+    ];
+    final previewActiveItems = [
+      for (final id in _previewSelectedReactions)
+        if (catalogById[id] != null)
+          VenireReactionSlotItem(
+            id: catalogById[id]!.emojiId,
+            glyph: catalogById[id]!.glyph,
+            label: catalogById[id]!.label,
+            selected: true,
+          ),
+    ];
+    final Widget reactionPreviewStrip = VenirePreviewTarget(
+      id: 'reactions',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          children: [
+            VenireReactionPillStrip(
+              items: previewActiveItems,
+              useTwitterEmojiFont: wheelConfig.useTwitterEmojiFont,
+              onTapItem: (id) {
+                setState(() {
+                  if (!_previewSelectedReactions.remove(id)) {
+                    _previewSelectedReactions.add(id);
+                  }
+                });
+              },
+            ),
+            if (previewActiveItems.isNotEmpty) const SizedBox(width: 6),
+            VenireReactionWheelTrigger(
+              innerItems: buildPreviewSlots(wheelConfig.innerSlotIds),
+              outerItems: buildPreviewSlots(wheelConfig.outerSlotIds),
+              config: wheelConfig,
+              moreLabel: context.t.ptilo.reaction_more,
+              closeLabel: context.t.ptilo.reaction_close,
+              onToggleSlot: (id) {
+                setState(() {
+                  if (!_previewSelectedReactions.remove(id)) {
+                    _previewSelectedReactions.add(id);
+                  }
+                });
+              },
+              child: Container(
+                key: const ValueKey('cards_stage_reaction_wheel_preview_btn'),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: ShapeDecoration(
+                  color: scheme.secondaryContainer.withValues(alpha: 0.78),
+                  shape: VenireShapes.pillShape,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.add_reaction_rounded,
+                      size: 12,
+                      color: scheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      context.t.ptilo.reaction_settings_preview_wheel,
+                      style: tt.labelSmall?.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Spacer(),
+            Text(
+              wheelConfig.showSlotLabels
+                  ? ptiloL10n(context, '含含义', 'Labels')
+                  : ptiloL10n(context, '纯图标', 'Icons'),
+              style: tt.labelSmall?.copyWith(
+                fontSize: 10,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // 4) 主舞台真实推荐画师组件（由 cards.recommended_artists 引线直连控制作品预览数）
     final Widget recommendedArtistStrip = VenirePreviewTarget(
       id: 'recommended_artists',
       child: SizedBox(
-        height: 92,
+        height: 82,
         child: VenireRecommendedCreatorCard(
           name: ptiloSamplePreviewArtwork.artistName,
           serviceLabel: ptiloL10n(
@@ -275,9 +384,11 @@ class _PtiloCardsLiveStageState extends State<PtiloCardsLiveStage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         feedArea,
-        const SizedBox(height: 6),
+        const SizedBox(height: 5),
         spotlightBar,
-        const SizedBox(height: 6),
+        const SizedBox(height: 5),
+        reactionPreviewStrip,
+        const SizedBox(height: 5),
         recommendedArtistStrip,
       ],
     );

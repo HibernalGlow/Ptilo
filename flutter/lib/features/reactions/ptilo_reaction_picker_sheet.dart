@@ -178,7 +178,12 @@ class _PtiloReactionPickerBodyState extends State<_PtiloReactionPickerBody> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PtiloReactionStore.buildEmojiVisual(emoji, size: 16),
+              PtiloReactionStore.buildEmojiVisual(
+                emoji,
+                size: 16,
+                useTwitterEmojiFont:
+                    widget.store.wheelConfig.useTwitterEmojiFont,
+              ),
               const SizedBox(width: 6),
               Text(
                 emoji.label,

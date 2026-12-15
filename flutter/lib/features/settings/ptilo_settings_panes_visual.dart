@@ -7,7 +7,6 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_diagnostics/venire_diagnostics.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
-import 'package:ptilo_flutter/features/reactions/ptilo_reaction_wheel_settings_section.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_appearance_live_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_browse_stage.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_composable_setting_widgets.dart';
@@ -123,7 +122,7 @@ class _PtiloVisualSettingsDetailPaneState
   }
 
   List<Widget> _buildCardsPane() {
-    // 所有画框与卡片设置已按重要度（核心→高频→浏览→质感扩展）由内向外统一纳入 Expressive Bento 实时舞台，
+    // 所有画框与卡片设置（含 Emoji 评价与轮盘）已按重要度由内向外统一纳入 Expressive Bento 实时舞台与连线系统，
     // 不再重复渲染旧的表单分区与冗余 Tab。
     return [
       VenireSettingsWideSlot(
@@ -143,11 +142,6 @@ class _PtiloVisualSettingsDetailPaneState
               )(),
             ),
           ),
-        ),
-      ),
-      VenireSettingsWideSlot(
-        child: PtiloReactionWheelSettingsSection(
-          settingsStore: settingsStore,
         ),
       ),
     ];

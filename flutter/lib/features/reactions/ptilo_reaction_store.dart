@@ -287,16 +287,24 @@ class PtiloReactionStore extends ChangeNotifier {
   static Widget buildEmojiVisual(
     PtiloReactionEmoji emoji, {
     double size = 16,
+    bool useTwitterEmojiFont = true,
   }) =>
-      _buildImageWidget(emoji, size: size) ??
-      Text(
-        emoji.glyph.isEmpty ? '✨' : emoji.glyph,
-        style: TextStyle(fontSize: size, height: 1),
+      _buildImageWidget(
+        emoji,
+        size: size,
+        useTwitterEmojiFont: useTwitterEmojiFont,
+      ) ??
+      VenireEmojiGlyph(
+        emoji.glyph,
+        size: size,
+        height: 1,
+        useTwitterEmojiFont: useTwitterEmojiFont,
       );
 
   static Widget? _buildImageWidget(
     PtiloReactionEmoji emoji, {
     required double size,
+    bool useTwitterEmojiFont = true,
   }) {
     final ref = emoji.imageRef.trim();
     if (ref.isEmpty || kIsWeb) return null;
@@ -307,9 +315,11 @@ class PtiloReactionStore extends ChangeNotifier {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Text(
-            emoji.glyph.isEmpty ? '✨' : emoji.glyph,
-            style: TextStyle(fontSize: size * 0.85, height: 1),
+          errorBuilder: (_, _, _) => VenireEmojiGlyph(
+            emoji.glyph,
+            size: size * 0.85,
+            height: 1,
+            useTwitterEmojiFont: useTwitterEmojiFont,
           ),
         ),
       );
@@ -320,15 +330,20 @@ class PtiloReactionStore extends ChangeNotifier {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => Text(
-          emoji.glyph.isEmpty ? '✨' : emoji.glyph,
-          style: TextStyle(fontSize: size * 0.85, height: 1),
+        errorBuilder: (_, _, _) => VenireEmojiGlyph(
+          emoji.glyph,
+          size: size * 0.85,
+          height: 1,
+          useTwitterEmojiFont: useTwitterEmojiFont,
         ),
       ),
     );
   }
 
   Future<void> hydrate() async {
+    if (wheelConfig.useTwitterEmojiFont) {
+      unawaited(VenireEmojiFont.ensureLoaded());
+    }
     try {
       final cat = await client.listReactionCatalog();
       if (cat.items.isNotEmpty) {
