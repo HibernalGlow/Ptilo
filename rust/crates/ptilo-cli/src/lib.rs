@@ -4,6 +4,8 @@ mod preset_commands;
 pub mod preset_store;
 mod review_commands;
 mod tags_commands;
+mod telegram_commands;
+mod x_commands;
 
 use std::sync::Arc;
 
@@ -376,6 +378,7 @@ impl CliModule for PtiloCliModule {
             Box::new(tags_commands::PtiloTagsLookupHandler),
             Box::new(tags_commands::PtiloTagsSearchHandler),
             Box::new(tags_commands::PtiloTagsTranslateHandler),
+            Box::new(tags_commands::PtiloTagsResolveHandler),
             Box::new(tags_commands::PtiloTagsCorrespondHandler),
             Box::new(tags_commands::PtiloTagsOverrideSetHandler),
             Box::new(tags_commands::PtiloTagsOverrideDeleteHandler),
@@ -401,6 +404,24 @@ impl CliModule for PtiloCliModule {
             Box::new(bookmarks_commands::PtiloBookmarksOpsRetryHandler),
             Box::new(bookmarks_commands::PtiloBookmarksOpsRollbackHandler),
             Box::new(bookmarks_commands::PtiloBookmarksSyncHandler),
+            Box::new(telegram_commands::PtiloTelegramStatusHandler),
+            Box::new(telegram_commands::PtiloTelegramLoginHandler),
+            Box::new(telegram_commands::PtiloTelegramLogoutHandler),
+            Box::new(telegram_commands::PtiloTelegramChatsHandler),
+            Box::new(telegram_commands::PtiloTelegramSearchHandler),
+            Box::new(telegram_commands::PtiloTelegramHistoryHandler),
+            Box::new(telegram_commands::PtiloTelegramSendHandler),
+            Box::new(x_commands::PtiloXBrowserProfilesHandler),
+            Box::new(x_commands::PtiloXLoginHandler),
+            Box::new(x_commands::PtiloXCapabilitiesHandler),
+            Box::new(x_commands::PtiloXSessionImportHandler),
+            Box::new(x_commands::PtiloXSessionPullHandler),
+            Box::new(x_commands::PtiloXSessionRemoveRemoteHandler),
+            Box::new(x_commands::PtiloXAccountHandler),
+            Box::new(x_commands::PtiloXSearchPostsHandler),
+            Box::new(x_commands::PtiloXSearchUsersHandler),
+            Box::new(x_commands::PtiloXTimelineHandler),
+            Box::new(x_commands::PtiloXActionHandler),
         ]
     }
 
@@ -721,6 +742,68 @@ mod tests {
         assert!(freya_root.join(".freya/shared/dictionaries/ptilo/manifest.json").is_file());
         assert!(freya_root.join(".freya/projects/ptilo/database/ptilo_tag_user.db").is_file());
         assert!(freya_root.join(".freya/projects/ptilo/database/ptilo_agent_ops.db").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn cli_telegram_and_x_commands_work_offline_with_freya_isolation() {
+        let dir = temp_dir("tg_x_offline");
+        let freya_root = dir.join("freya");
+        let root_str = freya_root.to_str().unwrap();
+        let cookies_path = dir.join("x_cookies.json");
+        std::fs::write(
+            &cookies_path,
+            r#"[{"name":"auth_token","value":"cli-fixture-token","domain":".x.com"},{"name":"ct0","value":"cli-fixture-csrf","domain":".x.com"}]"#,
+        )
+        .unwrap();
+
+        let build_ptilo = || {
+            let mut host = CliHost::new("ptilo", "Ptilo CLI", "0.1.0");
+            host.mount_module(Box::new(PtiloCliModule), MountMode::RootPromoted);
+            host
+        };
+
+        // Telegram status without session.db returns authenticated=false offline.
+        assert_eq!(
+            build_ptilo()
+                .run_with_args([
+                    "ptilo", "--format", "json", "--freya-root", root_str,
+                    "telegram", "status",
+                ])
+                .await,
+            0
+        );
+        assert!(!freya_root.join(".freya/projects/ptilo/database/telegram/session.db").exists());
+
+        // X capabilities works offline with and without Cookie Editor JSON.
+        assert_eq!(
+            build_ptilo()
+                .run_with_args([
+                    "ptilo", "--format", "json", "--freya-root", root_str,
+                    "x", "capabilities",
+                ])
+                .await,
+            0
+        );
+        assert_eq!(
+            build_ptilo()
+                .run_with_args([
+                    "ptilo", "--format", "json", "--freya-root", root_str,
+                    "x", "capabilities", "--cookies", cookies_path.to_str().unwrap(),
+                ])
+                .await,
+            0
+        );
+        assert_eq!(
+            build_ptilo()
+                .run_with_args([
+                    "ptilo", "--format", "json", "--freya-root", root_str,
+                    "x", "session", "import", cookies_path.to_str().unwrap(),
+                ])
+                .await,
+            0
+        );
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
