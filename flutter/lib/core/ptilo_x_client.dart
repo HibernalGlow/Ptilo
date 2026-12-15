@@ -19,6 +19,18 @@ final class PtiloXClient {
   final VenireSecureStore _store;
   String? _reference;
 
+  static const _capabilityAliases = {
+    'searchPosts': 'search_posts',
+    'searchUsers': 'search_users',
+    'userTimeline': 'user_timeline',
+  };
+  static const _pageAliases = {
+    'nextCursor': 'next_cursor',
+    'authorId': 'author_id',
+    'createdAt': 'created_at',
+    'mediaUrls': 'media_urls',
+  };
+
   Future<PtiloXPayload> _rpc(
     String method, [
     PtiloXPayload params = const {},
@@ -175,41 +187,73 @@ final class PtiloXClient {
     }
   }
 
-  Future<PtiloXPayload> capabilities() => _call('x.capabilities');
+  PtiloXPayload _canonicalize(PtiloXPayload data, Map<String, String> aliases) {
+    final result = Map<String, Object?>.from(data);
+    for (final entry in aliases.entries) {
+      if (!result.containsKey(entry.key) && result.containsKey(entry.value)) {
+        result[entry.key] = result[entry.value];
+      }
+    }
+    return result;
+  }
+
+  PtiloXPayload _canonicalizePage(PtiloXPayload data) {
+    final result = _canonicalize(data, _pageAliases);
+    final items = result['items'];
+    if (items is List) {
+      result['items'] = items
+          .map(
+            (item) => item is Map
+                ? _canonicalize(Map<String, Object?>.from(item), _pageAliases)
+                : item,
+          )
+          .toList(growable: false);
+    }
+    return result;
+  }
+
+  Future<PtiloXPayload> capabilities() async =>
+      _canonicalize(await _call('x.capabilities'), _capabilityAliases);
   Future<PtiloXPayload> account() => _call('x.account');
   Future<PtiloXPayload> searchPosts(
     String query, {
     String? cursor,
     int limit = 20,
     String? requestId,
-  }) => _call('x.searchPosts', {
-    'query': query,
-    'cursor': cursor,
-    'limit': limit,
-    'requestId': ?requestId,
-  });
+  }) async => _canonicalizePage(
+    await _call('x.searchPosts', {
+      'query': query,
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
   Future<PtiloXPayload> searchUsers(
     String query, {
     String? cursor,
     int limit = 20,
     String? requestId,
-  }) => _call('x.searchUsers', {
-    'query': query,
-    'cursor': cursor,
-    'limit': limit,
-    'requestId': ?requestId,
-  });
+  }) async => _canonicalizePage(
+    await _call('x.searchUsers', {
+      'query': query,
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
   Future<PtiloXPayload> userTimeline(
     String userId, {
     String? cursor,
     int limit = 20,
     String? requestId,
-  }) => _call('x.userTimeline', {
-    'userId': userId,
-    'cursor': cursor,
-    'limit': limit,
-    'requestId': ?requestId,
-  });
+  }) async => _canonicalizePage(
+    await _call('x.userTimeline', {
+      'userId': userId,
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
   Future<PtiloXPayload> action(
     PtiloXAction action,
     String targetId, {

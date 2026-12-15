@@ -68,14 +68,16 @@ void main() {
       );
       expect(submit.onPressed, isNull);
       expect(
-        fixture.calls.map((c) => c.$1).where(
-          (m) =>
-              m == 'searchPosts' ||
-              m == 'searchUsers' ||
-              m == 'userTimeline' ||
-              m == 'like' ||
-              m == 'follow',
-        ),
+        fixture.calls
+            .map((c) => c.$1)
+            .where(
+              (m) =>
+                  m == 'searchPosts' ||
+                  m == 'searchUsers' ||
+                  m == 'userTimeline' ||
+                  m == 'like' ||
+                  m == 'follow',
+            ),
         isEmpty,
       );
     },
@@ -89,10 +91,7 @@ void main() {
       final store = InMemoryXSecureStore();
       fixture.handlers['session.importBrowserJson'] = (_) {
         authed = true;
-        return {
-          'sessionRef': 'ref-1',
-          'envelope': 'encrypted-payload',
-        };
+        return {'sessionRef': 'ref-1', 'envelope': 'encrypted-payload'};
       };
       fixture.handlers['capabilities'] = (_) => {
         'authenticated': authed,
@@ -127,9 +126,81 @@ void main() {
       expect(find.textContaining('secret_ct0_888'), findsNothing);
       expect(find.byKey(const ValueKey('x_notice_message')), findsOneWidget);
       expect(find.byKey(const ValueKey('x_degraded_banner')), findsOneWidget);
+      expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
+      expect(find.textContaining('@test_account'), findsOneWidget);
+      expect(fixture.calls.where((c) => c.$1 == 'account'), hasLength(1));
       expect(store.values['ptilo.x.session.v1'], isNotNull);
     },
   );
+
+  testWidgets('clears a restored session rejected by X during account check', (
+    tester,
+  ) async {
+    var authenticated = true;
+    final fixture = XFixture(authenticated: true, available: true);
+    final store = InMemoryXSecureStore()
+      ..values['ptilo.x.session.v1'] = jsonEncode({
+        'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+        'envelope': 'saved-envelope',
+      });
+    fixture.handlers['capabilities'] = (_) => {
+      'authenticated': authenticated,
+      'available': true,
+      'transport': 'twikit',
+      'searchPosts': authenticated,
+      'searchUsers': authenticated,
+      'userTimeline': authenticated,
+      'like': authenticated,
+      'follow': authenticated,
+    };
+    fixture.handlers['account'] = (_) {
+      authenticated = false;
+      throw const PtiloBridgeError(
+        code: 'X_AUTHENTICATION_REQUIRED',
+        message: 'expired session',
+      );
+    };
+
+    await _pumpXPage(tester, fixture, store);
+
+    expect(store.values, isEmpty);
+    expect(find.byKey(const ValueKey('x_verified_account')), findsNothing);
+    expect(find.text('No local session'), findsOneWidget);
+    await tester.tap(find.text('Search & timeline'));
+    await _settle(tester);
+    final submit = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('x_search_submit_btn')),
+    );
+    expect(submit.onPressed, isNull);
+    expect(fixture.calls.where((c) => c.$1 == 'searchPosts'), isEmpty);
+  });
+
+  testWidgets('keeps a session after a temporary account verification error', (
+    tester,
+  ) async {
+    final fixture = XFixture(authenticated: true, available: true);
+    final store = InMemoryXSecureStore()
+      ..values['ptilo.x.session.v1'] = jsonEncode({
+        'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+        'envelope': 'saved-envelope',
+      });
+    fixture.handlers['account'] = (_) => throw const PtiloBridgeError(
+      code: 'X_REQUEST_FAILED',
+      message: 'network unavailable',
+    );
+
+    await _pumpXPage(tester, fixture, store);
+
+    expect(store.values['ptilo.x.session.v1'], isNotNull);
+    expect(find.byKey(const ValueKey('x_account_unverified')), findsOneWidget);
+    await tester.tap(find.text('Search & timeline'));
+    await _settle(tester);
+    final submit = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('x_search_submit_btn')),
+    );
+    expect(submit.onPressed, isNull);
+    expect(fixture.calls.where((c) => c.$1 == 'searchPosts'), isEmpty);
+  });
 
   testWidgets('supports WebDAV push, pull, and revoke with remote option', (
     tester,
@@ -269,32 +340,140 @@ void main() {
   );
 
   testWidgets(
-    'supports desktop browser open and profile-scoped auto-import',
+    'searches users, opens their timeline, and toggles follow and like',
     (tester) async {
       final fixture = XFixture(
-        authenticated: false,
+        authenticated: true,
         available: true,
         transport: 'twikit',
       );
-      final store = InMemoryXSecureStore();
-      await _pumpXPage(tester, fixture, store);
+      fixture.handlers['searchUsers'] = (_) => {
+        'items': [
+          {
+            'id': '42',
+            'handle': 'alice',
+            'name': 'Alice',
+            'description': 'Test profile',
+          },
+        ],
+        'nextCursor': null,
+        'source': 'x',
+      };
+      fixture.handlers['userTimeline'] = (params) {
+        expect(params['userId'], '42');
+        return {
+          'items': [
+            {'id': 'post-7', 'authorId': '42', 'text': 'Timeline post'},
+          ],
+          'nextCursor': null,
+          'source': 'x',
+        };
+      };
+      fixture.handlers['searchPosts'] = (_) => {
+        'items': [
+          {'id': 'post-8', 'authorId': '42', 'text': 'Search post'},
+        ],
+        'nextCursor': null,
+        'source': 'x',
+      };
 
-      final openBtn = find.byKey(const ValueKey('x_open_browser_btn'));
-      expect(openBtn, findsOneWidget);
-      await tester.ensureVisible(openBtn);
-      await tester.tap(openBtn);
+      await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+      await tester.tap(find.text('Search & timeline'));
       await _settle(tester);
-      expect(fixture.calls.where((c) => c.$1 == 'browser.open'), hasLength(1));
-
-      final autoBtn = find.byKey(const ValueKey('x_import_from_browser_btn'));
-      await tester.ensureVisible(autoBtn);
-      await tester.tap(autoBtn);
+      await tester.tap(find.text('Users'));
       await _settle(tester);
-      expect(
-        fixture.calls.where((c) => c.$1 == 'session.importFromBrowser'),
-        hasLength(1),
+      await tester.enterText(
+        find.byKey(const ValueKey('x_search_query_input')),
+        'alice',
       );
-      expect(store.values['ptilo.x.session.v1'], isNotNull);
+      await tester.tap(find.byKey(const ValueKey('x_search_submit_btn')));
+      await _settle(tester);
+
+      expect(find.text('Alice'), findsOneWidget);
+      final follow = find.byKey(const ValueKey('x_follow_btn_42'));
+      await tester.tap(follow);
+      await _settle(tester);
+      expect(find.text('Unfollow'), findsOneWidget);
+      await tester.tap(follow);
+      await _settle(tester);
+      expect(find.text('Follow'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('x_view_timeline_btn_42')));
+      await _settle(tester);
+      expect(find.text('Timeline post'), findsOneWidget);
+      expect(fixture.calls.where((c) => c.$1 == 'userTimeline'), hasLength(1));
+
+      await tester.tap(find.text('Posts'));
+      await _settle(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('x_search_query_input')),
+        'flutter',
+      );
+      await tester.tap(find.byKey(const ValueKey('x_search_submit_btn')));
+      await _settle(tester);
+      final like = find.byKey(const ValueKey('x_like_btn_post-8'));
+      await tester.tap(like);
+      await _settle(tester);
+      expect(find.text('Unlike'), findsOneWidget);
+      await tester.tap(like);
+      await _settle(tester);
+      expect(find.text('Like'), findsOneWidget);
+
+      expect(fixture.calls.where((c) => c.$1 == 'follow'), hasLength(1));
+      expect(fixture.calls.where((c) => c.$1 == 'unfollow'), hasLength(1));
+      expect(fixture.calls.where((c) => c.$1 == 'like'), hasLength(1));
+      expect(fixture.calls.where((c) => c.$1 == 'unlike'), hasLength(1));
     },
   );
+
+  testWidgets('supports desktop browser open and profile-scoped auto-import', (
+    tester,
+  ) async {
+    var authenticated = false;
+    final fixture = XFixture(
+      authenticated: false,
+      available: true,
+      transport: 'twikit',
+    );
+    fixture.handlers['capabilities'] = (_) => {
+      'authenticated': authenticated,
+      'available': true,
+      'transport': 'twikit',
+      'searchPosts': authenticated,
+      'searchUsers': authenticated,
+      'userTimeline': authenticated,
+      'like': authenticated,
+      'follow': authenticated,
+    };
+    fixture.handlers['session.importFromBrowser'] = (params) {
+      authenticated = true;
+      return {
+        'sessionRef': 'ref-browser',
+        'envelope': 'enc-envelope-browser',
+        'browser': 'Google Chrome · Personal',
+        'profileId': params['profileId'] ?? 'chrome:Default',
+      };
+    };
+    final store = InMemoryXSecureStore();
+    await _pumpXPage(tester, fixture, store);
+
+    final openBtn = find.byKey(const ValueKey('x_open_browser_btn'));
+    expect(openBtn, findsOneWidget);
+    await tester.ensureVisible(openBtn);
+    await tester.tap(openBtn);
+    await _settle(tester);
+    expect(fixture.calls.where((c) => c.$1 == 'browser.open'), hasLength(1));
+
+    final autoBtn = find.byKey(const ValueKey('x_import_from_browser_btn'));
+    await tester.ensureVisible(autoBtn);
+    await tester.tap(autoBtn);
+    await _settle(tester);
+    expect(
+      fixture.calls.where((c) => c.$1 == 'session.importFromBrowser'),
+      hasLength(1),
+    );
+    expect(fixture.calls.where((c) => c.$1 == 'account'), hasLength(1));
+    expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
+    expect(store.values['ptilo.x.session.v1'], isNotNull);
+  });
 }

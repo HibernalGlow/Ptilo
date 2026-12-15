@@ -39,6 +39,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
   final _queryInput = TextEditingController();
 
   PtiloXPayload? _capabilities;
+  PtiloXPayload? _sessionAccount;
   List<PtiloXPayload> _browserProfiles = const [];
   String? _selectedProfileId;
   bool _busy = false;
@@ -58,8 +59,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
   final Set<String> _likedIds = <String>{};
   final Set<String> _followedIds = <String>{};
 
-  bool get _authenticated => _capabilities?['authenticated'] == true;
+  bool get _hasSession => _capabilities?['authenticated'] == true;
+  bool get _authenticated => _sessionAccount != null;
   bool get _available => _capabilities?['available'] == true;
+  bool get _canInteract => _available && _authenticated && !_busy;
   String get _transport => (_capabilities?['transport'] as String?) ?? 'none';
 
   bool _cap(String key) => _capabilities?[key] == true;
@@ -81,6 +84,40 @@ class _PtiloXPageState extends State<PtiloXPage> {
   String _codeOf(Object error) =>
       error is PtiloBridgeError ? error.code : 'X_UNKNOWN';
 
+  Future<PtiloXPayload?> _refreshSessionStatus() async {
+    final caps = await _x.capabilities();
+    if (!mounted) return null;
+    setState(() {
+      _capabilities = caps;
+      _sessionAccount = null;
+    });
+    if (caps['authenticated'] != true) return null;
+    final account = await _x.account();
+    if (!mounted) return null;
+    setState(() => _sessionAccount = account);
+    return account;
+  }
+
+  Future<void> _recordError(Object error) async {
+    final code = _codeOf(error);
+    var caps = _capabilities;
+    if (code == 'X_AUTHENTICATION_REQUIRED') {
+      try {
+        caps = await _x.capabilities();
+      } catch (_) {
+        // Keep the last capability snapshot while the invalid session is cleared.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _errorCode = code;
+      if (code == 'X_AUTHENTICATION_REQUIRED') {
+        _capabilities = caps;
+        _sessionAccount = null;
+      }
+    });
+  }
+
   Future<void> _bootstrap() async {
     setState(() {
       _busy = true;
@@ -92,7 +129,11 @@ class _PtiloXPageState extends State<PtiloXPage> {
       } catch (_) {
         // Keep local restore non-fatal so capability probing still runs.
       }
-      final caps = await _x.capabilities();
+      try {
+        await _refreshSessionStatus();
+      } catch (e) {
+        await _recordError(e);
+      }
       List<PtiloXPayload> profiles = const [];
       String? defaultProfileId;
       if (_isDesktop) {
@@ -106,13 +147,11 @@ class _PtiloXPageState extends State<PtiloXPage> {
       }
       if (!mounted) return;
       setState(() {
-        _capabilities = caps;
         _browserProfiles = profiles;
         _selectedProfileId ??= defaultProfileId;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -125,12 +164,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
       _errorCode = null;
     });
     try {
-      final caps = await _x.capabilities();
-      if (!mounted) return;
-      setState(() => _capabilities = caps);
+      await _refreshSessionStatus();
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -165,18 +201,20 @@ class _PtiloXPageState extends State<PtiloXPage> {
       _notice = null;
     });
     try {
-      final label = await _x.importFromBrowser(
-        profileId: _selectedProfileId,
-      );
-      final caps = await _x.capabilities();
+      final label = await _x.importFromBrowser(profileId: _selectedProfileId);
+      final account = await _refreshSessionStatus();
+      if (account == null) {
+        throw const PtiloBridgeError(
+          code: 'X_AUTHENTICATION_REQUIRED',
+          message: 'X account verification failed',
+        );
+      }
       if (!mounted) return;
       setState(() {
-        _capabilities = caps;
-        _notice = '${s.browserImportedPrefix}$label';
+        _notice = '${s.browserImportedPrefix}$label · @${account['handle']}';
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -194,15 +232,19 @@ class _PtiloXPageState extends State<PtiloXPage> {
     });
     try {
       await _x.importBrowserJson(raw);
-      final caps = await _x.capabilities();
+      final account = await _refreshSessionStatus();
+      if (account == null) {
+        throw const PtiloBridgeError(
+          code: 'X_AUTHENTICATION_REQUIRED',
+          message: 'X account verification failed',
+        );
+      }
       if (!mounted) return;
       setState(() {
-        _capabilities = caps;
-        _notice = s.importSuccess;
+        _notice = '${s.importSuccess} · @${account['handle']}';
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -221,8 +263,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
       if (!mounted) return;
       setState(() => _notice = s.pushSuccess);
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -238,15 +279,19 @@ class _PtiloXPageState extends State<PtiloXPage> {
     });
     try {
       await _x.pull();
-      final caps = await _x.capabilities();
+      final account = await _refreshSessionStatus();
+      if (account == null) {
+        throw const PtiloBridgeError(
+          code: 'X_AUTHENTICATION_REQUIRED',
+          message: 'X account verification failed',
+        );
+      }
       if (!mounted) return;
       setState(() {
-        _capabilities = caps;
-        _notice = s.pullSuccess;
+        _notice = '${s.pullSuccess} · @${account['handle']}';
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -279,7 +324,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogCtx, false),
-              child: Text(MaterialLocalizations.of(dialogCtx).cancelButtonLabel),
+              child: Text(
+                MaterialLocalizations.of(dialogCtx).cancelButtonLabel,
+              ),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogCtx, true),
@@ -297,10 +344,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
     });
     try {
       await _x.revoke(removeRemote: removeRemote);
-      final caps = await _x.capabilities();
+      await _refreshSessionStatus();
       if (!mounted) return;
       setState(() {
-        _capabilities = caps;
         _items = const [];
         _nextCursor = null;
         _likedIds.clear();
@@ -308,8 +354,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
         _notice = s.revokeSuccess;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -353,8 +398,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
         _nextCursor = page['nextCursor'] as String?;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -390,8 +434,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
         _notice = s.actionSucceeded;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _errorCode = _codeOf(e));
+      await _recordError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -463,20 +506,26 @@ class _PtiloXPageState extends State<PtiloXPage> {
     );
   }
 
-  Widget _buildSurfaceCard(BuildContext context, {required Widget child, Color? color}) {
+  Widget _buildSurfaceCard(
+    BuildContext context, {
+    required Widget child,
+    Color? color,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final gap = CalmMetrics.of(context).compactRowVPadding;
     return Material(
       color: color ?? scheme.surfaceContainerLow,
-      shape: RoundedSuperellipseBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(16)),
       clipBehavior: Clip.antiAlias,
       child: Padding(padding: EdgeInsets.all(gap * 2), child: child),
     );
   }
 
-  Widget _buildDegradedBanner(BuildContext context, PtiloXStrings s, double gap) {
+  Widget _buildDegradedBanner(
+    BuildContext context,
+    PtiloXStrings s,
+    double gap,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     return _buildSurfaceCard(
@@ -487,7 +536,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: gap * 1.5,
         children: [
-          Icon(Icons.pause_circle_outline_rounded, color: scheme.onSecondaryContainer),
+          Icon(
+            Icons.pause_circle_outline_rounded,
+            color: scheme.onSecondaryContainer,
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,7 +554,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
                 ),
                 Text(
                   s.degradedBody,
-                  style: tt.bodyMedium?.copyWith(color: scheme.onSecondaryContainer),
+                  style: tt.bodyMedium?.copyWith(
+                    color: scheme.onSecondaryContainer,
+                  ),
                 ),
               ],
             ),
@@ -585,12 +639,16 @@ class _PtiloXPageState extends State<PtiloXPage> {
                         avatar: Icon(
                           _authenticated
                               ? Icons.check_circle_outline_rounded
+                              : _hasSession
+                              ? Icons.sync_rounded
                               : Icons.lock_outline_rounded,
                           size: 18,
                         ),
                         label: Text(
                           _authenticated
                               ? s.sessionAuthenticated
+                              : _hasSession
+                              ? s.sessionNeedsVerification
                               : s.sessionNotAuthenticated,
                         ),
                       ),
@@ -600,9 +658,26 @@ class _PtiloXPageState extends State<PtiloXPage> {
                       ),
                     ],
                   ),
+                  if (_sessionAccount != null)
+                    Text(
+                      '${s.accountLabel}: ${_sessionAccount!['name'] ?? ''} '
+                      '(@${_sessionAccount!['handle'] ?? ''})',
+                      key: const ValueKey('x_verified_account'),
+                      style: tt.bodyMedium,
+                    )
+                  else if (_hasSession)
+                    Text(
+                      s.sessionNeedsVerification,
+                      key: const ValueKey('x_account_unverified'),
+                      style: tt.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
                   Text(
                     s.capabilitiesTitle,
-                    style: tt.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
+                    style: tt.labelLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                   Wrap(
                     spacing: gap,
@@ -611,13 +686,15 @@ class _PtiloXPageState extends State<PtiloXPage> {
                       for (final (label, ok) in capabilities)
                         Chip(
                           avatar: Icon(
-                            ok
-                                ? Icons.check_rounded
-                                : Icons.block_rounded,
+                            ok ? Icons.check_rounded : Icons.block_rounded,
                             size: 16,
-                            color: ok ? scheme.primary : scheme.onSurfaceVariant,
+                            color: ok
+                                ? scheme.primary
+                                : scheme.onSurfaceVariant,
                           ),
-                          label: Text('$label · ${ok ? s.capAvailable : s.capUnavailable}'),
+                          label: Text(
+                            '$label · ${ok ? s.capAvailable : s.capUnavailable}',
+                          ),
                         ),
                     ],
                   ),
@@ -696,7 +773,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
                   Text(s.importTitle, style: tt.titleMedium),
                   Text(
                     s.importNotice,
-                    style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    style: tt.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                   TextField(
                     key: const ValueKey('x_cookie_json_input'),
@@ -717,8 +796,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
                     valueListenable: _cookieInput,
                     builder: (_, value, child) => FilledButton(
                       key: const ValueKey('x_import_session_btn'),
-                      onPressed:
-                          _busy || value.text.trim().isEmpty ? null : _importSession,
+                      onPressed: _busy || value.text.trim().isEmpty
+                          ? null
+                          : _importSession,
                       child: child,
                     ),
                     child: Text(s.importButton),
@@ -736,7 +816,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
                   Text(s.syncSectionTitle, style: tt.titleMedium),
                   Text(
                     s.syncNotice,
-                    style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    style: tt.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                   Wrap(
                     spacing: gap,
@@ -744,7 +826,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
                     children: [
                       FilledButton.tonalIcon(
                         key: const ValueKey('x_push_session_btn'),
-                        onPressed: _busy || !_authenticated ? null : _pushSession,
+                        onPressed: _busy || !_hasSession ? null : _pushSession,
                         icon: const Icon(Icons.cloud_upload_outlined),
                         label: Text(s.pushButton),
                       ),
@@ -756,7 +838,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
                       ),
                       OutlinedButton.icon(
                         key: const ValueKey('x_revoke_session_btn'),
-                        onPressed: _busy || !_authenticated ? null : _revokeSession,
+                        onPressed: _busy || !_hasSession
+                            ? null
+                            : _revokeSession,
                         icon: const Icon(Icons.logout_rounded),
                         label: Text(s.revokeButton),
                       ),
@@ -789,8 +873,12 @@ class _PtiloXPageState extends State<PtiloXPage> {
                 context,
                 color: scheme.secondaryContainer,
                 child: Text(
-                  s.signInRequiredSearchHint,
-                  style: tt.bodyMedium?.copyWith(color: scheme.onSecondaryContainer),
+                  _hasSession
+                      ? s.sessionNeedsVerification
+                      : s.signInRequiredSearchHint,
+                  style: tt.bodyMedium?.copyWith(
+                    color: scheme.onSecondaryContainer,
+                  ),
                 ),
               ),
               SizedBox(height: gap * 1.5),
@@ -856,7 +944,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
                   if (!_available)
                     Text(
                       s.degradedSearchHint,
-                      style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      style: tt.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                 ],
               ),
@@ -868,7 +958,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
                   padding: EdgeInsets.all(gap * 2),
                   child: Text(
                     s.noResults,
-                    style: tt.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                    style: tt.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),
@@ -914,13 +1006,16 @@ class _PtiloXPageState extends State<PtiloXPage> {
                   if (handle.isNotEmpty)
                     Text(
                       '@$handle',
-                      style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      style: tt.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                 ],
               ),
             ),
             TextButton(
-              onPressed: _busy || id.isEmpty || !_cap('userTimeline')
+              key: ValueKey('x_view_timeline_btn_$id'),
+              onPressed: !_canInteract || id.isEmpty || !_cap('userTimeline')
                   ? null
                   : () {
                       setState(() {
@@ -933,7 +1028,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
             ),
             FilledButton.tonal(
               key: ValueKey('x_follow_btn_$id'),
-              onPressed: _busy || id.isEmpty || !_cap('follow')
+              onPressed: !_canInteract || id.isEmpty || !_cap('follow')
                   ? null
                   : () => _performAction(
                       followed ? PtiloXAction.unfollow : PtiloXAction.follow,
@@ -945,7 +1040,8 @@ class _PtiloXPageState extends State<PtiloXPage> {
         ),
       );
     }
-    final author = item['authorHandle']?.toString() ?? item['authorId']?.toString() ?? '';
+    final author =
+        item['authorHandle']?.toString() ?? item['authorId']?.toString() ?? '';
     final text = item['text']?.toString() ?? '';
     final liked = _likedIds.contains(id);
     return _buildSurfaceCard(
@@ -964,7 +1060,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
             alignment: Alignment.centerRight,
             child: FilledButton.tonalIcon(
               key: ValueKey('x_like_btn_$id'),
-              onPressed: _busy || id.isEmpty || !_cap('like')
+              onPressed: !_canInteract || id.isEmpty || !_cap('like')
                   ? null
                   : () => _performAction(
                       liked ? PtiloXAction.unlike : PtiloXAction.like,

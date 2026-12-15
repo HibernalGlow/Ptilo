@@ -46,6 +46,12 @@ final class XFixture implements PtiloCoreTransport {
       'like': available,
       'follow': available,
     };
+    handlers['account'] = (_) => {
+      'id': '1001',
+      'handle': 'test_account',
+      'name': 'Test Account',
+      'description': 'Fixture account',
+    };
     handlers['browser.profiles'] = (_) => {
       'profiles': [
         {

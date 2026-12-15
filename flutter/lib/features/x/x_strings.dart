@@ -13,6 +13,8 @@ final class PtiloXStrings {
     required this.sessionSectionTitle,
     required this.sessionAuthenticated,
     required this.sessionNotAuthenticated,
+    required this.sessionNeedsVerification,
+    required this.accountLabel,
     required this.transportLabel,
     required this.capabilitiesTitle,
     required this.capSearchPosts,
@@ -84,6 +86,8 @@ final class PtiloXStrings {
   final String sessionSectionTitle;
   final String sessionAuthenticated;
   final String sessionNotAuthenticated;
+  final String sessionNeedsVerification;
+  final String accountLabel;
   final String transportLabel;
   final String capabilitiesTitle;
   final String capSearchPosts;
@@ -164,12 +168,13 @@ const _zhStrings = PtiloXStrings(
   searchTab: '检索与动态',
   refreshCapabilities: '刷新状态',
   degradedTitle: 'X 在线后端当前已暂停',
-  degradedBody:
-      '在线传输层暂不可用。你仍可在此导入 Cookie Editor JSON、通过 WebDAV 同步加密会话或撤销本地凭据。',
+  degradedBody: '在线传输层暂不可用。你仍可在此导入 Cookie Editor JSON、通过 WebDAV 同步加密会话或撤销本地凭据。',
   degradedSearchHint: '当前在线后端未启用，待启用生产传输层后即可执行在线检索与互动。',
   sessionSectionTitle: '当前会话与能力',
-  sessionAuthenticated: '本地会话已就绪',
+  sessionAuthenticated: 'X 账号已验证',
   sessionNotAuthenticated: '尚未导入本地会话',
+  sessionNeedsVerification: '会话已保存，等待 X 在线验证',
+  accountLabel: '已验证账号',
   transportLabel: '当前传输层',
   capabilitiesTitle: '能力状态',
   capSearchPosts: '搜索帖子',
@@ -180,16 +185,14 @@ const _zhStrings = PtiloXStrings(
   capAvailable: '可用',
   capUnavailable: '不可用',
   browserLoginTitle: '系统浏览器登录与自动获取（桌面端）',
-  browserLoginNotice:
-      '参考 Pixiv 登录流：点击打开系统浏览器完成 X 登录，然后选择本机浏览器 Profile 一键提取会话（仅在 Rust 内存读取并立即加密密封，不输出明文 Cookie）。',
+  browserLoginNotice: '参考 Pixiv 登录流：点击打开系统浏览器完成 X 登录，然后选择本机浏览器 Profile 一键提取会话（仅在 Rust 内存读取并立即加密密封，不输出明文 Cookie）。',
   browserProfileAuto: '自动检测已登录浏览器（Chrome / Arc / Dia / Firefox 等）',
   openBrowserButton: '在系统浏览器打开 X 登录',
   importFromBrowserButton: '从本机浏览器自动获取会话',
   browserOpenedNotice: '已在系统浏览器打开 X 登录页，登录完成后点击「从本机浏览器自动获取会话」。',
   browserImportedPrefix: '已自动获取 X 会话：',
   importTitle: '手动导入 Cookie Editor JSON',
-  importNotice:
-      '也支持粘贴桌面浏览器 Cookie Editor 导出的 JSON（需包含 auth_token 与 ct0）。提交后将立即封装进本机安全存储并清空输入，不写入普通设置或日志。',
+  importNotice: '也支持粘贴桌面浏览器 Cookie Editor 导出的 JSON（需包含 auth_token 与 ct0）。提交后将立即封装进本机安全存储并清空输入，不写入普通设置或日志。',
   importLabel: 'Cookie Editor JSON',
   importHint: '粘贴浏览器导出的 JSON 数组...',
   importButton: '导入并保存会话',
@@ -239,13 +242,13 @@ const _enStrings = PtiloXStrings(
   searchTab: 'Search & timeline',
   refreshCapabilities: 'Refresh status',
   degradedTitle: 'X online backend is currently paused',
-  degradedBody:
-      'Online transport is unavailable. You can still import Cookie Editor JSON, sync the encrypted session over WebDAV, or revoke local credentials.',
-  degradedSearchHint:
-      'Online backend is disabled. Online queries and interactions will unlock once a production transport is enabled.',
+  degradedBody: 'Online transport is unavailable. You can still import Cookie Editor JSON, sync the encrypted session over WebDAV, or revoke local credentials.',
+  degradedSearchHint: 'Online backend is disabled. Online queries and interactions will unlock once a production transport is enabled.',
   sessionSectionTitle: 'Session & capabilities',
-  sessionAuthenticated: 'Local session ready',
+  sessionAuthenticated: 'X account verified',
   sessionNotAuthenticated: 'No local session',
+  sessionNeedsVerification: 'Session is stored and waiting for X verification',
+  accountLabel: 'Verified account',
   transportLabel: 'Transport',
   capabilitiesTitle: 'Capabilities',
   capSearchPosts: 'Search posts',
@@ -256,24 +259,21 @@ const _enStrings = PtiloXStrings(
   capAvailable: 'Available',
   capUnavailable: 'Unavailable',
   browserLoginTitle: 'System browser sign-in & auto-import (Desktop)',
-  browserLoginNotice:
-      'Open X in your system browser to sign in, then pick a local browser profile to seal the session directly in Rust without exposing plaintext cookies.',
-  browserProfileAuto: 'Auto-detect signed-in browser (Chrome / Arc / Dia / Firefox)',
+  browserLoginNotice: 'Open X in your system browser to sign in, then pick a local browser profile to seal the session directly in Rust without exposing plaintext cookies.',
+  browserProfileAuto:
+      'Auto-detect signed-in browser (Chrome / Arc / Dia / Firefox)',
   openBrowserButton: 'Open X login in browser',
   importFromBrowserButton: 'Auto-import from browser',
-  browserOpenedNotice:
-      'Opened X login in your system browser. After signing in, click "Auto-import from browser".',
+  browserOpenedNotice: 'Opened X login in your system browser. After signing in, click "Auto-import from browser".',
   browserImportedPrefix: 'Imported X session from ',
   importTitle: 'Import Cookie Editor JSON',
-  importNotice:
-      'Only browser Cookie Editor JSON exports (containing auth_token and ct0) are supported. Input is sealed into secure storage and cleared immediately after submission.',
+  importNotice: 'Only browser Cookie Editor JSON exports (containing auth_token and ct0) are supported. Input is sealed into secure storage and cleared immediately after submission.',
   importLabel: 'Cookie Editor JSON',
   importHint: 'Paste exported JSON array...',
   importButton: 'Import session',
   importSuccess: 'X local session imported securely.',
   syncSectionTitle: 'Encrypted sync & revoke',
-  syncNotice:
-      'With HTTPS WebDAV sync configured, push or pull the encrypted envelope to restore the same session on mobile.',
+  syncNotice: 'With HTTPS WebDAV sync configured, push or pull the encrypted envelope to restore the same session on mobile.',
   pushButton: 'Push to WebDAV',
   pullButton: 'Pull from WebDAV',
   revokeButton: 'Revoke session',
@@ -281,8 +281,7 @@ const _enStrings = PtiloXStrings(
   pullSuccess: 'Encrypted X session restored from WebDAV.',
   revokeSuccess: 'X session cleared.',
   revokeConfirmTitle: 'Revoke X session',
-  revokeConfirmBody:
-      'Remove the stored X session from this device? You will need to import or pull it again later.',
+  revokeConfirmBody: 'Remove the stored X session from this device? You will need to import or pull it again later.',
   revokeAlsoRemote: 'Also delete encrypted envelope on WebDAV',
   searchPostsMode: 'Posts',
   searchUsersMode: 'Users',
@@ -292,28 +291,25 @@ const _enStrings = PtiloXStrings(
   searchButton: 'Search',
   loadMoreButton: 'Load more',
   noResults: 'No results',
-  signInRequiredSearchHint: 'Import or pull a valid session in Session & status first.',
+  signInRequiredSearchHint:
+      'Import or pull a valid session in Session & status first.',
   likeAction: 'Like',
   unlikeAction: 'Unlike',
   followAction: 'Follow',
   unfollowAction: 'Unfollow',
   viewTimelineAction: 'Timeline',
   actionSucceeded: 'Action confirmed.',
-  errAuthRequired:
-      'No valid X session is active or found in the selected browser. Sign in and try again.',
-  errUnavailable:
-      'The X online backend is currently unavailable. Check network or capability status before retrying.',
-  errInvalidArgument:
-      'Invalid input: import requires auth_token and ct0, and timeline queries require a numeric user ID.',
-  errSyncFailed:
-      'Encrypted sync or secure storage failed. Verify HTTPS WebDAV credentials and secure storage access, then try again.',
+  errAuthRequired: 'No valid X session is active or found in the selected browser. Sign in and try again.',
+  errUnavailable: 'The X online backend is currently unavailable. Check network or capability status before retrying.',
+  errInvalidArgument: 'Invalid input: import requires auth_token and ct0, and timeline queries require a numeric user ID.',
+  errSyncFailed: 'Encrypted sync or secure storage failed. Verify HTTPS WebDAV credentials and secure storage access, then try again.',
   errRateLimited: 'X rate limit reached. Wait a moment and try again.',
   errPermissionDenied: 'This account does not have permission for that action.',
-  errResultUnknown:
-      'The write action outcome could not be confirmed. Automatic replay is blocked; check X before trying again.',
+  errResultUnknown: 'The write action outcome could not be confirmed. Automatic replay is blocked; check X before trying again.',
   errCancelled: 'Request cancelled.',
   errUnsupported: 'This X operation is not supported on this platform.',
-  errGeneric: 'The X request could not be completed. Check status and try again.',
+  errGeneric:
+      'The X request could not be completed. Check status and try again.',
 );
 
 PtiloXStrings xStrings(BuildContext context) =>

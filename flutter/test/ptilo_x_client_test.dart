@@ -9,6 +9,7 @@ import 'package:venire_secure_store/venire_secure_store.dart';
 class _Transport implements PtiloCoreTransport {
   final calls = <String>[];
   String? code;
+  Map<String, Object?>? responseData;
   @override
   bool get isConnected => true;
   @override
@@ -36,10 +37,12 @@ class _Transport implements PtiloCoreTransport {
           : PtiloBridgeError(code: code!, message: 'fixture'),
       result: {
         'ok': true,
-        'data': {
-          'sessionRef': 'opaque',
-          'envelope': {'ciphertext': 'encrypted'},
-        },
+        'data':
+            responseData ??
+            {
+              'sessionRef': 'opaque',
+              'envelope': {'ciphertext': 'encrypted'},
+            },
       },
     );
   }
@@ -96,6 +99,49 @@ void main() {
       expect(store.values, isEmpty);
     },
   );
+
+  test(
+    'normalizes legacy snake-case Rust DTO fields for the Flutter client',
+    () async {
+      final rust = _Transport()
+        ..responseData = {
+          'authenticated': true,
+          'available': true,
+          'search_posts': true,
+          'search_users': true,
+          'user_timeline': true,
+        };
+      final client = PtiloXClient(
+        PtiloCoreClient(transport: rust),
+        store: MemoryVenireSecureStore(),
+      );
+
+      final capabilities = await client.capabilities();
+      expect(capabilities['searchPosts'], true);
+      expect(capabilities['searchUsers'], true);
+      expect(capabilities['userTimeline'], true);
+
+      rust.responseData = {
+        'items': [
+          {
+            'id': 'post-1',
+            'author_id': '42',
+            'created_at': '2026-12-15T00:00:00Z',
+            'media_urls': ['https://example.invalid/image.jpg'],
+          },
+        ],
+        'next_cursor': 'cursor-2',
+        'source': 'x',
+      };
+      final page = await client.searchPosts('test');
+      expect(page['nextCursor'], 'cursor-2');
+      final item = (page['items'] as List).first as Map<String, Object?>;
+      expect(item['authorId'], '42');
+      expect(item['createdAt'], '2026-12-15T00:00:00Z');
+      expect(item['mediaUrls'], ['https://example.invalid/image.jpg']);
+    },
+  );
+
   final lib = Platform.environment['PTILO_RUST_LIB'];
   test(
     'FRB restores local X state while the transport is disabled and rejects revoked references',
@@ -127,6 +173,9 @@ void main() {
       expect(caps['authenticated'], true);
       expect(caps['transport'], 'twikit');
       expect(caps['available'], true);
+      expect(caps['searchPosts'], true);
+      expect(caps['searchUsers'], true);
+      expect(caps['userTimeline'], true);
       expect(caps['like'], true);
       expect(caps['follow'], true);
       await expectLater(restored.searchPosts(' '), fails('X_INVALID_ARGUMENT'));
