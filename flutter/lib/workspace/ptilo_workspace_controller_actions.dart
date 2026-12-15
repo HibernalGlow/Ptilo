@@ -339,6 +339,9 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     final latest = await _safeCall(() => client.listDownloadTasks());
     if (latest != null && !_disposed) {
       downloadTasks = latest;
+      SharedDownloadSiteRegistry.instance.notifySiteUpdated(
+        PtiloSharedDownloadSiteBridge.kSiteId,
+      );
       _notifyWorkspaceListeners();
     }
   }
@@ -353,10 +356,17 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
     } else {
       downloadTasks = [task, ...downloadTasks];
     }
+    SharedDownloadSiteRegistry.instance.notifySiteUpdated(
+      PtiloSharedDownloadSiteBridge.kSiteId,
+    );
     _notifyWorkspaceListeners();
   }
 
   Future<void> togglePauseDownload(String taskId) async {
+    if (await SharedDownloadSiteRegistry.instance.togglePauseTask(taskId)) {
+      _notifyWorkspaceListeners();
+      return;
+    }
     final idx = downloadTasks.indexWhere((t) => t.taskId == taskId);
     if (idx < 0) return;
     final curr = downloadTasks[idx];
@@ -392,6 +402,10 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   }
 
   Future<void> cancelDownload(String taskId) async {
+    if (await SharedDownloadSiteRegistry.instance.cancelTask(taskId)) {
+      _notifyWorkspaceListeners();
+      return;
+    }
     _cancelDownloadProgressNotify(taskId);
     await _safeCall(() => client.cancelDownloadTask(taskId));
     if (stateStore.revision > 0) {
@@ -409,6 +423,10 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   }
 
   Future<void> retryDownloadTask(String taskId, {BuildContext? context}) async {
+    if (await SharedDownloadSiteRegistry.instance.retryTask(taskId)) {
+      _notifyWorkspaceListeners();
+      return;
+    }
     final task = downloadTasks.where((t) => t.taskId == taskId).firstOrNull;
     if (task == null) {
       await refreshDownloadTasks();
@@ -497,6 +515,10 @@ extension PtiloWorkspaceDownloadAndUiActions on PtiloWorkspaceController {
   }
 
   Future<void> deleteDownloadTask(String taskId) async {
+    if (await SharedDownloadSiteRegistry.instance.cancelTask(taskId)) {
+      _notifyWorkspaceListeners();
+      return;
+    }
     _cancelDownloadProgressNotify(taskId);
     await _safeCall(() => client.deleteDownloadTask(taskId));
     downloadTasks = downloadTasks

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide WidgetSpan;
 import 'package:ptilo_flutter/core/ptilo_native_drag.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_shared_download/venire_shared_download.dart';
 import 'package:venire_shell_ui/venire_shell_ui.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
@@ -58,6 +61,8 @@ class PtiloDownloadsView extends StatefulWidget {
   State<PtiloDownloadsView> createState() => _PtiloDownloadsViewState();
 }
 
+enum _DownloadSiteFilter { currentSite, allSites, rossiOnly }
+
 class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   final Set<String> _selectedTaskIds = <String>{};
   int _filterIndex = 0;
@@ -65,7 +70,8 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   PtiloDownloadStatusGroup _statusGroup = PtiloDownloadStatusGroup.all;
   PtiloDownloadGrouping _grouping = PtiloDownloadGrouping.none;
   bool _showTemplateEditor = false;
-  bool _lockToActiveSite = true;
+  _DownloadSiteFilter _siteFilter = _DownloadSiteFilter.currentSite;
+  StreamSubscription<void>? _sharedSiteSub;
   ({int running, int completed, int failed, Set<String> filteredIds})?
   _rustSummary;
   int _lastQueueSig = -1;
@@ -74,6 +80,70 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
   void initState() {
     super.initState();
     widget.controller.refreshDownloadTasks();
+    _sharedSiteSub = SharedDownloadSiteRegistry.instance.onChanged.listen((_) {
+      if (!mounted) return;
+      setState(() => _lastQueueSig = -1);
+    });
+  }
+
+  @override
+  void dispose() {
+    _sharedSiteSub?.cancel();
+    super.dispose();
+  }
+
+  List<PtiloDownloadTaskSummary> _rossiSiteTasks() {
+    final shared = SharedDownloadSiteRegistry.instance.tasksForSite('rossi');
+    return [
+      for (final item in shared)
+        PtiloDownloadTaskSummary(
+          taskId: item.taskId,
+          title: item.title,
+          workId: int.tryParse(item.workId) ?? 0,
+          status: item.status,
+          outputPath: item.outputPath,
+          progress: item.progress,
+          totalBytes: item.totalUnits,
+          downloadedBytes: item.completedUnits,
+          sourceId: 'rossi',
+          sourceDisplayName: item.siteDisplayName,
+          nativeId: item.workId,
+          mediaUrl: item.coverUrl,
+          errorMessage: item.errorMessage,
+          downloadedBy: 'rossi',
+          tags: item.tags,
+          updatedAt: item.updatedAtMs,
+        ),
+    ];
+  }
+
+  List<PtiloDownloadTaskSummary> _resolveVisibleSiteTasks(
+    PtiloActiveSiteContext site,
+  ) {
+    final rossiLive = _rossiSiteTasks();
+    final rossiFromController = widget.controller.downloadTasks
+        .where((t) => t.isFromRossi)
+        .toList(growable: false);
+    final seenRossiIds = <String>{};
+    final allRossi = <PtiloDownloadTaskSummary>[
+      for (final t in [...rossiLive, ...rossiFromController])
+        if (seenRossiIds.add(t.taskId)) t,
+    ];
+
+    return switch (_siteFilter) {
+      _DownloadSiteFilter.rossiOnly => allRossi,
+      _DownloadSiteFilter.allSites => () {
+        final seen = <String>{};
+        return [
+          for (final t in [...widget.controller.downloadTasks, ...rossiLive])
+            if (seen.add(t.taskId)) t,
+        ];
+      }(),
+      _DownloadSiteFilter.currentSite =>
+        site.isRossi
+            ? allRossi
+            : widget.controller.downloadsForSite(site, lockedToSite: true),
+    };
   }
 
   void _selectFilter(int index) {
@@ -124,10 +194,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
 
   Future<void> _syncQueueFromRust() async {
     final site = PtiloActiveSiteScope.of(context);
-    final tasks = widget.controller.downloadsForSite(
-      site,
-      lockedToSite: _lockToActiveSite,
-    );
+    final tasks = _resolveVisibleSiteTasks(site);
     final stateFilter = switch (_filterIndex) {
       1 => 'running',
       2 => 'completed',
@@ -136,7 +203,7 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
     };
     final sig = Object.hash(
       site.workspaceId,
-      _lockToActiveSite,
+      _siteFilter,
       stateFilter,
       Object.hashAll([for (final t in tasks) Object.hash(t.taskId, t.status)]),
     );
@@ -195,7 +262,18 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
     final isPhone = VenireViewportScope.isCompactOf(context);
     final padH = isPhone ? 12.0 : 24.0;
 
-    final tasks = c.downloadsForSite(site, lockedToSite: _lockToActiveSite);
+    final tasks = _resolveVisibleSiteTasks(site);
+    final rossiLiveCount = SharedDownloadSiteRegistry.instance
+        .tasksForSite('rossi')
+        .length;
+    final rossiControllerCount = c.downloadTasks
+        .where((t) => t.isFromRossi)
+        .length;
+    final hasRossiSite =
+        SharedDownloadSiteRegistry.instance.hasSite('rossi') ||
+        rossiLiveCount > 0 ||
+        rossiControllerCount > 0;
+    final rossiBadgeCount = rossiLiveCount + rossiControllerCount;
     final runningCount =
         _rustSummary?.running ??
         tasks
@@ -489,17 +567,43 @@ class _PtiloDownloadsViewState extends State<PtiloDownloadsView> {
                 maxVisibleActions: isPhone ? 2 : 4,
               ),
               const SizedBox(height: 8),
-              if (!site.isMultiSource) ...[
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: PtiloSiteScopeLockPill(
-                    site: site,
-                    lockedToSite: _lockToActiveSite,
-                    compact: isPhone,
-                    onToggle: () => setState(() {
-                      _lockToActiveSite = !_lockToActiveSite;
+              if (!site.isMultiSource || hasRossiSite) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: ConnectedButtonGroup.singleSelect<_DownloadSiteFilter>(
+                    key: const ValueKey('downloads_site_filter_group'),
+                    size: ConnectedButtonSize.xs,
+                    height: 32,
+                    selected: _siteFilter,
+                    onChanged: (next) => setState(() {
+                      _siteFilter = next;
                       _lastQueueSig = -1;
                     }),
+                    options: [
+                      if (!site.isMultiSource)
+                        ConnectedButtonOption(
+                          value: _DownloadSiteFilter.currentSite,
+                          icon: const GlyphIcon(AppGlyphs.filter, size: 14),
+                          label: Text(
+                            isPhone ? site.displayName : '仅看 ${site.displayName}',
+                          ),
+                        ),
+                      const ConnectedButtonOption(
+                        value: _DownloadSiteFilter.allSites,
+                        icon: GlyphIcon(AppGlyphs.apps, size: 14),
+                        label: Text('全部站点'),
+                      ),
+                      if (hasRossiSite && !site.isRossi)
+                        ConnectedButtonOption(
+                          value: _DownloadSiteFilter.rossiOnly,
+                          icon: const GlyphIcon(AppGlyphs.openBook, size: 14),
+                          label: Text(
+                            rossiBadgeCount > 0
+                                ? 'Rossi 漫画 ($rossiBadgeCount)'
+                                : 'Rossi 漫画',
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 8),

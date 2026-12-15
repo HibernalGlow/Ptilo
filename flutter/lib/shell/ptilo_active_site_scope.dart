@@ -57,6 +57,8 @@ final class PtiloActiveSiteContext {
 
   bool get isBooru => archetype == PtiloSiteArchetype.booru;
 
+  bool get isRossi => shortSourceKey == 'rossi' || workspaceId == 'rossi';
+
   /// 标准化短键（例如 `booru.danbooru` -> `danbooru`，`pawchive` -> `pawchive`）。
   String get shortSourceKey => normalizeSourceKey(sourceId);
 
@@ -115,8 +117,12 @@ final class PtiloActiveSiteContext {
   bool matchesHistory(PtiloBrowseHistoryItem item) =>
       matchesSourceId(item.sourceId);
 
-  bool matchesDownload(PtiloDownloadTaskSummary task) =>
-      matchesSourceId(task.sourceId);
+  bool matchesDownload(PtiloDownloadTaskSummary task) {
+    if (isRossi) {
+      return task.isFromRossi || matchesSourceId(task.sourceId);
+    }
+    return matchesSourceId(task.sourceId);
+  }
 
   bool matchesKeepKey(String keepKey) {
     if (isMultiSource) return true;

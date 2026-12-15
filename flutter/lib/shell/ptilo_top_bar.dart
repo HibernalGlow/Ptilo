@@ -150,7 +150,7 @@ List<PtiloHeaderActionSpec> buildPtiloDefaultTopBarSpecs({
     ),
 ];
 
-/// 支持「展开 / 紧凑 / 仅选中展开」三种形态的自适应分段 Tab 组。
+/// 支持「展开 / 紧凑 / 仅选中展开」三种形态的自适应分段 Tab 组（底层统一委托 [VenireAdaptiveSegmentedTabs]）。
 class PtiloAdaptiveSegmentedTabs<T> extends StatelessWidget {
   const PtiloAdaptiveSegmentedTabs({
     super.key,
@@ -171,37 +171,38 @@ class PtiloAdaptiveSegmentedTabs<T> extends StatelessWidget {
   final double height;
   final double spacing;
 
+  static VenireTopWorkspaceTabMode _toVenireTabMode(PtiloTopBarTabMode mode) =>
+      switch (mode) {
+        PtiloTopBarTabMode.expanded => VenireTopWorkspaceTabMode.expanded,
+        PtiloTopBarTabMode.compact => VenireTopWorkspaceTabMode.compact,
+        PtiloTopBarTabMode.selectedOnly =>
+          VenireTopWorkspaceTabMode.selectedOnly,
+      };
+
   @override
   Widget build(BuildContext context) {
-    return ConnectedButtonGroup.singleSelect<T>(
+    return VenireAdaptiveSegmentedTabs<T>(
       size: size,
       height: height,
       spacing: spacing,
+      mode: _toVenireTabMode(mode),
       selected: selected,
       options: [
         for (final opt in options)
-          () {
-            final isSelected = opt.value == selected;
-            final showLabel = switch (mode) {
-              PtiloTopBarTabMode.expanded => true,
-              PtiloTopBarTabMode.compact => false,
-              PtiloTopBarTabMode.selectedOnly => isSelected,
-            };
-            return ConnectedButtonOption<T>(
-              key: opt.key,
-              value: opt.value,
-              icon: opt.iconBuilder(isSelected),
-              label: showLabel ? Text(opt.label, maxLines: 1) : null,
-              tooltip: showLabel ? null : (opt.tooltip ?? opt.label),
-            );
-          }(),
+          VenireTopWorkspaceTabOption<T>(
+            key: opt.key,
+            value: opt.value,
+            label: opt.label,
+            iconBuilder: opt.iconBuilder,
+            tooltip: opt.tooltip ?? opt.label,
+          ),
       ],
       onChanged: onChanged,
     );
   }
 }
 
-/// 按 [PtiloHeaderItemRule] 自动分流「显示 / 更多菜单 / 隐藏」的连续按钮组。
+/// 按 [PtiloHeaderItemRule] 自动分流「显示 / 更多菜单 / 隐藏」的连续按钮组（底层统一委托 [VenireCustomizableActionGroup]）。
 class PtiloCustomizableActionGroup extends StatelessWidget {
   const PtiloCustomizableActionGroup({
     super.key,
@@ -232,106 +233,55 @@ class PtiloCustomizableActionGroup extends StatelessWidget {
   final Key? overflowKey;
   final bool showCustomizeInOverflow;
 
+  static VenireTopWorkspaceItemPlacement _toVenirePlacement(
+    PtiloHeaderItemPlacement placement,
+  ) => switch (placement) {
+    PtiloHeaderItemPlacement.visible => VenireTopWorkspaceItemPlacement.visible,
+    PtiloHeaderItemPlacement.overflow =>
+      VenireTopWorkspaceItemPlacement.overflow,
+    PtiloHeaderItemPlacement.hidden => VenireTopWorkspaceItemPlacement.hidden,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final effectiveSpecs =
-        showCustomizeInOverflow &&
-            onOpenCustomize != null &&
-            !specs.any((s) => s.id == PtiloTopBarActionIds.customize)
-        ? [
-            ...specs,
-            buildPtiloCustomizeActionSpec(
-              onOpenCustomize: onOpenCustomize,
-              defaultPlacement: PtiloHeaderItemPlacement.overflow,
-            ),
-          ]
-        : specs;
-    final specById = {for (final s in effectiveSpecs) s.id: s};
-    final normalized = const PtiloTopBarZoneConfig().normalizedRules(
-      configured: rules,
-      available: [
-        for (final s in effectiveSpecs)
-          (id: s.id, defaultPlacement: s.defaultPlacement),
+    return VenireCustomizableActionGroup(
+      specs: [
+        for (final s in specs)
+          VenireTopWorkspaceActionSpec(
+            id: s.id,
+            key: s.key,
+            label: s.label,
+            icon: s.icon,
+            tooltip: s.tooltip,
+            buttonLabel: s.buttonLabel,
+            selected: s.selected,
+            enabled: s.enabled,
+            onPressed: s.onPressed,
+            onLongPressAnchored: s.onLongPressAnchored,
+            defaultPlacement: _toVenirePlacement(s.defaultPlacement),
+            isSlotPlaceholder: s.isSlotPlaceholder,
+          ),
       ],
-    );
-
-    final visibleItems = <ConnectedButtonItem>[];
-    final overflowItems = <VenireMoreMenuItem>[];
-
-    for (final rule in normalized) {
-      final spec = specById[rule.id];
-      if (spec == null || spec.isSlotPlaceholder) continue;
-      switch (rule.placement) {
-        case PtiloHeaderItemPlacement.visible:
-          visibleItems.add(
-            ConnectedButtonItem(
-              key: spec.key,
-              icon: spec.icon,
-              label: spec.buttonLabel,
-              tooltip: spec.tooltip ?? spec.label,
-              overflowLabel: spec.label,
-              selected: spec.selected,
-              enabled: spec.enabled,
-              onPressed: spec.onPressed,
-              onLongPressAnchored: spec.onLongPressAnchored,
-            ),
-          );
-        case PtiloHeaderItemPlacement.overflow:
-          overflowItems.add(
-            VenireMoreMenuItem(
-              key: spec.key,
-              leading: spec.icon,
-              label: spec.label,
-              checked: spec.selected ? true : null,
-              dividerBefore:
-                  rule.id == PtiloTopBarActionIds.customize &&
-                  overflowItems.isNotEmpty,
-              onPressed: spec.enabled ? spec.onPressed : null,
-            ),
-          );
-        case PtiloHeaderItemPlacement.hidden:
-          break;
-      }
-    }
-
-    if (extraOverflowItems.isNotEmpty) {
-      for (var i = 0; i < extraOverflowItems.length; i++) {
-        final extra = extraOverflowItems[i];
-        overflowItems.add(
-          i == 0 && overflowItems.isNotEmpty && !extra.dividerBefore
-              ? VenireMoreMenuItem(
-                  key: extra.key,
-                  label: extra.label,
-                  icon: extra.icon,
-                  leading: extra.leading,
-                  subtitle: extra.subtitle,
-                  detail: extra.detail,
-                  onPressed: extra.onPressed,
-                  danger: extra.danger,
-                  checked: extra.checked,
-                  dividerBefore: true,
-                  sectionTitle: extra.sectionTitle,
-                )
-              : extra,
-        );
-      }
-    }
-
-    if (visibleItems.isEmpty && overflowItems.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    final hasExplicitRules = rules.isNotEmpty;
-    return ConnectedButtonGroup(
+      rules: [
+        for (final r in rules)
+          VenireTopWorkspaceItemRule(
+            id: r.id,
+            placement: _toVenirePlacement(r.placement),
+          ),
+      ],
+      extraOverflowItems: extraOverflowItems,
+      onOpenCustomize: onOpenCustomize,
+      customizeActionId: PtiloTopBarActionIds.customize,
+      customizeActionLabel: '自定义顶部功能区',
+      showCustomizeInOverflow: showCustomizeInOverflow,
       size: size,
       height: height,
       spacing: spacing,
-      autoOverflow: hasExplicitRules ? false : autoOverflow,
-      maxVisibleItems: hasExplicitRules ? null : maxVisibleItems,
-      overflowKey: overflowKey,
+      displayMode: ConnectedButtonDisplayMode.iconOnly,
+      autoOverflow: autoOverflow,
+      maxVisibleItems: maxVisibleItems,
       overflowTooltip: overflowTooltip ?? t.ptilo.more_actions,
-      items: visibleItems,
-      overflowMenuItems: overflowItems,
+      overflowKey: overflowKey,
     );
   }
 }

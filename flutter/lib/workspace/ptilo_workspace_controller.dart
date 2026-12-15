@@ -23,6 +23,7 @@ import 'package:venire_network_direct/venire_network_direct.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 import 'package:venire_gesture_commands/venire_gesture_commands.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
+import 'package:venire_shared_download/venire_shared_download.dart';
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/gesture/ptilo_gesture_commands.dart';
@@ -40,6 +41,7 @@ import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
 import 'package:ptilo_flutter/workspace/ptilo_sync_status_scope.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_download_opener.dart';
+import 'package:ptilo_flutter/workspace/ptilo_shared_download_site_bridge.dart';
 
 export 'package:ptilo_flutter/core/ptilo_workspace_models.dart';
 export 'package:ptilo_flutter/workspace/ptilo_unified_filter.dart';
@@ -94,6 +96,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
     // 唯一作品打开与下载入口：任何创作者页点作品/批量下载都进 Ptilo 详情页与下载队列。
     VenireCreatorPageHost.registerWorkOpener(_openHostedWork);
     VenireCreatorPageHost.registerWorksDownloader(_downloadHostedWorks);
+    SharedDownloadSiteRegistry.instance.registerProvider(
+      PtiloSharedDownloadSiteBridge(this),
+    );
     gestureStore.addListener(_notifyWorkspaceListeners);
     bubbles.addListener(_discardClosedBubbleLoads);
     bubbles.addListener(_scheduleBubbleSave);
@@ -972,6 +977,9 @@ final class PtiloWorkspaceController extends ChangeNotifier
     _syncPhaseResetTimer?.cancel();
     detachExternalSourceListener();
     if (_owner == null) {
+      SharedDownloadSiteRegistry.instance.unregisterProvider(
+        PtiloSharedDownloadSiteBridge.kSiteId,
+      );
       bookmarkChanges.dispose();
       VenireCreatorPageHost.registerWorkOpener(null);
       VenireCreatorPageHost.registerWorksDownloader(null);
