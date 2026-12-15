@@ -145,7 +145,7 @@ final class PtiloActiveSiteContext {
       );
     }
 
-    if (workspace.isTelegram) {
+    if (workspace.isStandaloneSite) {
       return PtiloActiveSiteContext(
         workspaceId: workspace.id,
         sourceId: workspace.id,

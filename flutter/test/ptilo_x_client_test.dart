@@ -79,6 +79,7 @@ void main() {
       await client.searchUsers('q');
       await client.userTimeline('1');
       for (final code in [
+        'X_UNAVAILABLE',
         'X_CANCELLED',
         'X_PERMISSION_DENIED',
         'X_RATE_LIMITED',
@@ -97,7 +98,7 @@ void main() {
   );
   final lib = Platform.environment['PTILO_RUST_LIB'];
   test(
-    'FRB imports browser JSON, restores encrypted session and rejects revoked references',
+    'FRB restores local X state while the transport is disabled and rejects revoked references',
     () async {
       final dir = await Directory.systemTemp.createTemp('x-frb-');
       addTearDown(() => dir.delete(recursive: true));
@@ -123,8 +124,11 @@ void main() {
       final restored = PtiloXClient(client, store: store);
       expect(await restored.restore(), true);
       final caps = await restored.capabilities();
+      expect(caps['authenticated'], true);
+      expect(caps['transport'], 'twikit');
       expect(caps['available'], true);
       expect(caps['like'], true);
+      expect(caps['follow'], true);
       await expectLater(restored.searchPosts(' '), fails('X_INVALID_ARGUMENT'));
       await restored.revoke();
       expect(store.values, isEmpty);

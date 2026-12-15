@@ -1,6 +1,8 @@
 import '../features/discover/ptilo_site_home.dart';
 import '../features/telegram/ptilo_telegram_page.dart';
 import '../features/telegram/telegram_strings.dart' show telegramStrings;
+import '../features/x/ptilo_x_page.dart';
+import '../features/x/x_strings.dart' show xStrings;
 import 'ptilo_site_protocol.dart';
 
 import 'dart:async';

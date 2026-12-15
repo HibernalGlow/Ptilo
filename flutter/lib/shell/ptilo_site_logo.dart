@@ -126,6 +126,9 @@ Widget? ptiloSiteLogo(
   Color? color,
 }) {
   if (key == 'telegram') return Icon(Icons.telegram, size: size, color: color);
+  if (key == 'x') {
+    return Icon(Icons.alternate_email_rounded, size: size, color: color);
+  }
   final hasGlyph = ptiloSiteGlyphForKey(key) != null;
   final hasAsset = key == 'pixiv' || _bundledSiteIconAssetFile(key) != null;
   if (!hasGlyph && !hasAsset) return null;

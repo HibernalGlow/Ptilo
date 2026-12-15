@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ptilo_flutter/features/telegram/telegram_strings.dart' show telegramStrings;
+import 'package:ptilo_flutter/features/x/x_strings.dart' show xStrings;
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -598,6 +599,8 @@ class _SettingsWorkspaceTile extends StatelessWidget {
                     Text(
                       ws.isTelegram
                           ? telegramStrings(context).subtitle
+                          : ws.isX
+                          ? xStrings(context).subtitle
                           : ws.subtitle.isNotEmpty
                           ? ws.subtitle
                           : t.ptilo.ws_provider_count(
@@ -859,7 +862,7 @@ class _WorkspaceManagerRow extends StatelessWidget {
                 onPressed: onMoveDown,
                 icon: const GlyphIcon(AppGlyphs.arrowDown, size: 17),
               ),
-            if (!ws.isTelegram)
+            if (!ws.isStandaloneSite)
               IconButton(
                 key: ValueKey('ptilo_ws_duplicate_${ws.id}'),
                 tooltip: '复制空间',
@@ -871,7 +874,7 @@ class _WorkspaceManagerRow extends StatelessWidget {
               onPressed: onTogglePin,
               child: Text(ws.pinned ? t.ptilo.ws_unpin : t.ptilo.ws_pin),
             ),
-            if (!ws.isTelegram)
+            if (!ws.isStandaloneSite)
               TextButton(onPressed: onEdit, child: Text(t.ptilo.ws_edit)),
           ],
         ),

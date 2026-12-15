@@ -4,11 +4,15 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
   bool get _inTelegram =>
       _workspaceRegistry.activeWorkspace?.isTelegram ?? false;
 
+  bool get _inX => _workspaceRegistry.activeWorkspace?.isX ?? false;
+
+  bool get _inStandaloneSite => _inTelegram || _inX;
+
   Future<void> _startSites(Future<void> settingsHydration) async {
     await _workspaceRegistry.refresh();
     if (!mounted) return;
     _updateWorkspace(() => _registryReady = true);
-    if (!_inTelegram) await _ensureGalleryStarted(settingsHydration);
+    if (!_inStandaloneSite) await _ensureGalleryStarted(settingsHydration);
   }
 
   Future<void> _ensureGalleryStarted([Future<void>? settings]) =>
@@ -20,15 +24,15 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
       settings ?? _settingsStore.ensureHydrated(),
     ]);
     if (!mounted) return;
-    // When leaving a restored message site, the switch handler owns tab
+    // When leaving a restored standalone site, the switch handler owns tab
     // restoration. Applying the startup default would overwrite its snapshot.
-    final openingHome = settings != null && !_inTelegram;
+    final openingHome = settings != null && !_inStandaloneSite;
     if (openingHome) _applyStartupHomeTab();
     // The ad-hoc macOS debug build can prompt for the login keychain
     // after a rebuild. Restore on account access or refresh instead.
     final deferPawchive =
         kDebugMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
-    if (!_inTelegram && !deferPawchive) {
+    if (!_inStandaloneSite && !deferPawchive) {
       unawaited(_controller.pawchiveAccount!.restore());
     }
     _updateWorkspace(() => _viewportIdentityReady = true);
@@ -60,11 +64,13 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
         if (!_registryReady) {
           return const Center(child: CircularProgressIndicator());
         }
-        final messaging = _inTelegram;
-        // Freeze the last artwork tree while the registry points at Telegram.
-        // The message tree is disposed on departure to discard private input.
-        if (!messaging) _lastGallery = _buildGallery(context);
-        final action = !messaging && TickerMode.valuesOf(context).enabled
+        final telegram = _inTelegram;
+        final xSite = _inX;
+        final standalone = telegram || xSite;
+        // Freeze the last artwork tree while the registry points at a standalone site.
+        // The standalone site tree is disposed on departure to discard private input.
+        if (!standalone) _lastGallery = _buildGallery(context);
+        final action = !standalone && TickerMode.valuesOf(context).enabled
             ? _currentBackAction()
             : null;
         return PopScope(
@@ -76,8 +82,9 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
             fit: StackFit.expand,
             children: [
               if (_lastGallery case final gallery?)
-                PtiloRetainedSurface(visible: !messaging, child: gallery),
-              if (messaging) _telegramSite(),
+                PtiloRetainedSurface(visible: !standalone, child: gallery),
+              if (telegram) _telegramSite(),
+              if (xSite) _xSite(),
             ],
           ),
         );
@@ -105,6 +112,19 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
           final labels = telegramStrings(context);
           return PtiloTelegramPage(
             client: _controller.client,
+            workspaceController: _controller,
+            dispatcher: widget.dispatcher,
+            embedded: widget.embedded,
+            settingsStore: _settingsStore,
+            topBarBubble: _buildMobileTopBarBubble(),
+            onSync: _controller.triggerCloudSync,
+            onOpenSettings: () => _openSpecialPanelOrTab(
+              PtiloTab.settings,
+              SpecialPanelKind.settings,
+              'navigation.settingsInBubble',
+            ),
+            onOpenLayoutPopover: _showLayoutDensityPopover,
+            desktopMoreMenu: mobile ? null : _buildDesktopMoreMenu(),
             siteTitle: mobile
                 ? PtiloMobileWorkspacePill(
                     registry: _workspaceRegistry,
@@ -134,6 +154,66 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
                     selectedIndex: messages == true ? 1 : 0,
                     onToggle: () => _toggleSidebarExpanded(expanded),
                     onSelected: (index) => select(index == 1),
+                    workspaceConfig: buildPtiloSidebarWorkspaceConfig(
+                      context: context,
+                      registry: _workspaceRegistry,
+                      workspaceController: _controller,
+                      onSwitchWorkspace: _switchActiveWorkspace,
+                    ),
+                  ),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _xSite() => PtiloActiveSiteScope(
+    site: PtiloActiveSiteContext.resolve(
+      workspace: _workspaceRegistry.activeWorkspace,
+      controller: _controller,
+    ),
+    child: PtiloWorkspaceSwitcherScope(
+      registry: _workspaceRegistry,
+      workspaceController: _controller,
+      onSwitchWorkspace: _switchActiveWorkspace,
+      onWorkspaceSwitched: (active) => _applySwitchedWorkspace(active),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final mobile = _uiLayoutMode.resolveIsPhone(box.maxWidth);
+          final expanded = _settingsStore.boolValue(
+            'navigation.sidebarExpanded',
+            _sidebarExpanded,
+          );
+          final labels = xStrings(context);
+          return PtiloXPage(
+            client: _controller.client,
+            siteTitle: mobile
+                ? PtiloMobileWorkspacePill(
+                    registry: _workspaceRegistry,
+                    workspaceController: _controller,
+                    onSwitchWorkspace: _switchActiveWorkspace,
+                  )
+                : null,
+            sidebar: mobile
+                ? null
+                : (searchSelected, selectSearch) => VenireSidebar(
+                    destinations: [
+                      VenireSidebarDestination(
+                        id: 'overview',
+                        label: labels.overviewTab,
+                        icon: const Icon(Icons.verified_user_outlined),
+                        selectedIcon: const Icon(Icons.verified_user_rounded),
+                      ),
+                      VenireSidebarDestination(
+                        id: 'search',
+                        label: labels.searchTab,
+                        icon: const Icon(Icons.search_rounded),
+                      ),
+                    ],
+                    expanded: expanded,
+                    selectedIndex: searchSelected ? 1 : 0,
+                    onToggle: () => _toggleSidebarExpanded(expanded),
+                    onSelected: (index) => selectSearch(index == 1),
                     workspaceConfig: buildPtiloSidebarWorkspaceConfig(
                       context: context,
                       registry: _workspaceRegistry,

@@ -76,7 +76,8 @@ String ptiloTabDisplayLabel(
 List<String> _defaultMobileTabIdsForWorkspace(PtiloWorkspaceDef? workspace) {
   final archetype = workspace?.archetype ?? PtiloSiteArchetype.pixiv;
   final preferred = switch (archetype) {
-    PtiloSiteArchetype.messaging => const <String>[],
+    PtiloSiteArchetype.messaging ||
+    PtiloSiteArchetype.social => const <String>[],
     PtiloSiteArchetype.pixiv => _kDefaultMobileTabIds,
     PtiloSiteArchetype.creatorArchive => const [
       'recommend',

@@ -131,10 +131,14 @@ final class PtiloWorkspaceDef {
   bool get isSingleSite => enabledInstanceIds.length <= 1;
 
   bool get isTelegram => id == 'telegram' && providers.isEmpty;
+  bool get isX => id == 'x' && providers.isEmpty;
+  bool get isStandaloneSite => isTelegram || isX;
 
-  /// 消息站点没有图库提供方，不能回落到默认 Pixiv 原型。
+  /// 独立消息/社交站点没有图库提供方，不能回落到默认 Pixiv 原型。
   PtiloSiteArchetype get archetype => isTelegram
       ? PtiloSiteArchetype.messaging
+      : isX
+      ? PtiloSiteArchetype.social
       : resolvePtiloSiteArchetypeFromInstances(enabledInstanceIds);
 
   /// 切换器角标文案：单站直接显示原型短标签，兼容旧版多源空间显示源数量。
@@ -152,7 +156,7 @@ final class PtiloWorkspaceDef {
     icon: tpl.icon,
     subtitle: tpl.subtitle,
     providers: [
-      if (tpl.archetype != PtiloSiteArchetype.messaging)
+      if (!tpl.archetype.isStandaloneSite)
         {
           'providerId': tpl.providerId,
           'instanceId': tpl.instanceId,
@@ -160,7 +164,9 @@ final class PtiloWorkspaceDef {
         },
     ],
     features: switch (tpl.archetype) {
-      PtiloSiteArchetype.messaging => const [PtiloWorkspaceFeatureIds.search],
+      PtiloSiteArchetype.messaging || PtiloSiteArchetype.social => const [
+        PtiloWorkspaceFeatureIds.search,
+      ],
       PtiloSiteArchetype.pixiv => const [
         PtiloWorkspaceFeatureIds.gallery,
         PtiloWorkspaceFeatureIds.detail,
@@ -195,12 +201,12 @@ final class PtiloWorkspaceDef {
       ],
     },
     homeTabName:
-        tpl.archetype != PtiloSiteArchetype.messaging &&
+        !tpl.archetype.isStandaloneSite &&
             PtiloSiteProtocol.forSource(tpl.instanceId).home.isNotEmpty
         ? 'RECOMMEND'
         : tpl.archetype.defaultHomeTabName,
     defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
-    defaultSearchInstanceId: tpl.archetype == PtiloSiteArchetype.messaging
+    defaultSearchInstanceId: tpl.archetype.isStandaloneSite
         ? null
         : tpl.instanceId,
     accentColorArgb: tpl.accentColorArgb,
@@ -222,7 +228,7 @@ final class PtiloWorkspaceDef {
   /// - 若用户在高级设置里显式指定了 `visibleTabNames`，优先按白名单过滤；
   /// - 兼容旧版多源工作空间的 `features` 门控。
   bool get hasPluginHome =>
-      !isTelegram &&
+      !isStandaloneSite &&
       isSingleSite &&
       PtiloSiteProtocol.forSource(resolveDefaultSearchInstanceId())
           .home
@@ -231,7 +237,7 @@ final class PtiloWorkspaceDef {
   bool allowsTabName(String tabName) {
     final upper = tabName.toUpperCase();
     final arch = archetype;
-    if (isTelegram) return arch.allowsTabName(upper);
+    if (isStandaloneSite) return arch.allowsTabName(upper);
     if (upper == 'RECOMMEND' && hasPluginHome) {
       return visibleTabNames.isEmpty ||
           visibleTabNames.any((t) => t.toUpperCase() == upper);
@@ -604,6 +610,8 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
     if (workspaceId.isEmpty) return;
     if (workspaceId == 'telegram') {
       snapshot = {'home': PtiloSiteArchetype.messaging.defaultHomeTabName};
+    } else if (workspaceId == 'x') {
+      snapshot = {'home': PtiloSiteArchetype.social.defaultHomeTabName};
     }
     _localSessions[workspaceId] = Map<String, Object?>.from(snapshot);
     try {

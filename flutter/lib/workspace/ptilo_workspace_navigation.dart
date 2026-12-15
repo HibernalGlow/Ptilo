@@ -184,7 +184,7 @@ PtiloGestureCommandLayer(
     String query,
   ) async {
     await _switchActiveWorkspace(targetWorkspaceId);
-    if (!mounted || _inTelegram) return;
+    if (!mounted || _inStandaloneSite) return;
     final clean = query.trim();
     if (_activeTab != PtiloTab.search) {
       _onSelectTab(PtiloTab.search, asRoot: true, prepare: false);
@@ -199,8 +199,8 @@ PtiloGestureCommandLayer(
     PtiloWorkspaceDef active, {
     Map<String, Object?>? preloadedSession,
   }) async {
-    if (active.isTelegram) return;
-    // A cold start on Telegram intentionally defers artwork initialization.
+    if (active.isStandaloneSite) return;
+    // A cold start on a standalone site intentionally defers artwork initialization.
     if (_galleryStartup == null) await _ensureGalleryStarted();
     final session =
         preloadedSession ?? await _workspaceRegistry.getSession(active.id);

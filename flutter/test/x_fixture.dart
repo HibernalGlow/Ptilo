@@ -1,0 +1,135 @@
+import 'dart:async';
+
+import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_secure_store/venire_secure_store.dart';
+
+typedef XData = Map<String, Object?>;
+
+final class InMemoryXSecureStore implements VenireSecureStore {
+  final Map<String, String> values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
+
+final class XFixture implements PtiloCoreTransport {
+  final requests = <(String, XData)>[];
+  XData? initialWorkspaces;
+  final calls = <(String, XData)>[];
+  final handlers = <String, FutureOr<XData> Function(XData)>{};
+  final fallback = LoopbackPtiloTransport();
+  late final client = PtiloCoreClient(transport: this);
+
+  XFixture({
+    bool authenticated = false,
+    bool available = false,
+    String transport = 'disabled',
+  }) {
+    handlers['session.sync'] = (_) => {'sessionRef': 'ref-restored'};
+    handlers['capabilities'] = (_) => {
+      'authenticated': authenticated,
+      'available': available,
+      'transport': transport,
+      'searchPosts': available,
+      'searchUsers': available,
+      'userTimeline': available,
+      'like': available,
+      'follow': available,
+    };
+    handlers['browser.profiles'] = (_) => {
+      'profiles': [
+        {
+          'id': 'chrome:Default',
+          'browser': 'chrome',
+          'browserName': 'Google Chrome',
+          'profileDir': 'Default',
+          'profileName': 'Personal',
+          'displayLabel': 'Google Chrome · Personal',
+        },
+      ],
+    };
+    handlers['browser.open'] = (_) => {
+      'opened': true,
+      'url': 'https://x.com/i/flow/login',
+    };
+    handlers['session.importFromBrowser'] = (params) => {
+      'sessionRef': 'ref-browser',
+      'envelope': 'enc-envelope-browser',
+      'browser': 'Google Chrome · Personal',
+      'profileId': params['profileId'] ?? 'chrome:Default',
+    };
+    handlers['session.importBrowserJson'] = (_) => {
+      'sessionRef': 'ref-imported',
+      'envelope': 'enc-envelope-1',
+    };
+    handlers['session.push'] = (_) => {'pushed': true};
+    handlers['session.pull'] = (_) => {
+      'sessionRef': 'ref-pulled',
+      'envelope': 'enc-envelope-2',
+      'key': 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    };
+    handlers['session.revoke'] = (_) => {'revoked': true};
+    handlers['session.removeRemote'] = (_) => {'removed': true};
+  }
+
+  @override
+  String get transportName => 'x_fixture';
+
+  @override
+  bool get isConnected => true;
+
+  @override
+  Future<void> connect() => fallback.connect();
+
+  @override
+  Future<void> disconnect() => fallback.disconnect();
+
+  @override
+  Future<PtiloBridgeResponse> invoke(
+    String method, [
+    XData params = const {},
+  ]) async {
+    requests.add((method, params));
+    if (method == 'workspace.list' && initialWorkspaces != null) {
+      return PtiloBridgeResponse(
+        id: method,
+        ok: true,
+        result: <String, Object?>{'ok': true, 'data': initialWorkspaces},
+      );
+    }
+    if (!method.startsWith('x.')) return fallback.invoke(method, params);
+    final key = method.substring('x.'.length);
+    calls.add((key, params));
+    final handler = handlers[key];
+    if (handler == null) {
+      return PtiloBridgeResponse(
+        id: key,
+        ok: false,
+        error: const PtiloBridgeError(
+          code: 'X_UNAVAILABLE',
+          message: 'No handler registered',
+        ),
+      );
+    }
+    try {
+      final data = await handler(params);
+      return PtiloBridgeResponse(
+        id: key,
+        ok: true,
+        result: <String, Object?>{'ok': true, 'data': data},
+      );
+    } on PtiloBridgeError catch (error) {
+      return PtiloBridgeResponse(id: key, ok: false, error: error);
+    }
+  }
+}

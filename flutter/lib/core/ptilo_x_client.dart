@@ -80,6 +80,41 @@ final class PtiloXClient {
     await _install(result, result['key'] as String? ?? key);
   }
 
+  /// Lists discovered desktop browser profiles without reading Keychain or cookies.
+  Future<({List<PtiloXPayload> profiles, String? defaultProfileId})>
+  listBrowserProfiles() async {
+    final data = await _rpc('x.browser.profiles');
+    final profiles = (data['profiles'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => Map<String, Object?>.from(m))
+        .toList(growable: false);
+    final defaultId = data['defaultProfileId'] as String?;
+    return (profiles: profiles, defaultProfileId: defaultId);
+  }
+
+  /// Opens https://x.com/i/flow/login in the desktop system browser.
+  Future<String> openLoginInBrowser() async {
+    final data = await _rpc('x.browser.open');
+    return (data['url'] as String?) ?? 'https://x.com/i/flow/login';
+  }
+
+  /// Extracts X cookies on-demand from a selected desktop browser profile (or auto)
+  /// inside Rust and seals them into secure storage. Returns the matched browser label.
+  Future<String> importFromBrowser({
+    String browser = 'auto',
+    String? profileId,
+  }) async {
+    final random = Random.secure();
+    final key = base64Encode(List.generate(32, (_) => random.nextInt(256)));
+    final result = await _rpc('x.session.importFromBrowser', {
+      'browser': browser,
+      if (profileId != null && profileId.isNotEmpty) 'profileId': profileId,
+      'key': key,
+    });
+    await _install(result, result['key'] as String? ?? key);
+    return (result['browser'] as String?) ?? browser;
+  }
+
   Future<bool> restore() async {
     final saved = await _read();
     if (saved == null) return false;

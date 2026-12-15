@@ -51,7 +51,7 @@ Future<void> showPtiloWorkspaceEditorDialog(
   ];
   final knownIds = {for (final p in available) p.instanceId};
   for (final tpl in kPtiloQuickSiteTemplates) {
-    if (tpl.archetype == PtiloSiteArchetype.messaging) continue;
+    if (tpl.archetype.isStandaloneSite) continue;
     if (knownIds.add(tpl.instanceId)) {
       available.add((
         providerId: tpl.providerId,

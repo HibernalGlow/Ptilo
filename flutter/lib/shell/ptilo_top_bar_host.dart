@@ -89,6 +89,9 @@ abstract final class PtiloTopBarContextRegistry {
     PtiloTopBarPageIds.artist: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.artist,
     ),
+    PtiloTopBarPageIds.telegram: PtiloTopBarPageDescriptor(
+      pageId: PtiloTopBarPageIds.telegram,
+    ),
   };
 
   static PtiloTopBarPageDescriptor resolve(String pageId) =>

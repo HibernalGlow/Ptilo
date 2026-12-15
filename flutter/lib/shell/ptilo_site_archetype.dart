@@ -33,7 +33,16 @@ enum PtiloSiteArchetype {
     shortBadge: 'TG',
     subtitle: '',
     defaultHomeTabName: 'CHATS',
+  ),
+  social(
+    id: 'social',
+    label: 'X',
+    shortBadge: 'X',
+    subtitle: '',
+    defaultHomeTabName: 'FEED',
   );
+
+  bool get isStandaloneSite => this == messaging || this == social;
 
   const PtiloSiteArchetype({
     required this.id,
@@ -69,12 +78,12 @@ enum PtiloSiteArchetype {
   /// 全局资产脊柱 Tab 永远放行；站点浏览 Tab 按原型声明式门控，消灭硬编码站名特判。
   bool allowsTabName(String tabName, {bool allowDiscoverForLegacy = false}) {
     final upper = tabName.trim().toUpperCase();
-    if (this != PtiloSiteArchetype.messaging &&
-        globalSpineTabNames.contains(upper)) {
+    if (!isStandaloneSite && globalSpineTabNames.contains(upper)) {
       return true;
     }
     return switch (this) {
       PtiloSiteArchetype.messaging => upper == defaultHomeTabName,
+      PtiloSiteArchetype.social => upper == defaultHomeTabName,
       PtiloSiteArchetype.pixiv => true,
       PtiloSiteArchetype.creatorArchive =>
         upper == 'FOLLOWING' ||
@@ -98,6 +107,7 @@ enum PtiloSiteArchetype {
   /// 判断某 Tab 在当前原型下是否归属侧栏上半区「站点浏览」。
   bool isSiteBrowseTab(PtiloTab tab) => switch (this) {
     PtiloSiteArchetype.messaging => false,
+    PtiloSiteArchetype.social => false,
     PtiloSiteArchetype.pixiv => tab.isBrowseGroup,
     PtiloSiteArchetype.creatorArchive =>
       tab == PtiloTab.following || tab == PtiloTab.search,
@@ -110,6 +120,7 @@ enum PtiloSiteArchetype {
 PtiloSiteArchetype resolvePtiloSiteArchetypeForInstance(String instanceId) {
   final normalized = instanceId.trim().toLowerCase();
   if (normalized == 'telegram') return PtiloSiteArchetype.messaging;
+  if (normalized == 'x') return PtiloSiteArchetype.social;
   if (normalized.isEmpty || normalized == 'pixiv') {
     return PtiloSiteArchetype.pixiv;
   }
@@ -219,6 +230,16 @@ const List<PtiloSitePresetTemplate> kPtiloQuickSiteTemplates = [
     instanceId: 'telegram',
     accentColorArgb: 0,
     archetype: PtiloSiteArchetype.messaging,
+  ),
+  PtiloSitePresetTemplate(
+    id: 'x',
+    name: 'X',
+    icon: 'X',
+    subtitle: '',
+    providerId: 'x',
+    instanceId: 'x',
+    accentColorArgb: 0,
+    archetype: PtiloSiteArchetype.social,
   ),
   PtiloSitePresetTemplate(
     id: 'gelbooru',

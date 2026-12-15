@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/features/telegram/telegram_strings.dart'
     show telegramStrings;
+import 'package:ptilo_flutter/features/x/x_strings.dart' show xStrings;
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
@@ -62,6 +63,8 @@ final class PtiloDirectSiteEntry {
     iconText: iconText,
     subtitle: archetype == PtiloSiteArchetype.messaging && context != null
         ? telegramStrings(context).subtitle
+        : archetype == PtiloSiteArchetype.social && context != null
+        ? xStrings(context).subtitle
         : subtitle,
     badgeText: badgeText,
     accentColor: accentColor,
