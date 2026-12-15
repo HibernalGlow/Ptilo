@@ -4,10 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_media_player/venire_media_player.dart';
 
 import '../../core/ptilo_x_client.dart';
 import '../../core/ptilo_async_image.dart';
+import '../../i18n/strings.g.dart';
 import 'x_strings.dart';
+
+part 'ptilo_x_video.dart';
 
 enum PtiloXSection { home, following, search, account }
 
@@ -708,15 +712,27 @@ class _PtiloXPageState extends State<PtiloXPage> {
                         fallbackIcon: Icons.image_not_supported_outlined,
                       ),
                       if (entry['kind'] == 'video' ||
-                          entry['kind'] == 'animated_gif')
+                          entry['kind'] == 'animated_gif') ...[
                         Align(
                           alignment: Alignment.center,
-                          child: Icon(
-                            Icons.play_circle_fill_rounded,
-                            size: 56,
-                            color: scheme.onSurface.withValues(alpha: .88),
+                          child: IconButton(
+                            key: ValueKey(
+                              'x_video_play_${id}_${media.indexOf(entry)}',
+                            ),
+                            tooltip: context.t.ptilo.x_video_play,
+                            onPressed:
+                                (entry['playbackUrl'] as String?)?.isNotEmpty ==
+                                    true
+                                ? () => _openXVideo(context, entry, id)
+                                : null,
+                            icon: Icon(
+                              Icons.play_circle_fill_rounded,
+                              size: 56,
+                              color: scheme.onSurface.withValues(alpha: .88),
+                            ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -1061,6 +1077,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
                       DropdownButtonFormField<String?>(
                         key: const ValueKey('x_browser_profile_dropdown'),
                         initialValue: _selectedProfileId,
+                        isExpanded: true,
                         decoration: venireInputDecoration(context),
                         items: [
                           DropdownMenuItem<String?>(

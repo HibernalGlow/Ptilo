@@ -76,6 +76,16 @@ Future<XFixture> _open(
 
 Finder _key(String name) => find.byKey(ValueKey(name));
 
+Finder _xSidebar() => find.byWidgetPredicate(
+  (widget) =>
+      widget is VenireSidebar &&
+      widget.destinations.any((destination) => destination.id == 'home') &&
+      widget.destinations.any((destination) => destination.id == 'following'),
+);
+
+Finder _xSidebarItem(String id) =>
+    find.descendant(of: _xSidebar(), matching: _key('venire_sidebar_item_$id'));
+
 void _expectNoArtwork(XFixture rpc) {
   expect(
     rpc.requests
@@ -203,19 +213,13 @@ void main() {
       available: false,
     );
     expect(_key('x_degraded_banner'), findsOneWidget);
-    await tester.tap(_key('venire_sidebar_item_search'));
+    await tester.tap(_xSidebarItem('search'));
     await _settle(tester);
-    expect(
-      tester.widget<VenireSidebar>(find.byType(VenireSidebar)).selectedIndex,
-      1,
-    );
+    expect(tester.widget<VenireSidebar>(_xSidebar()).selectedIndex, 3);
     expect(_key('x_search_query_input'), findsOneWidget);
-    await tester.tap(_key('venire_sidebar_item_overview'));
+    await tester.tap(_xSidebarItem('overview'));
     await _settle(tester);
-    expect(
-      tester.widget<VenireSidebar>(find.byType(VenireSidebar)).selectedIndex,
-      0,
-    );
+    expect(tester.widget<VenireSidebar>(_xSidebar()).selectedIndex, 2);
     _expectNoArtwork(rpc);
     await tester.tap(_key('venire_sidebar_ws_quick_pawchive'));
     await _settle(tester);

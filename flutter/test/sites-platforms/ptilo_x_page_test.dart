@@ -1,10 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:venire_media_player/venire_media_player.dart';
 import 'package:ptilo_flutter/core/ptilo_x_client.dart';
 import 'package:ptilo_flutter/features/x/ptilo_x_page.dart';
+import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import '../x_fixture.dart';
@@ -16,6 +19,16 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+Future<void> _selectMobileSection(WidgetTester tester, String label) async {
+  final section = find.descendant(
+    of: find.byKey(const ValueKey('x_mobile_section_switch')),
+    matching: find.text(label),
+  );
+  await tester.ensureVisible(section);
+  await tester.tap(section);
+  await _settle(tester);
+}
+
 Future<void> _pumpXPage(
   WidgetTester tester,
   XFixture fixture,
@@ -25,14 +38,16 @@ Future<void> _pumpXPage(
   tester.view.physicalSize = const Size(720, 1800);
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: VenireTheme.build(
-        brightness: Brightness.light,
-        preset: VenirePalettePreset.ptiloSage,
-      ),
-      home: PtiloXPage(
-        client: fixture.client,
-        xClient: PtiloXClient(fixture.client, store: store),
+    TranslationProvider(
+      child: MaterialApp(
+        theme: VenireTheme.build(
+          brightness: Brightness.light,
+          preset: VenirePalettePreset.ptiloSage,
+        ),
+        home: PtiloXPage(
+          client: fixture.client,
+          xClient: PtiloXClient(fixture.client, store: store),
+        ),
       ),
     ),
   );
@@ -96,13 +111,11 @@ void main() {
       expect(find.text('Unfollow'), findsOneWidget);
       expect(find.text('Unlike'), findsOneWidget);
 
-      await tester.tap(find.text('Following'));
-      await _settle(tester);
+      await _selectMobileSection(tester, 'Following');
       expect(find.text('Following timeline post'), findsOneWidget);
       expect(find.text('Home timeline post'), findsNothing);
 
-      await tester.tap(find.text('Home'));
-      await _settle(tester);
+      await _selectMobileSection(tester, 'Home');
       final more = find.byKey(const ValueKey('x_feed_more_home'));
       await tester.ensureVisible(more);
       await tester.tap(more);
@@ -119,6 +132,51 @@ void main() {
     },
   );
 
+  testWidgets('plays X video through shared media player', (tester) async {
+    final fixture = XFixture(
+      authenticated: true,
+      available: true,
+      transport: 'twikit',
+    );
+    fixture.handlers['homeTimeline'] = (_) => {
+      'items': [
+        {
+          'id': 'video-post',
+          'authorId': 'author-1',
+          'authorHandle': 'artist',
+          'media': [
+            {
+              'kind': 'video',
+              'previewUrl': 'https://video.example/post-thumb.jpg',
+              'playbackUrl': 'https://video.example/post.mp4',
+              'width': 1280,
+              'height': 720,
+            },
+          ],
+        },
+      ],
+      'nextCursor': null,
+    };
+
+    await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+    final play = find.byKey(const ValueKey('x_video_play_video-post_0'));
+    expect(play, findsOneWidget);
+    await tester.tap(play);
+    await tester.pump();
+
+    final player = tester.widget<VideoPageSurface>(
+      find.byType(VideoPageSurface),
+    );
+    expect(
+      await player.target.resolveDirectPath(),
+      'https://video.example/post.mp4',
+    );
+    expect(player.progressStore, isNotNull);
+    expect(player.historyStore, isNotNull);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump();
+  });
+
   testWidgets(
     'shows degraded banner and blocks online queries when backend is paused even if authenticated',
     (tester) async {
@@ -134,8 +192,7 @@ void main() {
       expect(find.byKey(const ValueKey('x_auth_status_chip')), findsOneWidget);
       expect(find.textContaining('disabled'), findsOneWidget);
 
-      await tester.tap(find.text('Search & timeline'));
-      await _settle(tester);
+      await _selectMobileSection(tester, 'Search & timeline');
 
       expect(find.byKey(const ValueKey('x_degraded_banner')), findsOneWidget);
       final input = tester.widget<TextField>(
@@ -199,14 +256,15 @@ void main() {
         (c) => c.$1 == 'session.importBrowserJson',
       );
       expect(importCall.$2['browserJson'], secretJson);
-      final inputWidget = tester.widget<TextField>(inputFinder);
-      expect(inputWidget.controller!.text, isEmpty);
       expect(find.textContaining('secret_auth_999'), findsNothing);
       expect(find.textContaining('secret_ct0_888'), findsNothing);
       expect(find.byKey(const ValueKey('x_notice_message')), findsOneWidget);
       expect(find.byKey(const ValueKey('x_degraded_banner')), findsOneWidget);
+      await _selectMobileSection(tester, 'Session & status');
+      final inputWidget = tester.widget<TextField>(inputFinder);
+      expect(inputWidget.controller!.text, isEmpty);
       expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
-      expect(find.textContaining('@test_account'), findsOneWidget);
+      expect(find.textContaining('@test_account'), findsAtLeastNWidgets(2));
       expect(fixture.calls.where((c) => c.$1 == 'account'), hasLength(1));
       expect(store.values['ptilo.x.session.v1'], isNotNull);
     },
@@ -245,8 +303,7 @@ void main() {
     expect(store.values, isEmpty);
     expect(find.byKey(const ValueKey('x_verified_account')), findsNothing);
     expect(find.text('No local session'), findsOneWidget);
-    await tester.tap(find.text('Search & timeline'));
-    await _settle(tester);
+    await _selectMobileSection(tester, 'Search & timeline');
     final submit = tester.widget<FilledButton>(
       find.byKey(const ValueKey('x_search_submit_btn')),
     );
@@ -272,8 +329,7 @@ void main() {
 
     expect(store.values['ptilo.x.session.v1'], isNotNull);
     expect(find.byKey(const ValueKey('x_account_unverified')), findsOneWidget);
-    await tester.tap(find.text('Search & timeline'));
-    await _settle(tester);
+    await _selectMobileSection(tester, 'Search & timeline');
     final submit = tester.widget<FilledButton>(
       find.byKey(const ValueKey('x_search_submit_btn')),
     );
@@ -317,6 +373,7 @@ void main() {
       return {'revoked': true};
     };
     await _pumpXPage(tester, fixture, store);
+    await _selectMobileSection(tester, 'Session & status');
 
     final pushBtn = find.byKey(const ValueKey('x_push_session_btn'));
     await tester.ensureVisible(pushBtn);
@@ -330,6 +387,7 @@ void main() {
     await _settle(tester);
     expect(fixture.calls.where((c) => c.$1 == 'session.pull'), hasLength(1));
 
+    await _selectMobileSection(tester, 'Session & status');
     final revokeBtn = find.byKey(const ValueKey('x_revoke_session_btn'));
     await tester.ensureVisible(revokeBtn);
     await tester.tap(revokeBtn);
@@ -391,8 +449,7 @@ void main() {
       await _pumpXPage(tester, fixture, store);
       expect(find.byKey(const ValueKey('x_degraded_banner')), findsNothing);
 
-      await tester.tap(find.text('Search & timeline'));
-      await _settle(tester);
+      await _selectMobileSection(tester, 'Search & timeline');
 
       await tester.enterText(
         find.byKey(const ValueKey('x_search_query_input')),
@@ -457,17 +514,30 @@ void main() {
       };
 
       await _pumpXPage(tester, fixture, InMemoryXSecureStore());
-      await tester.tap(find.text('Search & timeline'));
-      await _settle(tester);
+      await _selectMobileSection(tester, 'Search & timeline');
+      await tester.ensureVisible(find.text('Users'));
       await tester.tap(find.text('Users'));
       await _settle(tester);
+      final searchMode = tester.widget<SegmentedButton<dynamic>>(
+        find.byKey(const ValueKey('x_search_mode_switch')),
+      );
+      expect(searchMode.selected.single.toString(), contains('users'));
       await tester.enterText(
         find.byKey(const ValueKey('x_search_query_input')),
         'alice',
       );
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('x_search_submit_btn')),
+            )
+            .onPressed,
+        isNotNull,
+      );
       await tester.tap(find.byKey(const ValueKey('x_search_submit_btn')));
       await _settle(tester);
-
+      expect(fixture.calls.where((c) => c.$1 == 'searchUsers'), hasLength(1));
       expect(find.text('Alice'), findsOneWidget);
       final follow = find.byKey(const ValueKey('x_follow_btn_42'));
       await tester.tap(follow);
@@ -508,6 +578,9 @@ void main() {
   testWidgets('supports desktop browser open and profile-scoped auto-import', (
     tester,
   ) async {
+    final oldPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = oldPlatform);
     var authenticated = false;
     final fixture = XFixture(
       authenticated: false,
@@ -552,6 +625,7 @@ void main() {
       hasLength(1),
     );
     expect(fixture.calls.where((c) => c.$1 == 'account'), hasLength(1));
+    await _selectMobileSection(tester, 'Session & status');
     expect(find.byKey(const ValueKey('x_verified_account')), findsOneWidget);
     expect(store.values['ptilo.x.session.v1'], isNotNull);
   });
