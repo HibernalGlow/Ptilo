@@ -50,6 +50,7 @@ dependencies:
   venire_media_player: any
   venire_media_ai: any
   venire_assets: any
+  venire_telegram_ui: any
   prism_ui:
     git:
       url: https://github.com/chen08209/prism_ui.git

@@ -95,6 +95,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
     this.relatedOverride,
     this.captionOverride,
     this.booruMetaOverride,
+    this.mediaPageBuilder,
     this.transitionDirection = 1,
     this.onSwitchPreviousArtwork,
     this.onSwitchNextArtwork,
@@ -138,6 +139,7 @@ class PtiloIllustInspectorPane extends StatefulWidget {
   final List<PtiloArtworkItem>? relatedOverride;
   final String? captionOverride;
   final PtiloBooruExtensionMeta? booruMetaOverride;
+  final Widget? Function(BuildContext context, int pageIndex)? mediaPageBuilder;
   final int transitionDirection;
   final VoidCallback? onSwitchPreviousArtwork;
   final VoidCallback? onSwitchNextArtwork;
@@ -234,7 +236,9 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       0,
       math.max(0, widget.artwork.pageCount - 1),
     );
-    if (widget.controller.isLiveBackend && widget.artwork.artistId.isNotEmpty) {
+    if (widget.controller.isLiveBackend &&
+        widget.artwork.sourceId != 'telegram' &&
+        widget.artwork.artistId.isNotEmpty) {
       final artistId = widget.artwork.artistId;
       final artistName = widget.artwork.artistName;
       final seedTags = widget.artwork.tags;
@@ -277,6 +281,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       }
       _animateAspectRatioTo(widget.artwork.aspectRatio);
       if (widget.controller.isLiveBackend &&
+          widget.artwork.sourceId != 'telegram' &&
           widget.artwork.artistId.isNotEmpty) {
         final artistId = widget.artwork.artistId;
         final artistName = widget.artwork.artistName;
@@ -433,8 +438,31 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
           : art.previewUrl;
       final videoCover = videoUrls.contains(cover) ? '' : cover;
       Widget pageTile(int idx) {
-        final url = idx < pageUrls.length ? pageUrls[idx] : art.previewUrl;
         final isFocused = idx == _activePage;
+        final customMedia = widget.mediaPageBuilder?.call(context, idx);
+        if (customMedia != null) {
+          final card = Material(
+            color: totalPages > 1
+                ? scheme.surfaceContainer.withValues(alpha: 0.78)
+                : scheme.surfaceContainerHigh.withValues(alpha: 0.56),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: BorderSide(
+                color: isFocused && totalPages > 1
+                    ? scheme.outlineVariant.withValues(alpha: 0.26)
+                    : scheme.outlineVariant.withValues(alpha: 0.14),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: customMedia,
+          );
+          if (totalPages <= 1) return card;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            child: card,
+          );
+        }
+        final url = idx < pageUrls.length ? pageUrls[idx] : art.previewUrl;
         final isVideo = videoUrls.contains(url);
         final imageUrl = isVideo ? videoCover : url;
         final tileFit = totalPages > 1 ? BoxFit.cover : BoxFit.contain;

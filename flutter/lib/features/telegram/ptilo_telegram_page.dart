@@ -1,12 +1,30 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_bento_detail/venire_bento_detail.dart';
+import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_media_player/venire_media_player.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
+import 'package:venire_side_detail/venire_side_detail.dart';
+import 'package:venire_telegram_ui/venire_telegram_ui.dart';
 
+import '../../core/ptilo_glyph_icons.dart';
+import '../../core/ptilo_vector_icons.dart';
+import '../../shell/ptilo_top_bar.dart';
+import '../../shell/ptilo_top_bar_config.dart';
+import '../../shell/ptilo_top_bar_host.dart';
+import '../detail/ptilo_artist_and_tag_badges.dart';
+import '../detail/ptilo_detail_live_host.dart';
 import '../detail/ptilo_detail_presentation.dart';
+import '../detail/ptilo_detail_toolbar_config.dart';
+import '../discover/ptilo_masonry_grid.dart';
+import '../discover/ptilo_social_feed_layout.dart';
+import '../reader/ptilo_reader_handoff.dart';
+import '../settings/ptilo_settings_store.dart';
+import '../../workspace/ptilo_workspace_controller.dart';
 import 'telegram_strings.dart';
 
 part 'telegram_chats.dart';
@@ -63,12 +81,32 @@ class PtiloTelegramPage extends StatefulWidget {
   const PtiloTelegramPage({
     super.key,
     required this.client,
+    this.workspaceController,
+    this.dispatcher,
+    this.embedded = false,
+    this.onOpenWorkInReader,
+    this.settingsStore,
     this.siteTitle,
     this.sidebar,
+    this.topBarBubble,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenLayoutPopover,
+    this.desktopMoreMenu,
   });
   final TelegramSidebarBuilder? sidebar;
   final Widget? siteTitle;
   final PtiloCoreClient client;
+  final PtiloWorkspaceController? workspaceController;
+  final CapabilityDispatcher? dispatcher;
+  final bool embedded;
+  final Future<void> Function(Map<String, Object?> item)? onOpenWorkInReader;
+  final PtiloSettingsStore? settingsStore;
+  final Widget? topBarBubble;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final void Function([Rect? Function()? anchorOf])? onOpenLayoutPopover;
+  final Widget? desktopMoreMenu;
 
   @override
   State<PtiloTelegramPage> createState() => _PtiloTelegramPageState();
@@ -177,6 +215,16 @@ class _PtiloTelegramPageState extends State<PtiloTelegramPage> {
         siteTitle: widget.siteTitle,
         sidebar: widget.sidebar,
         client: widget.client,
+        workspaceController: widget.workspaceController,
+        dispatcher: widget.dispatcher,
+        embedded: widget.embedded,
+        onOpenWorkInReader: widget.onOpenWorkInReader,
+        settingsStore: widget.settingsStore,
+        topBarBubble: widget.topBarBubble,
+        onSync: widget.onSync,
+        onOpenSettings: widget.onOpenSettings,
+        onOpenLayoutPopover: widget.onOpenLayoutPopover,
+        desktopMoreMenu: widget.desktopMoreMenu,
         logout: _logout,
         expired: () => setState(() {
           _step = _Step.phone;
@@ -305,35 +353,3 @@ class _ErrorLabel extends StatelessWidget {
   );
 }
 
-class _LoadState extends StatelessWidget {
-  const _LoadState({
-    required this.busy,
-    required this.error,
-    required this.retry,
-    required this.empty,
-  });
-  final bool busy;
-  final String? error;
-  final VoidCallback retry;
-  final String empty;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: EdgeInsets.all(context.gap * 2),
-      child: busy
-          ? const CircularProgressIndicator()
-          : error == null
-          ? Text(empty)
-          : Column(
-              children: [
-                _ErrorLabel(error!),
-                TextButton(
-                  onPressed: retry,
-                  child: Text(context.t.ptilo.retry),
-                ),
-              ],
-            ),
-    ),
-  );
-}

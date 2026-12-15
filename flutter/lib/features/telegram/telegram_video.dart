@@ -93,12 +93,16 @@ class _MessageVideo extends StatefulWidget {
     required this.expired,
     required this.fullscreen,
     required this.toggle,
+    this.compactControls = false,
+    this.active = true,
   });
   final PtiloCoreClient client;
   final _Data item;
   final VoidCallback expired;
   final bool fullscreen;
   final VoidCallback toggle;
+  final bool compactControls;
+  final bool active;
   @override
   State<_MessageVideo> createState() => _MessageVideoState();
 }
@@ -197,11 +201,16 @@ class _MessageVideoState extends State<_MessageVideo> {
         retry: s.retry,
         buffering: s.buffering,
       ),
+      active: widget.active,
+      compactControls: widget.compactControls,
+      fushiDesktopPlayer: widget.compactControls
+          ? null
+          : const FushiDesktopPlayer(),
       progressStore: const _PrivatePlayback(),
       historyStore: const _PrivatePlayback(),
       participatesInReaderBindings: false,
       enableFramePreview: false,
-      enableKeyboardShortcuts: true,
+      enableKeyboardShortcuts: !widget.compactControls,
       reduceMotion: MediaQuery.disableAnimationsOf(context),
       onFullscreen: widget.toggle,
     );

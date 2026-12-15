@@ -59,6 +59,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
     this.onActivePageChanged,
     this.onSwitchPreviousArtwork,
     this.onSwitchNextArtwork,
+    this.mediaPageBuilder,
   });
 
   /// 非空时由宿主自身挂载预测性返回：非停靠形态只缩放详情层，
@@ -107,6 +108,7 @@ class PtiloLiveDetailHost extends StatefulWidget {
   final ValueChanged<int>? onActivePageChanged;
   final VoidCallback? onSwitchPreviousArtwork;
   final VoidCallback? onSwitchNextArtwork;
+  final Widget? Function(BuildContext context, int pageIndex)? mediaPageBuilder;
 
   @override
   State<PtiloLiveDetailHost> createState() => _PtiloLiveDetailHostState();
@@ -264,7 +266,9 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   void _loadDetail() {
     final artwork = widget.artwork;
     final controller = widget.controller;
-    controller.loadArtworkDetailExtras(artwork);
+    if (artwork.sourceId != 'telegram') {
+      controller.loadArtworkDetailExtras(artwork);
+    }
     _dictCache.syncForArtwork(client: controller.client, artwork: artwork);
     // Recording notifies QuickReview listeners; defer it past the current
     // build so initState/didUpdateWidget never mark ancestors dirty mid-build.
@@ -612,6 +616,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
         artwork: art,
         controller: c,
         settingsStore: store,
+        mediaPageBuilder: widget.mediaPageBuilder,
         detailContextId: widget.detailContextId,
         presentationStyle: _presentationStyle,
         sidebarSide: _sidebarSide,

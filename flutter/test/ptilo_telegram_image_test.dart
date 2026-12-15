@@ -115,7 +115,7 @@ void main() {
   }) async {
     final target = full
         ? find.descendant(
-            of: find.byType(Dialog),
+            of: find.byKey(const ValueKey('telegram-work-detail-pane')),
             matching: find.byType(RawImage),
           )
         : find.byType(RawImage);
@@ -209,7 +209,10 @@ void main() {
     await tester.tap(find.text(s.spoiler));
     await tester.pumpAndSettle();
     expect(rpc.calls.last.$2['full'], true);
-    expect(find.byType(Dialog), findsNothing);
+    expect(
+      find.byKey(const ValueKey('telegram-work-detail-pane')),
+      findsNothing,
+    );
     expect(find.text(s.phone), findsOneWidget);
   });
 

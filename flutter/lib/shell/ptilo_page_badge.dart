@@ -15,6 +15,14 @@ class PtiloPageBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (pageId == PtiloTopBarPageIds.telegram) {
+      return VenirePageBadge(
+        icon: Icons.telegram,
+        shape: M3EShapeKind.clover4Leaf,
+        family: VenireEnergyAccentFamily.blue,
+        size: size,
+      );
+    }
     final tab = switch (pageId) {
       PtiloTopBarPageIds.archiveHome ||
       PtiloTopBarPageIds.booruHome => PtiloTab.recommend,

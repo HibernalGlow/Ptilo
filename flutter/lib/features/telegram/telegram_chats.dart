@@ -1,51 +1,404 @@
 part of 'ptilo_telegram_page.dart';
 
-typedef _Chat = ({int id, String title});
+typedef _Chat = ({int id, String title, TelegramChatKind kind});
+
+TelegramUiStrings _ptiloTelegramStrings(BuildContext context) {
+  final s = context.t.ptilo;
+  final fallback = TelegramUiStrings.of(context);
+  return TelegramUiStrings(
+    title: s.title,
+    chats: s.chats,
+    messages: s.messages,
+    allChats: fallback.allChats,
+    directChats: s.user,
+    groupChats: s.group,
+    channels: s.channel,
+    pinned: fallback.pinned,
+    savedMessages: s.saved,
+    userKind: s.user,
+    groupKind: s.group,
+    channelKind: s.channel,
+    forumKind: fallback.forumKind,
+    search: s.search,
+    findChats: s.findChats,
+    findMessages: s.findMessages,
+    findInChat: s.findHere,
+    chooseChat: s.choose,
+    noChats: s.noChats,
+    noMessages: s.noMessages,
+    noResults: s.noResults,
+    composeHint: s.compose,
+    send: s.send,
+    refresh: s.refresh,
+    logout: s.logout,
+    logoutConfirmTitle: s.confirmLogout,
+    logoutConfirmBody: fallback.logoutConfirmBody,
+    cancel: MaterialLocalizations.of(context).cancelButtonLabel,
+    retry: s.retry,
+    olderMessages: s.older,
+    details: s.details,
+    photo: s.photo,
+    video: s.video,
+    media: s.media,
+    playVideo: s.play,
+    spoilerReveal: s.spoiler,
+    welcomeSubtitle: s.notice,
+    phoneLabel: s.phone,
+    requestCode: s.request,
+    codeLabel: s.code,
+    verifyCode: s.submit,
+    passwordLabel: s.password,
+    submitPassword: s.submit,
+    backToPhone: s.restart,
+    replyPrefix: (id) => s.reply(id: id),
+    forwardedPrefix: (source) => s.forwarded(source: source),
+    chatIdFallback: (id) => s.chatId(id: id),
+    senderIdFallback: (id) => s.sender(id: id),
+    unreadSummary: fallback.unreadSummary,
+    chatMode: fallback.chatMode,
+    waterfallMode: fallback.waterfallMode,
+    feedMode: fallback.feedMode,
+    noMediaWorks: fallback.noMediaWorks,
+    layoutDensity: fallback.layoutDensity,
+  );
+}
+
+TelegramChatItem _toTelegramChat(_Data item) {
+  final id = item['id'] as int;
+  final kind = TelegramChatKind.fromWire(item['kind']);
+  final title = item['title'] as String? ?? '';
+  return TelegramChatItem(
+    id: id,
+    title: title,
+    kind: kind,
+    username: item['username'] as String?,
+    subtitle: item['subtitle'] as String?,
+    lastMessagePreview: item['lastMessagePreview'] as String?,
+    lastMessageTimeLabel: item['lastMessageTime'] as String?,
+    unreadCount: item['unreadCount'] as int? ?? 0,
+    unreadMentionCount: item['unreadMentionCount'] as int? ?? 0,
+    pinned: item['pinned'] == true || kind == TelegramChatKind.saved,
+    muted: item['muted'] == true,
+    online: item['online'] == true,
+    raw: item,
+  );
+}
+
+TelegramMessageItem _toTelegramMessage(_Data item) {
+  final imageRaw = item['image'];
+  final videoRaw = item['video'];
+  TelegramMediaAttachment? image;
+  TelegramMediaAttachment? video;
+  if (imageRaw is _Data) {
+    image = TelegramMediaAttachment(
+      isVideo: false,
+      width: imageRaw['width'] as int?,
+      height: imageRaw['height'] as int?,
+      hasSpoiler: imageRaw['spoiler'] == true,
+    );
+  }
+  if (videoRaw is _Data) {
+    video = TelegramMediaAttachment(
+      isVideo: true,
+      width: videoRaw['width'] as int?,
+      height: videoRaw['height'] as int?,
+      durationMs: videoRaw['durationMs'] as int?,
+      sizeBytes: videoRaw['sizeBytes'] as int?,
+      hasSpoiler: videoRaw['spoiler'] == true,
+      hasCover: imageRaw is _Data,
+    );
+  }
+  final workRaw = item['work'];
+  final summaryRaw = workRaw is _Data ? workRaw['summary'] : null;
+  final tagsRaw = summaryRaw is _Data ? summaryRaw['tags'] : null;
+  final tags = tagsRaw is List ? tagsRaw.whereType<String>().toList() : const <String>[];
+  return TelegramMessageItem(
+    id: item['id'] as int,
+    chatId: item['chatId'] as int,
+    sentAtMs: item['sentAtMs'] as int? ?? 0,
+    senderId: item['senderId'] as int?,
+    senderName: item['senderName'] as String?,
+    outgoing: item['outgoing'] == true,
+    text: item['text'] as String? ?? '',
+    replyToId: item['replyToId'] as int?,
+    forwardedFromName: item['forwardedFromName'] as String?,
+    views: item['views'] as int?,
+    image: image,
+    video: video,
+    tags: tags,
+    raw: item,
+  );
+}
 
 class _Chats extends StatefulWidget {
   const _Chats({
     required this.client,
+    this.workspaceController,
+    this.dispatcher,
+    this.embedded = false,
+    this.onOpenWorkInReader,
+    required this.settingsStore,
     required this.logout,
     required this.expired,
     required this.siteTitle,
     required this.sidebar,
+    this.topBarBubble,
+    this.onSync,
+    this.onOpenSettings,
+    this.onOpenLayoutPopover,
+    this.desktopMoreMenu,
   });
   final PtiloCoreClient client;
+  final PtiloWorkspaceController? workspaceController;
+  final CapabilityDispatcher? dispatcher;
+  final bool embedded;
+  final Future<void> Function(Map<String, Object?> item)? onOpenWorkInReader;
+  final PtiloSettingsStore? settingsStore;
   final VoidCallback logout;
   final VoidCallback expired;
   final Widget? siteTitle;
   final TelegramSidebarBuilder? sidebar;
+  final Widget? topBarBubble;
+  final VoidCallback? onSync;
+  final VoidCallback? onOpenSettings;
+  final void Function([Rect? Function()? anchorOf])? onOpenLayoutPopover;
+  final Widget? desktopMoreMenu;
 
   @override
   State<_Chats> createState() => _ChatsState();
 }
 
-class _ChatsState extends State<_Chats> with _WorkOpener<_Chats> {
+class _ChatsState extends State<_Chats> {
   final _search = TextEditingController();
-  final _scroll = ScrollController();
+  final _contentKey = GlobalKey();
   final _drafts = <int, String>{};
   final _savedIds = <int>{};
   final _titles = <int, String>{};
-  List<_Data> _items = [];
+  final _kinds = <int, TelegramChatKind>{};
+  final List<_TelegramWorkEntry> _works = [];
+  String? _activeWorkId;
+  List<TelegramChatItem> _chats = const [];
+  List<TelegramMessageItem> _messageResults = const [];
+  TelegramChatFilter _filter = TelegramChatFilter.all;
   _Chat? _chat;
   bool _messages = false;
   bool _busy = false;
   bool _sending = false;
+  bool _readerOpen = false;
   int _request = 0;
   String? _error;
   String _query = '';
 
+  late PtiloDetailPresentationStyle _presentationStyle;
+  PtiloDetailSidebarSide _sidebarSide = PtiloDetailSidebarSide.right;
+  bool _sidebarPinned = true;
+  double _sidebarWidth = 420;
+  bool _autoAdaptForNarrowWidth = true;
+  PtiloDetailPresentationStyle _narrowWidthFallbackStyle =
+      PtiloDetailPresentationStyle.floatingCenter;
+
+  _TelegramWorkEntry? get _activeWork {
+    final id = _activeWorkId;
+    if (id == null) return null;
+    for (final entry in _works) {
+      if (_workKey(entry.item) == id) return entry;
+    }
+    return _works.isEmpty ? null : _works.last;
+  }
+
+  void _syncPresentationFromStore({bool notify = false}) {
+    final cfg = loadPtiloDetailCustomization(
+      widget.settingsStore,
+    ).resolveForContext(PtiloDetailContextIds.other);
+    final nextWidth = cfg.sidebarWidth.clamp(280.0, 820.0);
+    if (!notify) {
+      _presentationStyle = cfg.presentationStyle;
+      _sidebarSide = cfg.sidebarSide;
+      _sidebarPinned = cfg.sidebarPinned;
+      _sidebarWidth = nextWidth;
+      _autoAdaptForNarrowWidth = cfg.autoAdaptForNarrowWidth;
+      _narrowWidthFallbackStyle = cfg.narrowWidthFallbackStyle;
+      return;
+    }
+    if (_presentationStyle != cfg.presentationStyle ||
+        _sidebarSide != cfg.sidebarSide ||
+        _sidebarPinned != cfg.sidebarPinned ||
+        (_sidebarWidth - nextWidth).abs() >= 1.0 ||
+        _autoAdaptForNarrowWidth != cfg.autoAdaptForNarrowWidth ||
+        _narrowWidthFallbackStyle != cfg.narrowWidthFallbackStyle) {
+      setState(() {
+        _presentationStyle = cfg.presentationStyle;
+        _sidebarSide = cfg.sidebarSide;
+        _sidebarPinned = cfg.sidebarPinned;
+        _sidebarWidth = nextWidth;
+        _autoAdaptForNarrowWidth = cfg.autoAdaptForNarrowWidth;
+        _narrowWidthFallbackStyle = cfg.narrowWidthFallbackStyle;
+      });
+    }
+  }
+
+  void _onSettingsChanged() {
+    if (mounted) _syncPresentationFromStore(notify: true);
+  }
+
   @override
   void initState() {
     super.initState();
+    _syncPresentationFromStore();
+    widget.settingsStore?.addListener(_onSettingsChanged);
     _load();
   }
 
   @override
+  void didUpdateWidget(covariant _Chats oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settingsStore != widget.settingsStore) {
+      oldWidget.settingsStore?.removeListener(_onSettingsChanged);
+      widget.settingsStore?.addListener(_onSettingsChanged);
+      _syncPresentationFromStore();
+    }
+  }
+
+  @override
   void dispose() {
+    widget.settingsStore?.removeListener(_onSettingsChanged);
     _search.dispose();
-    _scroll.dispose();
     super.dispose();
+  }
+
+  Future<void> _openWorkInReader(_TelegramWorkEntry entry) async {
+    if (_readerOpen) return;
+    setState(() => _readerOpen = true);
+    try {
+      final custom = widget.onOpenWorkInReader;
+      if (custom != null) {
+        await custom(entry.item);
+        return;
+      }
+      final dispatcher = widget.dispatcher;
+      if (dispatcher == null) return;
+      await _handoffTelegramWorkToRossi(
+        context,
+        item: entry.item,
+        client: widget.client,
+        dispatcher: dispatcher,
+        workspaceController: widget.workspaceController,
+        inSwimlane: widget.embedded,
+        expired: () {
+          _closeAllWorks();
+          widget.expired();
+        },
+        onOpenTag: entry.onSearchTag,
+      );
+    } finally {
+      if (mounted) setState(() => _readerOpen = false);
+    }
+  }
+
+  void _openWork(_Data item, ValueChanged<String> onSearchTag) {
+    if (!_isMediaWork(item)) return;
+    final id = _workKey(item);
+    setState(() {
+      final index = _works.indexWhere((e) => _workKey(e.item) == id);
+      final entry = (item: item, onSearchTag: onSearchTag);
+      if (index >= 0) {
+        _works[index] = entry;
+      } else {
+        _works.add(entry);
+      }
+      _activeWorkId = id;
+    });
+  }
+
+  void _closeWorkById(String id) {
+    setState(() {
+      final index = _works.indexWhere((e) => _workKey(e.item) == id);
+      if (index < 0) return;
+      _works.removeAt(index);
+      if (_works.isEmpty) {
+        _activeWorkId = null;
+      } else if (_activeWorkId == id) {
+        final nextIdx = index.clamp(0, _works.length - 1);
+        _activeWorkId = _workKey(_works[nextIdx].item);
+      }
+    });
+  }
+
+  void _closeActiveWork() {
+    final id = _activeWorkId;
+    if (id != null) _closeWorkById(id);
+  }
+
+  void _closeAllWorks() {
+    if (_works.isEmpty && _activeWorkId == null) return;
+    setState(() {
+      _works.clear();
+      _activeWorkId = null;
+    });
+  }
+
+  void _reorderWorks(int oldIndex, int newIndex) {
+    if (oldIndex == newIndex ||
+        oldIndex < 0 ||
+        oldIndex >= _works.length ||
+        newIndex < 0 ||
+        newIndex >= _works.length) {
+      return;
+    }
+    setState(() {
+      final item = _works.removeAt(oldIndex);
+      _works.insert(newIndex, item);
+    });
+  }
+
+  void _handleChangeStyle(
+    PtiloDetailPresentationStyle style,
+    PtiloDetailSidebarSide side,
+  ) {
+    setState(() {
+      _presentationStyle = style;
+      _sidebarSide = side;
+    });
+    final store = widget.settingsStore;
+    if (store != null) {
+      final current = loadPtiloDetailCustomization(store);
+      savePtiloDetailCustomization(
+        store,
+        current.updateEffectiveForContext(
+          PtiloDetailContextIds.other,
+          (c) => c.copyWith(presentationStyle: style, sidebarSide: side),
+        ),
+      );
+    }
+  }
+
+  void _handleTogglePinned() {
+    final nextPinned = !_sidebarPinned;
+    setState(() => _sidebarPinned = nextPinned);
+    final store = widget.settingsStore;
+    if (store != null) {
+      final current = loadPtiloDetailCustomization(store);
+      savePtiloDetailCustomization(
+        store,
+        current.updateEffectiveForContext(
+          PtiloDetailContextIds.other,
+          (c) => c.copyWith(sidebarPinned: nextPinned),
+        ),
+      );
+    }
+  }
+
+  void _persistSidebarWidth() {
+    final store = widget.settingsStore;
+    if (store == null) return;
+    final current = loadPtiloDetailCustomization(store);
+    savePtiloDetailCustomization(
+      store,
+      current.updateEffectiveForContext(
+        PtiloDetailContextIds.other,
+        (c) => c.copyWith(sidebarWidth: _sidebarWidth),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -54,10 +407,13 @@ class _ChatsState extends State<_Chats> with _WorkOpener<_Chats> {
     setState(() {
       _busy = !_messages || query.isNotEmpty;
       _query = query;
-      _items = [];
+      if (_messages) {
+        _messageResults = const [];
+      } else {
+        _chats = const [];
+      }
       _error = null;
     });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
     if (!_busy) return;
     try {
       final client = widget.client;
@@ -68,17 +424,26 @@ class _ChatsState extends State<_Chats> with _WorkOpener<_Chats> {
           : await client.telegramSearchChats(query);
       if (!mounted || request != _request) return;
       final items = (result['items'] as List).cast<_Data>();
-      for (final item in items) {
-        if (!_messages && item['kind'] == 'saved') {
-          _savedIds.add(item['id'] as int);
+      if (_messages) {
+        _messageResults = items.map(_toTelegramMessage).toList();
+      } else {
+        final parsed = <TelegramChatItem>[];
+        for (final item in items) {
+          final chat = _toTelegramChat(item);
+          if (chat.kind == TelegramChatKind.saved) _savedIds.add(chat.id);
+          _titles[chat.id] = chat.title;
+          _kinds[chat.id] = chat.kind;
+          parsed.add(chat);
         }
-        if (!_messages) _titles[item['id'] as int] = item['title'] as String;
+        _chats = parsed;
       }
-      _items = items;
     } catch (e) {
       if (!mounted || request != _request) return;
       _error = _code(e);
-      if (_error == 'AUTHENTICATION_REQUIRED') widget.expired();
+      if (_error == 'AUTHENTICATION_REQUIRED') {
+        _closeAllWorks();
+        widget.expired();
+      }
     } finally {
       if (mounted && request == _request) setState(() => _busy = false);
     }
@@ -88,204 +453,225 @@ class _ChatsState extends State<_Chats> with _WorkOpener<_Chats> {
     if (_sending) return;
     _messages = messages;
     _chat = null;
+    _works.clear();
+    _activeWorkId = null;
     _load();
   }
 
-  Widget _list(BuildContext context) {
+  void _selectChatItem(TelegramChatItem next) {
+    FocusScope.of(context).unfocus();
     final s = context.t.ptilo;
-    final gap = context.gap;
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsets.all(gap),
-          child: Column(
-            spacing: gap,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.sidebar == null)
-                SegmentedButton<bool>(
-                  segments: [
-                    ButtonSegment(value: false, label: Text(s.chats)),
-                    ButtonSegment(value: true, label: Text(s.messages)),
-                  ],
-                  selected: {_messages},
-                  onSelectionChanged: (selection) =>
-                      _selectMode(selection.single),
-                ),
-              VenireSearchField(
-                controller: _search,
-                onSubmit: _load,
-                submitLabel: s.search,
-                hintText: _messages ? s.findMessages : s.findChats,
-              ),
-            ],
+    final displayTitle = _savedIds.contains(next.id) ||
+            next.kind == TelegramChatKind.saved
+        ? s.saved
+        : (_titles[next.id] ?? next.title);
+    setState(() {
+      if (_chat?.id != next.id) {
+        _works.clear();
+        _activeWorkId = null;
+      }
+      _chat = (
+        id: next.id,
+        title: displayTitle.isEmpty ? s.chatId(id: next.id) : displayTitle,
+        kind: _kinds[next.id] ?? next.kind,
+      );
+    });
+  }
+
+  Widget _buildDetailShell(BuildContext context, _TelegramWorkEntry active) {
+    final activeId = _workKey(active.item);
+    return VenireSideDetailShell(
+      stripKey: const ValueKey('telegram_detail_tabs'),
+      tabs: [
+        for (final entry in _works)
+          VenireSideDetailTab(
+            id: _workKey(entry.item),
+            label: _workTitle(context, entry.item),
+            leading: VenireSideDetailTabCover(
+              fallbackIcon: entry.item['video'] is _Data
+                  ? Icons.videocam_rounded
+                  : Icons.image_rounded,
+              selected: _workKey(entry.item) == activeId,
+            ),
+            closable: true,
+            itemKey: ValueKey('telegram_detail_tab_${_workKey(entry.item)}'),
           ),
-        ),
-        Expanded(
-          child: _items.isEmpty
-              ? _LoadState(
-                  busy: _busy,
-                  error: _error,
-                  retry: _load,
-                  empty: _query.isNotEmpty
-                      ? s.noResults
-                      : _messages
-                      ? s.findMessages
-                      : s.noChats,
-                )
-              : ListView.builder(
-                  controller: _scroll,
-                  itemCount: _items.length,
-                  itemBuilder: (context, index) {
-                    final item = _items[index];
-                    final id = item[_messages ? 'chatId' : 'id'] as int;
-                    final name = _savedIds.contains(id) ? s.saved : _titles[id];
-                    final title = name == null || name.isEmpty
-                        ? s.chatId(id: id)
-                        : name;
-                    final (icon, kind) = switch (item['kind']) {
-                      'saved' => (Icons.bookmark_outline, s.saved),
-                      'user' => (Icons.person_outline, s.user),
-                      'channel' => (Icons.campaign_outlined, s.channel),
-                      _ => (Icons.groups_outlined, s.group),
-                    };
-                    final username = item['username'];
-                    final body = item['text'];
-                    return ListTile(
-                      selected: _chat?.id == id,
-                      selectedTileColor: Theme.of(context)
-                          .colorScheme
-                          .secondaryContainer,
-                      leading: Icon(
-                        _messages ? Icons.chat_bubble_outline : icon,
-                      ),
-                      title: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        _messages
-                            ? body is String && body.isNotEmpty
-                                  ? body
-                                  : item['video'] is Map
-                                  ? s.video
-                                  : item['image'] is Map
-                                  ? s.photo
-                                  : s.media
-                            : item['kind'] == 'saved'
-                            ? (item['title'] as String)
-                            : username is String && username.isNotEmpty
-                            ? '$kind · @$username'
-                            : kind,
-                        maxLines: _messages ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: _messages
-                          ? IconButton(
-                              tooltip: s.details,
-                              icon: const Icon(Icons.info_outline),
-                              onPressed: () => openWork(
-                                item,
-                                widget.client,
-                                widget.expired,
-                                (tag) {
-                                  _search.text = '#$tag';
-                                  _load();
-                                },
-                              ),
-                            )
-                          : null,
-                      onTap: _sending
-                          ? null
-                          : () {
-                              FocusScope.of(context).unfocus();
-                              setState(() => _chat = (id: id, title: title));
-                            },
-                    );
-                  },
-                ),
-        ),
       ],
+      activeTabId: activeId,
+      onSelectTab: (tabId) => setState(() => _activeWorkId = tabId),
+      onCloseTab: _closeWorkById,
+      onReorderTabs: _reorderWorks,
+      trailing: [
+        if (_works.length > 1)
+          IconButton(
+            key: const ValueKey('telegram_detail_close_all'),
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            onPressed: _closeAllWorks,
+            icon: Badge.count(
+              count: _works.length,
+              child: const Icon(Icons.close_rounded),
+            ),
+          ),
+      ],
+      body: _WorkDetailPane(
+        key: ValueKey(activeId),
+        item: active.item,
+        client: widget.client,
+        expired: () {
+          _closeAllWorks();
+          widget.expired();
+        },
+        onSearchTag: (tag) {
+          active.onSearchTag(tag);
+        },
+        onClose: _closeActiveWork,
+        presentationStyle: _presentationStyle,
+        sidebarSide: _sidebarSide,
+        sidebarPinned: _sidebarPinned,
+        onChangeStyle: _handleChangeStyle,
+        onTogglePinned: _handleTogglePinned,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.t.ptilo;
+    final uiStrings = _ptiloTelegramStrings(context);
+    final scheme = Theme.of(context).colorScheme;
     final chat = _chat;
+    final activeWork = _activeWork;
     return _siteFrame(
       sidebar: widget.sidebar,
       messages: _messages,
       select: _selectMode,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 760;
+          final isPhone = constraints.maxWidth < 600;
+          final placement = activeWork == null
+              ? null
+              : resolvePtiloDetailPlacement(
+                  presentationStyle: _presentationStyle,
+                  sidebarSide: _sidebarSide,
+                  sidebarPinned: _sidebarPinned,
+                  autoAdaptForNarrowWidth: _autoAdaptForNarrowWidth,
+                  narrowWidthFallbackStyle: _narrowWidthFallbackStyle,
+                  availableWidth: constraints.maxWidth,
+                  sidebarWidth: _sidebarWidth,
+                  isPhone: isPhone,
+                );
+          final contentWidth = placement != null && placement.isDocked
+              ? (constraints.maxWidth -
+                        _sidebarWidth.clamp(
+                          280.0,
+                          (constraints.maxWidth - 160).clamp(280.0, 820.0),
+                        ))
+                    .clamp(0.0, constraints.maxWidth)
+              : constraints.maxWidth;
+          final wide = contentWidth >= 760;
           final detailOnly = !wide && chat != null;
-          void closeChat() => setState(() => _chat = null);
-          return PopScope(
-            canPop: !detailOnly,
-            onPopInvokedWithResult: (didPop, _) {
-              if (!didPop && detailOnly && !_sending) closeChat();
-            },
-            child: Scaffold(
-              appBar: AppBar(
-                automaticallyImplyLeading: !detailOnly,
-                leading: detailOnly
-                    ? IconButton(
-                        tooltip: MaterialLocalizations.of(context)
-                            .backButtonTooltip,
-                        icon: const BackButtonIcon(),
-                        onPressed: _sending ? null : closeChat,
-                      )
-                    : null,
-                title: detailOnly
-                    ? Text(chat.title, overflow: TextOverflow.ellipsis)
-                    : widget.siteTitle ?? Text(s.title),
-                actions: [
-                  if (!detailOnly)
-                    IconButton(
-                      tooltip: s.refresh,
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh),
-                    ),
-                  IconButton(
-                    tooltip: s.logout,
-                    onPressed: _sending ? null : widget.logout,
-                    icon: const Icon(Icons.logout),
-                  ),
-                ],
-              ),
-              body: SafeArea(
+          void closeChat() => setState(() {
+            _works.clear();
+            _activeWorkId = null;
+            _chat = null;
+          });
+
+          final listPane = TelegramChatListPane(
+            chats: _chats,
+            messageResults: _messageResults,
+            messagesMode: _messages,
+            activeFilter: _filter,
+            selectedChatId: chat?.id,
+            searchController: _search,
+            searchQuery: _query,
+            busy: _busy,
+            sending: _sending,
+            error: _error == null ? null : _errorText(context, _error!),
+            showModeSwitcher: widget.sidebar == null,
+            onSelectMode: _selectMode,
+            onSelectFilter: (f) => setState(() => _filter = f),
+            onSubmitSearch: _load,
+            onRefresh: _load,
+            onSelectChat: _selectChatItem,
+            onOpenMessageWork: (msg, onSearchTag) =>
+                _openWork(msg.raw, onSearchTag),
+            siteTitle: widget.siteTitle,
+            onLogout: widget.logout,
+            strings: uiStrings,
+          );
+
+          final scaffold = KeyedSubtree(
+            key: _contentKey,
+            child: ColoredBox(
+              color: scheme.surfaceContainer,
+              child: SafeArea(
                 child: LayoutBuilder(
-                  builder: (context, constraints) => Row(
+                  builder: (context, bodyConstraints) => Row(
                     children: [
                       Offstage(
                         offstage: detailOnly,
                         child: SizedBox(
                           width: wide
-                              ? constraints.maxWidth * 0.4
-                              : constraints.maxWidth,
+                              ? (bodyConstraints.maxWidth * 0.38).clamp(
+                                  280.0,
+                                  400.0,
+                                )
+                              : bodyConstraints.maxWidth,
                           child: ExcludeFocus(
                             excluding: detailOnly,
-                            child: _list(context),
+                            child: listPane,
                           ),
                         ),
                       ),
-                      if (wide) const VerticalDivider(width: 1),
+                      if (wide)
+                        SizedBox(
+                          width: 12,
+                          child: Center(
+                            child: Container(
+                              width: 4,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: scheme.outlineVariant.withValues(
+                                  alpha: 0.7,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (wide || chat != null)
                         Expanded(
                           key: const ValueKey('telegram-thread-pane'),
                           child: chat == null
-                              ? Center(child: Text(s.choose))
+                              ? VenireContentSheet(
+                                  margin: const EdgeInsets.only(
+                                    top: 56,
+                                    right: 8,
+                                    bottom: 8,
+                                  ),
+                                  bottomRadius: 28,
+                                  child: Center(child: Text(s.choose)),
+                                )
                               : _Thread(
                                   key: ValueKey(chat.id),
                                   chat: chat,
                                   wide: wide,
                                   client: widget.client,
-                                  expired: widget.expired,
+                                  settingsStore: widget.settingsStore,
+                                  topBarBubble: widget.topBarBubble,
+                                  onSync: widget.onSync,
+                                  onOpenSettings: widget.onOpenSettings,
+                                  onOpenLayoutPopover:
+                                      widget.onOpenLayoutPopover,
+                                  desktopMoreMenu: widget.desktopMoreMenu,
+                                  expired: () {
+                                    _closeAllWorks();
+                                    widget.expired();
+                                  },
+                                  onBack: detailOnly ? closeChat : null,
                                   onSending: (busy) =>
                                       setState(() => _sending = busy),
+                                  onOpenWork: _openWork,
                                   drafts: _drafts,
                                 ),
                         ),
@@ -294,6 +680,115 @@ class _ChatsState extends State<_Chats> with _WorkOpener<_Chats> {
                 ),
               ),
             ),
+          );
+          final controller = widget.workspaceController;
+          final Widget body;
+          if (activeWork == null || placement == null) {
+            body = scaffold;
+          } else if (controller != null) {
+            final activeId = _workKey(activeWork.item);
+            final activeIndex = _works.indexWhere(
+              (e) => _workKey(e.item) == activeId,
+            );
+            body = PtiloLiveDetailHost(
+              artwork: _telegramWorkToArtwork(context, activeWork.item),
+              controller: controller,
+              settingsStore: widget.settingsStore,
+              detailContextId: PtiloDetailContextIds.other,
+              isPhone: isPhone,
+              initialPage: 0,
+              availableWidth: constraints.maxWidth,
+              background: scaffold,
+              detailStripKey: const ValueKey('telegram_detail_tabs'),
+              detailTabs: [
+                for (final entry in _works)
+                  VenireSideDetailTab(
+                    id: _workKey(entry.item),
+                    label: _workTitle(context, entry.item),
+                    leading: VenireSideDetailTabCover(
+                      fallbackIcon: entry.item['video'] is _Data
+                          ? Icons.videocam_rounded
+                          : Icons.image_rounded,
+                      selected: _workKey(entry.item) == activeId,
+                    ),
+                    closable: true,
+                    itemKey: ValueKey(
+                      'telegram_detail_tab_${_workKey(entry.item)}',
+                    ),
+                  ),
+              ],
+              activeDetailTabId: activeId,
+              onSelectDetailTab: (tabId) =>
+                  setState(() => _activeWorkId = tabId),
+              onCloseDetailTab: _closeWorkById,
+              onReorderDetailTabs: _reorderWorks,
+              onCloseAllDetailTabs: _closeAllWorks,
+              onClose: _closeActiveWork,
+              onOpenArtwork: (_, {int page = 0}) {},
+              onOpenTagSearch: activeWork.onSearchTag,
+              onSearchTagFromMenu: activeWork.onSearchTag,
+              onHandoffToRossi: (_, {int page = 0}) =>
+                  unawaited(_openWorkInReader(activeWork)),
+              onHandoffNovel: ({
+                required novelId,
+                required title,
+                required contentText,
+                authorName,
+                seriesId,
+                seriesTitle,
+              }) async {},
+              onSwitchPreviousArtwork: activeIndex > 0
+                  ? () => setState(
+                      () => _activeWorkId = _workKey(_works[activeIndex - 1].item),
+                    )
+                  : null,
+              onSwitchNextArtwork:
+                  activeIndex >= 0 && activeIndex < _works.length - 1
+                  ? () => setState(
+                      () => _activeWorkId = _workKey(_works[activeIndex + 1].item),
+                    )
+                  : null,
+              mediaPageBuilder: (ctx, _) => _buildTelegramLiveMedia(
+                ctx,
+                item: activeWork.item,
+                client: widget.client,
+                active: !_readerOpen,
+                onOpenReader: () => unawaited(_openWorkInReader(activeWork)),
+                expired: () {
+                  _closeAllWorks();
+                  widget.expired();
+                },
+              ),
+            );
+          } else {
+            body = PtiloDetailOverlayHost(
+              placement: placement,
+              isPhone: isPhone,
+              sidebarWidth: _sidebarWidth,
+              availableWidth: constraints.maxWidth,
+              onResizeSidebarDelta: (delta) => setState(
+                () => _sidebarWidth = (_sidebarWidth + delta).clamp(
+                  280.0,
+                  820.0,
+                ),
+              ),
+              onResizeSidebarEnd: _persistSidebarWidth,
+              onClose: _closeActiveWork,
+              background: scaffold,
+              detail: _buildDetailShell(context, activeWork),
+            );
+          }
+          return PopScope(
+            canPop: activeWork == null && !detailOnly,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              if (activeWork != null) {
+                _closeActiveWork();
+              } else if (detailOnly && !_sending) {
+                closeChat();
+              }
+            },
+            child: body,
           );
         },
       ),

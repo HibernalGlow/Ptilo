@@ -166,6 +166,8 @@ OpenMediaRequest? buildPtiloMediaRequest({
   MediaReaderCollection? collection,
   PtiloSourceCapabilityRegistry? sourceCapabilities,
   Iterable<String> videoUrls = const [],
+  List<String> pageUrlsOverride = const [],
+  ExternalImageFileResolver? imageFileResolver,
 }) {
   final isUgoira =
       art.mediaType == PtiloMediaLens.ugoira ||
@@ -173,7 +175,9 @@ OpenMediaRequest? buildPtiloMediaRequest({
   // 视频页与图片页排在同一条 Reader 泳道里：先图片、后视频，
   // 与详情页 _mediaPages() 的顺序保持一致，页码才能直接透传。
   final videos = videoUrls.isEmpty ? art.videoUrls : videoUrls.toSet();
-  final basePages = (detail != null && detail.pageUrls.isNotEmpty)
+  final basePages = pageUrlsOverride.isNotEmpty
+      ? pageUrlsOverride
+      : (detail != null && detail.pageUrls.isNotEmpty)
       ? detail.pageUrls
       : art.resolvedMediaUrls;
   final rawPageUrls = [
@@ -231,7 +235,7 @@ OpenMediaRequest? buildPtiloMediaRequest({
     initialPage: page.clamp(0, pageUrls.length - 1),
     pageUrls: pageUrls,
     headers: effectiveHeaders,
-    imageFileResolver: (url) async {
+    imageFileResolver: imageFileResolver ?? (url) async {
             // 视频页不预下载：已下载过的直接播本地，否则交回 null 让阅读器
             // 用 URL 在线流式播放；整段下载会让大视频点开后长时间黑屏。
             if (videos.contains(url)) {
@@ -333,6 +337,8 @@ Future<CapabilityResult?> handoffIllustToRossi({
   ReaderSessionDelegate? sessionDelegate,
   MediaReaderCollection? collection,
   Iterable<String> videoUrls = const [],
+  List<String> pageUrlsOverride = const [],
+  ExternalImageFileResolver? imageFileResolver,
 }) async {
   final request = buildPtiloMediaRequest(
     art: art,
@@ -342,6 +348,8 @@ Future<CapabilityResult?> handoffIllustToRossi({
     sessionDelegate: sessionDelegate,
     collection: collection,
     videoUrls: videoUrls,
+    pageUrlsOverride: pageUrlsOverride,
+    imageFileResolver: imageFileResolver,
   );
   if (request == null) {
     if (context.mounted) {

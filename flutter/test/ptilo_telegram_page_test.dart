@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/telegram/ptilo_telegram_page.dart';
 import 'package:ptilo_flutter/features/telegram/i18n/strings.g.dart' as l;
+import 'package:venire_design_system/venire_design_system.dart';
 
 import 'telegram_fixture.dart';
 
@@ -142,7 +143,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(rpc.calls.last.$2, {'chatId': -17, 'query': 'term'});
       expect(find.text('Found'), findsOneWidget);
-      await tap(tester, find.byIcon(Icons.close).first);
+      await tap(tester, find.byIcon(Icons.close_rounded).first);
       await tester.enterText(compose, 'ok');
       await tester.pump();
       await tap(tester, find.byTooltip(s.send));
@@ -228,8 +229,13 @@ void main() {
     await open(tester);
     await tester.drag(find.byType(ListView), const Offset(0, -480));
     await tester.pumpAndSettle();
-    final anchor = find.byType(ListTile).hitTestable().at(2);
-    final title = tester.widget<ListTile>(anchor).title! as Text;
+    final anchor = find.byType(VenireSegmentedListTile).hitTestable().at(2);
+    final titleText = tester
+        .widgetList<Text>(
+          find.descendant(of: anchor, matching: find.byType(Text)),
+        )
+        .firstWhere((t) => (t.data ?? '').startsWith('Chat '))
+        .data!;
     final y = tester.getTopLeft(anchor).dy;
     expect(find.text('Chat 1').hitTestable(), findsNothing);
     await tap(tester, anchor);
@@ -237,7 +243,11 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(
-      tester.getTopLeft(find.widgetWithText(ListTile, title.data!)).dy,
+      tester
+          .getTopLeft(
+            find.widgetWithText(VenireSegmentedListTile, titleText),
+          )
+          .dy,
       closeTo(y, 0.1),
     );
     expect(rpc.calls.where((call) => call.$1 == 'chats.list'), hasLength(1));
