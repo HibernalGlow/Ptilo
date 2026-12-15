@@ -138,6 +138,8 @@ android {
 
     packaging {
         jniLibs {
+            // Match the shared Rust staging script, including incremental builds.
+            excludes += setOf("**/libvenire_xsh.so", "**/libvenire_go_hub.so")
             pickFirsts += "**/libc++_shared.so"
             // APK 体积优先：.so 在包里压缩，安装时解包到 nativeLibraryDir。
             useLegacyPackaging = true
@@ -245,10 +247,7 @@ val ptiloMinSdk = checkNotNull(androidApp.defaultConfig.minSdk)
 val buildPtiloRust = tasks.register<Exec>("buildPtiloRust") {
     val script = ptiloRepo.file("tools/ptilo_native/build_android.sh").asFile
     inputs.file(script)
-    inputs.file(ptiloRepo.file("tools/ptilo_native/build_xsh_android.sh"))
-    inputs.files(fileTree(ptiloRepo.dir("vendor/xsh")) {
-        include("**/*.go", "go.mod", "go.sum")
-    })
+    // xsh is suspended. The Rust build has no Go inputs (ADR-0031).
     inputs.files(fileTree(ptiloRepo.dir("core/venire_social_core")) {
         include("**/*.rs", "Cargo.toml")
     })
