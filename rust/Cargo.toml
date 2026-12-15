@@ -44,3 +44,4 @@ tgcli-embedded = { package = "tgcli-embedded", path = "../vendor/tgcli/crates/tg
 
 [patch.crates-io]
 sqlite3-src = { path = "compat/sqlite3-src" }
+grammers-mtsender = { path = "compat/grammers-mtsender" }
