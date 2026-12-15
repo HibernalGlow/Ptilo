@@ -25,8 +25,7 @@ data class ReaderTokens(
 )
 
 /**
- * A reusable image reader with two presentation modes (Paged, Adaptive).
- * Kototoro engine placement and operation bindings are commented out for now.
+ * A reusable image reader with paged and adaptive presentation modes.
  */
 @Composable
 fun PtiloReader(
@@ -79,11 +78,7 @@ fun PtiloReader(
                 image = image,
             )
 
-            /*
-             * Kototoro 引擎布局与操作绑定系统暂时停用，保留源码以备后续恢复。
-             *
-            ReaderMode.Engine -> EngineImageStrip(...)
-            */
+
         }
     }
 }

@@ -102,28 +102,5 @@ class PtiloReaderTest {
         onNodeWithTag("adaptive_page_0").assertIsDisplayed()
     }
 
-    /*
-     * Kototoro Engine mode test commented out for now.
-    @Test
-    fun engineModeRendersEngineManagedPages() = runComposeUiTest {
-        val opened = mutableStateListOf<Int>()
-        setContent {
-            MaterialTheme {
-                Box(Modifier.size(400.dp, 300.dp)) {
-                    PtiloReader(
-                        pages = pages,
-                        onOpenPage = { opened += it },
-                        image = { _, modifier -> Box(modifier) },
-                        state = rememberReaderState(initialMode = ReaderMode.Engine),
-                    )
-                }
-            }
-        }
 
-        onNodeWithTag("engine_page_0").assertIsDisplayed()
-        onNodeWithTag("engine_page_0").performClick()
-        waitForIdle()
-        assertTrue(opened.isNotEmpty(), "tapping an engine page should open the fullscreen viewer")
-    }
-    */
 }

@@ -68,22 +68,7 @@ private fun PtiloReaderAdaptivePreview() {
     }
 }
 
-/*
-@Preview(showBackground = true, widthDp = 840, heightDp = 620)
-@Composable
-private fun PtiloReaderEnginePreview() {
-    MaterialTheme {
-        Surface(Modifier.fillMaxSize()) {
-            PtiloReader(
-                pages = samplePages,
-                onOpenPage = {},
-                image = ::sampleImage,
-                state = rememberReaderState(initialMode = ReaderMode.Engine),
-            )
-        }
-    }
-}
-*/
+
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 720)
 @Composable

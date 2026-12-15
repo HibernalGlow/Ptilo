@@ -72,8 +72,7 @@ Tomato 设计系统全在 commonMain：`ui/PtiloSettingsComponents.kt`（`Expres
   即第 2 条决策要沿用的**可回退开关**范式。
 - **`ReaderPreferences.normalized()`**（同文件 `:33-43`）：逐字段 clamp + fallback 的值域收敛层，
   schema 的 range/normalize 应照此形状，而不是另发明一套。
-- **`:core:input-bindings`**：实测 `build.gradle.kts` 内 **0 处 compose 依赖**，`commonMain` + `jvmTest` 结构，
-  是新模块 `:core:settings-schema` 的直接模板。
+- **旧 `:core:input-bindings` 模块**：其项目声明已从根 Gradle 设置中停用，CMP 编辑器和 reader 接线也均为注释代码，已从源码树清理。新模块不应再以该目录为模板，可参考仍在编译的 `:core:contracts` KMP source-set 结构。
 
 ### 2.6 既有护栏测试
 
@@ -96,7 +95,7 @@ Tomato 设计系统全在 commonMain：`ui/PtiloSettingsComponents.kt`（`Expres
 
 | 层 | 落点 | 依赖 | 参照 |
 | :-- | :-- | :-- | :-- |
-| 引擎核心：schema 模型、key registry、锚点解析、renderer 契约 | 新模块 `:core:settings-schema` 的 **commonMain** | 零 Compose | `:core:input-bindings` |
+| 引擎核心：schema 模型、key registry、锚点解析、renderer 契约 | 新模块 `:core:settings-schema` 的 **commonMain** | 零 Compose | `:core:contracts` |
 | Renderer Composable：读 schema → `SegmentedListItem` / `ExpressiveSwitchItem` / Slider / Chip | `shared` 的 **commonMain** | CMP（已在） | `ui/PtiloSettingsComponents.kt` |
 | 平台 glue：文件选择器、haptics、platform actual | `androidMain` / `jvmMain` | — | 现有 `filekit` 接线 |
 
@@ -253,7 +252,7 @@ data class SettingsSchema(val version: Int, val nodes: List<SettingNode>)
 
 ## 八、分阶段路线
 
-- **P0 schema 核心**：建 `:core:settings-schema`（照抄 `:core:input-bindings` 结构），落 `SettingNode` / `EditorSpec` /
+- **P0 schema 核心**：建 `:core:settings-schema`（采用 `:core:contracts` 的 KMP source-set 结构），落 `SettingNode` / `EditorSpec` /
   `SettingKey` 契约。**不碰任何 UI**，不改任何现有面板。可独立合并。
 - **P1 KSP + registry + 护栏 1/2/6/7**：接 KSP 生成 key、lens 与 `PtiloLabelTable`；写 round-trip、
   Composite、label 回落与排除集断言。`ShaftNativeSettings` 在此阶段打上 `@SettingsSchemaExclude`。

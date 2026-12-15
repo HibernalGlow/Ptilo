@@ -117,8 +117,6 @@ internal fun ReaderViewport(
                     session.selection = null
                     return@readerSingleTap
                 }
-                // Kototoro engine mode commented out for now.
-                // if (preferences.engineLayout) return@readerSingleTap
                 val handler = pagedTapHandler
                 if (preferences.mode == "paged" && handler != null) handler(tap, widthPx)
                 else onToggleChrome()
@@ -149,27 +147,6 @@ internal fun ReaderViewport(
                 ?: session.content?.title.orEmpty()
         }
         val viewport = Modifier.width(width).fillMaxHeight().padding(horizontal = preferences.horizontalMargin.dp, vertical = preferences.verticalMargin.dp)
-        // Kototoro engine layout commented out for now:
-        /*
-        if (preferences.engineLayout) {
-            NovelEngineViewport(
-                layout = current,
-                session = session,
-                preferences = preferences,
-                settings = settings,
-                style = style,
-                speech = speech,
-                innerWidthPx = innerWidth,
-                innerHeightPx = innerHeight,
-                viewportWidthPx = innerWidth.toFloat(),
-                viewportHeightPx = innerHeight.toFloat(),
-                autoScroll = autoScroll,
-                onToggleChrome = onToggleChrome,
-                onMessage = onMessage,
-                modifier = viewport,
-            )
-        } else
-        */
         if (preferences.mode == "paged") {
             val pager = rememberPagerState(initialPage = current.pageAt(session.offset), pageCount = { current.pages.size })
             var restoring by remember { mutableStateOf(true) }
