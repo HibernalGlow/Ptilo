@@ -41,6 +41,85 @@ Future<void> _pumpXPage(
 
 void main() {
   testWidgets(
+    'verified account loads Home, switches feed, and paginates per feed',
+    (tester) async {
+      final fixture = XFixture(
+        authenticated: true,
+        available: true,
+        transport: 'twikit',
+      );
+      fixture.handlers['homeTimeline'] = (params) {
+        if (params['cursor'] == 'home-next') {
+          return {
+            'items': [
+              {'id': 'home-2', 'authorId': 'author-2', 'text': 'Home page two'},
+            ],
+            'nextCursor': null,
+          };
+        }
+        return {
+          'items': [
+            {
+              'id': 'home-1',
+              'authorId': 'author-1',
+              'authorHandle': 'followed_artist',
+              'authorName': 'Followed Artist',
+              'authorFollowing': true,
+              'text': 'Home timeline post',
+              'favorited': true,
+              'favoriteCount': 17,
+            },
+          ],
+          'nextCursor': 'home-next',
+        };
+      };
+      fixture.handlers['followingTimeline'] = (params) {
+        expect(params['cursor'], isNull);
+        return {
+          'items': [
+            {
+              'id': 'following-1',
+              'authorId': 'author-3',
+              'authorHandle': 'another_artist',
+              'text': 'Following timeline post',
+              'favorited': false,
+              'authorFollowing': true,
+            },
+          ],
+          'nextCursor': 'following-next',
+        };
+      };
+      await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+
+      expect(find.text('Home timeline post'), findsOneWidget);
+      expect(fixture.calls.where((c) => c.$1 == 'homeTimeline'), hasLength(1));
+      expect(find.text('Unfollow'), findsOneWidget);
+      expect(find.text('Unlike'), findsOneWidget);
+
+      await tester.tap(find.text('Following'));
+      await _settle(tester);
+      expect(find.text('Following timeline post'), findsOneWidget);
+      expect(find.text('Home timeline post'), findsNothing);
+
+      await tester.tap(find.text('Home'));
+      await _settle(tester);
+      final more = find.byKey(const ValueKey('x_feed_more_home'));
+      await tester.ensureVisible(more);
+      await tester.tap(more);
+      await _settle(tester);
+      expect(find.text('Home page two'), findsOneWidget);
+      final continuation = fixture.calls.lastWhere(
+        (call) => call.$1 == 'homeTimeline',
+      );
+      expect(continuation.$2['cursor'], 'home-next');
+      expect(
+        fixture.calls.where((c) => c.$1 == 'followingTimeline'),
+        hasLength(1),
+      );
+    },
+  );
+
+  testWidgets(
     'shows degraded banner and blocks online queries when backend is paused even if authenticated',
     (tester) async {
       final fixture = XFixture(

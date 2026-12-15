@@ -6,11 +6,14 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
 import '../../core/ptilo_x_client.dart';
+import '../../core/ptilo_async_image.dart';
 import 'x_strings.dart';
 
+enum PtiloXSection { home, following, search, account }
+
 typedef XSidebarBuilder = Widget Function(
-  bool searchSelected,
-  ValueChanged<bool> onSelectSearch,
+  PtiloXSection active,
+  ValueChanged<PtiloXSection> onSelect,
 );
 
 enum _XSearchMode { posts, users, timeline }
@@ -43,7 +46,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
   List<PtiloXPayload> _browserProfiles = const [];
   String? _selectedProfileId;
   bool _busy = false;
-  bool _searchTab = false;
+  PtiloXSection _section = PtiloXSection.account;
   String? _errorCode;
   String? _notice;
 
@@ -56,8 +59,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
   _XSearchMode _searchMode = _XSearchMode.posts;
   List<Map<String, Object?>> _items = const [];
   String? _nextCursor;
-  final Set<String> _likedIds = <String>{};
-  final Set<String> _followedIds = <String>{};
+  final Map<String, bool> _likedOverrides = <String, bool>{};
+  final Map<String, bool> _followedOverrides = <String, bool>{};
+  final Map<PtiloXSection, List<Map<String, Object?>>> _feedItems = {};
+  final Map<PtiloXSection, String?> _feedCursors = {};
 
   bool get _hasSession => _capabilities?['authenticated'] == true;
   bool get _authenticated => _sessionAccount != null;
@@ -94,7 +99,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
     if (caps['authenticated'] != true) return null;
     final account = await _x.account();
     if (!mounted) return null;
-    setState(() => _sessionAccount = account);
+    setState(() {
+      _sessionAccount = account;
+      _section = PtiloXSection.home;
+    });
     return account;
   }
 
@@ -153,7 +161,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
     } catch (e) {
       await _recordError(e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_authenticated && _available) unawaited(_loadFeed(_section));
+      }
     }
   }
 
@@ -349,8 +360,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
       setState(() {
         _items = const [];
         _nextCursor = null;
-        _likedIds.clear();
-        _followedIds.clear();
+        _feedItems.clear();
+        _feedCursors.clear();
+        _likedOverrides.clear();
+        _followedOverrides.clear();
         _notice = s.revokeSuccess;
       });
     } catch (e) {
@@ -367,6 +380,68 @@ class _PtiloXPageState extends State<PtiloXPage> {
       _XSearchMode.users => _cap('searchUsers'),
       _XSearchMode.timeline => _cap('userTimeline'),
     };
+  }
+
+  bool _canLoadFeed(PtiloXSection section) =>
+      _available &&
+      _authenticated &&
+      (section == PtiloXSection.home
+          ? _cap('homeTimeline')
+          : _cap('followingTimeline'));
+
+  Future<void> _loadFeed(PtiloXSection section, {bool append = false}) async {
+    if (section != PtiloXSection.home && section != PtiloXSection.following) {
+      return;
+    }
+    if (!_canLoadFeed(section) || _busy) return;
+    final cursor = append ? _feedCursors[section] : null;
+    if (append && (cursor == null || cursor.isEmpty)) return;
+    setState(() {
+      _busy = true;
+      _errorCode = null;
+      _notice = null;
+      if (!append) {
+        _feedItems[section] = const [];
+        _feedCursors[section] = null;
+      }
+    });
+    try {
+      final page = section == PtiloXSection.home
+          ? await _x.homeTimeline(cursor: cursor)
+          : await _x.followingTimeline(cursor: cursor);
+      if (!mounted) return;
+      final rows = (page['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, Object?>.from(row))
+          .toList(growable: false);
+      setState(() {
+        final existing = append
+            ? (_feedItems[section] ?? const <Map<String, Object?>>[])
+            : const <Map<String, Object?>>[];
+        final byId = <String, Map<String, Object?>>{
+          for (final row in existing) row['id']?.toString() ?? '': row,
+        };
+        for (final row in rows) {
+          final id = row['id']?.toString() ?? '';
+          if (id.isNotEmpty) byId[id] = row;
+        }
+        _feedItems[section] = byId.values.toList(growable: false);
+        _feedCursors[section] = page['nextCursor'] as String?;
+      });
+    } catch (e) {
+      await _recordError(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _selectSection(PtiloXSection section) {
+    if (_section == section) return;
+    setState(() => _section = section);
+    if ((section == PtiloXSection.home || section == PtiloXSection.following) &&
+        !_feedItems.containsKey(section)) {
+      unawaited(_loadFeed(section));
+    }
   }
 
   Future<void> _runQuery({bool append = false}) async {
@@ -423,13 +498,13 @@ class _PtiloXPageState extends State<PtiloXPage> {
       setState(() {
         switch (action) {
           case PtiloXAction.like:
-            _likedIds.add(targetId);
+            _likedOverrides[targetId] = true;
           case PtiloXAction.unlike:
-            _likedIds.remove(targetId);
+            _likedOverrides[targetId] = false;
           case PtiloXAction.follow:
-            _followedIds.add(targetId);
+            _followedOverrides[targetId] = true;
           case PtiloXAction.unfollow:
-            _followedIds.remove(targetId);
+            _followedOverrides[targetId] = false;
         }
         _notice = s.actionSucceeded;
       });
@@ -438,6 +513,259 @@ class _PtiloXPageState extends State<PtiloXPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  bool _isLiked(Map<String, Object?> item) {
+    final id = item['id']?.toString() ?? '';
+    return _likedOverrides[id] ?? item['favorited'] == true;
+  }
+
+  bool _isFollowed(Map<String, Object?> item) {
+    final id = item['id']?.toString() ?? '';
+    return _followedOverrides[id] ??
+        item['following'] == true || item['authorFollowing'] == true;
+  }
+
+  Widget _buildTimelineTab(
+    BuildContext context,
+    PtiloXStrings s,
+    double gap,
+    PtiloXSection feed,
+  ) {
+    final tt = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final rows = _feedItems[feed] ?? const <Map<String, Object?>>[];
+    final cursor = _feedCursors[feed];
+    final canLoad = _canLoadFeed(feed);
+    return ListView(
+      key: ValueKey('x_feed_${feed.name}'),
+      padding: EdgeInsets.all(gap * 2),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                feed == PtiloXSection.home ? s.homeTab : s.followingTab,
+                style: tt.headlineSmall,
+              ),
+            ),
+            IconButton(
+              key: ValueKey('x_feed_refresh_${feed.name}'),
+              tooltip: s.refreshCapabilities,
+              onPressed: _busy || !canLoad ? null : () => _loadFeed(feed),
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+        if (_sessionAccount != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Chip(
+              key: const ValueKey('x_auth_status_chip'),
+              avatar: const Icon(Icons.check_circle_outline_rounded, size: 18),
+              label: Text('@${_sessionAccount!['handle'] ?? ''}'),
+            ),
+          ),
+        if (_capabilities != null && !_available) ...[
+          _buildDegradedBanner(context, s, gap),
+          SizedBox(height: gap),
+        ],
+        if (_errorCode != null || _notice != null) ...[
+          _buildFeedbackBanner(context, s),
+          SizedBox(height: gap),
+        ],
+        if (!_authenticated)
+          _buildSurfaceCard(
+            context,
+            child: Text(s.signInRequiredFeedHint, style: tt.bodyMedium),
+          )
+        else if (!canLoad)
+          _buildSurfaceCard(
+            context,
+            child: Text(s.degradedSearchHint, style: tt.bodyMedium),
+          )
+        else if (rows.isEmpty && !_busy)
+          _buildSurfaceCard(
+            context,
+            child: Center(
+              child: Text(
+                s.noResults,
+                style: tt.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          )
+        else
+          for (final row in rows) ...[
+            _buildTimelinePostCard(context, s, row, gap),
+            SizedBox(height: gap),
+          ],
+        if (cursor != null && cursor.isNotEmpty)
+          OutlinedButton(
+            key: ValueKey('x_feed_more_${feed.name}'),
+            onPressed: _busy ? null : () => _loadFeed(feed, append: true),
+            child: Text(s.loadMoreButton),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildTimelinePostCard(
+    BuildContext context,
+    PtiloXStrings s,
+    Map<String, Object?> item,
+    double gap,
+  ) {
+    final tt = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final id = item['id']?.toString() ?? '';
+    final authorId = item['authorId']?.toString() ?? '';
+    final handle = item['authorHandle']?.toString() ?? '';
+    final authorName = item['authorName']?.toString() ?? handle;
+    final avatar = item['authorAvatarUrl']?.toString() ?? '';
+    final text = item['text']?.toString() ?? '';
+    final liked = _isLiked(item);
+    final followed = _isFollowed(item);
+    final media = (item['media'] as List? ?? const [])
+        .whereType<Map>()
+        .map((entry) => Map<String, Object?>.from(entry))
+        .toList(growable: false);
+    return _buildSurfaceCard(
+      context,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: gap,
+        children: [
+          Row(
+            children: [
+              if (avatar.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(right: gap),
+                  child: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    child: ClipOval(
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: PtiloAsyncImage(
+                          url: avatar,
+                          client: widget.client,
+                          isThumbnail: true,
+                          fallbackIcon: Icons.person_outline_rounded,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (authorName.isNotEmpty)
+                      Text(authorName, style: tt.titleSmall),
+                    if (handle.isNotEmpty)
+                      Text(
+                        '@${handle.replaceFirst(RegExp(r'^@'), '')}',
+                        style: tt.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (authorId.isNotEmpty)
+                TextButton(
+                  key: ValueKey('x_feed_follow_$authorId'),
+                  onPressed: !_canInteract || !_cap('follow')
+                      ? null
+                      : () => _performAction(
+                          followed
+                              ? PtiloXAction.unfollow
+                              : PtiloXAction.follow,
+                          authorId,
+                        ),
+                  child: Text(followed ? s.unfollowAction : s.followAction),
+                ),
+            ],
+          ),
+          if (text.isNotEmpty) SelectableText(text, style: tt.bodyMedium),
+          for (final entry in media)
+            if (entry['previewUrl'] case final String url when url.isNotEmpty)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: AspectRatio(
+                  aspectRatio: _mediaAspectRatio(entry),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PtiloAsyncImage(
+                        url: url,
+                        client: widget.client,
+                        isThumbnail: true,
+                        fit: BoxFit.contain,
+                        fallbackTopColor: scheme.surfaceContainerHighest,
+                        fallbackBottomColor: scheme.surfaceContainerLow,
+                        fallbackIcon: Icons.image_not_supported_outlined,
+                      ),
+                      if (entry['kind'] == 'video' ||
+                          entry['kind'] == 'animated_gif')
+                        Align(
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.play_circle_fill_rounded,
+                            size: 56,
+                            color: scheme.onSurface.withValues(alpha: .88),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          Row(
+            children: [
+              if (item['replyCount'] is num)
+                Text(
+                  '${item['replyCount']} ${s.replyLabel}',
+                  style: tt.labelMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              const Spacer(),
+              if (item['favoriteCount'] is num)
+                Padding(
+                  padding: EdgeInsets.only(right: gap),
+                  child: Text('${item['favoriteCount']}'),
+                ),
+              FilledButton.tonalIcon(
+                key: ValueKey('x_like_btn_$id'),
+                onPressed: !_canInteract || id.isEmpty || !_cap('like')
+                    ? null
+                    : () => _performAction(
+                        liked ? PtiloXAction.unlike : PtiloXAction.like,
+                        id,
+                      ),
+                icon: Icon(
+                  liked
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  size: 18,
+                ),
+                label: Text(liked ? s.unlikeAction : s.likeAction),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  double _mediaAspectRatio(Map<String, Object?> media) {
+    final width = media['width'];
+    final height = media['height'];
+    if (width is num && height is num && width > 0 && height > 0) {
+      return (width / height).clamp(.55, 1.9).toDouble();
+    }
+    return 1.2;
   }
 
   @override
@@ -465,30 +793,46 @@ class _PtiloXPageState extends State<PtiloXPage> {
                 padding: EdgeInsets.fromLTRB(gap * 2, gap, gap * 2, 0),
                 child: SizedBox(
                   width: double.infinity,
-                  child: SegmentedButton<bool>(
-                    key: const ValueKey('x_mobile_section_switch'),
-                    segments: [
-                      ButtonSegment<bool>(
-                        value: false,
-                        label: Text(s.overviewTab),
-                        icon: const Icon(Icons.verified_user_outlined),
-                      ),
-                      ButtonSegment<bool>(
-                        value: true,
-                        label: Text(s.searchTab),
-                        icon: const Icon(Icons.search_rounded),
-                      ),
-                    ],
-                    selected: {_searchTab},
-                    onSelectionChanged: (selection) =>
-                        setState(() => _searchTab = selection.first),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SegmentedButton<PtiloXSection>(
+                      key: const ValueKey('x_mobile_section_switch'),
+                      segments: [
+                        ButtonSegment<PtiloXSection>(
+                          value: PtiloXSection.home,
+                          label: Text(s.homeTab),
+                          icon: const Icon(Icons.home_outlined),
+                        ),
+                        ButtonSegment<PtiloXSection>(
+                          value: PtiloXSection.following,
+                          label: Text(s.followingTab),
+                          icon: const Icon(Icons.people_outline),
+                        ),
+                        ButtonSegment<PtiloXSection>(
+                          value: PtiloXSection.search,
+                          label: Text(s.searchTab),
+                          icon: const Icon(Icons.search_rounded),
+                        ),
+                        ButtonSegment<PtiloXSection>(
+                          value: PtiloXSection.account,
+                          label: Text(s.overviewTab),
+                          icon: const Icon(Icons.verified_user_outlined),
+                        ),
+                      ],
+                      selected: {_section},
+                      onSelectionChanged: (selection) =>
+                          _selectSection(selection.first),
+                    ),
                   ),
                 ),
               ),
             Expanded(
-              child: _searchTab
-                  ? _buildSearchTab(context, s, gap)
-                  : _buildOverviewTab(context, s, gap),
+              child: switch (_section) {
+                PtiloXSection.home || PtiloXSection.following =>
+                  _buildTimelineTab(context, s, gap, _section),
+                PtiloXSection.search => _buildSearchTab(context, s, gap),
+                PtiloXSection.account => _buildOverviewTab(context, s, gap),
+              },
             ),
           ],
         ),
@@ -497,10 +841,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
 
     return Row(
       children: [
-        if (widget.sidebar != null)
-          widget.sidebar!(_searchTab, (value) {
-            if (_searchTab != value) setState(() => _searchTab = value);
-          }),
+        if (widget.sidebar != null) widget.sidebar!(_section, _selectSection),
         Expanded(key: const ValueKey('x-content'), child: content),
       ],
     );
@@ -992,7 +1333,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
     if (_searchMode == _XSearchMode.users) {
       final handle = item['handle']?.toString() ?? '';
       final name = item['name']?.toString() ?? handle;
-      final followed = _followedIds.contains(id);
+      final followed = _isFollowed(item);
       return _buildSurfaceCard(
         context,
         child: Row(
@@ -1043,7 +1384,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
     final author =
         item['authorHandle']?.toString() ?? item['authorId']?.toString() ?? '';
     final text = item['text']?.toString() ?? '';
-    final liked = _likedIds.contains(id);
+    final liked = _isLiked(item);
     return _buildSurfaceCard(
       context,
       child: Column(

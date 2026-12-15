@@ -8,6 +8,7 @@ import 'package:venire_secure_store/venire_secure_store.dart';
 
 class _Transport implements PtiloCoreTransport {
   final calls = <String>[];
+  final requests = <(String, Map<String, Object?>)>[];
   String? code;
   Map<String, Object?>? responseData;
   @override
@@ -24,6 +25,7 @@ class _Transport implements PtiloCoreTransport {
     Map<String, Object?> params = const {},
   ]) async {
     calls.add(method);
+    requests.add((method, Map<String, Object?>.from(params)));
     if (!method.startsWith('x.session.')) {
       expect(params.containsKey('browserJson'), false);
       expect(params.containsKey('key'), false);
@@ -81,6 +83,8 @@ void main() {
       await client.searchPosts('q');
       await client.searchUsers('q');
       await client.userTimeline('1');
+      await client.homeTimeline(cursor: 'home-next');
+      await client.followingTimeline(cursor: 'following-next');
       for (final code in [
         'X_UNAVAILABLE',
         'X_CANCELLED',
@@ -110,6 +114,8 @@ void main() {
           'search_posts': true,
           'search_users': true,
           'user_timeline': true,
+          'home_timeline': true,
+          'following_timeline': true,
         };
       final client = PtiloXClient(
         PtiloCoreClient(transport: rust),
@@ -120,6 +126,8 @@ void main() {
       expect(capabilities['searchPosts'], true);
       expect(capabilities['searchUsers'], true);
       expect(capabilities['userTimeline'], true);
+      expect(capabilities['homeTimeline'], true);
+      expect(capabilities['followingTimeline'], true);
 
       rust.responseData = {
         'items': [
@@ -139,6 +147,45 @@ void main() {
       expect(item['authorId'], '42');
       expect(item['createdAt'], '2026-12-15T00:00:00Z');
       expect(item['mediaUrls'], ['https://example.invalid/image.jpg']);
+      rust.responseData = {
+        'items': [
+          {
+            'id': 'post-media',
+            'authorId': '42',
+            'text': 'post',
+            'media': [
+              {
+                'kind': 'video',
+                'previewUrl': 'https://example.invalid/preview.jpg',
+                'playbackUrl': 'https://example.invalid/movie.mp4',
+                'width': 1280,
+              },
+            ],
+            'favorited': true,
+          },
+        ],
+        'next_cursor': 'feed-cursor',
+      };
+      final home = await client.homeTimeline(cursor: 'home-cursor');
+      final following = await client.followingTimeline(
+        cursor: 'following-cursor',
+      );
+      expect(home['nextCursor'], 'feed-cursor');
+      expect(following['nextCursor'], 'feed-cursor');
+      final homeCall = rust.requests.lastWhere(
+        (call) => call.$1 == 'x.homeTimeline',
+      );
+      final followingCall = rust.requests.lastWhere(
+        (call) => call.$1 == 'x.followingTimeline',
+      );
+      expect(homeCall.$2['cursor'], 'home-cursor');
+      expect(followingCall.$2['cursor'], 'following-cursor');
+      final homeItem = (home['items'] as List).single as Map<String, Object?>;
+      expect(homeItem['favorited'], true);
+      expect(
+        (homeItem['media'] as List).single['playbackUrl'],
+        'https://example.invalid/movie.mp4',
+      );
     },
   );
 

@@ -196,8 +196,20 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
                 : null,
             sidebar: mobile
                 ? null
-                : (searchSelected, selectSearch) => VenireSidebar(
+                : (active, selectSection) => VenireSidebar(
                     destinations: [
+                      VenireSidebarDestination(
+                        id: 'home',
+                        label: labels.homeTab,
+                        icon: const Icon(Icons.home_outlined),
+                        selectedIcon: const Icon(Icons.home_rounded),
+                      ),
+                      VenireSidebarDestination(
+                        id: 'following',
+                        label: labels.followingTab,
+                        icon: const Icon(Icons.people_outline),
+                        selectedIcon: const Icon(Icons.people_rounded),
+                      ),
                       VenireSidebarDestination(
                         id: 'overview',
                         label: labels.overviewTab,
@@ -211,9 +223,19 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
                       ),
                     ],
                     expanded: expanded,
-                    selectedIndex: searchSelected ? 1 : 0,
+                    selectedIndex: switch (active) {
+                      PtiloXSection.home => 0,
+                      PtiloXSection.following => 1,
+                      PtiloXSection.account => 2,
+                      PtiloXSection.search => 3,
+                    },
                     onToggle: () => _toggleSidebarExpanded(expanded),
-                    onSelected: (index) => selectSearch(index == 1),
+                    onSelected: (index) => selectSection(switch (index) {
+                      0 => PtiloXSection.home,
+                      1 => PtiloXSection.following,
+                      2 => PtiloXSection.account,
+                      _ => PtiloXSection.search,
+                    }),
                     workspaceConfig: buildPtiloSidebarWorkspaceConfig(
                       context: context,
                       registry: _workspaceRegistry,

@@ -43,6 +43,8 @@ final class XFixture implements PtiloCoreTransport {
       'searchPosts': available,
       'searchUsers': available,
       'userTimeline': available,
+      'homeTimeline': available,
+      'followingTimeline': available,
       'like': available,
       'follow': available,
     };
@@ -52,6 +54,20 @@ final class XFixture implements PtiloCoreTransport {
       'name': 'Test Account',
       'description': 'Fixture account',
     };
+    handlers['homeTimeline'] = (_) => {
+      'items': <XData>[],
+      'nextCursor': null,
+      'source': 'x',
+    };
+    handlers['followingTimeline'] = (_) => {
+      'items': <XData>[],
+      'nextCursor': null,
+      'source': 'x',
+    };
+    handlers['like'] = (_) => {'status': 'success'};
+    handlers['unlike'] = (_) => {'status': 'success'};
+    handlers['follow'] = (_) => {'status': 'success'};
+    handlers['unfollow'] = (_) => {'status': 'success'};
     handlers['browser.profiles'] = (_) => {
       'profiles': [
         {

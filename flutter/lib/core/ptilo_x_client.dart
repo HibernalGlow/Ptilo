@@ -23,6 +23,8 @@ final class PtiloXClient {
     'searchPosts': 'search_posts',
     'searchUsers': 'search_users',
     'userTimeline': 'user_timeline',
+    'homeTimeline': 'home_timeline',
+    'followingTimeline': 'following_timeline',
   };
   static const _pageAliases = {
     'nextCursor': 'next_cursor',
@@ -249,6 +251,28 @@ final class PtiloXClient {
   }) async => _canonicalizePage(
     await _call('x.userTimeline', {
       'userId': userId,
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+  Future<PtiloXPayload> homeTimeline({
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.homeTimeline', {
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+  Future<PtiloXPayload> followingTimeline({
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.followingTimeline', {
       'cursor': cursor,
       'limit': limit,
       'requestId': ?requestId,

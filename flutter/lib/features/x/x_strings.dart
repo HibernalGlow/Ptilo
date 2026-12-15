@@ -5,6 +5,8 @@ final class PtiloXStrings {
     required this.title,
     required this.subtitle,
     required this.overviewTab,
+    required this.homeTab,
+    required this.followingTab,
     required this.searchTab,
     required this.refreshCapabilities,
     required this.degradedTitle,
@@ -56,6 +58,8 @@ final class PtiloXStrings {
     required this.searchButton,
     required this.loadMoreButton,
     required this.noResults,
+    required this.replyLabel,
+    required this.signInRequiredFeedHint,
     required this.signInRequiredSearchHint,
     required this.likeAction,
     required this.unlikeAction,
@@ -78,6 +82,8 @@ final class PtiloXStrings {
   final String title;
   final String subtitle;
   final String overviewTab;
+  final String homeTab;
+  final String followingTab;
   final String searchTab;
   final String refreshCapabilities;
   final String degradedTitle;
@@ -129,6 +135,8 @@ final class PtiloXStrings {
   final String searchButton;
   final String loadMoreButton;
   final String noResults;
+  final String replyLabel;
+  final String signInRequiredFeedHint;
   final String signInRequiredSearchHint;
   final String likeAction;
   final String unlikeAction;
@@ -165,6 +173,8 @@ const _zhStrings = PtiloXStrings(
   title: 'X',
   subtitle: '社交会话与受控查询',
   overviewTab: '会话与能力',
+  homeTab: '主页',
+  followingTab: '正在关注',
   searchTab: '检索与动态',
   refreshCapabilities: '刷新状态',
   degradedTitle: 'X 在线后端当前已暂停',
@@ -216,6 +226,8 @@ const _zhStrings = PtiloXStrings(
   searchButton: '查询',
   loadMoreButton: '加载更多',
   noResults: '暂无结果',
+  replyLabel: '回复',
+  signInRequiredFeedHint: '验证 X 账号后即可加载动态。',
   signInRequiredSearchHint: '请先在「会话与能力」页导入或拉取有效会话。',
   likeAction: '点赞',
   unlikeAction: '取消点赞',
@@ -239,6 +251,8 @@ const _enStrings = PtiloXStrings(
   title: 'X',
   subtitle: 'Social session & controlled queries',
   overviewTab: 'Session & status',
+  homeTab: 'Home',
+  followingTab: 'Following',
   searchTab: 'Search & timeline',
   refreshCapabilities: 'Refresh status',
   degradedTitle: 'X online backend is currently paused',
@@ -291,6 +305,8 @@ const _enStrings = PtiloXStrings(
   searchButton: 'Search',
   loadMoreButton: 'Load more',
   noResults: 'No results',
+  replyLabel: 'replies',
+  signInRequiredFeedHint: 'Verify your X account to load its timeline.',
   signInRequiredSearchHint:
       'Import or pull a valid session in Session & status first.',
   likeAction: 'Like',
