@@ -16,6 +16,9 @@ import 'package:ptilo_flutter/features/reader/ptilo_reader_handoff.dart';
 import 'package:ptilo_flutter/workspace/ptilo_card_settings_scope.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
+
+part 'ptilo_social_post_flare.dart';
+
 /// 对齐原版 CMP `PtiloAdaptiveSocialFeed.kt`：`SocialFeedMaxWidth = 960.dp`。
 const double kPtiloSocialFeedMaxWidth = 960.0;
 
@@ -134,6 +137,23 @@ class PtiloSocialIllustPost extends StatelessWidget {
     this.onSearchTagFromMenu,
     this.onOpenInBubble,
     this.onOpenInRossi,
+    this.flareStyle = false,
+    this.isFollowed = false,
+    this.onToggleFollow,
+    this.followEnabled = true,
+    this.likeEnabled = true,
+    this.followButtonKey,
+    this.likeButtonKey,
+    this.videoPlayKeyBuilder,
+    this.mediaTileKeyBuilder,
+    this.followLabel,
+    this.unfollowLabel,
+    this.likeLabel,
+    this.unlikeLabel,
+    this.replyLabel,
+    this.repostLabel,
+    this.expandTextLabel,
+    this.collapseTextLabel,
   });
 
   final PtiloArtworkItem artwork;
@@ -162,11 +182,58 @@ class PtiloSocialIllustPost extends StatelessWidget {
   final ValueChanged<String>? onSearchTagFromMenu;
   final VoidCallback? onOpenInBubble;
   final VoidCallback? onOpenInRossi;
+  final bool flareStyle;
+  final bool isFollowed;
+  final VoidCallback? onToggleFollow;
+  final bool followEnabled;
+  final bool likeEnabled;
+  final Key? followButtonKey;
+  final Key? likeButtonKey;
+  final Key? Function(int mediaIndex)? videoPlayKeyBuilder;
+  final Key? Function(int mediaIndex)? mediaTileKeyBuilder;
+  final String? followLabel;
+  final String? unfollowLabel;
+  final String? likeLabel;
+  final String? unlikeLabel;
+  final String? replyLabel;
+  final String? repostLabel;
+  final String? expandTextLabel;
+  final String? collapseTextLabel;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final info = PtiloCardSettingsScope.of(context);
+    if (flareStyle) {
+      return _FlareSocialPostCard(
+        artwork: artwork,
+        client: client,
+        bookmarked: bookmarked,
+        highlighted: highlighted,
+        info: info,
+        onOpenDetail: onOpenDetail,
+        onOpenPage: onOpenPage,
+        onToggleBookmark: onToggleBookmark,
+        onOpenArtist: onOpenArtist,
+        isFollowed: isFollowed,
+        onToggleFollow: onToggleFollow,
+        followEnabled: followEnabled,
+        likeEnabled: likeEnabled,
+        followButtonKey: followButtonKey,
+        likeButtonKey: likeButtonKey,
+        videoPlayKeyBuilder: videoPlayKeyBuilder,
+        mediaTileKeyBuilder: mediaTileKeyBuilder,
+        followLabel: followLabel,
+        unfollowLabel: unfollowLabel,
+        likeLabel: likeLabel,
+        unlikeLabel: unlikeLabel,
+        replyLabel: replyLabel,
+        repostLabel: repostLabel,
+        expandTextLabel: expandTextLabel,
+        collapseTextLabel: collapseTextLabel,
+        headerWidget: headerWidget,
+      );
+    }
     final style = resolvePtiloSocialInfoStyle(context, override: infoStyle);
     final baseCorner = _resolveCardCornerRadiusDp(context).clamp(14.0, 28.0);
     final corner = baseCorner + (highlighted ? 6.0 : 0.0);

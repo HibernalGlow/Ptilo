@@ -352,6 +352,23 @@ Widget buildPtiloStandardSocialFeedSliver(
   ValueChanged<String>? onToggleMuteTag,
   ValueChanged<String>? onSearchTagFromMenu,
   ValueChanged<PtiloArtworkItem>? onOpenInBubble,
+  bool flareStyle = false,
+  bool Function(PtiloArtworkItem art)? isFollowedOf,
+  ValueChanged<PtiloArtworkItem>? onToggleFollow,
+  bool Function(PtiloArtworkItem art)? followEnabledOf,
+  bool Function(PtiloArtworkItem art)? likeEnabledOf,
+  Key? Function(PtiloArtworkItem art)? followButtonKeyOf,
+  Key? Function(PtiloArtworkItem art)? likeButtonKeyOf,
+  Key? Function(PtiloArtworkItem art, int mediaIndex)? videoPlayKeyOf,
+  Key? Function(PtiloArtworkItem art, int mediaIndex)? mediaTileKeyOf,
+  String? followLabel,
+  String? unfollowLabel,
+  String? likeLabel,
+  String? unlikeLabel,
+  String? replyLabel,
+  String? repostLabel,
+  String? expandTextLabel,
+  String? collapseTextLabel,
 }) {
   return buildPtiloSocialFeedSliver(
     context,
@@ -385,8 +402,32 @@ Widget buildPtiloStandardSocialFeedSliver(
       onToggleMuteTag: onToggleMuteTag,
       onSearchTagFromMenu: onSearchTagFromMenu,
       onOpenInBubble: onOpenInBubble == null ? null : () => onOpenInBubble(art),
+      flareStyle: flareStyle,
+      isFollowed: isFollowedOf?.call(art) ?? false,
+      onToggleFollow:
+          onToggleFollow == null ? null : () => onToggleFollow(art),
+      followEnabled: followEnabledOf?.call(art) ?? true,
+      likeEnabled: likeEnabledOf?.call(art) ?? true,
+      followButtonKey: followButtonKeyOf?.call(art),
+      likeButtonKey: likeButtonKeyOf?.call(art),
+      videoPlayKeyBuilder: videoPlayKeyOf == null
+          ? null
+          : (idx) => videoPlayKeyOf(art, idx),
+      mediaTileKeyBuilder: mediaTileKeyOf == null
+          ? null
+          : (idx) => mediaTileKeyOf(art, idx),
+      followLabel: followLabel,
+      unfollowLabel: unfollowLabel,
+      likeLabel: likeLabel,
+      unlikeLabel: unlikeLabel,
+      replyLabel: replyLabel,
+      repostLabel: repostLabel,
+      expandTextLabel: expandTextLabel,
+      collapseTextLabel: collapseTextLabel,
     ),
-    buildCompactTile: (art, mediaHeight) => PtiloCompactSocialPostTile(
+    buildCompactTile: flareStyle
+        ? null
+        : (art, mediaHeight) => PtiloCompactSocialPostTile(
       key: postKeyOf?.call(art),
       artwork: art,
       mediaHeight: mediaHeight,

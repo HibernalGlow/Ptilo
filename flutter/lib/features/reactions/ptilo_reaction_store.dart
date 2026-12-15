@@ -122,13 +122,25 @@ class PtiloReactionStore extends ChangeNotifier {
       false;
 
   Future<void> updateWheelConfig(VenireReactionWheelConfig next) async {
+    final enabledTwitter =
+        next.useTwitterEmojiFont && !_wheelConfig.useTwitterEmojiFont;
     _wheelConfig = next;
     final encoded = jsonEncode(next.toJson());
     _cachedWheelConfigRaw = encoded;
     _notify();
+    if (enabledTwitter) _prefetchTwemojiCatalog();
     if (settingsStore != null) {
       await settingsStore!.setValue(wheelConfigSettingKey, encoded);
     }
+  }
+
+  void _prefetchTwemojiCatalog() {
+    if (!wheelConfig.useTwitterEmojiFont) return;
+    unawaited(
+      VenireEmojiFont.prefetchGlyphs(
+        _catalog.map((e) => e.glyph).where((g) => g.isNotEmpty),
+      ),
+    );
   }
 
   Future<void> setAutoBookmarkOnReact(bool enabled) async {
@@ -341,13 +353,12 @@ class PtiloReactionStore extends ChangeNotifier {
   }
 
   Future<void> hydrate() async {
-    if (wheelConfig.useTwitterEmojiFont) {
-      unawaited(VenireEmojiFont.ensureLoaded());
-    }
+    _prefetchTwemojiCatalog();
     try {
       final cat = await client.listReactionCatalog();
       if (cat.items.isNotEmpty) {
         _replaceCatalog(cat.items, notify: false);
+        _prefetchTwemojiCatalog();
       }
       final recentArtwork = await client.listRecentReactions(
         subject: PtiloReactionSubject.artwork,

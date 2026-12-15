@@ -238,6 +238,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
     );
     if (widget.controller.isLiveBackend &&
         widget.artwork.sourceId != 'telegram' &&
+        widget.artwork.sourceId != 'x' &&
         widget.artwork.artistId.isNotEmpty) {
       final artistId = widget.artwork.artistId;
       final artistName = widget.artwork.artistName;
@@ -282,6 +283,7 @@ class _PtiloIllustInspectorPaneState extends State<PtiloIllustInspectorPane>
       _animateAspectRatioTo(widget.artwork.aspectRatio);
       if (widget.controller.isLiveBackend &&
           widget.artwork.sourceId != 'telegram' &&
+          widget.artwork.sourceId != 'x' &&
           widget.artwork.artistId.isNotEmpty) {
         final artistId = widget.artwork.artistId;
         final artistName = widget.artwork.artistName;

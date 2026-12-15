@@ -9,6 +9,7 @@ import 'package:ptilo_flutter/shell/ptilo_page_badge.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_config.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar_host.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher.dart';
+import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 import 'package:ptilo_flutter/workspace/ptilo_site_protocol.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -71,6 +72,7 @@ class _FeedState {
   bool busy = false;
   bool hasNext = false;
   int? failedPage;
+  String? errorDetail;
 }
 
 class PtiloSiteHomeState extends State<PtiloSiteHome> {
@@ -168,6 +170,7 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
     setState(() {
       state.busy = true;
       state.failedPage = null;
+      state.errorDetail = null;
     });
     try {
       final result = await c.readExternalPage(
@@ -192,11 +195,12 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
         state.hasNext = result.hasNextPage;
         state.busy = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (!current()) return;
       setState(() {
         state.busy = false;
         state.failedPage = page;
+        state.errorDetail = ptiloDescribeExternalLoadError(e);
       });
     }
   }
@@ -439,6 +443,22 @@ class PtiloSiteHomeState extends State<PtiloSiteHome> {
                                 const CircularProgressIndicator()
                               else if (state.failedPage != null) ...[
                                 Text(s.error),
+                                if (state.errorDetail case final String detail)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      detail,
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
                                 TextButton(
                                   onPressed: () => _load(state.failedPage!),
                                   child: Text(s.retry),
