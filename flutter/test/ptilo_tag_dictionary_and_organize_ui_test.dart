@@ -134,6 +134,29 @@ void main() {
         await tester.tap(syncBtn);
         await tester.pumpAndSettle();
 
+        // Derive cross-site mapping from the settings panel
+        final crossBtn = find.byKey(
+          const ValueKey('ptilo_dict_crosslink_build_btn'),
+        );
+        await tester.ensureVisible(crossBtn);
+        await tester.tap(crossBtn);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            t.ptilo.tag_dict_crosslink_success(
+              links: 62140,
+              names: 10722,
+              aliases: 2912,
+              other: 48506,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(t.ptilo.tag_dict_crosslink_current(count: 62140)),
+          findsOneWidget,
+        );
+
         // Opt-in toggles persist to PtiloSettingsStore
         final onlineSwitch = find.byKey(
           const ValueKey('ptilo_dict_online_lookup_switch'),

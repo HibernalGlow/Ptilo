@@ -39,6 +39,7 @@ class _PtiloTagDictionarySettingsSectionState
 
   bool _loading = true;
   bool _syncingPreset = false;
+  bool _buildingCrossLink = false;
   int _activeTab = 0;
   String _searchSite = 'pixiv';
   String _observedService = 'fanbox';
@@ -126,6 +127,40 @@ class _PtiloTagDictionarySettingsSectionState
     }
   }
 
+  Future<void> _buildCrossLinks() async {
+    final l10n = context.t.ptilo;
+    setState(() {
+      _buildingCrossLink = true;
+      _statusMessage = l10n.tag_dict_crosslink_building;
+      _statusIsError = false;
+    });
+    try {
+      final rep = await widget.client.dictionaryBuildCrossLinks(
+        sourceSite: 'pixiv',
+        targetSite: 'danbooru',
+      );
+      if (!mounted) return;
+      setState(() {
+        _buildingCrossLink = false;
+        _statusMessage = l10n.tag_dict_crosslink_success(
+          links: rep.linkCount,
+          names: rep.byName,
+          aliases: rep.byAlias,
+          other: rep.byOtherName,
+        );
+        _statusIsError = false;
+      });
+      await _loadAll();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _buildingCrossLink = false;
+        _statusMessage = e.toString();
+        _statusIsError = true;
+      });
+    }
+  }
+
   Future<void> _runSearch() async {
     final q = _searchCtrl.text.trim();
     if (q.isEmpty) return;
@@ -191,6 +226,13 @@ class _PtiloTagDictionarySettingsSectionState
       false,
     );
     final st = _status;
+    PtiloDictionarySiteEntry? crossLinks;
+    for (final site in st?.sites ?? const <PtiloDictionarySiteEntry>[]) {
+      if (site.siteNamespace == 'cross_links') {
+        crossLinks = site;
+        break;
+      }
+    }
 
     return VenireSurfaceCard(
       key: const ValueKey('ptilo_tag_dictionary_settings_section'),
@@ -269,7 +311,7 @@ class _PtiloTagDictionarySettingsSectionState
                       ),
                     ],
                   ),
-                if (_loading || _syncingPreset) ...[
+                if (_loading || _syncingPreset || _buildingCrossLink) ...[
                   const SizedBox(height: 10),
                   const LinearProgressIndicator(),
                 ],
@@ -333,6 +375,57 @@ class _PtiloTagDictionarySettingsSectionState
                         ),
                       ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                VenireSurfaceCard(
+                  variant: VenireSurfaceVariant.outlined,
+                  borderRadius: tokens.cardRadius,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.tag_dict_crosslink_title,
+                        style: tt.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.tag_dict_crosslink_subtitle,
+                        style: tt.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        crossLinks != null
+                            ? l10n.tag_dict_crosslink_current(
+                                count: crossLinks.rowCount,
+                              )
+                            : l10n.tag_dict_crosslink_none,
+                        style: tt.bodySmall?.copyWith(
+                          color: crossLinks != null
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton.tonalIcon(
+                        key: const ValueKey('ptilo_dict_crosslink_build_btn'),
+                        onPressed: _syncingPreset || _buildingCrossLink
+                            ? null
+                            : _buildCrossLinks,
+                        icon: const Icon(Icons.link_rounded, size: 16),
+                        label: Text(l10n.tag_dict_crosslink_build),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Wrap(

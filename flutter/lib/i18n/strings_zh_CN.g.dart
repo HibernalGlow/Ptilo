@@ -3879,6 +3879,27 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '版本与回滚'
 	String get tag_dict_versions => '版本与回滚';
 
+	/// zh-CN: '派生跨站标签映射（Pixiv → Danbooru）'
+	String get tag_dict_crosslink_title => '派生跨站标签映射（Pixiv → Danbooru）';
+
+	/// zh-CN: '读取已激活的 Pixiv / Danbooru / Wiki Other names / 别名词典，重建 cross_links 对应关系（离线，可重复执行）'
+	String get tag_dict_crosslink_subtitle => '读取已激活的 Pixiv / Danbooru / Wiki Other names / 别名词典，重建 cross_links 对应关系（离线，可重复执行）';
+
+	/// zh-CN: '重建映射表'
+	String get tag_dict_crosslink_build => '重建映射表';
+
+	/// zh-CN: '正在重建跨站标签映射…'
+	String get tag_dict_crosslink_building => '正在重建跨站标签映射…';
+
+	/// zh-CN: '跨站映射已派生：$links 条（名称 $names · 别名 $aliases · Other names $other）'
+	String tag_dict_crosslink_success({required Object links, required Object names, required Object aliases, required Object other}) => '跨站映射已派生：${links} 条（名称 ${names} · 别名 ${aliases} · Other names ${other}）';
+
+	/// zh-CN: '当前映射：$count 条'
+	String tag_dict_crosslink_current({required Object count}) => '当前映射：${count} 条';
+
+	/// zh-CN: '尚未派生映射表'
+	String get tag_dict_crosslink_none => '尚未派生映射表';
+
 	/// zh-CN: '允许在线补充查询未收录标签'
 	String get tag_dict_online_lookup_title => '允许在线补充查询未收录标签';
 
@@ -6007,6 +6028,13 @@ extension on Translations {
 			'ptilo.tag_dict_syncing' => '正在下载并校验同步词库…',
 			'ptilo.tag_dict_import_local' => '本地/自定义导入',
 			'ptilo.tag_dict_versions' => '版本与回滚',
+			'ptilo.tag_dict_crosslink_title' => '派生跨站标签映射（Pixiv → Danbooru）',
+			'ptilo.tag_dict_crosslink_subtitle' => '读取已激活的 Pixiv / Danbooru / Wiki Other names / 别名词典，重建 cross_links 对应关系（离线，可重复执行）',
+			'ptilo.tag_dict_crosslink_build' => '重建映射表',
+			'ptilo.tag_dict_crosslink_building' => '正在重建跨站标签映射…',
+			'ptilo.tag_dict_crosslink_success' => ({required Object links, required Object names, required Object aliases, required Object other}) => '跨站映射已派生：${links} 条（名称 ${names} · 别名 ${aliases} · Other names ${other}）',
+			'ptilo.tag_dict_crosslink_current' => ({required Object count}) => '当前映射：${count} 条',
+			'ptilo.tag_dict_crosslink_none' => '尚未派生映射表',
 			'ptilo.tag_dict_online_lookup_title' => '允许在线补充查询未收录标签',
 			'ptilo.tag_dict_online_lookup_subtitle' => '默认关闭；仅当离线词典未命中且显式触发时访问 Pixiv Web 翻译接口并写入可清理缓存',
 			'ptilo.tag_dict_llm_fallback_title' => '允许端侧/AI 兜底翻译低频标签',
@@ -6261,6 +6289,8 @@ extension on Translations {
 			'novelDownloadStudio.empty' => '没有可下载的小说',
 			'novelDownloadStudio.retry' => '重试',
 			'searchDatePreview.dialogAutoSwitchedNonPremiumTitle' => '已自动禁用预览与非会员热度排序，并切换为「最新」',
+			_ => null,
+		} ?? switch (path) {
 			'searchDatePreview.dialogAutoSwitchedPreviewTitle' => '已自动禁用「预览」，并切换为「最新」',
 			'searchDatePreview.dialogDisabledNonPremiumTitle' => '按日期筛选时已禁用「预览」及非会员热度排序',
 			'searchDatePreview.dialogDisabledPreviewTitle' => '按日期筛选时已禁用「预览」',
@@ -6268,8 +6298,6 @@ extension on Translations {
 			'searchDatePreview.dialogDisabledPreviewSubtitle' => 'Pixiv 热度预览接口不支持投稿时间过滤，已保留标准热度与时间排序。',
 			'searchDatePreview.disabledPreviewToast' => '按投稿时间筛选时不支持「预览」，请先将投稿时间设为不限',
 			'searchDatePreview.disabledNonPremiumPopularToast' => '按投稿时间筛选时，非会员账户不支持该热度排序，已改为使用时间排序',
-			_ => null,
-		} ?? switch (path) {
 			'searchDatePreview.invalidDateFormat' => '日期格式无效，请使用 YYYY-MM-DD（例如 2026-10-01）',
 			'searchDatePreview.startDateAfterEndDate' => '开始日期不能晚于结束日期',
 			'searchDatePreview.dateRangeExceedsOneYear' => 'Pixiv 搜索的投稿时间跨度不能超过 1 年',

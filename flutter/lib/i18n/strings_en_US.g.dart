@@ -1326,6 +1326,13 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get tag_dict_syncing => 'Downloading & verifying dictionary release…';
 	@override String get tag_dict_import_local => 'Import Local / Custom';
 	@override String get tag_dict_versions => 'Versions & Rollback';
+	@override String get tag_dict_crosslink_title => 'Derive Cross-Site Tag Mapping (Pixiv → Danbooru)';
+	@override String get tag_dict_crosslink_subtitle => 'Reads active Pixiv / Danbooru / Wiki Other names / alias dictionaries and rebuilds the cross_links mapping (offline, repeatable)';
+	@override String get tag_dict_crosslink_build => 'Rebuild Mapping';
+	@override String get tag_dict_crosslink_building => 'Rebuilding cross-site tag mapping…';
+	@override String tag_dict_crosslink_success({required Object links, required Object names, required Object aliases, required Object other}) => 'Cross-site mapping derived: ${links} links (name ${names} · alias ${aliases} · other names ${other})';
+	@override String tag_dict_crosslink_current({required Object count}) => 'Current mapping: ${count} links';
+	@override String get tag_dict_crosslink_none => 'Mapping not derived yet';
 	@override String get tag_dict_online_lookup_title => 'Allow online fallback for missing tags';
 	@override String get tag_dict_online_lookup_subtitle => 'Off by default; queries Pixiv Web translation API only on explicit miss and caches locally';
 	@override String get tag_dict_llm_fallback_title => 'Allow on-device / LLM fallback for rare tags';
@@ -2907,6 +2914,13 @@ extension on TranslationsEnUs {
 			'ptilo.tag_dict_syncing' => 'Downloading & verifying dictionary release…',
 			'ptilo.tag_dict_import_local' => 'Import Local / Custom',
 			'ptilo.tag_dict_versions' => 'Versions & Rollback',
+			'ptilo.tag_dict_crosslink_title' => 'Derive Cross-Site Tag Mapping (Pixiv → Danbooru)',
+			'ptilo.tag_dict_crosslink_subtitle' => 'Reads active Pixiv / Danbooru / Wiki Other names / alias dictionaries and rebuilds the cross_links mapping (offline, repeatable)',
+			'ptilo.tag_dict_crosslink_build' => 'Rebuild Mapping',
+			'ptilo.tag_dict_crosslink_building' => 'Rebuilding cross-site tag mapping…',
+			'ptilo.tag_dict_crosslink_success' => ({required Object links, required Object names, required Object aliases, required Object other}) => 'Cross-site mapping derived: ${links} links (name ${names} · alias ${aliases} · other names ${other})',
+			'ptilo.tag_dict_crosslink_current' => ({required Object count}) => 'Current mapping: ${count} links',
+			'ptilo.tag_dict_crosslink_none' => 'Mapping not derived yet',
 			'ptilo.tag_dict_online_lookup_title' => 'Allow online fallback for missing tags',
 			'ptilo.tag_dict_online_lookup_subtitle' => 'Off by default; queries Pixiv Web translation API only on explicit miss and caches locally',
 			'ptilo.tag_dict_llm_fallback_title' => 'Allow on-device / LLM fallback for rare tags',
@@ -3161,6 +3175,8 @@ extension on TranslationsEnUs {
 			'novelDownloadStudio.empty' => 'No novels to download',
 			'novelDownloadStudio.retry' => 'Retry',
 			'searchDatePreview.dialogAutoSwitchedNonPremiumTitle' => 'Preview and non-Premium popularity sorts disabled; switched to Newest',
+			_ => null,
+		} ?? switch (path) {
 			'searchDatePreview.dialogAutoSwitchedPreviewTitle' => 'Popularity Preview disabled; switched to Newest',
 			'searchDatePreview.dialogDisabledNonPremiumTitle' => 'Preview and non-Premium popularity sorts are unavailable with date filters',
 			'searchDatePreview.dialogDisabledPreviewTitle' => 'Popularity Preview is unavailable with date filters',
@@ -3168,8 +3184,6 @@ extension on TranslationsEnUs {
 			'searchDatePreview.dialogDisabledPreviewSubtitle' => 'Pixiv\'s preview endpoint ignores post-time filters; standard popularity and date sorts remain available.',
 			'searchDatePreview.disabledPreviewToast' => 'Popularity Preview is unavailable while a post-time filter is active; clear the date filter first',
 			'searchDatePreview.disabledNonPremiumPopularToast' => 'Non-Premium accounts cannot combine this popularity sort with a post-time filter',
-			_ => null,
-		} ?? switch (path) {
 			'searchDatePreview.invalidDateFormat' => 'Invalid date format; use YYYY-MM-DD (e.g. 2026-10-01)',
 			'searchDatePreview.startDateAfterEndDate' => 'Start date cannot be later than end date',
 			'searchDatePreview.dateRangeExceedsOneYear' => 'Pixiv post-time filter range cannot exceed 1 year',
