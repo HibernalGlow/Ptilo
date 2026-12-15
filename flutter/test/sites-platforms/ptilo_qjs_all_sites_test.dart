@@ -4,7 +4,7 @@ import 'package:ptilo_flutter/workspace/ptilo_qjs_site_plugins.dart';
 import 'package:ptilo_flutter/workspace/ptilo_site_protocol.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
-import 'ptilo_pawchive_qjs_test.dart' show FixtureSiteHost;
+import './ptilo_pawchive_qjs_test.dart' show FixtureSiteHost;
 
 final class _EchoHost extends FixtureSiteHost {
   final recordedCalls = <(String, String, String)>[];

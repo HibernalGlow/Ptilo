@@ -9,7 +9,7 @@ import 'package:venire_secure_store/venire_secure_store.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
-import 'ptilo_pawchive_qjs_test.dart' show FixtureSiteHost;
+import './ptilo_pawchive_qjs_test.dart' show FixtureSiteHost;
 
 class _Cloud extends FixtureSiteHost {
   bool following = false;

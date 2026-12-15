@@ -9,7 +9,7 @@ import 'package:ptilo_flutter/shell/ptilo_direct_site_catalog.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-import 'x_fixture.dart';
+import '../x_fixture.dart';
 
 class _Dispatcher implements CapabilityDispatcher {
   @override

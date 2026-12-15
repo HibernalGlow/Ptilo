@@ -7,7 +7,7 @@ import 'package:ptilo_flutter/core/ptilo_x_client.dart';
 import 'package:ptilo_flutter/features/x/ptilo_x_page.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-import 'x_fixture.dart';
+import '../x_fixture.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();

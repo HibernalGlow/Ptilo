@@ -16,7 +16,7 @@ import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_widget_grid/venire_widget_grid.dart';
 
-import 'ptilo_settings_live_stage_golden_helper.dart';
+import '../ptilo_settings_live_stage_golden_helper.dart';
 
 typedef _StageHarness = ({
   PtiloSettingsStore store,

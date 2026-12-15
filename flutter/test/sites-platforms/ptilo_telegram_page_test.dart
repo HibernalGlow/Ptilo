@@ -8,7 +8,7 @@ import 'package:ptilo_flutter/features/telegram/ptilo_telegram_page.dart';
 import 'package:ptilo_flutter/features/telegram/i18n/strings.g.dart' as l;
 import 'package:venire_design_system/venire_design_system.dart';
 
-import 'telegram_fixture.dart';
+import '../telegram_fixture.dart';
 
 void main() {
   final s = l.AppLocale.enUs.buildSync().ptilo;

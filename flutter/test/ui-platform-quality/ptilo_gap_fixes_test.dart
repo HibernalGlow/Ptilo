@@ -25,7 +25,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_quick_review/venire_quick_review.dart';
 import 'package:venire_widget_board/venire_widget_board.dart';
 
-part 'ptilo_gap_ranking_catalog_test_part.dart';
+part '../ptilo_gap_ranking_catalog_test_part.dart';
 
 final class _NoopDispatcher implements CapabilityDispatcher {
   @override

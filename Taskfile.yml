@@ -61,3 +61,22 @@ tasks:
     desc: 把最近一次打包的 .app 同步到 /Applications
     cmds:
       - bash scripts/sync_macos_app.sh '{{.APP_DEST}}'
+
+  fluttertest:
+    desc: 按分类运行 Ptilo Flutter 测试（CATEGORY=all|artwork-detail|core-behavior|discovery-search|feed-experience|golden|library-reactions|media-reader|settings|sites-platforms|state-bridges|ui-platform-quality|workspace-navigation）
+    vars:
+      CATEGORY: '{{.CATEGORY | default "all"}}'
+    cmds:
+      - |
+        set -euo pipefail
+        cd flutter
+        case "{{.CATEGORY}}" in
+          all) flutter test --no-pub {{.CLI_ARGS}} ;;
+          artwork-detail|core-behavior|discovery-search|feed-experience|golden|library-reactions|media-reader|settings|sites-platforms|state-bridges|ui-platform-quality|workspace-navigation)
+            flutter test --no-pub "test/{{.CATEGORY}}" {{.CLI_ARGS}}
+            ;;
+          *)
+            echo "未知 Flutter 测试分类：{{.CATEGORY}}" >&2
+            exit 2
+            ;;
+        esac

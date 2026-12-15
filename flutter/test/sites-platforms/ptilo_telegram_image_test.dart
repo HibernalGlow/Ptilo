@@ -8,7 +8,7 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/features/telegram/i18n/strings.g.dart' as l;
 import 'package:ptilo_flutter/features/telegram/ptilo_telegram_page.dart';
 
-import 'telegram_fixture.dart';
+import '../telegram_fixture.dart';
 
 Data photo(int id, String caption, {bool spoiler = false}) => {
   ...message(id, caption),

@@ -90,10 +90,10 @@ PTILO_RUST_DB_PATH=:memory: cargo test --locked --release --manifest-path rust/C
 PTILO_RUST_DB_PATH=:memory: cargo test --manifest-path rust/Cargo.toml --target-dir /Volumes/BOX/rossi-target -p ptilo-engine --lib bookmark_similarity
 ```
 
-在 flutter 目录运行 `flutter test --no-pub test/ptilo_bookmark_similarity_test.dart`。Venire 根目录执行 `task rust:ptilo` 后，在 bridges/ptilo_bridge 运行下列联调。每次使用空库。
+在 flutter 目录运行 `flutter test --no-pub test/library-reactions/ptilo_bookmark_similarity_test.dart`。Venire 根目录执行 `task rust:ptilo` 后，在 bridges/ptilo_bridge 运行下列联调。每次使用空库。
 
 ```sh
-PTILO_RUST_LIB=/Volumes/BOX/rossi-target/release/libptilo_uniffi.dylib PTILO_RUST_DB_PATH="$(mktemp -d)/similarity-test.db" flutter test --no-pub test/ptilo_similarity_frb_test.dart
+PTILO_RUST_LIB=/Volumes/BOX/rossi-target/release/libptilo_uniffi.dylib PTILO_RUST_DB_PATH="$(mktemp -d)/similarity-test.db" flutter test --no-pub test/library-reactions/ptilo_bookmark_similarity_frb_test.dart
 ```
 
 在 Ptilo 的 `flutter` 目录，用两个 Flutter 测试进程验证自动索引和持久化。第一轮使用离线收藏响应及合成图片，调用真实 FRB，点击归组并检查两张预览。第二轮复用刚才的临时库，直接读取分组，确认没有新增待核对记录。测试不会请求站点。
@@ -103,7 +103,7 @@ PTILO_RUST_LIB=/Volumes/BOX/rossi-target/release/libptilo_uniffi.dylib PTILO_RUS
   set -e
   export PTILO_RUST_LIB=/Volumes/BOX/rossi-target/release/libptilo_uniffi.dylib
   export PTILO_RUST_DB_PATH="$(mktemp -d)/similarity-ui-test.db"
-  flutter test --no-pub test/ptilo_bookmark_similarity_frb_test.dart
-  PTILO_SIMILARITY_REOPEN=1 flutter test --no-pub test/ptilo_bookmark_similarity_frb_test.dart
+  flutter test --no-pub test/library-reactions/ptilo_bookmark_similarity_frb_test.dart
+  PTILO_SIMILARITY_REOPEN=1 flutter test --no-pub test/library-reactions/ptilo_bookmark_similarity_frb_test.dart
 )
 ```

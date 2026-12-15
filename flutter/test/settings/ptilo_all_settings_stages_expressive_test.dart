@@ -18,7 +18,7 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_theme_live_stage.
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-import 'ptilo_settings_live_stage_golden_helper.dart';
+import '../ptilo_settings_live_stage_golden_helper.dart';
 
 Future<void> _capturePng(
   WidgetTester tester,

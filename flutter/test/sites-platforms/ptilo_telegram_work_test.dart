@@ -21,8 +21,8 @@ import 'package:venire_media_player/venire_media_player.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_telegram_ui/venire_telegram_ui.dart';
 
-import 'ptilo_telegram_image_test.dart' show landscape;
-import 'telegram_fixture.dart';
+import './ptilo_telegram_image_test.dart' show landscape;
+import '../telegram_fixture.dart';
 
 Data work(
   int id, {
