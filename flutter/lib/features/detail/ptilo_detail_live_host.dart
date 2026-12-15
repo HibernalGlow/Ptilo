@@ -266,7 +266,7 @@ class _PtiloLiveDetailHostState extends State<PtiloLiveDetailHost> {
   void _loadDetail() {
     final artwork = widget.artwork;
     final controller = widget.controller;
-    if (artwork.sourceId != 'telegram') {
+    if (artwork.sourceId != 'telegram' && artwork.sourceId != 'x') {
       controller.loadArtworkDetailExtras(artwork);
     }
     _dictCache.syncForArtwork(client: controller.client, artwork: artwork);
