@@ -99,14 +99,24 @@ class _PtiloFollowingViewState extends State<PtiloFollowingView> {
       'following:$_restrict:${_followingMediaKey(lens)}';
 
   static const List<WidgetSpan> _followingCycleSpans = [
-    WidgetSpan.wide2x1,
-    WidgetSpan.medium2x2,
     WidgetSpan.full4x1,
     WidgetSpan.expanded4x2,
   ];
 
-  List<PtiloMeWidgetPlacement> get _activePlacements =>
-      widget.settingsStore?.followingPlacements ?? _fallbackPlacements;
+  List<PtiloMeWidgetPlacement> get _activePlacements {
+    final raw = widget.settingsStore?.followingPlacements ?? _fallbackPlacements;
+    final visibleCount = raw.where((p) => p.visible).length;
+    if (visibleCount != 1) return raw;
+    return [
+      for (final p in raw)
+        if (p.visible &&
+            p.id == PtiloFollowingWidgetIds.recommendedArtists &&
+            p.span.cols < 4)
+          p.copyWith(span: WidgetSpan(cols: 4, rows: p.span.rows))
+        else
+          p,
+    ];
+  }
 
   void _updatePlacements(List<PtiloMeWidgetPlacement> next) {
     final store = widget.settingsStore;

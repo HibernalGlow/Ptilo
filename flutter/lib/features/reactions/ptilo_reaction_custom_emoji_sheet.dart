@@ -387,7 +387,11 @@ class PtiloReactionCatalogManagerSection extends StatelessWidget {
           SizedBox(
             width: 24,
             child: Center(
-              child: PtiloReactionStore.buildEmojiVisual(emoji, size: 18),
+              child: PtiloReactionStore.buildEmojiVisual(
+                emoji,
+                size: 18,
+                useTwitterEmojiFont: store.wheelConfig.useTwitterEmojiFont,
+              ),
             ),
           ),
           const SizedBox(width: 8),
