@@ -9,13 +9,28 @@ use crate::tags_commands::call_service;
 
 pub struct PtiloBookmarksListHandler;
 const BM_LIST_ARGS: &[ArgSpec] = &[
-    ArgSpec::option("source", "source", "数据源（pixiv / danbooru / pawchive 等）", ArgKind::String)
-        .with_default("pixiv"),
+    ArgSpec::option(
+        "source",
+        "source",
+        "数据源（pixiv / danbooru / pawchive 等）",
+        ArgKind::String,
+    )
+    .with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
-    ArgSpec::option("restrict", "restrict", "Pixiv 可见性（public / private）", ArgKind::String)
-        .with_default("public"),
+    ArgSpec::option(
+        "restrict",
+        "restrict",
+        "Pixiv 可见性（public / private）",
+        ArgKind::String,
+    )
+    .with_default("public"),
     ArgSpec::option("tag", "tag", "按原始标签过滤", ArgKind::String),
-    ArgSpec::option("localTag", "local-tag", "按第 3 层本地组织标签过滤", ArgKind::String),
+    ArgSpec::option(
+        "localTag",
+        "local-tag",
+        "按第 3 层本地组织标签过滤",
+        ArgKind::String,
+    ),
     ArgSpec::option("limit", "limit", "最大返回条数", ArgKind::Integer).with_default("50"),
     ArgSpec::option("remote", "remote", "从远端实时拉取", ArgKind::Boolean),
 ];
@@ -35,7 +50,12 @@ impl CommandHandler for PtiloBookmarksListHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "bookmarks.list", input).await
     }
 }
@@ -46,7 +66,12 @@ const BM_INSPECT_ARGS: &[ArgSpec] = &[
     ArgSpec::option("source", "source", "数据源", ArgKind::String).with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
     ArgSpec::option("locale", "locale", "译名语言", ArgKind::String).with_default("zh_CN"),
-    ArgSpec::option("offline", "offline", "仅读取本地镜像而不访问远端", ArgKind::Boolean),
+    ArgSpec::option(
+        "offline",
+        "offline",
+        "仅读取本地镜像而不访问远端",
+        ArgKind::Boolean,
+    ),
 ];
 
 #[async_trait]
@@ -64,7 +89,12 @@ impl CommandHandler for PtiloBookmarksInspectHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, mut input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        mut input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         if input.get("offline").and_then(Value::as_bool) == Some(true)
             && let Some(obj) = input.as_object_mut()
         {
@@ -76,7 +106,8 @@ impl CommandHandler for PtiloBookmarksInspectHandler {
 
 pub struct PtiloBookmarksTagsListHandler;
 const BM_TAGS_LIST_ARGS: &[ArgSpec] = &[
-    ArgSpec::option("restrict", "restrict", "公开/悄悄可见性", ArgKind::String).with_default("public"),
+    ArgSpec::option("restrict", "restrict", "公开/悄悄可见性", ArgKind::String)
+        .with_default("public"),
     ArgSpec::option("offset", "offset", "分页偏移", ArgKind::Integer),
 ];
 
@@ -95,7 +126,12 @@ impl CommandHandler for PtiloBookmarksTagsListHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "bookmark.tags.list", input).await
     }
 }
@@ -105,7 +141,12 @@ const BM_TAGS_RENAME_ARGS: &[ArgSpec] = &[
     ArgSpec::positional("fromTag", "原收藏标签", ArgKind::String),
     ArgSpec::positional("toTag", "目标收藏标签", ArgKind::String),
     ArgSpec::option("restrict", "restrict", "公开/悄悄", ArgKind::String).with_default("public"),
-    ArgSpec::option("illustIds", "illust-id", "限定作品 ID（可重复）", ArgKind::StringList),
+    ArgSpec::option(
+        "illustIds",
+        "illust-id",
+        "限定作品 ID（可重复）",
+        ArgKind::StringList,
+    ),
 ];
 
 #[async_trait]
@@ -123,7 +164,12 @@ impl CommandHandler for PtiloBookmarksTagsRenameHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "bookmark.tag.rename", input).await
     }
 }
@@ -132,7 +178,12 @@ pub struct PtiloBookmarksTagsDeleteHandler;
 const BM_TAGS_DEL_ARGS: &[ArgSpec] = &[
     ArgSpec::positional("tag", "要删除的收藏标签", ArgKind::String),
     ArgSpec::option("restrict", "restrict", "公开/悄悄", ArgKind::String).with_default("public"),
-    ArgSpec::option("illustIds", "illust-id", "限定作品 ID（可重复）", ArgKind::StringList),
+    ArgSpec::option(
+        "illustIds",
+        "illust-id",
+        "限定作品 ID（可重复）",
+        ArgKind::StringList,
+    ),
 ];
 
 #[async_trait]
@@ -150,7 +201,12 @@ impl CommandHandler for PtiloBookmarksTagsDeleteHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "bookmark.tag.delete", input).await
     }
 }
@@ -160,8 +216,18 @@ const BM_LOCAL_PATCH_ARGS: &[ArgSpec] = &[
     ArgSpec::positional("workId", "作品 ID", ArgKind::String),
     ArgSpec::option("source", "source", "数据源", ArgKind::String).with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
-    ArgSpec::option("addTags", "add", "追加本地标签（可重复 --add）", ArgKind::StringList),
-    ArgSpec::option("removeTags", "remove", "移除本地标签（可重复 --remove）", ArgKind::StringList),
+    ArgSpec::option(
+        "addTags",
+        "add",
+        "追加本地标签（可重复 --add）",
+        ArgKind::StringList,
+    ),
+    ArgSpec::option(
+        "removeTags",
+        "remove",
+        "移除本地标签（可重复 --remove）",
+        ArgKind::StringList,
+    ),
 ];
 
 #[async_trait]
@@ -179,7 +245,12 @@ impl CommandHandler for PtiloBookmarksLocalTagsPatchHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "bookmarks.local_tags.patch", input).await
     }
 }
@@ -188,21 +259,81 @@ pub struct PtiloBookmarksOrganizeHandler;
 const BM_ORGANIZE_ARGS: &[ArgSpec] = &[
     ArgSpec::option("source", "source", "数据源", ArgKind::String).with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
-    ArgSpec::option("targetScope", "target-scope", "写入目标（remote_bookmark_tags / local_tags / remote_favorite）", ArgKind::String),
-    ArgSpec::option("mode", "mode", "远端标签守卫模式（strict_raw / resolve_to_canonical / allow_display_for_pixiv_bookmarks）", ArgKind::String)
-        .with_default("strict_raw"),
-    ArgSpec::option("workIds", "work-id", "作品 ID（可重复）", ArgKind::StringList),
+    ArgSpec::option(
+        "targetScope",
+        "target-scope",
+        "写入目标（remote_bookmark_tags / local_tags / remote_favorite）",
+        ArgKind::String,
+    ),
+    ArgSpec::option(
+        "mode",
+        "mode",
+        "远端标签守卫模式（strict_raw / resolve_to_canonical / allow_display_for_pixiv_bookmarks）",
+        ArgKind::String,
+    )
+    .with_default("strict_raw"),
+    ArgSpec::option(
+        "workIds",
+        "work-id",
+        "作品 ID（可重复）",
+        ArgKind::StringList,
+    ),
     ArgSpec::option("addTags", "add", "添加标签（可重复）", ArgKind::StringList),
-    ArgSpec::option("removeTags", "remove", "移除标签（可重复）", ArgKind::StringList),
-    ArgSpec::option("expectedRestrict", "expected-restrict", "乐观校验公开/悄悄状态", ArgKind::String),
-    ArgSpec::option("items", "items-json", "批量条目 JSON 数组（或 @path.json）", ArgKind::Json),
-    ArgSpec::option("dryRun", "dry-run", "仅生成计划与 Diff 预览（默认行为）", ArgKind::Boolean),
-    ArgSpec::option("apply", "apply", "执行已规划的操作（必须搭配 --confirm --plan-id --plan-hash --idempotency-key）", ArgKind::Boolean),
-    ArgSpec::option("confirmedByUser", "confirm", "显式用户确认标记", ArgKind::Boolean),
+    ArgSpec::option(
+        "removeTags",
+        "remove",
+        "移除标签（可重复）",
+        ArgKind::StringList,
+    ),
+    ArgSpec::option(
+        "expectedRestrict",
+        "expected-restrict",
+        "乐观校验公开/悄悄状态",
+        ArgKind::String,
+    ),
+    ArgSpec::option(
+        "items",
+        "items-json",
+        "批量条目 JSON 数组（或 @path.json）",
+        ArgKind::Json,
+    ),
+    ArgSpec::option(
+        "dryRun",
+        "dry-run",
+        "仅生成计划与 Diff 预览（默认行为）",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "apply",
+        "apply",
+        "执行已规划的操作（必须搭配 --confirm --plan-id --plan-hash --idempotency-key）",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "confirmedByUser",
+        "confirm",
+        "显式用户确认标记",
+        ArgKind::Boolean,
+    ),
     ArgSpec::option("planId", "plan-id", "要执行的计划 ID", ArgKind::String),
-    ArgSpec::option("expectedPlanHash", "plan-hash", "计划 SHA-256 哈希校验值", ArgKind::String),
-    ArgSpec::option("idempotencyKey", "idempotency-key", "幂等键", ArgKind::String),
-    ArgSpec::option("rateLimitMs", "rate-limit-ms", "写入节流间隔（毫秒）", ArgKind::Integer),
+    ArgSpec::option(
+        "expectedPlanHash",
+        "plan-hash",
+        "计划 SHA-256 哈希校验值",
+        ArgKind::String,
+    ),
+    ArgSpec::option(
+        "idempotencyKey",
+        "idempotency-key",
+        "幂等键",
+        ArgKind::String,
+    ),
+    ArgSpec::option(
+        "rateLimitMs",
+        "rate-limit-ms",
+        "写入节流间隔（毫秒）",
+        ArgKind::Integer,
+    ),
 ];
 
 #[async_trait]
@@ -220,7 +351,12 @@ impl CommandHandler for PtiloBookmarksOrganizeHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         let apply = input.get("apply").and_then(Value::as_bool).unwrap_or(false);
         if apply {
             if input.get("dryRun").and_then(Value::as_bool) == Some(true) {
@@ -256,13 +392,19 @@ impl CommandHandler for PtiloBookmarksOpsListHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "agent_ops.bookmarks.list", input).await
     }
 }
 
 pub struct PtiloBookmarksOpsInspectHandler;
-const BM_OPS_INSPECT_ARGS: &[ArgSpec] = &[ArgSpec::positional("planId", "计划 ID", ArgKind::String)];
+const BM_OPS_INSPECT_ARGS: &[ArgSpec] =
+    &[ArgSpec::positional("planId", "计划 ID", ArgKind::String)];
 
 #[async_trait]
 impl CommandHandler for PtiloBookmarksOpsInspectHandler {
@@ -279,7 +421,12 @@ impl CommandHandler for PtiloBookmarksOpsInspectHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "agent_ops.bookmarks.inspect", input).await
     }
 }
@@ -287,7 +434,12 @@ impl CommandHandler for PtiloBookmarksOpsInspectHandler {
 pub struct PtiloBookmarksOpsRetryHandler;
 const BM_OPS_RETRY_ARGS: &[ArgSpec] = &[
     ArgSpec::positional("planId", "计划 ID", ArgKind::String),
-    ArgSpec::option("confirmedByUser", "confirm", "显式确认重跑", ArgKind::Boolean),
+    ArgSpec::option(
+        "confirmedByUser",
+        "confirm",
+        "显式确认重跑",
+        ArgKind::Boolean,
+    ),
 ];
 
 #[async_trait]
@@ -305,7 +457,12 @@ impl CommandHandler for PtiloBookmarksOpsRetryHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "agent_ops.bookmarks.retry", input).await
     }
 }
@@ -313,7 +470,12 @@ impl CommandHandler for PtiloBookmarksOpsRetryHandler {
 pub struct PtiloBookmarksOpsRollbackHandler;
 const BM_OPS_ROLLBACK_ARGS: &[ArgSpec] = &[
     ArgSpec::positional("planId", "计划 ID", ArgKind::String),
-    ArgSpec::option("confirmedByUser", "confirm", "显式确认回滚", ArgKind::Boolean),
+    ArgSpec::option(
+        "confirmedByUser",
+        "confirm",
+        "显式确认回滚",
+        ArgKind::Boolean,
+    ),
 ];
 
 #[async_trait]
@@ -331,7 +493,12 @@ impl CommandHandler for PtiloBookmarksOpsRollbackHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "agent_ops.bookmarks.rollback", input).await
     }
 }
@@ -358,7 +525,12 @@ impl CommandHandler for PtiloBookmarksSyncHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "bookmarks.sync", input).await
     }
 }

@@ -156,18 +156,20 @@ pub fn builtin_reaction_emojis() -> Vec<ReactionEmojiRow> {
     ];
     SPECS
         .iter()
-        .map(|(id, glyph, label, group_key, sort_order)| ReactionEmojiRow {
-            emoji_id: (*id).to_string(),
-            glyph: (*glyph).to_string(),
-            image_ref: String::new(),
-            label: (*label).to_string(),
-            group_key: (*group_key).to_string(),
-            builtin: true,
-            sort_order: *sort_order,
-            equivalent_tag: None,
-            updated_at: 0,
-            deleted_at: None,
-        })
+        .map(
+            |(id, glyph, label, group_key, sort_order)| ReactionEmojiRow {
+                emoji_id: (*id).to_string(),
+                glyph: (*glyph).to_string(),
+                image_ref: String::new(),
+                label: (*label).to_string(),
+                group_key: (*group_key).to_string(),
+                builtin: true,
+                sort_order: *sort_order,
+                equivalent_tag: None,
+                updated_at: 0,
+                deleted_at: None,
+            },
+        )
         .collect()
 }
 
@@ -213,9 +215,7 @@ impl<'a> SqliteReactionRepository<'a> {
              FROM ptilo_reaction_emojis WHERE deletedAt IS NULL ORDER BY sortOrder ASC, emojiId ASC;"
         };
         let mut stmt = self.conn.prepare(sql).map_err(sql_err)?;
-        let rows = stmt
-            .query_map([], map_emoji_row)
-            .map_err(sql_err)?;
+        let rows = stmt.query_map([], map_emoji_row).map_err(sql_err)?;
         collect_rows(rows)
     }
 
@@ -362,7 +362,9 @@ impl<'a> SqliteReactionRepository<'a> {
             )
             .map_err(sql_err)?;
         let rows = stmt
-            .query_map(params![subject.as_str(), subject_key], |r| r.get::<_, String>(0))
+            .query_map(params![subject.as_str(), subject_key], |r| {
+                r.get::<_, String>(0)
+            })
             .map_err(sql_err)?;
         collect_rows(rows)
     }
@@ -378,7 +380,10 @@ impl<'a> SqliteReactionRepository<'a> {
             if trimmed.is_empty() || out.contains_key(trimmed) {
                 continue;
             }
-            out.insert(trimmed.to_string(), self.list_subject_emoji_ids(subject, trimmed)?);
+            out.insert(
+                trimmed.to_string(),
+                self.list_subject_emoji_ids(subject, trimmed)?,
+            );
         }
         Ok(out)
     }
@@ -516,7 +521,9 @@ impl<'a> SqliteReactionRepository<'a> {
             )
             .map_err(sql_err)?;
         let rows = stmt
-            .query_map(params![subject.as_str(), emoji_id.trim()], |r| r.get::<_, String>(0))
+            .query_map(params![subject.as_str(), emoji_id.trim()], |r| {
+                r.get::<_, String>(0)
+            })
             .map_err(sql_err)?;
         collect_rows(rows)
     }
@@ -547,8 +554,10 @@ impl<'a> SqliteReactionRepository<'a> {
                      FROM ptilo_reactions WHERE subjectType = ?1 AND subjectKey = ?2;",
                 )
                 .map_err(sql_err)?;
-            let source_rows: Vec<ReactionRow> =
-                collect_rows(stmt.query_map(params![subject.as_str(), from], map_reaction_row).map_err(sql_err)?)?;
+            let source_rows: Vec<ReactionRow> = collect_rows(
+                stmt.query_map(params![subject.as_str(), from], map_reaction_row)
+                    .map_err(sql_err)?,
+            )?;
             for src in source_rows {
                 if src.deleted_at.is_none() {
                     let existing_target = self
@@ -564,7 +573,8 @@ impl<'a> SqliteReactionRepository<'a> {
                     let should_write = match existing_target {
                         None => true,
                         Some(ref cur) => {
-                            let cur_ts = cur.deleted_at.unwrap_or(cur.updated_at).max(cur.updated_at);
+                            let cur_ts =
+                                cur.deleted_at.unwrap_or(cur.updated_at).max(cur.updated_at);
                             src.updated_at >= cur_ts
                         }
                     };
@@ -829,16 +839,14 @@ mod tests {
         let conn = Connection::open_in_memory().expect("open memory db");
         conn.execute_batch(ROOM_V14_BASELINE_SQL)
             .expect("apply room v14 baseline");
-        ensure_reactions_schema_and_seed(&conn, 1_765_000_000_000)
-            .expect("seed reactions schema");
+        ensure_reactions_schema_and_seed(&conn, 1_765_000_000_000).expect("seed reactions schema");
         conn
     }
 
     #[test]
     fn keeps_room_v14_user_version_and_seeds_12_builtins_idempotently() {
         let conn = open_v14_with_reactions();
-        ensure_reactions_schema_and_seed(&conn, 1_765_000_000_100)
-            .expect("idempotent second seed");
+        ensure_reactions_schema_and_seed(&conn, 1_765_000_000_100).expect("idempotent second seed");
         let version: i64 = conn
             .query_row("PRAGMA user_version;", [], |r| r.get(0))
             .expect("query user_version");
@@ -880,7 +888,10 @@ mod tests {
         assert_eq!(list[0].emoji_id, "custom:1");
         assert_eq!(list[1].emoji_id, "fire");
 
-        assert!(repo.delete_custom_emoji("custom:1", 400).expect("tombstone"));
+        assert!(
+            repo.delete_custom_emoji("custom:1", 400)
+                .expect("tombstone")
+        );
         assert_eq!(repo.list_emojis(false).expect("active").len(), 12);
         assert_eq!(repo.list_emojis(true).expect("with deleted").len(), 13);
     }
@@ -930,10 +941,11 @@ mod tests {
             .expect("recent art");
         assert_eq!(recent_art.len(), 12);
         assert_eq!(recent_art[0], "custom:13");
-        assert!(repo
-            .list_recent(ReactionSubject::Artist, 20)
-            .expect("recent artist")
-            .is_empty());
+        assert!(
+            repo.list_recent(ReactionSubject::Artist, 20)
+                .expect("recent artist")
+                .is_empty()
+        );
 
         repo.upsert_reaction(ReactionSubject::Artist, "kemono:fanbox:99", "fire", 300)
             .expect("kemono artist fire");
@@ -951,10 +963,11 @@ mod tests {
                 .expect("merged target"),
             vec!["fire", "style"]
         );
-        assert!(repo
-            .list_subject_emoji_ids(ReactionSubject::Artist, "pixiv:101")
-            .expect("old key tombstoned")
-            .is_empty());
+        assert!(
+            repo.list_subject_emoji_ids(ReactionSubject::Artist, "pixiv:101")
+                .expect("old key tombstoned")
+                .is_empty()
+        );
 
         repo.upsert_saved_view(&SavedViewRow {
             view_id: "v1".into(),

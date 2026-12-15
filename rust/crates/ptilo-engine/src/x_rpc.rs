@@ -67,10 +67,7 @@ pub async fn dispatch_for_local<T: XTransport>(
         let browser = params["browser"].as_str().map(str::to_owned);
         let profile_id = params["profileId"].as_str().map(str::to_owned);
         let extracted = tokio::task::spawn_blocking(move || {
-            browser_cookies::read_x_cookies_from_browser(
-                browser.as_deref(),
-                profile_id.as_deref(),
-            )
+            browser_cookies::read_x_cookies_from_browser(browser.as_deref(), profile_id.as_deref())
         })
         .await;
         let extracted = match extracted {

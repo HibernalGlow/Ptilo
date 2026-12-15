@@ -107,8 +107,7 @@ pub fn build_cloud_sync_snapshot_json_with_dict(
             crate::sync_backup_domains::load_tag_dictionary_user_value(d)?;
     }
     if flags.emoji_reactions {
-        payload["emojiReactions"] =
-            crate::sync_backup_domains::load_emoji_reactions_value(conn)?;
+        payload["emojiReactions"] = crate::sync_backup_domains::load_emoji_reactions_value(conn)?;
     }
     serde_json::to_string(&payload).map_err(|e| PtiloError::Internal {
         message: e.to_string(),
@@ -557,21 +556,24 @@ fn apply_snapshot_domains_guarded(
         if delta { result.map(|_| ()) } else { Ok(()) }
     };
     if let Some(v) = merged.get("searchPresets") {
-        let safe = resolve_in_flight_collection(conn, dict, "searchPresets", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "searchPresets", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_search_presets(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_search_presets(conn, &safe);
     }
     if let Some(v) = merged.get("searchHistory") {
-        let safe = resolve_in_flight_collection(conn, dict, "searchHistory", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "searchHistory", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_search_history_terms(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_search_history_terms(conn, &safe);
     }
     if let Some(v) = merged.get("favoriteTags") {
-        let safe = resolve_in_flight_collection(conn, dict, "favoriteTags", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "favoriteTags", captured_local, v, report)?;
         applied(crate::search_presets_and_ranking::restore_favorite_tags(
             conn, &safe, now_ms,
         ))?;
@@ -599,7 +601,8 @@ fn apply_snapshot_domains_guarded(
         }
     }
     if let Some(v) = merged.get("watchLater") {
-        let safe = resolve_in_flight_collection(conn, dict, "watchLater", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "watchLater", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_watch_later(
             conn, &safe, now_ms,
         ))?;
@@ -620,12 +623,14 @@ fn apply_snapshot_domains_guarded(
             "users": merged.get("mutedUsers").cloned().unwrap_or_else(|| json!([])),
             "works": merged.get("mutedWorks").cloned().unwrap_or_else(|| json!([])),
         });
-        let safe = resolve_in_flight_collection(conn, dict, "mutes", captured_local, &mutes_obj, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "mutes", captured_local, &mutes_obj, report)?;
         let _ = crate::sync_backup_domains::restore_mutes(conn, &safe, now_ms);
         let _ = crate::sync_backup_domains::prune_synced_mutes(conn, &safe);
     }
     if let Some(v) = merged.get("collections") {
-        let safe = resolve_in_flight_collection(conn, dict, "collections", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "collections", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_collections(
             conn, &safe, now_ms,
         ))?;
@@ -636,8 +641,14 @@ fn apply_snapshot_domains_guarded(
             .get("domains")
             .and_then(|d| d.get("presetCollections"))
     }) {
-        let safe =
-            resolve_in_flight_collection(conn, dict, "presetCollections", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(
+            conn,
+            dict,
+            "presetCollections",
+            captured_local,
+            v,
+            report,
+        )?;
         applied(
             crate::search_presets_and_ranking::restore_preset_collected_works_sync(
                 conn, &safe, now_ms,
@@ -663,7 +674,8 @@ fn apply_snapshot_domains_guarded(
         crate::ptilo_compat_sync::import_quick_review_states_value(conn, v, now_ms, true)?;
     }
     if let Some(v) = merged.get("workspaces") {
-        let safe = resolve_in_flight_collection(conn, dict, "workspaces", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "workspaces", captured_local, v, report)?;
         if !safe.is_null() {
             applied(crate::sync_backup_domains::restore_workspaces(
                 conn, &safe, now_ms,
@@ -671,7 +683,8 @@ fn apply_snapshot_domains_guarded(
         }
     }
     if let Some(v) = merged.get("feedProgress") {
-        let safe = resolve_in_flight_collection(conn, dict, "feedProgress", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "feedProgress", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_feed_progress(
             conn, &safe, now_ms,
         ))?;
@@ -685,36 +698,51 @@ fn apply_snapshot_domains_guarded(
         let _ = crate::sync_backup_domains::prune_synced_keeps(conn, &safe);
     }
     if let Some(v) = merged.get("bookmarkStates") {
-        let safe = resolve_in_flight_collection(conn, dict, "bookmarkStates", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "bookmarkStates", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_bookmark_states(
             conn, &safe, now_ms,
         ))?;
     }
     if let Some(v) = merged.get("subscriptions") {
-        let safe = resolve_in_flight_collection(conn, dict, "subscriptions", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "subscriptions", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_subscriptions(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_subscriptions(conn, &safe);
     }
     if let Some(v) = merged.get("readerArchive") {
-        let safe = resolve_in_flight_collection(conn, dict, "readerArchive", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "readerArchive", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_reader_archive(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_reader_archive(conn, &safe);
     }
     if let Some(v) = merged.get("workspaceBubbles") {
-        let safe =
-            resolve_in_flight_collection(conn, dict, "workspaceBubbles", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(
+            conn,
+            dict,
+            "workspaceBubbles",
+            captured_local,
+            v,
+            report,
+        )?;
         applied(crate::sync_backup_domains::restore_workspace_bubbles(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_workspace_bubbles(conn, &safe);
     }
     if let Some(v) = merged.get("discoveryProfile") {
-        let safe =
-            resolve_in_flight_collection(conn, dict, "discoveryProfile", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(
+            conn,
+            dict,
+            "discoveryProfile",
+            captured_local,
+            v,
+            report,
+        )?;
         if !safe.is_null() {
             applied(crate::sync_backup_domains::restore_discovery_profile(
                 conn, &safe, now_ms,
@@ -722,15 +750,22 @@ fn apply_snapshot_domains_guarded(
         }
     }
     if let Some(v) = merged.get("providerVisibility") {
-        let safe =
-            resolve_in_flight_collection(conn, dict, "providerVisibility", captured_local, v, report)?;
+        let safe = resolve_in_flight_collection(
+            conn,
+            dict,
+            "providerVisibility",
+            captured_local,
+            v,
+            report,
+        )?;
         applied(crate::sync_backup_domains::restore_provider_visibility(
             conn, &safe, now_ms,
         ))?;
         let _ = crate::sync_backup_domains::prune_synced_provider_visibility(conn, &safe);
     }
     if let Some(v) = merged.get("feedLayouts") {
-        let safe = resolve_in_flight_collection(conn, dict, "feedLayouts", captured_local, v, report)?;
+        let safe =
+            resolve_in_flight_collection(conn, dict, "feedLayouts", captured_local, v, report)?;
         applied(crate::sync_backup_domains::restore_feed_layouts(
             conn, &safe, now_ms,
         ))?;
@@ -747,9 +782,17 @@ fn apply_snapshot_domains_guarded(
     if let Some(v) = merged.get("tagDictionaryUser")
         && let Some(d) = dict
     {
-        let safe =
-            resolve_in_flight_collection(conn, dict, "tagDictionaryUser", captured_local, v, report)?;
-        applied(crate::sync_backup_domains::restore_tag_dictionary_user(d, &safe))?;
+        let safe = resolve_in_flight_collection(
+            conn,
+            dict,
+            "tagDictionaryUser",
+            captured_local,
+            v,
+            report,
+        )?;
+        applied(crate::sync_backup_domains::restore_tag_dictionary_user(
+            d, &safe,
+        ))?;
     }
     if let Some(v) = merged.get("emojiReactions") {
         let safe =

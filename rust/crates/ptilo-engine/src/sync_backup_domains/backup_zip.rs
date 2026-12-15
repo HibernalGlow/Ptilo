@@ -576,7 +576,11 @@ pub fn import_backup_zip_transactional_with_dict(
         ),
         ("feed_layouts.json", &mut parsed.feed_layouts, false),
         ("preset_inspector.json", &mut parsed.preset_inspector, true),
-        ("tag_dictionary_user.json", &mut parsed.tag_dictionary_user, false),
+        (
+            "tag_dictionary_user.json",
+            &mut parsed.tag_dictionary_user,
+            false,
+        ),
         ("emoji_reactions.json", &mut parsed.emoji_reactions, false),
     ] {
         if let Some((_, val)) = read_zip_json_entry(&mut archive, file_name)? {
@@ -784,8 +788,14 @@ pub fn import_backup_zip_transactional_with_dict(
         summary.insert("restoredCollections".into(), json!(restored_collections));
         summary.insert("restoredReadMarks".into(), json!(restored_read_marks));
         summary.insert("restoredAccounts".into(), json!(restored_accounts));
-        summary.insert("restoredTagDictionaryEntries".into(), json!(restored_tag_dict));
-        summary.insert("restoredEmojiReactions".into(), json!(restored_emoji_reactions));
+        summary.insert(
+            "restoredTagDictionaryEntries".into(),
+            json!(restored_tag_dict),
+        );
+        summary.insert(
+            "restoredEmojiReactions".into(),
+            json!(restored_emoji_reactions),
+        );
         summary.insert("failedCount".into(), json!(0));
         Ok(summary)
     })();

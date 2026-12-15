@@ -170,9 +170,9 @@ pub(crate) fn load_equivalent_tags_for_items(
     if let Ok(mut stmt) = conn.prepare(
         "SELECT emojiId, equivalentTag FROM ptilo_reaction_emojis \
          WHERE deletedAt IS NULL AND equivalentTag IS NOT NULL AND TRIM(equivalentTag) <> '';",
-    ) && let Ok(rows) = stmt.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    }) {
+    ) && let Ok(rows) =
+        stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    {
         for row in rows.flatten() {
             let trimmed = row.1.trim().to_ascii_lowercase();
             if !trimmed.is_empty() {
@@ -316,11 +316,7 @@ impl ReactionFilterLookup {
                 repo.batch_list_subject_emoji_ids(ReactionSubject::Artist, &canonical_artist_keys)
         {
             for (k, emojis) in by_artist {
-                lookup
-                    .artist_reactions
-                    .entry(k)
-                    .or_default()
-                    .extend(emojis);
+                lookup.artist_reactions.entry(k).or_default().extend(emojis);
             }
         }
 
@@ -343,16 +339,12 @@ impl ReactionFilterLookup {
                     .or_else(|| self.artist_reactions.get(&raw))
             })
             .unwrap_or(&empty);
-        if !match_emoji_set(
-            artist_set,
-            &spec.artist_emoji_ids,
-            &spec.artist_match_mode,
-        ) {
+        if !match_emoji_set(artist_set, &spec.artist_emoji_ids, &spec.artist_match_mode) {
             return false;
         }
 
-        let is_kept = self.artwork_kept.get(&art_key).copied().unwrap_or(false)
-            || !art_set.is_empty();
+        let is_kept =
+            self.artwork_kept.get(&art_key).copied().unwrap_or(false) || !art_set.is_empty();
         match spec.keep_scope.as_str() {
             "plain_keep_only" => is_kept && art_set.is_empty(),
             "reacted_only" => !art_set.is_empty(),

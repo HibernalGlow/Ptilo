@@ -37,7 +37,11 @@ impl DictionaryStore {
                 )
                 .optional()?
             {
-                let via = if row.0 == query { "raw_tag" } else { "canonical_tag" };
+                let via = if row.0 == query {
+                    "raw_tag"
+                } else {
+                    "canonical_tag"
+                };
                 resolved = Some((row.0, row.1, row.2, row.3, row.4, row.5, via));
             }
         }
@@ -185,15 +189,7 @@ impl DictionaryStore {
                 )
                 .optional()?
             {
-                resolved = Some((
-                    row.0.clone(),
-                    row.0,
-                    row.1,
-                    0,
-                    row.2,
-                    row.3,
-                    "online_cache",
-                ));
+                resolved = Some((row.0.clone(), row.0, row.1, 0, row.2, row.3, "online_cache"));
             }
         }
 
@@ -221,8 +217,15 @@ impl DictionaryStore {
             ));
         }
 
-        let Some((raw_tag, canonical_tag, mut category, post_count, mut description, mut en_name, matched_via)) =
-            resolved
+        let Some((
+            raw_tag,
+            canonical_tag,
+            mut category,
+            post_count,
+            mut description,
+            mut en_name,
+            matched_via,
+        )) = resolved
         else {
             return Ok(None);
         };
@@ -280,8 +283,8 @@ impl DictionaryStore {
                 )
                 .is_ok();
             if has_other_names {
-                let mut ostmt =
-                    conn.prepare("SELECT other_name FROM dict_other_names WHERE canonical_tag = ?1")?;
+                let mut ostmt = conn
+                    .prepare("SELECT other_name FROM dict_other_names WHERE canonical_tag = ?1")?;
                 for r in ostmt.query_map(params![canonical_tag], |r| r.get::<_, String>(0))? {
                     let val = r?;
                     if !val.trim().is_empty() && !alias_set.contains(&val) {
@@ -474,17 +477,20 @@ impl DictionaryStore {
                 });
             }
 
-            let mut astmt = conn.prepare(
-                "SELECT canonical_tag FROM dict_aliases WHERE alias LIKE ?1 LIMIT ?2",
-            )?;
-            for r in astmt.query_map(params![like_pat, (limit * 2) as i64], |r| r.get::<_, String>(0))? {
+            let mut astmt = conn
+                .prepare("SELECT canonical_tag FROM dict_aliases WHERE alias LIKE ?1 LIMIT ?2")?;
+            for r in astmt.query_map(params![like_pat, (limit * 2) as i64], |r| {
+                r.get::<_, String>(0)
+            })? {
                 candidates.entry(r?).or_insert("dict_alias");
             }
 
             let mut tstmt = conn.prepare(
                 "SELECT canonical_tag FROM dict_translations WHERE display_name LIKE ?1 LIMIT ?2",
             )?;
-            for r in tstmt.query_map(params![like_pat, (limit * 2) as i64], |r| r.get::<_, String>(0))? {
+            for r in tstmt.query_map(params![like_pat, (limit * 2) as i64], |r| {
+                r.get::<_, String>(0)
+            })? {
                 candidates.entry(r?).or_insert("translation");
             }
         }
@@ -558,9 +564,9 @@ impl DictionaryStore {
                 let prefix = i32::from(
                     c.raw_tag.to_ascii_lowercase().starts_with(&q_lower)
                         || c.canonical_tag.to_ascii_lowercase().starts_with(&q_lower)
-                        || c.preferred_display
-                            .as_ref()
-                            .is_some_and(|d| d.display_name.to_ascii_lowercase().starts_with(&q_lower)),
+                        || c.preferred_display.as_ref().is_some_and(|d| {
+                            d.display_name.to_ascii_lowercase().starts_with(&q_lower)
+                        }),
                 );
                 (exact * 10 + prefix * 5, c.post_count)
             };

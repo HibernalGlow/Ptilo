@@ -51,12 +51,13 @@ pub(crate) fn try_dispatch_local(
         }
         "agent_ops.bookmarks.inspect" => {
             let plan_id = req_str(params, "planId")?;
-            let detail = local
-                .agent_ops
-                .get_plan(plan_id)?
-                .ok_or_else(|| PtiloError::NotFound {
-                    message: format!("agent_ops plan not found: {plan_id}"),
-                })?;
+            let detail =
+                local
+                    .agent_ops
+                    .get_plan(plan_id)?
+                    .ok_or_else(|| PtiloError::NotFound {
+                        message: format!("agent_ops plan not found: {plan_id}"),
+                    })?;
             let encoded = serde_json::to_value(detail).map_err(|e| PtiloError::Internal {
                 message: format!("serialize plan detail failed: {e}"),
             })?;
@@ -73,8 +74,12 @@ pub(crate) async fn try_dispatch_async(
     params: &Value,
 ) -> Option<Result<Value, PtiloError>> {
     match method {
-        "agent_ops.bookmarks.apply" => Some(executor::apply_plan(service, params).await.map(envelope)),
-        "agent_ops.bookmarks.retry" => Some(executor::retry_plan(service, params).await.map(envelope)),
+        "agent_ops.bookmarks.apply" => {
+            Some(executor::apply_plan(service, params).await.map(envelope))
+        }
+        "agent_ops.bookmarks.retry" => {
+            Some(executor::retry_plan(service, params).await.map(envelope))
+        }
         "agent_ops.bookmarks.rollback" => {
             Some(executor::rollback_plan(service, params).await.map(envelope))
         }

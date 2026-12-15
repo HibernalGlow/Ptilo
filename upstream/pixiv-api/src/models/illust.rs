@@ -343,7 +343,10 @@ mod tests {
         }"#;
         let meta_flat: UgoiraMetadata = serde_json::from_str(flat).unwrap();
         assert_eq!(
-            meta_flat.zip_urls.as_ref().and_then(|z| z.medium.as_deref()),
+            meta_flat
+                .zip_urls
+                .as_ref()
+                .and_then(|z| z.medium.as_deref()),
             Some("mock://ugoira/flat.zip")
         );
         assert_eq!(meta_flat.frames.as_ref().map(Vec::len), Some(1));

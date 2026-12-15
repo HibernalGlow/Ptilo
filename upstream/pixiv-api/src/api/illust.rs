@@ -180,7 +180,8 @@ mod tests {
             let mut buf = vec![0u8; 4096];
             let n = socket.read(&mut buf).await.expect("read");
             let req = String::from_utf8_lossy(&buf[..n]).to_string();
-            let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
+            let resp =
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
             socket.write_all(resp.as_bytes()).await.expect("write");
             req
         });

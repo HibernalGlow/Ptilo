@@ -476,8 +476,7 @@ impl DictionaryStore {
                 )
                 .optional()?
                 .unwrap_or(0);
-            let existing_ts =
-                cur_row_ts.max(tombstone_ts(&tx, "bookmark_local_tags", &rec_key)?);
+            let existing_ts = cur_row_ts.max(tombstone_ts(&tx, "bookmark_local_tags", &rec_key)?);
             if incoming_ts < existing_ts {
                 continue;
             }

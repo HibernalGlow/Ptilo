@@ -92,7 +92,9 @@ impl ImportFormat {
                 Some(Self::TagMetadataJsonl)
             }
             "danbooru_wiki_pages_csv" | "danbooru_wiki_csv" => Some(Self::DanbooruWikiPagesCsv),
-            "danbooru_tag_aliases_csv" | "danbooru_aliases_csv" => Some(Self::DanbooruTagAliasesCsv),
+            "danbooru_tag_aliases_csv" | "danbooru_aliases_csv" => {
+                Some(Self::DanbooruTagAliasesCsv)
+            }
             _ => None,
         }
     }

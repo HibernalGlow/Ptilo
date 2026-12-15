@@ -16,7 +16,9 @@ struct MockRule {
     response_body: String,
 }
 
-async fn spawn_http_script(rules: Vec<MockRule>) -> (String, tokio::task::JoinHandle<Vec<(String, String)>>) {
+async fn spawn_http_script(
+    rules: Vec<MockRule>,
+) -> (String, tokio::task::JoinHandle<Vec<(String, String)>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = tokio::spawn(async move {
@@ -29,7 +31,10 @@ async fn spawn_http_script(rules: Vec<MockRule>) -> (String, tokio::task::JoinHa
             let mut parts = req_line.split_whitespace();
             let method = parts.next().unwrap_or("");
             let path = parts.next().unwrap_or("");
-            assert_eq!(method, rule.expected_method, "unexpected HTTP method on {path}");
+            assert_eq!(
+                method, rule.expected_method,
+                "unexpected HTTP method on {path}"
+            );
             assert_eq!(path, rule.expected_path, "unexpected HTTP path");
 
             let mut content_length = 0usize;
@@ -173,21 +178,35 @@ async fn dictionary_rpc_import_lookup_override_rollback_and_map_query_use_freya_
     .await
     .unwrap();
     let rb = svc
-        .dispatch_json("dictionary.rollback", &json!({ "site": "danbooru", "revision": "rev1" }))
+        .dispatch_json(
+            "dictionary.rollback",
+            &json!({ "site": "danbooru", "revision": "rev1" }),
+        )
         .await
         .unwrap();
     assert_eq!(rb["data"]["activeRev"], "rev1");
 
     let lookup = svc
-        .dispatch_json("tags.lookup", &json!({ "site": "danbooru", "tag": "azure_eyes" }))
+        .dispatch_json(
+            "tags.lookup",
+            &json!({ "site": "danbooru", "tag": "azure_eyes" }),
+        )
         .await
         .unwrap();
     assert_eq!(lookup["data"]["found"], true);
     assert_eq!(lookup["data"]["card"]["canonicalTag"], "blue_eyes");
-    assert_eq!(lookup["data"]["card"]["preferredDisplay"]["displayName"], "锁定蓝眼");
+    assert_eq!(
+        lookup["data"]["card"]["preferredDisplay"]["displayName"],
+        "锁定蓝眼"
+    );
 
     // Verify Layer 3 DB & shared manifest locations + Room v14 preserved
-    assert!(layout.shared_ptilo_dictionaries_dir().join("manifest.json").is_file());
+    assert!(
+        layout
+            .shared_ptilo_dictionaries_dir()
+            .join("manifest.json")
+            .is_file()
+    );
     assert!(layout.ptilo_tag_user_db_path().is_file());
     let uv: i64 = rusqlite::Connection::open(layout.ptilo_rust_db_path())
         .unwrap()
@@ -278,10 +297,16 @@ async fn enrichment_defaults_off_and_supports_opt_in_pixiv_web_ajax_and_llm_fall
     .await
     .unwrap();
     let after = svc
-        .dispatch_json("tags.lookup", &json!({ "site": "pixiv", "tag": "unknown_llm_tag" }))
+        .dispatch_json(
+            "tags.lookup",
+            &json!({ "site": "pixiv", "tag": "unknown_llm_tag" }),
+        )
         .await
         .unwrap();
-    assert_eq!(after["data"]["card"]["preferredDisplay"]["displayName"], "人工定稿");
+    assert_eq!(
+        after["data"]["card"]["preferredDisplay"]["displayName"],
+        "人工定稿"
+    );
 }
 
 #[tokio::test]
@@ -361,7 +386,10 @@ async fn pixiv_bookmark_tags_add_list_detail_rename_delete_and_unified_inspect()
     assert_eq!(list_res["data"]["items"][0]["id"], 101);
 
     let cached_miku = svc
-        .dispatch_json("tags.lookup", &json!({ "site": "pixiv", "tag": "初音ミク" }))
+        .dispatch_json(
+            "tags.lookup",
+            &json!({ "site": "pixiv", "tag": "初音ミク" }),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -395,7 +423,10 @@ async fn pixiv_bookmark_tags_add_list_detail_rename_delete_and_unified_inspect()
     .await
     .unwrap();
     let inspected = svc
-        .dispatch_json("bookmarks.inspect", &json!({ "source": "pixiv", "workId": "101" }))
+        .dispatch_json(
+            "bookmarks.inspect",
+            &json!({ "source": "pixiv", "workId": "101" }),
+        )
         .await
         .unwrap();
     assert_eq!(inspected["data"]["restrict"], "private");
@@ -418,7 +449,11 @@ async fn pixiv_bookmark_tags_add_list_detail_rename_delete_and_unified_inspect()
     assert!(rename_pairs.contains(&("restrict".into(), "private".into())));
     assert!(rename_pairs.contains(&("tags[]".into(), "keep_label".into())));
     assert!(rename_pairs.contains(&("tags[]".into(), "new_label".into())));
-    assert!(!rename_pairs.iter().any(|(_, v)| v == "old_label" || v == "unselected_tag"));
+    assert!(
+        !rename_pairs
+            .iter()
+            .any(|(_, v)| v == "old_label" || v == "unselected_tag")
+    );
 
     // Keep unused warning away for BTreeMap import check
     let _ = BTreeMap::<String, String>::new();
@@ -581,10 +616,25 @@ async fn layer3_tag_dictionary_cloud_sync_tombstones_flags_and_zip_roundtrip() {
     let snap_a: serde_json::Value = serde_json::from_str(&snap_a_str).unwrap();
     assert!(!snap_a_str.contains("transient_only"));
     assert!(!snap_a_str.contains("transient_obs"));
-    assert_eq!(snap_a["tagDictionaryUser"]["overrides"].as_array().unwrap().len(), 1);
-    assert_eq!(snap_a["tagDictionaryUser"]["aliases"].as_array().unwrap().len(), 1);
     assert_eq!(
-        snap_a["tagDictionaryUser"]["bookmarkLocalTags"].as_array().unwrap().len(),
+        snap_a["tagDictionaryUser"]["overrides"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        snap_a["tagDictionaryUser"]["aliases"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        snap_a["tagDictionaryUser"]["bookmarkLocalTags"]
+            .as_array()
+            .unwrap()
+            .len(),
         2
     );
 
@@ -608,11 +658,21 @@ async fn layer3_tag_dictionary_cloud_sync_tombstones_flags_and_zip_roundtrip() {
         .apply_merged_sync_snapshot(&pull_b.merged_snapshot)
         .unwrap();
     assert_eq!(
-        svc_b.local.dictionary().list_user_overrides(None, None, None).unwrap().len(),
+        svc_b
+            .local
+            .dictionary()
+            .list_user_overrides(None, None, None)
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        svc_b.local.dictionary().list_user_aliases(None, None, None).unwrap().len(),
+        svc_b
+            .local
+            .dictionary()
+            .list_user_aliases(None, None, None)
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
@@ -623,7 +683,10 @@ async fn layer3_tag_dictionary_cloud_sync_tombstones_flags_and_zip_roundtrip() {
             .unwrap(),
         vec!["精选".to_string(), "高光参考".to_string()]
     );
-    let status_b = svc_b.dispatch_json("sync.status", &json!({})).await.unwrap();
+    let status_b = svc_b
+        .dispatch_json("sync.status", &json!({}))
+        .await
+        .unwrap();
     assert_eq!(status_b["data"]["pendingChanges"], 0);
 
     // Device A deletes override & removes local tag -> tombstone propagates to B and prevents resurrection
@@ -695,7 +758,12 @@ async fn layer3_tag_dictionary_cloud_sync_tombstones_flags_and_zip_roundtrip() {
         flags_off,
         4000,
     );
-    assert!(flagged_out.merged_snapshot.get("tagDictionaryUser").is_none());
+    assert!(
+        flagged_out
+            .merged_snapshot
+            .get("tagDictionaryUser")
+            .is_none()
+    );
     assert!(wire.get("tagDictionaryUser").is_some());
 
     // Transactional ZIP backup & restore on fresh device C

@@ -148,7 +148,11 @@ impl AgentOpsStore {
         })
     }
 
-    pub fn insert_plan(&self, plan: &PlanRecord, items: &[PlanItemRecord]) -> Result<(), PtiloError> {
+    pub fn insert_plan(
+        &self,
+        plan: &PlanRecord,
+        items: &[PlanItemRecord],
+    ) -> Result<(), PtiloError> {
         let mut conn = self.lock()?;
         let tx = conn.transaction().map_err(storage_err)?;
         tx.execute(
@@ -231,7 +235,9 @@ impl AgentOpsStore {
                  FROM agent_operation_items WHERE plan_id = ?1 ORDER BY seq ASC",
             )
             .map_err(storage_err)?;
-        let rows = stmt.query_map([&plan.plan_id], map_item_row).map_err(storage_err)?;
+        let rows = stmt
+            .query_map([&plan.plan_id], map_item_row)
+            .map_err(storage_err)?;
         let mut items = Vec::new();
         for r in rows {
             items.push(r.map_err(storage_err)?);

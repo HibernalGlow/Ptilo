@@ -186,7 +186,9 @@ pub(crate) fn try_dispatch_local(
     params: &Value,
 ) -> Result<Option<Value>, PtiloError> {
     let data = match method {
-        "dictionary.presets" => json!({ "count": DICTIONARY_PRESETS.len(), "items": DICTIONARY_PRESETS }),
+        "dictionary.presets" => {
+            json!({ "count": DICTIONARY_PRESETS.len(), "items": DICTIONARY_PRESETS })
+        }
         "dictionary.status" => to_json(store.status().map_err(map_dict_error)?)?,
         "dictionary.list_versions" => {
             let site = opt_str(params, "site").or_else(|| opt_str(params, "siteNamespace"));
@@ -218,7 +220,15 @@ pub(crate) fn try_dispatch_local(
                 .unwrap_or(false);
             let note = opt_str(params, "note").unwrap_or("");
             let rec = store
-                .set_user_override(site, service, raw_tag, locale, display_name, is_locked, note)
+                .set_user_override(
+                    site,
+                    service,
+                    raw_tag,
+                    locale,
+                    display_name,
+                    is_locked,
+                    note,
+                )
                 .map_err(map_dict_error)?;
             to_json(rec)?
         }
@@ -289,7 +299,11 @@ pub(crate) fn try_dispatch_local(
             let locale = opt_str(params, "locale").unwrap_or("zh_CN");
             let mut targets = str_list(params, "targets");
             targets.extend(str_list(params, "target"));
-            let targets = if targets.is_empty() { None } else { Some(targets) };
+            let targets = if targets.is_empty() {
+                None
+            } else {
+                Some(targets)
+            };
             let resolution = store
                 .resolve_cross_site(site, service, tag, locale, targets.as_deref())
                 .map_err(map_dict_error)?;
@@ -447,7 +461,10 @@ async fn download_to_temp_candidates(
         }
     }
     Err(PtiloError::Internal {
-        message: format!("all dictionary download URLs failed: {}", errors.join(" | ")),
+        message: format!(
+            "all dictionary download URLs failed: {}",
+            errors.join(" | ")
+        ),
     })
 }
 
@@ -584,7 +601,8 @@ async fn handle_translate_batch(
         .unwrap_or(false);
 
     if allow_online || allow_llm {
-        return crate::dictionary_enrichment::translate_batch_with_enrichment(service, params).await;
+        return crate::dictionary_enrichment::translate_batch_with_enrichment(service, params)
+            .await;
     }
 
     let cards = service

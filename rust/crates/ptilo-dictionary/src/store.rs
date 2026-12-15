@@ -16,8 +16,8 @@ use crate::manifest::{
 };
 use crate::models::{
     CrossLinkRecord, DictionaryStatusReport, ImportFormat, ImportReport, ObservedArchiveTagRecord,
-    RemoteTagResolutionMode, RemoteTagResolutionReport, ResolvedTagCard,
-    TranslationSource, UserAliasRecord, UserOverrideRecord,
+    RemoteTagResolutionMode, RemoteTagResolutionReport, ResolvedTagCard, TranslationSource,
+    UserAliasRecord, UserOverrideRecord,
 };
 use crate::resolver;
 use crate::schema::init_user_db;
@@ -130,7 +130,9 @@ impl DictionaryStore {
         &self.dict_dir
     }
 
-    pub(crate) fn lock_user(&self) -> Result<std::sync::MutexGuard<'_, Connection>, DictionaryError> {
+    pub(crate) fn lock_user(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, Connection>, DictionaryError> {
         self.user_conn
             .lock()
             .map_err(|e| DictionaryError::InvalidData(format!("user dict lock poisoned: {e}")))
@@ -211,7 +213,14 @@ impl DictionaryStore {
         if let Ok(mut cache) = self.public_cache.lock() {
             cache.remove(&ns);
         }
-        import_public_dictionary_file(&self.dict_dir, &ns, format, source_path, options, &mut guard)
+        import_public_dictionary_file(
+            &self.dict_dir,
+            &ns,
+            format,
+            source_path,
+            options,
+            &mut guard,
+        )
     }
 
     /// Atomically rolls back `site_namespace` to `target_rev` (or `prev_rev` when `None`).
@@ -265,7 +274,8 @@ impl DictionaryStore {
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
         check_conn.execute_batch("PRAGMA query_only = ON;")?;
-        let integrity: String = check_conn.query_row("PRAGMA integrity_check;", [], |r| r.get(0))?;
+        let integrity: String =
+            check_conn.query_row("PRAGMA integrity_check;", [], |r| r.get(0))?;
         if !integrity.eq_ignore_ascii_case("ok") {
             return Err(DictionaryError::InvalidData(format!(
                 "rollback database integrity check failed: {integrity}"
@@ -471,8 +481,12 @@ impl DictionaryStore {
         let rec_key = crate::sync_state::composite_key_4(&ns, &scope, a, loc);
         let mut conn = self.lock_user()?;
         let tx = conn.transaction()?;
-        let now =
-            crate::sync_state::monotonic_write_ts(&tx, "user_tag_aliases", &rec_key, now_epoch_ms())?;
+        let now = crate::sync_state::monotonic_write_ts(
+            &tx,
+            "user_tag_aliases",
+            &rec_key,
+            now_epoch_ms(),
+        )?;
         tx.execute(
             "INSERT INTO user_tag_aliases
              (site_namespace, sub_scope, alias, target_canonical, locale, updated_at)

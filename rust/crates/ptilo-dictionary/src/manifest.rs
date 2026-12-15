@@ -85,7 +85,8 @@ pub fn save_manifest_atomic(
     use std::io::Write;
     tmp.write_all(&bytes)?;
     tmp.as_file().sync_all()?;
-    tmp.persist(&target).map_err(|e| DictionaryError::Io(e.error))?;
+    tmp.persist(&target)
+        .map_err(|e| DictionaryError::Io(e.error))?;
     Ok(())
 }
 

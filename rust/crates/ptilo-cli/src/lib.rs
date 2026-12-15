@@ -652,96 +652,234 @@ mod tests {
         let root_str = freya_root.to_str().unwrap();
 
         assert_eq!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "dictionary", "import", "--site", "danbooru", "--input-format", "jsonl_patch",
-                "--path", jsonl.to_str().unwrap(), "--revision", "cli_r1",
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "dictionary",
+                    "import",
+                    "--site",
+                    "danbooru",
+                    "--input-format",
+                    "jsonl_patch",
+                    "--path",
+                    jsonl.to_str().unwrap(),
+                    "--revision",
+                    "cli_r1",
+                ])
+                .await,
             0
         );
         assert_eq!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "tags", "lookup", "--site", "danbooru", "azure_eyes",
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "tags",
+                    "lookup",
+                    "--site",
+                    "danbooru",
+                    "azure_eyes",
+                ])
+                .await,
             0
         );
         assert_eq!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "tags", "search", "--site", "danbooru", "蓝眼",
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "tags",
+                    "search",
+                    "--site",
+                    "danbooru",
+                    "蓝眼",
+                ])
+                .await,
             0
         );
         assert_eq!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "tags", "override", "set", "--site", "danbooru", "--locked", "blue_eyes", "人工蓝眼",
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "tags",
+                    "override",
+                    "set",
+                    "--site",
+                    "danbooru",
+                    "--locked",
+                    "blue_eyes",
+                    "人工蓝眼",
+                ])
+                .await,
             0
         );
         assert_eq!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "bookmarks", "local-tags", "patch", "--source", "danbooru", "555", "--add", "精选",
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "bookmarks",
+                    "local-tags",
+                    "patch",
+                    "--source",
+                    "danbooru",
+                    "555",
+                    "--add",
+                    "精选",
+                ])
+                .await,
             0
         );
         // Dry-run organize produces plan persisted in ptilo_agent_ops.db
         assert_eq!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "bookmarks", "organize", "--source", "danbooru", "--target-scope", "local_tags",
-                "--work-id", "555", "--add", "待分类",
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "bookmarks",
+                    "organize",
+                    "--source",
+                    "danbooru",
+                    "--target-scope",
+                    "local_tags",
+                    "--work-id",
+                    "555",
+                    "--add",
+                    "待分类",
+                ])
+                .await,
             0
         );
 
         let db = freya_root.join(".freya/projects/ptilo/database/ptilo_rust.db");
         let engine = LocalEngine::open(&db).unwrap();
-        let plans = engine.try_dispatch("agent_ops.bookmarks.list", &json!({})).unwrap().unwrap();
-        let pid = plans["data"]["items"][0]["planId"].as_str().unwrap().to_string();
-        let phash = plans["data"]["items"][0]["planHash"].as_str().unwrap().to_string();
+        let plans = engine
+            .try_dispatch("agent_ops.bookmarks.list", &json!({}))
+            .unwrap()
+            .unwrap();
+        let pid = plans["data"]["items"][0]["planId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let phash = plans["data"]["items"][0]["planHash"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         // Missing --confirm fails non-zero
         assert_ne!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "bookmarks", "organize", "--apply", "--plan-id", &pid, "--plan-hash", &phash,
-                "--idempotency-key", "cli-k1",
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "bookmarks",
+                    "organize",
+                    "--apply",
+                    "--plan-id",
+                    &pid,
+                    "--plan-hash",
+                    &phash,
+                    "--idempotency-key",
+                    "cli-k1",
+                ])
+                .await,
             0
         );
 
         // With --confirm applies cleanly, then rollback restores pre-image
         assert_eq!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "bookmarks", "organize", "--apply", "--confirm", "--plan-id", &pid,
-                "--plan-hash", &phash, "--idempotency-key", "cli-k1",
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "bookmarks",
+                    "organize",
+                    "--apply",
+                    "--confirm",
+                    "--plan-id",
+                    &pid,
+                    "--plan-hash",
+                    &phash,
+                    "--idempotency-key",
+                    "cli-k1",
+                ])
+                .await,
             0
         );
         assert_eq!(
-            engine.dictionary().list_bookmark_local_tags("danbooru", None, "555").unwrap(),
+            engine
+                .dictionary()
+                .list_bookmark_local_tags("danbooru", None, "555")
+                .unwrap(),
             vec!["待分类".to_string(), "精选".to_string()]
         );
 
         assert_eq!(
-            build_ptilo().run_with_args([
-                "ptilo", "--format", "json", "--freya-root", root_str,
-                "bookmarks", "ops", "rollback", "--confirm", &pid,
-            ]).await,
+            build_ptilo()
+                .run_with_args([
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "bookmarks",
+                    "ops",
+                    "rollback",
+                    "--confirm",
+                    &pid,
+                ])
+                .await,
             0
         );
         assert_eq!(
-            engine.dictionary().list_bookmark_local_tags("danbooru", None, "555").unwrap(),
+            engine
+                .dictionary()
+                .list_bookmark_local_tags("danbooru", None, "555")
+                .unwrap(),
             vec!["精选".to_string()]
         );
 
-        assert!(freya_root.join(".freya/shared/dictionaries/ptilo/manifest.json").is_file());
-        assert!(freya_root.join(".freya/projects/ptilo/database/ptilo_tag_user.db").is_file());
-        assert!(freya_root.join(".freya/projects/ptilo/database/ptilo_agent_ops.db").is_file());
+        assert!(
+            freya_root
+                .join(".freya/shared/dictionaries/ptilo/manifest.json")
+                .is_file()
+        );
+        assert!(
+            freya_root
+                .join(".freya/projects/ptilo/database/ptilo_tag_user.db")
+                .is_file()
+        );
+        assert!(
+            freya_root
+                .join(".freya/projects/ptilo/database/ptilo_agent_ops.db")
+                .is_file()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -767,20 +905,34 @@ mod tests {
         assert_eq!(
             build_ptilo()
                 .run_with_args([
-                    "ptilo", "--format", "json", "--freya-root", root_str,
-                    "telegram", "status",
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "telegram",
+                    "status",
                 ])
                 .await,
             0
         );
-        assert!(!freya_root.join(".freya/projects/ptilo/database/telegram/session.db").exists());
+        assert!(
+            !freya_root
+                .join(".freya/projects/ptilo/database/telegram/session.db")
+                .exists()
+        );
 
         // X capabilities works offline with and without Cookie Editor JSON.
         assert_eq!(
             build_ptilo()
                 .run_with_args([
-                    "ptilo", "--format", "json", "--freya-root", root_str,
-                    "x", "capabilities",
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "x",
+                    "capabilities",
                 ])
                 .await,
             0
@@ -788,8 +940,15 @@ mod tests {
         assert_eq!(
             build_ptilo()
                 .run_with_args([
-                    "ptilo", "--format", "json", "--freya-root", root_str,
-                    "x", "capabilities", "--cookies", cookies_path.to_str().unwrap(),
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "x",
+                    "capabilities",
+                    "--cookies",
+                    cookies_path.to_str().unwrap(),
                 ])
                 .await,
             0
@@ -797,8 +956,15 @@ mod tests {
         assert_eq!(
             build_ptilo()
                 .run_with_args([
-                    "ptilo", "--format", "json", "--freya-root", root_str,
-                    "x", "session", "import", cookies_path.to_str().unwrap(),
+                    "ptilo",
+                    "--format",
+                    "json",
+                    "--freya-root",
+                    root_str,
+                    "x",
+                    "session",
+                    "import",
+                    cookies_path.to_str().unwrap(),
                 ])
                 .await,
             0

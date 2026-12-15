@@ -3439,21 +3439,41 @@ fn merge_tag_dictionary_user_three_way(
 
     let (overrides, lc1, rc1, c1) = merge_rows("overrides", &|v| {
         let ns = v.get("siteNamespace").and_then(Value::as_str)?.trim();
-        let sub = v.get("subScope").and_then(Value::as_str).unwrap_or("").trim();
+        let sub = v
+            .get("subScope")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         let raw = v.get("rawTag").and_then(Value::as_str)?.trim();
-        let loc = v.get("locale").and_then(Value::as_str).unwrap_or("zh_CN").trim();
+        let loc = v
+            .get("locale")
+            .and_then(Value::as_str)
+            .unwrap_or("zh_CN")
+            .trim();
         Some(format!("{ns}\x1f{sub}\x1f{raw}\x1f{loc}"))
     });
     let (aliases, lc2, rc2, c2) = merge_rows("aliases", &|v| {
         let ns = v.get("siteNamespace").and_then(Value::as_str)?.trim();
-        let sub = v.get("subScope").and_then(Value::as_str).unwrap_or("").trim();
+        let sub = v
+            .get("subScope")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         let alias = v.get("alias").and_then(Value::as_str)?.trim();
-        let loc = v.get("locale").and_then(Value::as_str).unwrap_or("zh_CN").trim();
+        let loc = v
+            .get("locale")
+            .and_then(Value::as_str)
+            .unwrap_or("zh_CN")
+            .trim();
         Some(format!("{ns}\x1f{sub}\x1f{alias}\x1f{loc}"))
     });
     let (local_tags, lc3, rc3, c3) = merge_rows("bookmarkLocalTags", &|v| {
         let src = v.get("sourceId").and_then(Value::as_str)?.trim();
-        let svc = v.get("service").and_then(Value::as_str).unwrap_or("").trim();
+        let svc = v
+            .get("service")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         let wid = v.get("workId").and_then(Value::as_str)?.trim();
         let tag = v.get("tag").and_then(Value::as_str)?.trim();
         Some(format!("{src}\x1f{svc}\x1f{wid}\x1f{tag}"))

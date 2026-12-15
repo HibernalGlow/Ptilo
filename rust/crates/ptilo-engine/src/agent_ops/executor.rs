@@ -95,8 +95,7 @@ async fn execute_pixiv_bookmark_item(
         ));
     }
 
-    let next_tags =
-        compute_target_tag_set(&live_tags, &item.resolved_add, &item.resolved_remove);
+    let next_tags = compute_target_tag_set(&live_tags, &item.resolved_add, &item.resolved_remove);
     if live_bookmarked && tags_match_set(&live_tags, &next_tags) {
         return Ok((
             "SKIPPED_IDEMPOTENT".into(),
@@ -168,10 +167,7 @@ async fn execute_remote_favorite_item(
         .map_err(|e| ("FAILED".to_string(), json!({}), e.to_string()))?;
     let creds = service.external_site_credentials(params, &item.source_id);
     let base_url = params.get("baseUrl").and_then(Value::as_str).unwrap_or("");
-    let is_bookmark = !item
-        .resolved_remove
-        .iter()
-        .any(|s| s == "__unfavorite__");
+    let is_bookmark = !item.resolved_remove.iter().any(|s| s == "__unfavorite__");
     let before_state = json!({ "wasFavorite": !is_bookmark });
     let synced = crate::external_sites::remote_actions::toggle_remote_post_bookmark(
         engine,
@@ -315,12 +311,11 @@ pub(crate) async fn apply_plan(
 ) -> Result<Value, PtiloError> {
     require_confirmation(params)?;
     let plan_id = req_str(params, "planId")?;
-    let expected_hash =
-        opt_str(params, "expectedPlanHash").or_else(|| opt_str(params, "planHash")).ok_or_else(
-            || PtiloError::InvalidArgument {
-                message: "missing required expectedPlanHash".into(),
-            },
-        )?;
+    let expected_hash = opt_str(params, "expectedPlanHash")
+        .or_else(|| opt_str(params, "planHash"))
+        .ok_or_else(|| PtiloError::InvalidArgument {
+            message: "missing required expectedPlanHash".into(),
+        })?;
     let idempotency_key = req_str(params, "idempotencyKey")?;
 
     if let Some(existing) = service
@@ -343,13 +338,14 @@ pub(crate) async fn apply_plan(
         return Ok(replay);
     }
 
-    let detail = service
-        .local
-        .agent_ops
-        .get_plan(plan_id)?
-        .ok_or_else(|| PtiloError::NotFound {
-            message: format!("agent_ops plan not found: {plan_id}"),
-        })?;
+    let detail =
+        service
+            .local
+            .agent_ops
+            .get_plan(plan_id)?
+            .ok_or_else(|| PtiloError::NotFound {
+                message: format!("agent_ops plan not found: {plan_id}"),
+            })?;
     if detail.plan.plan_hash != expected_hash {
         return Err(PtiloError::InvalidArgument {
             message: format!(
@@ -360,7 +356,10 @@ pub(crate) async fn apply_plan(
     }
     if now_ms() > detail.plan.expires_at {
         return Err(PtiloError::InvalidArgument {
-            message: format!("agent_ops plan '{}' expired; generate a fresh plan", plan_id),
+            message: format!(
+                "agent_ops plan '{}' expired; generate a fresh plan",
+                plan_id
+            ),
         });
     }
     if detail.plan.unresolved_count > 0 {
@@ -381,13 +380,14 @@ pub(crate) async fn retry_plan(
 ) -> Result<Value, PtiloError> {
     require_confirmation(params)?;
     let plan_id = req_str(params, "planId")?;
-    let detail = service
-        .local
-        .agent_ops
-        .get_plan(plan_id)?
-        .ok_or_else(|| PtiloError::NotFound {
-            message: format!("agent_ops plan not found: {plan_id}"),
-        })?;
+    let detail =
+        service
+            .local
+            .agent_ops
+            .get_plan(plan_id)?
+            .ok_or_else(|| PtiloError::NotFound {
+                message: format!("agent_ops plan not found: {plan_id}"),
+            })?;
     if detail.plan.unresolved_count > 0 {
         return Err(PtiloError::InvalidArgument {
             message: format!("plan '{}' still has unresolved tags", plan_id),
@@ -402,13 +402,14 @@ pub(crate) async fn rollback_plan(
 ) -> Result<Value, PtiloError> {
     require_confirmation(params)?;
     let plan_id = req_str(params, "planId")?;
-    let detail = service
-        .local
-        .agent_ops
-        .get_plan(plan_id)?
-        .ok_or_else(|| PtiloError::NotFound {
-            message: format!("agent_ops plan not found: {plan_id}"),
-        })?;
+    let detail =
+        service
+            .local
+            .agent_ops
+            .get_plan(plan_id)?
+            .ok_or_else(|| PtiloError::NotFound {
+                message: format!("agent_ops plan not found: {plan_id}"),
+            })?;
 
     let mut rolled_back = 0usize;
     let mut failed = 0usize;
@@ -562,9 +563,12 @@ pub(crate) async fn rollback_plan(
         "rolledBackCount": rolled_back,
         "failedCount": failed,
     });
-    service
-        .local
-        .agent_ops
-        .update_plan_outcome(&detail.plan.plan_id, status, None, None, &summary)?;
+    service.local.agent_ops.update_plan_outcome(
+        &detail.plan.plan_id,
+        status,
+        None,
+        None,
+        &summary,
+    )?;
     Ok(summary)
 }

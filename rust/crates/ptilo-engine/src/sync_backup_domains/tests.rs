@@ -286,7 +286,10 @@ async fn emoji_reactions_sync_lww_tombstones_flags_pending_and_zip_roundtrip() {
         .apply_merged_sync_snapshot(&pull_b.merged_snapshot)
         .unwrap();
 
-    let status_b = svc_b.dispatch_json("sync.status", &json!({})).await.unwrap();
+    let status_b = svc_b
+        .dispatch_json("sync.status", &json!({}))
+        .await
+        .unwrap();
     assert_eq!(status_b["data"]["pendingChanges"], 0);
 
     let b_art = svc_b
@@ -318,7 +321,10 @@ async fn emoji_reactions_sync_lww_tombstones_flags_pending_and_zip_roundtrip() {
         .unwrap();
 
     // Pending changes count reflects local mutations relative to base snapshot.
-    let status_b_pending = svc_b.dispatch_json("sync.status", &json!({})).await.unwrap();
+    let status_b_pending = svc_b
+        .dispatch_json("sync.status", &json!({}))
+        .await
+        .unwrap();
     assert!(
         status_b_pending["data"]["pendingChanges"]
             .as_i64()
@@ -431,7 +437,12 @@ async fn emoji_reactions_sync_lww_tombstones_flags_pending_and_zip_roundtrip() {
         .dispatch_json("sync.import_zip", &json!({ "sourcePath": zip_path }))
         .await
         .unwrap();
-    assert!(zip_imp["data"]["restoredEmojiReactions"].as_u64().unwrap_or(0) > 0);
+    assert!(
+        zip_imp["data"]["restoredEmojiReactions"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
     let c_art = svc_c
         .dispatch_json(
             "reactions.get",

@@ -383,8 +383,10 @@ impl LocalEngine {
 
     pub fn open_in_memory() -> Result<Self, PtiloError> {
         let dict = Arc::new(
-            ptilo_dictionary::DictionaryStore::new_in_memory().map_err(|e| PtiloError::Storage {
-                message: e.to_string(),
+            ptilo_dictionary::DictionaryStore::new_in_memory().map_err(|e| {
+                PtiloError::Storage {
+                    message: e.to_string(),
+                }
             })?,
         );
         let agent_ops = Arc::new(crate::agent_ops::AgentOpsStore::new_in_memory()?);
@@ -463,16 +465,15 @@ impl LocalEngine {
         {
             let _ = facade.update_gesture_config(cfg);
         }
-        let dictionary = match dict_override {
-            Some(d) => d,
-            None => Arc::new(
-                ptilo_dictionary::DictionaryStore::new_in_memory().map_err(|e| {
-                    PtiloError::Storage {
+        let dictionary =
+            match dict_override {
+                Some(d) => d,
+                None => Arc::new(ptilo_dictionary::DictionaryStore::new_in_memory().map_err(
+                    |e| PtiloError::Storage {
                         message: e.to_string(),
-                    }
-                })?,
-            ),
-        };
+                    },
+                )?),
+            };
         let agent_ops = match agent_ops_override {
             Some(a) => a,
             None => Arc::new(crate::agent_ops::AgentOpsStore::new_in_memory()?),

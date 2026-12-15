@@ -122,7 +122,11 @@ fn keep_unification_auto_enters_preserves_legacy_exits_and_undoes() {
     assert_eq!(rem_last["autoExitedKeep"], true);
     let undo_token = rem_last["undoToken"].as_str().expect("undo token");
 
-    let undone = ok_data(&engine, "reactions.undo", json!({ "undoToken": undo_token }));
+    let undone = ok_data(
+        &engine,
+        "reactions.undo",
+        json!({ "undoToken": undo_token }),
+    );
     assert_eq!(undone["restored"], true);
     let after_undo = ok_data(
         &engine,
@@ -214,7 +218,11 @@ fn dual_scope_isolation_cross_platform_artist_consolidation_and_apply_to_works()
         json!(["heart", "fire", "style"])
     );
     let undo_apply = applied["undoToken"].as_str().expect("undo token");
-    ok_data(&engine, "reactions.undo", json!({ "undoToken": undo_apply }));
+    ok_data(
+        &engine,
+        "reactions.undo",
+        json!({ "undoToken": undo_apply }),
+    );
     assert_eq!(
         ok_data(
             &engine,
@@ -284,7 +292,11 @@ fn batch_apply_preserves_existing_and_saved_views_are_non_destructive() {
         }),
     );
     assert_eq!(view["view"]["viewId"], "view_style");
-    ok_data(&engine, "saved_views.delete", json!({ "viewId": "view_style" }));
+    ok_data(
+        &engine,
+        "saved_views.delete",
+        json!({ "viewId": "view_style" }),
+    );
     assert!(
         ok_data(&engine, "saved_views.list", json!({}))["items"]
             .as_array()

@@ -68,8 +68,9 @@ async fn resolve_session_ref(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        let raw = std::fs::read_to_string(PathBuf::from(path))
-            .map_err(|e| CliError::InvalidArgument(format!("读取 Cookie 文件失败 ({path}): {e}")))?;
+        let raw = std::fs::read_to_string(PathBuf::from(path)).map_err(|e| {
+            CliError::InvalidArgument(format!("读取 Cookie 文件失败 ({path}): {e}"))
+        })?;
         let resp = dispatch_x_with_local(
             local,
             x_service,
@@ -412,11 +413,36 @@ impl CommandHandler for PtiloXLoginHandler {
 // ── 1. `x capabilities` ──
 pub struct PtiloXCapabilitiesHandler;
 const X_CAPABILITIES_ARGS: &[ArgSpec] = &[
-    ArgSpec::option("cookies", "cookies", "可选：Cookie Editor JSON 文件路径（用于验证认证态）", ArgKind::Path),
-    ArgSpec::option("pull", "pull", "可选：从已配置的 WebDAV 同步拉取加密 X 会话", ArgKind::Boolean),
-    ArgSpec::option("from_browser", "from-browser", "可选：从本机桌面浏览器自动读取 X 会话", ArgKind::Boolean),
-    ArgSpec::option("browser", "browser", "可选：指定浏览器（auto/chrome/arc/dia/brave/edge/vivaldi/chromium/firefox）", ArgKind::String),
-    ArgSpec::option("profile", "profile", "可选：指定浏览器 Profile ID", ArgKind::String),
+    ArgSpec::option(
+        "cookies",
+        "cookies",
+        "可选：Cookie Editor JSON 文件路径（用于验证认证态）",
+        ArgKind::Path,
+    ),
+    ArgSpec::option(
+        "pull",
+        "pull",
+        "可选：从已配置的 WebDAV 同步拉取加密 X 会话",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "from_browser",
+        "from-browser",
+        "可选：从本机桌面浏览器自动读取 X 会话",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "browser",
+        "browser",
+        "可选：指定浏览器（auto/chrome/arc/dia/brave/edge/vivaldi/chromium/firefox）",
+        ArgKind::String,
+    ),
+    ArgSpec::option(
+        "profile",
+        "profile",
+        "可选：指定浏览器 Profile ID",
+        ArgKind::String,
+    ),
 ];
 
 #[async_trait]
@@ -440,15 +466,30 @@ impl CommandHandler for PtiloXCapabilitiesHandler {
         input: Value,
         _sink: &dyn OutputSink,
     ) -> CliResult<Value> {
-        run_x_call(ctx, "x.capabilities", json!({}), extract_session_opts(&input)).await
+        run_x_call(
+            ctx,
+            "x.capabilities",
+            json!({}),
+            extract_session_opts(&input),
+        )
+        .await
     }
 }
 
 // ── 2. `x session import` ──
 pub struct PtiloXSessionImportHandler;
 const X_SESSION_IMPORT_ARGS: &[ArgSpec] = &[
-    ArgSpec::positional("cookies", "Cookie Editor JSON 文件路径（包含 auth_token 与 ct0）", ArgKind::Path),
-    ArgSpec::option("push", "push", "导入校验后立即加密上传至已配置的 WebDAV（/ptilo-x/session.v1.json）", ArgKind::Boolean),
+    ArgSpec::positional(
+        "cookies",
+        "Cookie Editor JSON 文件路径（包含 auth_token 与 ct0）",
+        ArgKind::Path,
+    ),
+    ArgSpec::option(
+        "push",
+        "push",
+        "导入校验后立即加密上传至已配置的 WebDAV（/ptilo-x/session.v1.json）",
+        ArgKind::Boolean,
+    ),
 ];
 
 #[async_trait]
@@ -478,8 +519,9 @@ impl CommandHandler for PtiloXSessionImportHandler {
             .filter(|s| !s.is_empty())
             .ok_or_else(|| CliError::InvalidArgument("缺少 Cookie JSON 文件路径".into()))?;
         let push = input.get("push").and_then(Value::as_bool).unwrap_or(false);
-        let raw = std::fs::read_to_string(PathBuf::from(path))
-            .map_err(|e| CliError::InvalidArgument(format!("读取 Cookie 文件失败 ({path}): {e}")))?;
+        let raw = std::fs::read_to_string(PathBuf::from(path)).map_err(|e| {
+            CliError::InvalidArgument(format!("读取 Cookie 文件失败 ({path}): {e}"))
+        })?;
         let local = open_optional_local(ctx);
 
         tokio::task::spawn_blocking(move || {
@@ -619,11 +661,36 @@ impl CommandHandler for PtiloXSessionRemoveRemoteHandler {
 // ── 5. `x account` ──
 pub struct PtiloXAccountHandler;
 const X_ACCOUNT_ARGS: &[ArgSpec] = &[
-    ArgSpec::option("cookies", "cookies", "Cookie Editor JSON 文件路径", ArgKind::Path),
-    ArgSpec::option("pull", "pull", "从已配置的 WebDAV 拉取加密 X 会话", ArgKind::Boolean),
-    ArgSpec::option("from_browser", "from-browser", "从本机桌面浏览器自动读取 X 会话", ArgKind::Boolean),
-    ArgSpec::option("browser", "browser", "指定浏览器（auto/chrome/arc/dia/brave/edge/vivaldi/chromium/firefox）", ArgKind::String),
-    ArgSpec::option("profile", "profile", "指定浏览器 Profile ID", ArgKind::String),
+    ArgSpec::option(
+        "cookies",
+        "cookies",
+        "Cookie Editor JSON 文件路径",
+        ArgKind::Path,
+    ),
+    ArgSpec::option(
+        "pull",
+        "pull",
+        "从已配置的 WebDAV 拉取加密 X 会话",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "from_browser",
+        "from-browser",
+        "从本机桌面浏览器自动读取 X 会话",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "browser",
+        "browser",
+        "指定浏览器（auto/chrome/arc/dia/brave/edge/vivaldi/chromium/firefox）",
+        ArgKind::String,
+    ),
+    ArgSpec::option(
+        "profile",
+        "profile",
+        "指定浏览器 Profile ID",
+        ArgKind::String,
+    ),
 ];
 
 #[async_trait]
@@ -659,11 +726,31 @@ const X_SEARCH_POSTS_ARGS: &[ArgSpec] = &[
         .with_short('n')
         .with_default("20"),
     ArgSpec::option("cursor", "cursor", "可选分页游标", ArgKind::String),
-    ArgSpec::option("cookies", "cookies", "Cookie Editor JSON 文件路径", ArgKind::Path),
-    ArgSpec::option("pull", "pull", "从已配置的 WebDAV 拉取加密 X 会话", ArgKind::Boolean),
-    ArgSpec::option("from_browser", "from-browser", "从本机桌面浏览器自动读取 X 会话", ArgKind::Boolean),
+    ArgSpec::option(
+        "cookies",
+        "cookies",
+        "Cookie Editor JSON 文件路径",
+        ArgKind::Path,
+    ),
+    ArgSpec::option(
+        "pull",
+        "pull",
+        "从已配置的 WebDAV 拉取加密 X 会话",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "from_browser",
+        "from-browser",
+        "从本机桌面浏览器自动读取 X 会话",
+        ArgKind::Boolean,
+    ),
     ArgSpec::option("browser", "browser", "指定浏览器", ArgKind::String),
-    ArgSpec::option("profile", "profile", "指定浏览器 Profile ID", ArgKind::String),
+    ArgSpec::option(
+        "profile",
+        "profile",
+        "指定浏览器 Profile ID",
+        ArgKind::String,
+    ),
 ];
 
 #[async_trait]
@@ -716,11 +803,31 @@ const X_SEARCH_USERS_ARGS: &[ArgSpec] = &[
         .with_short('n')
         .with_default("20"),
     ArgSpec::option("cursor", "cursor", "可选分页游标", ArgKind::String),
-    ArgSpec::option("cookies", "cookies", "Cookie Editor JSON 文件路径", ArgKind::Path),
-    ArgSpec::option("pull", "pull", "从已配置的 WebDAV 拉取加密 X 会话", ArgKind::Boolean),
-    ArgSpec::option("from_browser", "from-browser", "从本机桌面浏览器自动读取 X 会话", ArgKind::Boolean),
+    ArgSpec::option(
+        "cookies",
+        "cookies",
+        "Cookie Editor JSON 文件路径",
+        ArgKind::Path,
+    ),
+    ArgSpec::option(
+        "pull",
+        "pull",
+        "从已配置的 WebDAV 拉取加密 X 会话",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "from_browser",
+        "from-browser",
+        "从本机桌面浏览器自动读取 X 会话",
+        ArgKind::Boolean,
+    ),
     ArgSpec::option("browser", "browser", "指定浏览器", ArgKind::String),
-    ArgSpec::option("profile", "profile", "指定浏览器 Profile ID", ArgKind::String),
+    ArgSpec::option(
+        "profile",
+        "profile",
+        "指定浏览器 Profile ID",
+        ArgKind::String,
+    ),
 ];
 
 #[async_trait]
@@ -768,17 +875,67 @@ impl CommandHandler for PtiloXSearchUsersHandler {
 // ── 8. `x timeline` ──
 pub struct PtiloXTimelineHandler;
 const X_TIMELINE_ARGS: &[ArgSpec] = &[
-    ArgSpec::positional("userId", "目标用户 ID 或 handle", ArgKind::String),
+    ArgSpec::positional(
+        "userId",
+        "feed=user 时的目标用户 ID 或 handle",
+        ArgKind::String,
+    )
+    .optional(),
+    ArgSpec::option(
+        "feed",
+        "feed",
+        "时间线类型（user / home / following）",
+        ArgKind::String,
+    )
+    .with_default("user")
+    .with_choices(&["user", "home", "following"]),
     ArgSpec::option("limit", "limit", "最大返回条数", ArgKind::Integer)
         .with_short('n')
         .with_default("20"),
     ArgSpec::option("cursor", "cursor", "可选分页游标", ArgKind::String),
-    ArgSpec::option("cookies", "cookies", "Cookie Editor JSON 文件路径", ArgKind::Path),
-    ArgSpec::option("pull", "pull", "从已配置的 WebDAV 拉取加密 X 会话", ArgKind::Boolean),
-    ArgSpec::option("from_browser", "from-browser", "从本机桌面浏览器自动读取 X 会话", ArgKind::Boolean),
+    ArgSpec::option(
+        "cookies",
+        "cookies",
+        "Cookie Editor JSON 文件路径",
+        ArgKind::Path,
+    ),
+    ArgSpec::option(
+        "pull",
+        "pull",
+        "从已配置的 WebDAV 拉取加密 X 会话",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "from_browser",
+        "from-browser",
+        "从本机桌面浏览器自动读取 X 会话",
+        ArgKind::Boolean,
+    ),
     ArgSpec::option("browser", "browser", "指定浏览器", ArgKind::String),
-    ArgSpec::option("profile", "profile", "指定浏览器 Profile ID", ArgKind::String),
+    ArgSpec::option(
+        "profile",
+        "profile",
+        "指定浏览器 Profile ID",
+        ArgKind::String,
+    ),
 ];
+
+fn timeline_call(feed: &str, user_id: Option<&str>) -> CliResult<(&'static str, Value)> {
+    match feed {
+        "home" => Ok(("x.homeTimeline", json!({}))),
+        "following" => Ok(("x.followingTimeline", json!({}))),
+        "user" => {
+            let user_id = user_id
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| CliError::InvalidArgument("feed=user 时必须提供 userId".into()))?;
+            Ok(("x.userTimeline", json!({ "userId": user_id })))
+        }
+        _ => Err(CliError::InvalidArgument(
+            "feed 仅支持 user / home / following".into(),
+        )),
+    }
+}
 
 #[async_trait]
 impl CommandHandler for PtiloXTimelineHandler {
@@ -787,7 +944,7 @@ impl CommandHandler for PtiloXTimelineHandler {
             id: "ptilo.x.timeline",
             namespace: "ptilo",
             path: &["x", "timeline"],
-            summary: "读取指定 X 用户时间线（纯 Rust Twikit 传输层）",
+            summary: "读取 X 用户、Home 或 Following 时间线（纯 Rust Twikit 传输层）",
             args: X_TIMELINE_ARGS,
             permissions: Permissions::Network,
             streaming: false,
@@ -801,37 +958,82 @@ impl CommandHandler for PtiloXTimelineHandler {
         input: Value,
         _sink: &dyn OutputSink,
     ) -> CliResult<Value> {
+        let feed = input
+            .get("feed")
+            .and_then(Value::as_str)
+            .unwrap_or("user")
+            .trim();
         let user_id = input["userId"]
             .as_str()
             .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| CliError::InvalidArgument("缺少 userId".into()))?;
+            .filter(|s| !s.is_empty());
+        let (method, mut params) = timeline_call(feed, user_id)?;
         let limit = input["limit"].as_u64().unwrap_or(20);
         let cursor = input
             .get("cursor")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        run_x_call(
-            ctx,
-            "x.userTimeline",
-            json!({ "userId": user_id, "limit": limit, "cursor": cursor }),
-            extract_session_opts(&input),
-        )
-        .await
+        let mut params = params;
+        params["limit"] = json!(limit);
+        params["cursor"] = json!(cursor);
+        run_x_call(ctx, method, params, extract_session_opts(&input)).await
+    }
+}
+
+#[cfg(test)]
+mod x_timeline_tests {
+    use super::*;
+
+    #[test]
+    fn timeline_feed_selects_only_read_operations_and_validates_user_target() {
+        assert_eq!(timeline_call("home", None).unwrap().0, "x.homeTimeline");
+        assert_eq!(
+            timeline_call("following", None).unwrap().0,
+            "x.followingTimeline"
+        );
+        let (method, params) = timeline_call("user", Some(" 123 ")).unwrap();
+        assert_eq!(method, "x.userTimeline");
+        assert_eq!(params["userId"], "123");
+        assert!(timeline_call("user", None).is_err());
+        assert!(timeline_call("unknown", None).is_err());
     }
 }
 
 // ── 9. `x action` ──
 pub struct PtiloXActionHandler;
 const X_ACTION_ARGS: &[ArgSpec] = &[
-    ArgSpec::positional("action", "互动动作（like / unlike / follow / unfollow）", ArgKind::String),
+    ArgSpec::positional(
+        "action",
+        "互动动作（like / unlike / follow / unfollow）",
+        ArgKind::String,
+    ),
     ArgSpec::positional("targetId", "目标帖子 ID 或用户 ID", ArgKind::String),
-    ArgSpec::option("cookies", "cookies", "Cookie Editor JSON 文件路径", ArgKind::Path),
-    ArgSpec::option("pull", "pull", "从已配置的 WebDAV 拉取加密 X 会话", ArgKind::Boolean),
-    ArgSpec::option("from_browser", "from-browser", "从本机桌面浏览器自动读取 X 会话", ArgKind::Boolean),
+    ArgSpec::option(
+        "cookies",
+        "cookies",
+        "Cookie Editor JSON 文件路径",
+        ArgKind::Path,
+    ),
+    ArgSpec::option(
+        "pull",
+        "pull",
+        "从已配置的 WebDAV 拉取加密 X 会话",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "from_browser",
+        "from-browser",
+        "从本机桌面浏览器自动读取 X 会话",
+        ArgKind::Boolean,
+    ),
     ArgSpec::option("browser", "browser", "指定浏览器", ArgKind::String),
-    ArgSpec::option("profile", "profile", "指定浏览器 Profile ID", ArgKind::String),
+    ArgSpec::option(
+        "profile",
+        "profile",
+        "指定浏览器 Profile ID",
+        ArgKind::String,
+    ),
 ];
 
 #[async_trait]

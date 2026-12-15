@@ -580,8 +580,7 @@ pub(crate) fn filter_items_with_conn(
                     return false;
                 }
             }
-            if let (Some(spec), Some(lookup)) =
-                (reaction_spec.as_ref(), reaction_lookup.as_ref())
+            if let (Some(spec), Some(lookup)) = (reaction_spec.as_ref(), reaction_lookup.as_ref())
                 && !lookup.matches_item(item, spec)
             {
                 return false;

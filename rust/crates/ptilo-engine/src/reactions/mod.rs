@@ -5,9 +5,7 @@ mod tests;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ptilo_contracts::PtiloError;
-use ptilo_storage::{
-    ReactionEmojiRow, ReactionSubject, SavedViewRow, SqliteReactionRepository,
-};
+use ptilo_storage::{ReactionEmojiRow, ReactionSubject, SavedViewRow, SqliteReactionRepository};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
@@ -147,8 +145,7 @@ fn parse_handle_key_fallback(raw: &str) -> Option<crate::artist_identity::Source
         });
     }
     if parts.len() == 3
-        && crate::artist_identity::PAWCHIVE_FAMILY
-            .contains(&parts[0].to_ascii_lowercase().as_str())
+        && crate::artist_identity::PAWCHIVE_FAMILY.contains(&parts[0].to_ascii_lowercase().as_str())
         && !parts[1].is_empty()
         && !parts[2].is_empty()
     {
@@ -513,10 +510,7 @@ pub fn try_dispatch_reactions(
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned)
                 .unwrap_or_else(|| "{}".to_string());
-            let sort_order = params
-                .get("sortOrder")
-                .and_then(Value::as_i64)
-                .unwrap_or(0);
+            let sort_order = params.get("sortOrder").and_then(Value::as_i64).unwrap_or(0);
             let existing_created_at: Option<i64> = conn
                 .query_row(
                     "SELECT createdAt FROM ptilo_saved_views WHERE viewId = ?1 LIMIT 1;",

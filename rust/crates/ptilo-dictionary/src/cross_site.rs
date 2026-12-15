@@ -17,7 +17,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::importer::{CrossLinkInput, ImportOptions, write_cross_links_release};
 use crate::models::ResolvedTagCard;
-use crate::store::{DictionaryError, DictionaryStore, is_creator_archive_site, normalize_site_scope};
+use crate::store::{
+    DictionaryError, DictionaryStore, is_creator_archive_site, normalize_site_scope,
+};
 
 /// Build report for one `(source, target)` mapping pass.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -134,17 +136,13 @@ fn load_target_index(conn: &Connection) -> Result<TargetIndex, DictionaryError> 
         }
     }
     let mut astmt = conn.prepare("SELECT alias, canonical_tag FROM dict_aliases")?;
-    for row in astmt.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    })? {
+    for row in astmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
         let (alias, canonical) = row?;
         push_key(&mut index.by_alias, &alias, &canonical);
     }
     if table_exists(conn, "dict_other_names") {
         let mut ostmt = conn.prepare("SELECT other_name, canonical_tag FROM dict_other_names")?;
-        for row in ostmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })? {
+        for row in ostmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
             let (other, canonical) = row?;
             push_key(&mut index.by_other_name, &other, &canonical);
         }
@@ -164,9 +162,7 @@ fn load_wiki_other_names(
 ) -> Result<BTreeMap<String, BTreeSet<String>>, DictionaryError> {
     let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut stmt = conn.prepare("SELECT other_name, canonical_tag FROM wiki_other_names")?;
-    for row in stmt.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    })? {
+    for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
         let (other, canonical) = row?;
         push_key(&mut out, &other, &canonical);
     }
@@ -191,7 +187,11 @@ fn load_source_rows(conn: &Connection) -> Result<Vec<SourceRow>, DictionaryError
 
 fn candidate_keys(row: &SourceRow) -> Vec<String> {
     let mut keys = Vec::new();
-    for raw in [row.en_name.as_str(), row.raw_tag.as_str(), row.canonical_tag.as_str()] {
+    for raw in [
+        row.en_name.as_str(),
+        row.raw_tag.as_str(),
+        row.canonical_tag.as_str(),
+    ] {
         for key in [latin_key(raw), raw_key(raw)].into_iter().flatten() {
             if !keys.contains(&key) {
                 keys.push(key);
@@ -307,7 +307,11 @@ impl DictionaryStore {
             None => Ok(BTreeMap::new()),
         })?;
         for (key, canonicals) in wiki_names {
-            index.by_other_name.entry(key).or_default().extend(canonicals);
+            index
+                .by_other_name
+                .entry(key)
+                .or_default()
+                .extend(canonicals);
         }
 
         let (links, by_name, by_alias, by_other_name) =
@@ -389,7 +393,9 @@ impl DictionaryStore {
                     .ok()
                     .flatten();
                 if let Some(card) = target_card.as_mut() {
-                    if let Ok(extras) = self.wiki_other_names_for(&link.target_site, &card.canonical_tag) {
+                    if let Ok(extras) =
+                        self.wiki_other_names_for(&link.target_site, &card.canonical_tag)
+                    {
                         for name in extras {
                             if !card.aliases.contains(&name) && !card.other_names.contains(&name) {
                                 card.other_names.push(name);
@@ -449,10 +455,10 @@ impl DictionaryStore {
         let mut sites = BTreeSet::new();
         self.with_public_conn("cross_links", |conn| {
             let Some(conn) = conn else { return Ok(()) };
-            let mut stmt = conn.prepare("SELECT DISTINCT source_site, target_site FROM cross_links")?;
-            let rows = stmt.query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })?;
+            let mut stmt =
+                conn.prepare("SELECT DISTINCT source_site, target_site FROM cross_links")?;
+            let rows =
+                stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
             for row in rows {
                 let (source, target) = row?;
                 if source != exclude {

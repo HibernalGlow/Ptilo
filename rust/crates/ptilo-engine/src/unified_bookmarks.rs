@@ -78,7 +78,12 @@ pub(crate) fn try_dispatch_local(
     let work_id = opt_str(params, "workId")
         .or_else(|| opt_str(params, "id"))
         .map(ToOwned::to_owned)
-        .or_else(|| params.get("workId").and_then(Value::as_i64).map(|n| n.to_string()))
+        .or_else(|| {
+            params
+                .get("workId")
+                .and_then(Value::as_i64)
+                .map(|n| n.to_string())
+        })
         .ok_or_else(|| PtiloError::InvalidArgument {
             message: "missing required workId".into(),
         })?;
@@ -390,9 +395,11 @@ async fn handle_inspect(service: &VendorPixivService, params: &Value) -> Result<
         .map_err(map_dict_error)?;
 
     if ns == "pixiv" {
-        let illust_id = work_id.parse::<u64>().map_err(|_| PtiloError::InvalidArgument {
-            message: format!("invalid Pixiv workId: {work_id}"),
-        })?;
+        let illust_id = work_id
+            .parse::<u64>()
+            .map_err(|_| PtiloError::InvalidArgument {
+                message: format!("invalid Pixiv workId: {work_id}"),
+            })?;
         let prefer_remote = params
             .get("preferRemote")
             .and_then(Value::as_bool)

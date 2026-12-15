@@ -352,7 +352,10 @@ fn lookup_dict_mapped_token(
                 && let Some(first) = links.first()
                 && !first.target_canonical.is_empty()
             {
-                return Some((first.target_canonical.clone(), "Dictionary cross_links → Pixiv"));
+                return Some((
+                    first.target_canonical.clone(),
+                    "Dictionary cross_links → Pixiv",
+                ));
             }
         }
         if let Ok(hits) = dict.search("pixiv", None, bare, "zh_CN", 5) {
@@ -393,7 +396,10 @@ fn lookup_dict_mapped_token(
         && let Some(first) = links.first()
         && !first.target_canonical.is_empty()
     {
-        return Some((first.target_canonical.clone(), "Dictionary cross_links → 站点标签"));
+        return Some((
+            first.target_canonical.clone(),
+            "Dictionary cross_links → 站点标签",
+        ));
     }
     None
 }
@@ -452,7 +458,8 @@ pub fn map_query_for_source_with_dict(
 
         if is_pixiv {
             if let Some(d) = dict
-                && let Some((mapped, note)) = lookup_dict_mapped_token(d, bare, &norm, source_id, true)
+                && let Some((mapped, note)) =
+                    lookup_dict_mapped_token(d, bare, &norm, source_id, true)
             {
                 mapped_tokens.push(mapped.clone());
                 translated_count += 1;
@@ -475,14 +482,10 @@ pub fn map_query_for_source_with_dict(
                 }));
             }
         } else {
-            let dict_hit = dict
-                .and_then(|d| lookup_dict_mapped_token(d, bare, &norm, source_id, false));
+            let dict_hit =
+                dict.and_then(|d| lookup_dict_mapped_token(d, bare, &norm, source_id, false));
             if let Some((booru, note)) = dict_hit {
-                let final_tok = if negated {
-                    format!("-{booru}")
-                } else {
-                    booru
-                };
+                let final_tok = if negated { format!("-{booru}") } else { booru };
                 mapped_tokens.push(final_tok.clone());
                 translated_count += 1;
                 mappings.push(json!({ "originalTag": raw, "mappedTag": final_tok, "status": "TRANSLATED_MAPPING", "note": note }));

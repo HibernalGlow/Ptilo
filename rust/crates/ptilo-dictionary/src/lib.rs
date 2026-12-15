@@ -21,15 +21,13 @@ mod sync_state;
 #[cfg(test)]
 mod tests;
 
+pub use cross_site::{CrossSiteBuildReport, CrossSiteLinkCard, CrossSiteResolution};
 pub use importer::ImportOptions;
 pub use manifest::{DictionaryManifest, SiteManifestEntry, SiteVersionEntry};
 pub use models::{
     CrossLinkRecord, DictionaryStatusReport, ImportFormat, ImportReport, ObservedArchiveTagRecord,
-    canonical_category_token, normalize_category_tokens,
     RemoteTagItemResult, RemoteTagItemStatus, RemoteTagResolutionMode, RemoteTagResolutionReport,
     ResolvedTagCard, TagTranslationEntry, TranslationSource, UserAliasRecord, UserOverrideRecord,
-};
-pub use cross_site::{
-    CrossSiteBuildReport, CrossSiteLinkCard, CrossSiteResolution,
+    canonical_category_token, normalize_category_tokens,
 };
 pub use store::{DictionaryError, DictionaryStore, normalize_site_scope};

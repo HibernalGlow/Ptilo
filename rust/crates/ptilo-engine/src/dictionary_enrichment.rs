@@ -4,7 +4,9 @@ use serde_json::{Value, json};
 use venire_translation_core::{Provider, Request as TranslationRequest, Translator};
 
 use crate::dictionary_rpc::map_dict_error;
-use crate::external_sites::{ExternalPostItem, ExternalSiteCredentials, ExternalSiteEngine, build_http_client};
+use crate::external_sites::{
+    ExternalPostItem, ExternalSiteCredentials, ExternalSiteEngine, build_http_client,
+};
 use crate::service::VendorPixivService;
 
 fn opt_str<'a>(params: &'a Value, key: &str) -> Option<&'a str> {
@@ -39,7 +41,12 @@ pub(crate) fn record_pixiv_illust_tags(
     };
     for tag in tags {
         let name = tag.name.trim();
-        let Some(tr) = tag.translated_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(tr) = tag
+            .translated_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
         if !name.is_empty() {
@@ -67,7 +74,12 @@ pub(crate) fn record_pixiv_value_tags(dict: &DictionaryStore, items: &[Value]) {
             continue;
         };
         for detail in details {
-            let Some(name) = detail.get("name").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            let Some(name) = detail
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
                 continue;
             };
             let Some(tr) = detail
@@ -262,7 +274,11 @@ async fn lookup_pixiv_web_tag_info(
     };
     let zh = entry.get("zh").and_then(Value::as_str).unwrap_or("").trim();
     let en = entry.get("en").and_then(Value::as_str).unwrap_or("").trim();
-    let romaji = entry.get("romaji").and_then(Value::as_str).unwrap_or("").trim();
+    let romaji = entry
+        .get("romaji")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
     if zh.is_empty() && en.is_empty() {
         return false;
     }
@@ -332,9 +348,14 @@ pub(crate) async fn translate_batch_with_enrichment(
         let mut resolved_online = false;
         if allow_online && ns == "pixiv" {
             online_used = true;
-            resolved_online =
-                lookup_pixiv_web_tag_info(&service.local.dictionary, &web_base, tag, locale, &proxy)
-                    .await;
+            resolved_online = lookup_pixiv_web_tag_info(
+                &service.local.dictionary,
+                &web_base,
+                tag,
+                locale,
+                &proxy,
+            )
+            .await;
         }
         if !resolved_online {
             missing_after_online.push(tag.clone());
@@ -385,7 +406,10 @@ pub(crate) async fn translate_batch_with_enrichment(
     }
 
     // Also inspect Pawchive health or credentials unused suppression
-    let _ = (ExternalSiteEngine::Pawchive, ExternalSiteCredentials::default());
+    let _ = (
+        ExternalSiteEngine::Pawchive,
+        ExternalSiteCredentials::default(),
+    );
 
     let final_cards = service
         .local

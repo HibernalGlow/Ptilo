@@ -5,9 +5,9 @@ use std::path::Path;
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 
-pub use crate::parsers::ImportOptions;
 use crate::manifest::{SiteManifestEntry, SiteVersionEntry, save_manifest_atomic, sha256_file};
 use crate::models::{ImportFormat, ImportReport};
+pub use crate::parsers::ImportOptions;
 use crate::parsers::{
     ExtractedTagRow, extract_from_jsonl, extract_from_po, extract_from_sqlite, is_safe_ident,
     load_active_rows_for_merge, sanitize_revision,
@@ -57,7 +57,9 @@ pub(crate) fn import_public_dictionary_file(
             crate::parsers::for_each_danbooru_alias_row(source_path, |alias, canonical| {
                 let row = by_canonical
                     .entry(canonical.to_string())
-                    .or_insert_with(|| ExtractedTagRow::new(canonical.to_string(), canonical.to_string()));
+                    .or_insert_with(|| {
+                        ExtractedTagRow::new(canonical.to_string(), canonical.to_string())
+                    });
                 row.aliases.insert(alias.to_string());
                 Ok(())
             })?;
@@ -126,29 +128,29 @@ pub(crate) fn import_public_dictionary_file(
             }
             base.into_values().collect()
         } else {
-        for patch in extracted {
-            let entry = base.entry(patch.raw_tag.clone()).or_insert_with(|| {
-                ExtractedTagRow::new(patch.raw_tag.clone(), patch.canonical_tag.clone())
-            });
-            if !patch.canonical_tag.is_empty() {
-                entry.canonical_tag = patch.canonical_tag;
+            for patch in extracted {
+                let entry = base.entry(patch.raw_tag.clone()).or_insert_with(|| {
+                    ExtractedTagRow::new(patch.raw_tag.clone(), patch.canonical_tag.clone())
+                });
+                if !patch.canonical_tag.is_empty() {
+                    entry.canonical_tag = patch.canonical_tag;
+                }
+                if !patch.category.is_empty() {
+                    entry.category = patch.category;
+                }
+                entry.post_count = entry.post_count.max(patch.post_count);
+                if !patch.description.is_empty() {
+                    entry.description = patch.description;
+                }
+                if !patch.en_name.is_empty() {
+                    entry.en_name = patch.en_name;
+                }
+                entry.aliases.extend(patch.aliases);
+                for tr in patch.translations.into_values() {
+                    entry.insert_translation(tr);
+                }
             }
-            if !patch.category.is_empty() {
-                entry.category = patch.category;
-            }
-            entry.post_count = entry.post_count.max(patch.post_count);
-            if !patch.description.is_empty() {
-                entry.description = patch.description;
-            }
-            if !patch.en_name.is_empty() {
-                entry.en_name = patch.en_name;
-            }
-            entry.aliases.extend(patch.aliases);
-            for tr in patch.translations.into_values() {
-                entry.insert_translation(tr);
-            }
-        }
-        base.into_values().collect()
+            base.into_values().collect()
         }
     } else {
         extracted

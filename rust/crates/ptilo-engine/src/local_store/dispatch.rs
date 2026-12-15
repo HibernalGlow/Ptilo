@@ -20,9 +20,7 @@ impl LocalEngine {
         {
             return Ok(Some(dict_res));
         }
-        if let Some(bm_res) =
-            crate::unified_bookmarks::try_dispatch_local(self, method, params)?
-        {
+        if let Some(bm_res) = crate::unified_bookmarks::try_dispatch_local(self, method, params)? {
             return Ok(Some(bm_res));
         }
         if let Some(ops_res) = crate::agent_ops::try_dispatch_local(self, method, params)? {
@@ -86,10 +84,7 @@ impl LocalEngine {
                 if method == "mirror.upsert_batch"
                     && let Some(items) = params.get("items").and_then(Value::as_array)
                 {
-                    crate::dictionary_enrichment::record_pixiv_value_tags(
-                        &self.dictionary,
-                        items,
-                    );
+                    crate::dictionary_enrichment::record_pixiv_value_tags(&self.dictionary, items);
                 }
                 return Ok(Some(bm));
             }

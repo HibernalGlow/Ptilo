@@ -20,16 +20,12 @@ pub(crate) async fn call_service(
             .build()
             .map_err(|e| CliError::Internal(format!("创建异步运行时失败: {e}")))?;
         rt.block_on(async move {
-            let local = ptilo_engine::LocalEngine::open_with_paths(
-                &db_path,
-                &dict_dir,
-                &user_db,
-                &ops_db,
-            )
-            .map_err(|e| CliError::Backend {
-                backend: "ptilo-engine",
-                message: e.to_string(),
-            })?;
+            let local =
+                ptilo_engine::LocalEngine::open_with_paths(&db_path, &dict_dir, &user_db, &ops_db)
+                    .map_err(|e| CliError::Backend {
+                        backend: "ptilo-engine",
+                        message: e.to_string(),
+                    })?;
             let svc = ptilo_engine::VendorPixivService::with_local_engine(local);
             svc.dispatch_json(method, &params)
                 .await
@@ -49,7 +45,12 @@ pub struct PtiloTagsLookupHandler;
 const TAGS_LOOKUP_ARGS: &[ArgSpec] = &[
     ArgSpec::positional("tag", "要查询的标签/别名/译名", ArgKind::String),
     ArgSpec::option("site", "site", "站点命名空间", ArgKind::String).with_default("pixiv"),
-    ArgSpec::option("service", "service", "可选 Archive 服务名（如 fanbox/patreon）", ArgKind::String),
+    ArgSpec::option(
+        "service",
+        "service",
+        "可选 Archive 服务名（如 fanbox/patreon）",
+        ArgKind::String,
+    ),
     ArgSpec::option("locale", "locale", "目标语言", ArgKind::String).with_default("zh_CN"),
 ];
 
@@ -68,7 +69,12 @@ impl CommandHandler for PtiloTagsLookupHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "tags.lookup", input).await
     }
 }
@@ -76,7 +82,11 @@ impl CommandHandler for PtiloTagsLookupHandler {
 // ── 2. `tags search` ──
 pub struct PtiloTagsSearchHandler;
 const TAGS_SEARCH_ARGS: &[ArgSpec] = &[
-    ArgSpec::positional("query", "检索关键词（支持 FTS5 与中文/英文/别名模糊检索）", ArgKind::String),
+    ArgSpec::positional(
+        "query",
+        "检索关键词（支持 FTS5 与中文/英文/别名模糊检索）",
+        ArgKind::String,
+    ),
     ArgSpec::option("site", "site", "站点命名空间", ArgKind::String).with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
     ArgSpec::option("locale", "locale", "目标语言", ArgKind::String).with_default("zh_CN"),
@@ -98,7 +108,12 @@ impl CommandHandler for PtiloTagsSearchHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "tags.search", input).await
     }
 }
@@ -108,12 +123,37 @@ pub struct PtiloTagsTranslateHandler;
 const TAGS_TRANSLATE_ARGS: &[ArgSpec] = &[
     ArgSpec::option("site", "site", "站点命名空间", ArgKind::String).with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
-    ArgSpec::option("tags", "tag", "待翻译标签（可重复多次 --tag）", ArgKind::StringList),
+    ArgSpec::option(
+        "tags",
+        "tag",
+        "待翻译标签（可重复多次 --tag）",
+        ArgKind::StringList,
+    ),
     ArgSpec::option("locale", "locale", "目标语言", ArgKind::String).with_default("zh_CN"),
-    ArgSpec::option("allowOnlineLookup", "allow-online", "显式允许在线查询站点原生翻译", ArgKind::Boolean),
-    ArgSpec::option("allowLlmFallback", "allow-llm", "显式允许 LLM 兜底翻译（最低优先级）", ArgKind::Boolean),
-    ArgSpec::option("pixivWebBaseUrl", "pixiv-web-base-url", "可选：覆盖 Pixiv Web 基址", ArgKind::String),
-    ArgSpec::option("llmProvider", "llm-provider", "可选：LLM 提供方配置 JSON", ArgKind::Json),
+    ArgSpec::option(
+        "allowOnlineLookup",
+        "allow-online",
+        "显式允许在线查询站点原生翻译",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "allowLlmFallback",
+        "allow-llm",
+        "显式允许 LLM 兜底翻译（最低优先级）",
+        ArgKind::Boolean,
+    ),
+    ArgSpec::option(
+        "pixivWebBaseUrl",
+        "pixiv-web-base-url",
+        "可选：覆盖 Pixiv Web 基址",
+        ArgKind::String,
+    ),
+    ArgSpec::option(
+        "llmProvider",
+        "llm-provider",
+        "可选：LLM 提供方配置 JSON",
+        ArgKind::Json,
+    ),
 ];
 
 #[async_trait]
@@ -131,8 +171,17 @@ impl CommandHandler for PtiloTagsTranslateHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
-        if input.get("tags").and_then(Value::as_array).is_none_or(Vec::is_empty) {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
+        if input
+            .get("tags")
+            .and_then(Value::as_array)
+            .is_none_or(Vec::is_empty)
+        {
             return Err(CliError::InvalidArgument("至少提供一个 --tag".into()));
         }
         call_service(ctx, "tags.translate_batch", input).await
@@ -144,9 +193,19 @@ pub struct PtiloTagsResolveHandler;
 const TAGS_RESOLVE_ARGS: &[ArgSpec] = &[
     ArgSpec::option("site", "site", "站点命名空间", ArgKind::String).with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
-    ArgSpec::option("tags", "tag", "待校验标签（可重复 --tag）", ArgKind::StringList),
-    ArgSpec::option("mode", "mode", "解析策略（strict_raw/resolve_to_canonical/allow_display_for_pixiv_bookmarks）", ArgKind::String)
-        .with_default("strict_raw"),
+    ArgSpec::option(
+        "tags",
+        "tag",
+        "待校验标签（可重复 --tag）",
+        ArgKind::StringList,
+    ),
+    ArgSpec::option(
+        "mode",
+        "mode",
+        "解析策略（strict_raw/resolve_to_canonical/allow_display_for_pixiv_bookmarks）",
+        ArgKind::String,
+    )
+    .with_default("strict_raw"),
     ArgSpec::option("locale", "locale", "语言", ArgKind::String).with_default("zh_CN"),
 ];
 
@@ -165,8 +224,17 @@ impl CommandHandler for PtiloTagsResolveHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
-        if input.get("tags").and_then(Value::as_array).is_none_or(Vec::is_empty) {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
+        if input
+            .get("tags")
+            .and_then(Value::as_array)
+            .is_none_or(Vec::is_empty)
+        {
             return Err(CliError::InvalidArgument("至少提供一个 --tag".into()));
         }
         call_service(ctx, "tags.resolve_for_remote", input).await
@@ -181,7 +249,12 @@ const TAGS_OVERRIDE_SET_ARGS: &[ArgSpec] = &[
     ArgSpec::option("site", "site", "站点命名空间", ArgKind::String).with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
     ArgSpec::option("locale", "locale", "语言", ArgKind::String).with_default("zh_CN"),
-    ArgSpec::option("isLocked", "locked", "锁定最高优先级（100）", ArgKind::Boolean),
+    ArgSpec::option(
+        "isLocked",
+        "locked",
+        "锁定最高优先级（100）",
+        ArgKind::Boolean,
+    ),
     ArgSpec::option("note", "note", "修订说明", ArgKind::String),
 ];
 
@@ -200,7 +273,12 @@ impl CommandHandler for PtiloTagsOverrideSetHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "dictionary.override.set", input).await
     }
 }
@@ -228,7 +306,12 @@ impl CommandHandler for PtiloTagsOverrideDeleteHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "dictionary.override.delete", input).await
     }
 }
@@ -255,7 +338,12 @@ impl CommandHandler for PtiloTagsOverrideListHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "dictionary.override.list", input).await
     }
 }
@@ -285,7 +373,12 @@ impl CommandHandler for PtiloTagsAliasAddHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "dictionary.alias.add", input).await
     }
 }
@@ -313,7 +406,12 @@ impl CommandHandler for PtiloTagsAliasDeleteHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "dictionary.alias.delete", input).await
     }
 }
@@ -324,7 +422,12 @@ const TAGS_CORRESPOND_ARGS: &[ArgSpec] = &[
     ArgSpec::option("site", "site", "站点命名空间", ArgKind::String).with_default("pixiv"),
     ArgSpec::option("service", "service", "可选 Archive 服务名", ArgKind::String),
     ArgSpec::option("locale", "locale", "目标语言", ArgKind::String).with_default("zh_CN"),
-    ArgSpec::option("target", "target", "目标站点（可重复；缺省使用映射层全部站点）", ArgKind::StringList),
+    ArgSpec::option(
+        "target",
+        "target",
+        "目标站点（可重复；缺省使用映射层全部站点）",
+        ArgKind::StringList,
+    ),
 ];
 
 #[async_trait]
@@ -342,7 +445,12 @@ impl CommandHandler for PtiloTagsCorrespondHandler {
         }
     }
 
-    async fn execute(&self, ctx: &RuntimeContext, input: Value, _sink: &dyn OutputSink) -> CliResult<Value> {
+    async fn execute(
+        &self,
+        ctx: &RuntimeContext,
+        input: Value,
+        _sink: &dyn OutputSink,
+    ) -> CliResult<Value> {
         call_service(ctx, "tags.correspond", input).await
     }
 }

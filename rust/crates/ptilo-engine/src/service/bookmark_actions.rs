@@ -32,7 +32,8 @@ impl VendorPixivService {
                 self.call_with_refresh(async move |api| {
                     let tag_refs: Vec<&str> = tags_cloned.iter().map(String::as_str).collect();
                     let arg = (!tag_refs.is_empty()).then_some(tag_refs.as_slice());
-                    api.illust_bookmark_add(illust_id, Some(restrict), arg).await
+                    api.illust_bookmark_add(illust_id, Some(restrict), arg)
+                        .await
                 })
                 .await?;
                 // Preserve the visible work immediately, including before the next head scan.
@@ -284,8 +285,13 @@ impl VendorPixivService {
                             .user_id()
                             .await
                             .ok_or_else(|| PixivError::Auth("not authenticated".into()))?;
-                        api.user_bookmarks_illust(uid, Some(restrict), page_cursor, Some(&tag_owned))
-                            .await
+                        api.user_bookmarks_illust(
+                            uid,
+                            Some(restrict),
+                            page_cursor,
+                            Some(&tag_owned),
+                        )
+                        .await
                     })
                     .await?;
                 let data = unwrap_api_data(resp, "bookmark.tag.scan")?;

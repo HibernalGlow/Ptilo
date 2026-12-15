@@ -16,7 +16,10 @@ struct ScriptedHttp {
 
 async fn spawn_server(
     steps: Vec<ScriptedHttp>,
-) -> (String, tokio::task::JoinHandle<Vec<(String, String, String)>>) {
+) -> (
+    String,
+    tokio::task::JoinHandle<Vec<(String, String, String)>>,
+) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = tokio::spawn(async move {
@@ -69,7 +72,8 @@ async fn spawn_server(
 }
 
 #[tokio::test]
-async fn plan_blocks_chinese_and_ambiguous_tags_and_enforces_confirmation_hash_ttl_and_idempotency() {
+async fn plan_blocks_chinese_and_ambiguous_tags_and_enforces_confirmation_hash_ttl_and_idempotency()
+{
     let tmp = tempdir().unwrap();
     let po_path = tmp.path().join("pixiv_ambig.jsonl");
     std::fs::write(
@@ -134,7 +138,10 @@ async fn plan_blocks_chinese_and_ambiguous_tags_and_enforces_confirmation_hash_t
         .await
         .unwrap();
     assert_eq!(ambig_plan["data"]["unresolvedCount"], 1);
-    assert_eq!(ambig_plan["data"]["items"][0]["resolutionStatus"], "AMBIGUOUS");
+    assert_eq!(
+        ambig_plan["data"]["items"][0]["resolutionStatus"],
+        "AMBIGUOUS"
+    );
 
     // 3. Valid local_tags plan checks confirmedByUser & planHash mismatch
     let ok_plan = svc

@@ -97,10 +97,7 @@ pub(crate) fn sanitize_revision(raw: Option<&str>) -> String {
 }
 
 pub(crate) fn is_safe_ident(ident: &str) -> bool {
-    !ident.is_empty()
-        && ident
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    !ident.is_empty() && ident.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 fn open_untrusted_sqlite_readonly(path: &Path) -> Result<Connection, DictionaryError> {
@@ -149,9 +146,7 @@ fn open_untrusted_sqlite_readonly(path: &Path) -> Result<Connection, DictionaryE
     Ok(conn)
 }
 
-fn inspect_source_tables(
-    conn: &Connection,
-) -> Result<Vec<(String, Vec<String>)>, DictionaryError> {
+fn inspect_source_tables(conn: &Connection) -> Result<Vec<(String, Vec<String>)>, DictionaryError> {
     let mut stmt = conn.prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
     )?;
@@ -448,16 +443,31 @@ pub(crate) fn extract_from_jsonl(
         if !canon.is_empty() {
             entry.canonical_tag = canon;
         }
-        if let Some(cat) = item.category.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(cat) = item
+            .category
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             entry.category = cat.to_string();
         }
         if let Some(cnt) = item.post_count {
             entry.post_count = entry.post_count.max(cnt);
         }
-        if let Some(desc) = item.description.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(desc) = item
+            .description
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             entry.description = desc.to_string();
         }
-        if let Some(en) = item.en_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(en) = item
+            .en_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             entry.en_name = en.to_string();
         }
         if let Some(aliases) = item.aliases {
@@ -478,9 +488,8 @@ pub(crate) fn extract_from_jsonl(
         }
         if let Some(trs) = item.translations {
             for tr in trs {
-                let src = TranslationSource::from_str_lossy(
-                    tr.source.as_deref().unwrap_or(source_label),
-                );
+                let src =
+                    TranslationSource::from_str_lossy(tr.source.as_deref().unwrap_or(source_label));
                 entry.insert_translation(TagTranslationEntry {
                     display_name: tr.display_name.trim().to_string(),
                     locale: tr
@@ -720,7 +729,6 @@ pub(crate) fn load_active_rows_for_merge(
     Ok(out)
 }
 
-
 /// Streams a Danbooru wiki-page CSV dump (`deepghs/danbooru_wikis_full`).
 ///
 /// Columns used: `title`, `other_names` (JSON array string), `is_deleted`.
@@ -748,13 +756,15 @@ pub(crate) fn for_each_danbooru_wiki_row(
         .ok_or_else(|| {
             DictionaryError::InvalidData("wiki CSV missing 'other_names' column".into())
         })?;
-    let deleted_idx = headers.iter().position(|h| h.eq_ignore_ascii_case("is_deleted"));
+    let deleted_idx = headers
+        .iter()
+        .position(|h| h.eq_ignore_ascii_case("is_deleted"));
 
     let mut pages = 0usize;
     let mut names_total = 0usize;
     for record in reader.records() {
-        let record =
-            record.map_err(|e| DictionaryError::InvalidData(format!("wiki CSV row failed: {e}")))?;
+        let record = record
+            .map_err(|e| DictionaryError::InvalidData(format!("wiki CSV row failed: {e}")))?;
         if let Some(idx) = deleted_idx {
             if let Some(flag) = record.get(idx) {
                 let flag = flag.trim();
@@ -818,12 +828,14 @@ pub(crate) fn for_each_danbooru_alias_row(
         .ok_or_else(|| {
             DictionaryError::InvalidData("alias CSV missing 'consequent_name' column".into())
         })?;
-    let status_idx = headers.iter().position(|h| h.eq_ignore_ascii_case("status"));
+    let status_idx = headers
+        .iter()
+        .position(|h| h.eq_ignore_ascii_case("status"));
 
     let mut count = 0usize;
     for record in reader.records() {
-        let record =
-            record.map_err(|e| DictionaryError::InvalidData(format!("alias CSV row failed: {e}")))?;
+        let record = record
+            .map_err(|e| DictionaryError::InvalidData(format!("alias CSV row failed: {e}")))?;
         if let Some(idx) = status_idx {
             let status = record.get(idx).map(str::trim).unwrap_or("");
             if !status.is_empty() && !status.eq_ignore_ascii_case("active") {

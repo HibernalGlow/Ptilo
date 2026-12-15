@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use ptilo_contracts::PtiloError;
-use ptilo_storage::{
-    KeepFlagRow, ReactionSubject, SqliteKeepRepository, SqliteReactionRepository,
-};
+use ptilo_storage::{KeepFlagRow, ReactionSubject, SqliteKeepRepository, SqliteReactionRepository};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -40,7 +38,11 @@ fn ensure_undo_meta_table(conn: &Connection) -> Result<(), PtiloError> {
     .map_err(sql_err)
 }
 
-fn save_undo_bundle(conn: &Connection, bundle: &UndoBundle, now_ms: i64) -> Result<String, PtiloError> {
+fn save_undo_bundle(
+    conn: &Connection,
+    bundle: &UndoBundle,
+    now_ms: i64,
+) -> Result<String, PtiloError> {
     ensure_undo_meta_table(conn)?;
     let token = next_uid("undo", now_ms);
     let key = format!("reaction_undo:{token}");
@@ -78,7 +80,10 @@ fn save_undo_bundle(conn: &Connection, bundle: &UndoBundle, now_ms: i64) -> Resu
         stale.sort_by_key(|(ts, _)| *ts);
         let remove_count = stale.len().saturating_sub(MAX_UNDO_SNAPSHOTS);
         for (_, old_key) in stale.into_iter().take(remove_count) {
-            let _ = conn.execute("DELETE FROM freya_storage_meta WHERE key = ?1;", params![old_key]);
+            let _ = conn.execute(
+                "DELETE FROM freya_storage_meta WHERE key = ?1;",
+                params![old_key],
+            );
         }
     }
     Ok(token)
@@ -350,7 +355,15 @@ pub fn handle_toggle(conn: &Connection, params: &Value, now_ms: i64) -> Result<V
     match (subject, art_parts) {
         (ReactionSubject::Artwork, Some((sid, nid))) => {
             let (snapshot, next_emojis, is_kept, explicit_keep, auto_entered, auto_exited) =
-                apply_artwork_set_internal(conn, account_id, &sid, &nid, &key, &next_target, now_ms)?;
+                apply_artwork_set_internal(
+                    conn,
+                    account_id,
+                    &sid,
+                    &nid,
+                    &key,
+                    &next_target,
+                    now_ms,
+                )?;
             let undo_token = save_undo_bundle(
                 conn,
                 &UndoBundle {
@@ -417,7 +430,15 @@ pub fn handle_set(conn: &Connection, params: &Value, now_ms: i64) -> Result<Valu
     match (subject, art_parts) {
         (ReactionSubject::Artwork, Some((sid, nid))) => {
             let (snapshot, next_emojis, is_kept, explicit_keep, auto_entered, auto_exited) =
-                apply_artwork_set_internal(conn, account_id, &sid, &nid, &key, &target_ids, now_ms)?;
+                apply_artwork_set_internal(
+                    conn,
+                    account_id,
+                    &sid,
+                    &nid,
+                    &key,
+                    &target_ids,
+                    now_ms,
+                )?;
             let undo_token = save_undo_bundle(
                 conn,
                 &UndoBundle {
@@ -512,13 +533,7 @@ pub fn handle_batch_apply(
                 next.retain(|x| !remove_set.contains(x.as_str()));
                 let (snapshot, final_ids, is_kept, explicit_keep, _, _) =
                     apply_artwork_set_internal(
-                        conn,
-                        account_id,
-                        &sid,
-                        &nid,
-                        &canonical,
-                        &next,
-                        now_ms,
+                        conn, account_id, &sid, &nid, &canonical, &next, now_ms,
                     )?;
                 snapshots.push(snapshot);
                 results.push(json!({
@@ -654,8 +669,11 @@ pub fn handle_undo(conn: &Connection, params: &Value, now_ms: i64) -> Result<Val
     let bundle: UndoBundle = serde_json::from_str(&payload).map_err(|e| PtiloError::Internal {
         message: e.to_string(),
     })?;
-    conn.execute("DELETE FROM freya_storage_meta WHERE key = ?1;", params![meta_key])
-        .map_err(sql_err)?;
+    conn.execute(
+        "DELETE FROM freya_storage_meta WHERE key = ?1;",
+        params![meta_key],
+    )
+    .map_err(sql_err)?;
 
     let repo = SqliteReactionRepository::new(conn);
     let mut restored_items = Vec::new();
@@ -674,14 +692,7 @@ pub fn handle_undo(conn: &Connection, params: &Value, now_ms: i64) -> Result<Val
         if subject == ReactionSubject::Artwork
             && let (Some(sid), Some(nid)) = (snap.source_id.as_deref(), snap.native_id.as_deref())
         {
-            set_keep_row(
-                conn,
-                snap.account_id,
-                sid,
-                nid,
-                snap.previous_kept,
-                now_ms,
-            )?;
+            set_keep_row(conn, snap.account_id, sid, nid, snap.previous_kept, now_ms)?;
             repo.upsert_keep_flag(&KeepFlagRow {
                 account_id: snap.account_id,
                 source_id: sid.to_string(),
@@ -726,7 +737,11 @@ pub fn handle_keep_vault_summary(conn: &Connection, params: &Value) -> Result<Va
             .map_err(sql_err)?;
         let rows = stmt
             .query_map(params![account_id], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?))
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
             })
             .map_err(sql_err)?;
         for r in rows {
@@ -866,8 +881,14 @@ pub fn sync_keep_toggle(
         return Ok((true, true));
     }
     if active.is_empty() || clear_reactions {
-        let still_kept =
-            sync_keep_remove(conn, account_id, source_id, native_id, clear_reactions, now_ms)?;
+        let still_kept = sync_keep_remove(
+            conn,
+            account_id,
+            source_id,
+            native_id,
+            clear_reactions,
+            now_ms,
+        )?;
         return Ok((still_kept, false));
     }
     let next_explicit = !explicit_keep;

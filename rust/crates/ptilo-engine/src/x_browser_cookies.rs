@@ -377,7 +377,10 @@ mod macos {
         let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
             return map;
         };
-        if let Some(cache) = val.pointer("/profile/info_cache").and_then(|v| v.as_object()) {
+        if let Some(cache) = val
+            .pointer("/profile/info_cache")
+            .and_then(|v| v.as_object())
+        {
             for (dir, info) in cache {
                 if let Some(name) = info.get("name").and_then(|v| v.as_str()) {
                     map.insert(dir.clone(), name.to_owned());
@@ -757,12 +760,9 @@ mod macos {
                  INSERT INTO moz_cookies VALUES ('.example.com', 'other', 'ignored_12345', 300);",
             )
             .unwrap();
-            let found = extract_from_firefox_sqlite(
-                &db,
-                &[".x.com", "x.com"],
-                &["auth_token", "ct0"],
-            )
-            .unwrap();
+            let found =
+                extract_from_firefox_sqlite(&db, &[".x.com", "x.com"], &["auth_token", "ct0"])
+                    .unwrap();
             assert_eq!(found.len(), 2);
             assert_eq!(found[0].name, "auth_token");
             assert_eq!(&*found[0].value, "ff_auth_token_12345");

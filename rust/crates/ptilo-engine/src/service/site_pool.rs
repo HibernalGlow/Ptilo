@@ -22,7 +22,8 @@ impl VendorPixivService {
         ) {
             return self.dispatch_bookmark(method, params).await;
         }
-        if let Some(res) = crate::unified_bookmarks::try_dispatch_async(self, method, params).await {
+        if let Some(res) = crate::unified_bookmarks::try_dispatch_async(self, method, params).await
+        {
             return res;
         }
         if let Some(res) = crate::agent_ops::try_dispatch_async(self, method, params).await {

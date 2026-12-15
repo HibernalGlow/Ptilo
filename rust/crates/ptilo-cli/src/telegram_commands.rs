@@ -89,7 +89,9 @@ async fn call_telegram(
 fn prompt_stderr(prompt: &str, trim_all: bool) -> CliResult<String> {
     let mut stderr = io::stderr();
     write!(stderr, "{prompt}").map_err(|e| CliError::Internal(e.to_string()))?;
-    stderr.flush().map_err(|e| CliError::Internal(e.to_string()))?;
+    stderr
+        .flush()
+        .map_err(|e| CliError::Internal(e.to_string()))?;
     let mut line = String::new();
     io::stdin()
         .read_line(&mut line)
@@ -283,9 +285,14 @@ const TELEGRAM_CHATS_ARGS: &[ArgSpec] = &[
         "可选：按名称/用户名搜索会话（省略则列出最近会话）",
         ArgKind::String,
     ),
-    ArgSpec::option("limit", "limit", "最大返回条数（1..=100）", ArgKind::Integer)
-        .with_short('n')
-        .with_default("20"),
+    ArgSpec::option(
+        "limit",
+        "limit",
+        "最大返回条数（1..=100）",
+        ArgKind::Integer,
+    )
+    .with_short('n')
+    .with_default("20"),
 ];
 
 #[async_trait]
@@ -332,10 +339,20 @@ impl CommandHandler for PtiloTelegramChatsHandler {
 pub struct PtiloTelegramSearchHandler;
 const TELEGRAM_SEARCH_ARGS: &[ArgSpec] = &[
     ArgSpec::positional("query", "消息检索关键词", ArgKind::String),
-    ArgSpec::option("chatId", "chat-id", "可选：限定在某个会话 ID 内搜索", ArgKind::Integer),
-    ArgSpec::option("limit", "limit", "最大返回条数（1..=100）", ArgKind::Integer)
-        .with_short('n')
-        .with_default("20"),
+    ArgSpec::option(
+        "chatId",
+        "chat-id",
+        "可选：限定在某个会话 ID 内搜索",
+        ArgKind::Integer,
+    ),
+    ArgSpec::option(
+        "limit",
+        "limit",
+        "最大返回条数（1..=100）",
+        ArgKind::Integer,
+    )
+    .with_short('n')
+    .with_default("20"),
 ];
 
 #[async_trait]
@@ -387,9 +404,14 @@ const TELEGRAM_HISTORY_ARGS: &[ArgSpec] = &[
         "分页游标：返回该消息 ID 之前的历史",
         ArgKind::Integer,
     ),
-    ArgSpec::option("limit", "limit", "最大返回条数（1..=100）", ArgKind::Integer)
-        .with_short('n')
-        .with_default("20"),
+    ArgSpec::option(
+        "limit",
+        "limit",
+        "最大返回条数（1..=100）",
+        ArgKind::Integer,
+    )
+    .with_short('n')
+    .with_default("20"),
 ];
 
 #[async_trait]

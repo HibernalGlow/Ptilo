@@ -210,65 +210,66 @@ pub fn merge_emoji_reactions_three_way(
         return (None, 0, 0, 0);
     }
 
-    let merge_rows =
-        |field: &str, key_fn: &dyn Fn(&Value) -> Option<String>| -> (Vec<Value>, usize, usize, usize) {
-            let to_map = |src: Option<&Value>| -> BTreeMap<String, Value> {
-                let mut map = BTreeMap::new();
-                if let Some(rows) = src.and_then(|v| v.get(field)).and_then(Value::as_array) {
-                    for row in rows {
-                        if let Some(k) = key_fn(row) {
-                            map.insert(k, row.clone());
-                        }
+    let merge_rows = |field: &str,
+                      key_fn: &dyn Fn(&Value) -> Option<String>|
+     -> (Vec<Value>, usize, usize, usize) {
+        let to_map = |src: Option<&Value>| -> BTreeMap<String, Value> {
+            let mut map = BTreeMap::new();
+            if let Some(rows) = src.and_then(|v| v.get(field)).and_then(Value::as_array) {
+                for row in rows {
+                    if let Some(k) = key_fn(row) {
+                        map.insert(k, row.clone());
                     }
                 }
-                map
-            };
-            let lm = to_map(local);
-            let rm = to_map(remote);
-            let mut keys = BTreeSet::new();
-            keys.extend(lm.keys().cloned());
-            keys.extend(rm.keys().cloned());
-            let mut out = Vec::new();
-            let (mut lc, mut rc, mut conflicts) = (0usize, 0usize, 0usize);
-            for key in keys {
-                match (lm.get(&key), rm.get(&key)) {
-                    (Some(l), Some(r)) if l == r => out.push(l.clone()),
-                    (Some(l), Some(r)) => {
-                        let ls = l
-                            .get("updatedAt")
-                            .or_else(|| l.get("createdAt"))
-                            .and_then(Value::as_i64)
-                            .unwrap_or(0);
-                        let rs = r
-                            .get("updatedAt")
-                            .or_else(|| r.get("createdAt"))
-                            .and_then(Value::as_i64)
-                            .unwrap_or(0);
-                        let choose_remote = if rs != ls { rs > ls } else { remote_preferred };
-                        if rs == ls {
-                            conflicts += 1;
-                        }
-                        if choose_remote {
-                            rc += 1;
-                            out.push(r.clone());
-                        } else {
-                            lc += 1;
-                            out.push(l.clone());
-                        }
+            }
+            map
+        };
+        let lm = to_map(local);
+        let rm = to_map(remote);
+        let mut keys = BTreeSet::new();
+        keys.extend(lm.keys().cloned());
+        keys.extend(rm.keys().cloned());
+        let mut out = Vec::new();
+        let (mut lc, mut rc, mut conflicts) = (0usize, 0usize, 0usize);
+        for key in keys {
+            match (lm.get(&key), rm.get(&key)) {
+                (Some(l), Some(r)) if l == r => out.push(l.clone()),
+                (Some(l), Some(r)) => {
+                    let ls = l
+                        .get("updatedAt")
+                        .or_else(|| l.get("createdAt"))
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
+                    let rs = r
+                        .get("updatedAt")
+                        .or_else(|| r.get("createdAt"))
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0);
+                    let choose_remote = if rs != ls { rs > ls } else { remote_preferred };
+                    if rs == ls {
+                        conflicts += 1;
                     }
-                    (Some(l), None) => {
+                    if choose_remote {
+                        rc += 1;
+                        out.push(r.clone());
+                    } else {
                         lc += 1;
                         out.push(l.clone());
                     }
-                    (None, Some(r)) => {
-                        rc += 1;
-                        out.push(r.clone());
-                    }
-                    (None, None) => {}
                 }
+                (Some(l), None) => {
+                    lc += 1;
+                    out.push(l.clone());
+                }
+                (None, Some(r)) => {
+                    rc += 1;
+                    out.push(r.clone());
+                }
+                (None, None) => {}
             }
-            (out, lc, rc, conflicts)
-        };
+        }
+        (out, lc, rc, conflicts)
+    };
 
     let (emojis, lc1, rc1, c1) = merge_rows("emojis", &|v| {
         v.get("emojiId")

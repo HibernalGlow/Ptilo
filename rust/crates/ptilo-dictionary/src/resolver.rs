@@ -133,20 +133,19 @@ pub(crate) fn resolve_for_remote_with_conn(
                         warning: None,
                         candidates: vec![],
                     },
-                    RemoteTagResolutionMode::AllowDisplayForPixivBookmarks => {
-                        RemoteTagItemResult {
-                            input: raw_input.clone(),
-                            normalized_input: trimmed.to_string(),
-                            status: RemoteTagItemStatus::ResolvedDisplayExplicit,
-                            resolved_tag: Some(trimmed.to_string()),
-                            canonical_tag: Some(card.canonical_tag),
-                            display_name: card.preferred_display.map(|d| d.display_name),
-                            warning: Some(
-                                "explicit display/alias tag allowed only for Pixiv personal bookmarks".into(),
-                            ),
-                            candidates: vec![],
-                        }
-                    }
+                    RemoteTagResolutionMode::AllowDisplayForPixivBookmarks => RemoteTagItemResult {
+                        input: raw_input.clone(),
+                        normalized_input: trimmed.to_string(),
+                        status: RemoteTagItemStatus::ResolvedDisplayExplicit,
+                        resolved_tag: Some(trimmed.to_string()),
+                        canonical_tag: Some(card.canonical_tag),
+                        display_name: card.preferred_display.map(|d| d.display_name),
+                        warning: Some(
+                            "explicit display/alias tag allowed only for Pixiv personal bookmarks"
+                                .into(),
+                        ),
+                        candidates: vec![],
+                    },
                 },
                 _ => {
                     // user_override / online_cache synthesized on raw_tag
@@ -230,7 +229,10 @@ pub(crate) fn resolve_for_remote_with_conn(
                         }
                     }
                 }
-            } else if !is_pixiv && (contains_cjk(trimmed) || (trimmed.contains(' ') && !is_creator_archive_site(ns))) {
+            } else if !is_pixiv
+                && (contains_cjk(trimmed)
+                    || (trimmed.contains(' ') && !is_creator_archive_site(ns)))
+            {
                 // Unknown CJK or ununderscored phrase on Booru/CreatorArchive must never silently leak to remote API.
                 unresolved_count += 1;
                 RemoteTagItemResult {
@@ -255,7 +257,8 @@ pub(crate) fn resolve_for_remote_with_conn(
                     canonical_tag: None,
                     display_name: Some(trimmed.to_string()),
                     warning: Some(
-                        "explicit Pixiv bookmark tag allowed via allow_display_for_pixiv_bookmarks".into(),
+                        "explicit Pixiv bookmark tag allowed via allow_display_for_pixiv_bookmarks"
+                            .into(),
                     ),
                     candidates: vec![],
                 }

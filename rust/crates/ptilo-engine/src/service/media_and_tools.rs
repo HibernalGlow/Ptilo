@@ -1190,17 +1190,17 @@ impl VendorPixivService {
                         credentials: creds.clone(),
                     };
                     let res = crate::external_sites::search_external_site(&req).await?;
-                if matches!(
-                    engine,
-                    crate::external_sites::ExternalSiteEngine::Pawchive
-                        | crate::external_sites::ExternalSiteEngine::CreatorArchive
-                ) {
-                    crate::dictionary_enrichment::record_pawchive_posts(
-                        &self.local.dictionary,
-                        source_id,
-                        &res.items,
-                    );
-                }
+                    if matches!(
+                        engine,
+                        crate::external_sites::ExternalSiteEngine::Pawchive
+                            | crate::external_sites::ExternalSiteEngine::CreatorArchive
+                    ) {
+                        crate::dictionary_enrichment::record_pawchive_posts(
+                            &self.local.dictionary,
+                            source_id,
+                            &res.items,
+                        );
+                    }
                     if res.items.is_empty() {
                         break;
                     }

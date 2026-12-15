@@ -158,13 +158,11 @@ pub(crate) fn create_plan(local: &LocalEngine, params: &Value) -> Result<Value, 
         }
     }
 
-    let raw_mode =
-        opt_str(params, "tagResolutionMode").or_else(|| opt_str(params, "mode"));
-    let mode = RemoteTagResolutionMode::parse(raw_mode).ok_or_else(|| {
-        PtiloError::InvalidArgument {
+    let raw_mode = opt_str(params, "tagResolutionMode").or_else(|| opt_str(params, "mode"));
+    let mode =
+        RemoteTagResolutionMode::parse(raw_mode).ok_or_else(|| PtiloError::InvalidArgument {
             message: format!("unknown tagResolutionMode: {:?}", raw_mode),
-        }
-    })?;
+        })?;
     let locale = opt_str(params, "locale").unwrap_or("zh_CN");
     let ttl_secs = params
         .get("ttlSeconds")
@@ -224,22 +222,13 @@ pub(crate) fn create_plan(local: &LocalEngine, params: &Value) -> Result<Value, 
                         }
                     }
                     let status_label = if bad > 0 {
-                        if amb > 0 {
-                            "AMBIGUOUS"
-                        } else {
-                            "UNRESOLVED"
-                        }
-                    } else if add_rep
-                        .items
-                        .iter()
-                        .chain(rm_rep.items.iter())
-                        .any(|i| {
-                            matches!(
-                                i.status,
-                                ptilo_dictionary::RemoteTagItemStatus::ResolvedDisplayExplicit
-                            )
-                        })
-                    {
+                        if amb > 0 { "AMBIGUOUS" } else { "UNRESOLVED" }
+                    } else if add_rep.items.iter().chain(rm_rep.items.iter()).any(|i| {
+                        matches!(
+                            i.status,
+                            ptilo_dictionary::RemoteTagItemStatus::ResolvedDisplayExplicit
+                        )
+                    }) {
                         "RESOLVED_DISPLAY_EXPLICIT"
                     } else {
                         "RESOLVED_RAW"

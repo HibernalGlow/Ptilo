@@ -58,7 +58,11 @@ impl SyncIncludeFlags {
             mutes: pick("syncIncludeMutes", "syncIncludeMutes", true),
             collections: pick("syncIncludeCollections", "syncIncludeCollections", true),
             tag_dictionary: pick("syncIncludeTagDictionary", "syncIncludeTagDictionary", true),
-            emoji_reactions: pick("syncIncludeEmojiReactions", "syncIncludeEmojiReactions", true),
+            emoji_reactions: pick(
+                "syncIncludeEmojiReactions",
+                "syncIncludeEmojiReactions",
+                true,
+            ),
             widget_layouts: pick("includeWidgetLayouts", "includeWidgetLayouts", true),
             downloads_in_zip: pick("includeDownloadsInZip", "includeDownloadsInZip", false),
             account: pick("includeAccount", "includeAccount", false),

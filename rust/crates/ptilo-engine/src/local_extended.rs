@@ -528,7 +528,8 @@ pub fn try_dispatch_extended_with_dict(
         // ── Local Sync Config, ZIP Backup & Widget Boards (GAP-SYNC-002 / GAP-SYNC-004) ──
         "sync.status" => {
             let mut config = load_sync_config(conn)?;
-            let pending = sync_pending::count_pending_sync_changes_with_dict(conn, dict).unwrap_or(0);
+            let pending =
+                sync_pending::count_pending_sync_changes_with_dict(conn, dict).unwrap_or(0);
             if let Some(object) = config.as_object_mut() {
                 object.insert("pendingChanges".into(), json!(pending));
             }

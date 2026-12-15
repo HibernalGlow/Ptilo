@@ -56,7 +56,13 @@ fn fts5_search_and_five_concepts_preserve_alias_vs_display_separation() {
     build_ffdkj_danbooru_fixture(
         &src,
         &[
-            ("hatsune_miku", "初音未来", "Hatsune Miku", 500000, "character"),
+            (
+                "hatsune_miku",
+                "初音未来",
+                "Hatsune Miku",
+                500000,
+                "character",
+            ),
             ("blue_eyes", "蓝眼睛", "Blue Eyes", 900000, "general"),
         ],
     );
@@ -98,15 +104,23 @@ fn fts5_search_and_five_concepts_preserve_alias_vs_display_separation() {
         .unwrap();
 
     // Alias lookup recalls canonical tag, while display translation stays formal "初音未来"
-    let by_alias = store.lookup("danbooru", None, "葱娘", "zh_CN").unwrap().unwrap();
+    let by_alias = store
+        .lookup("danbooru", None, "葱娘", "zh_CN")
+        .unwrap()
+        .unwrap();
     assert_eq!(by_alias.raw_tag, "hatsune_miku");
     assert_eq!(by_alias.canonical_tag, "hatsune_miku");
-    assert_eq!(by_alias.preferred_display.as_ref().unwrap().display_name, "初音未来");
+    assert_eq!(
+        by_alias.preferred_display.as_ref().unwrap().display_name,
+        "初音未来"
+    );
     assert!(by_alias.aliases.contains(&"葱娘".to_string()));
     assert_eq!(by_alias.matched_via, "dict_alias");
 
     // FTS5 prefix search + CJK substring search work cleanly
-    let fts_hits = store.search("danbooru", None, "hatsune", "zh_CN", 10).unwrap();
+    let fts_hits = store
+        .search("danbooru", None, "hatsune", "zh_CN", 10)
+        .unwrap();
     assert_eq!(fts_hits.len(), 1);
     assert_eq!(fts_hits[0].raw_tag, "hatsune_miku");
 
@@ -158,7 +172,15 @@ fn upgrade_and_rollback_preserve_user_overrides_in_three_layer_storage() {
 
     // User sets a locked manual override in Layer 3
     store
-        .set_user_override("pixiv", None, "初音ミク", "zh_CN", "初音宝宝", true, "user fix")
+        .set_user_override(
+            "pixiv",
+            None,
+            "初音ミク",
+            "zh_CN",
+            "初音宝宝",
+            true,
+            "user fix",
+        )
         .unwrap();
 
     // Upgrade public dictionary to v2
@@ -176,14 +198,24 @@ fn upgrade_and_rollback_preserve_user_overrides_in_three_layer_storage() {
     assert!(imp_v2.rollback_available);
 
     // Locked manual override survives v2 upgrade
-    let card_v2 = store.lookup("pixiv", None, "初音ミク", "zh_CN").unwrap().unwrap();
-    assert_eq!(card_v2.preferred_display.as_ref().unwrap().display_name, "初音宝宝");
+    let card_v2 = store
+        .lookup("pixiv", None, "初音ミク", "zh_CN")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        card_v2.preferred_display.as_ref().unwrap().display_name,
+        "初音宝宝"
+    );
     // ffdkj pixiv ships comma-separated multi-labels; the card exposes both the
     // raw stored string and stable UI tokens.
     assert_eq!(card_v2.category, "Character,Game,Anime");
     assert_eq!(
         card_v2.categories,
-        vec!["character".to_string(), "game".to_string(), "anime".to_string()]
+        vec![
+            "character".to_string(),
+            "game".to_string(),
+            "anime".to_string()
+        ]
     );
     assert!(
         card_v2
@@ -195,10 +227,26 @@ fn upgrade_and_rollback_preserve_user_overrides_in_three_layer_storage() {
     // Rollback to v1 without disturbing user overrides
     let rolled = store.rollback("pixiv", Some("2026-12-01")).unwrap();
     assert_eq!(rolled.active_rev, "2026-12-01");
-    let card_rb = store.lookup("pixiv", None, "初音ミク", "zh_CN").unwrap().unwrap();
-    assert_eq!(card_rb.preferred_display.as_ref().unwrap().display_name, "初音宝宝");
-    assert!(card_rb.translations.iter().any(|t| t.display_name == "初音未来"));
-    assert!(!card_rb.translations.iter().any(|t| t.display_name == "初音未来新版"));
+    let card_rb = store
+        .lookup("pixiv", None, "初音ミク", "zh_CN")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        card_rb.preferred_display.as_ref().unwrap().display_name,
+        "初音宝宝"
+    );
+    assert!(
+        card_rb
+            .translations
+            .iter()
+            .any(|t| t.display_name == "初音未来")
+    );
+    assert!(
+        !card_rb
+            .translations
+            .iter()
+            .any(|t| t.display_name == "初音未来新版")
+    );
 }
 
 #[test]
@@ -224,7 +272,10 @@ fn zero_trust_importer_rejects_triggers_views_virtual_tables_and_empty_sources()
             &ImportOptions::default(),
         )
         .unwrap_err();
-    assert!(matches!(err, DictionaryError::InvalidData(_)), "got {err:?}");
+    assert!(
+        matches!(err, DictionaryError::InvalidData(_)),
+        "got {err:?}"
+    );
 
     let empty_db = tmp.path().join("empty.sqlite");
     build_ffdkj_danbooru_fixture(&empty_db, &[]);
@@ -241,8 +292,10 @@ fn zero_trust_importer_rejects_triggers_views_virtual_tables_and_empty_sources()
     let missing_cols_db = tmp.path().join("bad_cols.sqlite");
     {
         let conn = Connection::open(&missing_cols_db).unwrap();
-        conn.execute_batch("CREATE TABLE weird(foo TEXT, bar TEXT); INSERT INTO weird VALUES ('a', 'b');")
-            .unwrap();
+        conn.execute_batch(
+            "CREATE TABLE weird(foo TEXT, bar TEXT); INSERT INTO weird VALUES ('a', 'b');",
+        )
+        .unwrap();
     }
     let err_cols = store
         .import_file(
@@ -275,15 +328,40 @@ fn namespace_and_creator_archive_service_isolation_hold_strictly() {
         .unwrap();
 
     // Pawchive must NEVER inherit Booru entries
-    assert!(store.lookup("pawchive", Some("fanbox"), "solo", "zh_CN").unwrap().is_none());
-    assert!(store.lookup("pixiv", None, "solo", "zh_CN").unwrap().is_none());
+    assert!(
+        store
+            .lookup("pawchive", Some("fanbox"), "solo", "zh_CN")
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .lookup("pixiv", None, "solo", "zh_CN")
+            .unwrap()
+            .is_none()
+    );
 
     // Pawchive observed tags are isolated by (site_namespace, service)
     store
-        .record_observed_archive_tags("pawchive", "fanbox", "creator1", &["差分".into(), "高画质".into()])
+        .record_observed_archive_tags(
+            "pawchive",
+            "fanbox",
+            "creator1",
+            &["差分".into(), "高画质".into()],
+        )
         .unwrap();
-    assert!(store.lookup("pawchive", Some("fanbox"), "差分", "zh_CN").unwrap().is_some());
-    assert!(store.lookup("pawchive", Some("patreon"), "差分", "zh_CN").unwrap().is_none());
+    assert!(
+        store
+            .lookup("pawchive", Some("fanbox"), "差分", "zh_CN")
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        store
+            .lookup("pawchive", Some("patreon"), "差分", "zh_CN")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -334,15 +412,24 @@ msgstr "龙"
         )
         .unwrap();
     // CuratedCommunity(70) outranks LlmFallback(20)
-    let c1 = store.lookup("danbooru", None, "blue_eyes", "zh_CN").unwrap().unwrap();
+    let c1 = store
+        .lookup("danbooru", None, "blue_eyes", "zh_CN")
+        .unwrap()
+        .unwrap();
     assert_eq!(c1.preferred_display.as_ref().unwrap().display_name, "碧眼");
 
     // UserManual(90) outranks CuratedCommunity(70)
     store
         .set_user_override("danbooru", None, "blue_eyes", "zh_CN", "蓝眼睛", false, "")
         .unwrap();
-    let c2 = store.lookup("danbooru", None, "blue_eyes", "zh_CN").unwrap().unwrap();
-    assert_eq!(c2.preferred_display.as_ref().unwrap().display_name, "蓝眼睛");
+    let c2 = store
+        .lookup("danbooru", None, "blue_eyes", "zh_CN")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        c2.preferred_display.as_ref().unwrap().display_name,
+        "蓝眼睛"
+    );
 
     // StrictRaw blocks Chinese translation on Danbooru & suggests canonical raw_tag
     let strict = store
@@ -369,7 +456,10 @@ msgstr "龙"
             "zh_CN",
         )
         .unwrap();
-    assert_eq!(resolved.items[0].status, RemoteTagItemStatus::ResolvedCanonical);
+    assert_eq!(
+        resolved.items[0].status,
+        RemoteTagItemStatus::ResolvedCanonical
+    );
     assert_eq!(resolved.items[0].resolved_tag.as_deref(), Some("blue_eyes"));
     assert_eq!(resolved.items[1].status, RemoteTagItemStatus::Ambiguous);
     assert_eq!(resolved.ambiguous_count, 1);
@@ -467,7 +557,10 @@ fn deepghs_cross_links_and_bookmark_local_tags_work_end_to_end() {
         )
         .unwrap();
 
-    let card = store.lookup("e621", None, "amber_eyes", "zh_CN").unwrap().unwrap();
+    let card = store
+        .lookup("e621", None, "amber_eyes", "zh_CN")
+        .unwrap()
+        .unwrap();
     assert_eq!(card.category, "general");
     assert_eq!(card.post_count, 42000);
     assert!(card.aliases.contains(&"yellow_amber_eyes".to_string()));
@@ -476,7 +569,9 @@ fn deepghs_cross_links_and_bookmark_local_tags_work_end_to_end() {
         "琥珀色眼睛"
     );
 
-    let links = store.cross_site_links("e621", "pixiv", "amber_eyes").unwrap();
+    let links = store
+        .cross_site_links("e621", "pixiv", "amber_eyes")
+        .unwrap();
     assert_eq!(links.len(), 1);
     assert_eq!(links[0].target_canonical, "琥珀眼");
 
@@ -526,14 +621,46 @@ fn danbooru_integer_categories_normalize_to_semantic_names() {
         )
         .unwrap();
     assert_eq!(rep.row_count, 5);
-    assert_eq!(store.lookup("danbooru", None, "1girl", "zh_CN").unwrap().unwrap().category, "general");
-    assert_eq!(store.lookup("danbooru", None, "wlop", "zh_CN").unwrap().unwrap().category, "artist");
-    assert_eq!(store.lookup("danbooru", None, "arknights", "zh_CN").unwrap().unwrap().category, "copyright");
     assert_eq!(
-        store.lookup("danbooru", None, "ptilopsis_(arknights)", "zh_CN").unwrap().unwrap().category,
+        store
+            .lookup("danbooru", None, "1girl", "zh_CN")
+            .unwrap()
+            .unwrap()
+            .category,
+        "general"
+    );
+    assert_eq!(
+        store
+            .lookup("danbooru", None, "wlop", "zh_CN")
+            .unwrap()
+            .unwrap()
+            .category,
+        "artist"
+    );
+    assert_eq!(
+        store
+            .lookup("danbooru", None, "arknights", "zh_CN")
+            .unwrap()
+            .unwrap()
+            .category,
+        "copyright"
+    );
+    assert_eq!(
+        store
+            .lookup("danbooru", None, "ptilopsis_(arknights)", "zh_CN")
+            .unwrap()
+            .unwrap()
+            .category,
         "character"
     );
-    assert_eq!(store.lookup("danbooru", None, "highres", "zh_CN").unwrap().unwrap().category, "meta");
+    assert_eq!(
+        store
+            .lookup("danbooru", None, "highres", "zh_CN")
+            .unwrap()
+            .unwrap()
+            .category,
+        "meta"
+    );
 }
 
 #[test]
@@ -541,8 +668,16 @@ fn user_sync_state_roundtrip_respects_tombstones_and_excludes_transient_caches()
     let a = DictionaryStore::new_in_memory().unwrap();
     let b = DictionaryStore::new_in_memory().unwrap();
 
-    a.set_user_override("danbooru", None, "blue_eyes", "zh_CN", "人工蓝眼", true, "v1")
-        .unwrap();
+    a.set_user_override(
+        "danbooru",
+        None,
+        "blue_eyes",
+        "zh_CN",
+        "人工蓝眼",
+        true,
+        "v1",
+    )
+    .unwrap();
     a.add_user_alias("danbooru", None, "azure_eyes", "blue_eyes", "zh_CN")
         .unwrap();
     a.patch_bookmark_local_tags(
@@ -581,7 +716,8 @@ fn user_sync_state_roundtrip_respects_tombstones_and_excludes_transient_caches()
     assert_eq!(b.list_user_overrides(None, None, None).unwrap().len(), 1);
     assert_eq!(b.list_user_aliases(None, None, None).unwrap().len(), 1);
     assert_eq!(
-        b.list_bookmark_local_tags("danbooru", None, "9001").unwrap(),
+        b.list_bookmark_local_tags("danbooru", None, "9001")
+            .unwrap(),
         vec!["待整理".to_string(), "精选".to_string()]
     );
     // Transient caches remained absent on B
@@ -589,7 +725,8 @@ fn user_sync_state_roundtrip_respects_tombstones_and_excludes_transient_caches()
     assert_eq!(b.status().unwrap().observed_archive_tag_count, 0);
 
     // Delete override + local tag on A -> tombstone prevents B's older active row from resurrecting
-    a.delete_user_override("danbooru", None, "blue_eyes", "zh_CN").unwrap();
+    a.delete_user_override("danbooru", None, "blue_eyes", "zh_CN")
+        .unwrap();
     a.patch_bookmark_local_tags("danbooru", None, "9001", &[], &["待整理".into()])
         .unwrap();
     let exported_after_del = a.export_user_sync_state().unwrap();
@@ -597,7 +734,8 @@ fn user_sync_state_roundtrip_respects_tombstones_and_excludes_transient_caches()
 
     assert!(b.list_user_overrides(None, None, None).unwrap().is_empty());
     assert_eq!(
-        b.list_bookmark_local_tags("danbooru", None, "9001").unwrap(),
+        b.list_bookmark_local_tags("danbooru", None, "9001")
+            .unwrap(),
         vec!["精选".to_string()]
     );
 
@@ -607,7 +745,8 @@ fn user_sync_state_roundtrip_respects_tombstones_and_excludes_transient_caches()
     b.apply_user_sync_state(&a.export_user_sync_state().unwrap())
         .unwrap();
     assert_eq!(
-        b.list_bookmark_local_tags("danbooru", None, "9001").unwrap(),
+        b.list_bookmark_local_tags("danbooru", None, "9001")
+            .unwrap(),
         vec!["待整理".to_string(), "精选".to_string()]
     );
 }
@@ -716,7 +855,12 @@ fn tag_metadata_enrichment_and_cross_site_links_resolve_both_directions() {
         )
         .unwrap();
     assert_eq!(enriched.row_count, 3);
-    assert_eq!(store.lookup("danbooru", None, "ghost_tag", "zh_CN").unwrap(), None);
+    assert_eq!(
+        store
+            .lookup("danbooru", None, "ghost_tag", "zh_CN")
+            .unwrap(),
+        None
+    );
 
     let pantyhose = store
         .lookup("danbooru", None, "pantyhose", "zh_CN")
@@ -780,7 +924,13 @@ fn danbooru_wiki_csv_builds_isolated_release_and_feeds_cross_links() {
         &booru_src,
         &[
             ("pantyhose", "连裤袜", "pantyhose", 500000, "0"),
-            ("black_pantyhose", "黑色连裤袜", "black_pantyhose", 312301, "0"),
+            (
+                "black_pantyhose",
+                "黑色连裤袜",
+                "black_pantyhose",
+                312301,
+                "0",
+            ),
             ("original", "原创", "original", 8000000, "0"),
             ("dead_tag", "已删除", "dead_tag", 10, "0"),
         ],
@@ -927,7 +1077,9 @@ fn danbooru_wiki_csv_builds_isolated_release_and_feeds_cross_links() {
             .is_empty()
     );
     assert_eq!(
-        store.wiki_other_names_for("danbooru", "unknown_tag").unwrap(),
+        store
+            .wiki_other_names_for("danbooru", "unknown_tag")
+            .unwrap(),
         vec!["未知".to_string()]
     );
 
@@ -962,8 +1114,6 @@ fn danbooru_wiki_csv_builds_isolated_release_and_feeds_cross_links() {
     );
 }
 
-
-
 #[test]
 fn danbooru_alias_csv_merges_active_aliases_and_skips_unknown_canonicals() {
     let tmp = tempdir().unwrap();
@@ -971,14 +1121,26 @@ fn danbooru_alias_csv_merges_active_aliases_and_skips_unknown_canonicals() {
     build_ffdkj_danbooru_fixture(
         &booru_src,
         &[
-            ("self-cannibalism", "同类相食", "self-cannibalism", 1200, "0"),
+            (
+                "self-cannibalism",
+                "同类相食",
+                "self-cannibalism",
+                1200,
+                "0",
+            ),
             ("pantyhose", "连裤袜", "pantyhose", 500000, "0"),
         ],
     );
     let pixiv_src = tmp.path().join("pixiv_alias.sqlite");
     build_ffdkj_pixiv_fixture(
         &pixiv_src,
-        &[("autocannibalism", "同类相食", "autocannibalism", 800, "General")],
+        &[(
+            "autocannibalism",
+            "同类相食",
+            "autocannibalism",
+            800,
+            "General",
+        )],
     );
     let alias_csv = tmp.path().join("tag_aliases.csv");
     {
@@ -1059,7 +1221,12 @@ fn danbooru_alias_csv_merges_active_aliases_and_skips_unknown_canonicals() {
             .aliases
             .is_empty()
     );
-    assert_eq!(store.lookup("danbooru", None, "missing_tag", "zh_CN").unwrap(), None);
+    assert_eq!(
+        store
+            .lookup("danbooru", None, "missing_tag", "zh_CN")
+            .unwrap(),
+        None
+    );
 
     // Alias evidence alone bridges Pixiv -> Danbooru.
     let report = store.build_cross_site_links("pixiv", "danbooru").unwrap();
