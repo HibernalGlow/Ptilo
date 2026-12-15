@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -252,6 +253,7 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(kv.containsKey('navigation.dockTabOrder'), isFalse);
+      expect(store.boolValue('appearance.sidebarMaterial', false), isFalse);
 
       // 重开后重置并保存
       await tester.tap(find.text('打开定制弹窗'));
@@ -286,6 +288,38 @@ void main() {
         PtiloTab.following,
         PtiloTab.me,
       ]);
+    });
+
+    testWidgets('侧栏系统材质开关立即写入外观设置', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final store = PtiloSettingsStore(
+        client: PtiloCoreClient(transport: _RecordingTransport({})),
+      );
+      addTearDown(store.dispose);
+      await store.hydrate();
+      await tester.pumpWidget(
+        _wrapShellApp(
+          child: Builder(
+            builder: (context) => Center(
+              child: FilledButton(
+                onPressed: () => showPtiloDockCustomizationDialog(
+                  context,
+                  settingsStore: store,
+                ),
+                child: const Text('打开定制弹窗'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开定制弹窗'));
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const ValueKey('appearance/sidebarMaterial'));
+      expect(toggle, findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(store.boolValue('appearance.sidebarMaterial', false), isTrue);
     });
 
     testWidgets('showPtiloDockCustomizationDialog 跟随站点筛选条目、文案并按站点独立持久化', (

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -548,6 +549,11 @@ Future<void> showPtiloDockCustomizationDialog(
     front: strings.navLayerFront,
   );
 
+  final sidebarMaterialEnabled = settingsStore.boolValue(
+    'appearance.sidebarMaterial',
+    false,
+  );
+
   return showVenireNavigationCustomizationDialog(
     context,
     dialogKey: const ValueKey('ptilo_dock_customization_dialog'),
@@ -558,6 +564,17 @@ Future<void> showPtiloDockCustomizationDialog(
     defaultMobile: defaultMobile,
     minMainPages: 1,
     labels: labels,
+    footer:
+        defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.windows
+        ? VenireSwitchListTile(
+            key: const ValueKey('appearance/sidebarMaterial'),
+            title: Text(t.ptilo.sidebar_material),
+            value: sidebarMaterialEnabled,
+            onChanged: (enabled) =>
+                settingsStore.setValue('appearance.sidebarMaterial', enabled),
+          )
+        : null,
     onSave: (nextDesktop, nextMobile) {
       final patch = <String, Object>{
         if (nextDesktop.layeredIcons != layeredIcons)

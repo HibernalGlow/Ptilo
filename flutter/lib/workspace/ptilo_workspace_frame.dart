@@ -208,6 +208,10 @@ extension _PtiloWorkspaceFrame on _PtiloInteractiveWorkspaceState {
                                   'floating',
                                 ) ==
                                 'sidebar',
+                            sidebarMaterialEnabled: _settingsStore.boolValue(
+                              'appearance.sidebarMaterial',
+                              false,
+                            ),
                             autoCompactNav: _settingsStore.boolValue(
                               'navigation.sidebarAutoCompactNav',
                               false,

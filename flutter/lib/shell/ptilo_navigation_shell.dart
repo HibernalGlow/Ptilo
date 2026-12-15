@@ -333,6 +333,7 @@ class PtiloNavigationShell extends StatelessWidget {
     this.showBottomDockBubble = false,
     this.showWorkspaceDockEntry = false,
     this.embedBubblesInSidebar = false,
+    this.sidebarMaterialEnabled = false,
     this.autoCompactNav = false,
     this.onToggleAutoCompactNav,
     this.bubbleImageBuilder,
@@ -381,6 +382,8 @@ class PtiloNavigationShell extends StatelessWidget {
 
   /// 桌面/平板端是否将完整竖排气泡切页条与窗口动作组直接嵌入左侧导航栏。
   final bool embedBubblesInSidebar;
+
+  final bool sidebarMaterialEnabled;
 
   /// 空间不足时是否自动将侧栏顶部竖排导航项压缩为横排 2 排图标网格。
   final bool autoCompactNav;
@@ -653,6 +656,7 @@ class PtiloNavigationShell extends StatelessWidget {
           expandedWidth: isTablet
               ? PtiloSidebarMetrics.expandedTabletWidth
               : PtiloSidebarMetrics.expandedDesktopWidth,
+          materialTranslucent: sidebarMaterialEnabled,
           labelMode: _labelMode,
           reduceMotion: reduceDockMotion,
           autoCompactDestinations: autoCompactNav,
