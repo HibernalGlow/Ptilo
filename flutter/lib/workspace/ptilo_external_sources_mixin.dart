@@ -353,7 +353,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       );
     } on PtiloTagLimitException {
       rethrow;
-    } catch (_) {
+    } catch (e) {
+      if (ptiloExtractExternalHttpStatus(e) == 429) rethrow;
       // A failed read may use the native engine. A successful empty page stands.
     }
     if (!isCurrent()) return null;
@@ -870,4 +871,39 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       videoUrls: videoUrls,
     );
   }
+}
+
+/// Extracts an upstream HTTP status code (e.g. 429, 403, 503) from an external
+/// site error without exposing raw URLs or credentials.
+int? ptiloExtractExternalHttpStatus(Object error) {
+  final match = RegExp(
+    r'\bHTTP\s+([1-5]\d\d)\b',
+    caseSensitive: false,
+  ).firstMatch(error.toString());
+  return match == null ? null : int.tryParse(match.group(1)!);
+}
+
+/// Formats a safe, user-facing detail string for external site load failures
+/// (e.g. `HTTP 429 (Too Many Requests)`), never leaking raw URLs or credentials.
+String? ptiloDescribeExternalLoadError(Object error) {
+  final status = ptiloExtractExternalHttpStatus(error);
+  if (status != null) {
+    return switch (status) {
+      429 => 'HTTP 429 (Too Many Requests)',
+      401 => 'HTTP 401 (Unauthorized)',
+      403 => 'HTTP 403 (Forbidden)',
+      503 => 'HTTP 503 (Service Unavailable)',
+      _ => 'HTTP $status',
+    };
+  }
+  final lower = error.toString().toLowerCase();
+  if (lower.contains('source disabled')) return 'Source disabled';
+  if (lower.contains('timed out') || lower.contains('timeout')) {
+    return 'Request timed out';
+  }
+  if (lower.contains('network error') ||
+      lower.contains('error sending request')) {
+    return 'Network error';
+  }
+  return null;
 }

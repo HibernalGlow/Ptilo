@@ -153,6 +153,25 @@ final class PtiloSearchPreset {
   );
 }
 
+/// 通用媒体附件槽位（用于信息流多图/视频/动图网格与详情页索引定位）。
+final class PtiloMediaSlot {
+  const PtiloMediaSlot({
+    required this.index,
+    required this.previewUrl,
+    required this.mediaUrl,
+    this.isVideo = false,
+    this.isAnimatedGif = false,
+    this.durationMs,
+  });
+
+  final int index;
+  final String previewUrl;
+  final String mediaUrl;
+  final bool isVideo;
+  final bool isAnimatedGif;
+  final int? durationMs;
+}
+
 final class PtiloArtworkItem {
   const PtiloArtworkItem({
     required this.id,
@@ -173,7 +192,10 @@ final class PtiloArtworkItem {
     this.pageUrls = const [],
     this.pagePreviewUrls = const [],
     this.authorAvatarUrl = '',
+    this.authorHandle = '',
     this.totalViews = 0,
+    this.replyCount,
+    this.repostCount,
     this.createDate = '',
     this.caption = '',
     this.seriesId,
@@ -185,6 +207,8 @@ final class PtiloArtworkItem {
     this.sourceId = 'pixiv',
     this.mediaHeaders = const {},
     this.videoUrls = const {},
+    this.animatedGifUrls = const {},
+    this.mediaDurationsMs = const {},
     this.externalWork,
   });
 
@@ -349,7 +373,10 @@ final class PtiloArtworkItem {
   final List<String> pageUrls;
   final List<String> pagePreviewUrls;
   final String authorAvatarUrl;
+  final String authorHandle;
   final int totalViews;
+  final int? replyCount;
+  final int? repostCount;
   final String createDate;
   final String caption;
   final int? seriesId;
@@ -363,6 +390,40 @@ final class PtiloArtworkItem {
   String get detailCacheKey => sourceId == 'pixiv' ? id : '$sourceId:$id';
   final Map<String, String> mediaHeaders;
   final Set<String> videoUrls;
+  final Set<String> animatedGifUrls;
+  final Map<String, int> mediaDurationsMs;
+
+  bool get hasSocialMetrics => replyCount != null || repostCount != null;
+
+  /// 统一媒体槽位列表：同时保留图片、视频与动图附件及其预览图与时长，供信息流与瀑布流共用。
+  List<PtiloMediaSlot> get resolvedMediaSlots {
+    final media = resolvedMediaUrls;
+    if (media.isEmpty) return const [];
+    return List<PtiloMediaSlot>.generate(media.length, (i) {
+      final mediaUrl = media[i];
+      final rawPreview = pagePreviewUrls.elementAtOrNull(i)?.trim() ?? '';
+      final isVid = videoUrls.contains(mediaUrl);
+      final isGif = animatedGifUrls.contains(mediaUrl) ||
+          mediaUrl
+              .split('?')
+              .first
+              .split('#')
+              .first
+              .toLowerCase()
+              .endsWith('.gif');
+      final fallbackPreview = (i == 0 && previewUrl.trim().isNotEmpty)
+          ? previewUrl.trim()
+          : (isVid ? '' : mediaUrl);
+      return PtiloMediaSlot(
+        index: i,
+        previewUrl: rawPreview.isNotEmpty ? rawPreview : fallbackPreview,
+        mediaUrl: mediaUrl,
+        isVideo: isVid,
+        isAnimatedGif: isGif,
+        durationMs: mediaDurationsMs[mediaUrl] ?? mediaDurationsMs['$i'],
+      );
+    }, growable: false);
+  }
 
   int get numericId {
     final raw = id.startsWith('novel:') ? id.substring('novel:'.length) : id;

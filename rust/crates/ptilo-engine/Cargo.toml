@@ -60,3 +60,6 @@ uhlc = "0.8"
 url = "2"
 webpki-root-certs = "1"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

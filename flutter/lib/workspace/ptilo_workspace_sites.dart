@@ -187,6 +187,19 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
           final labels = xStrings(context);
           return PtiloXPage(
             client: _controller.client,
+            workspaceController: _controller,
+            dispatcher: widget.dispatcher,
+            embedded: widget.embedded,
+            settingsStore: _settingsStore,
+            topBarBubble: _buildMobileTopBarBubble(),
+            onSync: _controller.triggerCloudSync,
+            onOpenSettings: () => _openSpecialPanelOrTab(
+              PtiloTab.settings,
+              SpecialPanelKind.settings,
+              'navigation.settingsInBubble',
+            ),
+            onOpenLayoutPopover: _showLayoutDensityPopover,
+            desktopMoreMenu: mobile ? null : _buildDesktopMoreMenu(),
             siteTitle: mobile
                 ? PtiloMobileWorkspacePill(
                     registry: _workspaceRegistry,

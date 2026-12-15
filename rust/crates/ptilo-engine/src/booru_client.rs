@@ -173,6 +173,19 @@ pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<Boor
     let artist = text(&["tag_string_artist", "author"])
         .unwrap_or(source_id)
         .to_owned();
+    let variant_url = |preferred: &[&str]| -> Option<String> {
+        let variants = raw.pointer("/media_asset/variants")?.as_array()?;
+        for target in preferred {
+            if let Some(url) = variants.iter().find_map(|v| {
+                let kind = v.get("type")?.as_str()?;
+                let url = v.get("url")?.as_str()?.trim();
+                (kind.eq_ignore_ascii_case(target) && !url.is_empty()).then(|| url.to_owned())
+            }) {
+                return Some(url);
+            }
+        }
+        None
+    };
     let preview_url = text(&[
         "preview_file_url",
         "preview_url",
@@ -183,8 +196,9 @@ pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<Boor
         "file_url",
         "fileUrl",
     ])
-    .unwrap_or_default()
-    .to_owned();
+    .map(str::to_owned)
+    .or_else(|| variant_url(&["360x360", "180x180", "720x720", "sample", "original"]))
+    .unwrap_or_default();
     let file_url = text(&[
         "file_url",
         "fileUrl",
@@ -192,8 +206,9 @@ pub(crate) fn normalize_single_post(source_id: &str, raw: &Value) -> Option<Boor
         "sample_url",
         "sampleUrl",
     ])
-    .unwrap_or(&preview_url)
-    .to_owned();
+    .map(str::to_owned)
+    .or_else(|| variant_url(&["original", "full", "sample", "720x720"]))
+    .unwrap_or_else(|| preview_url.clone());
     let title = tags.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
 
     Some(BooruPostItem {

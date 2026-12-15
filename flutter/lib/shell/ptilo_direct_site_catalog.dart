@@ -51,6 +51,9 @@ final class PtiloDirectSiteEntry {
   final bool isCustomMultiSource;
   final PtiloWorkspaceDef? existingWorkspace;
 
+  String get categoryId =>
+      isCustomMultiSource ? 'custom_multi' : archetype.categoryId;
+
   Color? get accentColor =>
       accentColorArgb != 0 ? Color(accentColorArgb) : null;
 
@@ -152,6 +155,7 @@ PtiloWorkspaceDef? _pickBestSingleSiteWorkspace(
 List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
   required PtiloWorkspaceRegistryController registry,
   required PtiloWorkspaceController workspaceController,
+  bool includeHidden = false,
 }) {
   final allWorkspaces = registry.orderedWorkspaces.isNotEmpty
       ? registry.orderedWorkspaces
@@ -196,9 +200,19 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
     );
     final resolvedInstance = resolveBestInstanceId(key, tpl.instanceId);
     final isPixiv = key == 'pixiv';
-    final displayName = existing != null && existing.name.trim().isNotEmpty
-        ? (isPixiv ? existing.name : tpl.name)
-        : (isPixiv ? 'Ptilo' : tpl.name);
+    final existingName = existing?.name.trim() ?? '';
+    final normalizedExistingName =
+        isPixiv && existingName.toLowerCase() == 'ptilo'
+        ? 'Pixiv'
+        : existingName;
+    final displayName = normalizedExistingName.isNotEmpty
+        ? (isPixiv ? normalizedExistingName : tpl.name)
+        : tpl.name;
+    final existingIcon = existing?.icon.trim() ?? '';
+    final resolvedIcon =
+        existingIcon.isNotEmpty && !(isPixiv && existingIcon.toUpperCase() == 'PT')
+        ? existingIcon
+        : tpl.icon;
     final subtitle = existing != null && existing.subtitle.trim().isNotEmpty
         ? existing.subtitle
         : tpl.subtitle;
@@ -210,7 +224,7 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
             existing?.resolveDefaultSearchInstanceId() ?? resolvedInstance,
         providerId: tpl.providerId,
         name: displayName,
-        iconText: existing?.icon.isNotEmpty == true ? existing!.icon : tpl.icon,
+        iconText: resolvedIcon,
         subtitle: subtitle,
         badgeText: tpl.archetype.shortBadge,
         archetype: tpl.archetype,
@@ -308,7 +322,7 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
         name: ws.name,
         iconText: ws.icon,
         subtitle: ws.subtitle.isNotEmpty ? ws.subtitle : ws.archetype.subtitle,
-        badgeText: ws.switcherBadgeText,
+        badgeText: '多源',
         archetype: ws.archetype,
         accentColorArgb: ws.accentColorArgb,
         pinned: ws.pinned,
@@ -318,7 +332,38 @@ List<PtiloDirectSiteEntry> buildPtiloDirectSiteCatalog({
     );
   }
 
-  return List.unmodifiable(entries);
+  final activeWs = registry.activeWorkspace;
+  final activeCanonicalKey = activeWs != null && activeWs.isSingleSite
+      ? ptiloCanonicalSiteKey(
+          activeWs.resolveDefaultSearchInstanceId() ?? activeWs.id,
+        )
+      : (activeWs != null ? 'multi:${activeWs.id}' : '');
+  final filtered = includeHidden
+      ? entries
+      : [
+          for (final entry in entries)
+            if (!registry.isSiteHidden(entry.canonicalKey) ||
+                entry.targetId == activeId ||
+                entry.canonicalKey == activeCanonicalKey)
+              entry,
+        ];
+
+  final order = registry.effectiveCategoryOrder;
+  int categoryRank(PtiloDirectSiteEntry entry) {
+    final idx = order.indexOf(entry.categoryId);
+    return idx >= 0 ? idx : order.length;
+  }
+
+  final indexed = <(int, PtiloDirectSiteEntry)>[
+    for (var i = 0; i < filtered.length; i++) (i, filtered[i]),
+  ];
+  indexed.sort((a, b) {
+    final rankCmp = categoryRank(a.$2).compareTo(categoryRank(b.$2));
+    if (rankCmp != 0) return rankCmp;
+    return a.$1.compareTo(b.$1);
+  });
+
+  return List.unmodifiable([for (final pair in indexed) pair.$2]);
 }
 
 /// 将目标 ID（真实工作空间 ID 或 `site:<key>` 虚拟直达 ID）解析为可切换的真实工作空间 ID；

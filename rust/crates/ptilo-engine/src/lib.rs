@@ -67,6 +67,7 @@ pub mod unified_bookmarks;
 pub mod workspace_and_query;
 pub mod workspace_bubbles_state;
 pub mod workspace_registry;
+pub(crate) mod x_session_storage;
 
 pub use local_store::LocalEngine;
 pub use service::VendorPixivService;

@@ -766,8 +766,93 @@ Future<void> showPtiloWorkspaceManagerDialog(
                       initial: registry.workspaces[i],
                       isNew: false,
                     ),
+                    onDelete:
+                        registry.workspaces[i].id != 'ptilo' &&
+                            registry.workspaces.length > 1
+                        ? () => registry.delete(registry.workspaces[i].id)
+                        : null,
                   ),
                 ],
+                const SizedBox(height: 14),
+                Text(
+                  '站点分类模块排序',
+                  key: const ValueKey('ptilo_ws_category_order_section'),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (var i = 0; i < registry.effectiveCategoryOrder.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 6),
+                  Material(
+                    key: ValueKey('ptilo_cat_row_${registry.effectiveCategoryOrder[i]}'),
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              ptiloSiteCategoryLabel(registry.effectiveCategoryOrder[i]),
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          if (i > 0)
+                            IconButton(
+                              key: ValueKey('ptilo_cat_up_${registry.effectiveCategoryOrder[i]}'),
+                              tooltip: '上移分类',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => registry.moveCategory(i, i - 1),
+                              icon: const GlyphIcon(AppGlyphs.arrowUp, size: 17),
+                            ),
+                          if (i < registry.effectiveCategoryOrder.length - 1)
+                            IconButton(
+                              key: ValueKey('ptilo_cat_down_${registry.effectiveCategoryOrder[i]}'),
+                              tooltip: '下移分类',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => registry.moveCategory(i, i + 1),
+                              icon: const GlyphIcon(AppGlyphs.arrowDown, size: 17),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Text(
+                  '显示 / 隐藏不常用站点',
+                  key: const ValueKey('ptilo_ws_hidden_sites_section'),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final entry in buildPtiloDirectSiteCatalog(
+                      registry: registry,
+                      workspaceController: workspaceController,
+                      includeHidden: true,
+                    ))
+                      if (entry.targetId != registry.activeWorkspaceId)
+                        VenireSelectablePill(
+                          key: ValueKey('ptilo_site_toggle_hide_${entry.canonicalKey}'),
+                          selected: !registry.isSiteHidden(entry.canonicalKey),
+                          icon: registry.isSiteHidden(entry.canonicalKey)
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          label: registry.isSiteHidden(entry.canonicalKey)
+                              ? '${entry.name}（已隐藏）'
+                              : entry.name,
+                          onTap: () => registry.toggleSiteHidden(entry.canonicalKey),
+                        ),
+                  ],
+                ),
               ],
             ),
           );
@@ -786,6 +871,7 @@ class _WorkspaceManagerRow extends StatelessWidget {
     required this.onTogglePin,
     required this.onDuplicate,
     required this.onEdit,
+    required this.onDelete,
   });
 
   final PtiloWorkspaceDef ws;
@@ -795,6 +881,7 @@ class _WorkspaceManagerRow extends StatelessWidget {
   final VoidCallback onTogglePin;
   final VoidCallback onDuplicate;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -876,6 +963,18 @@ class _WorkspaceManagerRow extends StatelessWidget {
             ),
             if (!ws.isStandaloneSite)
               TextButton(onPressed: onEdit, child: Text(t.ptilo.ws_edit)),
+            if (onDelete != null)
+              IconButton(
+                key: ValueKey('ptilo_ws_delete_${ws.id}'),
+                tooltip: t.ptilo.ws_delete,
+                visualDensity: VisualDensity.compact,
+                onPressed: onDelete,
+                icon: GlyphIcon(
+                  AppGlyphs.delete,
+                  size: 17,
+                  color: scheme.error,
+                ),
+              ),
           ],
         ),
       ),

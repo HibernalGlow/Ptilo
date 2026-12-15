@@ -715,4 +715,34 @@ void main() {
     expect(rust.searches.single['page'], 1);
     expect(titles(tester), ['post77']);
   });
+
+  testWidgets('HTTP 429 skips Rust fallback and surfaces status detail', (
+    tester,
+  ) async {
+    host.reply = (_) => throw StateError(
+      'RossiQjsPluginHost(ptilo_site_gelbooru/search) [gelbooru] HTTP 429',
+    );
+    await showHome(tester);
+    await tester.pumpAndSettle();
+    final strings = siteStrings(tester.element(find.byType(PtiloSiteHome)));
+    expect(find.text(strings.error), findsOneWidget);
+    expect(find.text('HTTP 429 (Too Many Requests)'), findsOneWidget);
+    expect(host.requests, hasLength(1));
+    expect(rust.searches, isEmpty);
+  });
+
+  testWidgets('upstream HTTP status from fallback surfaces without leaking', (
+    tester,
+  ) async {
+    host.reply = (_) => throw StateError('Gelbooru HTTP 503');
+    rust.fail = true;
+    await showHome(tester);
+    await tester.pumpAndSettle();
+    final strings = siteStrings(tester.element(find.byType(PtiloSiteHome)));
+    expect(find.text(strings.error), findsOneWidget);
+    expect(rust.searches, hasLength(1));
+    expect(find.textContaining('503'), findsNothing);
+    expect(ptiloDescribeExternalLoadError(StateError('booru HTTP 403')), 'HTTP 403 (Forbidden)');
+    expect(ptiloDescribeExternalLoadError(StateError('secret=abc123')), isNull);
+  });
 }

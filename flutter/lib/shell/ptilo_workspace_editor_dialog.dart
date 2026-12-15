@@ -128,8 +128,11 @@ Future<void> showPtiloWorkspaceEditorDialog(
             subtitle: '当前原型：${resolvedArchetype.label} · ${resolvedArchetype.subtitle}',
             maxWidth: 520,
             actions: [
-              if (!initial.builtIn && !isNew)
+              if (!isNew &&
+                  initial.id != 'ptilo' &&
+                  registry.workspaces.length > 1)
                 TextButton(
+                  key: const ValueKey('ptilo_ws_editor_delete_btn'),
                   onPressed: () async {
                     await registry.delete(initial.id);
                     if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();

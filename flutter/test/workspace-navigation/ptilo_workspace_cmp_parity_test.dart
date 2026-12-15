@@ -208,7 +208,7 @@ void main() {
           ),
         );
 
-        expect(find.text('Ptilo ★'), findsOneWidget);
+        expect(find.text('Pixiv ★'), findsOneWidget);
 
         // Quick-switch via Rossi sidebar quick strip to Pawchive
         await tester.tap(
@@ -293,8 +293,8 @@ void main() {
         // Tap desktop page title to switch back to ptilo
         await tester.tap(find.text('设置标题'));
         await tester.pumpAndSettle();
-        expect(find.text('Ptilo ★'), findsOneWidget);
-        await tester.tap(find.text('Ptilo ★'));
+        expect(find.text('Pixiv ★'), findsOneWidget);
+        await tester.tap(find.text('Pixiv ★'));
         await tester.pumpAndSettle();
         expect(registry.activeWorkspaceId, 'ptilo');
       },

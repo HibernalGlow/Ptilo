@@ -364,10 +364,19 @@ final class PtiloWorkspaceDef {
     final rawVisibleTabs = nav['visibleTabNames'] is List
         ? (nav['visibleTabNames'] as List).map((e) => e.toString()).toList()
         : const <String>[];
+    final id = json['id']?.toString() ?? 'ptilo';
+    var name = json['name']?.toString() ?? 'Pixiv';
+    var icon = json['icon']?.toString() ?? 'PX';
+    if (id == 'ptilo' && name.trim().toLowerCase() == 'ptilo') {
+      name = 'Pixiv';
+      if (icon.trim().toUpperCase() == 'PT') {
+        icon = 'PX';
+      }
+    }
     return PtiloWorkspaceDef(
-      id: json['id']?.toString() ?? 'ptilo',
-      name: json['name']?.toString() ?? 'Ptilo',
-      icon: json['icon']?.toString() ?? 'PT',
+      id: id,
+      name: name,
+      icon: icon,
       subtitle: json['subtitle']?.toString() ?? '',
       providers: rawProviders,
       features: rawFeatures,
@@ -411,8 +420,8 @@ final class PtiloWorkspaceDef {
   static List<PtiloWorkspaceDef> defaultPresets() => const [
     PtiloWorkspaceDef(
       id: 'ptilo',
-      name: 'Ptilo',
-      icon: 'PT',
+      name: 'Pixiv',
+      icon: 'PX',
       subtitle: 'Pixiv 独立空间',
       providers: [
         {'providerId': 'pixiv', 'instanceId': 'pixiv', 'enabled': true},
@@ -481,7 +490,7 @@ final class PtiloWorkspaceDef {
         PtiloWorkspaceFeatureIds.booruSiteManager,
         PtiloWorkspaceFeatureIds.booruPools,
       ],
-      homeTabName: 'SEARCH',
+      homeTabName: 'RECOMMEND',
       defaultGalleryScope: PtiloWorkspaceGalleryScopes.single,
       defaultSearchInstanceId: 'booru.danbooru',
       accentColorArgb: 0xFF2B6CB0,
@@ -533,8 +542,28 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
   String activeWorkspaceId = 'ptilo';
   List<PtiloWorkspaceDef> workspaces = const [];
   List<PtiloWorkspaceDef> orderedWorkspaces = const [];
+  List<String> categoryOrder = const [];
+  Set<String> hiddenSiteKeys = const {};
   final Map<String, Map<String, Object?>> _localSessions = {};
   bool loading = false;
+
+  List<String> get effectiveCategoryOrder {
+    final result = <String>[];
+    for (final id in categoryOrder) {
+      final normalized = id.trim().toLowerCase();
+      if (kPtiloSiteCategoryOrder.contains(normalized) &&
+          !result.contains(normalized)) {
+        result.add(normalized);
+      }
+    }
+    for (final id in kPtiloSiteCategoryOrder) {
+      if (!result.contains(id)) result.add(id);
+    }
+    return List.unmodifiable(result);
+  }
+
+  bool isSiteHidden(String canonicalKey) =>
+      hiddenSiteKeys.contains(canonicalKey.trim().toLowerCase());
 
   PtiloWorkspaceDef? get activeWorkspace {
     for (final w in workspaces) {
@@ -580,6 +609,22 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
           .toList(growable: false);
     } else {
       orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    }
+    final rawCategoryOrder = data['categoryOrder'];
+    if (rawCategoryOrder is List) {
+      categoryOrder = List.unmodifiable(
+        rawCategoryOrder
+            .map((e) => e.toString().trim().toLowerCase())
+            .where((e) => e.isNotEmpty),
+      );
+    }
+    final rawHiddenSites = data['hiddenSiteKeys'];
+    if (rawHiddenSites is List) {
+      hiddenSiteKeys = Set.unmodifiable(
+        rawHiddenSites
+            .map((e) => e.toString().trim().toLowerCase())
+            .where((e) => e.isNotEmpty),
+      );
     }
     notifyListeners();
   }
@@ -771,6 +816,72 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
     } catch (_) {}
     workspaces = [for (final w in workspaces) w.withRemovedInstance(trimmed)];
     orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
+    notifyListeners();
+  }
+
+  Future<void> setCategoryOrder(List<String> order) async {
+    final normalized = <String>[];
+    for (final id in order) {
+      final key = id.trim().toLowerCase();
+      if (key.isNotEmpty && !normalized.contains(key)) {
+        normalized.add(key);
+      }
+    }
+    try {
+      final resp = await client.transport.invoke(
+        'workspace.set_category_order',
+        {'categoryOrder': normalized},
+      );
+      if (resp.ok && resp.result is Map) {
+        final data = (resp.result as Map)['data'];
+        if (data is Map) {
+          _applyPayload(data.cast<String, Object?>());
+          return;
+        }
+      }
+    } catch (_) {}
+    categoryOrder = List.unmodifiable(normalized);
+    notifyListeners();
+  }
+
+  Future<void> moveCategory(int fromIndex, int toIndex) async {
+    final current = List<String>.from(effectiveCategoryOrder);
+    if (fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= current.length ||
+        toIndex >= current.length ||
+        fromIndex == toIndex) {
+      return;
+    }
+    final item = current.removeAt(fromIndex);
+    current.insert(toIndex, item);
+    await setCategoryOrder(current);
+  }
+
+  Future<void> toggleSiteHidden(String canonicalKey, {bool? hidden}) async {
+    final normalized = canonicalKey.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+    try {
+      final resp = await client.transport.invoke(
+        'workspace.toggle_hidden_site',
+        {'siteKey': normalized, 'hidden': ?hidden},
+      );
+      if (resp.ok && resp.result is Map) {
+        final data = (resp.result as Map)['data'];
+        if (data is Map) {
+          _applyPayload(data.cast<String, Object?>());
+          return;
+        }
+      }
+    } catch (_) {}
+    final next = Set<String>.from(hiddenSiteKeys);
+    final targetHidden = hidden ?? !next.contains(normalized);
+    if (targetHidden) {
+      next.add(normalized);
+    } else {
+      next.remove(normalized);
+    }
+    hiddenSiteKeys = Set.unmodifiable(next);
     notifyListeners();
   }
 

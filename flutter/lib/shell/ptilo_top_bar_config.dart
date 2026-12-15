@@ -27,6 +27,7 @@ abstract final class PtiloTopBarPageIds {
   static const String settings = 'settings';
   static const String artist = 'artist';
   static const String telegram = 'telegram';
+  static const String x = 'x';
 
   static const List<String> all = [
     recommend,
@@ -47,6 +48,7 @@ abstract final class PtiloTopBarPageIds {
     settings,
     artist,
     telegram,
+    x,
   ];
 
   /// 按站点原型解析外站首页上下文 ID：同类网站（Archive 一类 / Booru 一类）共享同一页配置。
@@ -55,7 +57,7 @@ abstract final class PtiloTopBarPageIds {
         PtiloSiteArchetype.creatorArchive => archiveHome,
         PtiloSiteArchetype.booru => booruHome,
         PtiloSiteArchetype.messaging => telegram,
-        PtiloSiteArchetype.social => 'x',
+        PtiloSiteArchetype.social => x,
         PtiloSiteArchetype.pixiv => recommend,
       };
 
@@ -78,6 +80,7 @@ abstract final class PtiloTopBarPageIds {
     settings => '设置',
     artist => '画师主页',
     telegram => 'Telegram',
+    x => 'X',
     _ => pageId,
   };
 }

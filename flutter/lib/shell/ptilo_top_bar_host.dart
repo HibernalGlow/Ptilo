@@ -92,6 +92,9 @@ abstract final class PtiloTopBarContextRegistry {
     PtiloTopBarPageIds.telegram: PtiloTopBarPageDescriptor(
       pageId: PtiloTopBarPageIds.telegram,
     ),
+    PtiloTopBarPageIds.x: PtiloTopBarPageDescriptor(
+      pageId: PtiloTopBarPageIds.x,
+    ),
   };
 
   static PtiloTopBarPageDescriptor resolve(String pageId) =>

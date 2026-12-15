@@ -4915,6 +4915,7 @@ dependencies = [
  "venire_timeline_core",
  "venire_twikit_adapter",
  "webpki-root-certs",
+ "windows-sys 0.61.2",
  "zeroize",
  "zip 2.6.1",
 ]

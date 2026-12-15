@@ -41,8 +41,39 @@ function paging(a) {
   return { page, o: (page - 1) * 50 };
 }
 function query(params) {
-  const entries = Object.entries(params).filter(([, v]) => v !== null && v !== void 0 && v !== "");
-  return entries.length ? "?" + entries.map(([k, v]) => enc(k) + "=" + enc(String(v))).join("&") : "";
+  const pairs = [];
+  for (const [k, v] of Object.entries(params)) {
+    if (v === null || v === void 0 || v === "") continue;
+    if (Array.isArray(v)) {
+      for (const item of v) {
+        if (item !== null && item !== void 0 && item !== "") pairs.push(enc(k) + "=" + enc(String(item)));
+      }
+    } else {
+      pairs.push(enc(k) + "=" + enc(String(v)));
+    }
+  }
+  return pairs.length ? "?" + pairs.join("&") : "";
+}
+function parseSearchQuery(raw, explicitTag, explicitService) {
+  const textParts = [];
+  const tags = [];
+  let service = explicitService && explicitService !== "all" ? explicitService : "";
+  if (explicitTag?.trim()) tags.push(explicitTag.trim());
+  for (const token of String(raw || "").trim().split(/\s+/).filter(Boolean)) {
+    const tagMatch = token.match(/^tag:(.+)$/i);
+    if (tagMatch) {
+      const t = tagMatch[1].trim();
+      if (t && !tags.includes(t)) tags.push(t);
+      continue;
+    }
+    const svcMatch = token.match(/^service:([a-z0-9_-]+)$/i);
+    if (svcMatch) {
+      if (!service) service = svcMatch[1].toLowerCase();
+      continue;
+    }
+    textParts.push(token);
+  }
+  return { q: textParts.join(" "), tags, creatorService: service || explicitService };
 }
 var SiteHttpError = class extends Error {
   constructor(status) {
@@ -210,8 +241,9 @@ async function postSection(a, section) {
 var methods = {
   getNavigation: () => ({ items: navigation }),
   async search(a) {
-    const path = "/posts" + query({ o: paging(a).o, q: a.query?.trim() });
-    return postPage(a, list(await api(a, path), "posts"));
+    const parsed = parseSearchQuery(a.query, a.tag, a.creatorService);
+    const path = "/posts" + query({ o: paging(a).o, q: parsed.q || void 0, tag: parsed.tags.length ? parsed.tags : void 0 });
+    return postPage({ ...a, creatorService: parsed.creatorService }, list(await api(a, path), "posts"));
   },
   popular,
   async getDetail(a) {

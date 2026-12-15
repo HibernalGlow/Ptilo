@@ -8,6 +8,7 @@ import 'package:ptilo_flutter/shell/ptilo_navigation_shell.dart';
 enum PtiloSiteArchetype {
   pixiv(
     id: 'pixiv',
+    categoryId: 'pixiv',
     label: 'Pixiv 原型',
     shortBadge: 'Pixiv',
     subtitle: '社交算法流',
@@ -15,6 +16,7 @@ enum PtiloSiteArchetype {
   ),
   creatorArchive(
     id: 'creator_archive',
+    categoryId: 'creator_archive',
     label: '创作者归档',
     shortBadge: '归档',
     subtitle: '创作者目录 · 关注 · 投稿',
@@ -22,6 +24,7 @@ enum PtiloSiteArchetype {
   ),
   booru(
     id: 'booru',
+    categoryId: 'booru',
     label: 'Booru 原型',
     shortBadge: 'Booru',
     subtitle: '标签帖子流',
@@ -29,15 +32,17 @@ enum PtiloSiteArchetype {
   ),
   messaging(
     id: 'messaging',
+    categoryId: 'social',
     label: 'Telegram',
-    shortBadge: 'TG',
+    shortBadge: '社交',
     subtitle: '',
     defaultHomeTabName: 'CHATS',
   ),
   social(
     id: 'social',
+    categoryId: 'social',
     label: 'X',
-    shortBadge: 'X',
+    shortBadge: '社交',
     subtitle: '',
     defaultHomeTabName: 'FEED',
   );
@@ -46,6 +51,7 @@ enum PtiloSiteArchetype {
 
   const PtiloSiteArchetype({
     required this.id,
+    required this.categoryId,
     required this.label,
     required this.shortBadge,
     required this.subtitle,
@@ -53,6 +59,7 @@ enum PtiloSiteArchetype {
   });
 
   final String id;
+  final String categoryId;
   final String label;
   final String shortBadge;
   final String subtitle;
@@ -98,8 +105,8 @@ enum PtiloSiteArchetype {
   String tabLabel(PtiloTab tab) {
     return switch ((this, tab)) {
       (PtiloSiteArchetype.creatorArchive, PtiloTab.following) => '关注创作者',
-      (PtiloSiteArchetype.creatorArchive, PtiloTab.search) => '投稿与搜索',
-      (PtiloSiteArchetype.booru, PtiloTab.search) => '帖子与搜索',
+      (PtiloSiteArchetype.creatorArchive, PtiloTab.search) => '搜索',
+      (PtiloSiteArchetype.booru, PtiloTab.search) => '搜索',
       _ => tab.labelT,
     };
   }
@@ -156,6 +163,24 @@ PtiloSiteArchetype resolvePtiloSiteArchetypeFromInstances(
   }
   return resolvePtiloSiteArchetypeForInstance(list.first);
 }
+
+/// 主站点分类模块的默认展示顺序（用户可在管理弹窗中调整）。
+const List<String> kPtiloSiteCategoryOrder = [
+  'pixiv',
+  'creator_archive',
+  'booru',
+  'social',
+  'custom_multi',
+];
+
+String ptiloSiteCategoryLabel(String categoryId) => switch (categoryId) {
+  'pixiv' => 'Pixiv',
+  'creator_archive' => '创作者归档',
+  'booru' => 'Booru',
+  'social' => '社交',
+  'custom_multi' => '多源聚合',
+  _ => categoryId,
+};
 
 /// 单站快速模板：供「站点即空间」一键添加站点使用（零配置）。
 final class PtiloSitePresetTemplate {
@@ -249,6 +274,16 @@ const List<PtiloSitePresetTemplate> kPtiloQuickSiteTemplates = [
     providerId: 'gelbooru_dapi',
     instanceId: 'booru.gelbooru',
     accentColorArgb: 0xFF0E7490,
+    archetype: PtiloSiteArchetype.booru,
+  ),
+  PtiloSitePresetTemplate(
+    id: 'aibooru',
+    name: 'AIBooru',
+    icon: 'AI',
+    subtitle: 'AI 绘画图站 · Danbooru2',
+    providerId: 'danbooru_v2',
+    instanceId: 'aibooru',
+    accentColorArgb: 0xFF6D28D9,
     archetype: PtiloSiteArchetype.booru,
   ),
   PtiloSitePresetTemplate(

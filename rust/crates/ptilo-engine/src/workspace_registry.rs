@@ -26,6 +26,8 @@ pub const WORKSPACE_REGISTRY_METHODS: &[&str] = &[
     "workspace.toggle_pin",
     "workspace.remove_instance",
     "workspace.reset_presets",
+    "workspace.set_category_order",
+    "workspace.toggle_hidden_site",
     "workspace.session.get",
     "workspace.session.save",
 ];
@@ -232,6 +234,10 @@ impl WorkspaceDefinition {
 pub struct WorkspaceSettings {
     pub active_workspace_id: String,
     pub workspaces: Vec<WorkspaceDefinition>,
+    #[serde(default)]
+    pub category_order: Vec<String>,
+    #[serde(default)]
+    pub hidden_site_keys: Vec<String>,
 }
 
 impl WorkspaceSettings {
@@ -239,6 +245,8 @@ impl WorkspaceSettings {
         Self {
             active_workspace_id: ID_PTILO.to_string(),
             workspaces: default_preset_workspaces(),
+            category_order: Vec::new(),
+            hidden_site_keys: Vec::new(),
         }
     }
 
@@ -326,6 +334,35 @@ impl WorkspaceSettings {
         }
     }
 
+    pub fn set_category_order(&mut self, order: Vec<String>) {
+        let mut seen = std::collections::HashSet::new();
+        self.category_order = order
+            .into_iter()
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty() && seen.insert(s.clone()))
+            .collect();
+    }
+
+    pub fn toggle_hidden_site(&mut self, site_key: &str, hidden: Option<bool>) -> bool {
+        let normalized = site_key.trim().to_lowercase();
+        if normalized.is_empty() {
+            return false;
+        }
+        let currently_hidden = self.hidden_site_keys.iter().any(|k| k == &normalized);
+        let target_hidden = hidden.unwrap_or(!currently_hidden);
+        if target_hidden {
+            if !currently_hidden {
+                self.hidden_site_keys.push(normalized);
+                return true;
+            }
+            false
+        } else {
+            let before = self.hidden_site_keys.len();
+            self.hidden_site_keys.retain(|k| k != &normalized);
+            self.hidden_site_keys.len() != before
+        }
+    }
+
     pub fn to_response_json(&self) -> Value {
         let active = self.active_workspace();
         let ordered = self.ordered_workspaces();
@@ -336,6 +373,8 @@ impl WorkspaceSettings {
             "defaultSearchInstanceId": active.resolve_default_search_instance_id(),
             "workspaces": self.workspaces,
             "orderedWorkspaces": ordered,
+            "categoryOrder": self.category_order,
+            "hiddenSiteKeys": self.hidden_site_keys,
         })
     }
 }
@@ -343,8 +382,8 @@ impl WorkspaceSettings {
 pub fn ptilo_preset_workspace() -> WorkspaceDefinition {
     WorkspaceDefinition {
         id: ID_PTILO.into(),
-        name: "Ptilo".into(),
-        icon: "PT".into(),
+        name: "Pixiv".into(),
+        icon: "PX".into(),
         subtitle: "Pixiv 独立空间".into(),
         providers: vec![ProviderBinding {
             provider_id: "pixiv".into(),
@@ -430,7 +469,7 @@ pub fn booruflow_preset_workspace() -> WorkspaceDefinition {
             default_search_instance_id: first_id,
             accent_color_argb: 0,
         },
-        built_in: true,
+        built_in: false,
         pinned: false,
         last_used_at: 0,
     }
@@ -460,7 +499,7 @@ pub fn unified_preset_workspace() -> WorkspaceDefinition {
             default_search_instance_id: Some("pixiv".into()),
             accent_color_argb: 0,
         },
-        built_in: true,
+        built_in: false,
         pinned: false,
         last_used_at: 0,
     }
@@ -601,6 +640,15 @@ fn load_settings(conn: &Connection) -> Result<WorkspaceSettings, PtiloError> {
         && !parsed.workspaces.is_empty()
     {
         for ws in &mut parsed.workspaces {
+            if ws.id == ID_PTILO && ws.name.trim().eq_ignore_ascii_case("ptilo") {
+                ws.name = "Pixiv".into();
+                if ws.icon.trim().eq_ignore_ascii_case("pt") {
+                    ws.icon = "PX".into();
+                }
+            }
+            if ws.id == ID_BOORUFLOW || ws.id == ID_UNIFIED {
+                ws.built_in = false;
+            }
             *ws = ws.clone().normalize();
         }
         return Ok(parsed);
@@ -762,6 +810,34 @@ pub fn try_dispatch_workspace_registry(
                     settings.upsert(preset);
                 }
                 save_settings(conn, &settings, now_ms)?;
+                settings.to_response_json()
+            }
+            "workspace.set_category_order" => {
+                let order = params
+                    .get("categoryOrder")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                let mut settings = load_settings(conn)?;
+                settings.set_category_order(order);
+                save_settings(conn, &settings, now_ms)?;
+                settings.to_response_json()
+            }
+            "workspace.toggle_hidden_site" => {
+                let site_key = params
+                    .get("siteKey")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let hidden = params.get("hidden").and_then(Value::as_bool);
+                let mut settings = load_settings(conn)?;
+                if settings.toggle_hidden_site(site_key, hidden) {
+                    save_settings(conn, &settings, now_ms)?;
+                }
                 settings.to_response_json()
             }
             "workspace.session.get" => {
@@ -930,5 +1006,100 @@ mod tests {
             .clone();
         assert_eq!(deleted["workspaces"].as_array().unwrap().len(), 4);
         assert_eq!(deleted["activeWorkspaceId"], "ptilo");
+    }
+
+    #[test]
+    fn legacy_ptilo_name_migrates_and_category_order_and_hidden_sites_persist() {
+        let conn = mem_conn();
+        let legacy = json!({
+            "activeWorkspaceId": "ptilo",
+            "workspaces": [
+                {
+                    "id": "ptilo",
+                    "name": "Ptilo",
+                    "icon": "PT",
+                    "builtIn": true,
+                    "pinned": true,
+                    "providers": [{ "providerId": "pixiv", "instanceId": "pixiv", "enabled": true }]
+                },
+                {
+                    "id": "booruflow",
+                    "name": "BooruFlow",
+                    "icon": "BF",
+                    "builtIn": true,
+                    "providers": [
+                        { "providerId": "danbooru_v2", "instanceId": "booru.danbooru", "enabled": true },
+                        { "providerId": "moebooru", "instanceId": "booru.yandere", "enabled": true }
+                    ]
+                },
+                {
+                    "id": "unified",
+                    "name": "Unified",
+                    "icon": "UN",
+                    "builtIn": true,
+                    "providers": [
+                        { "providerId": "pixiv", "instanceId": "pixiv", "enabled": true },
+                        { "providerId": "danbooru_v2", "instanceId": "booru.danbooru", "enabled": true }
+                    ]
+                }
+            ]
+        });
+        conn.execute(
+            "INSERT INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__workspaces__', ?1, 1);",
+            params![legacy.to_string()],
+        )
+        .unwrap();
+
+        let listed = try_dispatch_workspace_registry(&conn, "workspace.list", &json!({}), 100)
+            .unwrap()
+            .unwrap()["data"]
+            .clone();
+        assert_eq!(listed["activeWorkspace"]["name"], "Pixiv");
+        assert_eq!(listed["activeWorkspace"]["icon"], "PX");
+        let list = listed["workspaces"].as_array().unwrap();
+        assert_eq!(list[1]["builtIn"], false);
+        assert_eq!(list[2]["builtIn"], false);
+
+        // Delete both legacy aggregated workspaces
+        try_dispatch_workspace_registry(&conn, "workspace.delete", &json!({ "workspaceId": "booruflow" }), 200).unwrap();
+        let after_del = try_dispatch_workspace_registry(&conn, "workspace.delete", &json!({ "workspaceId": "unified" }), 300)
+            .unwrap()
+            .unwrap()["data"]
+            .clone();
+        assert_eq!(after_del["workspaces"].as_array().unwrap().len(), 1);
+
+        // Category order + hidden sites roundtrip
+        let ordered = try_dispatch_workspace_registry(
+            &conn,
+            "workspace.set_category_order",
+            &json!({ "categoryOrder": ["social", "booru", "pixiv"] }),
+            400,
+        )
+        .unwrap()
+        .unwrap()["data"]
+            .clone();
+        assert_eq!(ordered["categoryOrder"], json!(["social", "booru", "pixiv"]));
+
+        let hidden = try_dispatch_workspace_registry(
+            &conn,
+            "workspace.toggle_hidden_site",
+            &json!({ "siteKey": "wallhaven" }),
+            500,
+        )
+        .unwrap()
+        .unwrap()["data"]
+            .clone();
+        assert_eq!(hidden["hiddenSiteKeys"], json!(["wallhaven"]));
+
+        let unhidden = try_dispatch_workspace_registry(
+            &conn,
+            "workspace.toggle_hidden_site",
+            &json!({ "siteKey": "wallhaven" }),
+            600,
+        )
+        .unwrap()
+        .unwrap()["data"]
+            .clone();
+        assert_eq!(unhidden["hiddenSiteKeys"], json!([]));
     }
 }

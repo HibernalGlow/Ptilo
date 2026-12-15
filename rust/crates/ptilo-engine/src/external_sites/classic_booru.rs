@@ -275,7 +275,10 @@ pub(super) fn map_post(
         page_urls: vec![file_url.clone()],
         file_url,
         tags: p.tags,
-        media_headers: Default::default(),
+        media_headers: std::collections::BTreeMap::from([(
+            "Referer".into(),
+            format!("{}/", base.as_str().trim_end_matches('/')),
+        )]),
         description: String::new(),
         source_url: links["postUrl"].as_str().unwrap_or_default().into(),
         primary_file_type,
