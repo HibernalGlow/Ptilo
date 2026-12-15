@@ -13,6 +13,10 @@ import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_social_feed_layout.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_external_controls_bar.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_syntax_guide.dart';
+import 'package:ptilo_flutter/features/search/ptilo_visual_search_builder.dart';
+import 'package:ptilo_flutter/features/search/ptilo_visual_search_builder_sheet.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_web_challenge_dialog.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
@@ -24,6 +28,8 @@ List<Widget> buildPtiloSearchExternalSlivers({
   required int booruFeedMode,
   required ValueChanged<int> onSelectBooruFeedMode,
   required ValueChanged<PtiloArtworkItem> onOpenDetail,
+  PtiloSettingsStore? settingsStore,
+  ValueChanged<String>? onApplyExampleQuery,
   VoidCallback? onOpenSourceTools,
   VoidCallback? onSavePreset,
   VoidCallback? onHandoffResults,
@@ -62,6 +68,29 @@ List<Widget> buildPtiloSearchExternalSlivers({
     sourceDisplayName: activeSrc?.descriptor.displayName,
     onSessionSynced: () => c.executeRemoteSearch(refresh: true),
   );
+  void applyGeneratedQuery(String q) {
+    if (onApplyExampleQuery != null) {
+      onApplyExampleQuery(q);
+    } else {
+      c.setSearchDraft(q);
+      c.executeRemoteSearch(refresh: true);
+    }
+  }
+  final hasVisualBuilder =
+      !allSources && ptiloVisualSearchSchemaFor(c.activeSearchSourceId) != null;
+  void openVisualBuilder() {
+    final creds = c.sourceRegistry.credentialsFor(c.activeSearchSourceId);
+    final isAuth = creds.cookie.trim().isNotEmpty ||
+        (creds.username.trim().isNotEmpty && creds.apiKey.trim().isNotEmpty) ||
+        (creds.userId.trim().isNotEmpty && creds.apiKey.trim().isNotEmpty);
+    showPtiloVisualSearchBuilderSheet(
+      context,
+      sourceId: c.activeSearchSourceId,
+      initialQuery: c.searchQuery,
+      isAuthenticated: isAuth,
+      onApplyQuery: applyGeneratedQuery,
+    );
+  }
   return [
     SliverPadding(
       padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 10),
@@ -71,10 +100,22 @@ List<Widget> buildPtiloSearchExternalSlivers({
           children: [
             PtiloExternalCapabilityControlBar(
               controller: c,
+              settingsStore: settingsStore,
               visibleCount: externalItems.length,
               onOpenSourceTools: onOpenSourceTools,
               onSavePreset: onSavePreset,
               onOpenWebCheck: openWebCheck,
+              onOpenVisualBuilder: hasVisualBuilder ? openVisualBuilder : null,
+              onOpenSyntaxGuide:
+                  ptiloSearchSyntaxSpecFor(c.activeSearchSourceId) == null
+                      ? null
+                      : () => showPtiloSearchSyntaxSheet(
+                          context,
+                          sourceId: c.activeSearchSourceId,
+                          onApplyQuery: applyGeneratedQuery,
+                          onOpenVisualBuilder:
+                              hasVisualBuilder ? openVisualBuilder : null,
+                        ),
               resultActions: [
                 VenireActionIconButton(
                   key: const ValueKey('ptilo_external_bulk_download_btn'),
@@ -121,6 +162,13 @@ List<Widget> buildPtiloSearchExternalSlivers({
               onOpenLayoutPopover: onOpenLayoutPopover,
               onRefresh: () => c.executeRemoteSearch(refresh: true),
             ),
+            if (!allSources)
+              PtiloExternalSearchSyntaxStrip(
+                sourceId: c.activeSearchSourceId,
+                onApplyQuery: applyGeneratedQuery,
+                onOpenVisualBuilder:
+                    hasVisualBuilder ? openVisualBuilder : null,
+              ),
             if (allSources)
               Align(
                 alignment: AlignmentDirectional.centerStart,

@@ -6,6 +6,7 @@ import 'ptilo_search_result_menus.dart';
 import '../../workspace/ptilo_site_protocol.dart';
 import '../../workspace/ptilo_workspace_controller.dart';
 import 'ptilo_search_compact_and_results.dart';
+import '../settings/ptilo_settings_store.dart';
 import '../settings/ptilo_site_login_dialog.dart';
 import 'ptilo_collection_filter_bar.dart';
 
@@ -19,9 +20,12 @@ class PtiloExternalCapabilityControlBar extends StatelessWidget {
     required this.onCycleLayout,
     this.onOpenLayoutPopover,
     required this.onRefresh,
+    this.settingsStore,
     this.collect,
     this.onOpenSourceTools,
     this.onOpenWebCheck,
+    this.onOpenSyntaxGuide,
+    this.onOpenVisualBuilder,
     this.onSavePreset,
     this.resultActions = const [],
     this.visibleCount,
@@ -31,9 +35,12 @@ class PtiloExternalCapabilityControlBar extends StatelessWidget {
   final VoidCallback onCycleLayout;
   final void Function(Rect? Function() anchorOf)? onOpenLayoutPopover;
   final VoidCallback onRefresh;
+  final PtiloSettingsStore? settingsStore;
   final Widget? collect;
   final VoidCallback? onOpenSourceTools;
   final VoidCallback? onOpenWebCheck;
+  final VoidCallback? onOpenSyntaxGuide;
+  final VoidCallback? onOpenVisualBuilder;
   final VoidCallback? onSavePreset;
   final List<Widget> resultActions;
   final int? visibleCount;
@@ -105,12 +112,13 @@ class PtiloExternalCapabilityControlBar extends StatelessWidget {
     final c = controller;
     final sourceId = c.activeSearchSourceId;
     final previous = c.sourceRegistry.credentialsFor(sourceId);
-    await showPtiloSiteApiDialog(
+    await showPtiloSiteLoginDialog(
       context,
       siteId: sourceId,
       siteName:
           c.sourceRegistry.byId(sourceId)?.descriptor.displayName ?? sourceId,
       controller: c,
+      settingsStore: settingsStore ?? PtiloSettingsStore(client: c.client),
     );
     if (context.mounted &&
         c.activeSearchSourceId == sourceId &&

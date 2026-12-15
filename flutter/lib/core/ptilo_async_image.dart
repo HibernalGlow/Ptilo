@@ -264,7 +264,26 @@ final class PtiloImageCacheCoordinator {
       }
       final client = _httpClient();
       final request = await client.getUrl(Uri.parse(trimmed));
-      headers.forEach(request.headers.set);
+      var hasUserAgent = false;
+      var hasAccept = false;
+      headers.forEach((k, v) {
+        final lower = k.toLowerCase();
+        if (lower == 'user-agent') hasUserAgent = true;
+        if (lower == 'accept') hasAccept = true;
+        request.headers.set(k, v);
+      });
+      if (!hasUserAgent) {
+        request.headers.set(
+          HttpHeaders.userAgentHeader,
+          PtiloAsyncImage.defaultExternalUserAgent,
+        );
+      }
+      if (!hasAccept) {
+        request.headers.set(
+          HttpHeaders.acceptHeader,
+          'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        );
+      }
       final response = await request.close();
       if (response.statusCode < 200 || response.statusCode >= 300) {
         await response.drain<void>();
@@ -411,6 +430,9 @@ class PtiloAsyncImage extends StatefulWidget {
   /// 首帧解码后回报图片像素尺寸；仅用于未知画幅卡片的瀑布流重排。
   final ValueChanged<Size>? onImageSize;
 
+  static const String defaultExternalUserAgent =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
   static const Map<String, String> pixivHeaders = {
     'Referer': 'https://app-api.pixiv.net/',
     'User-Agent': 'PixivAndroidApp/5.0.234 (Android 11; Pixel 5)',
@@ -421,14 +443,33 @@ class PtiloAsyncImage extends StatefulWidget {
     'User-Agent': 'Prisma/4.2.4-beta.2 Flutter local booru browser',
   };
 
+  static const Map<String, String> aibooruHeaders = {
+    'Referer': 'https://aibooru.online/',
+    'User-Agent': defaultExternalUserAgent,
+  };
+
+  static String normalizeRemoteUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('//')) return 'https:$trimmed';
+    return trimmed;
+  }
+
   static bool isPixivImageUrl(String url) {
-    final host = Uri.tryParse(url.trim())?.host.toLowerCase() ?? '';
+    final host = Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
     return host == 'pximg.net' || host.endsWith('.pximg.net');
   }
 
   static bool isPawchiveUrl(String url) {
-    final host = Uri.tryParse(url.trim())?.host.toLowerCase() ?? '';
+    final host = Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
     return host == 'pawchive.pw' || host.endsWith('.pawchive.pw');
+  }
+
+  static bool isAibooruUrl(String url) {
+    final host = Uri.tryParse(normalizeRemoteUrl(url))?.host.toLowerCase() ?? '';
+    return host == 'aibooru.online' ||
+        host.endsWith('.aibooru.online') ||
+        host == 'aibooru.download' ||
+        host.endsWith('.aibooru.download');
   }
 
   /// 是否应先走 Pixiv Kotlin `media.fetch_image` 缓存代理（仅 `pximg.net`；外部来源与自定义请求头直走 Flutter 网络路径）。
@@ -436,7 +477,7 @@ class PtiloAsyncImage extends StatefulWidget {
     String url, {
     Map<String, String>? headers,
   }) {
-    final lower = url.trim().toLowerCase();
+    final lower = normalizeRemoteUrl(url).toLowerCase();
     final isRemote =
         lower.startsWith('http://') || lower.startsWith('https://');
     if (!isRemote) return false;
@@ -454,6 +495,7 @@ class PtiloAsyncImage extends StatefulWidget {
   }) {
     if (headers != null && headers.isNotEmpty) return headers;
     if (isPawchiveUrl(url)) return pawchiveHeaders;
+    if (isAibooruUrl(url)) return aibooruHeaders;
     // Only Pixiv image hosts get Pixiv headers; other sources must declare
     // their own mediaHeaders (design D3) instead of borrowing Pixiv Referer.
     if (isPixivImageUrl(url)) return pixivHeaders;
@@ -489,8 +531,9 @@ class _PtiloAsyncImageState extends State<PtiloAsyncImage> {
   ImageStreamListener? _sizeListener;
   ValueListenable<double?>? _downloadProgress;
 
-  String get _normalizedUrl => widget.url.trim();
-  String get _normalizedThumbUrl => (widget.thumbnailUrl ?? '').trim();
+  String get _normalizedUrl => PtiloAsyncImage.normalizeRemoteUrl(widget.url);
+  String get _normalizedThumbUrl =>
+      PtiloAsyncImage.normalizeRemoteUrl(widget.thumbnailUrl ?? '');
   bool get _hasDistinctThumbnail =>
       _normalizedThumbUrl.isNotEmpty && _normalizedThumbUrl != _normalizedUrl;
 

@@ -51,3 +51,15 @@ test('signed-out writes fail before request and signed-in writes use explicit me
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].url.pathname, '/api/v1/account/favorites/creator/fanbox/123');
 });
+
+test('search extracts tag: and service: tokens alongside plain text query', async () => {
+  const { calls, site } = fixture([
+    { id: '1', service: 'patreon', user: '10', title: 'A', file: { path: '/aa/bb/a.png' } },
+    { id: '2', service: 'fanbox', user: '20', title: 'B', file: { path: '/cc/dd/b.png' } },
+  ]);
+  const res = await site.search({ baseUrl, query: 'commission tag:highres tag:psd service:patreon' });
+  assert.equal(calls[0].url.searchParams.get('q'), 'commission');
+  assert.deepEqual(calls[0].url.searchParams.getAll('tag'), ['highres', 'psd']);
+  assert.equal(res.items.length, 1);
+  assert.equal(res.items[0].creatorService, 'patreon');
+});

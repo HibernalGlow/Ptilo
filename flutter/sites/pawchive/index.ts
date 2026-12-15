@@ -72,8 +72,39 @@ function paging(a: Args) {
   return { page, o: (page - 1) * 50 };
 }
 function query(params: Record<string, unknown>) {
-  const entries = Object.entries(params).filter(([,v]) => v !== null && v !== undefined && v !== '');
-  return entries.length ? '?' + entries.map(([k,v]) => enc(k) + '=' + enc(String(v))).join('&') : '';
+  const pairs: string[] = [];
+  for (const [k, v] of Object.entries(params)) {
+    if (v === null || v === undefined || v === '') continue;
+    if (Array.isArray(v)) {
+      for (const item of v) {
+        if (item !== null && item !== undefined && item !== '') pairs.push(enc(k) + '=' + enc(String(item)));
+      }
+    } else {
+      pairs.push(enc(k) + '=' + enc(String(v)));
+    }
+  }
+  return pairs.length ? '?' + pairs.join('&') : '';
+}
+function parseSearchQuery(raw?: string, explicitTag?: string, explicitService?: string) {
+  const textParts: string[] = [];
+  const tags: string[] = [];
+  let service = explicitService && explicitService !== 'all' ? explicitService : '';
+  if (explicitTag?.trim()) tags.push(explicitTag.trim());
+  for (const token of String(raw || '').trim().split(/\s+/).filter(Boolean)) {
+    const tagMatch = token.match(/^tag:(.+)$/i);
+    if (tagMatch) {
+      const t = tagMatch[1].trim();
+      if (t && !tags.includes(t)) tags.push(t);
+      continue;
+    }
+    const svcMatch = token.match(/^service:([a-z0-9_-]+)$/i);
+    if (svcMatch) {
+      if (!service) service = svcMatch[1].toLowerCase();
+      continue;
+    }
+    textParts.push(token);
+  }
+  return { q: textParts.join(' '), tags, creatorService: service || explicitService };
 }
 class SiteHttpError extends Error {
   constructor(readonly status: number) { super('Pawchive HTTP ' + status); }
@@ -222,8 +253,9 @@ async function postSection(a: Args, section: 'comments' | 'revisions') {
 const methods = {
   getNavigation: () => ({items:navigation}),
   async search(a: Args) {
-    const path = '/posts' + query({o:paging(a).o, q:a.query?.trim()});
-    return postPage(a, list(await api(a,path), 'posts'));
+    const parsed = parseSearchQuery(a.query, a.tag, a.creatorService);
+    const path = '/posts' + query({o:paging(a).o, q:parsed.q || undefined, tag:parsed.tags.length ? parsed.tags : undefined});
+    return postPage({...a, creatorService: parsed.creatorService}, list(await api(a,path), 'posts'));
   },
   popular,
   async getDetail(a: Args) {

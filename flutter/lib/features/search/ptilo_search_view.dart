@@ -770,6 +770,8 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
               ...buildPtiloSearchExternalSlivers(
                 context: context,
                 controller: c,
+                settingsStore: widget.settingsStore,
+                onApplyExampleQuery: _searchWithTerm,
                 horizontalPad: horizontalPad,
                 onSavePreset: savePresetCallback(),
                 onOpenSourceTools: () => VenireAdaptiveSheet.show<void>(

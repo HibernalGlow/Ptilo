@@ -9,12 +9,57 @@ import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 import 'package:ptilo_flutter/workspace/ptilo_external_sources_mixin.dart';
 
+import 'package:ptilo_flutter/workspace/ptilo_qjs_site_bridge.dart';
+import 'package:venire_source_contracts/venire_source_contracts.dart';
+
 import '../../shell/ptilo_site_strings.dart';
 
-String? ptiloOfficialLoginUrl(String id) => switch (id.toLowerCase()) {
-  'danbooru' || 'booru.danbooru' => 'https://danbooru.donmai.us/session/new',
+String? ptiloOfficialLoginUrl(String id, {String? baseUrl}) {
+  final normalized = id.toLowerCase();
+  final path = switch (normalized) {
+    'danbooru' || 'booru.danbooru' => '/session/new',
+    'aibooru' || 'booru.aibooru' => '/session/new',
+    'gelbooru' || 'booru.gelbooru' => '/index.php?page=account&s=login',
+    'pawchive' || 'pawarchive' || 'prisma.pawchive' => '/authentication/login',
+    'kemono' || 'prisma.kemono' => '/authentication/login',
+    _ => null,
+  };
+  if (path == null) return null;
+  final custom = baseUrl?.trim().replaceFirst(RegExp(r'/+$'), '');
+  if (custom != null && custom.isNotEmpty) return '$custom$path';
+  final host = switch (normalized) {
+    'danbooru' || 'booru.danbooru' => 'danbooru.donmai.us',
+    'aibooru' || 'booru.aibooru' => 'aibooru.online',
+    'gelbooru' || 'booru.gelbooru' => 'gelbooru.com',
+    'pawchive' || 'pawarchive' || 'prisma.pawchive' => 'pawchive.pw',
+    'kemono' || 'prisma.kemono' => 'kemono.cr',
+    _ => null,
+  };
+  if (host == null) return null;
+  return 'https://$host$path';
+}
+
+/// 站点是否支持四级评级中的 `sensitive`（Danbooru / AIBooru / Gelbooru）。
+bool ptiloSupportsSensitiveRating(String id) => switch (id.toLowerCase()) {
+  'danbooru' ||
+  'booru.danbooru' ||
+  'aibooru' ||
+  'booru.aibooru' ||
   'gelbooru' ||
-  'booru.gelbooru' => 'https://gelbooru.com/index.php?page=account&s=login',
+  'booru.gelbooru' => true,
+  _ => false,
+};
+
+/// 站点登录弹窗内的获取凭据提示。
+String? ptiloSiteAuthHint(String id) => switch (id.toLowerCase()) {
+  'danbooru' ||
+  'booru.danbooru' => '在站点「My Account → API Key」生成 API Key；登录后可突破匿名 2 标签搜索限制。',
+  'aibooru' ||
+  'booru.aibooru' => 'AIBooru 基于 Danbooru2，使用用户名 + API Key 登录（个人账户页生成）。',
+  'gelbooru' ||
+  'booru.gelbooru' => '在站点「My Account → Options」底部查看 API Key 与 User ID，启用高速 JSON 搜索。',
+  'kemono' ||
+  'prisma.kemono' => '登录后从浏览器复制 session Cookie 粘贴到下方，保存时将通过收藏接口验证有效性。',
   _ => null,
 };
 
@@ -23,10 +68,13 @@ enum PtiloSiteAuthStyle { pawchive, loginApiKey, apiKeyUserId, cookieOnly }
 
 PtiloSiteAuthStyle ptiloSiteAuthStyle(String siteId) {
   final id = siteId.toLowerCase();
-  if (id.contains('pawchive')) return PtiloSiteAuthStyle.pawchive;
+  if (id.contains('pawchive') || id.contains('pawarchive')) {
+    return PtiloSiteAuthStyle.pawchive;
+  }
   if (id.startsWith('e621') ||
       id.startsWith('e926') ||
-      id.contains('danbooru')) {
+      id.contains('danbooru') ||
+      id.contains('aibooru')) {
     return PtiloSiteAuthStyle.loginApiKey;
   }
   if (id.contains('gelbooru') ||
@@ -148,7 +196,20 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
         ? creds.customBaseUrl.trim()
         : source?.descriptor.baseUrl;
     try {
-      if (engine != null && c.isLiveBackend) {
+      if (_style == PtiloSiteAuthStyle.cookieOnly &&
+          PtiloQjsSiteBridge.supports(widget.siteId, 'getFavorites') &&
+          PtiloQjsSiteBridge.canHandle(widget.siteId)) {
+        await VenireQjsSitePluginRegistry.instance.invokeSite(
+          sourceId: widget.siteId,
+          fnPath: 'getFavorites',
+          args: <String, Object?>{
+            if (base != null && base.isNotEmpty) 'baseUrl': base,
+            'type': 'artist',
+            'cookie': ck,
+          },
+          taskGroupKey: 'ptilo_auth_verify:${widget.siteId}',
+        );
+      } else if (engine != null && c.isLiveBackend) {
         await c.client.searchExternalSiteRust(
           engine: engine,
           sourceId: widget.siteId,
@@ -159,7 +220,24 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
           userId: u,
           cookie: ck,
         );
-      } else if (ptiloOfficialLoginUrl(widget.siteId) != null) {
+      } else if (PtiloQjsSiteBridge.canHandle(widget.siteId)) {
+        await PtiloQjsSiteBridge.searchOrPopular(
+          sourceRegistry: c.sourceRegistry,
+          sourceId: widget.siteId,
+          credentials: SourceSiteCredentials(
+            username: l,
+            apiKey: k,
+            userId: u,
+            cookie: ck,
+            customBaseUrl: creds.customBaseUrl,
+          ),
+          page: 1,
+          query: '',
+          sort: 'date_desc',
+          ratings: const [],
+          baseUrl: base,
+        );
+      } else if (ptiloOfficialLoginUrl(widget.siteId, baseUrl: base) != null) {
         throw StateError('Backend unavailable');
       }
       if (!mounted) return;
@@ -208,6 +286,13 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
   @override
   Widget build(BuildContext context) {
     final cookieOptional = _style != PtiloSiteAuthStyle.cookieOnly;
+    final creds = widget.controller.sourceRegistry.credentialsFor(widget.siteId);
+    final source = widget.controller.sourceRegistry.byId(widget.siteId);
+    final base = creds.customBaseUrl.trim().isNotEmpty
+        ? creds.customBaseUrl.trim()
+        : source?.descriptor.baseUrl;
+    final loginUrl = ptiloOfficialLoginUrl(widget.siteId, baseUrl: base);
+    final authHint = ptiloSiteAuthHint(widget.siteId);
     return PtiloExpressiveDialogShell(
       key: const ValueKey('ptilo_site_login_dialog'),
       title: ptiloL10n(
@@ -245,12 +330,22 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (ptiloOfficialLoginUrl(widget.siteId) case final url?)
+          if (authHint != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                authHint,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          if (loginUrl != null)
             TextButton.icon(
               key: const ValueKey('ptilo_site_official_login'),
               onPressed: _busy
                   ? null
-                  : () => widget.controller.openExternalUrl(url),
+                  : () => widget.controller.openExternalUrl(loginUrl),
               icon: const Icon(Icons.open_in_new),
               label: Text(siteStrings(context).login),
             ),

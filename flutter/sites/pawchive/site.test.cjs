@@ -110,3 +110,18 @@ test('reject malformed payloads, preserve empty pages, hash and creator paging',
   const creators = Array.from({length:52},(_,id)=>({id,name:'X'}));
   assert.equal((await load(()=>creators).getCreators({...args,page:2})).items.length,2);
 });
+
+test('search extracts tag: and service: tokens alongside plain text query', async () => {
+  let requestedUrl = '';
+  const plugin = load(url => {
+    requestedUrl = url;
+    return [
+      {service:'patreon', user:'1', id:'10', file:{path:'/a.jpg'}},
+      {service:'fanbox', user:'2', id:'11', file:{path:'/b.jpg'}},
+    ];
+  });
+  const page = await plugin.search({...args, query:'sketch tag:psd tag:wip service:fanbox'});
+  assert.equal(requestedUrl, 'https://mirror.example/api/v1/posts?o=0&q=sketch&tag=psd&tag=wip');
+  assert.equal(page.items.length, 1);
+  assert.equal(page.items[0].creatorService, 'fanbox');
+});

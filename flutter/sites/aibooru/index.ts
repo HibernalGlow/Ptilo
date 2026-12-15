@@ -53,8 +53,10 @@ function tags(a: Args) {
   if (order && !parts.some(t => /^(order|ordfav|ordvote|ordfavgroup|ordpool):/i.test(t))) {
     parts.push('order:' + order);
   }
-  const r = a.ratings?.length === 1 && ratings[a.ratings[0]];
-  if (r && !parts.some(t => /^rating:/i.test(t))) parts.push('rating:' + r);
+  const mappedRatings = [...new Set((a.ratings || []).map(v => ratings[v]).filter(Boolean))];
+  if (mappedRatings.length > 0 && mappedRatings.length < 4 && !parts.some(t => /^-?rating:/i.test(t))) {
+    parts.push('rating:' + mappedRatings.join(','));
+  }
   return parts.join(' ');
 }
 
@@ -86,7 +88,35 @@ async function get(a: Args, path: string, params: Record<string, string | number
   return JSON.parse(data);
 }
 
+const IMAGE_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+function mediaUrl(base: string, raw: unknown): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (/^https?:\/\//i.test(s)) {
+    const doubleSlash = s.match(/^https?:\/\/[^/]+\/\/([^/]+\.[^/]+\/.*)$/i);
+    return doubleSlash ? 'https://' + doubleSlash[1] : s;
+  }
+  if (s.startsWith('//')) return 'https:' + s;
+  if (s.startsWith('/')) return base + s;
+  return base + '/' + s;
+}
+
+function variantUrl(p: Row, preferred: string[]): string {
+  const variants = p?.media_asset?.variants;
+  if (!Array.isArray(variants)) return '';
+  for (const kind of preferred) {
+    const found = variants.find(
+      (v: Row) => String(v?.type ?? '').toLowerCase() === kind && typeof v?.url === 'string' && v.url.trim(),
+    );
+    if (found) return found.url.trim();
+  }
+  return '';
+}
+
 function mapPost(p: Row, a: Args) {
+  const base = origin(a);
   const nativeId = booruPostId(p.id);
   const tagGroups: Record<string, string[]> = {};
   for (const k of ['artist', 'copyright', 'character', 'general', 'meta']) {
@@ -94,8 +124,21 @@ function mapPost(p: Row, a: Args) {
     if (values.length) tagGroups[k] = values;
   }
   const artist = booruArtist(tagGroups.artist ?? []);
-  const originalUrl = p.file_url || '';
-  const previewUrl = p.preview_file_url || p.large_file_url || originalUrl;
+  const originalUrl = mediaUrl(
+    base,
+    p.file_url || variantUrl(p, ['original', 'full', 'sample', '720x720']),
+  );
+  const sampleUrl = mediaUrl(
+    base,
+    p.large_file_url || variantUrl(p, ['sample', '720x720']),
+  );
+  const previewUrl = mediaUrl(
+    base,
+    p.preview_file_url ||
+      variantUrl(p, ['360x360', '180x180', '720x720', 'sample', 'original']) ||
+      sampleUrl ||
+      originalUrl,
+  );
   const rating = ({ g: 'general', s: 'sensitive', q: 'questionable', e: 'explicit' } as Row)[p.rating] || 'general';
   return {
     id: nativeId,
@@ -108,12 +151,13 @@ function mapPost(p: Row, a: Args) {
     authorName: artist,
     authorNativeId: artist,
     uploaderName: p.uploader?.name || p.uploader_name || '',
-    sourceUrl: origin(a) + '/posts/' + nativeId,
+    sourceUrl: base + '/posts/' + nativeId,
     originUrl: p.source || '',
     originalUrl,
     previewUrl,
-    sampleUrl: p.large_file_url || '',
-    pageUrls: originalUrl ? [originalUrl] : [],
+    thumbUrl: previewUrl,
+    sampleUrl,
+    pageUrls: originalUrl ? [originalUrl] : (previewUrl ? [previewUrl] : []),
     primaryFileType: /^(mp4|webm|mov)$/i.test(p.file_ext) ? 'video' : 'image',
     rating,
     isR18: rating === 'explicit',
@@ -124,7 +168,10 @@ function mapPost(p: Row, a: Args) {
     totalBookmarks: p.fav_count,
     md5: p.md5,
     fileSize: p.file_size,
-    mediaHeaders: { Referer: origin(a) + '/' },
+    mediaHeaders: {
+      Referer: base + '/',
+      'User-Agent': IMAGE_USER_AGENT,
+    },
   };
 }
 
@@ -139,7 +186,14 @@ async function list(a: Args, popular: boolean) {
   if (!Array.isArray(rows)) throw Error('Invalid posts');
   const hasNext = rows.length >= limit;
   return {
-    items: rows.filter(p => p?.id && (p.preview_file_url || p.large_file_url || p.file_url)).map(p => mapPost(p, a)),
+    items: rows
+      .filter(p => p?.id && (
+        p.preview_file_url ||
+        p.large_file_url ||
+        p.file_url ||
+        (Array.isArray(p.media_asset?.variants) && p.media_asset.variants.length > 0)
+      ))
+      .map(p => mapPost(p, a)),
     page,
     hasNext,
     hasNextPage: hasNext,

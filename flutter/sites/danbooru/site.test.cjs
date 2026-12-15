@@ -57,3 +57,10 @@ test('explicit uploader projection never replaces missing artist',async()=>{
   assert.equal(post.uploaderName,'poster');
   assert.equal(post.authorName,'');
 });
+test('multi-rating emits comma syntax and respects user negated rating',async()=>{
+  const {calls,site}=fixture();
+  await site.search({baseUrl,query:'sky',ratings:['general','sensitive']});
+  await site.search({baseUrl,query:'sky -rating:e',ratings:['general']});
+  assert.equal(calls[0].searchParams.get('tags'),'sky rating:g,s');
+  assert.equal(calls[1].searchParams.get('tags'),'sky -rating:e');
+});

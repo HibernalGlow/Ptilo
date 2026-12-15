@@ -171,3 +171,14 @@ test('DAPI supplies original file metadata without guessing artist from owner', 
   assert.equal(item.uploaderName,'Alice');
   assert.equal(item.originalUrl,'https://gelbooru.com/images/example.png');
 });
+
+test('random sort and user rating metatags are preserved', async () => {
+  const empty = '<h1>Nobody here but us chickens!</h1>';
+  const seen = [];
+  const site = plugin(empty, url => { seen.push(url.searchParams.get('tags')); });
+  await site.search({query:'sky',sort:'random'});
+  await site.search({query:'sky -rating:explicit',ratings:['general']});
+  assert.equal(seen[0],'sky sort:random');
+  assert.equal(seen[1],'sky -rating:explicit');
+  assert.ok(site.getInfo().ptilo.sorts.includes('random'));
+});

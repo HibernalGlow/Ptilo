@@ -116,7 +116,7 @@ extension _SearchMenus on PtiloExternalCapabilityControlBar {
           if (!c.safeBooruSearch) 'all',
           'safe',
           if (!c.safeBooruSearch) ...[
-            if (ptiloOfficialLoginUrl(c.activeSearchSourceId) != null)
+            if (ptiloSupportsSensitiveRating(c.activeSearchSourceId))
               'sensitive',
             'questionable',
             'explicit',
@@ -249,6 +249,20 @@ extension _SearchMenus on PtiloExternalCapabilityControlBar {
             icon: Icons.people_outline,
             label: s.followedUploaders,
             onPressed: () => _openUploaders(context),
+          ),
+        if (onOpenVisualBuilder != null)
+          VenireMoreMenuItem(
+            key: const ValueKey('ptilo_ext_visual_builder_menu_item'),
+            icon: Icons.tune_rounded,
+            label: '可视化搜索生成器',
+            onPressed: onOpenVisualBuilder,
+          ),
+        if (onOpenSyntaxGuide != null)
+          VenireMoreMenuItem(
+            key: const ValueKey('ptilo_ext_syntax_menu_item'),
+            icon: Icons.menu_book_outlined,
+            label: '搜索语法说明',
+            onPressed: onOpenSyntaxGuide,
           ),
         if (ptiloOfficialLoginUrl(c.activeSearchSourceId) != null)
           VenireMoreMenuItem(

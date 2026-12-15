@@ -9,6 +9,7 @@ import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_source_scope_sheet.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_syntax_guide.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import '../../shell/ptilo_site_strings.dart';
@@ -546,15 +547,20 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                                       focusNode: _focusNode,
                                       height: widget.isCompact ? 40 : 42,
                                       hintText:
-                                          widget
-                                                  .controller
-                                                  .activeSearchSourceId ==
-                                              'fapello'
-                                          ? '输入模特 slug（如 anna-model）浏览其作品…'
-                                          : widget.searchType
-                                                .placeholderForMode(
-                                                  widget.searchMode,
-                                                ),
+                                          ptiloExternalSearchHint(
+                                            widget
+                                                .controller
+                                                .activeSearchSourceId,
+                                          ) ??
+                                          (widget
+                                                      .controller
+                                                      .activeSearchSourceId ==
+                                                  'fapello'
+                                              ? '输入模特 slug（如 anna-model）浏览其作品…'
+                                              : widget.searchType
+                                                    .placeholderForMode(
+                                                      widget.searchMode,
+                                                    )),
                                       onChanged: (v) {
                                         if (v.isEmpty) {
                                           widget.onClear();

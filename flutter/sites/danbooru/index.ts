@@ -19,8 +19,10 @@ function tags(a:Args) {
   const parts = words(a.query);
   const order = sorts[a.sort || 'date_desc'];
   if (order && !parts.some(t=>/^(order|ordfav|ordvote|ordfavgroup|ordpool):/i.test(t))) parts.push('order:'+order);
-  const r = a.ratings?.length === 1 && ratings[a.ratings[0]];
-  if (r && !parts.some(t=>/^rating:/i.test(t))) parts.push('rating:'+r);
+  const mappedRatings = [...new Set((a.ratings || []).map(v=>ratings[v]).filter(Boolean))];
+  if (mappedRatings.length > 0 && mappedRatings.length < 4 && !parts.some(t=>/^-?rating:/i.test(t))) {
+    parts.push('rating:'+mappedRatings.join(','));
+  }
   // Danbooru PostQuery.term_count excludes unlimited metatags. Account limits
   // vary, so the server decides for authenticated or complex expressions.
   if (!a.cookie && !(a.login && a.apiKey) && !/["()]/.test(parts.join(' '))) {
