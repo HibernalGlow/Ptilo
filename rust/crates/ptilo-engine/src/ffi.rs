@@ -16,6 +16,11 @@ mod translation_rpc;
 #[path = "x_rpc.rs"]
 mod x_rpc;
 
+pub use venire_social_core::rpc::XService;
+pub use x_rpc::{
+    ProductionXService, dispatch_for_local as dispatch_x_with_local, new_production_x_service,
+};
+
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 static SERVICE: OnceLock<Result<VendorPixivService, String>> = OnceLock::new();
 

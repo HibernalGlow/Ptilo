@@ -1,22 +1,104 @@
 //! X uses the same generated JSON dispatch as translations. Keep it independent
 //! of the Pixiv database until an explicit WebDAV operation needs sync settings.
+#[path = "x_browser_cookies.rs"]
+mod browser_cookies;
+
 use base64::Engine;
 use ring::{digest, pbkdf2};
 use serde_json::{Value, json};
 use std::num::NonZeroU32;
 use std::sync::OnceLock;
 use venire_social_core::{
-    EncryptedXSessionEnvelope, XSessionBroker, XTransportError,
+    EncryptedXSessionEnvelope, XSessionBroker, XTransport, XTransportError,
     rpc::{XService, error_payload},
 };
 use venire_sync_core::ManagedRoots;
+use venire_twikit_adapter::TwikitTransport;
 
-static X: OnceLock<XService> = OnceLock::new();
+pub type ProductionXService = XService<TwikitTransport>;
+
+pub fn new_production_x_service() -> ProductionXService {
+    XService::new(TwikitTransport::new())
+}
+
+static X: OnceLock<ProductionXService> = OnceLock::new();
 
 pub(super) async fn dispatch(method: &str, params: Value) -> Value {
-    let service = X.get_or_init(XService::default);
+    let service = X.get_or_init(new_production_x_service);
+    let local = super::service().ok().map(|svc| &svc.local);
+    dispatch_for_local(local, service, method, params).await
+}
+
+/// Dispatches an `x.*` RPC using a caller-owned `XService` and optional `LocalEngine`
+/// so CLI invocations honor `--freya-root` isolation instead of the global FFI singleton.
+pub async fn dispatch_for_local<T: XTransport>(
+    local: Option<&crate::LocalEngine>,
+    service: &XService<T>,
+    method: &str,
+    params: Value,
+) -> Value {
+    if method == "x.browser.profiles" {
+        let listed = tokio::task::spawn_blocking(|| {
+            let profiles = browser_cookies::list_browser_profiles()?;
+            let default_profile_id = browser_cookies::load_default_profile_id()
+                .filter(|saved| profiles.iter().any(|p| p.id == *saved));
+            Ok::<_, XTransportError>((profiles, default_profile_id))
+        })
+        .await;
+        return match listed {
+            Ok(Ok((profiles, default_profile_id))) => json!({
+                "ok": true,
+                "data": {
+                    "profiles": profiles,
+                    "defaultProfileId": default_profile_id,
+                }
+            }),
+            Ok(Err(err)) => error_payload(err),
+            Err(_) => error_payload(XTransportError::Unavailable),
+        };
+    }
+    if method == "x.browser.open" {
+        return match browser_cookies::open_x_login_in_system_browser() {
+            Ok(url) => json!({"ok": true, "data": {"opened": true, "url": url}}),
+            Err(err) => error_payload(err),
+        };
+    }
+    if method == "x.session.importFromBrowser" {
+        let browser = params["browser"].as_str().map(str::to_owned);
+        let profile_id = params["profileId"].as_str().map(str::to_owned);
+        let extracted = tokio::task::spawn_blocking(move || {
+            browser_cookies::read_x_cookies_from_browser(
+                browser.as_deref(),
+                profile_id.as_deref(),
+            )
+        })
+        .await;
+        let extracted = match extracted {
+            Ok(Ok(data)) => data,
+            Ok(Err(err)) => return error_payload(err),
+            Err(_) => return error_payload(XTransportError::Unavailable),
+        };
+        let mut import_params = params;
+        import_params["browserJson"] = json!(&*extracted.cookie_editor_json);
+        let mut result = Box::pin(dispatch_for_local(
+            local,
+            service,
+            "x.session.importBrowserJson",
+            import_params,
+        ))
+        .await;
+        if result["ok"] == true {
+            browser_cookies::save_default_profile_id(
+                &extracted.profile_id,
+                &extracted.browser_label,
+            );
+            result["data"]["browser"] = json!(extracted.browser_label);
+            result["data"]["profileId"] = json!(extracted.profile_id);
+        }
+        return result;
+    }
     if method == "x.session.importBrowserJson" {
-        match configured_x_key().await {
+        match configured_x_key(local).await {
             Ok(Some(key)) => {
                 let mut params = params;
                 params["key"] = json!(key);
@@ -34,17 +116,20 @@ pub(super) async fn dispatch(method: &str, params: Value) -> Value {
         method,
         "x.session.push" | "x.session.pull" | "x.session.removeRemote"
     ) {
-        return remote(service, method, params)
+        return remote(local, service, method, params)
             .await
             .unwrap_or_else(|| error_payload(XTransportError::SyncFailed));
     }
     service.dispatch(method, &params).await
 }
 
-async fn configured_x_key() -> Result<Option<String>, XTransportError> {
-    let (cfg, secrets, _) = super::service()
-        .map_err(|_| XTransportError::SyncFailed)?
-        .local
+async fn configured_x_key(
+    local: Option<&crate::LocalEngine>,
+) -> Result<Option<String>, XTransportError> {
+    let Some(local) = local else {
+        return Ok(None);
+    };
+    let (cfg, secrets, _) = local
         .load_sync_state()
         .map_err(|_| XTransportError::SyncFailed)?;
     let endpoint = cfg["webDavUrl"].as_str().unwrap_or_default().trim();
@@ -82,8 +167,13 @@ fn derive_x_sync_key(endpoint: &str, username: &str, password: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(key)
 }
 
-async fn remote(service: &XService, method: &str, params: Value) -> Option<Value> {
-    let (cfg, secrets, _) = super::service().ok()?.local.load_sync_state().ok()?;
+async fn remote<T: XTransport>(
+    local: Option<&crate::LocalEngine>,
+    service: &XService<T>,
+    method: &str,
+    params: Value,
+) -> Option<Value> {
+    let (cfg, secrets, _) = local?.load_sync_state().ok()?;
     if cfg["provider"] != "WEBDAV" || !cfg["webDavUrl"].as_str()?.trim().starts_with("https://") {
         return None;
     }
@@ -118,8 +208,8 @@ async fn configured_key_from_sync_state(
         .ok()
 }
 
-async fn exchange(
-    service: &XService,
+async fn exchange<T: XTransport>(
+    service: &XService<T>,
     method: &str,
     mut params: Value,
     dav: &venire_sync_core::WebDavClient,
