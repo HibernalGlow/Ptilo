@@ -278,53 +278,21 @@ extension _PtiloIllustLayout on _PtiloIllustInspectorPaneState {
                     ),
                   ),
                 ),
-              // 任意轴展开时统一底部居中唯一一颗 Expressive 浮动收起胶囊
+              // 任意轴展开时统一底部居中唯一一颗 Expressive 浮动收起胶囊（与 Rossi 共用 VenireDetailCollapsePill）
               if (geometry.showUnifiedCollapsePill)
                 Positioned(
                   left: 0,
                   right: 0,
                   bottom: 16,
                   child: Center(
-                    child: Material(
+                    child: VenireDetailCollapsePill(
                       key: const ValueKey('ptilo_detail_unified_collapse_pill'),
-                      color: scheme.primaryContainer,
-                      shape: StadiumBorder(
-                        side: BorderSide(
-                          color: scheme.primary.withValues(alpha: 0.24),
-                        ),
-                      ),
-                      elevation: 6,
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: _collapseAllAxes,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              GlyphIcon(
-                                AppGlyphs.chevronDown,
-                                size: 16,
-                                color: scheme.onPrimaryContainer,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                _flipProgress > 0.12
-                                    ? context.t.ptilo.detail_restore_image
-                                    : context.t.ptilo.collapse,
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      color: scheme.onPrimaryContainer,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      elevated: true,
+                      icon: Icons.keyboard_arrow_down_rounded,
+                      label: _flipProgress > 0.12
+                          ? context.t.ptilo.detail_restore_image
+                          : context.t.ptilo.collapse,
+                      onPressed: _collapseAllAxes,
                     ),
                   ),
                 ),
