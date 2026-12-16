@@ -13,10 +13,13 @@ import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_telegram_ui/venire_telegram_ui.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart';
+import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import '../../shell/ptilo_top_bar.dart';
 import '../../shell/ptilo_top_bar_config.dart';
 import '../../shell/ptilo_top_bar_host.dart';
+import '../../workspace/ptilo_card_settings_scope.dart';
+import '../detail/ptilo_action_controls.dart';
 import '../detail/ptilo_artist_and_tag_badges.dart';
 import '../detail/ptilo_detail_live_host.dart';
 import '../detail/ptilo_detail_presentation.dart';
@@ -26,6 +29,7 @@ import '../discover/ptilo_social_feed_layout.dart';
 import '../reader/ptilo_reader_handoff.dart';
 import '../reader/ptilo_reader_collection.dart';
 import '../settings/ptilo_settings_store.dart';
+import '../settings/ptilo_settings_sections.dart';
 import '../../workspace/ptilo_download_opener.dart';
 import '../../workspace/ptilo_workspace_controller.dart';
 import 'telegram_strings.dart';
@@ -82,6 +86,7 @@ Widget _siteFrame({
   required TelegramSidebarBuilder? sidebar,
   TelegramShellBuilder? shellBuilder,
   required Widget child,
+  bool embedded = false,
   Widget? bubbleStage,
   bool bubbleFocused = false,
   PtiloSettingsStore? settingsStore,
@@ -89,8 +94,9 @@ Widget _siteFrame({
   ValueChanged<PtiloTelegramSection>? select,
 }) {
   final scheme = Theme.of(context).colorScheme;
+  final isEmbedded = embedded || VenireViewportScope.inSwimlaneOf(context);
   final chrome = VenireWindowChromeScope.maybeOf(context);
-  final chromeTopInset = chrome?.topInset ?? 0;
+  final chromeTopInset = isEmbedded ? 0.0 : (chrome?.topInset ?? 0);
   final contentUnderTitleBar = chrome?.contentUnderTitleBar ?? false;
   final fuseIntoSidebar = chromeTopInset > 0 && contentUnderTitleBar;
   final materialEnabled =
@@ -396,10 +402,13 @@ class _PtiloTelegramPageState extends State<PtiloTelegramPage> {
       _Step.password => TelegramAuthStage.passwordRequired,
       _Step.chats => TelegramAuthStage.authenticated,
     };
+    final isEmbedded =
+        widget.embedded || VenireViewportScope.inSwimlaneOf(context);
     return _siteFrame(
       context: context,
       sidebar: widget.sidebar,
       shellBuilder: widget.shellBuilder,
+      embedded: isEmbedded,
       bubbleStage: widget.bubbleStage,
       bubbleFocused: widget.bubbleFocused,
       settingsStore: widget.settingsStore,
@@ -412,7 +421,7 @@ class _PtiloTelegramPageState extends State<PtiloTelegramPage> {
       child: ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainer,
         child: SafeArea(
-          top: VenireWindowChromeScope.topInsetOf(context) <= 0,
+          top: !isEmbedded && VenireWindowChromeScope.topInsetOf(context) <= 0,
           child: TelegramAuthPane(
             stage: stage,
             phoneController: _input,

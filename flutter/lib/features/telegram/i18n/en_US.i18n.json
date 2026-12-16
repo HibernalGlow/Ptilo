@@ -71,6 +71,8 @@
     "backward": "Back 10 seconds",
     "forward": "Forward 10 seconds",
     "more": "More",
-    "info": "Media info"
+    "info": "Media info",
+    "readerDiscussionMedia": "Include discussion media in Reader",
+    "readerDiscussionMediaDescription": "When enabled, media from channel discussion messages follows the original post in message order."
   }
 }

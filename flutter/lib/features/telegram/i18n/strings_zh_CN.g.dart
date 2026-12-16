@@ -253,4 +253,10 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '媒体信息'
 	String get info => '媒体信息';
+
+	/// zh-CN: '将评论区媒体加入阅读器'
+	String get readerDiscussionMedia => '将评论区媒体加入阅读器';
+
+	/// zh-CN: '开启后，阅读器会在频道原帖后按顺序加入评论消息中的媒体。'
+	String get readerDiscussionMediaDescription => '开启后，阅读器会在频道原帖后按顺序加入评论消息中的媒体。';
 }

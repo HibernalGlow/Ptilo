@@ -217,6 +217,7 @@ TelegramMessageItem _toTelegramMessage(_Data item) {
     replyToPreview: item['replyToPreview'] as String?,
     forwardedFromName: item['forwardedFromName'] as String?,
     views: item['views'] as int?,
+    groupedId: (item['groupedId'] as num?)?.toInt(),
     image: image,
     video: video,
     document: document,
@@ -497,7 +498,10 @@ class _ChatsState extends State<_Chats> {
     super.dispose();
   }
 
-  Future<void> _openWorkInReader(_TelegramWorkEntry entry) async {
+  Future<void> _openWorkInReader(
+    _TelegramWorkEntry entry, {
+    int page = 0,
+  }) async {
     if (_readerOpen) return;
     setState(() => _readerOpen = true);
     try {
@@ -506,15 +510,44 @@ class _ChatsState extends State<_Chats> {
         await custom(entry.item);
         return;
       }
+      // Telegram bubbles are hosted by the workspace, which owns Reader
+      // presentation through onHandoffWorks and does not expose a dispatcher
+      // to the embedded page. Keep direct media taps on that same route.
+      final handoffWorks = widget.onHandoffWorks;
+      if (widget.embedded && handoffWorks != null) {
+        handoffWorks(
+          await _buildTelegramReaderWorks(
+            context,
+            title: _workTitle(context, entry.item),
+            initialItems: [entry.item],
+            client: widget.client,
+            workspaceController: widget.workspaceController,
+            includeDiscussionMedia:
+                widget.settingsStore?.boolValue(
+                  'telegram.reader.includeDiscussionMedia',
+                  false,
+                ) ??
+                false,
+          ),
+        );
+        return;
+      }
       final dispatcher = widget.dispatcher;
       if (dispatcher == null) return;
       await _handoffTelegramWorkToRossi(
         context,
         item: entry.item,
+        initialPage: page,
         client: widget.client,
         dispatcher: dispatcher,
         workspaceController: widget.workspaceController,
         inSwimlane: widget.embedded,
+        includeDiscussionMedia:
+            widget.settingsStore?.boolValue(
+              'telegram.reader.includeDiscussionMedia',
+              false,
+            ) ??
+            false,
         expired: () {
           _closeAllWorks();
           widget.expired();
@@ -696,7 +729,9 @@ class _ChatsState extends State<_Chats> {
       if (!mounted || request != _request) return;
       final items = (result['items'] as List).cast<_Data>();
       if (targetMessages) {
-        _messageResults = items.map(_toTelegramMessage).toList();
+        _messageResults = groupTelegramMediaMessages(
+          items.map(_toTelegramMessage).toList(),
+        );
         _messagesLoaded = true;
         _loadedMessagesQuery = query;
         if (query.isNotEmpty &&
@@ -984,12 +1019,14 @@ class _ChatsState extends State<_Chats> {
           active.onSearchTag(tag);
         },
         onClose: _closeActiveWork,
-        onOpenReader: () => unawaited(_openWorkInReader(active)),
+        onOpenReader: ({int page = 0}) =>
+            unawaited(_openWorkInReader(active, page: page)),
         presentationStyle: _presentationStyle,
         sidebarSide: _sidebarSide,
         sidebarPinned: _sidebarPinned,
         onChangeStyle: _handleChangeStyle,
         onTogglePinned: _handleTogglePinned,
+        settingsStore: widget.settingsStore,
       ),
     );
   }
@@ -1113,12 +1150,16 @@ class _ChatsState extends State<_Chats> {
           strings: uiStrings,
         );
 
+        final isEmbedded =
+            widget.embedded || VenireViewportScope.inSwimlaneOf(context);
         final scaffold = KeyedSubtree(
           key: _contentKey,
           child: ColoredBox(
             color: scheme.surfaceContainer,
             child: SafeArea(
-              top: VenireWindowChromeScope.topInsetOf(context) <= 0,
+              top:
+                  !isEmbedded &&
+                  VenireWindowChromeScope.topInsetOf(context) <= 0,
               child: LayoutBuilder(
                 builder: (context, bodyConstraints) {
                   const minListWidth = 260.0;
@@ -1262,9 +1303,9 @@ class _ChatsState extends State<_Chats> {
                                                 AppGlyphs.book,
                                                 size: 18,
                                               ),
-                                              onPressed: () =>
-                                                  widget.onHandoffWorks!(
-                                                    _buildTelegramReaderWorks(
+                                              onPressed: () async {
+                                                final works =
+                                                    await _buildTelegramReaderWorks(
                                                       context,
                                                       title: _search.text
                                                           .trim(),
@@ -1281,8 +1322,18 @@ class _ChatsState extends State<_Chats> {
                                                       client: widget.client,
                                                       workspaceController: widget
                                                           .workspaceController,
-                                                    ),
-                                                  ),
+                                                      includeDiscussionMedia:
+                                                          widget.settingsStore
+                                                              ?.boolValue(
+                                                                'telegram.reader.includeDiscussionMedia',
+                                                                false,
+                                                              ) ??
+                                                          false,
+                                                    );
+                                                if (context.mounted) {
+                                                  widget.onHandoffWorks!(works);
+                                                }
+                                              },
                                             ),
                                         ],
                                       ),
@@ -1408,7 +1459,7 @@ class _ChatsState extends State<_Chats> {
             onOpenTagSearch: activeWork.onSearchTag,
             onSearchTagFromMenu: activeWork.onSearchTag,
             onHandoffToRossi: (_, {int page = 0}) =>
-                unawaited(_openWorkInReader(activeWork)),
+                unawaited(_openWorkInReader(activeWork, page: page)),
             onHandoffNovel: ({
               required novelId,
               required title,
@@ -1430,12 +1481,14 @@ class _ChatsState extends State<_Chats> {
                         _activeWorkId = _workKey(_works[activeIndex + 1].item),
                   )
                 : null,
-            mediaPageBuilder: (ctx, _) => _buildTelegramLiveMedia(
+            mediaPageBuilder: (ctx, pageIndex) => _buildTelegramLiveMedia(
               ctx,
               item: activeWork.item,
+              pageIndex: pageIndex,
               client: widget.client,
               active: !_readerOpen,
-              onOpenReader: () => unawaited(_openWorkInReader(activeWork)),
+              onOpenReader: () =>
+                  unawaited(_openWorkInReader(activeWork, page: pageIndex)),
               expired: () {
                 _closeAllWorks();
                 widget.expired();
@@ -1475,6 +1528,7 @@ class _ChatsState extends State<_Chats> {
       context: context,
       sidebar: widget.sidebar,
       shellBuilder: widget.shellBuilder,
+      embedded: widget.embedded,
       bubbleStage: widget.bubbleStage,
       bubbleFocused: widget.bubbleFocused,
       settingsStore: widget.settingsStore,

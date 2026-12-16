@@ -96,6 +96,8 @@ extension _PtiloXFlareHome on _PtiloXPageState {
         builder: (_) => XUserProfileView(
           client: _x,
           coreClient: widget.client,
+          settingsStore: widget.settingsStore,
+          embedded: widget.embedded,
           userId: userId,
           handle: handle,
           initialUser: initialUser,

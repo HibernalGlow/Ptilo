@@ -22,6 +22,10 @@ async fn telegram_offline_requests_never_create_sessions_or_return_fake_data() {
         ),
         ("messages.history", json!({"chatId":1})),
         (
+            "messages.discussion",
+            json!({"chatId":-1000000000007_i64,"messageId":9}),
+        ),
+        (
             "messages.image",
             json!({"chatId":-1000000000007_i64,"messageId":9,"full":false}),
         ),
@@ -65,6 +69,8 @@ async fn telegram_validates_before_connecting_and_fails_closed_in_memory() {
         ("messages.download", json!({"chatId":1,"messageId":3,"rootDir":123})),
         ("chats.list", json!({"limit":101})),
         ("messages.history", json!({"chatId":0})),
+        ("messages.discussion", json!({"chatId":1,"messageId":0})),
+        ("messages.discussion", json!({"chatId":1,"messageId":2,"limit":101})),
         (
             "messages.history",
             json!({"chatId":1,"beforeMessageId":2147483648_i64}),

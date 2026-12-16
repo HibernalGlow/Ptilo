@@ -243,7 +243,7 @@ Future<void> _handoffXWorkToRossi(
               )
               .toString()
         : playbackUrl;
-    await handoffIllustToRossi(
+    final result = await handoffIllustToRossi(
       context: context,
       dispatcher: dispatcher,
       art: art,
@@ -252,6 +252,10 @@ Future<void> _handoffXWorkToRossi(
       videoUrls: <String>[readerUrl],
       sessionDelegate: sessionDelegate,
     );
+    if (result?.success == true &&
+        workspaceController?.isSaveWhileReadingEnabled(art.sourceId) == true) {
+      unawaited(workspaceController!.enqueueSaveWhileReading(art));
+    }
     return;
   }
 
@@ -261,7 +265,7 @@ Future<void> _handoffXWorkToRossi(
         (m['previewUrl']?.toString() ?? '').trim(),
   ];
   if (imageUrls.isEmpty) return;
-  await handoffIllustToRossi(
+  final result = await handoffIllustToRossi(
     context: context,
     dispatcher: dispatcher,
     art: art,
@@ -271,6 +275,10 @@ Future<void> _handoffXWorkToRossi(
     pageUrlsOverride: imageUrls,
     sessionDelegate: sessionDelegate,
   );
+  if (result?.success == true &&
+      workspaceController?.isSaveWhileReadingEnabled(art.sourceId) == true) {
+    unawaited(workspaceController!.enqueueSaveWhileReading(art));
+  }
 }
 
 /// 独立模式（如无 [PtiloWorkspaceController] 的单测或轻量容器）下的 X 作品详情面板，

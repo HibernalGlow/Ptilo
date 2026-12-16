@@ -71,6 +71,8 @@
     "backward": "后退 10 秒",
     "forward": "前进 10 秒",
     "more": "更多",
-    "info": "媒体信息"
+    "info": "媒体信息",
+    "readerDiscussionMedia": "将评论区媒体加入阅读器",
+    "readerDiscussionMediaDescription": "开启后，阅读器会在频道原帖后按顺序加入评论消息中的媒体。"
   }
 }

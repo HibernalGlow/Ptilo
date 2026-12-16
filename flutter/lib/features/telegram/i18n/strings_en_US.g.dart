@@ -29,7 +29,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 
 	late final TranslationsEnUs _root = this; // ignore: unused_field
 
-	@override
+	@override 
 	TranslationsEnUs $copyWith({TranslationMetadata<AppLocale, Translations>? meta}) => TranslationsEnUs(meta: meta ?? this.$meta);
 
 	// Translations
@@ -114,4 +114,6 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get forward => 'Forward 10 seconds';
 	@override String get more => 'More';
 	@override String get info => 'Media info';
+	@override String get readerDiscussionMedia => 'Include discussion media in Reader';
+	@override String get readerDiscussionMediaDescription => 'When enabled, media from channel discussion messages follows the original post in message order.';
 }

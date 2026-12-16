@@ -7,6 +7,7 @@ import 'package:venire_bento_detail/venire_bento_detail.dart';
 import 'package:venire_contracts/venire_contracts.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_media_player/venire_media_player.dart';
+import 'package:venire_shell_ui/venire_shell_ui.dart';
 import 'package:venire_side_detail/venire_side_detail.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart';
 
@@ -860,7 +861,10 @@ class _PtiloXPageState extends State<PtiloXPage> {
   Widget build(BuildContext context) {
     final s = xStrings(context);
     final gap = CalmMetrics.of(context).compactRowVPadding;
-    final topInset = widget.sidebar == null && widget.shellBuilder == null
+    final isEmbedded =
+        widget.embedded || VenireViewportScope.inSwimlaneOf(context);
+    final topInset =
+        !isEmbedded && widget.sidebar == null && widget.shellBuilder == null
         ? VenireWindowChromeScope.topInsetOf(context)
         : 0.0;
     final content = Scaffold(

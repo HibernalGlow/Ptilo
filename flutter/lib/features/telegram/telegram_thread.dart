@@ -395,7 +395,7 @@ class _ThreadState extends State<_Thread> {
     }
   }
 
-  Widget? _buildMedia(
+  Widget? _buildSingleMedia(
     BuildContext context,
     TelegramMessageItem item,
     VoidCallback open,
@@ -417,7 +417,7 @@ class _ThreadState extends State<_Thread> {
       return _MessageImage(
         key: ObjectKey(raw),
         client: widget.client,
-        chatId: widget.chat.id,
+        chatId: item.chatId,
         messageId: item.id,
         image: image,
         expired: widget.expired,
@@ -425,6 +425,130 @@ class _ThreadState extends State<_Thread> {
       );
     }
     return null;
+  }
+
+  Widget _wrapGroupBadge(Widget child, int count) {
+    return Stack(
+      children: [
+        child,
+        Positioned(
+          top: 8,
+          right: 8,
+          child: IgnorePointer(
+            child: Container(
+              key: const ValueKey('telegram-media-group-badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.68),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '${count}P',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget? _buildMedia(
+    BuildContext context,
+    TelegramMessageItem item,
+    VoidCallback open,
+  ) {
+    if (!item.isMediaGroup) {
+      return _buildSingleMedia(context, item, open);
+    }
+    final members = item.effectiveMediaItems;
+    final visible = members.take(4).toList(growable: false);
+    final overflow = members.length - visible.length;
+
+    Widget buildCell(TelegramMessageItem member, {int extraCount = 0}) {
+      final preview = _buildSingleMedia(context, member, open);
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (preview != null) FittedBox(fit: BoxFit.cover, child: preview),
+              if (extraCount > 0)
+                ColoredBox(
+                  color: Colors.black.withValues(alpha: 0.52),
+                  child: Center(
+                    child: Text(
+                      '+$extraCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final Widget mosaic;
+    if (visible.length == 2) {
+      mosaic = Row(
+        spacing: 4,
+        children: [
+          Expanded(child: buildCell(visible[0])),
+          Expanded(child: buildCell(visible[1])),
+        ],
+      );
+    } else if (visible.length == 3) {
+      mosaic = Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          Row(
+            spacing: 4,
+            children: [
+              Expanded(child: buildCell(visible[0])),
+              Expanded(child: buildCell(visible[1])),
+            ],
+          ),
+          buildCell(visible[2]),
+        ],
+      );
+    } else {
+      mosaic = Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          Row(
+            spacing: 4,
+            children: [
+              Expanded(child: buildCell(visible[0])),
+              Expanded(child: buildCell(visible[1])),
+            ],
+          ),
+          Row(
+            spacing: 4,
+            children: [
+              Expanded(child: buildCell(visible[2])),
+              Expanded(child: buildCell(visible[3], extraCount: overflow)),
+            ],
+          ),
+        ],
+      );
+    }
+    return KeyedSubtree(
+      key: ValueKey('telegram-media-group-${item.id}'),
+      child: _wrapGroupBadge(mosaic, members.length),
+    );
   }
 
   Widget _buildUnifiedTopBar(
@@ -558,17 +682,24 @@ class _ThreadState extends State<_Thread> {
           label: uiStrings.readerHandoffSearch,
           tooltip: uiStrings.readerHandoffSearch,
           icon: const GlyphIcon(AppGlyphs.book, size: 18),
-          onPressed: () => widget.onHandoffWorks!(
-            _buildTelegramReaderWorks(
+          onPressed: () async {
+            final works = await _buildTelegramReaderWorks(
               context,
               title: _query,
-              initialItems: _items
+              initialItems: groupTelegramMediaMessages(_items)
                   .where((item) => item.isMediaWork)
                   .map((item) => item.raw),
               client: widget.client,
               workspaceController: widget.workspaceController,
-            ),
-          ),
+              includeDiscussionMedia:
+                  widget.settingsStore?.boolValue(
+                    'telegram.reader.includeDiscussionMedia',
+                    false,
+                  ) ??
+                  false,
+            );
+            if (context.mounted) widget.onHandoffWorks!(works);
+          },
         ),
       if (widget.onOpenProfile != null)
         PtiloHeaderActionSpec(
@@ -721,7 +852,9 @@ class _ThreadState extends State<_Thread> {
                                         ),
                                       ),
                                     ),
-                                    if (item.video != null)
+                                    if (item.effectiveMediaItems.any(
+                                      (member) => member.video != null,
+                                    ))
                                       Icon(
                                         Icons.play_circle_outline_rounded,
                                         size: 14,

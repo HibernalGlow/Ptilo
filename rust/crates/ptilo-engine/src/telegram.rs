@@ -42,6 +42,7 @@ enum Request<'a> {
     MuteChat(i64, bool),
     Search(&'a str, Option<i64>, usize),
     History(i64, Option<i32>, Option<i32>, usize),
+    Discussion(i64, i32, Option<i32>, usize),
     Image(i64, i32, bool),
     Play(i64, i32),
     Close(&'a str),
@@ -158,6 +159,12 @@ impl<'a> Request<'a> {
                 let around = opt_message_id("aroundMessageId")?;
                 Self::History(chat()?, before, around, limit(50)?)
             }
+            "messages.discussion" => Self::Discussion(
+                chat()?,
+                message_id("messageId")?,
+                opt_message_id("beforeMessageId")?,
+                limit(50)?,
+            ),
             "messages.send" => Self::Send(chat()?, string("text")?, opt_message_id("replyToId")?),
             "messages.edit" => Self::Edit(chat()?, message_id("messageId")?, string("text")?),
             "messages.delete" => Self::Delete(chat()?, message_id("messageId")?),
@@ -502,6 +509,23 @@ impl TelegramService {
                     let _ = self.social_cache.tg_upsert_messages(None, Some(chat), arr);
                 }
                 Ok(page)
+            }
+            Discussion(chat, message_id, before, limit) => {
+                let page = client
+                    .discussion_replies(chat, message_id, before, limit)
+                    .await?;
+                let projected: Vec<Value> = page.items.into_iter().map(work::project).collect();
+                let _ = self.social_cache.tg_upsert_messages(
+                    None,
+                    page.discussion_chat_id,
+                    &projected,
+                );
+                Ok(json!({
+                    "items": projected,
+                    "discussionChatId": page.discussion_chat_id,
+                    "discussionMessageId": page.discussion_message_id,
+                    "totalCount": page.total_count,
+                }))
             }
             Send(chat, text, reply_to_id) => {
                 let sent = work::project(client.send_text(chat, text, reply_to_id).await?);

@@ -1,12 +1,12 @@
 /// Generated file. Do not edit.
 ///
-/// Source: .
+/// Source: lib/features/telegram/i18n
 /// To regenerate, run: `dart run slang`
 ///
 /// Locales: 2
-/// Strings: 142 (71 per locale)
+/// Strings: 146 (73 per locale)
 ///
-/// Built on 2026-12-14 at 17:23 UTC
+/// Built on 2026-12-16 at 16:57 UTC
 
 // coverage:ignore-file
 // ignore_for_file: type=lint, unused_import

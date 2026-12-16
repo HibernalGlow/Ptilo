@@ -186,6 +186,7 @@ class _MessageVideoState extends State<_MessageVideo> {
     if (target == null) return const Center(child: CircularProgressIndicator());
     return VideoPageSurface(
       target: target,
+      settings: const VideoPageSettings(autoplay: false),
       labels: VideoLabels(
         play: s.play,
         pause: s.pause,
