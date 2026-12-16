@@ -13,12 +13,12 @@ use venire_social_core::{
     rpc::{XService, error_payload},
 };
 use venire_sync_core::ManagedRoots;
-use venire_twikit_adapter::TwikitTransport;
+use venire_xqt_transport::XqtTransport;
 
-pub type ProductionXService = XService<TwikitTransport>;
+pub type ProductionXService = XService<XqtTransport>;
 
 pub fn new_production_x_service() -> ProductionXService {
-    XService::new(TwikitTransport::new())
+    XService::new(XqtTransport::from_env())
 }
 
 static X: OnceLock<ProductionXService> = OnceLock::new();

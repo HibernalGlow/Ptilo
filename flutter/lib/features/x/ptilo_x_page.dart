@@ -21,14 +21,36 @@ import '../discover/ptilo_masonry_grid.dart';
 import '../discover/ptilo_social_feed_layout.dart';
 import '../reader/ptilo_reader_handoff.dart';
 import '../settings/ptilo_settings_store.dart';
+import 'presenter/x_dm_presenter.dart';
+import 'presenter/x_home_timeline_tabs_presenter.dart';
+import 'presenter/x_list_presenter.dart';
+import 'presenter/x_notification_presenter.dart';
+import 'presenter/x_search_discover_presenter.dart';
+import 'presenter/x_timeline_presenter.dart';
+import 'ui/x_compose_sheet.dart';
+import 'ui/x_discover_and_tabs_sheet.dart';
+import 'ui/x_dm_view.dart';
+import 'ui/x_lists_view.dart';
+import 'ui/x_notifications_view.dart';
+import 'ui/x_post_detail_view.dart';
+import 'ui/x_user_profile_view.dart';
 import 'x_strings.dart';
 
 part 'ptilo_x_video.dart';
 part 'ptilo_x_work.dart';
 part 'ptilo_x_feed.dart';
 part 'ptilo_x_sections.dart';
+part 'ptilo_x_flare_home.dart';
 
-enum PtiloXSection { home, following, search, account }
+enum PtiloXSection {
+  home,
+  following,
+  search,
+  notifications,
+  lists,
+  dm,
+  account,
+}
 
 typedef XSidebarBuilder = Widget Function(
   PtiloXSection active,
@@ -75,6 +97,14 @@ class PtiloXPage extends StatefulWidget {
 
 class _PtiloXPageState extends State<PtiloXPage> {
   late final PtiloXClient _x = widget.xClient ?? PtiloXClient(widget.client);
+  late final XHomeTimelineTabsPresenter _homeTabsPresenter =
+      XHomeTimelineTabsPresenter(client: _x);
+  late final XNotificationPresenter _notificationPresenter =
+      XNotificationPresenter(client: _x);
+  late final XListPresenter _listPresenter = XListPresenter(client: _x);
+  late final XDmPresenter _dmPresenter = XDmPresenter(client: _x);
+  late final XSearchDiscoverPresenter _discoverPresenter =
+      XSearchDiscoverPresenter(client: _x);
   final _cookieInput = TextEditingController();
   final _queryInput = TextEditingController();
   final BookmarkArtistCueStore _bookmarkCue = BookmarkArtistCueStore();
@@ -117,6 +147,8 @@ class _PtiloXPageState extends State<PtiloXPage> {
   bool _profileLoaded = false;
   final Map<String, bool> _likedOverrides = <String, bool>{};
   final Map<String, bool> _followedOverrides = <String, bool>{};
+  final Map<String, bool> _retweetedOverrides = <String, bool>{};
+  final Map<String, bool> _bookmarkedOverrides = <String, bool>{};
   final Map<PtiloXSection, List<_XPostData>> _feedItems = {};
   final Map<PtiloXSection, String?> _feedCursors = {};
 
@@ -297,6 +329,11 @@ class _PtiloXPageState extends State<PtiloXPage> {
   @override
   void dispose() {
     widget.settingsStore?.removeListener(_onSettingsChanged);
+    _homeTabsPresenter.dispose();
+    _notificationPresenter.dispose();
+    _listPresenter.dispose();
+    _dmPresenter.dispose();
+    _discoverPresenter.dispose();
     _cookieInput.clear();
     _cookieInput.dispose();
     _queryInput.dispose();
@@ -588,6 +625,9 @@ class _PtiloXPageState extends State<PtiloXPage> {
         _feedCursors.clear();
         _likedOverrides.clear();
         _followedOverrides.clear();
+        _retweetedOverrides.clear();
+        _bookmarkedOverrides.clear();
+        _homeTabsPresenter.clearAll();
         _works = const [];
         _activeWorkId = null;
         _notice = s.revokeSuccess;
@@ -667,6 +707,15 @@ class _PtiloXPageState extends State<PtiloXPage> {
     if ((section == PtiloXSection.home || section == PtiloXSection.following) &&
         !_feedItems.containsKey(section)) {
       unawaited(_loadFeed(section));
+    }
+    if (section == PtiloXSection.notifications && _authenticated && _available) {
+      unawaited(_notificationPresenter.ensureLoaded());
+    }
+    if (section == PtiloXSection.lists && _authenticated && _available) {
+      unawaited(_listPresenter.ensureLoaded());
+    }
+    if (section == PtiloXSection.dm && _authenticated && _available) {
+      unawaited(_dmPresenter.ensureRoomsLoaded());
     }
     if (section == PtiloXSection.account && _authenticated && !_profileLoaded) {
       unawaited(_loadProfileTimeline());
@@ -760,6 +809,15 @@ class _PtiloXPageState extends State<PtiloXPage> {
     final allowed = switch (action) {
       PtiloXAction.like || PtiloXAction.unlike => _cap('like'),
       PtiloXAction.follow || PtiloXAction.unfollow => _cap('follow'),
+      PtiloXAction.retweet ||
+      PtiloXAction.unretweet ||
+      PtiloXAction.bookmark ||
+      PtiloXAction.unbookmark ||
+      PtiloXAction.deletePost ||
+      PtiloXAction.block ||
+      PtiloXAction.unblock ||
+      PtiloXAction.mute ||
+      PtiloXAction.unmute => true,
     };
     if (!allowed) return;
     final s = xStrings(context);
@@ -777,10 +835,24 @@ class _PtiloXPageState extends State<PtiloXPage> {
             _likedOverrides[targetId] = true;
           case PtiloXAction.unlike:
             _likedOverrides[targetId] = false;
+          case PtiloXAction.retweet:
+            _retweetedOverrides[targetId] = true;
+          case PtiloXAction.unretweet:
+            _retweetedOverrides[targetId] = false;
+          case PtiloXAction.bookmark:
+            _bookmarkedOverrides[targetId] = true;
+          case PtiloXAction.unbookmark:
+            _bookmarkedOverrides[targetId] = false;
           case PtiloXAction.follow:
             _followedOverrides[targetId] = true;
           case PtiloXAction.unfollow:
             _followedOverrides[targetId] = false;
+          case PtiloXAction.deletePost:
+          case PtiloXAction.block:
+          case PtiloXAction.unblock:
+          case PtiloXAction.mute:
+          case PtiloXAction.unmute:
+            break;
         }
         _notice = s.actionSucceeded;
       });
@@ -817,6 +889,20 @@ class _PtiloXPageState extends State<PtiloXPage> {
         title: widget.siteTitle ?? Text(s.title),
         actions: [
           if (widget.topBarBubble != null) widget.topBarBubble!,
+          if (_authenticated && _available) ...[
+            IconButton(
+              key: const ValueKey('x_discover_btn'),
+              tooltip: '发现与趋势',
+              onPressed: _openDiscoverSheet,
+              icon: const Icon(Icons.explore_outlined),
+            ),
+            IconButton(
+              key: const ValueKey('x_compose_btn'),
+              tooltip: '发帖',
+              onPressed: _openCompose,
+              icon: const Icon(Icons.edit_square),
+            ),
+          ],
           IconButton(
             key: const ValueKey('x_refresh_capabilities_btn'),
             tooltip: s.refreshCapabilities,
@@ -831,48 +917,35 @@ class _PtiloXPageState extends State<PtiloXPage> {
           children: [
             if (_busy) const LinearProgressIndicator(),
             if (widget.sidebar == null)
-              Padding(
-                padding: EdgeInsets.fromLTRB(gap * 2, gap, gap * 2, 0),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SegmentedButton<PtiloXSection>(
-                      key: const ValueKey('x_mobile_section_switch'),
-                      segments: [
-                        ButtonSegment<PtiloXSection>(
-                          value: PtiloXSection.home,
-                          label: Text(s.homeTab),
-                          icon: const Icon(Icons.home_outlined),
-                        ),
-                        ButtonSegment<PtiloXSection>(
-                          value: PtiloXSection.following,
-                          label: Text(s.followingTab),
-                          icon: const Icon(Icons.people_outline),
-                        ),
-                        ButtonSegment<PtiloXSection>(
-                          value: PtiloXSection.search,
-                          label: Text(s.searchTab),
-                          icon: const Icon(Icons.search_rounded),
-                        ),
-                        ButtonSegment<PtiloXSection>(
-                          value: PtiloXSection.account,
-                          label: Text(s.overviewTab),
-                          icon: const Icon(Icons.verified_user_outlined),
-                        ),
-                      ],
-                      selected: {_section},
-                      onSelectionChanged: (selection) =>
-                          _selectSection(selection.first),
-                    ),
-                  ),
-                ),
-              ),
+              _buildMobileSectionSwitch(context, s, gap),
             Expanded(
               child: switch (_section) {
-                PtiloXSection.home || PtiloXSection.following =>
+                PtiloXSection.home => _buildFlareHomeSection(context, s, gap),
+                PtiloXSection.following =>
                   _buildTimelineTab(context, s, gap, _section),
                 PtiloXSection.search => _buildSearchTab(context, s, gap),
+                PtiloXSection.notifications => XNotificationsView(
+                  presenter: _notificationPresenter,
+                  onOpenPost: (post) => _openPostDetail(
+                    post['id']?.toString() ?? '',
+                    initialPost: post,
+                  ),
+                  onOpenUser: (uid, handle) =>
+                      _openUserProfile(userId: uid, handle: handle),
+                ),
+                PtiloXSection.lists => XListsView(
+                  presenter: _listPresenter,
+                  onOpenPost: (post) => _openPostDetail(
+                    post['id']?.toString() ?? '',
+                    initialPost: post,
+                  ),
+                  onOpenUser: (uid, handle) =>
+                      _openUserProfile(userId: uid, handle: handle),
+                ),
+                PtiloXSection.dm => XDmView(
+                  presenter: _dmPresenter,
+                  myUserId: _sessionAccount?['id']?.toString(),
+                ),
                 PtiloXSection.account => _buildOverviewTab(context, s, gap),
               },
             ),

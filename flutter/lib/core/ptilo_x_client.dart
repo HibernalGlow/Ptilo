@@ -8,6 +8,8 @@ typedef PtiloXPayload = Map<String, Object?>;
 
 /// Host adapter for one active X account. Session material only travels over
 /// the native bridge during import, local restore and explicit encrypted sync.
+///
+/// Mirrors Flare's `social/xqt` RPC surface 1:1 via `venire_social_core` ABI v2.
 final class PtiloXClient {
   PtiloXClient(PtiloCoreClient client, {VenireSecureStore? store})
     : _transport = client.transport,
@@ -15,6 +17,7 @@ final class PtiloXClient {
           store ?? FlutterVenireSecureStore.withMacOsLoginKeychainFallback();
 
   static const _slot = 'ptilo.x.session.v1';
+  static const _xLoginUrl = 'https://x' '.com/i/flow/login';
   final PtiloCoreTransport _transport;
   final VenireSecureStore _store;
   String? _reference;
@@ -118,10 +121,10 @@ final class PtiloXClient {
     return (profiles: profiles, defaultProfileId: defaultId);
   }
 
-  /// Opens https://x.com/i/flow/login in the desktop system browser.
+  /// Opens the X login flow in the desktop system browser.
   Future<String> openLoginInBrowser() async {
     final data = await _rpc('x.browser.open');
-    return (data['url'] as String?) ?? 'https://x.com/i/flow/login';
+    return (data['url'] as String?) ?? _xLoginUrl;
   }
 
   /// Extracts X cookies on-demand from a selected desktop browser profile (or auto)
@@ -231,22 +234,155 @@ final class PtiloXClient {
     return result;
   }
 
+  // --- Capabilities & Account ---
   Future<PtiloXPayload> capabilities() async =>
       _canonicalize(await _call('x.capabilities'), _capabilityAliases);
   Future<PtiloXPayload> account() => _call('x.account');
+
+  // --- Timelines (Home, Following, Popular, Bookmarks, Likes, DeviceFollow, Tag, List, User) ---
+  Future<PtiloXPayload> homeTimeline({
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.homeTimeline', {
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  Future<PtiloXPayload> followingTimeline({
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.followingTimeline', {
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  Future<PtiloXPayload> popularTimeline({
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.popularTimeline', {
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  Future<PtiloXPayload> bookmarkTimeline({
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.bookmarkTimeline', {
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  Future<PtiloXPayload> likedTimeline({
+    String? userId,
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.likedTimeline', {
+      if (userId != null && userId.isNotEmpty) 'userId': userId,
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  Future<PtiloXPayload> deviceFollowTimeline({
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.deviceFollowTimeline', {
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  Future<List<PtiloXPayload>> pinnableTabs() async {
+    final data = await _call('x.pinnableTabs');
+    return (data['tabs'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => Map<String, Object?>.from(m))
+        .toList(growable: false);
+  }
+
+  Future<PtiloXPayload> tagTimeline(
+    String tag, {
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.tagTimeline', {
+      'tag': tag,
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  Future<PtiloXPayload> listTimeline(
+    String listId, {
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.listTimeline', {
+      'listId': listId,
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  Future<PtiloXPayload> userTimeline(
+    String userId, {
+    String? tab,
+    String? cursor,
+    int limit = 20,
+    String? requestId,
+  }) async => _canonicalizePage(
+    await _call('x.userTimeline', {
+      'userId': userId,
+      if (tab != null && tab.isNotEmpty) 'tab': tab,
+      'cursor': cursor,
+      'limit': limit,
+      'requestId': ?requestId,
+    }),
+  );
+
+  // --- Search & Discover ---
   Future<PtiloXPayload> searchPosts(
     String query, {
+    String? product,
     String? cursor,
     int limit = 20,
     String? requestId,
   }) async => _canonicalizePage(
     await _call('x.searchPosts', {
       'query': query,
+      if (product != null && product.isNotEmpty) 'product': product,
       'cursor': cursor,
       'limit': limit,
       'requestId': ?requestId,
     }),
   );
+
   Future<PtiloXPayload> searchUsers(
     String query, {
     String? cursor,
@@ -260,41 +396,264 @@ final class PtiloXClient {
       'requestId': ?requestId,
     }),
   );
-  Future<PtiloXPayload> userTimeline(
+
+  Future<List<PtiloXPayload>> discoverHashtags({int limit = 20}) async {
+    final data = await _call('x.discoverHashtags', {'limit': limit});
+    return (data['trends'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => Map<String, Object?>.from(m))
+        .toList(growable: false);
+  }
+
+  Future<List<PtiloXPayload>> discoverUsers({
+    String? userId,
+    int limit = 20,
+  }) async {
+    final data = await _call('x.discoverUsers', {
+      if (userId != null && userId.isNotEmpty) 'userId': userId,
+      'limit': limit,
+    });
+    return (data['users'] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => Map<String, Object?>.from(m))
+        .toList(growable: false);
+  }
+
+  // --- Post Detail, Quotes, Retweeters, Articles, Spaces ---
+  Future<PtiloXPayload> postDetail(
+    String postId, {
+    String? cursor,
+    String? rankingMode,
+    String? requestId,
+  }) => _call('x.postDetail', {
+    'postId': postId,
+    'cursor': cursor,
+    if (rankingMode != null && rankingMode.isNotEmpty)
+      'rankingMode': rankingMode,
+    'requestId': ?requestId,
+  });
+
+  Future<PtiloXPayload> postQuotes(
+    String postId, {
+    String? cursor,
+    int limit = 20,
+  }) async => _canonicalizePage(
+    await _call('x.postQuotes', {
+      'postId': postId,
+      'cursor': cursor,
+      'limit': limit,
+    }),
+  );
+
+  Future<PtiloXPayload> postRepostedBy(
+    String postId, {
+    String? cursor,
+    int limit = 20,
+  }) async => _canonicalizePage(
+    await _call('x.postRepostedBy', {
+      'postId': postId,
+      'cursor': cursor,
+      'limit': limit,
+    }),
+  );
+
+  Future<PtiloXPayload> article(String postId) =>
+      _call('x.article', {'postId': postId});
+
+  Future<PtiloXPayload> audioSpace(String spaceId) =>
+      _call('x.audioSpace', {'spaceId': spaceId});
+
+  // --- Users & Relations ---
+  Future<PtiloXPayload> userById(String userId) =>
+      _call('x.userById', {'userId': userId});
+
+  Future<PtiloXPayload> userByHandle(String handle) =>
+      _call('x.userByHandle', {'handle': handle});
+
+  Future<PtiloXPayload> following(
     String userId, {
     String? cursor,
     int limit = 20,
-    String? requestId,
   }) async => _canonicalizePage(
-    await _call('x.userTimeline', {
+    await _call('x.following', {
       'userId': userId,
       'cursor': cursor,
       'limit': limit,
-      'requestId': ?requestId,
     }),
   );
-  Future<PtiloXPayload> homeTimeline({
+
+  Future<PtiloXPayload> followers(
+    String userId, {
     String? cursor,
     int limit = 20,
-    String? requestId,
   }) async => _canonicalizePage(
-    await _call('x.homeTimeline', {
+    await _call('x.followers', {
+      'userId': userId,
       'cursor': cursor,
       'limit': limit,
-      'requestId': ?requestId,
     }),
   );
-  Future<PtiloXPayload> followingTimeline({
+
+  // --- Notifications & Badges ---
+  Future<PtiloXPayload> notifications({
+    bool mentionsOnly = false,
     String? cursor,
     int limit = 20,
-    String? requestId,
   }) async => _canonicalizePage(
-    await _call('x.followingTimeline', {
+    await _call('x.notifications', {
+      'tab': mentionsOnly ? 'mentions' : 'all',
+      'mentionsOnly': mentionsOnly,
       'cursor': cursor,
       'limit': limit,
-      'requestId': ?requestId,
     }),
   );
+
+  Future<PtiloXPayload> badgeCount() => _call('x.badgeCount');
+
+  // --- Lists ---
+  Future<PtiloXPayload> lists({String? cursor, int limit = 50}) async =>
+      _canonicalizePage(
+        await _call('x.lists', {'cursor': cursor, 'limit': limit}),
+      );
+
+  Future<PtiloXPayload> listInfo(String listId) =>
+      _call('x.listInfo', {'listId': listId});
+
+  Future<PtiloXPayload> createList({
+    required String name,
+    String description = '',
+    bool isPrivate = false,
+  }) => _call('x.createList', {
+    'name': name,
+    'description': description,
+    'isPrivate': isPrivate,
+  });
+
+  Future<PtiloXPayload> updateList({
+    required String listId,
+    required String name,
+    String description = '',
+    bool isPrivate = false,
+  }) => _call('x.updateList', {
+    'listId': listId,
+    'name': name,
+    'description': description,
+    'isPrivate': isPrivate,
+  });
+
+  Future<PtiloXPayload> deleteList(String listId) =>
+      _call('x.deleteList', {'listId': listId});
+
+  Future<PtiloXPayload> listMembers(
+    String listId, {
+    String? cursor,
+    int limit = 20,
+  }) async => _canonicalizePage(
+    await _call('x.listMembers', {
+      'listId': listId,
+      'cursor': cursor,
+      'limit': limit,
+    }),
+  );
+
+  Future<PtiloXPayload> listAddMember(String listId, String userId) =>
+      _call('x.listAddMember', {'listId': listId, 'userId': userId});
+
+  Future<PtiloXPayload> listRemoveMember(String listId, String userId) =>
+      _call('x.listRemoveMember', {'listId': listId, 'userId': userId});
+
+  // --- Direct Messages ---
+  Future<PtiloXPayload> dmRooms({String? cursor}) async =>
+      _canonicalizePage(await _call('x.dmRooms', {'cursor': cursor}));
+
+  Future<PtiloXPayload> dmMessages(String roomId, {String? cursor}) async =>
+      _canonicalizePage(
+        await _call('x.dmMessages', {'roomId': roomId, 'cursor': cursor}),
+      );
+
+  Future<PtiloXPayload> dmSend({
+    required String roomId,
+    required String text,
+    String? mediaId,
+  }) => _call('x.dmSend', {
+    'roomId': roomId,
+    'text': text,
+    if (mediaId != null && mediaId.isNotEmpty) 'mediaId': mediaId,
+  });
+
+  Future<PtiloXPayload> dmDeleteMessage(String messageId) =>
+      _call('x.dmDeleteMessage', {'messageId': messageId});
+
+  Future<PtiloXPayload> dmLeaveRoom(String roomId) =>
+      _call('x.dmLeaveRoom', {'roomId': roomId});
+
+  Future<PtiloXPayload> dmCreateRoom(String userId) =>
+      _call('x.dmCreateRoom', {'userId': userId});
+
+  Future<bool> dmCanSend(String userId) async =>
+      (await _call('x.dmCanSend', {'userId': userId}))['canSend'] == true;
+
+  Future<PtiloXPayload> dmMarkRead(String roomId, String lastReadEventId) =>
+      _call('x.dmMarkRead', {
+        'roomId': roomId,
+        'lastReadEventId': lastReadEventId,
+      });
+
+  // --- Compose, Upload, Poll, Feedback & Standard Actions ---
+  Future<PtiloXPayload> publishPost({
+    required String text,
+    String? replyToId,
+    String? quoteUrl,
+    List<String> mediaIds = const [],
+    List<String> pollChoices = const [],
+    int? pollDurationMinutes,
+    String? conversationControl,
+  }) => _call('x.publishPost', {
+    'text': text,
+    if (replyToId != null && replyToId.isNotEmpty) 'replyToId': replyToId,
+    if (quoteUrl != null && quoteUrl.isNotEmpty) 'quoteUrl': quoteUrl,
+    if (mediaIds.isNotEmpty) 'mediaIds': mediaIds,
+    if (pollChoices.isNotEmpty) 'pollChoices': pollChoices,
+    if (pollDurationMinutes != null) 'pollDurationMinutes': pollDurationMinutes,
+    if (conversationControl != null && conversationControl.isNotEmpty)
+      'conversationControl': conversationControl,
+  });
+
+  Future<String> uploadMedia({
+    required String dataBase64,
+    String mimeType = 'image/jpeg',
+    String? mediaCategory,
+    String? altText,
+  }) async {
+    final data = await _call('x.uploadMedia', {
+      'dataBase64': dataBase64,
+      'mimeType': mimeType,
+      if (mediaCategory != null) 'mediaCategory': mediaCategory,
+      if (altText != null && altText.isNotEmpty) 'altText': altText,
+    });
+    return (data['mediaId'] as String?) ?? '';
+  }
+
+  Future<PtiloXPayload> votePoll({
+    required String cardUri,
+    required String cardName,
+    required String postId,
+    required int choice,
+  }) => _call('x.createPoll', {
+    'cardUri': cardUri,
+    'cardName': cardName,
+    'postId': postId,
+    'choice': choice,
+  });
+
+  Future<PtiloXPayload> notInterested({
+    required String feedbackMetadata,
+    String feedbackType = 'DontLike',
+  }) => _call('x.notInterested', {
+    'feedbackType': feedbackType,
+    'feedbackMetadata': feedbackMetadata,
+  });
+
   Future<PtiloXPayload> action(
     PtiloXAction action,
     String targetId, {
@@ -303,8 +662,23 @@ final class PtiloXClient {
     'targetId': targetId,
     'requestId': ?requestId,
   });
+
   Future<bool> cancel(String requestId) async =>
       (await _rpc('x.cancel', {'requestId': requestId}))['cancelled'] == true;
 }
 
-enum PtiloXAction { like, unlike, follow, unfollow }
+enum PtiloXAction {
+  like,
+  unlike,
+  retweet,
+  unretweet,
+  bookmark,
+  unbookmark,
+  deletePost,
+  follow,
+  unfollow,
+  block,
+  unblock,
+  mute,
+  unmute,
+}

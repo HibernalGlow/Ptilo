@@ -11,6 +11,7 @@ crate-type = ["rlib", "cdylib"]
 [dependencies]
 venire_social_core = { path = "../../../../../core/venire_social_core" }
 venire_twikit_adapter = { path = "../../../../../core/venire_twikit_adapter" }
+venire_xqt_transport = { path = "../../../../../core/venire_xqt_transport" }
 aes = "0.8"
 zeroize = "1"
 venire-sync-core = { workspace = true }

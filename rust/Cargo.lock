@@ -2052,9 +2052,9 @@ dependencies = [
 
 [[package]]
 name = "flutter_rust_bridge"
-version = "2.12.0"
+version = "2.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0884853aae8a6517b5b58cf36f55da487f2fe110e1686938eb29b6640aae4a5"
+checksum = "24a973d15b8fc7de9fb29cdfbec58a2ac41f6252492d3b882abfdc603e32b34f"
 dependencies = [
  "allo-isolate",
  "android_logger",
@@ -2081,9 +2081,9 @@ dependencies = [
 
 [[package]]
 name = "flutter_rust_bridge_macros"
-version = "2.12.0"
+version = "2.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b5ce32f35f710ced8c5aa557f023f1a624e737b5460cee2b70fcd3a8df09e1b"
+checksum = "901eec2d226107dad1c55b30f7421c4687bebcf70ed43ca44d1b447ca087b238"
 dependencies = [
  "hex",
  "md-5 0.10.6",
@@ -4914,6 +4914,7 @@ dependencies = [
  "venire_state_core",
  "venire_timeline_core",
  "venire_twikit_adapter",
+ "venire_xqt_transport",
  "webpki-root-certs",
  "windows-sys 0.61.2",
  "zeroize",
@@ -7593,6 +7594,24 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "twikit-rs",
+ "venire_social_core",
+]
+
+[[package]]
+name = "venire_xqt_transport"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "rand 0.9.5",
+ "reqwest 0.13.5",
+ "ring",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "uuid",
  "venire_social_core",
 ]
 
