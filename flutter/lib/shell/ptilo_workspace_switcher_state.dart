@@ -538,6 +538,7 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
 
   final PtiloCoreClient client;
   String? _windowPinnedWorkspaceId;
+  bool _disposed = false;
 
   String activeWorkspaceId = 'ptilo';
   List<PtiloWorkspaceDef> workspaces = const [];
@@ -546,6 +547,16 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
   Set<String> hiddenSiteKeys = const {};
   final Map<String, Map<String, Object?>> _localSessions = {};
   bool loading = false;
+
+  void _notifyIfAlive() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   List<String> get effectiveCategoryOrder {
     final result = <String>[];
@@ -590,6 +601,7 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
   }
 
   void _applyPayload(Map<String, Object?> data) {
+    if (_disposed) return;
     final nextActive = data['activeWorkspaceId']?.toString();
     if (_windowPinnedWorkspaceId != null) {
       activeWorkspaceId = _windowPinnedWorkspaceId!;
@@ -633,14 +645,16 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
             .where((e) => e.isNotEmpty),
       );
     }
-    notifyListeners();
+    _notifyIfAlive();
   }
 
   Future<void> refresh() async {
+    if (_disposed) return;
     loading = true;
-    notifyListeners();
+    _notifyIfAlive();
     try {
       final data = await client.listWorkspaces();
+      if (_disposed) return;
       if (data.isNotEmpty) {
         _applyPayload(data);
       }
@@ -651,7 +665,7 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
       orderedWorkspaces = _sortOrdered(workspaces, activeWorkspaceId);
     } finally {
       loading = false;
-      notifyListeners();
+      _notifyIfAlive();
     }
   }
 
@@ -665,9 +679,15 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
         : workspaceId;
     if (workspaceId.isEmpty || storageKey.isEmpty) return;
     if (workspaceId == 'telegram') {
-      snapshot = {'home': PtiloSiteArchetype.messaging.defaultHomeTabName};
+      snapshot = {
+        'home': PtiloSiteArchetype.messaging.defaultHomeTabName,
+        ...snapshot,
+      };
     } else if (workspaceId == 'x') {
-      snapshot = {'home': PtiloSiteArchetype.social.defaultHomeTabName};
+      snapshot = {
+        'home': PtiloSiteArchetype.social.defaultHomeTabName,
+        ...snapshot,
+      };
     }
     _localSessions[storageKey] = Map<String, Object?>.from(snapshot);
     try {
@@ -749,9 +769,11 @@ final class PtiloWorkspaceRegistryController extends ChangeNotifier {
     PtiloWorkspaceDef def, {
     bool preserveActiveWorkspace = false,
   }) async {
+    if (_disposed) return;
     final previousActiveWorkspaceId = activeWorkspaceId;
     try {
       final data = await client.upsertWorkspace(def.toJson());
+      if (_disposed) return;
       if (data.isNotEmpty) {
         _applyPayload(data);
         if (preserveActiveWorkspace && _windowPinnedWorkspaceId == null) {

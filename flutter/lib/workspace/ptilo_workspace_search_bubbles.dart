@@ -1,10 +1,47 @@
 part of 'ptilo_workspace_controller.dart';
 
 extension PtiloSearchBubbles on PtiloWorkspaceController {
+  /// Opens one Telegram message in a dedicated profile-style bubble.
+  /// The workspace key includes the message so an existing chat bubble cannot
+  /// swallow a link to a different post in that same chat.
+  void openTelegramMessageBubble({
+    required int chatId,
+    required int messageId,
+    required String title,
+    String? username,
+    String? subtitle,
+    String kind = 'channel',
+  }) {
+    if (chatId == 0 || messageId <= 0) return;
+    final workspaceId = 'telegram_message:$chatId:$messageId';
+    if (bubbles.workspaces.any((w) => w.workspaceId == workspaceId)) {
+      bubbles.selectWorkspace(workspaceId);
+      return;
+    }
+    final cleanTitle = title.trim().isEmpty ? 'Chat $chatId' : title.trim();
+    bubbles.openCustomWorkspace(
+      workspaceId: workspaceId,
+      displayTitle: cleanTitle,
+      customKind: 'telegram_profile',
+      preferredWindowMode: WorkspaceWindowMode.floating,
+      metadata: {
+        'chatId': '$chatId',
+        'messageId': '$messageId',
+        'title': cleanTitle,
+        if (username != null && username.trim().isNotEmpty)
+          'username': username.trim(),
+        if (subtitle != null && subtitle.trim().isNotEmpty)
+          'subtitle': subtitle.trim(),
+        'kind': kind,
+      },
+    );
+  }
+
   void openTelegramSearchBubble(
     String query, {
     int? channelId,
     String? channelTitle,
+    String? chatKind,
   }) {
     final clean = query.trim();
     if (clean.isEmpty) return;
@@ -23,12 +60,14 @@ extension PtiloSearchBubbles on PtiloWorkspaceController {
       workspaceId: workspaceId,
       displayTitle: clean,
       customKind: 'telegram_search',
-      preferredWindowMode: WorkspaceWindowMode.floating,
+      preferredWindowMode: WorkspaceWindowMode.fullscreen,
       metadata: {
         'scope': isChannelSearch ? 'channel' : 'global',
         'query': clean,
         if (channelId != null) 'chatId': '$channelId',
         if (title?.isNotEmpty == true) 'chatTitle': title!,
+        if (chatKind != null && chatKind.trim().isNotEmpty)
+          'chatKind': chatKind.trim(),
         'subtitle': title?.isNotEmpty == true ? title! : 'Telegram',
       },
     );

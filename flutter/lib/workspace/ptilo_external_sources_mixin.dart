@@ -75,6 +75,8 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
 
   final Map<String, Map<String, Object?>> externalSiteCapabilitiesCache = {};
   final Map<String, PtiloExternalDetailExtras> externalExtrasCache = {};
+  final Map<String, _ExternalSourceSearchSnapshot> _externalSourceSnapshots =
+      {};
 
   List<ContentSource> get inheritedExternalSources => sourceRegistry.all;
   List<ContentSource> get enabledExternalSources =>
@@ -91,6 +93,7 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
   void _onSourceRegistryChanged() {
     _resolvedWorks.clear();
     _externalDetailMedia.clear();
+    _externalSourceSnapshots.clear();
     _sourceEpoch++;
     notifyListeners();
   }
@@ -127,26 +130,62 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
     bool refresh = true,
     int feedMode = 0,
   }) async {
+    final previousSourceId = activeSearchSourceId;
+    if (previousSourceId != 'pixiv') {
+      _externalSourceSnapshots[previousSourceId] =
+          _ExternalSourceSearchSnapshot(
+            creatorService: activeCreatorService,
+            feedMode: activeExternalFeedMode,
+            sort: activeExternalSort,
+            rating: activeExternalRating,
+            popularRange: activeExternalPopularRange,
+            popularDate: activeExternalPopularDate,
+            blacklistHiddenCount: activeExternalBlacklistHiddenCount,
+            fanoutStats: activeFanoutStats,
+            translatedQuery: activeTranslatedQuery,
+            works: activeExternalWorks,
+            page: activeExternalPage,
+            hasNextPage: activeExternalHasNextPage,
+            error: activeExternalError,
+          );
+    }
     final revision = ++_externalSearchRevision;
     activeSearchSourceId = sourceId;
-    activeCreatorService = CreatorArchiveService.all;
-    activeExternalFeedMode = feedMode.clamp(0, 3);
-    activeExternalSort = 'date_desc';
-    activeExternalRating = 'all';
-    activeExternalPopularRange = switch (activeExternalFeedMode) {
-      1 => 'day',
-      2 => 'week',
-      3 => 'month',
-      _ => null,
-    };
-    activeExternalPopularDate = null;
-    activeExternalPage = 0;
-    activeExternalHasNextPage = false;
-    activeExternalError = null;
-    activeExternalBlacklistHiddenCount = 0;
-    activeFanoutStats = const [];
-    activeTranslatedQuery = null;
-    activeExternalWorks = const [];
+    final restored = !refresh ? _externalSourceSnapshots[sourceId] : null;
+    if (restored != null) {
+      activeCreatorService = restored.creatorService;
+      activeExternalFeedMode = restored.feedMode;
+      activeExternalSort = restored.sort;
+      activeExternalRating = restored.rating;
+      activeExternalPopularRange = restored.popularRange;
+      activeExternalPopularDate = restored.popularDate;
+      activeExternalPage = restored.page;
+      activeExternalHasNextPage = restored.hasNextPage;
+      activeExternalError = restored.error;
+      activeExternalBlacklistHiddenCount = restored.blacklistHiddenCount;
+      activeFanoutStats = restored.fanoutStats;
+      activeTranslatedQuery = restored.translatedQuery;
+      activeExternalWorks = restored.works;
+    } else {
+      activeCreatorService = CreatorArchiveService.all;
+      activeExternalFeedMode = feedMode.clamp(0, 3);
+      activeExternalSort = 'date_desc';
+      activeExternalRating = 'all';
+      activeExternalPopularRange = switch (activeExternalFeedMode) {
+        1 => 'day',
+        2 => 'week',
+        3 => 'month',
+        _ => null,
+      };
+      activeExternalPopularDate = null;
+      activeExternalPage = 0;
+      activeExternalHasNextPage = false;
+      activeExternalError = null;
+      activeExternalBlacklistHiddenCount = 0;
+      activeFanoutStats = const [];
+      activeTranslatedQuery = null;
+      activeExternalWorks = const [];
+    }
     notifyListeners();
     await onSearchSourceSelected(sourceId);
     if (revision != _externalSearchRevision) return;
@@ -872,6 +911,38 @@ mixin PtiloExternalSourcesMixin on ChangeNotifier {
       videoUrls: videoUrls,
     );
   }
+}
+
+class _ExternalSourceSearchSnapshot {
+  const _ExternalSourceSearchSnapshot({
+    required this.creatorService,
+    required this.feedMode,
+    required this.sort,
+    required this.rating,
+    required this.popularRange,
+    required this.popularDate,
+    required this.blacklistHiddenCount,
+    required this.fanoutStats,
+    required this.translatedQuery,
+    required this.works,
+    required this.page,
+    required this.hasNextPage,
+    required this.error,
+  });
+
+  final CreatorArchiveService creatorService;
+  final int feedMode;
+  final String sort;
+  final String rating;
+  final String? popularRange;
+  final String? popularDate;
+  final int blacklistHiddenCount;
+  final List<PtiloFanoutSourceStat> fanoutStats;
+  final TranslatedSiteQuery? translatedQuery;
+  final List<MediaWork> works;
+  final int page;
+  final bool hasNextPage;
+  final String? error;
 }
 
 /// Extracts an upstream HTTP status code (e.g. 429, 403, 503) from an external

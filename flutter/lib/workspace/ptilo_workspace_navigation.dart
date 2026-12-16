@@ -161,7 +161,10 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
               unawaited(_controller.refreshDiscoverShelves());
             case PtiloTab.recommend:
               if (_workspaceRegistry.activeWorkspace?.hasPluginHome ?? false) {
-                _siteHomeKey.currentState?.refresh();
+                _visitedPluginHomes[_workspaceRegistry.activeWorkspaceId]
+                    ?.key
+                    .currentState
+                    ?.refresh();
               } else {
                 unawaited(_controller.loadRecommendFeed(refresh: true));
               }
@@ -270,12 +273,24 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
       );
       return;
     }
+    final prevWorkspace = _workspaceRegistry.activeWorkspace;
+    final prevWorkspaceId = _workspaceRegistry.activeWorkspaceId;
     final resolvedId = await ensurePtiloWorkspaceForTarget(
       targetWorkspaceId,
       registry: _workspaceRegistry,
       workspaceController: _controller,
     );
     if (resolvedId == null || !mounted) return;
+    if (prevWorkspace != null &&
+        !prevWorkspace.isStandaloneSite &&
+        prevWorkspaceId.isNotEmpty) {
+      _workspaceRuntimeSnapshots[prevWorkspaceId] =
+          _PtiloWorkspaceRuntimeSnapshot(
+            tabHistory: List<PtiloTab>.of(_tabHistory),
+            tabDetails: Map<PtiloTab, _PtiloTabDetailStack>.of(_tabDetails),
+            showRecommendR18: _showRecommendR18,
+          );
+    }
     final session = await _workspaceRegistry.switchTo(
       resolvedId,
       currentSessionSnapshot: _captureWorkspaceSessionSnapshot(),
@@ -339,9 +354,25 @@ extension _PtiloWorkspaceNavigation on _PtiloInteractiveWorkspaceState {
           (t) => active.allowsTabName(t.name),
           orElse: () => PtiloTab.discover,
         );
-    if (targetTab != _activeTab) {
-      _onSelectTab(targetTab, asRoot: true, prepare: false);
-    }
+    final runtimeSnapshot = _workspaceRuntimeSnapshots[active.id];
+    _controller.bubbles.unfocusToMain();
+    _updateWorkspace(() {
+      _tabHistory
+        ..clear()
+        ..addAll(runtimeSnapshot?.tabHistory ?? const <PtiloTab>[]);
+      _tabDetails
+        ..clear()
+        ..addAll(
+          runtimeSnapshot?.tabDetails ??
+              const <PtiloTab, _PtiloTabDetailStack>{},
+        );
+      _showRecommendR18 = runtimeSnapshot?.showRecommendR18 ?? false;
+      if (_showRecommendR18) {
+        _visitedRecommendR18 = true;
+      }
+      _activeTab = targetTab;
+    });
+    _persistActiveTab();
 
     // 切换工作空间仅恢复空间上下文与导航状态，不自动触发任何站点的远端刷新。
   }

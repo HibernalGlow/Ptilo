@@ -68,3 +68,19 @@ String? ptiloResolveRustEngineForSource(String sourceId) {
     _ => null,
   };
 }
+
+/// 归一化站点键，供工作区目录和站点级设置共用。
+String ptiloCanonicalSiteKey(String? raw) {
+  var sourceId = (raw ?? '').trim().toLowerCase();
+  if (sourceId.isEmpty || sourceId == 'ptilo' || sourceId == 'pixiv') {
+    return 'pixiv';
+  }
+  if (sourceId.startsWith('booru.')) {
+    sourceId = sourceId.substring('booru.'.length);
+  }
+  if (sourceId.startsWith('prisma.')) {
+    sourceId = sourceId.substring('prisma.'.length);
+  }
+  if (sourceId == 'pawarchive') return 'pawchive';
+  return sourceId;
+}

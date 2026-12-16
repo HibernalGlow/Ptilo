@@ -144,9 +144,11 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
         final telegram = _inTelegram;
         final xSite = _inX;
         final standalone = telegram || xSite;
-        // Freeze the last artwork tree while the registry points at a standalone site.
-        // The standalone site tree is disposed on departure to discard private input.
+        // Retain every site opened during the current launch so switching
+        // sites preserves in-memory caches and pre-switch UI snapshots.
         if (!standalone) _lastGallery = _buildGallery(context);
+        if (telegram) _lastTelegram = _telegramSite();
+        if (xSite) _lastX = _xSite();
         final action = !standalone && TickerMode.valuesOf(context).enabled
             ? _currentBackAction()
             : null;
@@ -159,9 +161,23 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
             fit: StackFit.expand,
             children: [
               if (_lastGallery case final gallery?)
-                PtiloRetainedSurface(visible: !standalone, child: gallery),
-              if (telegram) _telegramSite(),
-              if (xSite) _xSite(),
+                PtiloRetainedSurface(
+                  key: const ValueKey('site_surface_gallery'),
+                  visible: !standalone,
+                  child: gallery,
+                ),
+              if (_lastTelegram case final telegramSite?)
+                PtiloRetainedSurface(
+                  key: const ValueKey('site_surface_telegram'),
+                  visible: telegram,
+                  child: telegramSite,
+                ),
+              if (_lastX case final xSiteWidget?)
+                PtiloRetainedSurface(
+                  key: const ValueKey('site_surface_x'),
+                  visible: xSite,
+                  child: xSiteWidget,
+                ),
             ],
           ),
         );
@@ -406,6 +422,59 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
     );
   }
 
+  Widget _buildStandaloneBubbleStage({
+    required Key bubbleHostKey,
+    required bool isPhoneViewport,
+    required bool effectiveSidebarExpanded,
+  }) {
+    final predictiveBackEnabled = _settingsStore.boolValue(
+      'navigation.predictiveBack',
+      true,
+    );
+    final stageStyle = switch (_settingsStore.stringValue(
+      'navigation.floatingStageStyle',
+      'floating',
+    )) {
+      'fused' => FloatingStageStyle.fused,
+      'sidebar' => FloatingStageStyle.sidebar,
+      _ => FloatingStageStyle.floating,
+    };
+    const telegramSearchSidebarKey =
+        'navigation.telegramSearchBubbleSidebarExpanded';
+    final selectedBubble = _controller.bubbles.activeWorkspace;
+    final isFloatingTelegramSearch =
+        _controller.bubbles.windowMode == WorkspaceWindowMode.floating &&
+        selectedBubble?.kind == WorkspaceBubbleKind.custom &&
+        selectedBubble?.customKind == 'telegram_search';
+    final bubbleSidebarExpanded = isFloatingTelegramSearch
+        ? _settingsStore.boolValue(telegramSearchSidebarKey, false)
+        : effectiveSidebarExpanded;
+    return WorkspaceFloatingStage(
+      controller: _controller.bubbles,
+      isPhone: isPhoneViewport,
+      stageStyle: stageStyle,
+      predictiveBackEnabled: predictiveBackEnabled,
+      imageBuilder: _buildBubbleAvatarImage,
+      child: PtiloBubbleWorkspaceHost(
+        key: bubbleHostKey,
+        controller: _controller,
+        settingsStore: _settingsStore,
+        onOpenDetail: _openDetail,
+        onHandoffNovelToFushi: handoffNovelForTest,
+        onHandoffToRossi: _handoffToRossiReader,
+        onHandoffWorks: _handoffWorks,
+        onSelectMainTab: _onSelectTab,
+        sidebarExpanded: bubbleSidebarExpanded,
+        onToggleSidebarExpanded: isFloatingTelegramSearch
+            ? () => _settingsStore.setValue(
+                telegramSearchSidebarKey,
+                !bubbleSidebarExpanded,
+              )
+            : () => _toggleSidebarExpanded(effectiveSidebarExpanded),
+      ),
+    );
+  }
+
   Widget _telegramSite() => Builder(
     builder: (context) => _wrapStandaloneSite(
       context,
@@ -419,41 +488,15 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
             mobileBubbleDecision,
           ) {
             final focused = _controller.bubbles.isWorkspaceFocused;
-            final predictiveBackEnabled = _settingsStore.boolValue(
-              'navigation.predictiveBack',
-              true,
-            );
-            final stageStyle = switch (_settingsStore.stringValue(
-              'navigation.floatingStageStyle',
-              'floating',
-            )) {
-              'fused' => FloatingStageStyle.fused,
-              'sidebar' => FloatingStageStyle.sidebar,
-              _ => FloatingStageStyle.floating,
-            };
-            final bubbleStage = WorkspaceFloatingStage(
-              controller: _controller.bubbles,
-              isPhone: isPhoneViewport,
-              stageStyle: stageStyle,
-              predictiveBackEnabled: predictiveBackEnabled,
-              imageBuilder: _buildBubbleAvatarImage,
-              child: PtiloBubbleWorkspaceHost(
-                key: _bubbleHostKey,
-                controller: _controller,
-                settingsStore: _settingsStore,
-                onOpenDetail: _openDetail,
-                onHandoffNovelToFushi: handoffNovelForTest,
-                onHandoffToRossi: _handoffToRossiReader,
-                onHandoffWorks: _handoffWorks,
-                onSelectMainTab: _onSelectTab,
-                sidebarExpanded: effectiveSidebarExpanded,
-                onToggleSidebarExpanded: () =>
-                    _toggleSidebarExpanded(effectiveSidebarExpanded),
-              ),
+            final bubbleStage = _buildStandaloneBubbleStage(
+              bubbleHostKey: _telegramBubbleHostKey,
+              isPhoneViewport: isPhoneViewport,
+              effectiveSidebarExpanded: effectiveSidebarExpanded,
             );
             return PtiloTelegramPage(
               client: _controller.client,
               workspaceController: _controller,
+              autoOpenSearchResultsInBubble: true,
               dispatcher: widget.dispatcher,
               onHandoffWorks: _handoffWorks,
               embedded: widget.embedded,
@@ -495,12 +538,15 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
                     workspaceEntryPlacement: workspaceEntryPlacement,
                     reduceDockMotion: reduceDockMotion,
                     mobileBubbleDecision: mobileBubbleDecision,
-                    onSelectId: (id) => select(switch (id) {
-                      'messages' => PtiloTelegramSection.messages,
-                      'account' => PtiloTelegramSection.account,
-                      'settings' => PtiloTelegramSection.settings,
-                      _ => PtiloTelegramSection.chats,
-                    }),
+                    onSelectId: (id) {
+                      _controller.bubbles.unfocusToMain();
+                      select(switch (id) {
+                        'messages' => PtiloTelegramSection.messages,
+                        'account' => PtiloTelegramSection.account,
+                        'settings' => PtiloTelegramSection.settings,
+                        _ => PtiloTelegramSection.chats,
+                      });
+                    },
                     body: section == PtiloTelegramSection.settings
                         ? _buildStandaloneSettingsView(
                             isPhoneViewport: isPhoneViewport,
@@ -527,12 +573,21 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
             reduceDockMotion,
             mobileBubbleDecision,
           ) {
+            final focused = _controller.bubbles.isWorkspaceFocused;
+            final bubbleStage = _buildStandaloneBubbleStage(
+              bubbleHostKey: _xBubbleHostKey,
+              isPhoneViewport: isPhoneViewport,
+              effectiveSidebarExpanded: effectiveSidebarExpanded,
+            );
             return PtiloXPage(
               client: _controller.client,
               workspaceController: _controller,
               dispatcher: widget.dispatcher,
+              onHandoffWorks: _handoffWorks,
               embedded: widget.embedded,
               settingsStore: _settingsStore,
+              bubbleStage: bubbleStage,
+              bubbleFocused: focused,
               topBarBubble: _buildMobileTopBarBubble(),
               onSync: _controller.triggerCloudSync,
               onOpenSettings: () => _openSpecialPanelOrTab(
@@ -571,16 +626,19 @@ extension _PtiloWorkspaceSites on _PtiloInteractiveWorkspaceState {
                     workspaceEntryPlacement: workspaceEntryPlacement,
                     reduceDockMotion: reduceDockMotion,
                     mobileBubbleDecision: mobileBubbleDecision,
-                    onSelectId: (id) => selectSection(switch (id) {
-                      'following' => PtiloXSection.following,
-                      'search' => PtiloXSection.search,
-                      'notifications' => PtiloXSection.notifications,
-                      'lists' => PtiloXSection.lists,
-                      'dm' => PtiloXSection.dm,
-                      'overview' => PtiloXSection.account,
-                      'settings' => PtiloXSection.settings,
-                      _ => PtiloXSection.home,
-                    }),
+                    onSelectId: (id) {
+                      _controller.bubbles.unfocusToMain();
+                      selectSection(switch (id) {
+                        'following' => PtiloXSection.following,
+                        'search' => PtiloXSection.search,
+                        'notifications' => PtiloXSection.notifications,
+                        'lists' => PtiloXSection.lists,
+                        'dm' => PtiloXSection.dm,
+                        'overview' => PtiloXSection.account,
+                        'settings' => PtiloXSection.settings,
+                        _ => PtiloXSection.home,
+                      });
+                    },
                     body: active == PtiloXSection.settings
                         ? _buildStandaloneSettingsView(
                             isPhoneViewport: isPhoneViewport,

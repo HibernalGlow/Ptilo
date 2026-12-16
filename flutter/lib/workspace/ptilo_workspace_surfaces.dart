@@ -39,98 +39,132 @@ extension _PtiloWorkspaceSurfaces on _PtiloInteractiveWorkspaceState {
 
   Widget _buildRecommendSurface(bool isPhone, {bool showBackButton = false}) {
     final active = _workspaceRegistry.activeWorkspace;
-    if (active != null &&
+    final usePluginHome =
+        active != null &&
         active.hasPluginHome &&
-        active.allowsTabName('RECOMMEND')) {
+        active.allowsTabName('RECOMMEND');
+    if (usePluginHome) {
       final sourceId = PtiloSiteProtocol.resolveInstance(
         _controller.sourceRegistry,
         active.resolveDefaultSearchInstanceId()!,
       );
-      return PtiloSiteHome(
-        key: _siteHomeKey,
-        controller: _controller,
-        settingsStore: _settingsStore,
-        workspaceId: active.id,
-        sourceId: sourceId,
-        feeds: PtiloSiteProtocol.forSource(sourceId).home,
-        active: _activeTab == PtiloTab.recommend,
-        onOpenDetail: _openDetail,
-        onOpenTagSearch: _openTagSearch,
-        onBack: showBackButton ? _backToPreviousTab : null,
-        topBarBubble: _buildMobileTopBarBubble(),
-        onSync: _controller.triggerCloudSync,
-        onOpenSettings: () => _openSpecialPanelOrTab(
-          PtiloTab.settings,
-          SpecialPanelKind.settings,
-          'navigation.settingsInBubble',
-        ),
-        onOpenSearch: () => _openSpecialPanelOrTab(
-          PtiloTab.search,
-          SpecialPanelKind.search,
-          'navigation.searchInBubble',
-        ),
-        onSubmitSearch: _openTagSearch,
-        onOpenQuickReview: () => _openSpecialPanelOrTab(
-          PtiloTab.quickReview,
-          SpecialPanelKind.quickReview,
-          'navigation.quickReviewInBubble',
-        ),
-        onOpenLayoutPopover: _showLayoutDensityPopover,
-        desktopMoreMenu: isPhone ? null : _buildDesktopMoreMenu(),
-      );
+      final existing = _visitedPluginHomes[active.id];
+      if (existing == null || existing.sourceId != sourceId) {
+        _visitedPluginHomes[active.id] = (
+          workspaceId: active.id,
+          sourceId: sourceId,
+          key: GlobalKey<PtiloSiteHomeState>(),
+        );
+      }
+    } else {
+      _visitedPixivRecommend = true;
+      _recommendLayouts.add(isPhone);
+      _visitedRecommendR18 |= _showRecommendR18;
     }
-    _recommendLayouts.add(isPhone);
-    _visitedRecommendR18 |= _showRecommendR18;
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        for (final phone in [false, true])
-          if (_recommendLayouts.contains(phone))
-            PtiloRetainedSurface(
-              key: ValueKey(phone),
-              visible: phone == isPhone && !_showRecommendR18,
-              child: phone
-                  ? _buildMobileRecommendFeed(showBackButton: showBackButton)
-                  : PtiloRecommendView(
+        if (_visitedPixivRecommend)
+          PtiloRetainedSurface(
+            key: const ValueKey('recommend_pixiv_root'),
+            visible: !usePluginHome,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                for (final phone in [false, true])
+                  if (_recommendLayouts.contains(phone))
+                    PtiloRetainedSurface(
+                      key: ValueKey(phone),
+                      visible: phone == isPhone && !_showRecommendR18,
+                      child: phone
+                          ? _buildMobileRecommendFeed(
+                              showBackButton: showBackButton,
+                            )
+                          : PtiloRecommendView(
+                              controller: _controller,
+                              settingsStore: _settingsStore,
+                              onOpenDetail: _openDetail,
+                              onOpenArtist: _controller.openArtistBubble,
+                              onOpenTagSearch: _openTagSearch,
+                              onOpenRanking: () =>
+                                  _onSelectTab(PtiloTab.ranking),
+                              onOpenQuickReview: () => _openSpecialPanelOrTab(
+                                PtiloTab.quickReview,
+                                SpecialPanelKind.quickReview,
+                                'navigation.quickReviewInBubble',
+                              ),
+                              onOpenSearch: () => _openSpecialPanelOrTab(
+                                PtiloTab.search,
+                                SpecialPanelKind.search,
+                                'navigation.searchInBubble',
+                              ),
+                              onOpenSettings: () => _openSpecialPanelOrTab(
+                                PtiloTab.settings,
+                                SpecialPanelKind.settings,
+                                'navigation.settingsInBubble',
+                              ),
+                              onOpenLayoutPopover: _showLayoutDensityPopover,
+                              desktopMoreMenu: _buildDesktopMoreMenu(),
+                              onOpenR18: _openRecommendR18,
+                              showBackButton: showBackButton,
+                              onBack: _backToPreviousTab,
+                            ),
+                    ),
+                if (_visitedRecommendR18)
+                  PtiloRetainedSurface(
+                    key: const ValueKey('recommend_r18'),
+                    visible: _showRecommendR18,
+                    child: PtiloR18View(
                       controller: _controller,
                       settingsStore: _settingsStore,
                       onOpenDetail: _openDetail,
                       onOpenArtist: _controller.openArtistBubble,
-                      onOpenTagSearch: _openTagSearch,
-                      onOpenRanking: () => _onSelectTab(PtiloTab.ranking),
-                      onOpenQuickReview: () => _openSpecialPanelOrTab(
-                        PtiloTab.quickReview,
-                        SpecialPanelKind.quickReview,
-                        'navigation.quickReviewInBubble',
-                      ),
-                      onOpenSearch: () => _openSpecialPanelOrTab(
-                        PtiloTab.search,
-                        SpecialPanelKind.search,
-                        'navigation.searchInBubble',
-                      ),
-                      onOpenSettings: () => _openSpecialPanelOrTab(
-                        PtiloTab.settings,
-                        SpecialPanelKind.settings,
-                        'navigation.settingsInBubble',
-                      ),
-                      onOpenLayoutPopover: _showLayoutDensityPopover,
-                      desktopMoreMenu: _buildDesktopMoreMenu(),
-                      onOpenR18: _openRecommendR18,
-                      showBackButton: showBackButton,
-                      onBack: _backToPreviousTab,
+                      onBack: _closeRecommendR18,
+                      ignoreHiddenGate: true,
                     ),
+                  ),
+              ],
             ),
-        if (_visitedRecommendR18)
+          ),
+        for (final entry in _visitedPluginHomes.values)
           PtiloRetainedSurface(
-            key: const ValueKey('recommend_r18'),
-            visible: _showRecommendR18,
-            child: PtiloR18View(
+            key: ValueKey('site_home_${entry.workspaceId}'),
+            visible: usePluginHome && active.id == entry.workspaceId,
+            child: PtiloSiteHome(
+              key: entry.key,
               controller: _controller,
               settingsStore: _settingsStore,
+              workspaceId: entry.workspaceId,
+              sourceId: entry.sourceId,
+              feeds: PtiloSiteProtocol.forSource(entry.sourceId).home,
+              active:
+                  _activeTab == PtiloTab.recommend &&
+                  usePluginHome &&
+                  active.id == entry.workspaceId,
               onOpenDetail: _openDetail,
-              onOpenArtist: _controller.openArtistBubble,
-              onBack: _closeRecommendR18,
-              ignoreHiddenGate: true,
+              onOpenTagSearch: _openTagSearch,
+              onBack: showBackButton ? _backToPreviousTab : null,
+              topBarBubble: _buildMobileTopBarBubble(),
+              onSync: _controller.triggerCloudSync,
+              onOpenSettings: () => _openSpecialPanelOrTab(
+                PtiloTab.settings,
+                SpecialPanelKind.settings,
+                'navigation.settingsInBubble',
+              ),
+              onOpenSearch: () => _openSpecialPanelOrTab(
+                PtiloTab.search,
+                SpecialPanelKind.search,
+                'navigation.searchInBubble',
+              ),
+              onSubmitSearch: _openTagSearch,
+              onOpenQuickReview: () => _openSpecialPanelOrTab(
+                PtiloTab.quickReview,
+                SpecialPanelKind.quickReview,
+                'navigation.quickReviewInBubble',
+              ),
+              onOpenLayoutPopover: _showLayoutDensityPopover,
+              desktopMoreMenu: isPhone ? null : _buildDesktopMoreMenu(),
             ),
           ),
       ],

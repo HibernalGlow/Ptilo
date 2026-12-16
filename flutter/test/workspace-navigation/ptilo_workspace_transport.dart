@@ -2,7 +2,10 @@ import 'package:ptilo_bridge/ptilo_bridge.dart';
 import 'package:ptilo_flutter/shell/ptilo_workspace_switcher_state.dart';
 
 final class PtiloWorkspaceTransport implements PtiloCoreTransport {
-  PtiloWorkspaceTransport({bool includeTelegram = false}) {
+  PtiloWorkspaceTransport({
+    bool includeTelegram = false,
+    this.workspaceListGate,
+  }) {
     workspaces.addAll([
       for (final workspace in PtiloWorkspaceDef.defaultPresets())
         workspace.toJson(),
@@ -23,6 +26,7 @@ final class PtiloWorkspaceTransport implements PtiloCoreTransport {
   final calls = <(String, Map<String, Object?>)>[];
   final sessions = <String, Map<String, Object?>>{};
   final workspaces = <Map<String, Object?>>[];
+  final Future<void>? workspaceListGate;
 
   @override
   String get transportName => 'site-window-fixture';
@@ -43,7 +47,8 @@ final class PtiloWorkspaceTransport implements PtiloCoreTransport {
   ]) async {
     calls.add((method, Map<String, Object?>.from(params)));
     final data = switch (method) {
-      'workspace.list' || 'workspace.active' => _workspacePayload(),
+      'workspace.list' => await _listWorkspaces(),
+      'workspace.active' => _workspacePayload(),
       'workspace.switch' => _switchWorkspace(params),
       'workspace.upsert' => _upsertWorkspace(params),
       'workspace.session.get' => _getSession(params),
@@ -62,6 +67,11 @@ final class PtiloWorkspaceTransport implements PtiloCoreTransport {
     'workspaces': List<Map<String, Object?>>.unmodifiable(workspaces),
     'orderedWorkspaces': List<Map<String, Object?>>.unmodifiable(workspaces),
   };
+
+  Future<Map<String, Object?>> _listWorkspaces() async {
+    await workspaceListGate;
+    return _workspacePayload();
+  }
 
   Map<String, Object?> _switchWorkspace(Map<String, Object?> params) {
     activeWorkspaceId = params['workspaceId']?.toString() ?? activeWorkspaceId;

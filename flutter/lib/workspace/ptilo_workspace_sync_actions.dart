@@ -63,8 +63,8 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
     final provider = (status['provider'] as String? ?? 'NONE').toUpperCase();
     final configured = provider == 'WEBDAV' || provider == 'GITHUB';
     final autoEnabled = status['autoEnabled'] as bool? ?? false;
-    final intervalMinutes =
-        ((status['intervalMinutes'] as num?)?.toInt() ?? 60).clamp(15, 360);
+    final intervalMinutes = ((status['intervalMinutes'] as num?)?.toInt() ?? 60)
+        .clamp(15, 360);
     final pending = ((status['pendingChanges'] as num?)?.toInt() ?? 0)
         .clamp(0, 1 << 31)
         .toInt();
@@ -359,6 +359,17 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
   }) {
     if (artistId.trim().isEmpty) return;
     bookmarkCue.dismiss();
+    final activeWorkspace = bubbles.activeWorkspace;
+    final activeArtistId = activeWorkspace == null
+        ? null
+        : activeWorkspace.artistId.isNotEmpty
+        ? activeWorkspace.artistId
+        : activeWorkspace.workspaceId;
+    final openFromSameArtistDetail =
+        bubbles.isWorkspaceFocused &&
+        activeWorkspace?.kind == WorkspaceBubbleKind.artist &&
+        activeArtistId == artistId &&
+        activeWorkspace!.localDetailStack.isNotEmpty;
     var resolvedMode = initialWindowMode;
     if (resolvedMode == null) {
       if (bubbles.windowMode == WorkspaceWindowMode.floating) {
@@ -378,21 +389,36 @@ extension PtiloWorkspaceSyncActions on PtiloWorkspaceController {
         }
       }
     }
-    bubbles.openOrFocus(
-      WorkspaceBubbleItem(
-        workspaceId: artistId,
-        displayTitle: artistName,
-        kind: WorkspaceBubbleKind.artist,
-        itemCount: knownArtworksPool
-            .where((a) => a.artistId == artistId)
-            .length,
-        preferredWindowMode: resolvedMode ?? WorkspaceWindowMode.fullscreen,
-      ),
-    );
+    if (openFromSameArtistDetail) {
+      // A work detail can already occupy the same artist bubble. Reusing that
+      // bubble would leave its detail surface above the artist page. Open a
+      // second route instance so Back returns to the original work detail.
+      bubbles.openArtist(
+        artistId: artistId,
+        artistName: artistName,
+        avatarUrl: activeWorkspace.avatarUrl ?? '',
+        forceNew: true,
+        initialWindowMode: resolvedMode ?? WorkspaceWindowMode.fullscreen,
+      );
+    } else {
+      bubbles.openOrFocus(
+        WorkspaceBubbleItem(
+          workspaceId: artistId,
+          displayTitle: artistName,
+          kind: WorkspaceBubbleKind.artist,
+          itemCount: knownArtworksPool
+              .where((a) => a.artistId == artistId)
+              .length,
+          preferredWindowMode: resolvedMode ?? WorkspaceWindowMode.fullscreen,
+        ),
+      );
+    }
     if (initialWindowMode != null) {
       bubbles.setWindowMode(initialWindowMode);
     }
-    loadArtistWorkspace(artistId);
+    if (!artistId.startsWith('x:')) {
+      loadArtistWorkspace(artistId);
+    }
   }
 
   /// 将小说挂入阅读气泡栏并加载正文（1:1 对齐原版 `pinNovelBubble`）。

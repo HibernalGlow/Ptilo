@@ -8,7 +8,7 @@ import 'dart:async';
 import '../features/library/ptilo_similarity_page.dart';
 import '../shell/ptilo_site_strings.dart';
 
-import 'dart:ui' show AppExitType;
+import 'dart:ui' show AppExitType, ViewFocusEvent, ViewFocusState;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -130,8 +130,15 @@ class PtiloInteractiveWorkspace extends StatefulWidget {
 class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     with RestorationMixin, WidgetsBindingObserver {
   late final PtiloWorkspaceController _controller;
-  late final VoidCallback _onSettingsPersisted =
-      _controller.scheduleDebouncedCloudAutoSync;
+  void _onSettingsPersisted() {
+    final scheduler = PtiloWindowStartupScheduler.instance;
+    final siteKey = widget.siteWindowKey;
+    final isForegroundWindow = siteKey == null
+        ? scheduler.foregroundSiteKey == null
+        : scheduler.isForegroundSite(siteKey);
+    if (isForegroundWindow) _controller.scheduleDebouncedCloudAutoSync();
+  }
+
   late final PtiloSettingsStore _settingsStore;
   late final PtiloWorkspaceRegistryController _workspaceRegistry;
   late final PtiloFeedNavigationCoordinator _mobileRecommendNav;
@@ -141,12 +148,20 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   String? _siteWindowError;
   Future<void>? _galleryStartup;
   Widget? _lastGallery;
+  Widget? _lastTelegram;
+  Widget? _lastX;
 
   // These keys move the same subtree when the surrounding chrome changes.
   final _workspaceBodyKey = GlobalKey();
   final _mainTabsKey = GlobalKey();
   final _bubbleHostKey = GlobalKey();
+  final _telegramBubbleHostKey = GlobalKey();
+  final _xBubbleHostKey = GlobalKey();
   final _recommendLayouts = <bool>{};
+  bool _visitedPixivRecommend = false;
+  final _visitedPluginHomes =
+      <String, ({String workspaceId, String sourceId, GlobalKey<PtiloSiteHomeState> key})>{};
+  final _workspaceRuntimeSnapshots = <String, _PtiloWorkspaceRuntimeSnapshot>{};
   bool _visitedRecommendR18 = false;
   bool _visitedPawchiveCreators = false;
 
@@ -184,7 +199,6 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
   final _recommendR18 = RestorableBool(false);
   bool get _showRecommendR18 => _recommendR18.value;
   set _showRecommendR18(bool value) => _recommendR18.value = value;
-  final _siteHomeKey = GlobalKey<PtiloSiteHomeState>();
   bool _showingExitConfirmation = false;
   bool _nestedBackConsumed = false;
   bool _sidebarExpanded = true;
@@ -493,10 +507,31 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final foregroundSiteKey =
+        PtiloWindowStartupScheduler.instance.foregroundSiteKey;
+    final isForegroundWindow = widget.siteWindowKey == null
+        ? foregroundSiteKey == null
+        : foregroundSiteKey == widget.siteWindowKey;
+    if (state == AppLifecycleState.resumed && isForegroundWindow) {
       unawaited(
         _controller.syncQuickReviewCloudSilently(requireAutoEnabled: true),
       );
+    }
+  }
+
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    if (!mounted || View.maybeOf(context)?.viewId != event.viewId) return;
+    final scheduler = PtiloWindowStartupScheduler.instance;
+    final siteKey = widget.siteWindowKey;
+    if (event.state == ViewFocusState.focused) {
+      if (siteKey == null) {
+        scheduler.prioritizeHomeWindow();
+      } else {
+        scheduler.prioritizeSite(siteKey);
+      }
+    } else if (siteKey != null && scheduler.isForegroundSite(siteKey)) {
+      scheduler.prioritizeHomeWindow();
     }
   }
 
@@ -573,6 +608,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
     int page = 0,
     MediaReaderCollection? collection,
     PtiloIllustDetail? detail,
+    OpenMediaRequest? requestOverride,
   }) {
     unawaited(_controller.recordBrowseHistory(art));
     return handoffIllustToRossi(
@@ -585,6 +621,7 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       client: _controller.client,
       collection: collection,
       page: page,
+      requestOverride: requestOverride,
       // 视频也交给同一条阅读器泳道；详情接口拿到的附件可能比列表更全。
       videoUrls:
           _controller
@@ -878,6 +915,18 @@ class _PtiloInteractiveWorkspaceState extends State<PtiloInteractiveWorkspace>
       setState(() => _mobileSegmentIndex = index);
     }
   }
+}
+
+class _PtiloWorkspaceRuntimeSnapshot {
+  const _PtiloWorkspaceRuntimeSnapshot({
+    required this.tabHistory,
+    required this.tabDetails,
+    required this.showRecommendR18,
+  });
+
+  final List<PtiloTab> tabHistory;
+  final Map<PtiloTab, _PtiloTabDetailStack> tabDetails;
+  final bool showRecommendR18;
 }
 
 typedef _PtiloDetailTabEntry = ({PtiloArtworkItem artwork, int page});
