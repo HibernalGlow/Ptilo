@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <defs>
+    <linearGradient id="tgBg" x1="12" y1="0" x2="12" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#37AEE2"/>
+      <stop offset="100%" stop-color="#1E96C8"/>
+    </linearGradient>
+  </defs>
+  <circle cx="12" cy="12" r="12" fill="url(#tgBg)"/>
+  <path d="M5.4 11.7L17.9 6.9C18.5 6.7 19.0 7.0 18.8 7.9L16.7 17.8C16.5 18.5 16.1 18.7 15.5 18.4L12.1 15.9L10.5 17.4C10.3 17.6 10.1 17.8 9.8 17.8L10.0 14.3L16.3 8.6C16.6 8.4 16.2 8.2 15.9 8.4L8.1 13.3L4.7 12.3C4.0 12.1 4.0 11.6 5.4 11.7Z" fill="#FFFFFF"/>
+</svg>

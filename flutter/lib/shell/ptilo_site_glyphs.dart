@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
-/// 28 个内置站点（Pixiv + 27 个 QuickJS 外站）的规范站点键清单。
+/// 30 个内置站点（Pixiv + 27 个 QuickJS 外站 + Telegram + X）的规范站点键清单。
 const List<String> kPtiloBuiltInSiteKeys = [
   'pixiv',
   'danbooru',
@@ -33,6 +33,8 @@ const List<String> kPtiloBuiltInSiteKeys = [
   'paheal',
   'arena',
   'fapello',
+  'telegram',
+  'x',
 ];
 
 /// 按规范站点键（兼容常见别名）返回统一 Glyph 风格重绘的 24×24 几何图标。
@@ -70,6 +72,8 @@ Glyph? ptiloSiteGlyphForKey(String key) => switch (key) {
   'paheal' || 'rule34_paheal' => _gSitePaheal,
   'arena' || 'are.na' || 'are_na' => _gSiteArena,
   'fapello' => _gSiteFapello,
+  'telegram' || 'tg' => _gSiteTelegram,
+  'x' || 'twitter' => _gSiteX,
   _ => null,
 };
 
@@ -565,4 +569,36 @@ const _gSiteFapello = Glyph([
     GlyphVertex(9.2, 12.2),
     GlyphVertex(14.4, 12.2),
   ], role: GlyphRole.detail),
+]);
+
+// Telegram: 对照 telegram.svg 的经典斜飞纸飞机轮廓与中轴折痕
+const _gSiteTelegram = Glyph([
+  GlyphPolyline([
+    GlyphVertex(3.0, 11.4, 1.0),
+    GlyphVertex(20.6, 4.6, 1.1),
+    GlyphVertex(17.6, 19.4, 1.1),
+    GlyphVertex(10.2, 14.0, 0.6),
+  ], closed: true),
+  GlyphPolyline([
+    GlyphVertex(10.2, 14.0),
+    GlyphVertex(16.0, 8.6),
+  ], role: GlyphRole.detail),
+]);
+
+// X: 对照 x.svg 的标志性双线斜带 + 贯穿单斜杠几何 X 轮廓
+const _gSiteX = Glyph([
+  GlyphPolyline([
+    GlyphVertex(3.8, 4.6, 0.8),
+    GlyphVertex(8.8, 4.6, 0.8),
+    GlyphVertex(20.2, 19.4, 0.8),
+    GlyphVertex(15.2, 19.4, 0.8),
+  ], closed: true),
+  GlyphPolyline([
+    GlyphVertex(4.4, 19.4),
+    GlyphVertex(10.6, 13.4),
+  ], role: GlyphRole.line),
+  GlyphPolyline([
+    GlyphVertex(13.4, 10.6),
+    GlyphVertex(19.6, 4.6),
+  ], role: GlyphRole.line),
 ]);

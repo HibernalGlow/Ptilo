@@ -12,7 +12,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 void main() {
-  test('all 28 built-in sites have unified glyphs and registered sources', () {
+  test('all 30 built-in sites have unified glyphs and registered sources', () {
     final registry = ContentSourceRegistry();
     registerPtiloRustSources(registry);
     for (final plugin in ptiloSiteManifests.keys) {
@@ -22,7 +22,7 @@ void main() {
         reason: 'missing source registration for ${plugin.sourceId}',
       );
     }
-    expect(kPtiloBuiltInSiteKeys.length, 28);
+    expect(kPtiloBuiltInSiteKeys.length, 30);
     for (final key in kPtiloBuiltInSiteKeys) {
       expect(ptiloSiteGlyphForKey(key), isNotNull, reason: key);
       final item = PtiloDirectSiteEntry(
@@ -55,12 +55,14 @@ void main() {
               ptiloSiteLogo('pixiv', size: 24)!,
               ptiloSiteLogo('danbooru', size: 24)!,
               ptiloSiteLogo('wallhaven', size: 24)!,
+              ptiloSiteLogo('telegram', size: 24)!,
+              ptiloSiteLogo('x', size: 24)!,
             ],
           ),
         ),
       ),
     );
-    expect(find.byType(GlyphIcon), findsNWidgets(3));
+    expect(find.byType(GlyphIcon), findsNWidgets(5));
     expect(find.byType(PtiloBrandLogo), findsNothing);
 
     await tester.pumpWidget(
@@ -74,6 +76,8 @@ void main() {
                 ptiloSiteLogo('pixiv', size: 24)!,
                 ptiloSiteLogo('danbooru', size: 24)!,
                 ptiloSiteLogo('wallhaven', size: 24)!,
+                ptiloSiteLogo('telegram', size: 24)!,
+                ptiloSiteLogo('x', size: 24)!,
               ],
             ),
           ),
@@ -81,7 +85,7 @@ void main() {
       ),
     );
     expect(find.byType(PtiloBrandLogo), findsOneWidget);
-    expect(find.byType(SvgPicture), findsOneWidget);
+    expect(find.byType(SvgPicture), findsNWidgets(3));
     expect(
       find.image(const AssetImage('packages/ptilo_flutter/site_icons/wallhaven.png')),
       findsOneWidget,
@@ -144,6 +148,9 @@ void main() {
     final files = manifest.listAssets().where((f) => f.startsWith(prefix));
     expect(files, contains('${prefix}wallhaven.png'));
     expect(files, contains('${prefix}danbooru.svg'));
+    expect(files, contains('${prefix}telegram.svg'));
+    expect(files, contains('${prefix}x.svg'));
+    final svgCount = files.where((f) => f.endsWith('.svg')).length;
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData.dark(),
@@ -170,9 +177,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('XX'), findsNothing);
-    expect(find.byType(SvgPicture), findsNWidgets(4));
+    expect(find.byType(SvgPicture), findsNWidgets(svgCount));
     final images = tester.widgetList<Image>(find.byType(Image));
-    expect(images.length, files.length - 4);
+    expect(images.length, files.length - svgCount);
     for (final image in images) {
       final provider = image.image as AssetImage;
       expect(files, contains(provider.keyName));

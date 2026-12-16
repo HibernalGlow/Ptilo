@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:ptilo_flutter/core/ptilo_vector_icons.dart';
@@ -38,6 +37,8 @@ class PtiloSiteIconStyleScope extends InheritedWidget {
 String? _bundledSiteIconAssetFile(String key) => switch (key) {
   'aibooru' || 'danbooru' || 'furbooru' => '$key.svg',
   'derpibooru' || 'philomena' => 'derpibooru.svg',
+  'telegram' || 'tg' => 'telegram.svg',
+  'x' || 'twitter' => 'x.svg',
   'anime-pictures' || 'anime_pictures' => 'anime_pictures.png',
   'arena' || 'are.na' || 'are_na' => 'arena.png',
   'e621' || 'e926' => 'e621.png',
@@ -125,10 +126,6 @@ Widget? ptiloSiteLogo(
   bool? useUnifiedGlyph,
   Color? color,
 }) {
-  if (key == 'telegram') return Icon(Icons.telegram, size: size, color: color);
-  if (key == 'x') {
-    return Icon(Icons.alternate_email_rounded, size: size, color: color);
-  }
   final hasGlyph = ptiloSiteGlyphForKey(key) != null;
   final hasAsset = key == 'pixiv' || _bundledSiteIconAssetFile(key) != null;
   if (!hasGlyph && !hasAsset) return null;

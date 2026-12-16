@@ -568,7 +568,9 @@ class PtiloNavigationShell extends StatelessWidget {
     );
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor: scheme.surfaceContainer,
+      backgroundColor: venireWindowMaterialSupported && _materialEnabled
+          ? Colors.transparent
+          : scheme.surfaceContainer,
       body: (chromeTopInset <= 0 || fuseIntoSidebar)
           ? content
           : Column(
