@@ -267,6 +267,7 @@ class PtiloCustomizableActionGroup extends StatelessWidget {
           VenireTopWorkspaceItemRule(
             id: r.id,
             placement: _toVenirePlacement(r.placement),
+            shaped: r.shaped,
           ),
       ],
       extraOverflowItems: extraOverflowItems,

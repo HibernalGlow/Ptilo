@@ -484,6 +484,18 @@ class _PtiloTopBarCustomizerSheetState
                     onRulesChanged: (next) =>
                         _setRules(isTopBar: true, next: next),
                   ),
+                  const SizedBox(height: 8),
+                  _ShapeToggleList(
+                    specs: _effectiveTopBarSpecs,
+                    rules: topRules,
+                    onChanged: (id, shaped) => _setRules(
+                      isTopBar: true,
+                      next: [
+                        for (final r in topRules)
+                          r.id == id ? r.copyWith(shaped: shaped) : r,
+                      ],
+                    ),
+                  ),
                 ],
                 if (hasPageActions) ...[
                   const SizedBox(height: 16),
@@ -496,6 +508,18 @@ class _PtiloTopBarCustomizerSheetState
                     onModeChanged: _setEditorMode,
                     onRulesChanged: (next) =>
                         _setRules(isTopBar: false, next: next),
+                  ),
+                  const SizedBox(height: 8),
+                  _ShapeToggleList(
+                    specs: _effectivePageActionSpecs,
+                    rules: pageRules,
+                    onChanged: (id, shaped) => _setRules(
+                      isTopBar: false,
+                      next: [
+                        for (final r in pageRules)
+                          r.id == id ? r.copyWith(shaped: shaped) : r,
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -900,6 +924,41 @@ class _SectionTitle extends StatelessWidget {
           color: Theme.of(context).colorScheme.primary,
           fontWeight: FontWeight.w700,
         ),
+      ),
+    );
+  }
+}
+
+class _ShapeToggleList extends StatelessWidget {
+  const _ShapeToggleList({
+    required this.specs,
+    required this.rules,
+    required this.onChanged,
+  });
+  final List<PtiloHeaderActionSpec> specs;
+  final List<PtiloHeaderItemRule> rules;
+  final void Function(String id, bool shaped) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final byId = {for (final spec in specs) spec.id: spec};
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(VenireShapes.large),
+      child: Column(
+        children: [
+          for (final rule in rules.where(
+            (rule) => byId[rule.id]?.isSlotPlaceholder != true,
+          ))
+            if (byId[rule.id] case final spec?)
+              VenireSwitchListTile(
+                dense: true,
+                title: Text('${spec.label} 使用连接形状'),
+                value: rule.shaped,
+                semanticLabel: '${spec.label} 使用连接形状',
+                onChanged: (value) => onChanged(rule.id, value),
+              ),
+        ],
       ),
     );
   }

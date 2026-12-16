@@ -166,38 +166,45 @@ class PtiloHeaderItemRule {
   const PtiloHeaderItemRule({
     required this.id,
     required this.placement,
+    this.shaped = false,
   });
 
   final String id;
   final PtiloHeaderItemPlacement placement;
+  final bool shaped;
 
   PtiloHeaderItemRule copyWith({
     String? id,
     PtiloHeaderItemPlacement? placement,
+    bool? shaped,
   }) => PtiloHeaderItemRule(
     id: id ?? this.id,
     placement: placement ?? this.placement,
+    shaped: shaped ?? this.shaped,
   );
 
   Map<String, Object?> toJson() => {
     'id': id,
     'placement': placement.name,
+    'shaped': shaped,
   };
 
   factory PtiloHeaderItemRule.fromJson(Map<String, Object?> json) =>
       PtiloHeaderItemRule(
         id: (json['id'] as String?) ?? '',
         placement: PtiloHeaderItemPlacement.fromWire(json['placement']),
+        shaped: json['shaped'] as bool? ?? false,
       );
 
   @override
   bool operator ==(Object other) =>
       other is PtiloHeaderItemRule &&
       other.id == id &&
-      other.placement == placement;
+      other.placement == placement &&
+      other.shaped == shaped;
 
   @override
-  int get hashCode => Object.hash(id, placement);
+  int get hashCode => Object.hash(id, placement, shaped);
 }
 
 /// 单个作用域（全局默认或某页面独立覆盖）的顶部功能区完整配置。

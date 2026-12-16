@@ -549,7 +549,7 @@ Future<void> showPtiloDockCustomizationDialog(
     front: strings.navLayerFront,
   );
 
-  final sidebarMaterialEnabled = settingsStore.boolValue(
+  var sidebarMaterialEnabled = settingsStore.boolValue(
     'appearance.sidebarMaterial',
     false,
   );
@@ -567,12 +567,16 @@ Future<void> showPtiloDockCustomizationDialog(
     footer:
         defaultTargetPlatform == TargetPlatform.macOS ||
             defaultTargetPlatform == TargetPlatform.windows
-        ? VenireSwitchListTile(
-            key: const ValueKey('appearance/sidebarMaterial'),
-            title: Text(t.ptilo.sidebar_material),
-            value: sidebarMaterialEnabled,
-            onChanged: (enabled) =>
-                settingsStore.setValue('appearance.sidebarMaterial', enabled),
+        ? StatefulBuilder(
+            builder: (context, setState) => VenireSwitchListTile(
+              key: const ValueKey('appearance/sidebarMaterial'),
+              title: Text(t.ptilo.sidebar_material),
+              value: sidebarMaterialEnabled,
+              onChanged: (enabled) {
+                setState(() => sidebarMaterialEnabled = enabled);
+                settingsStore.setValue('appearance.sidebarMaterial', enabled);
+              },
+            ),
           )
         : null,
     onSave: (nextDesktop, nextMobile) {

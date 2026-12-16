@@ -317,9 +317,15 @@ void main() {
       await tester.pumpAndSettle();
       final toggle = find.byKey(const ValueKey('appearance/sidebarMaterial'));
       expect(toggle, findsOneWidget);
+      expect(tester.widget<VenireSwitchListTile>(toggle).value, isFalse);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
+      expect(tester.widget<VenireSwitchListTile>(toggle).value, isTrue);
       expect(store.boolValue('appearance.sidebarMaterial', false), isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<VenireSwitchListTile>(toggle).value, isFalse);
+      expect(store.boolValue('appearance.sidebarMaterial', false), isFalse);
     });
 
     testWidgets('showPtiloDockCustomizationDialog 跟随站点筛选条目、文案并按站点独立持久化', (
