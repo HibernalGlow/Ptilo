@@ -1126,6 +1126,27 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get net_summary_quic => 'Shaft route · prefers HTTP/3 and falls back when unavailable.';
 	@override String get net_summary_compatible => 'Direct via custom DNS, still verifying HTTPS certificates.';
 	@override String get net_summary_standard => 'No special direct policy enabled.';
+	@override String get site_network_title => 'External Site Network Policies';
+	@override String get site_network_description => 'Set transport, DNS and proxy behavior per Ptilo Rust site request. Pixiv API, web and image targets remain controlled by the settings above.';
+	@override String get site_network_empty => 'No registered Rust external sites are available.';
+	@override String get site_network_invalid_profiles => 'Site network configuration is invalid. Repair network.sitePolicies before saving.';
+	@override String get site_network_source => 'Site';
+	@override String get site_network_mode => 'Connection mode';
+	@override String get site_network_mode_system => 'Follow system proxy';
+	@override String get site_network_mode_direct => 'Connect directly and bypass proxies';
+	@override String get site_network_mode_custom => 'Use a site-specific proxy';
+	@override String get site_network_doh => 'Enable site-specific DoH';
+	@override String get site_network_doh_hint => 'Resolve this site\'s target domains with its DoH endpoint first, then fall back to system DNS.';
+	@override String get site_network_doh_endpoint => 'DoH endpoint';
+	@override String get site_network_proxy => 'Proxy URL';
+	@override String get site_network_proxy_hint => 'For example, http://127.0.0.1:7890 or socks5h://127.0.0.1:1080';
+	@override String get site_network_sni => 'Omit TLS SNI';
+	@override String get site_network_sni_hint => 'Only the SNI extension is omitted. HTTPS certificate validation remains enabled.';
+	@override String get site_network_hosts => 'Hostname IP overrides';
+	@override String get site_network_hosts_hint => 'cdn.example.com=192.0.2.10, 2001:db8::10';
+	@override String get site_network_hosts_help => 'Enter one hostname and its IP addresses per line. Overrides apply only to the selected site.';
+	@override String get site_network_save => 'Save site policy';
+	@override String get site_network_reset => 'Reset to default';
 	@override String get explore => 'Explore';
 	@override String get personal_assets => 'Personal Assets';
 	@override String get tools => 'Tools';
@@ -1207,6 +1228,8 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get settings_sidebar_order_hint => 'Drag to reorder. The default follows the settings home layout.';
 	@override String get nav_customize_title => 'Customize Navigation';
 	@override String get sidebar_material => 'Sidebar system material';
+	@override String get sidebar_material_opacity => 'Background opacity';
+	@override String sidebar_material_percent({required Object ph1}) => '${ph1}%';
 	@override String get nav_customize_hint => 'Drag to reorder, or hide and move quick actions.';
 	@override String get nav_customize_desktop_tab => 'Desktop Sidebar';
 	@override String get nav_customize_mobile_tab => 'Mobile Dock';
@@ -1583,6 +1606,22 @@ class _Translations$ptilo$en_US extends Translations$ptilo$zh_CN {
 	@override String get x_video_error => 'Could not load video';
 	@override String get x_video_retry => 'Retry';
 	@override String get x_video_buffering => 'Buffering…';
+	@override String get site_network_save_failed => 'The site network policy could not be saved. Check the backend connection and try again.';
+	@override String get site_network_benchmark => 'Test and apply the fastest route';
+	@override String get site_network_benchmark_running => 'Testing network combinations…';
+	@override String get site_network_benchmark_results => 'Network combination results';
+	@override String get site_network_benchmark_doh => 'DoH';
+	@override String get site_network_benchmark_system_dns => 'System DNS';
+	@override String get site_network_benchmark_omit_sni => 'Omit SNI';
+	@override String get site_network_benchmark_keep_sni => 'Send SNI';
+	@override String site_network_benchmark_reachable({required Object latency}) => 'Reachable · ${latency} ms';
+	@override String get site_network_benchmark_unreachable => 'Connection failed';
+	@override String get site_network_benchmark_recommended => 'Recommended';
+	@override String get site_network_benchmark_applied_label => 'Applied';
+	@override String site_network_benchmark_applied({required Object latency}) => 'Applied fastest route · ${latency} ms';
+	@override String get site_network_benchmark_failed => 'No network combination connected. The current policy was kept.';
+	@override String get site_network_invalid_proxy => 'Invalid proxy URL. Use an http, https, or socks5 URL.';
+	@override String get site_network_invalid_doh => 'Invalid DoH endpoint. Enter a valid HTTPS URL.';
 }
 
 // Path: novelDownloadStudio
@@ -2738,6 +2777,27 @@ extension on TranslationsEnUs {
 			'ptilo.net_summary_quic' => 'Shaft route · prefers HTTP/3 and falls back when unavailable.',
 			'ptilo.net_summary_compatible' => 'Direct via custom DNS, still verifying HTTPS certificates.',
 			'ptilo.net_summary_standard' => 'No special direct policy enabled.',
+			'ptilo.site_network_title' => 'External Site Network Policies',
+			'ptilo.site_network_description' => 'Set transport, DNS and proxy behavior per Ptilo Rust site request. Pixiv API, web and image targets remain controlled by the settings above.',
+			'ptilo.site_network_empty' => 'No registered Rust external sites are available.',
+			'ptilo.site_network_invalid_profiles' => 'Site network configuration is invalid. Repair network.sitePolicies before saving.',
+			'ptilo.site_network_source' => 'Site',
+			'ptilo.site_network_mode' => 'Connection mode',
+			'ptilo.site_network_mode_system' => 'Follow system proxy',
+			'ptilo.site_network_mode_direct' => 'Connect directly and bypass proxies',
+			'ptilo.site_network_mode_custom' => 'Use a site-specific proxy',
+			'ptilo.site_network_doh' => 'Enable site-specific DoH',
+			'ptilo.site_network_doh_hint' => 'Resolve this site\'s target domains with its DoH endpoint first, then fall back to system DNS.',
+			'ptilo.site_network_doh_endpoint' => 'DoH endpoint',
+			'ptilo.site_network_proxy' => 'Proxy URL',
+			'ptilo.site_network_proxy_hint' => 'For example, http://127.0.0.1:7890 or socks5h://127.0.0.1:1080',
+			'ptilo.site_network_sni' => 'Omit TLS SNI',
+			'ptilo.site_network_sni_hint' => 'Only the SNI extension is omitted. HTTPS certificate validation remains enabled.',
+			'ptilo.site_network_hosts' => 'Hostname IP overrides',
+			'ptilo.site_network_hosts_hint' => 'cdn.example.com=192.0.2.10, 2001:db8::10',
+			'ptilo.site_network_hosts_help' => 'Enter one hostname and its IP addresses per line. Overrides apply only to the selected site.',
+			'ptilo.site_network_save' => 'Save site policy',
+			'ptilo.site_network_reset' => 'Reset to default',
 			'ptilo.explore' => 'Explore',
 			'ptilo.personal_assets' => 'Personal Assets',
 			'ptilo.tools' => 'Tools',
@@ -2819,6 +2879,8 @@ extension on TranslationsEnUs {
 			'ptilo.settings_sidebar_order_hint' => 'Drag to reorder. The default follows the settings home layout.',
 			'ptilo.nav_customize_title' => 'Customize Navigation',
 			'ptilo.sidebar_material' => 'Sidebar system material',
+			'ptilo.sidebar_material_opacity' => 'Background opacity',
+			'ptilo.sidebar_material_percent' => ({required Object ph1}) => '${ph1}%',
 			'ptilo.nav_customize_hint' => 'Drag to reorder, or hide and move quick actions.',
 			'ptilo.nav_customize_desktop_tab' => 'Desktop Sidebar',
 			'ptilo.nav_customize_mobile_tab' => 'Mobile Dock',
@@ -3176,6 +3238,8 @@ extension on TranslationsEnUs {
 			'ptilo.reaction_catalog_move_down' => 'Move down',
 			'ptilo.reaction_catalog_edit' => 'Edit',
 			'ptilo.reaction_catalog_delete' => 'Delete',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.reaction_catalog_builtin_badge' => 'Built-in',
 			'ptilo.reaction_artist_apply_all_btn' => 'Apply to all works',
 			'ptilo.reaction_artist_apply_all_title' => 'Apply to all works by this artist',
@@ -3195,12 +3259,26 @@ extension on TranslationsEnUs {
 			'ptilo.x_video_error' => 'Could not load video',
 			'ptilo.x_video_retry' => 'Retry',
 			'ptilo.x_video_buffering' => 'Buffering…',
+			'ptilo.site_network_save_failed' => 'The site network policy could not be saved. Check the backend connection and try again.',
+			'ptilo.site_network_benchmark' => 'Test and apply the fastest route',
+			'ptilo.site_network_benchmark_running' => 'Testing network combinations…',
+			'ptilo.site_network_benchmark_results' => 'Network combination results',
+			'ptilo.site_network_benchmark_doh' => 'DoH',
+			'ptilo.site_network_benchmark_system_dns' => 'System DNS',
+			'ptilo.site_network_benchmark_omit_sni' => 'Omit SNI',
+			'ptilo.site_network_benchmark_keep_sni' => 'Send SNI',
+			'ptilo.site_network_benchmark_reachable' => ({required Object latency}) => 'Reachable · ${latency} ms',
+			'ptilo.site_network_benchmark_unreachable' => 'Connection failed',
+			'ptilo.site_network_benchmark_recommended' => 'Recommended',
+			'ptilo.site_network_benchmark_applied_label' => 'Applied',
+			'ptilo.site_network_benchmark_applied' => ({required Object latency}) => 'Applied fastest route · ${latency} ms',
+			'ptilo.site_network_benchmark_failed' => 'No network combination connected. The current policy was kept.',
+			'ptilo.site_network_invalid_proxy' => 'Invalid proxy URL. Use an http, https, or socks5 URL.',
+			'ptilo.site_network_invalid_doh' => 'Invalid DoH endpoint. Enter a valid HTTPS URL.',
 			'novelDownloadStudio.merge' => 'Merge into one',
 			'novelDownloadStudio.individual' => 'Download separately',
 			'novelDownloadStudio.mergeDownload' => 'Download merged book',
 			'novelDownloadStudio.batchDownload' => 'Download selected',
-			_ => null,
-		} ?? switch (path) {
 			'novelDownloadStudio.downloadSeries' => 'Download series',
 			'novelDownloadStudio.bookTitle' => 'Book title (optional)',
 			'novelDownloadStudio.smartOrder' => 'Smart order',

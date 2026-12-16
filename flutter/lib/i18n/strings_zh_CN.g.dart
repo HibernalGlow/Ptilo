@@ -3279,6 +3279,69 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '不启用特殊直连策略。'
 	String get net_summary_standard => '不启用特殊直连策略。';
 
+	/// zh-CN: '外部站点网络策略'
+	String get site_network_title => '外部站点网络策略';
+
+	/// zh-CN: '为 Ptilo Rust 外站请求分别设置连接方式、DNS 和代理。Pixiv 的 API、网页与图片策略仍由上方目标设置控制。'
+	String get site_network_description => '为 Ptilo Rust 外站请求分别设置连接方式、DNS 和代理。Pixiv 的 API、网页与图片策略仍由上方目标设置控制。';
+
+	/// zh-CN: '当前没有已注册的 Rust 外部站点。'
+	String get site_network_empty => '当前没有已注册的 Rust 外部站点。';
+
+	/// zh-CN: '站点网络配置格式无效，请修复 network.sitePolicies 后再保存。'
+	String get site_network_invalid_profiles => '站点网络配置格式无效，请修复 network.sitePolicies 后再保存。';
+
+	/// zh-CN: '站点'
+	String get site_network_source => '站点';
+
+	/// zh-CN: '连接方式'
+	String get site_network_mode => '连接方式';
+
+	/// zh-CN: '跟随系统代理'
+	String get site_network_mode_system => '跟随系统代理';
+
+	/// zh-CN: '绕过代理直连'
+	String get site_network_mode_direct => '绕过代理直连';
+
+	/// zh-CN: '使用站点代理'
+	String get site_network_mode_custom => '使用站点代理';
+
+	/// zh-CN: '启用站点 DoH'
+	String get site_network_doh => '启用站点 DoH';
+
+	/// zh-CN: '优先通过此站点配置的 DoH 解析目标域名，失败时回退系统 DNS。'
+	String get site_network_doh_hint => '优先通过此站点配置的 DoH 解析目标域名，失败时回退系统 DNS。';
+
+	/// zh-CN: 'DoH 地址'
+	String get site_network_doh_endpoint => 'DoH 地址';
+
+	/// zh-CN: '代理地址'
+	String get site_network_proxy => '代理地址';
+
+	/// zh-CN: '例如 http://127.0.0.1:7890 或 socks5h://127.0.0.1:1080'
+	String get site_network_proxy_hint => '例如 http://127.0.0.1:7890 或 socks5h://127.0.0.1:1080';
+
+	/// zh-CN: '不发送 TLS SNI'
+	String get site_network_sni => '不发送 TLS SNI';
+
+	/// zh-CN: '仅关闭 SNI 扩展，仍保留 HTTPS 证书验证。'
+	String get site_network_sni_hint => '仅关闭 SNI 扩展，仍保留 HTTPS 证书验证。';
+
+	/// zh-CN: '域名 IP 覆盖'
+	String get site_network_hosts => '域名 IP 覆盖';
+
+	/// zh-CN: 'cdn.example.com=192.0.2.10, 2001:db8::10'
+	String get site_network_hosts_hint => 'cdn.example.com=192.0.2.10, 2001:db8::10';
+
+	/// zh-CN: '每行填写一个域名与 IP 列表。覆盖只作用于当前站点。'
+	String get site_network_hosts_help => '每行填写一个域名与 IP 列表。覆盖只作用于当前站点。';
+
+	/// zh-CN: '保存站点策略'
+	String get site_network_save => '保存站点策略';
+
+	/// zh-CN: '恢复默认'
+	String get site_network_reset => '恢复默认';
+
 	/// zh-CN: '探索'
 	String get explore => '探索';
 
@@ -3521,6 +3584,12 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '侧栏系统材质'
 	String get sidebar_material => '侧栏系统材质';
+
+	/// zh-CN: '背景不透明度'
+	String get sidebar_material_opacity => '背景不透明度';
+
+	/// zh-CN: '${ph1}%'
+	String sidebar_material_percent({required Object ph1}) => '${ph1}%';
 
 	/// zh-CN: '拖动调整顺序，点击隐藏或移动快捷动作。'
 	String get nav_customize_hint => '拖动调整顺序，点击隐藏或移动快捷动作。';
@@ -4649,6 +4718,54 @@ class Translations$ptilo$zh_CN {
 
 	/// zh-CN: '缓冲中…'
 	String get x_video_buffering => '缓冲中…';
+
+	/// zh-CN: '站点网络策略未能保存，请检查后端连接后重试。'
+	String get site_network_save_failed => '站点网络策略未能保存，请检查后端连接后重试。';
+
+	/// zh-CN: '测速并应用最快方案'
+	String get site_network_benchmark => '测速并应用最快方案';
+
+	/// zh-CN: '正在并行测速…'
+	String get site_network_benchmark_running => '正在并行测速…';
+
+	/// zh-CN: '网络组合测速结果'
+	String get site_network_benchmark_results => '网络组合测速结果';
+
+	/// zh-CN: 'DoH'
+	String get site_network_benchmark_doh => 'DoH';
+
+	/// zh-CN: '系统 DNS'
+	String get site_network_benchmark_system_dns => '系统 DNS';
+
+	/// zh-CN: '不发送 SNI'
+	String get site_network_benchmark_omit_sni => '不发送 SNI';
+
+	/// zh-CN: '发送 SNI'
+	String get site_network_benchmark_keep_sni => '发送 SNI';
+
+	/// zh-CN: '可连接 · ${latency} 毫秒'
+	String site_network_benchmark_reachable({required Object latency}) => '可连接 · ${latency} 毫秒';
+
+	/// zh-CN: '连接失败'
+	String get site_network_benchmark_unreachable => '连接失败';
+
+	/// zh-CN: '优选'
+	String get site_network_benchmark_recommended => '优选';
+
+	/// zh-CN: '已应用'
+	String get site_network_benchmark_applied_label => '已应用';
+
+	/// zh-CN: '已应用最快方案 · ${latency} 毫秒'
+	String site_network_benchmark_applied({required Object latency}) => '已应用最快方案 · ${latency} 毫秒';
+
+	/// zh-CN: '所有网络组合均未连接成功，已保留当前策略。'
+	String get site_network_benchmark_failed => '所有网络组合均未连接成功，已保留当前策略。';
+
+	/// zh-CN: '代理地址无效，请使用 http、https 或 socks5 URL。'
+	String get site_network_invalid_proxy => '代理地址无效，请使用 http、https 或 socks5 URL。';
+
+	/// zh-CN: 'DoH 地址无效，请填写有效的 HTTPS URL。'
+	String get site_network_invalid_doh => 'DoH 地址无效，请填写有效的 HTTPS URL。';
 }
 
 // Path: novelDownloadStudio
@@ -5900,6 +6017,27 @@ extension on Translations {
 			'ptilo.net_summary_quic' => 'Shaft 路线 · 优先尝试 HTTP/3，不可用时回退。',
 			'ptilo.net_summary_compatible' => '通过自定义 DNS 直连，仍验证 HTTPS 证书。',
 			'ptilo.net_summary_standard' => '不启用特殊直连策略。',
+			'ptilo.site_network_title' => '外部站点网络策略',
+			'ptilo.site_network_description' => '为 Ptilo Rust 外站请求分别设置连接方式、DNS 和代理。Pixiv 的 API、网页与图片策略仍由上方目标设置控制。',
+			'ptilo.site_network_empty' => '当前没有已注册的 Rust 外部站点。',
+			'ptilo.site_network_invalid_profiles' => '站点网络配置格式无效，请修复 network.sitePolicies 后再保存。',
+			'ptilo.site_network_source' => '站点',
+			'ptilo.site_network_mode' => '连接方式',
+			'ptilo.site_network_mode_system' => '跟随系统代理',
+			'ptilo.site_network_mode_direct' => '绕过代理直连',
+			'ptilo.site_network_mode_custom' => '使用站点代理',
+			'ptilo.site_network_doh' => '启用站点 DoH',
+			'ptilo.site_network_doh_hint' => '优先通过此站点配置的 DoH 解析目标域名，失败时回退系统 DNS。',
+			'ptilo.site_network_doh_endpoint' => 'DoH 地址',
+			'ptilo.site_network_proxy' => '代理地址',
+			'ptilo.site_network_proxy_hint' => '例如 http://127.0.0.1:7890 或 socks5h://127.0.0.1:1080',
+			'ptilo.site_network_sni' => '不发送 TLS SNI',
+			'ptilo.site_network_sni_hint' => '仅关闭 SNI 扩展，仍保留 HTTPS 证书验证。',
+			'ptilo.site_network_hosts' => '域名 IP 覆盖',
+			'ptilo.site_network_hosts_hint' => 'cdn.example.com=192.0.2.10, 2001:db8::10',
+			'ptilo.site_network_hosts_help' => '每行填写一个域名与 IP 列表。覆盖只作用于当前站点。',
+			'ptilo.site_network_save' => '保存站点策略',
+			'ptilo.site_network_reset' => '恢复默认',
 			'ptilo.explore' => '探索',
 			'ptilo.personal_assets' => '个人资产',
 			'ptilo.tools' => '工具',
@@ -5981,6 +6119,8 @@ extension on Translations {
 			'ptilo.settings_sidebar_order_hint' => '拖动调整顺序，默认与设置首页一致。',
 			'ptilo.nav_customize_title' => '导航定制',
 			'ptilo.sidebar_material' => '侧栏系统材质',
+			'ptilo.sidebar_material_opacity' => '背景不透明度',
+			'ptilo.sidebar_material_percent' => ({required Object ph1}) => '${ph1}%',
 			'ptilo.nav_customize_hint' => '拖动调整顺序，点击隐藏或移动快捷动作。',
 			'ptilo.nav_customize_desktop_tab' => '桌面侧栏',
 			'ptilo.nav_customize_mobile_tab' => '移动端 Dock',
@@ -6338,6 +6478,8 @@ extension on Translations {
 			'ptilo.reaction_catalog_move_down' => '下移',
 			'ptilo.reaction_catalog_edit' => '编辑',
 			'ptilo.reaction_catalog_delete' => '删除',
+			_ => null,
+		} ?? switch (path) {
 			'ptilo.reaction_catalog_builtin_badge' => '内置',
 			'ptilo.reaction_artist_apply_all_btn' => '应用到全部作品',
 			'ptilo.reaction_artist_apply_all_title' => '一键应用到该画师全部作品',
@@ -6357,12 +6499,26 @@ extension on Translations {
 			'ptilo.x_video_error' => '视频加载失败',
 			'ptilo.x_video_retry' => '重试',
 			'ptilo.x_video_buffering' => '缓冲中…',
+			'ptilo.site_network_save_failed' => '站点网络策略未能保存，请检查后端连接后重试。',
+			'ptilo.site_network_benchmark' => '测速并应用最快方案',
+			'ptilo.site_network_benchmark_running' => '正在并行测速…',
+			'ptilo.site_network_benchmark_results' => '网络组合测速结果',
+			'ptilo.site_network_benchmark_doh' => 'DoH',
+			'ptilo.site_network_benchmark_system_dns' => '系统 DNS',
+			'ptilo.site_network_benchmark_omit_sni' => '不发送 SNI',
+			'ptilo.site_network_benchmark_keep_sni' => '发送 SNI',
+			'ptilo.site_network_benchmark_reachable' => ({required Object latency}) => '可连接 · ${latency} 毫秒',
+			'ptilo.site_network_benchmark_unreachable' => '连接失败',
+			'ptilo.site_network_benchmark_recommended' => '优选',
+			'ptilo.site_network_benchmark_applied_label' => '已应用',
+			'ptilo.site_network_benchmark_applied' => ({required Object latency}) => '已应用最快方案 · ${latency} 毫秒',
+			'ptilo.site_network_benchmark_failed' => '所有网络组合均未连接成功，已保留当前策略。',
+			'ptilo.site_network_invalid_proxy' => '代理地址无效，请使用 http、https 或 socks5 URL。',
+			'ptilo.site_network_invalid_doh' => 'DoH 地址无效，请填写有效的 HTTPS URL。',
 			'novelDownloadStudio.merge' => '合并为一本',
 			'novelDownloadStudio.individual' => '逐篇下载',
 			'novelDownloadStudio.mergeDownload' => '合并下载',
 			'novelDownloadStudio.batchDownload' => '批量下载',
-			_ => null,
-		} ?? switch (path) {
 			'novelDownloadStudio.downloadSeries' => '下载系列',
 			'novelDownloadStudio.bookTitle' => '书名（留空自动命名）',
 			'novelDownloadStudio.smartOrder' => '智能排序',
