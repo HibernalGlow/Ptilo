@@ -21,17 +21,20 @@ import '../discover/ptilo_masonry_grid.dart';
 import '../discover/ptilo_social_feed_layout.dart';
 import '../reader/ptilo_reader_handoff.dart';
 import '../settings/ptilo_settings_store.dart';
+import 'presenter/x_accounts_presenter.dart';
 import 'presenter/x_dm_presenter.dart';
 import 'presenter/x_home_timeline_tabs_presenter.dart';
 import 'presenter/x_list_presenter.dart';
 import 'presenter/x_notification_presenter.dart';
 import 'presenter/x_search_discover_presenter.dart';
 import 'presenter/x_timeline_presenter.dart';
+import 'ui/x_article_sheet.dart';
 import 'ui/x_compose_sheet.dart';
 import 'ui/x_discover_and_tabs_sheet.dart';
 import 'ui/x_dm_view.dart';
 import 'ui/x_lists_view.dart';
 import 'ui/x_notifications_view.dart';
+import 'ui/x_post_card.dart';
 import 'ui/x_post_detail_view.dart';
 import 'ui/x_user_profile_view.dart';
 import 'x_strings.dart';
@@ -98,13 +101,22 @@ class PtiloXPage extends StatefulWidget {
 class _PtiloXPageState extends State<PtiloXPage> {
   late final PtiloXClient _x = widget.xClient ?? PtiloXClient(widget.client);
   late final XHomeTimelineTabsPresenter _homeTabsPresenter =
-      XHomeTimelineTabsPresenter(client: _x);
+      XHomeTimelineTabsPresenter(
+        client: _x,
+        settingsStore: widget.settingsStore,
+      );
   late final XNotificationPresenter _notificationPresenter =
       XNotificationPresenter(client: _x);
   late final XListPresenter _listPresenter = XListPresenter(client: _x);
   late final XDmPresenter _dmPresenter = XDmPresenter(client: _x);
   late final XSearchDiscoverPresenter _discoverPresenter =
-      XSearchDiscoverPresenter(client: _x);
+      XSearchDiscoverPresenter(
+        client: _x,
+        settingsStore: widget.settingsStore,
+      );
+  late final XAccountsPresenter _accountsPresenter = XAccountsPresenter(
+    settingsStore: widget.settingsStore,
+  );
   final _cookieInput = TextEditingController();
   final _queryInput = TextEditingController();
   final BookmarkArtistCueStore _bookmarkCue = BookmarkArtistCueStore();
@@ -139,6 +151,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
           defaultTargetPlatform == TargetPlatform.linux);
 
   _XSearchMode _searchMode = _XSearchMode.posts;
+  String _searchProduct = 'Top';
   List<_XPostData> _items = const [];
   String? _nextCursor;
   bool _queryCompleted = false;
@@ -334,6 +347,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
     _listPresenter.dispose();
     _dmPresenter.dispose();
     _discoverPresenter.dispose();
+    _accountsPresenter.dispose();
     _cookieInput.clear();
     _cookieInput.dispose();
     _queryInput.dispose();
@@ -356,6 +370,11 @@ class _PtiloXPageState extends State<PtiloXPage> {
     if (caps['authenticated'] != true) return null;
     final account = await _x.account();
     if (!mounted) return null;
+    _accountsPresenter.recordActiveAccount(
+      account,
+      browserProfileId: _selectedProfileId,
+    );
+    unawaited(_notificationPresenter.refreshBadges());
     setState(() {
       _sessionAccount = account;
       _section = PtiloXSection.home;
@@ -725,6 +744,7 @@ class _PtiloXPageState extends State<PtiloXPage> {
   Future<void> _runQuery({bool append = false}) async {
     final value = _queryInput.text.trim();
     if (value.isEmpty || !_canRunCurrentQuery) return;
+    if (!append) _discoverPresenter.recordHistory(value);
     setState(() {
       _busy = true;
       _errorCode = null;
@@ -738,7 +758,11 @@ class _PtiloXPageState extends State<PtiloXPage> {
     try {
       final cursor = append ? _nextCursor : null;
       final page = switch (_searchMode) {
-        _XSearchMode.posts => await _x.searchPosts(value, cursor: cursor),
+        _XSearchMode.posts => await _x.searchPosts(
+          value,
+          product: _searchProduct,
+          cursor: cursor,
+        ),
         _XSearchMode.users => await _x.searchUsers(value, cursor: cursor),
         _XSearchMode.timeline => await _x.userTimeline(value, cursor: cursor),
       };
@@ -866,6 +890,16 @@ class _PtiloXPageState extends State<PtiloXPage> {
   bool _isLiked(_XPostData item) {
     final id = _xPostId(item);
     return _likedOverrides[id] ?? item['favorited'] == true;
+  }
+
+  bool _isRetweeted(_XPostData item) {
+    final id = _xPostId(item);
+    return _retweetedOverrides[id] ?? item['retweeted'] == true;
+  }
+
+  bool _isBookmarked(_XPostData item) {
+    final id = _xPostId(item);
+    return _bookmarkedOverrides[id] ?? item['bookmarked'] == true;
   }
 
   bool _isFollowed(_XPostData item) {

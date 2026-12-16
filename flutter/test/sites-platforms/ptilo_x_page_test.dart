@@ -324,6 +324,65 @@ void main() {
     },
   );
 
+  testWidgets('home feed stays single-column and renders attached media', (
+    tester,
+  ) async {
+    final fixture = XFixture(
+      authenticated: true,
+      available: true,
+      transport: 'twikit',
+    );
+    fixture.handlers['homeTimeline'] = (_) => {
+      'items': [
+        {
+          'id': 'wide-photo-post',
+          'authorId': 'wide-author',
+          'authorHandle': 'image_author',
+          'text': 'Post with an attached image',
+          'media': [
+            {
+              'kind': 'photo',
+              'previewUrl': 'https://img.example/post.jpg',
+              'width': 1200,
+              'height': 800,
+            },
+          ],
+        },
+        {
+          'id': 'next-text-post',
+          'authorId': 'next-author',
+          'authorHandle': 'text_author',
+          'text': 'Next post remains below the first',
+        },
+      ],
+      'nextCursor': null,
+    };
+
+    await _pumpXPage(
+      tester,
+      fixture,
+      InMemoryXSecureStore(),
+      size: const Size(1280, 1000),
+    );
+
+    final first = find.byKey(const ValueKey('x_social_post_wide-photo-post'));
+    final second = find.byKey(const ValueKey('x_social_post_next-text-post'));
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget);
+    expect(tester.getSize(first).width, greaterThan(1000));
+    expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
+    expect(
+      find.byKey(const ValueKey('x_media_tile_wide-photo-post_0')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('x_discover_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('x_compose_btn')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('x_refresh_capabilities_btn')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('plays X video through shared media player', (tester) async {
     final fixture = XFixture(
       authenticated: true,

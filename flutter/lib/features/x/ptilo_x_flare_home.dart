@@ -39,6 +39,21 @@ extension _PtiloXFlareHome on _PtiloXPageState {
     );
   }
 
+  void _openArticleReader(PtiloXPayload post) {
+    final postId = post['id']?.toString() ?? '';
+    if (postId.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => XArticleReaderSheet(
+          client: _x,
+          postId: postId,
+          initialTitle: post['articleTitle']?.toString(),
+          initialPreview: post['articlePreview']?.toString(),
+        ),
+      ),
+    );
+  }
+
   void _openUserProfile({
     String? userId,
     String? handle,
@@ -104,56 +119,64 @@ extension _PtiloXFlareHome on _PtiloXPageState {
     PtiloXStrings s,
     double gap,
   ) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(gap * 2, gap, gap * 2, 0),
-      child: SizedBox(
-        width: double.infinity,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SegmentedButton<PtiloXSection>(
-            key: const ValueKey('x_mobile_section_switch'),
-            segments: [
-              ButtonSegment<PtiloXSection>(
-                value: PtiloXSection.home,
-                label: Text(s.homeTab),
-                icon: const Icon(Icons.home_outlined),
+    return ListenableBuilder(
+      listenable: _notificationPresenter,
+      builder: (context, _) {
+        final notifUnread = _notificationPresenter.notificationsUnread;
+        final dmUnread = _notificationPresenter.dmUnread;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(gap * 2, gap, gap * 2, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<PtiloXSection>(
+                key: const ValueKey('x_mobile_section_switch'),
+                segments: [
+                  ButtonSegment<PtiloXSection>(
+                    value: PtiloXSection.home,
+                    label: Text(s.homeTab),
+                    icon: const Icon(Icons.home_outlined),
+                  ),
+                  ButtonSegment<PtiloXSection>(
+                    value: PtiloXSection.following,
+                    label: Text(s.followingTab),
+                    icon: const Icon(Icons.people_outline),
+                  ),
+                  ButtonSegment<PtiloXSection>(
+                    value: PtiloXSection.search,
+                    label: Text(s.searchTab),
+                    icon: const Icon(Icons.search_rounded),
+                  ),
+                  ButtonSegment<PtiloXSection>(
+                    value: PtiloXSection.notifications,
+                    label: Text(notifUnread > 0 ? '通知 ($notifUnread)' : '通知'),
+                    icon: const Icon(Icons.notifications_outlined),
+                  ),
+                  const ButtonSegment<PtiloXSection>(
+                    value: PtiloXSection.lists,
+                    label: Text('列表'),
+                    icon: Icon(Icons.list_alt_outlined),
+                  ),
+                  ButtonSegment<PtiloXSection>(
+                    value: PtiloXSection.dm,
+                    label: Text(dmUnread > 0 ? '私信 ($dmUnread)' : '私信'),
+                    icon: const Icon(Icons.mail_outline_rounded),
+                  ),
+                  ButtonSegment<PtiloXSection>(
+                    value: PtiloXSection.account,
+                    label: Text(s.overviewTab),
+                    icon: const Icon(Icons.verified_user_outlined),
+                  ),
+                ],
+                selected: {_section},
+                onSelectionChanged: (selection) =>
+                    _selectSection(selection.first),
               ),
-              ButtonSegment<PtiloXSection>(
-                value: PtiloXSection.following,
-                label: Text(s.followingTab),
-                icon: const Icon(Icons.people_outline),
-              ),
-              ButtonSegment<PtiloXSection>(
-                value: PtiloXSection.search,
-                label: Text(s.searchTab),
-                icon: const Icon(Icons.search_rounded),
-              ),
-              const ButtonSegment<PtiloXSection>(
-                value: PtiloXSection.notifications,
-                label: Text('通知'),
-                icon: Icon(Icons.notifications_outlined),
-              ),
-              const ButtonSegment<PtiloXSection>(
-                value: PtiloXSection.lists,
-                label: Text('列表'),
-                icon: Icon(Icons.list_alt_outlined),
-              ),
-              const ButtonSegment<PtiloXSection>(
-                value: PtiloXSection.dm,
-                label: Text('私信'),
-                icon: Icon(Icons.mail_outline_rounded),
-              ),
-              ButtonSegment<PtiloXSection>(
-                value: PtiloXSection.account,
-                label: Text(s.overviewTab),
-                icon: const Icon(Icons.verified_user_outlined),
-              ),
-            ],
-            selected: {_section},
-            onSelectionChanged: (selection) => _selectSection(selection.first),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -174,7 +197,10 @@ extension _PtiloXFlareHome on _PtiloXPageState {
                 height: 48,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: gap * 2, vertical: 6),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: gap * 2,
+                    vertical: 6,
+                  ),
                   children: [
                     for (final tab in _homeTabsPresenter.tabs) ...[
                       ChoiceChip(
@@ -235,6 +261,7 @@ extension _PtiloXFlareHome on _PtiloXPageState {
   ) {
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final myUserId = _sessionAccount?['id']?.toString();
     return ListenableBuilder(
       listenable: presenter,
       builder: (context, _) {
@@ -275,134 +302,68 @@ extension _PtiloXFlareHome on _PtiloXPageState {
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   child: Center(
                     child: OutlinedButton(
-                      onPressed: presenter.loading
-                          ? null
-                          : presenter.loadMore,
-                      child: Text(presenter.loading ? '加载中...' : s.loadMoreButton),
+                      onPressed: presenter.loading ? null : presenter.loadMore,
+                      child: Text(
+                        presenter.loading ? '加载中...' : s.loadMoreButton,
+                      ),
                     ),
                   ),
                 );
               }
               final item = presenter.items[index];
               final id = item['id']?.toString() ?? '';
-              final author = item['author'] is Map
-                  ? Map<String, Object?>.from(item['author'] as Map)
-                  : const <String, Object?>{};
-              final authorName =
-                  author['name']?.toString() ??
-                  item['authorName']?.toString() ??
-                  '';
-              final handle =
-                  author['handle']?.toString() ??
-                  item['authorHandle']?.toString() ??
-                  '';
-              final text = item['text']?.toString() ?? '';
+              final authorId = item['authorId']?.toString() ?? '';
               final liked = item['favorited'] == true;
               final retweeted = item['retweeted'] == true;
               final bookmarked = item['bookmarked'] == true;
+              final feedbackMetadata = item['feedbackMetadata']?.toString();
               return Padding(
                 padding: EdgeInsets.only(bottom: gap),
-                child: Material(
-                  color: scheme.surfaceContainerLow,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.circular(16),
+                child: XPostCard(
+                  post: item,
+                  liked: liked,
+                  retweeted: retweeted,
+                  bookmarked: bookmarked,
+                  isOwnPost: myUserId != null && myUserId == authorId,
+                  canInteract: _canInteract,
+                  onTapPost: id.isEmpty
+                      ? null
+                      : () => _openPostDetail(id, initialPost: item),
+                  onOpenUser: (uid, handle) =>
+                      _openUserProfile(userId: uid, handle: handle),
+                  onReply: () => _openCompose(replyToPost: item),
+                  onQuote: () => _openCompose(quotePost: item),
+                  onRetweet: id.isEmpty
+                      ? null
+                      : () => presenter.toggleRetweet(id, retweeted),
+                  onLike: id.isEmpty
+                      ? null
+                      : () => presenter.toggleLike(id, liked),
+                  onBookmark: id.isEmpty
+                      ? null
+                      : () => presenter.toggleBookmark(id, bookmarked),
+                  onVotePoll: (choice) {
+                    final poll = item['poll'];
+                    if (poll is Map && poll['id'] != null) {
+                      unawaited(
+                        _x.votePoll(
+                          pollId: poll['id'].toString(),
+                          tweetId: id,
+                          choice: choice,
+                        ),
+                      );
+                    }
+                  },
+                  onNotInterested:
+                      feedbackMetadata == null || feedbackMetadata.isEmpty
+                      ? null
+                      : () => presenter.markNotInterested(id, feedbackMetadata),
+                  onDelete: id.isEmpty ? null : () => presenter.deletePost(id),
+                  onOpenQuotedPost: (quoted) => _openPostDetail(
+                    quoted['id']?.toString() ?? '',
+                    initialPost: quoted,
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: id.isEmpty
-                        ? null
-                        : () => _openPostDetail(id, initialPost: item),
-                    child: Padding(
-                      padding: EdgeInsets.all(gap * 2),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            onTap: () => _openUserProfile(
-                              userId:
-                                  author['id']?.toString() ??
-                                  item['authorId']?.toString(),
-                              handle: handle.isEmpty ? null : handle,
-                              initialUser: author.isEmpty ? null : author,
-                            ),
-                            child: Row(
-                              children: [
-                                Text(
-                                  authorName.isEmpty ? '@$handle' : authorName,
-                                  style: tt.titleSmall,
-                                ),
-                                if (handle.isNotEmpty) ...[
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '@$handle',
-                                    style: tt.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          if (text.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(text, style: tt.bodyMedium),
-                          ],
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 4,
-                            children: [
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: '回复',
-                                icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                                onPressed: () => _openCompose(replyToPost: item),
-                              ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: retweeted ? '取消转推' : '转推',
-                                icon: Icon(
-                                  Icons.repeat_rounded,
-                                  size: 18,
-                                  color: retweeted ? scheme.primary : null,
-                                ),
-                                onPressed: id.isEmpty
-                                    ? null
-                                    : () => presenter.toggleRetweet(id, retweeted),
-                              ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: liked ? '取消喜欢' : '喜欢',
-                                icon: Icon(
-                                  liked
-                                      ? Icons.favorite_rounded
-                                      : Icons.favorite_border_rounded,
-                                  size: 18,
-                                  color: liked ? scheme.error : null,
-                                ),
-                                onPressed: id.isEmpty
-                                    ? null
-                                    : () => presenter.toggleLike(id, liked),
-                              ),
-                              IconButton(
-                                visualDensity: VisualDensity.compact,
-                                tooltip: bookmarked ? '取消书签' : '书签',
-                                icon: Icon(
-                                  bookmarked
-                                      ? Icons.bookmark_rounded
-                                      : Icons.bookmark_border_rounded,
-                                  size: 18,
-                                  color: bookmarked ? scheme.primary : null,
-                                ),
-                                onPressed: id.isEmpty
-                                    ? null
-                                    : () => presenter.toggleBookmark(id, bookmarked),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  onOpenArticle: () => _openArticleReader(item),
                 ),
               );
             },

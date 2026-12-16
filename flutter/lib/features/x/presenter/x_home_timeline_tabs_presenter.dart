@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/ptilo_x_client.dart';
+import '../../settings/ptilo_settings_store.dart';
 import 'x_timeline_presenter.dart';
 
 /// Mirrors Flare's `XqtTimelineTabItems.kt`:
@@ -32,17 +36,20 @@ final class XHomeTimelineTab {
   final String? tag;
 }
 
-/// Mirrors Flare's `HomeTimelineWithTabsPresenter.kt`:
+/// Mirrors Flare's `HomeTimelineWithTabsPresenter.kt` + `HomeTabSettingsPresenter.kt`:
 /// Manages multi-tab home timelines (For You, Following, Popular, Bookmarks,
-/// Likes, Device Follow, and Pinned Lists/Tags), holding one `XTimelinePresenter`
-/// per tab so scrolling/items stay alive across tab switches.
+/// Likes, Device Follow, and Pinned Lists/Tags), persists pinned tabs in
+/// `PtiloSettingsStore`, and keeps one `XTimelinePresenter` alive per tab.
 final class XHomeTimelineTabsPresenter extends ChangeNotifier {
-  XHomeTimelineTabsPresenter({required this.client}) {
-    _tabs = _defaultTabs;
+  static const _settingsKey = 'x.home.pinnedTabs.v1';
+
+  XHomeTimelineTabsPresenter({required this.client, this.settingsStore}) {
+    _tabs = _restoreTabs();
     _activeTabId = _tabs.first.id;
   }
 
   final PtiloXClient client;
+  final PtiloSettingsStore? settingsStore;
   final Map<String, XTimelinePresenter> _presenters = {};
   List<XHomeTimelineTab> _tabs = const [];
   List<XHomeTimelineTab> _availablePinnable = const [];
@@ -143,7 +150,56 @@ final class XHomeTimelineTabsPresenter extends ChangeNotifier {
     } else {
       _tabs = [..._tabs, tab];
     }
+    _persistTabs();
     notifyListeners();
+  }
+
+  List<XHomeTimelineTab> _restoreTabs() {
+    final raw = settingsStore?.stringValue(_settingsKey, '') ?? '';
+    if (raw.isEmpty) return _defaultTabs;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List || decoded.isEmpty) return _defaultTabs;
+      final restored = <XHomeTimelineTab>[];
+      for (final item in decoded.whereType<Map>()) {
+        final id = item['id']?.toString() ?? '';
+        final title = item['title']?.toString() ?? '';
+        final kindName = item['kind']?.toString() ?? '';
+        final kind = XHomeTabKind.values.cast<XHomeTabKind?>().firstWhere(
+          (k) => k?.name == kindName,
+          orElse: () => null,
+        );
+        if (id.isEmpty || title.isEmpty || kind == null) continue;
+        restored.add(
+          XHomeTimelineTab(
+            id: id,
+            kind: kind,
+            title: title,
+            listId: item['listId']?.toString(),
+            tag: item['tag']?.toString(),
+          ),
+        );
+      }
+      return restored.isEmpty ? _defaultTabs : restored;
+    } catch (_) {
+      return _defaultTabs;
+    }
+  }
+
+  void _persistTabs() {
+    final store = settingsStore;
+    if (store == null) return;
+    final payload = [
+      for (final t in _tabs)
+        {
+          'id': t.id,
+          'kind': t.kind.name,
+          'title': t.title,
+          if (t.listId != null) 'listId': t.listId,
+          if (t.tag != null) 'tag': t.tag,
+        },
+    ];
+    unawaited(store.setValue(_settingsKey, jsonEncode(payload)));
   }
 
   void clearAll() {
