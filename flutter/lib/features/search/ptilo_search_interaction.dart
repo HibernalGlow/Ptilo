@@ -11,6 +11,68 @@ mixin _SearchInteraction on State<PtiloSearchView> {
   int _searchMode = 0; // 0: 插画, 1: 画师, 2: 小说
   int _booruFeedMode = 0; // 0: 最新, 1: 今日热门, 2: 本周热门, 3: 本月热门
   PtiloSearchType _searchType = PtiloSearchType.smart;
+  bool _booruChipMode = true;
+  List<String> _committedBooruChips = const [];
+  String _lastSyncedSourceId = '';
+
+  bool get _isBooruSource =>
+      isBooruTagSearchSource(widget.controller.activeSearchSourceId);
+
+  bool get _isBooruChipActive =>
+      _isBooruSource && _searchType.supportsTagChips && _booruChipMode;
+
+  void _syncBooruSourceTransition() {
+    final sourceId = widget.controller.activeSearchSourceId;
+    if (_lastSyncedSourceId == sourceId) return;
+    final wasBooru = isBooruTagSearchSource(_lastSyncedSourceId);
+    final nowBooru = isBooruTagSearchSource(sourceId);
+    _lastSyncedSourceId = sourceId;
+    if (nowBooru && _booruChipMode) {
+      _committedBooruChips = chipsFromSearchQuery(widget.controller.searchQuery);
+      _queryController.clear();
+    } else if (wasBooru && !nowBooru) {
+      final combined = composeBooruSearchQuery(
+        _committedBooruChips,
+        draft: _queryController.text,
+        chipMode: _booruChipMode,
+      );
+      _committedBooruChips = const [];
+      final targetText = combined.isNotEmpty
+          ? combined
+          : widget.controller.searchQuery;
+      _queryController.value = TextEditingValue(
+        text: targetText,
+        selection: TextSelection.collapsed(offset: targetText.length),
+      );
+    }
+  }
+
+  void _toggleBooruChipMode() {
+    if (!_isBooruSource) return;
+    widget.controller.clearAutocomplete();
+    setState(() {
+      if (_booruChipMode) {
+        final combined = composeBooruSearchQuery(
+          _committedBooruChips,
+          draft: _queryController.text,
+          chipMode: true,
+        );
+        _booruChipMode = false;
+        _committedBooruChips = const [];
+        _queryController.value = TextEditingValue(
+          text: combined,
+          selection: TextSelection.collapsed(offset: combined.length),
+        );
+        widget.controller.setSearchDraft(combined);
+      } else {
+        final parsed = chipsFromSearchQuery(_queryController.text);
+        _booruChipMode = true;
+        _committedBooruChips = parsed;
+        _queryController.clear();
+        widget.controller.setSearchDraft(parsed.join(' '));
+      }
+    });
+  }
 
   String _searchStreamKey(PtiloWorkspaceController c) {
     final normalized = c.searchQuery.trim().toLowerCase();
@@ -23,9 +85,15 @@ mixin _SearchInteraction on State<PtiloSearchView> {
     super.initState();
     _isLocalTab = widget.initialLocalTab;
     _searchMode = widget.controller.searchMode;
-    _queryController = TextEditingController(
-      text: widget.controller.searchQuery,
-    );
+    _lastSyncedSourceId = widget.controller.activeSearchSourceId;
+    if (_isBooruSource && _booruChipMode) {
+      _committedBooruChips = chipsFromSearchQuery(widget.controller.searchQuery);
+      _queryController = TextEditingController();
+    } else {
+      _queryController = TextEditingController(
+        text: widget.controller.searchQuery,
+      );
+    }
     _showSearchResults = widget.controller.searchQuery.trim().isNotEmpty;
     _feedNav = PtiloFeedNavigationCoordinator(
       workspaceController: widget.controller,
@@ -52,10 +120,24 @@ mixin _SearchInteraction on State<PtiloSearchView> {
   @override
   void didUpdateWidget(covariant PtiloSearchView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncBooruSourceTransition();
     // 输入法组合态（拼音未上屏）期间不回写，否则会清掉 composing 区间与光标。
     final current = _queryController.value;
     final external = widget.controller.searchQuery;
     if (current.composing.isValid) return;
+    if (_isBooruChipActive) {
+      final activeComposed = composeBooruSearchQuery(
+        _committedBooruChips,
+        draft: current.text,
+        chipMode: true,
+      );
+      if (external.isNotEmpty && external != activeComposed) {
+        _committedBooruChips = chipsFromSearchQuery(external);
+        _queryController.clear();
+        _showSearchResults = true;
+      }
+      return;
+    }
     if (external != current.text && external.isNotEmpty) {
       _queryController.value = TextEditingValue(
         text: external,
@@ -185,8 +267,22 @@ mixin _SearchInteraction on State<PtiloSearchView> {
     }
 
     if (!mounted) return;
-    final normalizedQuery = q.replaceFirst(RegExp(r'^#+'), '').trim();
-    final effectiveQuery = normalizedQuery.isEmpty ? q : normalizedQuery;
+    String effectiveQuery;
+    if (_isBooruChipActive) {
+      if (q.isNotEmpty) {
+        final parsed = parseBooruSingleTagInput(q);
+        final next = List<String>.of(_committedBooruChips);
+        for (final t in parsed) {
+          if (!next.contains(t)) next.add(t);
+        }
+        _committedBooruChips = next;
+        _queryController.clear();
+      }
+      effectiveQuery = _committedBooruChips.join(' ');
+    } else {
+      final normalizedQuery = q.replaceFirst(RegExp(r'^#+'), '').trim();
+      effectiveQuery = normalizedQuery.isEmpty ? q : normalizedQuery;
+    }
     widget.controller.clearAutocomplete();
     widget.controller.setSearchQuery(effectiveQuery, triggerExternal: false);
     widget.controller.executeRemoteSearch(refresh: true, mode: _searchMode);
@@ -199,6 +295,13 @@ mixin _SearchInteraction on State<PtiloSearchView> {
   void _searchWithTerm(String term) {
     final clean = term.trim().replaceFirst(RegExp(r'^#+'), '').trim();
     final effective = clean.isEmpty ? term.trim() : clean;
+    if (_isBooruChipActive) {
+      _committedBooruChips = chipsFromSearchQuery(effective);
+      _queryController.clear();
+      widget.controller.setSearchDraft(effective);
+      _submitSearch('');
+      return;
+    }
     _queryController.value = TextEditingValue(
       text: effective,
       selection: TextSelection.collapsed(offset: effective.length),
@@ -212,14 +315,32 @@ mixin _SearchInteraction on State<PtiloSearchView> {
     final trimmed = raw.trim();
     final cleanTag = tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
     final effectiveTag = cleanTag.isEmpty ? tag.trim() : cleanTag;
-    final hasMultipleTokens =
-        trimmed.isNotEmpty &&
-        RegExp(r'\s').hasMatch(trimmed) &&
-        !RegExp(r'\s$').hasMatch(raw);
-    final nextQuery = hasMultipleTokens
-        ? '${trimmed.replaceFirst(RegExp(r'\S+$'), '').trimRight()} $effectiveTag'
-              .trim()
-        : effectiveTag;
+    if (_isBooruChipActive) {
+      _committedBooruChips = commitBooruAutocompleteToChips(
+        committedChips: _committedBooruChips,
+        currentDraft: raw,
+        selectedTag: effectiveTag,
+      );
+      _queryController.clear();
+      final nextQuery = _committedBooruChips.join(' ');
+      widget.controller.setSearchDraft(nextQuery);
+      widget.controller.clearAutocomplete();
+      _submitSearch('');
+      return;
+    }
+    final String nextQuery;
+    if (_isBooruSource) {
+      nextQuery = replaceBooruAutocompleteInRawQuery(raw, effectiveTag);
+    } else {
+      final hasMultipleTokens =
+          trimmed.isNotEmpty &&
+          RegExp(r'\s').hasMatch(trimmed) &&
+          !RegExp(r'\s$').hasMatch(raw);
+      nextQuery = hasMultipleTokens
+          ? '${trimmed.replaceFirst(RegExp(r'\S+$'), '').trimRight()} $effectiveTag'
+                .trim()
+          : effectiveTag;
+    }
     _queryController.value = TextEditingValue(
       text: nextQuery,
       selection: TextSelection.collapsed(offset: nextQuery.length),

@@ -3,6 +3,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:ptilo_flutter/features/search/ptilo_search_preset_edit_dialog.dart';
 import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_gallery.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 本地热度榜「先选预设」列表（对齐 CMP `PtiloLocalRankingPresetSelector`）：
@@ -97,7 +98,10 @@ class _PtiloLocalRankingPresetSelectorState
               .where(
                 (p) =>
                     p.name.toLowerCase().contains(needle) ||
-                    p.query.toLowerCase().contains(needle),
+                    p.query.toLowerCase().contains(needle) ||
+                    ptiloSearchDisplayTerm(context, p.name)
+                        .toLowerCase()
+                        .contains(needle),
               )
               .toList();
     final canOverwrite = controller.searchQuery.trim().isNotEmpty;
@@ -152,14 +156,24 @@ class _PtiloLocalRankingPresetSelectorState
                           ],
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          hero.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.titleSmall?.copyWith(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                ptiloSearchDisplayTerm(context, hero.name),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: scheme.onSurface,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            PtiloSearchTagMetaIcons(
+                              rawTerm: hero.name,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ],
                         ),
                         Text(
                           _subtitle(hero),
@@ -269,13 +283,17 @@ class _PtiloLocalRankingPresetSelectorState
                               children: [
                                 Flexible(
                                   child: Text(
-                                    preset.name,
+                                    ptiloSearchDisplayTerm(context, preset.name),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: textTheme.labelLarge?.copyWith(
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
+                                ),
+                                PtiloSearchTagMetaIcons(
+                                  rawTerm: preset.name,
+                                  color: scheme.onSurfaceVariant,
                                 ),
                                 if (preset.id == hero.id) ...[
                                   const SizedBox(width: 6),

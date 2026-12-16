@@ -1,9 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:module_prisma/module_prisma.dart';
+import 'package:module_prisma/module_prisma.dart'
+    show PawchiveSourceAdapter, PrismaHttpTransport, PrismaHttpResponse;
 import 'package:ptilo_bridge/ptilo_bridge.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_service.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_account_controller.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
@@ -81,7 +81,7 @@ class _Backend implements PtiloCoreTransport {
   }
 }
 
-class _Site implements PawchiveAccountTransport, PrismaHttpTransport {
+class _Site implements PawchiveAccountApi, PrismaHttpTransport {
   final favorites = [
     {'id': '11', 'service': 'patreon', 'name': 'River'},
   ];
@@ -97,23 +97,59 @@ class _Site implements PawchiveAccountTransport, PrismaHttpTransport {
     decodedJson: <Object?>[],
   );
 
+  List<PawchiveFavoriteCreator> get _creators => [
+    for (final row in favorites)
+      PawchiveFavoriteCreator(
+        service: '${row['service']}',
+        id: '${row['id']}',
+        name: '${row['name']}',
+      ),
+  ];
   @override
-  Future<PawchiveRawResponse> send(
-    String method,
-    Uri uri, {
-    Map<String, String> headers = const {},
-    Map<String, String>? form,
+  Future<PawchiveSession> loginWithCredentials({
+    required String username,
+    required String password,
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
+  }) async => PawchiveSession(
+    username: username,
+    cookie: 'fixture',
+    favorites: _creators,
+  );
+  @override
+  Future<PawchiveSession> loginWithCookie({
+    required String cookie,
+    String username = '',
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
+  }) async => PawchiveSession(
+    username: username.isEmpty ? 'Pawchive' : username,
+    cookie: PawchiveAccountService.normalizeCookie(cookie),
+    favorites: _creators,
+  );
+  @override
+  Future<List<PawchiveFavoriteCreator>> fetchFavorites({
+    required String cookie,
+    String baseUrl = PawchiveAccountService.defaultBaseUrl,
+  }) async => _creators;
+  @override
+  Future<bool> setFavorite({
+    required String cookie,
+    required String service,
+    required String creatorId,
+    required bool favorite,
   }) async {
-    expect(headers['Cookie'], 'session=fixture');
-    if (method == 'DELETE') {
-      expect(uri.path, '/api/v1/favorites/creator/fanbox/22');
-      favorites.removeWhere((row) => row['id'] == '22');
-      return const PawchiveRawResponse(statusCode: 204);
+    if (favorite) {
+      favorites.add({'id': creatorId, 'service': service, 'name': creatorId});
+    } else {
+      favorites.removeWhere((row) => row['id'] == creatorId);
     }
-    expect(method, 'GET');
-    expect(uri.path, '/api/v1/account/favorites');
-    return PawchiveRawResponse(statusCode: 200, body: jsonEncode(favorites));
+    return true;
   }
+
+  @override
+  Future<int> pushMissing({
+    required String cookie,
+    required Iterable<({String service, String id})> local,
+  }) async => 0;
 }
 
 void main() {
@@ -279,7 +315,9 @@ void main() {
         final bubbles = shell.bubbleController;
         shell.onTabSelect(PtiloTab.search);
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('ptilo_search_artists_btn')));
+        await tester.tap(
+          find.byKey(const ValueKey('ptilo_search_artists_btn')),
+        );
         await tester.pumpAndSettle();
         final catalog = find.byType(PtiloSearchPawchiveCatalog);
         final strings = tester.element(catalog).pawchiveStrings;
@@ -335,7 +373,7 @@ void main() {
           PtiloPawchiveAccountController(
             settingsStore: store,
             secureStore: keychain,
-            service: PawchiveAccountService(transport: site),
+            service: site,
           );
       final settingsAccount = accountController();
       final catalogAccount = accountController();

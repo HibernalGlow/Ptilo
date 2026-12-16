@@ -326,6 +326,9 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
         };
         let start_date = raw_str("startDate");
         let end_date = raw_str("endDate");
+        let provider_id = raw_str("providerId")
+            .or_else(|| raw_str("sourceId"))
+            .unwrap_or_else(|| "pixiv".to_string());
         let last_checked_at = raw
             .get("lastCheckedAt")
             .and_then(Value::as_i64)
@@ -336,6 +339,7 @@ pub fn load_search_presets_full(conn: &Connection) -> Result<Vec<Value>, PtiloEr
             "id": id,
             "name": name,
             "query": query,
+            "providerId": provider_id,
             "sort": normalize_search_sort(&sort),
             "searchTarget": search_target,
             "aiFilter": ai_filter,

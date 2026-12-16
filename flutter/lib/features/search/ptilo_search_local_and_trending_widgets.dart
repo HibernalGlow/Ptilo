@@ -8,6 +8,7 @@ import 'package:ptilo_flutter/core/ptilo_async_image.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_local_ranking_board.dart';
 import 'package:ptilo_flutter/features/search/ptilo_local_ranking_preset_selector.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 5. 「热门标签趋势」小组件（4×2，PRIMARY，1:1 对齐 `TrendingTagsWidgetContent`）
@@ -129,73 +130,93 @@ class _TrendingTagCoverTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            PtiloAsyncImage(
-              url: previewUrl,
-              client: controller.client,
-              fit: BoxFit.cover,
-              isThumbnail: true,
-              decodeLogicalWidth: 200,
-              fallbackTopColor: topColor,
-              fallbackBottomColor: bottomColor,
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.32, 0.68, 1.0],
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.24),
-                    Colors.black.withValues(alpha: 0.78),
-                  ],
+    final resolvedSubtitle = ptiloSearchSubtitleTranslation(
+      context,
+      tag,
+      officialTranslation: translatedName,
+    );
+    return GestureDetector(
+      onSecondaryTap: () => ptiloSearchInspectTag(context, tag),
+      child: Material(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          onLongPress: () => ptiloSearchInspectTag(context, tag),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              PtiloAsyncImage(
+                url: previewUrl,
+                client: controller.client,
+                fit: BoxFit.cover,
+                isThumbnail: true,
+                decodeLogicalWidth: 200,
+                fallbackTopColor: topColor,
+                fallbackBottomColor: bottomColor,
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.32, 0.68, 1.0],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.24),
+                      Colors.black.withValues(alpha: 0.78),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            Align(
-              alignment: Alignment.bottomLeft,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '#$tag',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
+              Align(
+                alignment: Alignment.bottomLeft,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '#$tag',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                          PtiloSearchTagMetaIcons(
+                            rawTerm: tag,
+                            color: Colors.white,
+                            size: 11,
+                          ),
+                        ],
                       ),
-                    ),
-                    if (translatedName != null &&
-                        translatedName!.isNotEmpty &&
-                        translatedName != tag)
-                      Text(
-                        translatedName!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.85),
+                      if (resolvedSubtitle != null)
+                        Text(
+                          resolvedSubtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.85),
+                              ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

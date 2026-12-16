@@ -426,6 +426,7 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
     this.headerConfig,
     this.actionSpecs = const [],
     this.onOpenCustomize,
+    this.translateAction,
   });
 
   final bool isLocalTab;
@@ -440,6 +441,7 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
   final PtiloTopBarZoneConfig? headerConfig;
   final List<PtiloHeaderActionSpec> actionSpecs;
   final VoidCallback? onOpenCustomize;
+  final Widget? translateAction;
 
   @override
   Widget build(BuildContext context) {
@@ -496,6 +498,10 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
               height: 18,
               child: FittedBox(child: M3EProgressIndicator.circular()),
             ),
+          ],
+          if (translateAction != null) ...[
+            const SizedBox(width: 8),
+            translateAction!,
           ],
           if (showResultsMode && onSaveToBubble != null) ...[
             const SizedBox(width: 8),
@@ -570,6 +576,10 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
         ],
+        if (translateAction != null) ...[
+          translateAction!,
+          const SizedBox(width: 6),
+        ],
         Flexible(child: actionGroup),
         if (bubbleActions != null) ...[
           const SizedBox(width: 6),
@@ -584,7 +594,7 @@ class PtiloSearchTopTabsRow extends StatelessWidget {
         child: topTabs,
       ),
       secondary: actionSpecs.isEmpty && onOpenCustomize == null &&
-              bubbleActions == null && !loadingSearch
+              bubbleActions == null && !loadingSearch && translateAction == null
           ? null
           : trailingRow,
       mergeRows: cfg.mergeHeaderRows,

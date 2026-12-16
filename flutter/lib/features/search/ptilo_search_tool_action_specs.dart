@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:module_prisma/module_prisma.dart'
-    show canOpenPrismaArtistsCatalog;
+import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 import 'package:ptilo_flutter/features/search/ptilo_search_pawchive_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_pawchive_strings.dart';
@@ -24,7 +23,7 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
   required VoidCallback onOpenSubscriptions,
 }) {
   return [
-    if (canOpenPrismaArtistsCatalog(controller.sourceRegistry))
+    if (_canOpenPawchiveCatalog(controller.sourceRegistry))
       PtiloHeaderActionSpec(
         id: 'artists',
         key: const ValueKey('ptilo_search_artists_btn'),
@@ -70,3 +69,7 @@ List<PtiloHeaderActionSpec> buildPtiloSearchToolActionSpecs({
     ),
   ];
 }
+
+bool _canOpenPawchiveCatalog(ContentSourceRegistry registry) =>
+    registry.byId('pawchive')?.descriptor.capabilities.creatorArchives !=
+    CapabilitySupport.unsupported;

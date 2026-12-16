@@ -10,6 +10,7 @@ import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
 import 'package:ptilo_flutter/features/discover/ptilo_masonry_grid.dart';
 import 'package:ptilo_flutter/shell/ptilo_top_bar.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 /// 预设列表顶部：热门轮播（已采集作品按收藏数取前 N）+ 布局切换 + 轮播数量。
@@ -293,11 +294,23 @@ class _PtiloPresetGalleryGridState extends State<PtiloPresetGalleryGrid> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    p.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          ptiloSearchDisplayTerm(context, p.name),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      PtiloSearchTagMetaIcons(
+                        rawTerm: p.name,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
                   ),
                   Text(
                     t.ptilo.preset_gallery_collected(

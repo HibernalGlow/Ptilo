@@ -7,9 +7,11 @@ import 'package:venire_search/venire_search.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_action_controls.dart';
+import 'package:ptilo_flutter/features/search/ptilo_booru_search_input.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_smart_router.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_source_scope_sheet.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_syntax_guide.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
 import 'package:ptilo_flutter/workspace/ptilo_workspace_controller.dart';
 
 import '../../shell/ptilo_site_strings.dart';
@@ -45,6 +47,8 @@ class PtiloSearchBar extends StatefulWidget {
     this.showChipTray = true,
     this.trailingAccessory,
     this.leadingTrayChips = const <Widget>[],
+    this.booruChipMode = false,
+    this.onToggleBooruChipMode,
   });
 
   final PtiloWorkspaceController controller;
@@ -69,6 +73,12 @@ class PtiloSearchBar extends StatefulWidget {
 
   /// 与「存为预设 / 标签」同排渲染的前置胶囊（如激活筛选摘要），避免单独占行。
   final List<Widget> leadingTrayChips;
+
+  /// Booru 站点是否处于「胶囊单标签输入」模式（输入框内直接打空格即多词标签）。
+  final bool booruChipMode;
+
+  /// 切换 Booru 胶囊模式与原始语法模式（仅 Booru 站点传入）。
+  final VoidCallback? onToggleBooruChipMode;
 
   @override
   State<PtiloSearchBar> createState() => _PtiloSearchBarState();
@@ -135,7 +145,10 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
     if (_hasFocus == _focusNode.hasFocus) return;
     _hasFocus = _focusNode.hasFocus;
     if (_hasFocus && widget.queryTextController.text.trim().isNotEmpty) {
-      widget.controller.fetchAutocomplete(widget.queryTextController.text);
+      widget.controller.fetchAutocomplete(
+        widget.queryTextController.text,
+        booruChipMode: widget.booruChipMode,
+      );
     }
     _scheduleOverlaySync();
     if (mounted) setState(() {});
@@ -154,10 +167,28 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
     ];
   }
 
-  String _currentDraftWord() =>
-      PtiloWorkspaceSearchActions.extractAutocompleteLastWord(
-        widget.queryTextController.text,
+  bool get _isBooruSource =>
+      isBooruTagSearchSource(widget.controller.activeSearchSourceId);
+
+  String _displayChipLabel(BuildContext context, String chip) {
+    final translated = ptiloSearchDisplayTerm(context, chip);
+    if (_isBooruSource && translated == ptiloSearchCleanTerm(chip)) {
+      return formatBooruTagForDisplay(chip);
+    }
+    return translated;
+  }
+
+  String _currentDraftWord() {
+    final raw = widget.queryTextController.text;
+    if (_isBooruSource) {
+      final candidates = extractBooruAutocompleteCandidates(
+        raw,
+        chipMode: widget.booruChipMode,
       );
+      if (candidates.isNotEmpty) return candidates.first.query;
+    }
+    return PtiloWorkspaceSearchActions.extractAutocompleteLastWord(raw);
+  }
 
   bool _shouldShowDropdown() {
     if (!_hasFocus) return false;
@@ -221,7 +252,15 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
     }
     final lowerText = text.toLowerCase();
     final lowerQuery = query.toLowerCase();
-    final idx = lowerText.indexOf(lowerQuery);
+    var idx = lowerText.indexOf(lowerQuery);
+    var matchLen = query.length;
+    if (idx < 0 && (lowerQuery.contains('_') || lowerQuery.contains(' '))) {
+      final alt = lowerQuery.contains('_')
+          ? lowerQuery.replaceAll('_', ' ')
+          : lowerQuery.replaceAll(' ', '_');
+      idx = lowerText.indexOf(alt);
+      matchLen = alt.length;
+    }
     if (idx < 0) {
       return Text(
         text,
@@ -230,7 +269,7 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
         style: baseStyle,
       );
     }
-    final end = idx + query.length;
+    final end = idx + matchLen;
     return Text.rich(
       TextSpan(
         style: baseStyle,
@@ -343,7 +382,9 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                '搜索 “$draftWord”',
+                                _isBooruSource && widget.booruChipMode
+                                    ? '添加并搜索 “${formatBooruTagForDisplay(draftWord)}”'
+                                    : '搜索 “${_isBooruSource ? formatBooruTagForDisplay(draftWord) : draftWord}”',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: textTheme.bodyMedium?.copyWith(
@@ -379,7 +420,11 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                     Builder(
                       builder: (context) {
                         final tag = suggestions[i];
-                        final translated = tag.translatedName;
+                        final translated = ptiloSearchSubtitleTranslation(
+                          context,
+                          tag.name,
+                          officialTranslation: tag.translatedName,
+                        );
                         final showTranslated =
                             translated != null &&
                             translated.isNotEmpty &&
@@ -392,6 +437,8 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                             _focusNode.unfocus();
                             widget.onSelectAutocomplete(tag.name);
                           },
+                          onLongPress: () =>
+                              ptiloSearchInspectTag(context, tag.name),
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
                             child: Row(
@@ -408,12 +455,26 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      _buildHighlightedText(
-                                        context,
-                                        text: tag.name,
-                                        query: draftWord,
-                                        baseStyle: textTheme.bodyMedium,
-                                        highlightColor: scheme.primary,
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: _buildHighlightedText(
+                                              context,
+                                              text: _isBooruSource
+                                                  ? formatBooruTagForDisplay(
+                                                      tag.name,
+                                                    )
+                                                  : tag.name,
+                                              query: draftWord,
+                                              baseStyle: textTheme.bodyMedium,
+                                              highlightColor: scheme.primary,
+                                            ),
+                                          ),
+                                          PtiloSearchTagMetaIcons(
+                                            rawTerm: tag.name,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ],
                                       ),
                                       if (showTranslated)
                                         _buildHighlightedText(
@@ -555,21 +616,22 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                                       controller: widget.queryTextController,
                                       focusNode: _focusNode,
                                       height: widget.isCompact ? 40 : 42,
-                                      hintText:
-                                          ptiloExternalSearchHint(
-                                            widget
-                                                .controller
-                                                .activeSearchSourceId,
-                                          ) ??
-                                          (widget
-                                                      .controller
-                                                      .activeSearchSourceId ==
-                                                  'fapello'
-                                              ? '输入模特 slug（如 anna-model）浏览其作品…'
-                                              : widget.searchType
-                                                    .placeholderForMode(
-                                                      widget.searchMode,
-                                                    )),
+                                      hintText: _isBooruSource && widget.booruChipMode
+                                          ? '输入单个标签（直接打空格如 blue eyes，回车添加）…'
+                                          : ptiloExternalSearchHint(
+                                              widget
+                                                  .controller
+                                                  .activeSearchSourceId,
+                                            ) ??
+                                            (widget
+                                                        .controller
+                                                        .activeSearchSourceId ==
+                                                    'fapello'
+                                                ? '输入模特 slug（如 anna-model）浏览其作品…'
+                                                : widget.searchType
+                                                      .placeholderForMode(
+                                                        widget.searchMode,
+                                                      )),
                                       onChanged: (v) {
                                         if (v.isEmpty) {
                                           widget.onClear();
@@ -581,6 +643,42 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                                     ),
                                   ),
                                 ),
+                                if (widget.onToggleBooruChipMode != null) ...[
+                                  const SizedBox(width: 4),
+                                  Tooltip(
+                                    message: widget.booruChipMode
+                                        ? '胶囊模式：输入框直接打空格输入多词标签（点击切换原始语法）'
+                                        : '原始语法模式：空格分隔多标签，支持直接手写语法（点击切换胶囊输入）',
+                                    child: InkWell(
+                                      key: const ValueKey(
+                                        'ptilo_booru_input_mode_toggle',
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: widget.onToggleBooruChipMode,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: ShapeDecoration(
+                                          color: widget.booruChipMode
+                                              ? scheme.secondaryContainer
+                                              : scheme.surfaceContainerHighest,
+                                          shape: const StadiumBorder(),
+                                        ),
+                                        child: Text(
+                                          widget.booruChipMode ? '胶囊' : '语法',
+                                          style: textTheme.labelSmall?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: widget.booruChipMode
+                                                ? scheme.onSecondaryContainer
+                                                : scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(width: 4),
                                 FilledButton(
                                   key: const ValueKey(
@@ -665,17 +763,31 @@ class _PtiloSearchBarState extends State<PtiloSearchBar> {
                   onTap: widget.onSavePreset!,
                 ),
               for (final chip in visibleChips)
-                VenireSelectablePill(
-                  selected: false,
-                  label: chip,
-                  unselectedColor: scheme.secondaryContainer,
-                  unselectedForegroundColor: scheme.onSecondaryContainer,
-                  trailing: GlyphIcon(
-                    AppGlyphs.close,
-                    size: 16,
-                    color: scheme.onSecondaryContainer,
+                GestureDetector(
+                  onLongPress: () => ptiloSearchInspectTag(context, chip),
+                  onSecondaryTap: () => ptiloSearchInspectTag(context, chip),
+                  child: VenireSelectablePill(
+                    selected: false,
+                    label: _displayChipLabel(context, chip),
+                    unselectedColor: scheme.secondaryContainer,
+                    unselectedForegroundColor: scheme.onSecondaryContainer,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PtiloSearchTagMetaIcons(
+                          rawTerm: chip,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                        const SizedBox(width: 2),
+                        GlyphIcon(
+                          AppGlyphs.close,
+                          size: 16,
+                          color: scheme.onSecondaryContainer,
+                        ),
+                      ],
+                    ),
+                    onTap: () => widget.onRemoveChip(chip),
                   ),
-                  onTap: () => widget.onRemoveChip(chip),
                 ),
             ],
           ),

@@ -8,6 +8,8 @@ import 'package:ptilo_flutter/features/search/ptilo_search_super_board.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';
+import 'package:ptilo_flutter/features/detail/translation/ptilo_detail_translation_scope.dart';
+import 'package:ptilo_flutter/features/search/ptilo_search_translation_scope.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_booru_and_filter_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_extra_dialogs.dart';
 import 'package:ptilo_flutter/features/dialogs/ptilo_feature_dialogs.dart';
@@ -20,6 +22,7 @@ import 'package:ptilo_flutter/features/quick_review/ptilo_quick_review_page.dart
 import 'package:ptilo_flutter/features/reader/ptilo_feed_navigation_controls.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/reader/ptilo_novel_series_workspace_host.dart';
+import 'package:ptilo_flutter/features/search/ptilo_booru_search_input.dart';
 import 'package:ptilo_flutter/features/search/ptilo_collection_filter_bar.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_bar_and_controls.dart';
 import 'package:ptilo_flutter/features/search/ptilo_search_board_widgets.dart';
@@ -101,9 +104,16 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
   @override
   Widget build(BuildContext context) {
     final store = widget.settingsStore;
-    Widget content(BuildContext context) => LayoutBuilder(
-      builder: (context, constraints) =>
-          _buildContent(context, constraints.maxWidth),
+    Widget content(BuildContext context) => PtiloSearchTranslationHost(
+      controller: widget.controller,
+      settingsStore: store,
+      extraTerms: _isBooruChipActive
+          ? _committedBooruChips
+          : chipsFromSearchQuery(_queryController.text),
+      builder: (context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            _buildContent(context, constraints.maxWidth),
+      ),
     );
     if (store == null) return content(context);
     return ListenableBuilder(
@@ -113,6 +123,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
   }
 
   Widget _buildContent(BuildContext context, double width) {
+    _syncBooruSourceTransition();
     final c = widget.controller;
     final isCompact = width < 760 || VenireViewportScope.isCompactOf(context);
     final horizontalPad = isCompact ? 12.0 : (width < 1000 ? 18.0 : 24.0);
@@ -120,7 +131,9 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
     final showResultsMode =
         !_isLocalTab && (_showSearchResults || isExternalSource);
     final activeFilters = _activeFilterCount(c);
-    final chips = chipsFromSearchQuery(_queryController.text);
+    final chips = _isBooruChipActive
+        ? _committedBooruChips
+        : chipsFromSearchQuery(_queryController.text);
     final smartSuggestions = resolvePtiloSmartSuggestions(
       _queryController.text,
     );
@@ -128,6 +141,7 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
         _searchMode == 0 &&
         _searchType.supportsTagChips &&
         (_queryController.text.trim().isNotEmpty ||
+            _committedBooruChips.isNotEmpty ||
             c.searchQuery.trim().isNotEmpty);
     final results = isExternalSource
         ? const <PtiloArtworkItem>[]
@@ -146,6 +160,23 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
     }
 
     void handleRemoveSearchChip(String chip) {
+      if (_isBooruChipActive) {
+        _committedBooruChips = _committedBooruChips
+            .where((e) => e != chip)
+            .toList(growable: false);
+        final next = composeBooruSearchQuery(
+          _committedBooruChips,
+          draft: _queryController.text,
+          chipMode: true,
+        );
+        c.setSearchDraft(next);
+        if (showResultsMode) {
+          _submitSearch('');
+        } else {
+          setState(() {});
+        }
+        return;
+      }
       final next = chips.where((e) => e != chip).join(' ');
       _queryController.text = next;
       c.setSearchDraft(next);
@@ -195,12 +226,29 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
       final raw = _queryController.text;
       final cleanTag = tag.trim().replaceFirst(RegExp(r'^#+'), '').trim();
       final effectiveTag = cleanTag.isEmpty ? tag.trim() : cleanTag;
-      final existingChips =
-          !RegExp(r'\s$').hasMatch(raw) && raw.trim().isNotEmpty
-          ? chipsFromSearchQuery(raw.replaceFirst(RegExp(r'\S+$'), ''))
-          : chips;
-      final next =
-          '${commitDraftIntoChips(existingChips, effectiveTag).join(' ')} ';
+      if (_isBooruChipActive) {
+        _committedBooruChips = commitBooruAutocompleteToChips(
+          committedChips: _committedBooruChips,
+          currentDraft: raw,
+          selectedTag: effectiveTag,
+        );
+        _queryController.clear();
+        c.setSearchDraft(_committedBooruChips.join(' '));
+        c.clearAutocomplete();
+        setState(() {});
+        return;
+      }
+      final String next;
+      if (_isBooruSource) {
+        next = '${replaceBooruAutocompleteInRawQuery(raw, effectiveTag)} ';
+      } else {
+        final existingChips =
+            !RegExp(r'\s$').hasMatch(raw) && raw.trim().isNotEmpty
+            ? chipsFromSearchQuery(raw.replaceFirst(RegExp(r'\S+$'), ''))
+            : chips;
+        next =
+            '${commitDraftIntoChips(existingChips, effectiveTag).join(' ')} ';
+      }
       _queryController.value = TextEditingValue(
         text: next,
         selection: TextSelection.collapsed(offset: next.length),
@@ -224,16 +272,28 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
       chips: chips,
       smartSuggestions: smartSuggestions,
       showChipTray: showChipTray,
+      booruChipMode: _isBooruChipActive,
+      onToggleBooruChipMode: _isBooruSource ? _toggleBooruChipMode : null,
       onSearchTypeChange: (next) => setState(() => _searchType = next),
       onDraftChanged: (val) {
-        c.setSearchDraft(val);
-        c.fetchAutocomplete(val);
+        c.setSearchDraft(
+          _isBooruChipActive
+              ? composeBooruSearchQuery(
+                  _committedBooruChips,
+                  draft: val,
+                  chipMode: true,
+                )
+              : val,
+        );
+        c.fetchAutocomplete(val, booruChipMode: _isBooruChipActive);
         setState(() {});
       },
       onClear: () {
         _queryController.clear();
         c.clearAutocomplete();
-        c.setSearchDraft('');
+        c.setSearchDraft(
+          _isBooruChipActive ? _committedBooruChips.join(' ') : '',
+        );
         setState(() {});
       },
       onSubmit: () => _submitSearch(_queryController.text),
@@ -453,6 +513,9 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
       isExternalSource: isExternalSource,
       loadingSearch: c.loadingSearch,
       headerConfig: headerConfig,
+      translateAction: const PtiloDetailTranslateAction(
+        height: kPtiloConnectedTabHeight,
+      ),
       actionSpecs:
           headerConfig != null ||
               _isLocalTab ||
@@ -582,7 +645,9 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
                     if (showResultsMode) ...[
                       const SizedBox(height: 10),
                       buildSearchBarWidget(showChipTray: false),
-                      if (_searchType.supportsTagChips && chips.length > 1) ...[
+                      if (_searchType.supportsTagChips &&
+                          ((_isBooruChipActive && chips.isNotEmpty) ||
+                              chips.length > 1)) ...[
                         const SizedBox(height: 6),
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
@@ -590,13 +655,43 @@ class _PtiloSearchViewState extends State<PtiloSearchView>
                             spacing: 6,
                             children: [
                               for (final chip in chips)
-                                InputChip(
-                                  label: Text(chip),
-                                  deleteIcon: Icon(
-                                    Icons.close_rounded,
-                                    key: ValueKey('ptilo_remove_term_$chip'),
+                                GestureDetector(
+                                  onLongPress: () =>
+                                      ptiloSearchInspectTag(context, chip),
+                                  onSecondaryTap: () =>
+                                      ptiloSearchInspectTag(context, chip),
+                                  child: InputChip(
+                                    label: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          _isBooruSource &&
+                                                  ptiloSearchDisplayTerm(
+                                                        context,
+                                                        chip,
+                                                      ) ==
+                                                      ptiloSearchCleanTerm(chip)
+                                              ? formatBooruTagForDisplay(chip)
+                                              : ptiloSearchDisplayTerm(
+                                                  context,
+                                                  chip,
+                                                ),
+                                        ),
+                                        PtiloSearchTagMetaIcons(
+                                          rawTerm: chip,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ),
+                                    deleteIcon: Icon(
+                                      Icons.close_rounded,
+                                      key: ValueKey('ptilo_remove_term_$chip'),
+                                    ),
+                                    onDeleted: () =>
+                                        handleRemoveSearchChip(chip),
                                   ),
-                                  onDeleted: () => handleRemoveSearchChip(chip),
                                 ),
                             ],
                           ),
