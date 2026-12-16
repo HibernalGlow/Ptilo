@@ -384,7 +384,14 @@ impl VendorPixivService {
                         .and_then(Value::as_str),
                     params.get("userAgent").and_then(Value::as_str),
                 );
-                let proxy = params.get("proxyUrl").and_then(Value::as_str);
+                let effective_proxy = params
+                    .get("proxyUrl")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned)
+                    .or_else(|| self.local.load_effective_network_config().active_proxy_url());
+                let proxy = effective_proxy.as_deref();
                 let canonical_key = params
                     .get("canonicalKey")
                     .and_then(Value::as_str)

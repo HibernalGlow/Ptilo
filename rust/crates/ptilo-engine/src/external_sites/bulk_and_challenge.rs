@@ -350,7 +350,10 @@ pub async fn execute_bulk_download_batch(
     let proxy_url = params
         .get("proxyUrl")
         .and_then(Value::as_str)
-        .map(ToOwned::to_owned);
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .or_else(|| local.load_effective_network_config().active_proxy_url());
     let source_filter = params
         .get("sourceId")
         .and_then(Value::as_str)
