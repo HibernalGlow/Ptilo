@@ -18,8 +18,11 @@ import 'package:venire_source_contracts/venire_source_contracts.dart'
 import 'package:venire_workspace_bubbles/venire_workspace_bubbles.dart';
 
 import 'package:ptilo_flutter/features/detail/ptilo_ai_compare_viewer.dart';
+import 'package:ptilo_flutter/core/ptilo_x_client.dart';
 import 'package:ptilo_flutter/features/telegram/ptilo_telegram_page.dart';
 import 'package:ptilo_flutter/features/telegram/telegram_strings.dart' show telegramStrings;
+import 'package:ptilo_flutter/features/x/ui/x_post_detail_view.dart';
+import 'package:ptilo_flutter/features/x/ui/x_user_profile_view.dart';
 import 'package:venire_telegram_ui/venire_telegram_ui.dart' show TelegramChatKind;
 import 'package:ptilo_flutter/features/reader/ptilo_reader_collection.dart';
 import 'package:ptilo_flutter/features/detail/ptilo_artist_and_tag_badges.dart';

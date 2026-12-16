@@ -179,6 +179,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         initialChannelSearchId: isChannelSearch ? channelId : null,
         initialChannelSearchTitle: current.metadata['chatTitle'],
         initialChannelSearchQuery: isChannelSearch ? query : null,
+        initialChannelSearchKind: current.metadata['chatKind'],
       );
     }
     if (current.kind == WorkspaceBubbleKind.custom &&
@@ -203,6 +204,7 @@ class _PtiloBubbleWorkspaceHostState extends State<PtiloBubbleWorkspaceHost> {
         online: current.metadata['online'] == 'true',
         memberCount: int.tryParse(current.metadata['memberCount'] ?? ''),
         onlineCount: int.tryParse(current.metadata['onlineCount'] ?? ''),
+        initialMessageId: int.tryParse(current.metadata['messageId'] ?? ''),
         workspaceController: c,
         onHandoffWorks: widget.onHandoffWorks,
         settingsStore: widget.settingsStore,
