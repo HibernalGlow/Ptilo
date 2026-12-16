@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -56,6 +58,32 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('channel photo bytes render in the shaped Telegram avatar', (
+    tester,
+  ) async {
+    final bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7l8AAAAASUVORK5CYII=',
+    );
+    rpc.handlers['chats.list'] = (_) => {
+      'items': [
+        {
+          'id': -1000000000017,
+          'title': 'Channel photo',
+          'kind': 'channel',
+          'hasPhoto': true,
+        },
+      ],
+    };
+    rpc.handlers['chats.photo'] = (_) => {'bytes': Uint8List.fromList(bytes)};
+    await open(tester);
+    final row = find.byType(VenireSegmentedListTile).first;
+    final avatarImage = find.descendant(of: row, matching: find.byType(Image));
+    expect(avatarImage, findsOneWidget);
+    final image = tester.widget<Image>(avatarImage);
+    expect((image.image as MemoryImage).bytes, bytes);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('phone, invalid code, 2FA and logout use server steps', (
     tester,
@@ -244,9 +272,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .getTopLeft(
-            find.widgetWithText(VenireSegmentedListTile, titleText),
-          )
+          .getTopLeft(find.widgetWithText(VenireSegmentedListTile, titleText))
           .dy,
       closeTo(y, 0.1),
     );

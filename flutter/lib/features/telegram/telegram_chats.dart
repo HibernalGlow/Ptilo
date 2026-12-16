@@ -1,7 +1,5 @@
 part of 'ptilo_telegram_page.dart';
 
-typedef _Chat = ({int id, String title, TelegramChatKind kind});
-
 TelegramUiStrings _ptiloTelegramStrings(BuildContext context) {
   final s = context.t.ptilo;
   final fallback = TelegramUiStrings.of(context);
@@ -63,7 +61,7 @@ TelegramUiStrings _ptiloTelegramStrings(BuildContext context) {
   );
 }
 
-TelegramChatItem _toTelegramChat(_Data item) {
+TelegramChatItem _toTelegramChat(_Data item, {Uint8List? avatarBytes}) {
   final id = item['id'] as int;
   final kind = TelegramChatKind.fromWire(item['kind']);
   final title = item['title'] as String? ?? '';
@@ -80,6 +78,19 @@ TelegramChatItem _toTelegramChat(_Data item) {
     pinned: item['pinned'] == true || kind == TelegramChatKind.saved,
     muted: item['muted'] == true,
     online: item['online'] == true,
+    verified: item['verified'] == true,
+    scam: item['scam'] == true,
+    secret: item['secret'] == true,
+    typing: item['typing'] == true,
+    typingLabel: item['typingLabel'] as String?,
+    draftText: item['draftText'] as String?,
+    lastMessageOutgoing: item['lastMessageOutgoing'] == true,
+    lastMessageRead: item['lastMessageRead'] == true,
+    pinnedMessagePreview: item['pinnedMessagePreview'] as String?,
+    pinnedMessageCount: item['pinnedMessageCount'] as int? ?? 0,
+    onlineCount: item['onlineCount'] as int?,
+    memberCount: item['memberCount'] as int?,
+    avatarBytes: avatarBytes,
     raw: item,
   );
 }
@@ -111,20 +122,29 @@ TelegramMessageItem _toTelegramMessage(_Data item) {
   final workRaw = item['work'];
   final summaryRaw = workRaw is _Data ? workRaw['summary'] : null;
   final tagsRaw = summaryRaw is _Data ? summaryRaw['tags'] : null;
-  final tags = tagsRaw is List ? tagsRaw.whereType<String>().toList() : const <String>[];
+  final tags = tagsRaw is List
+      ? tagsRaw.whereType<String>().toList()
+      : const <String>[];
   return TelegramMessageItem(
     id: item['id'] as int,
     chatId: item['chatId'] as int,
     sentAtMs: item['sentAtMs'] as int? ?? 0,
     senderId: item['senderId'] as int?,
     senderName: item['senderName'] as String?,
+    senderRole: item['senderRole'] as String?,
     outgoing: item['outgoing'] == true,
     text: item['text'] as String? ?? '',
     replyToId: item['replyToId'] as int?,
+    replyToSenderName: item['replyToSenderName'] as String?,
+    replyToPreview: item['replyToPreview'] as String?,
     forwardedFromName: item['forwardedFromName'] as String?,
     views: item['views'] as int?,
     image: image,
     video: video,
+    edited: item['edited'] == true,
+    read: item['read'] != false,
+    pinned: item['pinned'] == true,
+    mentionsMe: item['mentionsMe'] == true,
     tags: tags,
     raw: item,
   );
@@ -180,7 +200,7 @@ class _ChatsState extends State<_Chats> {
   List<TelegramChatItem> _chats = const [];
   List<TelegramMessageItem> _messageResults = const [];
   TelegramChatFilter _filter = TelegramChatFilter.all;
-  _Chat? _chat;
+  TelegramChatItem? _chat;
   bool _messages = false;
   bool _busy = false;
   bool _sending = false;
@@ -207,9 +227,8 @@ class _ChatsState extends State<_Chats> {
   }
 
   void _syncPresentationFromStore({bool notify = false}) {
-    final cfg = loadPtiloDetailCustomization(
-      widget.settingsStore,
-    ).resolveForContext(PtiloDetailContextIds.other);
+    final cfg = loadPtiloDetailCustomization(widget.settingsStore)
+        .resolveForContext(PtiloDetailContextIds.other);
     final nextWidth = cfg.sidebarWidth.clamp(280.0, 820.0);
     if (!notify) {
       _presentationStyle = cfg.presentationStyle;
@@ -429,7 +448,18 @@ class _ChatsState extends State<_Chats> {
       } else {
         final parsed = <TelegramChatItem>[];
         for (final item in items) {
-          final chat = _toTelegramChat(item);
+          var chat = _toTelegramChat(item);
+          if (chat.kind != TelegramChatKind.saved && item['hasPhoto'] == true) {
+            try {
+              final avatarBytes = await client.telegramChatPhoto(chat.id);
+              if (avatarBytes != null) {
+                chat = _toTelegramChat(item, avatarBytes: avatarBytes);
+              }
+            } catch (_) {
+              // Keep the semantic placeholder when a profile photo is unavailable.
+            }
+          }
+          if (!mounted || request != _request) return;
           if (chat.kind == TelegramChatKind.saved) _savedIds.add(chat.id);
           _titles[chat.id] = chat.title;
           _kinds[chat.id] = chat.kind;
@@ -461,8 +491,8 @@ class _ChatsState extends State<_Chats> {
   void _selectChatItem(TelegramChatItem next) {
     FocusScope.of(context).unfocus();
     final s = context.t.ptilo;
-    final displayTitle = _savedIds.contains(next.id) ||
-            next.kind == TelegramChatKind.saved
+    final displayTitle =
+        _savedIds.contains(next.id) || next.kind == TelegramChatKind.saved
         ? s.saved
         : (_titles[next.id] ?? next.title);
     setState(() {
@@ -470,10 +500,36 @@ class _ChatsState extends State<_Chats> {
         _works.clear();
         _activeWorkId = null;
       }
-      _chat = (
+      final resolvedTitle = displayTitle.isEmpty
+          ? s.chatId(id: next.id)
+          : displayTitle;
+      _chat = TelegramChatItem(
         id: next.id,
-        title: displayTitle.isEmpty ? s.chatId(id: next.id) : displayTitle,
+        title: resolvedTitle,
         kind: _kinds[next.id] ?? next.kind,
+        username: next.username,
+        subtitle: next.subtitle,
+        lastMessagePreview: next.lastMessagePreview,
+        lastMessageTimeLabel: next.lastMessageTimeLabel,
+        unreadCount: next.unreadCount,
+        unreadMentionCount: next.unreadMentionCount,
+        pinned: next.pinned,
+        muted: next.muted,
+        online: next.online,
+        verified: next.verified,
+        scam: next.scam,
+        secret: next.secret,
+        typing: next.typing,
+        typingLabel: next.typingLabel,
+        draftText: next.draftText,
+        lastMessageOutgoing: next.lastMessageOutgoing,
+        lastMessageRead: next.lastMessageRead,
+        pinnedMessagePreview: next.pinnedMessagePreview,
+        pinnedMessageCount: next.pinnedMessageCount,
+        onlineCount: next.onlineCount,
+        memberCount: next.memberCount,
+        avatarBytes: next.avatarBytes,
+        raw: next.raw,
       );
     });
   }
@@ -739,13 +795,17 @@ class _ChatsState extends State<_Chats> {
               }) async {},
               onSwitchPreviousArtwork: activeIndex > 0
                   ? () => setState(
-                      () => _activeWorkId = _workKey(_works[activeIndex - 1].item),
+                      () => _activeWorkId = _workKey(
+                        _works[activeIndex - 1].item,
+                      ),
                     )
                   : null,
               onSwitchNextArtwork:
                   activeIndex >= 0 && activeIndex < _works.length - 1
                   ? () => setState(
-                      () => _activeWorkId = _workKey(_works[activeIndex + 1].item),
+                      () => _activeWorkId = _workKey(
+                        _works[activeIndex + 1].item,
+                      ),
                     )
                   : null,
               mediaPageBuilder: (ctx, _) => _buildTelegramLiveMedia(
@@ -767,10 +827,8 @@ class _ChatsState extends State<_Chats> {
               sidebarWidth: _sidebarWidth,
               availableWidth: constraints.maxWidth,
               onResizeSidebarDelta: (delta) => setState(
-                () => _sidebarWidth = (_sidebarWidth + delta).clamp(
-                  280.0,
-                  820.0,
-                ),
+                () =>
+                    _sidebarWidth = (_sidebarWidth + delta).clamp(280.0, 820.0),
               ),
               onResizeSidebarEnd: _persistSidebarWidth,
               onClose: _closeActiveWork,

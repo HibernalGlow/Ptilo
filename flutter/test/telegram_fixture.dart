@@ -36,6 +36,17 @@ final class TelegramFixture implements PtiloCoreTransport {
     }
     if (!method.startsWith('telegram.')) return fallback.invoke(method, params);
     final key = method.substring('telegram.'.length);
+    if (key == 'chats.photo' && handlers[key] == null) {
+      calls.add((key, params));
+      return PtiloBridgeResponse(
+        id: key,
+        ok: true,
+        result: <String, Object?>{
+          'ok': true,
+          'data': <String, Object?>{'bytes': null},
+        },
+      );
+    }
     calls.add((key, params));
     try {
       final data = await handlers[key]!(params);

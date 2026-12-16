@@ -19,7 +19,7 @@ class _Thread extends StatefulWidget {
     this.onBack,
   });
 
-  final _Chat chat;
+  final TelegramChatItem chat;
   final PtiloCoreClient client;
   final PtiloSettingsStore? settingsStore;
   final Widget? topBarBubble;
@@ -189,17 +189,23 @@ class _ThreadState extends State<_Thread> {
     return null;
   }
 
-  Widget _buildUnifiedTopBar(BuildContext context, TelegramUiStrings uiStrings) {
+  Widget _buildUnifiedTopBar(
+    BuildContext context,
+    TelegramUiStrings uiStrings,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final chat = widget.chat;
-    final subtitle = switch (chat.kind) {
-      TelegramChatKind.saved => uiStrings.savedMessages,
-      TelegramChatKind.user => uiStrings.userKind,
-      TelegramChatKind.group => uiStrings.groupKind,
-      TelegramChatKind.channel => uiStrings.channelKind,
-      TelegramChatKind.forum => uiStrings.forumKind,
-    };
+    final subtitle = chat.subtitle?.isNotEmpty == true
+        ? chat.subtitle!
+        : switch (chat.kind) {
+            TelegramChatKind.saved => uiStrings.savedMessages,
+            TelegramChatKind.user =>
+              chat.username != null ? '@${chat.username}' : uiStrings.userKind,
+            TelegramChatKind.group => uiStrings.groupKind,
+            TelegramChatKind.channel => uiStrings.channelKind,
+            TelegramChatKind.forum => uiStrings.forumKind,
+          };
 
     final chatIdentity = Row(
       mainAxisSize: MainAxisSize.min,
@@ -209,6 +215,10 @@ class _ThreadState extends State<_Thread> {
           kind: chat.kind.toAvatarKind(),
           size: 34,
           seed: chat.id,
+          online: chat.online,
+          image: chat.avatarBytes == null
+              ? null
+              : Image.memory(chat.avatarBytes!, fit: BoxFit.cover),
           icon: chat.kind == TelegramChatKind.saved
               ? Icons.bookmark_rounded
               : null,
@@ -314,7 +324,8 @@ class _ThreadState extends State<_Thread> {
       ),
     ];
 
-    final showBrand = !widget.wide &&
+    final showBrand =
+        !widget.wide &&
         (widget.topBarBubble != null || widget.onOpenSettings != null);
 
     return Padding(
@@ -370,7 +381,11 @@ class _ThreadState extends State<_Thread> {
                 mainAxisSpacing: spacing,
                 crossAxisSpacing: spacing,
                 itemBuilder: (context, item, _) {
-                  final media = _buildMedia(context, item, () => openWork(item));
+                  final media = _buildMedia(
+                    context,
+                    item,
+                    () => openWork(item),
+                  );
                   final caption = item.text.trim();
                   final sender = item.senderName?.isNotEmpty == true
                       ? item.senderName!
@@ -629,11 +644,7 @@ class _ThreadState extends State<_Thread> {
   Widget build(BuildContext context) {
     final uiStrings = _ptiloTelegramStrings(context);
     return TelegramConversationPane(
-      chat: TelegramChatItem(
-        id: widget.chat.id,
-        title: widget.chat.title,
-        kind: widget.chat.kind,
-      ),
+      chat: widget.chat,
       messages: _items,
       wide: widget.wide,
       searching: _searching,

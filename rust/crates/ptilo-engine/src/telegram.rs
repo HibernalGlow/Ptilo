@@ -28,6 +28,7 @@ enum Request<'a> {
     Logout,
     List(usize),
     Chats(&'a str, usize),
+    ChatPhoto(i64),
     Search(&'a str, Option<i64>, usize),
     History(i64, Option<i32>, usize),
     Image(i64, i32, bool),
@@ -85,6 +86,7 @@ impl<'a> Request<'a> {
             "auth.logout" => Self::Logout,
             "chats.list" => Self::List(limit(100)?),
             "chats.search" => Self::Chats(string("query")?.trim(), limit(50)?),
+            "chats.photo" => Self::ChatPhoto(chat()?),
             "messages.search" => Self::Search(
                 string("query")?.trim(),
                 object.contains_key("chatId").then(chat).transpose()?,
@@ -174,6 +176,35 @@ impl TelegramService {
                     Ok(Ok(result))=>result,
                     Ok(Err(error))=>error_payload(error,false),
                     Err(_)=>failure("TELEGRAM_TIMEOUT",false),
+                }
+            };
+        }
+        if let Request::ChatPhoto(chat) = request {
+            let mut logout = self.logout.subscribe();
+            let load = async {
+                let _permit = self
+                    .images
+                    .acquire()
+                    .await
+                    .map_err(|_| TelegramError::Unavailable)?;
+                let photo = self
+                    .client
+                    .lock()
+                    .await
+                    .as_ref()
+                    .filter(|c| c.pending_step().is_none())
+                    .ok_or(TelegramError::NotAuthorized)?
+                    .chat_photo(chat)?
+                    .ok_or(TelegramError::Unavailable)?;
+                photo.read().await
+            };
+            return tokio::select! {
+                biased;
+                _ = logout.changed() => error_payload(TelegramError::NotAuthorized, false),
+                result = tokio::time::timeout(Duration::from_secs(20), load) => match result {
+                    Ok(Ok(bytes)) => image_payload(&bytes),
+                    Ok(Err(error)) => error_payload(error, false),
+                    Err(_) => failure("TELEGRAM_TIMEOUT", false),
                 }
             };
         }
@@ -278,7 +309,7 @@ impl TelegramService {
                 limit,
             )),
             Send(chat, text) => Ok(work::project(client.send_text(chat, text).await?)),
-            Play(..) | Close(..) | Image(..) | Logout => unreachable!(),
+            Play(..) | Close(..) | Image(..) | ChatPhoto(..) | Logout => unreachable!(),
         }
     }
 }

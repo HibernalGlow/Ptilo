@@ -14,6 +14,7 @@ async fn telegram_offline_requests_never_create_sessions_or_return_fake_data() {
         ("chats.list", json!({})),
         ("messages.video", json!({"chatId":1,"messageId":3})),
         ("chats.search", json!({"query":"private fixture"})),
+        ("chats.photo", json!({"chatId":-17})),
         (
             "messages.search",
             json!({"query":"private fixture","chatId":-1}),
@@ -105,15 +106,20 @@ fn telegram_preserves_input_and_typed_identifiers() {
         Request::parse("messages.search", &json!({"query":"term"})),
         Ok(Request::Search("term", None, 50))
     ));
+    assert!(matches!(
+        Request::parse("chats.photo", &json!({"chatId":-17})),
+        Ok(Request::ChatPhoto(-17))
+    ));
     let chat = ChatSummary {
         id: -7,
         kind: "group".into(),
         title: "title".into(),
         username: None,
+        has_photo: true,
     };
     assert_eq!(
         json!(chat),
-        json!({"id":-7,"kind":"group","title":"title","username":null})
+        json!({"id":-7,"kind":"group","title":"title","username":null,"hasPhoto":true})
     );
 }
 
@@ -225,6 +231,10 @@ fn telegram_image_requires_valid_ids_and_explicit_size() {
             Err("INVALID_ARGUMENT")
         ));
     }
+    assert!(matches!(
+        Request::parse("chats.photo", &json!({"chatId":0})),
+        Err("INVALID_ARGUMENT")
+    ));
     let item = MessageSummary {
         id: 9,
         chat_id: -17,

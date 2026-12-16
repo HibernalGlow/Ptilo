@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:ptilo_bridge/ptilo_bridge.dart';
@@ -352,4 +353,3 @@ class _ErrorLabel extends StatelessWidget {
     ),
   );
 }
-
