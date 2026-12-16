@@ -455,6 +455,13 @@ async fn saved_site_policy_is_loaded_for_only_its_external_site() {
             "sourceId": "gelbooru",
             "mode": "custom_proxy",
             "proxyUrl": "http://127.0.0.1:9090"
+        },
+        "pixiv": {
+            "sourceId": "pixiv",
+            "mode": "custom_proxy",
+            "proxyUrl": "http://127.0.0.1:7070",
+            "enableDoh": true,
+            "enableSniBypass": true
         }
     })
     .to_string();
@@ -486,6 +493,12 @@ async fn saved_site_policy_is_loaded_for_only_its_external_site() {
             .and_then(|policy| policy.proxy_url.as_deref()),
         Some("http://127.0.0.1:9090")
     );
+
+    let pixiv =
+        svc.external_site_credentials(&json!({ "proxyUrl": "http://127.0.0.1:8081" }), "PIXIV");
+    assert!(pixiv.network_policy.is_none());
+    assert_eq!(pixiv.proxy_url, "http://127.0.0.1:8081");
+
     let yandere = svc.external_site_credentials(&json!({}), "yandere");
     let yandere_policy = yandere
         .network_policy

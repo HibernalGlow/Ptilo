@@ -15,6 +15,17 @@ impl VendorPixivService {
         });
         let network = self.local.load_effective_network_config();
         let source_key = ptilo_network::normalize_source_id(source_id);
+
+        // Pixiv keeps its existing target-specific transport paths. This helper
+        // is also used by the legacy Pixiv web-tag lookup, so do not feed that
+        // request through the new external-site policy client.
+        if source_key == "pixiv" {
+            if creds.proxy_url.trim().is_empty() {
+                creds.proxy_url = network.explicit_proxy_url().unwrap_or_default();
+            }
+            return creds;
+        }
+
         let policy = network.site_network_policy(&source_key);
         // Every external-site request receives an effective profile. Unconfigured
         // sites resolve to their compatibility default, while saved profiles stay
