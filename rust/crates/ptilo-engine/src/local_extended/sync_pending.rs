@@ -6,19 +6,27 @@ use ptilo_contracts::PtiloError;
 use rusqlite::Connection;
 use serde_json::Value;
 
-use super::sync_snapshot::{build_cloud_sync_snapshot_json_with_dict, load_sync_base_snapshot};
+use super::sync_snapshot::{
+    build_cloud_sync_snapshot_json_with_dict, load_sync_base_snapshot,
+    load_sync_local_base_snapshot,
+};
 
-const SKIP_KEYS: &[&str] = &["timestamp", "settingsUpdatedAt", "widgetBoardsUpdatedAt"];
+const SKIP_KEYS: &[&str] = &[
+    "timestamp",
+    "settingsUpdatedAt",
+    "widgetBoardsUpdatedAt",
+    "settingsJson",
+];
 
 fn skipped(key: &str) -> bool {
     key.starts_with("__") || SKIP_KEYS.contains(&key)
 }
 
-/// 统计当前快照相对 `__sync_base_snapshot__` 的新增 / 删除 / 变更记录数。
+/// 统计当前快照相对上次同步基线的新增 / 删除 / 变更记录数。
 ///
-/// 对象按 key 递归，数组优先按稳定身份（`workId` / `illustId` / `nativeId` / `key` …）
-/// 配对，每条变化记录计 1；时间戳与内部 `__` 键不参与计数。
-/// 没有同步基线时返回 0（尚未建立可比较的基线）。
+/// 优先与同步落地后保存的规范化本地基线 `__sync_local_base_snapshot__` 对比，
+/// 避免远端兼容字段（`settingsJson`、枚举大小写、未裁剪本地键、重复表域）产生虚假差值；
+/// 尚无本地基线时回退到 `__sync_base_snapshot__`，完全无基线时返回 0。
 pub fn count_pending_sync_changes(conn: &Connection) -> Result<i64, PtiloError> {
     count_pending_sync_changes_with_dict(conn, None)
 }
@@ -27,8 +35,12 @@ pub fn count_pending_sync_changes_with_dict(
     conn: &Connection,
     dict: Option<&ptilo_dictionary::DictionaryStore>,
 ) -> Result<i64, PtiloError> {
-    let Some(base_raw) = load_sync_base_snapshot(conn)? else {
-        return Ok(0);
+    let base_raw = match load_sync_local_base_snapshot(conn)? {
+        Some(raw) => raw,
+        None => match load_sync_base_snapshot(conn)? {
+            Some(raw) => raw,
+            None => return Ok(0),
+        },
     };
     let Ok(base) = serde_json::from_str::<Value>(&base_raw) else {
         return Ok(0);
@@ -41,20 +53,42 @@ pub fn count_pending_sync_changes_with_dict(
 }
 
 fn count_changes(current: &Value, base: &Value) -> i64 {
+    let has_preset_collections = current
+        .as_object()
+        .is_some_and(|m| m.contains_key("presetCollections"));
+    count_changes_inner(current, base, has_preset_collections, false)
+}
+
+fn count_changes_inner(
+    current: &Value,
+    base: &Value,
+    has_preset_collections: bool,
+    in_collections: bool,
+) -> i64 {
     match (current, base) {
         (Value::Object(current), Value::Object(base)) => {
             let mut total = 0;
             for (key, value) in current {
-                if skipped(key) {
+                if skipped(key) || (in_collections && has_preset_collections && key == "presetWorks")
+                {
                     continue;
                 }
+                let child_in_collections = key == "collections";
                 total += match base.get(key) {
-                    Some(previous) => count_changes(value, previous),
+                    Some(previous) => count_changes_inner(
+                        value,
+                        previous,
+                        has_preset_collections,
+                        child_in_collections,
+                    ),
                     None => 1,
                 };
             }
             for key in base.keys() {
-                if skipped(key) || current.contains_key(key) {
+                if skipped(key)
+                    || (in_collections && has_preset_collections && key == "presetWorks")
+                    || current.contains_key(key)
+                {
                     continue;
                 }
                 total += 1;

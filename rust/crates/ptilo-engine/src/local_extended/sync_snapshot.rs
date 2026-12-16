@@ -124,6 +124,16 @@ pub fn load_sync_base_snapshot(conn: &Connection) -> Result<Option<String>, Ptil
     .map_err(sql_err)
 }
 
+pub fn load_sync_local_base_snapshot(conn: &Connection) -> Result<Option<String>, PtiloError> {
+    conn.query_row(
+        "SELECT value FROM ptilo_settings_kv WHERE key = '__sync_local_base_snapshot__';",
+        [],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(sql_err)
+}
+
 pub fn save_sync_base_snapshot(
     conn: &Connection,
     snapshot_json: &str,
@@ -136,6 +146,32 @@ pub fn save_sync_base_snapshot(
         params![snapshot_json, now_ms],
     )
     .map_err(sql_err)?;
+    Ok(())
+}
+
+fn save_sync_local_base_snapshot(
+    conn: &Connection,
+    snapshot_json: Option<&str>,
+    now_ms: i64,
+) -> Result<(), PtiloError> {
+    match snapshot_json {
+        Some(raw) => {
+            conn.execute(
+                "INSERT INTO ptilo_settings_kv (key, value, updatedAt) VALUES ('__sync_local_base_snapshot__', ?1, ?2) \
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt \
+                 WHERE ptilo_settings_kv.value <> excluded.value;",
+                params![raw, now_ms],
+            )
+            .map_err(sql_err)?;
+        }
+        None => {
+            conn.execute(
+                "DELETE FROM ptilo_settings_kv WHERE key = '__sync_local_base_snapshot__';",
+                [],
+            )
+            .map_err(sql_err)?;
+        }
+    }
     Ok(())
 }
 
@@ -291,6 +327,12 @@ pub fn apply_merged_sync_snapshot_guarded_with_dict(
             crate::ptilo_compat_sync::import_quick_review_states_value(&tx, &value, now_ms, false)?;
         }
         save_sync_base_snapshot(&tx, &effective_base.to_string(), now_ms)?;
+        let local_base = if !report.local_dirty_during_sync {
+            Some(build_cloud_sync_snapshot_json_with_dict(&tx, dict, now_ms)?)
+        } else {
+            None
+        };
+        save_sync_local_base_snapshot(&tx, local_base.as_deref(), now_ms)?;
         tx.commit().map_err(sql_err)?;
         return Ok(report);
     }
@@ -307,6 +349,15 @@ pub fn apply_merged_sync_snapshot_guarded_with_dict(
         &mut report,
     )?;
     save_sync_base_snapshot(&tx, &effective_base.to_string(), now_ms)?;
+    // Anchor pending-change counting to the canonical post-apply local snapshot
+    // when no in-flight local edits occurred, while keeping `__sync_base_snapshot__`
+    // in remote-compatible merged shape for three-way merge NO_OP stability.
+    let local_base = if !report.local_dirty_during_sync {
+        Some(build_cloud_sync_snapshot_json_with_dict(&tx, dict, now_ms)?)
+    } else {
+        None
+    };
+    save_sync_local_base_snapshot(&tx, local_base.as_deref(), now_ms)?;
     tx.commit().map_err(sql_err)?;
     Ok(report)
 }

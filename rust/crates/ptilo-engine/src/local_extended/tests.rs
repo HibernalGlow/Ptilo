@@ -304,6 +304,35 @@ fn sync_status_reports_pending_changes_against_last_sync_base() {
 }
 
 #[test]
+fn apply_merged_snapshot_resets_pending_changes_despite_legacy_fields_and_unpruned_keys() {
+    let conn = mem_conn();
+    // Simulate legacy Shaft camelCase setting present locally before sync
+    try_dispatch_extended(
+        &conn,
+        "settings.set",
+        &json!({ "key": "AIDivideSave", "value": "true" }),
+        1000,
+    )
+    .unwrap();
+    let captured: Value =
+        serde_json::from_str(&build_cloud_sync_snapshot_json(&conn, 1500).unwrap()).unwrap();
+    // Merged snapshot omits AIDivideSave and includes legacy CMP settingsJson
+    let merged = json!({
+        "version": 2,
+        "timestamp": 2000,
+        "settings": { "appearance.appTheme": "dark" },
+        "settingsJson": "{\"AIDivideSave\":true}"
+    });
+    let report =
+        apply_merged_sync_snapshot_guarded(&conn, Some(&captured), &merged, 2000).unwrap();
+    assert!(!report.local_dirty_during_sync);
+    let status = try_dispatch_extended(&conn, "sync.status", &json!({}), 2500)
+        .unwrap()
+        .unwrap();
+    assert_eq!(status["data"]["pendingChanges"], json!(0));
+}
+
+#[test]
 fn browse_history_round_trips_width_and_height() {
     let conn = mem_conn();
     try_dispatch_extended(
