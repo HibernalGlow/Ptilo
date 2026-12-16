@@ -64,7 +64,7 @@ PtiloSearchSyntaxSpec? ptiloSearchSyntaxSpecFor(String sourceId) {
       engineBadge: 'Danbooru2',
       hintText: 'Danbooru 标签，如 1girl rating:g order:score（空格分隔、-排除）',
       directionNote:
-          '使用 order: 排序与单字母 rating:g,s；未登录最多 2 个普通标签（order: 计入限额，rating:/score:/width: 免费）。',
+          '胶囊模式下直接打空格输入多词标签（blue eyes → blue_eyes），点「语法」可切回单行语法；未登录最多 2 个计费标签。',
       authNote: '在站点「My Account → API Key」获取用户名 + API Key 登录后可突破 2 标签限制。',
       rules: [
         PtiloSearchSyntaxRule('tag1 tag2', 'AND 组合；多词标签用下划线（如 blue_eyes）'),
@@ -96,7 +96,7 @@ PtiloSearchSyntaxSpec? ptiloSearchSyntaxSpecFor(String sourceId) {
       engineBadge: 'Gelbooru',
       hintText: 'Gelbooru 标签，如 1girl sort:score:desc { red_hair ~ blue_hair }',
       directionNote:
-          '注意与 Danbooru 不同：排序用 sort:score:desc（不是 order:），OR 用 { a ~ b }，分级用完整词 rating:general。',
+          '胶囊模式可直接打空格输多词标签；语法与 Danbooru 不同：排序用 sort:score:desc，OR 用 { a ~ b }，分级用完整词。',
       authNote: '在站点「My Account → Options」底部查看 User ID 与 API Key，填完后走高速 JSON 接口。',
       rules: [
         PtiloSearchSyntaxRule('tag1 tag2', 'AND 组合；无 Danbooru 匿名 2 标签限制'),
@@ -134,7 +134,7 @@ PtiloSearchSyntaxSpec? ptiloSearchSyntaxSpecFor(String sourceId) {
       engineBadge: 'Danbooru2 · AI',
       hintText: 'AIBooru（Danbooru2 语法），如 novelai 1girl rating:g order:score',
       directionNote:
-          'AIBooru 基于 Danbooru2 引擎，语法与 Danbooru 一致（order:、rating:g,s、~OR），并支持 AI 底模/生成器标签检索。',
+          '胶囊模式可直接打空格输多词标签；AIBooru 兼容 Danbooru2 语法（order:、rating:g,s、~OR），支持 AI 底模标签。',
       authNote: '与 Danbooru 相同，使用用户名 + API Key 登录（可在站点个人账户页生成）。',
       rules: [
         PtiloSearchSyntaxRule(

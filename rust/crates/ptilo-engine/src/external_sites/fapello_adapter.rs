@@ -277,7 +277,7 @@ async fn get_text(
     referer: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<(u16, String), PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let resp = client
         .get(url)
         .headers(build_headers(creds, Some(referer), None))

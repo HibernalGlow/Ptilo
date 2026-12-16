@@ -142,7 +142,7 @@ pub(super) async fn get_response(
     url: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<reqwest::Response, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let user_agent = creds.user_agent.trim();
     let request = client.get(url).header(
         "User-Agent",

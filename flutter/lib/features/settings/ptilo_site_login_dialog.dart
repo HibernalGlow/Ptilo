@@ -66,6 +66,10 @@ String? ptiloSiteAuthHint(String id) => switch (id.toLowerCase()) {
 /// Which credential fields a site needs (mirrors Rust `booruflow_adapters`).
 enum PtiloSiteAuthStyle { pawchive, loginApiKey, apiKeyUserId, cookieOnly }
 
+/// Rust engine for credential verification.
+String? ptiloCredentialVerificationEngine(String siteId) =>
+    PtiloExternalSourcesMixin.resolveRustEngineForSource(siteId);
+
 PtiloSiteAuthStyle ptiloSiteAuthStyle(String siteId) {
   final id = siteId.toLowerCase();
   if (id.contains('pawchive') || id.contains('pawarchive')) {
@@ -187,9 +191,7 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
     }
     setState(() => (_busy = true, _status = null));
     final c = widget.controller;
-    final engine = PtiloExternalSourcesMixin.resolveRustEngineForSource(
-      widget.siteId,
-    );
+    final engine = ptiloCredentialVerificationEngine(widget.siteId);
     final creds = c.sourceRegistry.credentialsFor(widget.siteId);
     final source = c.sourceRegistry.byId(widget.siteId);
     final base = creds.customBaseUrl.trim().isNotEmpty
@@ -209,7 +211,7 @@ class _PtiloSiteLoginBodyState extends State<_PtiloSiteLoginBody> {
           },
           taskGroupKey: 'ptilo_auth_verify:${widget.siteId}',
         );
-      } else if (engine != null && c.isLiveBackend) {
+      } else if (engine != null) {
         await c.client.searchExternalSiteRust(
           engine: engine,
           sourceId: widget.siteId,

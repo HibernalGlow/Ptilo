@@ -140,7 +140,7 @@ pub async fn search_zerochan(
         let encoded: String = url::form_urlencoded::byte_serialize(q.as_bytes()).collect();
         format!("{base}/{encoded}?json&p={page}&l={limit}&s={sort}")
     };
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let resp = client
         .get(&path)
         .header("User-Agent", ENGINE_UA)
@@ -181,7 +181,7 @@ pub async fn fetch_zerochan_post(
     post_id: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<ExternalPostItem, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let resp = client
         .get(format!("{base_url}/{post_id}?json"))
         .header("User-Agent", ENGINE_UA)
@@ -352,7 +352,7 @@ pub async fn search_sankaku(
     let limit = req.limit.clamp(1, 100);
     let encoded: String = url::form_urlencoded::byte_serialize(tags.join(" ").as_bytes()).collect();
     let url = format!("{base}/posts?tags={encoded}&page={page}&limit={limit}");
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
     if !req.credentials.api_key.trim().is_empty() {
         rb = rb.bearer_auth(req.credentials.api_key.trim());
@@ -393,7 +393,7 @@ pub async fn fetch_sankaku_post(
     post_id: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<ExternalPostItem, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let mut rb = client
         .get(format!("{base_url}/posts/{post_id}"))
         .header("User-Agent", ENGINE_UA);
@@ -558,7 +558,7 @@ pub async fn search_philomena(
     if !req.credentials.api_key.trim().is_empty() {
         url.push_str(&format!("&key={}", req.credentials.api_key.trim()));
     }
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let resp = client
         .get(&url)
         .header("User-Agent", ENGINE_UA)
@@ -604,7 +604,7 @@ pub async fn fetch_philomena_post(
     if !creds.api_key.trim().is_empty() {
         url.push_str(&format!("?key={}", creds.api_key.trim()));
     }
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let resp = client
         .get(&url)
         .header("User-Agent", ENGINE_UA)
@@ -788,7 +788,7 @@ pub async fn search_szurubooru(
     let offset = (page - 1) * limit;
     let encoded: String = url::form_urlencoded::byte_serialize(q.as_bytes()).collect();
     let url = format!("{base}/api/posts/?query={encoded}&offset={offset}&limit={limit}");
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let mut rb = client
         .get(&url)
         .header("User-Agent", ENGINE_UA)
@@ -832,7 +832,7 @@ pub async fn fetch_szurubooru_post(
     post_id: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<ExternalPostItem, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let mut rb = client
         .get(format!("{base_url}/api/post/{post_id}"))
         .header("User-Agent", ENGINE_UA)
@@ -955,7 +955,7 @@ pub async fn search_hydrus(
     let tags_json = serde_json::to_string(&tags).unwrap_or_else(|_| "[]".into());
     let encoded_tags: String = url::form_urlencoded::byte_serialize(tags_json.as_bytes()).collect();
     let search_url = format!("{base}/get_files/search_files?tags={encoded_tags}");
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let mut rb = client.get(&search_url).header("User-Agent", ENGINE_UA);
     if !req.credentials.api_key.trim().is_empty() {
         rb = rb.header(
@@ -1034,7 +1034,7 @@ pub async fn fetch_hydrus_post(
     creds: &ExternalSiteCredentials,
 ) -> Result<ExternalPostItem, PtiloError> {
     let url = format!("{base_url}/get_files/file_metadata?file_ids=[{post_id}]");
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
     if !creds.api_key.trim().is_empty() {
         rb = rb.header("Hydrus-Client-API-Access-Key", creds.api_key.trim());

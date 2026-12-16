@@ -554,7 +554,7 @@ pub async fn autocomplete_tags(
         items.truncate(clamped as usize);
         return Ok(items);
     }
-    let client = build_http_client(&creds.proxy_url, 12)?;
+    let client = build_http_client(creds, 12)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
     if engine == ExternalSiteEngine::E621 && !creds.username.is_empty() && !creds.api_key.is_empty()
     {
@@ -736,7 +736,7 @@ pub async fn fetch_post_notes(
         ExternalSiteEngine::Moebooru => format!("{base}/note.json?post_id={post_id}"),
         _ => return Ok(Vec::new()),
     };
-    let client = build_http_client(&creds.proxy_url, 15)?;
+    let client = build_http_client(creds, 15)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
     if matches!(
         engine,
@@ -839,7 +839,7 @@ async fn fetch_comments_json(
     url: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<Vec<Value>, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 15)?;
+    let client = build_http_client(creds, 15)?;
     let mut rb = client.get(url).header("User-Agent", ENGINE_UA);
     if matches!(
         engine,

@@ -6,9 +6,11 @@ use serde_json::{Value, json};
 
 use super::{
     ExternalAttachment, ExternalPostItem, ExternalSearchRequest, ExternalSearchResponse,
-    ExternalSiteCredentials, ExternalSiteEngine, build_http_client, https_host,
+    ExternalSiteCredentials, ExternalSiteEngine, build_http_client,
+    build_http_client_without_redirects, https_host,
 };
 
+pub(crate) mod account;
 pub(crate) mod favorites;
 use favorites::build_archive_get;
 
@@ -673,7 +675,7 @@ pub async fn search_posts(
         url.push_str(&format!("&q={enc}"));
     }
 
-    let client = build_http_client(&req.credentials.proxy_url, 25)?;
+    let client = build_http_client(&req.credentials, 25)?;
     let resp = build_archive_get(&client, req.engine, &base, &url, &req.credentials)
         .send()
         .await
@@ -739,7 +741,7 @@ pub async fn fetch_post_detail(
         parse_composite_post_id(work_id).ok_or_else(|| PtiloError::InvalidArgument {
             message: format!("expected service:artistId:postId, got: {work_id}"),
         })?;
-    let client = build_http_client(&creds.proxy_url, 25)?;
+    let client = build_http_client(creds, 25)?;
     let url = format!("{base_url}/api/v1/{service}/user/{artist_id}/post/{post_id}");
     let mut post_json: Option<Value> = None;
 
@@ -795,7 +797,7 @@ pub async fn fetch_post_comments(
         parse_composite_post_id(work_id).ok_or_else(|| PtiloError::InvalidArgument {
             message: format!("expected service:artistId:postId, got: {work_id}"),
         })?;
-    let client = build_http_client(&creds.proxy_url, 15)?;
+    let client = build_http_client(creds, 15)?;
     let url = format!("{base_url}/api/v1/{service}/user/{artist_id}/post/{post_id}/comments");
     let resp = build_archive_get(&client, engine, base_url, &url, creds)
         .send()
@@ -827,7 +829,7 @@ pub async fn list_creators(
     limit: u32,
     creds: &ExternalSiteCredentials,
 ) -> Result<Vec<Value>, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 25)?;
+    let client = build_http_client(creds, 25)?;
     let url = format!("{base_url}/api/v1/creators");
     let resp = build_archive_get(&client, engine, base_url, &url, creds)
         .send()
@@ -876,7 +878,7 @@ pub async fn fetch_creator_posts(
         let enc: String = url::form_urlencoded::byte_serialize(q.trim().as_bytes()).collect();
         url.push_str(&format!("&q={enc}"));
     }
-    let client = build_http_client(&creds.proxy_url, 25)?;
+    let client = build_http_client(creds, 25)?;
     let resp = build_archive_get(&client, engine, base_url, &url, creds)
         .send()
         .await
@@ -906,7 +908,7 @@ pub async fn fetch_creator_subresource(
     subresource: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<Value, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 15)?;
+    let client = build_http_client(creds, 15)?;
     let url = format!("{base_url}/api/v1/{service}/user/{artist_id}/{subresource}");
     let resp = build_archive_get(&client, engine, base_url, &url, creds)
         .send()
@@ -926,7 +928,7 @@ pub async fn check_health(
     creds: &ExternalSiteCredentials,
 ) -> Value {
     let started = Instant::now();
-    let client = match build_http_client(&creds.proxy_url, 10) {
+    let client = match build_http_client(creds, 10) {
         Ok(c) => c,
         Err(e) => {
             return json!({

@@ -67,7 +67,7 @@ pub(crate) async fn toggle_remote_creator_favorite(
         service.trim(),
         artist_id.trim()
     );
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let method = if is_favorite {
         reqwest::Method::POST
     } else {
@@ -108,7 +108,7 @@ pub(crate) async fn toggle_remote_post_favorite(
         user.trim(),
         post_id.trim()
     );
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let method = if is_favorite {
         reqwest::Method::POST
     } else {
@@ -141,7 +141,7 @@ pub(crate) async fn fetch_remote_favorite_creators(
     }
     let clean_base = base_url.trim_end_matches('/');
     let url = format!("{clean_base}/api/v1/account/favorites?type=artist");
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let resp = build_archive_get(&client, engine, clean_base, &url, creds)
         .send()
         .await
@@ -199,18 +199,27 @@ pub(crate) async fn fetch_remote_favorite_creators(
 }
 
 /// Only the Pawchive account host receives the session. Redirects are disabled.
-pub(crate) async fn fetch(session: &str) -> Result<Option<(Vec<Value>, usize)>, PtiloError> {
+pub(crate) async fn fetch(
+    session: &str,
+    credentials: &ExternalSiteCredentials,
+) -> Result<Option<(Vec<Value>, usize)>, PtiloError> {
     let base = pawchive_default_base();
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(20))
-        .build()
-        .map_err(|_| favorites_error("could not initialize the HTTP client"))?;
-    let credentials = ExternalSiteCredentials {
-        cookie: format!("session={session}"),
-        ..Default::default()
+    fetch_with_site_policy(&base, session, credentials).await
+}
+
+async fn fetch_with_site_policy(
+    base: &str,
+    session: &str,
+    credentials: &ExternalSiteCredentials,
+) -> Result<Option<(Vec<Value>, usize)>, PtiloError> {
+    let mut credentials = credentials.clone();
+    credentials.cookie = if session.contains('=') {
+        session.to_string()
+    } else {
+        format!("session={session}")
     };
-    fetch_from(&client, &base, &credentials).await
+    let client = build_http_client_without_redirects(&credentials, 20)?;
+    fetch_from(&client, base, &credentials).await
 }
 
 async fn fetch_from(
@@ -307,6 +316,44 @@ mod tests {
     use crate::source_and_search::{
         SOURCE_AND_SEARCH_TABLES_SQL, insert_new_source_bookmarks, try_dispatch_source_and_search,
     };
+
+    #[tokio::test]
+    async fn favorites_import_uses_the_pawchive_site_proxy_profile() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let proxy = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy.local_addr().unwrap();
+        let worker = tokio::spawn(async move {
+            let (mut socket, _) = proxy.accept().await.unwrap();
+            let mut request = [0; 2048];
+            let read = socket.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..read]).to_ascii_lowercase();
+            assert!(request.starts_with(
+                "get http://upstream.example.test/api/v1/account/favorites?type=post"
+            ));
+            assert!(request.contains("cookie: session=test-session"));
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]")
+                .await
+                .unwrap();
+        });
+
+        let credentials = ExternalSiteCredentials {
+            network_policy: Some(ptilo_network::SourceNetworkPolicy {
+                source_id: "pawchive".into(),
+                mode: ptilo_network::DirectTransportMode::CustomProxy,
+                proxy_url: Some(format!("http://{proxy_addr}")),
+                ..ptilo_network::SourceNetworkPolicy::default_booru("pawchive")
+            }),
+            ..Default::default()
+        };
+        let result =
+            fetch_with_site_policy("http://upstream.example.test", "test-session", &credentials)
+                .await
+                .unwrap();
+        assert_eq!(result, Some((Vec::new(), 0)));
+        worker.await.unwrap();
+    }
 
     #[tokio::test]
     async fn favorites_request_and_repeat_import_preserve_bookmarks() {

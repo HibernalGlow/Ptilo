@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 pub(crate) mod interface;
+mod site_network;
+
+pub use site_network::parse_site_network_policies;
 
 pub const APP_API_HOST: &str = "app-api.pixiv.net";
 pub const OAUTH_HOST: &str = "oauth.secure.pixiv.net";
@@ -187,6 +190,8 @@ pub struct EffectiveNetworkConfig {
     /// 直连（ECH / No-SNI / directConnect）时是否绕过系统代理与环境代理（`network.bypassSystemProxy`）。
     /// 关闭时交给系统代理隧道，TLS 策略保留但不再使用自定义 DNS。
     pub bypass_system_proxy: bool,
+    /// Explicit network profiles keyed by normalized registered source ID.
+    pub site_network_policies: BTreeMap<String, ptilo_network::SourceNetworkPolicy>,
 }
 
 impl Default for EffectiveNetworkConfig {
@@ -212,6 +217,7 @@ impl Default for EffectiveNetworkConfig {
             bypass_sni_hosts: BTreeMap::new(),
             bind_interface: env_bind_interface().or_else(interface::primary),
             bypass_system_proxy: true,
+            site_network_policies: BTreeMap::new(),
         }
     }
 }
@@ -330,6 +336,9 @@ impl EffectiveNetworkConfig {
         if let Some(raw_hosts) = read_str_kv(kv, &["network.bypassSniHosts"]) {
             cfg.bypass_sni_hosts = parse_bypass_sni_hosts(&raw_hosts);
         }
+        if let Some(raw_policies) = read_str_kv(kv, &["network.sitePolicies"]) {
+            cfg.site_network_policies = parse_site_network_policies(&raw_policies);
+        }
         if !cfg.force_direct() {
             cfg.bind_interface = env_bind_interface();
         }
@@ -370,6 +379,14 @@ impl EffectiveNetworkConfig {
             PixivNetworkTarget::Web => self.web_mode,
             PixivNetworkTarget::Image => self.image_mode,
         }
+    }
+
+    pub fn site_network_policy(&self, source_id: &str) -> ptilo_network::SourceNetworkPolicy {
+        let source_id = ptilo_network::normalize_source_id(source_id);
+        self.site_network_policies
+            .get(&source_id)
+            .cloned()
+            .unwrap_or_else(|| ptilo_network::SourceNetworkPolicy::default_for_source(&source_id))
     }
 
     pub fn explicit_proxy_url(&self) -> Option<String> {

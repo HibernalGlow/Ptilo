@@ -136,7 +136,7 @@ pub fn parse_arena_channel_contents(
 }
 
 async fn get_json(url: &str, creds: &ExternalSiteCredentials) -> Result<Option<Value>, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let mut req = client.get(url).headers(build_headers(creds, None, None));
     if !creds.api_key.trim().is_empty() {
         req = req.bearer_auth(creds.api_key.trim());

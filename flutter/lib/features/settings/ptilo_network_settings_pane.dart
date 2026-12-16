@@ -7,6 +7,7 @@ import 'package:ptilo_flutter/features/library/ptilo_offline_and_cache_panel.dar
 import 'package:ptilo_flutter/features/settings/ptilo_direct_test_pane.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_mode_settings.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_network_proxy_bypass_tile.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_site_network_editor.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_l10n.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_outline_catalog.dart';
 import 'package:ptilo_flutter/features/settings/ptilo_settings_sections.dart';
@@ -467,6 +468,11 @@ class _PtiloNetworkSettingsPaneState extends State<PtiloNetworkSettingsPane> {
               settingsStore: store,
               directConnect: directConnect,
             ),
+          ),
+          const SizedBox(height: 14),
+          PtiloSiteNetworkEditor(
+            controller: widget.controller,
+            settingsStore: store,
           ),
           const SizedBox(height: 14),
 

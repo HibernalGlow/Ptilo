@@ -89,7 +89,7 @@ pub async fn fetch_artist_commentary(
     }
     let base = creds.effective_base(engine, source_id, base_url);
     let url = format!("{base}/artist_commentaries.json?search[post_id]={post_id}");
-    let client = build_http_client(&creds.proxy_url, 15)?;
+    let client = build_http_client(creds, 15)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
     if !creds.username.is_empty() && !creds.api_key.is_empty() {
         rb = rb.basic_auth(&creds.username, Some(&creds.api_key));
@@ -195,7 +195,7 @@ pub async fn fetch_wiki_page(
         ExternalSiteEngine::Moebooru => format!("{base}/wiki/show.json?title={enc}"),
         _ => return Ok(None),
     };
-    let client = build_http_client(&creds.proxy_url, 15)?;
+    let client = build_http_client(creds, 15)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
     if matches!(
         engine,
@@ -311,7 +311,7 @@ pub async fn fetch_tags_metadata(
             }
         }
         ExternalSiteEngine::E621 => {
-            let client = build_http_client(&creds.proxy_url, 15)?;
+            let client = build_http_client(creds, 15)?;
             for chunk in clean.chunks(80) {
                 let joined = chunk.join(",");
                 let enc: String = url::form_urlencoded::byte_serialize(joined.as_bytes()).collect();

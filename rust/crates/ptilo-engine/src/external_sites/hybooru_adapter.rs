@@ -113,7 +113,7 @@ pub async fn search_hybooru(
             url::form_urlencoded::byte_serialize(parts.join(" ").as_bytes()).collect();
         url.push_str(&format!("&query={enc}"));
     }
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let headers = build_headers(&req.credentials, Some(&format!("{base}/")), None);
     let resp = client
         .get(&url)
@@ -157,7 +157,7 @@ pub async fn fetch_hybooru_post(
 ) -> Result<ExternalPostItem, PtiloError> {
     let base = creds.effective_base(ExternalSiteEngine::Hybooru, source_id, base_url);
     let url = format!("{base}/api/post/{post_id}");
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let headers = build_headers(creds, Some(&format!("{base}/")), None);
     let resp = client
         .get(&url)

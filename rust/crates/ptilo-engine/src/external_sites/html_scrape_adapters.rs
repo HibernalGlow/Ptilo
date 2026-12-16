@@ -407,7 +407,7 @@ async fn get_html(
     creds: &ExternalSiteCredentials,
     label: &str,
 ) -> Result<Option<String>, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let headers = build_headers(
         creds,
         Some(&format!("{}/", base.trim_end_matches('/'))),

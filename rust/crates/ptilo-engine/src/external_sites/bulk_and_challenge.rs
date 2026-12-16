@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::booru_download_and_diag::{execute_range_download, part_file_for};
+use crate::booru_download_and_diag::{execute_range_download_with_credentials, part_file_for};
 use crate::local_store::LocalEngine;
 
 use super::{ExternalSiteCredentials, ExternalSiteEngine, web_links};
@@ -333,10 +333,14 @@ pub fn plan_bulk_downloads(params: &Value) -> Result<Value, PtiloError> {
 
 /// Executes queued tasks from `ptilo_booru_downloads` with bounded concurrency,
 /// merging WebView-synced cookies/UA per site and persisting final states back to SQLite.
-pub async fn execute_bulk_download_batch(
+pub async fn execute_bulk_download_batch<F>(
     local: &LocalEngine,
     params: &Value,
-) -> Result<Value, PtiloError> {
+    resolve_credentials: F,
+) -> Result<Value, PtiloError>
+where
+    F: Fn(&Value, &str) -> ExternalSiteCredentials,
+{
     let concurrency = params
         .get("concurrency")
         .and_then(Value::as_u64)
@@ -347,13 +351,6 @@ pub async fn execute_bulk_download_batch(
         .and_then(Value::as_u64)
         .unwrap_or(20)
         .clamp(1, 100) as usize;
-    let proxy_url = params
-        .get("proxyUrl")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .or_else(|| local.load_effective_network_config().active_proxy_url());
     let source_filter = params
         .get("sourceId")
         .and_then(Value::as_str)
@@ -403,6 +400,7 @@ pub async fn execute_bulk_download_batch(
     for task in queued {
         let key = task["canonicalKey"].as_str().unwrap_or("").to_string();
         let source_id = task["sourceId"].as_str().unwrap_or("booru").to_string();
+        let credentials = resolve_credentials(params, &source_id);
         let media_url = task["mediaUrl"].as_str().unwrap_or("").to_string();
         let dest = task["destFilePath"].as_str().unwrap_or("").to_string();
         let session = local
@@ -446,12 +444,12 @@ pub async fn execute_bulk_download_batch(
             referer,
             cookie,
             ua,
-            proxy_url.clone(),
+            credentials,
         ));
     }
 
     let results: Vec<Value> = stream::iter(jobs.into_iter().map(
-        |(key, source_id, media_url, dest, referer, cookie, ua, proxy)| async move {
+        |(key, source_id, media_url, dest, referer, cookie, ua, credentials)| async move {
             let (effective_dest, action) = resolve_conflict_path(Path::new(&dest), policy);
             if action == "skip" {
                 let len = tokio::fs::metadata(&effective_dest)
@@ -468,13 +466,13 @@ pub async fn execute_bulk_download_batch(
                 });
             }
             let dest_str = effective_dest.to_string_lossy().into_owned();
-            match execute_range_download(
+            match execute_range_download_with_credentials(
                 &media_url,
                 &dest_str,
                 referer.as_deref(),
                 cookie.as_deref(),
                 ua.as_deref(),
-                proxy.as_deref(),
+                &credentials,
             )
             .await
             {

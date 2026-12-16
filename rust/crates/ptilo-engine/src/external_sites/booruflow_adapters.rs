@@ -222,7 +222,7 @@ pub async fn search_wallhaven(
             qp.append_pair("seed", s);
         }
     }
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let mut rb = client.get(url.clone()).header("User-Agent", ENGINE_UA);
     if !req.credentials.api_key.trim().is_empty() {
         rb = rb.header("X-API-Key", req.credentials.api_key.trim());
@@ -313,7 +313,7 @@ pub async fn fetch_wallhaven_toplist(
         qp.append_pair("purity", purity);
         qp.append_pair("page", &page.to_string());
     }
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let mut rb = client.get(url.clone()).header("User-Agent", ENGINE_UA);
     if !creds.api_key.trim().is_empty() {
         rb = rb.header("X-API-Key", creds.api_key.trim());
@@ -370,7 +370,7 @@ pub async fn fetch_wallhaven_post(
     } else {
         format!("{base_url}/api/v1")
     };
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let mut rb = client
         .get(format!("{api_base}/w/{post_id}"))
         .header("User-Agent", ENGINE_UA);
@@ -589,7 +589,7 @@ pub async fn search_anime_pictures(
             qp.append_pair("order_by", ob);
         }
     }
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let resp = client
         .get(url.clone())
         .header("User-Agent", ENGINE_UA)
@@ -640,7 +640,7 @@ pub async fn fetch_anime_pictures_post(
     } else {
         format!("{base_url}/api/v3")
     };
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let resp = client
         .get(format!("{api_base}/posts/{post_id}"))
         .header("User-Agent", ENGINE_UA)
@@ -806,7 +806,7 @@ pub async fn search_e621(
     let limit = req.limit.clamp(1, 100);
     let encoded: String = url::form_urlencoded::byte_serialize(tags.join(" ").as_bytes()).collect();
     let url = format!("{base}/posts.json?tags={encoded}&page={page}&limit={limit}");
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let mut rb = client.get(&url).header("User-Agent", ENGINE_UA);
     if !req.credentials.username.is_empty() && !req.credentials.api_key.is_empty() {
         rb = rb.basic_auth(&req.credentials.username, Some(&req.credentials.api_key));
@@ -846,7 +846,7 @@ pub async fn fetch_e621_post(
     post_id: &str,
     creds: &ExternalSiteCredentials,
 ) -> Result<ExternalPostItem, PtiloError> {
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let mut rb = client
         .get(format!("{base_url}/posts/{post_id}.json"))
         .header("User-Agent", ENGINE_UA);

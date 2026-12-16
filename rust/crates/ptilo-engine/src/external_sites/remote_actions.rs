@@ -85,7 +85,7 @@ pub async fn toggle_remote_post_bookmark(
             if pid.is_empty() {
                 return Ok(false);
             }
-            let client = build_http_client(&creds.proxy_url, 20)?;
+            let client = build_http_client(creds, 20)?;
             let rb = if is_bookmark {
                 let url = format!("{base}/favorites.json?post_id={pid}");
                 client.post(url)
@@ -165,7 +165,7 @@ async fn fetch_pawchive_related_creators(
     }
 
     let rec_url = format!("{base}/api/v1/{svc}/user/{clean_id}/recommended");
-    let client = build_http_client(&creds.proxy_url, 15)?;
+    let client = build_http_client(creds, 15)?;
     let mut results = Vec::new();
     if let Ok(resp) = pawchive::favorites::build_archive_get(&client, engine, base, &rec_url, creds)
         .send()

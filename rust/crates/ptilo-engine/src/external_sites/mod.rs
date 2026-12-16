@@ -15,6 +15,7 @@ pub mod hybooru_adapter;
 pub mod longtail_adapters;
 pub mod pawchive;
 pub mod remote_actions;
+mod site_network;
 pub mod source_capabilities;
 pub mod web_links;
 
@@ -176,6 +177,8 @@ pub struct ExternalSiteCredentials {
     pub custom_base_url: String,
     #[serde(default)]
     pub proxy_url: String,
+    #[serde(skip)]
+    pub network_policy: Option<ptilo_network::SourceNetworkPolicy>,
     #[serde(default)]
     pub allow_nsfw: bool,
 }
@@ -191,6 +194,7 @@ impl ExternalSiteCredentials {
             user_agent: str_field(cred, &["userAgent", "user_agent"]),
             custom_base_url: str_field(cred, &["customBaseUrl", "baseUrl"]),
             proxy_url: str_field(cred, &["proxyUrl", "proxy_url"]),
+            network_policy: None,
             allow_nsfw: cred
                 .get("allowNsfw")
                 .or_else(|| cred.get("includeR18"))
@@ -353,27 +357,53 @@ pub struct ExternalSearchResponse {
     pub plan: Value,
 }
 
-pub(crate) fn build_http_client(proxy_url: &str, timeout_secs: u64) -> Result<Client, PtiloError> {
-    let mut builder = Client::builder()
-        .timeout(std::time::Duration::from_secs(timeout_secs))
-        .tcp_nodelay(true)
-        .pool_max_idle_per_host(8);
-    let trimmed = proxy_url.trim();
-    if !trimmed.is_empty() {
-        let proxy = reqwest::Proxy::all(trimmed).map_err(|e| PtiloError::InvalidArgument {
-            message: format!("invalid proxy url: {e}"),
-        })?;
-        builder = builder.proxy(proxy);
-    }
-    builder.build().map_err(|e| PtiloError::Internal {
-        message: format!("failed to build external site HTTP client: {e}"),
-    })
+pub(crate) fn build_http_client(
+    credentials: &ExternalSiteCredentials,
+    timeout_secs: u64,
+) -> Result<Client, PtiloError> {
+    site_network::build_site_http_client(credentials, timeout_secs)
+}
+
+pub(crate) fn build_http_client_without_redirects(
+    credentials: &ExternalSiteCredentials,
+    timeout_secs: u64,
+) -> Result<Client, PtiloError> {
+    site_network::build_site_http_client_with_redirects(credentials, timeout_secs, false)
+}
+
+pub(crate) fn build_download_http_client(
+    credentials: &ExternalSiteCredentials,
+    force_http1: bool,
+) -> Result<Client, PtiloError> {
+    site_network::build_site_download_http_client(credentials, force_http1)
+}
+
+pub async fn benchmark_site_network(
+    credentials: &ExternalSiteCredentials,
+    source_id: &str,
+    base_url: &str,
+    system_proxy_url: &str,
+) -> Vec<ptilo_network::SiteNetworkBenchmarkResult> {
+    site_network::benchmark_site_network(credentials, source_id, base_url, system_proxy_url).await
 }
 
 /// Unified async search across all 13 Prisma + BooruFlow + Boorusama engines.
 pub async fn search_external_site(
     req: &ExternalSearchRequest,
 ) -> Result<ExternalSearchResponse, PtiloError> {
+    // Keep direct callers on the same route planner as RPC callers. The RPC
+    // service supplies the persisted profile, while library callers without a
+    // service context still receive the source's compatibility default.
+    let mut effective_request;
+    let req = if req.credentials.network_policy.is_none() {
+        effective_request = req.clone();
+        effective_request.credentials.network_policy = Some(
+            ptilo_network::SourceNetworkPolicy::default_for_source(&req.source_id),
+        );
+        &effective_request
+    } else {
+        req
+    };
     match req.engine {
         ExternalSiteEngine::Pawchive | ExternalSiteEngine::CreatorArchive => {
             pawchive::search_posts(req).await

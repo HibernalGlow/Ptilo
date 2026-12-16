@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'ptilo_site_protocol.dart';
 
 import 'package:ptilo_flutter/workspace/ptilo_external_work_mapper.dart';
 import 'package:ptilo_flutter/workspace/ptilo_qjs_site_plugins.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_store.dart';
 import 'package:venire_source_contracts/venire_source_contracts.dart';
 
 /// Ptilo 外站请求到共享 QuickJS 宿主（`VenireQjsSitePluginRegistry`）的统一桥接层：
@@ -10,6 +13,38 @@ import 'package:venire_source_contracts/venire_source_contracts.dart';
 /// - 在无原生库的 Widget 测试或未注册对应站点脚本时，返回 `null`，由调用方无缝回退既有 Rust 路径。
 final class PtiloQjsSiteBridge {
   const PtiloQjsSiteBridge._();
+
+  static PtiloSettingsStore? _networkSettingsStore;
+
+  static void attachNetworkSettingsStore(PtiloSettingsStore store) {
+    _networkSettingsStore = store;
+  }
+
+  static void detachNetworkSettingsStore(PtiloSettingsStore store) {
+    if (identical(_networkSettingsStore, store)) _networkSettingsStore = null;
+  }
+
+  static Map<String, Object?>? _networkProfile(String sourceId) {
+    final raw = _networkSettingsStore?.stringValue('network.sitePolicies', '{}');
+    if (raw == null) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final normalized = sourceId.trim().toLowerCase();
+      final profile = decoded.entries
+          .where((entry) => entry.key is String)
+          .where((entry) => (entry.key as String).trim().toLowerCase() == normalized)
+          .map((entry) => entry.value)
+          .firstOrNull;
+      if (profile is! Map) return null;
+      return <String, Object?>{
+        for (final entry in profile.entries)
+          if (entry.key is String) entry.key as String: entry.value,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
 
   static void ensureBuiltInPluginsRegistered([
     VenireQjsSitePluginRegistry? registry,
@@ -48,6 +83,7 @@ final class PtiloQjsSiteBridge {
           ...arguments,
           ..._credentialArgs(credentials, baseUrl: baseUrl),
         },
+        siteNetworkProfile: _networkProfile(sourceId),
         taskGroupKey: 'ptilo_site:$sourceId:$method',
       );
     } catch (_) {
@@ -136,6 +172,7 @@ final class PtiloQjsSiteBridge {
         'date': ?popularDate,
         'creatorService': ?creatorService,
       },
+      siteNetworkProfile: _networkProfile(sourceId),
       taskGroupKey: taskGroupKey ?? 'ptilo_search:$sourceId',
     );
     if (res?['errorCode'] == 'tag_limit') throw const PtiloTagLimitException();
@@ -188,6 +225,7 @@ final class PtiloQjsSiteBridge {
         'query': query,
         'limit': limit,
       },
+      siteNetworkProfile: _networkProfile(sourceId),
       taskGroupKey: 'ptilo_autocomplete:$sourceId',
     );
     final rawItems = res?['items'];
@@ -222,6 +260,7 @@ final class PtiloQjsSiteBridge {
         'tag': ?tag,
         'artist': ?artist,
       },
+      siteNetworkProfile: _networkProfile(sourceId),
     );
   }
 }

@@ -485,7 +485,10 @@ pub fn parse_fanout_rpc_params(params: &Value) -> Result<FanoutSearchRequest, Pt
                 .get("maxSearchTags")
                 .and_then(Value::as_u64)
                 .map(|v| v as usize);
-            let credentials = ExternalSiteCredentials::from_params(raw);
+            let mut credentials = ExternalSiteCredentials::from_params(raw);
+            credentials.network_policy = Some(
+                ptilo_network::SourceNetworkPolicy::default_for_source(&source_id),
+            );
             sources.push(FanoutSourceTarget {
                 engine,
                 source_id,

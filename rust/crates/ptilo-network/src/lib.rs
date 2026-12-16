@@ -1,8 +1,12 @@
+pub mod benchmark;
 pub mod booru;
 pub mod downloader;
 pub mod pixiv_auth;
 pub mod policy;
 
+pub use benchmark::{
+    SiteNetworkBenchmarkResult, network_benchmark_candidates, select_best_network_benchmark,
+};
 pub use booru::{
     BooruEngineKind, BooruQueryPlan, NormalizedBooruPost, normalize_danbooru_post, plan_booru_query,
 };
@@ -13,7 +17,9 @@ pub use pixiv_auth::{
     PkceLoginRequest, RefreshTokenForm, build_pkce_login_request, build_ranking_endpoint,
     is_spam_comment,
 };
-pub use policy::{DirectTransportMode, SourceNetworkPolicy};
+pub use policy::{
+    DirectTransportMode, SourceNetworkPolicy, normalize_network_host, normalize_source_id,
+};
 
 #[cfg(test)]
 mod tests {

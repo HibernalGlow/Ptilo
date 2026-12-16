@@ -40,6 +40,19 @@ void main() {
       expect(ptiloSiteAuthStyle('kemono'), PtiloSiteAuthStyle.cookieOnly);
     });
 
+    test(
+      'credential verification resolves supported Rust engines',
+      () {
+        expect(ptiloCredentialVerificationEngine('danbooru'), 'danbooru');
+        expect(
+          ptiloCredentialVerificationEngine('booru.danbooru'),
+          'danbooru',
+        );
+        expect(ptiloCredentialVerificationEngine('kemono'), 'creator_archive');
+        expect(ptiloCredentialVerificationEngine('unknown-site'), isNull);
+      },
+    );
+
     test('provides official login URLs and respects custom baseUrl', () {
       for (final id in [
         'danbooru',

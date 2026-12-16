@@ -232,7 +232,7 @@ pub async fn search_shimmie2(
                 .collect();
         url.push_str(&format!("&api_key={enc}"));
     }
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let headers = build_headers(&req.credentials, Some(&format!("{base}/")), None);
     let resp = client
         .get(&url)
@@ -405,7 +405,7 @@ pub async fn search_eshuushuu(
     );
     let page = req.page.max(1);
     let limit = req.limit.clamp(1, 50);
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let headers = build_headers(&req.credentials, Some(&format!("{base}/")), None);
 
     let mut raw_tags: Vec<String> = req.tags.clone();
@@ -491,7 +491,7 @@ pub async fn fetch_eshuushuu_post(
 ) -> Result<ExternalPostItem, PtiloError> {
     let base = creds.effective_base(ExternalSiteEngine::Eshuushuu, source_id, base_url);
     let url = format!("{base}/api/v1/images/{post_id}");
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let headers = build_headers(creds, Some(&format!("{base}/")), None);
     let resp = client
         .get(&url)
@@ -733,7 +733,7 @@ pub async fn search_nozomi(
     let limit = req.limit.clamp(1, 64) as usize;
     let popular =
         req.sort.eq_ignore_ascii_case("popular_desc") || req.sort.eq_ignore_ascii_case("popular");
-    let client = build_http_client(&req.credentials.proxy_url, 20)?;
+    let client = build_http_client(&req.credentials, 20)?;
     let content_base = nozomi_content_url();
     let nozomi_base = nozomi_base_url();
 
@@ -881,7 +881,7 @@ pub async fn fetch_nozomi_post(
         nozomi_content_url(),
         nozomi_data_path(post_id)
     );
-    let client = build_http_client(&creds.proxy_url, 20)?;
+    let client = build_http_client(creds, 20)?;
     let base = nozomi_base_url();
     let headers = build_headers(creds, Some(&format!("{base}/")), Some(&base));
     let resp = client
