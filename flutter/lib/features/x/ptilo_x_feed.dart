@@ -276,7 +276,7 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                 final columns = resolvePtiloWaterfallColumns(
                   ctx,
                   width: constraints.crossAxisExtent,
-                  layoutMode: PtiloFeedLayoutMode.waterfall,
+                  layoutMode: PtiloFeedLayoutMode.masonry,
                 );
                 return PtiloSliverMasonryGrid<_XPostData>(
                   key: ValueKey('x_waterfall_grid_${feed.name}'),
@@ -343,7 +343,7 @@ extension _PtiloXFeedViews on _PtiloXPageState {
         final columns = resolvePtiloWaterfallColumns(
           ctx,
           width: constraints.maxWidth,
-          layoutMode: PtiloFeedLayoutMode.waterfall,
+          layoutMode: PtiloFeedLayoutMode.masonry,
         );
         final buckets = List<List<_XPostData>>.generate(
           columns,

@@ -67,7 +67,7 @@ Widget _buildXVideoSurface(
     enableFramePreview: false,
     enableKeyboardShortcuts: true,
     compactControls: compactControls,
-    onFullscreenToggle: onFullscreenToggle,
+    onFullscreen: onFullscreenToggle,
     reduceMotion: MediaQuery.disableAnimationsOf(context),
   );
 }

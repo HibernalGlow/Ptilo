@@ -261,7 +261,7 @@ Future<void> _handoffXWorkToRossi(
     context: context,
     dispatcher: dispatcher,
     art: art,
-    initialPage: clampedPage.clamp(0, imageUrls.length - 1),
+    page: clampedPage.clamp(0, imageUrls.length - 1),
     inSwimlane: inSwimlane,
     client: client,
     pageUrlsOverride: imageUrls,
