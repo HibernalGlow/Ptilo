@@ -200,8 +200,15 @@ class _ChatsState extends State<_Chats> {
   List<TelegramChatItem> _chats = const [];
   List<TelegramMessageItem> _messageResults = const [];
   TelegramChatFilter _filter = TelegramChatFilter.all;
+  TelegramConversationViewMode _defaultViewMode =
+      TelegramConversationViewMode.chat;
   TelegramChatItem? _chat;
-  bool _messages = false;
+  PtiloTelegramSection _section = PtiloTelegramSection.chats;
+  double? _listPaneWidth;
+  bool _hoveringDivider = false;
+  bool _draggingDivider = false;
+
+  bool get _messages => _section == PtiloTelegramSection.messages;
   bool _busy = false;
   bool _sending = false;
   bool _readerOpen = false;
@@ -260,10 +267,52 @@ class _ChatsState extends State<_Chats> {
     if (mounted) _syncPresentationFromStore(notify: true);
   }
 
+  void _loadTelegramSiteSettings() {
+    final store = widget.settingsStore;
+    if (store == null) return;
+    final savedWidth = store.doubleValue('telegram.listPaneWidth', 0);
+    if (savedWidth >= 240 && savedWidth <= 640) {
+      _listPaneWidth = savedWidth;
+    }
+    final modeRaw = store.stringValue('telegram.defaultViewMode', 'chat');
+    _defaultViewMode = TelegramConversationViewMode.values.firstWhere(
+      (m) => m.name == modeRaw,
+      orElse: () => TelegramConversationViewMode.chat,
+    );
+    final filterRaw = store.stringValue('telegram.defaultFilter', 'all');
+    _filter = TelegramChatFilter.values.firstWhere(
+      (f) => f.name == filterRaw,
+      orElse: () => TelegramChatFilter.all,
+    );
+  }
+
+  void _persistListPaneWidth() {
+    final store = widget.settingsStore;
+    if (store == null) return;
+    unawaited(store.setValue('telegram.listPaneWidth', _listPaneWidth ?? 0.0));
+  }
+
+  void _setDefaultViewMode(TelegramConversationViewMode mode) {
+    setState(() => _defaultViewMode = mode);
+    final store = widget.settingsStore;
+    if (store != null) {
+      unawaited(store.setValue('telegram.defaultViewMode', mode.name));
+    }
+  }
+
+  void _setDefaultFilter(TelegramChatFilter filter) {
+    setState(() => _filter = filter);
+    final store = widget.settingsStore;
+    if (store != null) {
+      unawaited(store.setValue('telegram.defaultFilter', filter.name));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _syncPresentationFromStore();
+    _loadTelegramSiteSettings();
     widget.settingsStore?.addListener(_onSettingsChanged);
     _load();
   }
@@ -479,14 +528,24 @@ class _ChatsState extends State<_Chats> {
     }
   }
 
-  void _selectMode(bool messages) {
-    if (_sending) return;
-    _messages = messages;
-    _chat = null;
-    _works.clear();
-    _activeWorkId = null;
-    _load();
+  void _selectSection(PtiloTelegramSection section) {
+    if (_sending || _section == section) return;
+    setState(() {
+      _section = section;
+      if (section != PtiloTelegramSection.chats) {
+        _chat = null;
+        _works.clear();
+        _activeWorkId = null;
+      }
+    });
+    if (section != PtiloTelegramSection.account) {
+      _load();
+    }
   }
+
+  void _selectMode(bool messages) => _selectSection(
+    messages ? PtiloTelegramSection.messages : PtiloTelegramSection.chats,
+  );
 
   void _selectChatItem(TelegramChatItem next) {
     FocusScope.of(context).unfocus();
@@ -532,6 +591,73 @@ class _ChatsState extends State<_Chats> {
         raw: next.raw,
       );
     });
+  }
+
+  Future<void> _openLink(String rawUrl) async {
+    final target = TelegramLinkParser.parse(rawUrl);
+    if (target.isTelegramInternal) {
+      TelegramChatItem? matched;
+      if (target.telegramChatId != null) {
+        for (final c in _chats) {
+          if (c.id == target.telegramChatId) {
+            matched = c;
+            break;
+          }
+        }
+      }
+      final username = target.telegramUsername;
+      if (matched == null && username != null) {
+        final lower = username.toLowerCase();
+        for (final c in _chats) {
+          if (c.username?.toLowerCase() == lower) {
+            matched = c;
+            break;
+          }
+        }
+        if (matched == null) {
+          try {
+            final res = await widget.client.telegramSearchChats(username);
+            if (!mounted) return;
+            final items = (res['items'] as List).cast<_Data>();
+            for (final raw in items) {
+              final candidate = _toTelegramChat(raw);
+              if (candidate.username?.toLowerCase() == lower) {
+                matched = candidate;
+                break;
+              }
+            }
+          } catch (_) {
+            // Fall through to opening externally in the browser.
+          }
+        }
+      }
+      if (matched != null && mounted) {
+        _selectChatItem(matched);
+        return;
+      }
+    }
+
+    final url = target.externalUrl ?? rawUrl.trim();
+    if (url.isEmpty) return;
+    final controller = widget.workspaceController;
+    if (controller != null) {
+      final ok = await controller.openExternalUrl(url);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(url), duration: const Duration(seconds: 2)),
+        );
+      }
+      return;
+    }
+    final outcome = await PtiloDownloadOpener.openExternalUrl(url);
+    if (!outcome.ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(outcome.reason ?? url),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   Widget _buildDetailShell(BuildContext context, _TelegramWorkEntry active) {
@@ -597,10 +723,34 @@ class _ChatsState extends State<_Chats> {
     final scheme = Theme.of(context).colorScheme;
     final chat = _chat;
     final activeWork = _activeWork;
+    if (_section == PtiloTelegramSection.account) {
+      return _siteFrame(
+        sidebar: widget.sidebar,
+        section: _section,
+        select: _selectSection,
+        child: _TelegramAccountPane(
+          chatCount: _chats.length,
+          defaultViewMode: _defaultViewMode,
+          defaultFilter: _filter,
+          listPaneWidth: _listPaneWidth,
+          onChangeDefaultViewMode: _setDefaultViewMode,
+          onChangeDefaultFilter: _setDefaultFilter,
+          onResetListPaneWidth: () {
+            setState(() => _listPaneWidth = null);
+            _persistListPaneWidth();
+          },
+          onRefreshChats: () {
+            _selectSection(PtiloTelegramSection.chats);
+          },
+          onLogout: widget.logout,
+          onOpenGlobalSettings: widget.onOpenSettings,
+        ),
+      );
+    }
     return _siteFrame(
       sidebar: widget.sidebar,
-      messages: _messages,
-      select: _selectMode,
+      section: _section,
+      select: _selectSection,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isPhone = constraints.maxWidth < 600;
@@ -652,7 +802,7 @@ class _ChatsState extends State<_Chats> {
             onOpenMessageWork: (msg, onSearchTag) =>
                 _openWork(msg.raw, onSearchTag),
             siteTitle: widget.siteTitle,
-            onLogout: widget.logout,
+            onLogout: widget.sidebar == null ? widget.logout : null,
             strings: uiStrings,
           );
 
@@ -662,17 +812,20 @@ class _ChatsState extends State<_Chats> {
               color: scheme.surfaceContainer,
               child: SafeArea(
                 child: LayoutBuilder(
-                  builder: (context, bodyConstraints) => Row(
+                  builder: (context, bodyConstraints) {
+                    const minListWidth = 260.0;
+                    final maxListWidth = (bodyConstraints.maxWidth - 340.0)
+                        .clamp(minListWidth, 560.0);
+                    final effectiveListWidth = wide
+                        ? (_listPaneWidth ?? (bodyConstraints.maxWidth * 0.36))
+                              .clamp(minListWidth, maxListWidth)
+                        : bodyConstraints.maxWidth;
+                    return Row(
                     children: [
                       Offstage(
                         offstage: detailOnly,
                         child: SizedBox(
-                          width: wide
-                              ? (bodyConstraints.maxWidth * 0.38).clamp(
-                                  280.0,
-                                  400.0,
-                                )
-                              : bodyConstraints.maxWidth,
+                          width: effectiveListWidth,
                           child: ExcludeFocus(
                             excluding: detailOnly,
                             child: listPane,
@@ -680,17 +833,56 @@ class _ChatsState extends State<_Chats> {
                         ),
                       ),
                       if (wide)
-                        SizedBox(
-                          width: 12,
-                          child: Center(
-                            child: Container(
-                              width: 4,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: scheme.outlineVariant.withValues(
-                                  alpha: 0.7,
+                        MouseRegion(
+                          cursor: SystemMouseCursors.resizeColumn,
+                          onEnter: (_) =>
+                              setState(() => _hoveringDivider = true),
+                          onExit: (_) =>
+                              setState(() => _hoveringDivider = false),
+                          child: GestureDetector(
+                            key: const ValueKey('telegram-split-divider'),
+                            behavior: HitTestBehavior.opaque,
+                            onHorizontalDragStart: (_) =>
+                                setState(() => _draggingDivider = true),
+                            onHorizontalDragUpdate: (details) => setState(() {
+                              _listPaneWidth =
+                                  (effectiveListWidth + details.delta.dx)
+                                      .clamp(minListWidth, maxListWidth);
+                            }),
+                            onHorizontalDragEnd: (_) {
+                              setState(() => _draggingDivider = false);
+                              _persistListPaneWidth();
+                            },
+                            onHorizontalDragCancel: () =>
+                                setState(() => _draggingDivider = false),
+                            onDoubleTap: () {
+                              setState(() => _listPaneWidth = null);
+                              _persistListPaneWidth();
+                            },
+                            child: SizedBox(
+                              width: 12,
+                              height: double.infinity,
+                              child: Center(
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  width: _draggingDivider || _hoveringDivider
+                                      ? 5
+                                      : 4,
+                                  height: _draggingDivider
+                                      ? 64
+                                      : (_hoveringDivider ? 54 : 44),
+                                  decoration: BoxDecoration(
+                                    color: _draggingDivider
+                                        ? scheme.primary
+                                        : (_hoveringDivider
+                                              ? scheme.primary.withValues(
+                                                  alpha: 0.72,
+                                                )
+                                              : scheme.outlineVariant
+                                                    .withValues(alpha: 0.7)),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
                                 ),
-                                borderRadius: BorderRadius.circular(999),
                               ),
                             ),
                           ),
@@ -728,11 +920,14 @@ class _ChatsState extends State<_Chats> {
                                   onSending: (busy) =>
                                       setState(() => _sending = busy),
                                   onOpenWork: _openWork,
+                                  onOpenLink: _openLink,
+                                  initialViewMode: _defaultViewMode,
                                   drafts: _drafts,
                                 ),
                         ),
                     ],
-                  ),
+                  );
+                  },
                 ),
               ),
             ),

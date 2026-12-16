@@ -9,6 +9,8 @@ class _Thread extends StatefulWidget {
     required this.expired,
     required this.onSending,
     required this.onOpenWork,
+    this.onOpenLink,
+    this.initialViewMode = TelegramConversationViewMode.chat,
     required this.drafts,
     this.settingsStore,
     this.topBarBubble,
@@ -32,6 +34,8 @@ class _Thread extends StatefulWidget {
   final VoidCallback? onBack;
   final ValueChanged<bool> onSending;
   final void Function(_Data item, ValueChanged<String> searchTag) onOpenWork;
+  final ValueChanged<String>? onOpenLink;
+  final TelegramConversationViewMode initialViewMode;
   final Map<int, String> drafts;
 
   @override
@@ -45,7 +49,7 @@ class _ThreadState extends State<_Thread> {
     text: widget.drafts[widget.chat.id],
   );
   final _items = <TelegramMessageItem>[];
-  TelegramConversationViewMode _viewMode = TelegramConversationViewMode.chat;
+  late TelegramConversationViewMode _viewMode = widget.initialViewMode;
   int? _next;
   int _request = 0;
   bool _busy = false;
@@ -559,7 +563,18 @@ class _ThreadState extends State<_Thread> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (item.text.isNotEmpty)
-                      SelectableText(item.text, style: textTheme.bodyMedium),
+                      TelegramRichText(
+                        text: item.text,
+                        style:
+                            textTheme.bodyMedium ??
+                            const TextStyle(fontSize: 14),
+                        accentColor: scheme.primary,
+                        mentionBackground: scheme.secondaryContainer.withValues(
+                          alpha: 0.65,
+                        ),
+                        onTapTag: searchTag,
+                        onTapLink: widget.onOpenLink,
+                      ),
                     if (item.tags.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Wrap(
@@ -677,6 +692,7 @@ class _ThreadState extends State<_Thread> {
           _load();
         });
       },
+      onOpenLink: widget.onOpenLink,
       mediaBuilder: _buildMedia,
       strings: uiStrings,
     );

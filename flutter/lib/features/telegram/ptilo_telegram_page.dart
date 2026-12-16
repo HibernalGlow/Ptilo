@@ -25,9 +25,11 @@ import '../discover/ptilo_masonry_grid.dart';
 import '../discover/ptilo_social_feed_layout.dart';
 import '../reader/ptilo_reader_handoff.dart';
 import '../settings/ptilo_settings_store.dart';
+import '../../workspace/ptilo_download_opener.dart';
 import '../../workspace/ptilo_workspace_controller.dart';
 import 'telegram_strings.dart';
 
+part 'telegram_account.dart';
 part 'telegram_chats.dart';
 part 'telegram_thread.dart';
 part 'telegram_image.dart';
@@ -61,19 +63,21 @@ String _errorText(BuildContext context, String code) {
   };
 }
 
+enum PtiloTelegramSection { chats, messages, account }
+
 typedef TelegramSidebarBuilder = Widget Function(
-  bool? messages,
-  ValueChanged<bool> select,
+  PtiloTelegramSection? section,
+  ValueChanged<PtiloTelegramSection> select,
 );
 
 Widget _siteFrame({
   required TelegramSidebarBuilder? sidebar,
   required Widget child,
-  bool? messages,
-  ValueChanged<bool>? select,
+  PtiloTelegramSection? section,
+  ValueChanged<PtiloTelegramSection>? select,
 }) => Row(
   children: [
-    if (sidebar != null) sidebar(messages, (value) => select?.call(value)),
+    if (sidebar != null) sidebar(section, (value) => select?.call(value)),
     Expanded(key: const ValueKey('telegram-content'), child: child),
   ],
 );
