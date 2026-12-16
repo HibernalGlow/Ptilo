@@ -1,18 +1,38 @@
 part of 'ptilo_x_page.dart';
 
-enum _XViewMode { feed, waterfall }
-
 extension _PtiloXFeedViews on _PtiloXPageState {
+  PtiloFeedLayoutMode get _layoutMode =>
+      widget.workspaceController?.layoutMode.normalized ?? _fallbackLayoutMode;
+
+  void _setLayoutMode(PtiloFeedLayoutMode mode) {
+    final next = mode.normalized;
+    final wc = widget.workspaceController;
+    if (wc != null) {
+      if (wc.layoutMode.normalized != next) wc.setLayoutMode(next);
+      return;
+    }
+    if (_fallbackLayoutMode == next) return;
+    // ignore: invalid_use_of_protected_member
+    setState(() => _fallbackLayoutMode = next);
+  }
+
+  String _formatBatchTime(int ms) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}';
+  }
+
   Widget _buildViewModeBar(
     BuildContext context,
     PtiloXStrings s, {
     Key? refreshKey,
     VoidCallback? onRefresh,
     bool canRefresh = true,
+    bool showLayoutButton = true,
   }) {
-    final layoutButton = widget.onOpenLayoutPopover != null
+    final layoutButton = showLayoutButton && widget.onOpenLayoutPopover != null
         ? Builder(
-            builder: (btnCtx) => IconButton(
+            builder: (btnCtx) => IconButton.filledTonal(
               key: const ValueKey('x_layout_density_btn'),
               tooltip: s.layoutDensityTooltip,
               onPressed: () => widget.onOpenLayoutPopover!(() {
@@ -20,45 +40,51 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                 if (box == null || !box.hasSize) return null;
                 return box.localToGlobal(Offset.zero) & box.size;
               }),
-              icon: const Icon(Icons.tune_rounded),
+              icon: const GlyphIcon(AppGlyphs.sliders, size: 17),
             ),
           )
         : null;
 
+    final mode = _layoutMode;
     return Wrap(
       spacing: 6,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        SegmentedButton<_XViewMode>(
+        ConnectedButtonGroup.singleSelect<PtiloFeedLayoutMode>(
           key: const ValueKey('x_view_mode_switch'),
-          style: ButtonStyle(
-            visualDensity: VisualDensity.compact,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment<_XViewMode>(
-              value: _XViewMode.feed,
-              icon: const Icon(Icons.view_agenda_outlined, size: 17),
+          size: ConnectedButtonSize.xs,
+          height: 34,
+          selected: mode,
+          options: [
+            ConnectedButtonOption<PtiloFeedLayoutMode>(
+              value: PtiloFeedLayoutMode.stream,
+              icon: GlyphIcon(
+                AppGlyphs.viewAgenda,
+                fill: mode == PtiloFeedLayoutMode.stream ? 1.0 : 0.0,
+                size: 16,
+              ),
               label: Text(s.feedModeLabel),
             ),
-            ButtonSegment<_XViewMode>(
-              value: _XViewMode.waterfall,
-              icon: const Icon(Icons.dashboard_outlined, size: 17),
+            ConnectedButtonOption<PtiloFeedLayoutMode>(
+              value: PtiloFeedLayoutMode.masonry,
+              icon: GlyphIcon(
+                AppGlyphs.dashboard,
+                fill: mode == PtiloFeedLayoutMode.masonry ? 1.0 : 0.0,
+                size: 16,
+              ),
               label: Text(s.waterfallModeLabel),
             ),
           ],
-          selected: {_viewMode},
-          onSelectionChanged: (selection) => _setViewMode(selection.first),
+          onChanged: _setLayoutMode,
         ),
-        if (layoutButton != null) layoutButton,
+        ?layoutButton,
         if (onRefresh != null)
-          IconButton(
+          IconButton.filledTonal(
             key: refreshKey,
             tooltip: s.refreshCapabilities,
             onPressed: _busy || !canRefresh ? null : onRefresh,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const PtiloVectorIcon(PtiloVectorIconData.refresh, size: 17),
           ),
       ],
     );
@@ -74,48 +100,62 @@ extension _PtiloXFeedViews on _PtiloXPageState {
     final scheme = Theme.of(context).colorScheme;
     final rows = _feedItems[feed] ?? const <_XPostData>[];
     final cursor = _feedCursors[feed];
+    final batchMs = _feedBatchMs[feed];
     final canLoad = _canLoadFeed(feed);
     return CustomScrollView(
       key: ValueKey('x_feed_${feed.name}'),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(gap * 2, gap * 1.5, gap * 2, gap),
+          padding: EdgeInsets.fromLTRB(gap * 2, gap * 0.5, gap * 2, gap),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: gap,
               children: [
                 Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
+                  spacing: 8,
+                  runSpacing: 6,
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      feed == PtiloXSection.home ? s.homeTab : s.followingTab,
-                      style: tt.headlineSmall,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (_sessionAccount != null)
+                          Chip(
+                            key: const ValueKey('x_auth_status_chip'),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            avatar: const GlyphIcon(
+                              AppGlyphs.checkCircle,
+                              size: 16,
+                            ),
+                            label: Text('@${_sessionAccount!['handle'] ?? ''}'),
+                          ),
+                        if (batchMs != null)
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            avatar: const GlyphIcon(
+                              AppGlyphs.history,
+                              size: 15,
+                            ),
+                            label: Text('快照 ${_formatBatchTime(batchMs)}'),
+                            onPressed: _openRecommendHistorySheet,
+                          ),
+                      ],
                     ),
                     _buildViewModeBar(
                       context,
                       s,
-                      refreshKey: ValueKey('x_feed_refresh_${feed.name}'),
-                      canRefresh: canLoad,
-                      onRefresh: () => _loadFeed(feed),
+                      showLayoutButton: true,
                     ),
                   ],
                 ),
-                if (_sessionAccount != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Chip(
-                      key: const ValueKey('x_auth_status_chip'),
-                      avatar: const Icon(
-                        Icons.check_circle_outline_rounded,
-                        size: 18,
-                      ),
-                      label: Text('@${_sessionAccount!['handle'] ?? ''}'),
-                    ),
-                  ),
                 if (_capabilities != null && !_available)
                   _buildDegradedBanner(context, s, gap),
                 if (_errorCode != null || _notice != null)
@@ -150,37 +190,96 @@ extension _PtiloXFeedViews on _PtiloXPageState {
             sliver: SliverToBoxAdapter(
               child: _buildSurfaceCard(
                 context,
-                child: Center(
-                  child: Text(
-                    s.noResults,
-                    style: tt.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 10,
+                  children: [
+                    Text(
+                      '打开时不自动刷新，点击下方按钮拉取最新动态或从推荐历史恢复',
+                      textAlign: TextAlign.center,
+                      style: tt.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        FilledButton.tonalIcon(
+                          key: ValueKey('x_feed_refresh_${feed.name}'),
+                          onPressed: _busy || !canLoad
+                              ? null
+                              : () => _loadFeed(feed),
+                          icon: const GlyphIcon(AppGlyphs.refresh, size: 16),
+                          label: const Text('拉取最新动态'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _openRecommendHistorySheet,
+                          icon: const GlyphIcon(AppGlyphs.history, size: 16),
+                          label: const Text('推荐历史'),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
           )
-        else if (_viewMode == _XViewMode.feed)
+        else if (_layoutMode == PtiloFeedLayoutMode.stream)
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: gap * 2),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final post = rows[index];
-                return Padding(
-                  padding: EdgeInsets.only(
-                    bottom: index == rows.length - 1 ? 0 : gap,
+            sliver: PtiloCardSettingsScope.storeOf(context) != null
+                ? SliverLayoutBuilder(
+                    builder: (ctx, constraints) {
+                      final spacing = resolvePtiloGridSpacing(
+                        ctx,
+                        fallback: gap,
+                      );
+                      final postById = <String, _XPostData>{};
+                      final artworks = <PtiloArtworkItem>[];
+                      for (var i = 0; i < rows.length; i++) {
+                        final row = rows[i];
+                        final art = _xPostToArtwork(
+                          row,
+                          liked: _isLiked(row),
+                          followed: _isFollowed(row),
+                        );
+                        postById[art.id] = row;
+                        artworks.add(art);
+                      }
+                      return buildPtiloSocialFeedSliver(
+                        ctx,
+                        items: artworks,
+                        width: constraints.crossAxisExtent,
+                        spacing: spacing,
+                        buildPost: (art) => _buildFlarePostCard(
+                          ctx,
+                          s,
+                          postById[art.id]!,
+                          pool: rows,
+                          sourcePrefix: 'x_${feed.name}',
+                        ),
+                      );
+                    },
+                  )
+                : SliverList(
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final post = rows[index];
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          bottom: index == rows.length - 1 ? 0 : gap,
+                        ),
+                        child: _buildFlarePostCard(
+                          context,
+                          s,
+                          post,
+                          pool: rows,
+                          sourcePrefix: 'x_${feed.name}',
+                        ),
+                      );
+                    }, childCount: rows.length),
                   ),
-                  child: _buildFlarePostCard(
-                    context,
-                    s,
-                    post,
-                    pool: rows,
-                    sourcePrefix: 'x_${feed.name}',
-                  ),
-                );
-              }, childCount: rows.length),
-            ),
           )
         else
           SliverPadding(
@@ -192,6 +291,7 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                   ctx,
                   width: constraints.crossAxisExtent,
                   layoutMode: PtiloFeedLayoutMode.masonry,
+                  densityOffset: widget.workspaceController?.densityOffset ?? 0,
                 );
                 return PtiloSliverMasonryGrid<_XPostData>(
                   key: ValueKey('x_waterfall_grid_${feed.name}'),
@@ -231,7 +331,7 @@ extension _PtiloXFeedViews on _PtiloXPageState {
     double gap, {
     required String sourcePrefix,
   }) {
-    if (_viewMode == _XViewMode.feed) {
+    if (_layoutMode == PtiloFeedLayoutMode.stream) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: gap,
@@ -352,12 +452,7 @@ extension _PtiloXFeedViews on _PtiloXPageState {
           collapseTextLabel: s.collapseTextLabel,
           onOpenDetail: () => _openWork(post, initialPage: 0, pool: pool),
           onOpenPage: (idx) => _openWork(post, initialPage: idx, pool: pool),
-          onToggleBookmark: () {
-            if (id.isEmpty) return;
-            unawaited(
-              _performAction(liked ? PtiloXAction.unlike : PtiloXAction.like, id),
-            );
-          },
+          onToggleBookmark: () => _toggleLikeOptimistic(post),
           onOpenArtist: () {
             if (authorId.isEmpty && (handle == null || handle.isEmpty)) return;
             _openUserProfile(userId: authorId, handle: handle);
@@ -411,7 +506,9 @@ extension _PtiloXFeedViews on _PtiloXPageState {
               ),
               child: Text(
                 '${birdwatch['title'] ?? '社区注释'}：${birdwatch['subtitle'] ?? ''}',
-                style: tt.bodySmall?.copyWith(color: scheme.onTertiaryContainer),
+                style: tt.bodySmall?.copyWith(
+                  color: scheme.onTertiaryContainer,
+                ),
               ),
             ),
           ),
@@ -423,20 +520,20 @@ extension _PtiloXFeedViews on _PtiloXPageState {
               children: [
                 TextButton.icon(
                   onPressed: () => _openPostDetail(id, initialPost: post),
-                  icon: const Icon(Icons.forum_outlined, size: 15),
+                  icon: const GlyphIcon(AppGlyphs.comment, size: 15),
                   label: const Text('对话详情'),
                 ),
                 if (isArticle)
                   TextButton.icon(
                     onPressed: () => _openArticleReader(post),
-                    icon: const Icon(Icons.article_outlined, size: 15),
+                    icon: const GlyphIcon(AppGlyphs.article, size: 15),
                     label: const Text('阅读长文章'),
                   ),
                 TextButton.icon(
                   onPressed: _canInteract
                       ? () => _openCompose(replyToPost: post)
                       : null,
-                  icon: const Icon(Icons.reply_rounded, size: 15),
+                  icon: const GlyphIcon(AppGlyphs.reply, size: 15),
                   label: const Text('回复'),
                 ),
                 TextButton.icon(
@@ -450,8 +547,8 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                           ),
                         )
                       : null,
-                  icon: Icon(
-                    Icons.repeat_rounded,
+                  icon: GlyphIcon(
+                    AppGlyphs.loop,
                     size: 15,
                     color: retweeted ? scheme.primary : null,
                   ),
@@ -461,7 +558,7 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                   onPressed: _canInteract
                       ? () => _openCompose(quotePost: post)
                       : null,
-                  icon: const Icon(Icons.format_quote_rounded, size: 15),
+                  icon: const GlyphIcon(AppGlyphs.textShort, size: 15),
                   label: const Text('引用'),
                 ),
                 TextButton.icon(
@@ -475,10 +572,9 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                           ),
                         )
                       : null,
-                  icon: Icon(
-                    bookmarked
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
+                  icon: GlyphIcon(
+                    AppGlyphs.bookmark,
+                    fill: bookmarked ? 1.0 : 0.0,
                     size: 15,
                     color: bookmarked ? scheme.primary : null,
                   ),
@@ -505,9 +601,17 @@ extension _PtiloXFeedViews on _PtiloXPageState {
     final artwork = _xPostToArtwork(post, liked: liked, followed: followed);
     final slots = artwork.resolvedMediaSlots;
     final firstSlot = slots.isNotEmpty ? slots.first : null;
-    final ratio = artwork.hasKnownDimensions
-        ? (artwork.width / artwork.height).clamp(0.62, 1.7)
-        : 0.9;
+    final aspectMode =
+        widget.workspaceController?.cardAspectMode ?? PtiloCardAspectMode.masonry;
+    final ratio =
+        computePtiloAspectRatioOrNull(
+          width: artwork.width,
+          height: artwork.height,
+          mode: aspectMode,
+        ) ??
+        (artwork.hasKnownDimensions
+            ? (artwork.width / artwork.height).clamp(0.62, 1.7)
+            : 0.9);
     final cleanHandle = artwork.authorHandle.trim().replaceFirst(
       RegExp(r'^@+'),
       '',
@@ -687,14 +791,7 @@ extension _PtiloXFeedViews on _PtiloXPageState {
                         tooltip: liked ? s.unlikeAction : s.likeAction,
                         onPressed: !_canInteract || id.isEmpty || !_cap('like')
                             ? null
-                            : () => unawaited(
-                                _performAction(
-                                  liked
-                                      ? PtiloXAction.unlike
-                                      : PtiloXAction.like,
-                                  id,
-                                ),
-                              ),
+                            : () => _toggleLikeOptimistic(post),
                         icon: Icon(
                           liked
                               ? Icons.favorite_rounded

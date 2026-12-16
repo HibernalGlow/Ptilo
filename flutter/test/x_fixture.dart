@@ -27,6 +27,7 @@ final class XFixture implements PtiloCoreTransport {
   XData? initialWorkspaces;
   final calls = <(String, XData)>[];
   final handlers = <String, FutureOr<XData> Function(XData)>{};
+  final localBookmarks = <String, XData>{};
   XData? storedSession;
   bool legacyChecked = false;
   final fallback = LoopbackPtiloTransport();
@@ -165,6 +166,46 @@ final class XFixture implements PtiloCoreTransport {
         id: method,
         ok: true,
         result: <String, Object?>{'ok': true, 'data': initialWorkspaces},
+      );
+    }
+    if (method == 'source_bookmark.add') {
+      final key = (params['canonicalKey'] as String?) ??
+          '${params['sourceId'] ?? 'x'}:${params['nativeId'] ?? ''}';
+      localBookmarks[key] = Map<String, Object?>.from(params);
+      return PtiloBridgeResponse(
+        id: method,
+        ok: true,
+        result: <String, Object?>{
+          'ok': true,
+          'data': {'canonicalKey': key, 'bookmarked': true},
+        },
+      );
+    }
+    if (method == 'source_bookmark.remove') {
+      final key = (params['canonicalKey'] as String?) ??
+          '${params['sourceId'] ?? 'x'}:${params['nativeId'] ?? ''}';
+      localBookmarks.remove(key);
+      return PtiloBridgeResponse(
+        id: method,
+        ok: true,
+        result: <String, Object?>{
+          'ok': true,
+          'data': {'canonicalKey': key, 'bookmarked': false},
+        },
+      );
+    }
+    if (method == 'source_bookmark.list') {
+      final src = params['sourceId'] as String?;
+      final items = localBookmarks.values
+          .where((item) => src == null || item['sourceId'] == src)
+          .toList(growable: false);
+      return PtiloBridgeResponse(
+        id: method,
+        ok: true,
+        result: <String, Object?>{
+          'ok': true,
+          'data': {'count': items.length, 'items': items},
+        },
       );
     }
     if (!method.startsWith('x.')) return fallback.invoke(method, params);

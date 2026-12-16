@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ptilo_flutter/features/settings/ptilo_settings_view.dart';
 import 'package:ptilo_flutter/features/x/ptilo_x_page.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 import 'package:ptilo_flutter/ptilo_app.dart';
@@ -213,13 +214,24 @@ void main() {
       available: false,
     );
     expect(_key('x_degraded_banner'), findsOneWidget);
+    final initialSidebar = tester.widget<VenireSidebar>(_xSidebar());
+    expect(
+      initialSidebar.togglePlacement,
+      VenireSidebarTogglePlacement.bottom,
+    );
+    expect(initialSidebar.showToggleLabelWhenExpanded, isTrue);
+    expect(initialSidebar.onCustomize, isNotNull);
     await tester.tap(_xSidebarItem('search'));
     await _settle(tester);
-    expect(tester.widget<VenireSidebar>(_xSidebar()).selectedIndex, 3);
+    expect(tester.widget<VenireSidebar>(_xSidebar()).selectedIndex, 2);
     expect(_key('x_search_query_input'), findsOneWidget);
     await tester.tap(_xSidebarItem('overview'));
     await _settle(tester);
-    expect(tester.widget<VenireSidebar>(_xSidebar()).selectedIndex, 2);
+    expect(tester.widget<VenireSidebar>(_xSidebar()).selectedIndex, 6);
+    await tester.tap(_xSidebarItem('settings'));
+    await _settle(tester);
+    expect(tester.widget<VenireSidebar>(_xSidebar()).selectedIndex, 7);
+    expect(find.byType(PtiloSettingsView), findsOneWidget);
     _expectNoArtwork(rpc);
     await tester.tap(_key('venire_sidebar_ws_quick_pawchive'));
     await _settle(tester);

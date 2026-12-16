@@ -806,15 +806,7 @@ extension _PtiloXWorkHost on _PtiloXPageState {
           followed: followed,
           canLike: _canInteract && activeId.isNotEmpty && _cap('like'),
           canFollow: _canInteract && authorId.isNotEmpty && _cap('follow'),
-          onToggleLike: () {
-            if (activeId.isEmpty) return;
-            unawaited(
-              _performAction(
-                liked ? PtiloXAction.unlike : PtiloXAction.like,
-                activeId,
-              ),
-            );
-          },
+          onToggleLike: () => _toggleLikeOptimistic(active.item),
           onToggleFollow: () {
             if (authorId.isEmpty) return;
             unawaited(

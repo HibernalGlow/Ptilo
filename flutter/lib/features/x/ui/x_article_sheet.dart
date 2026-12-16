@@ -39,7 +39,7 @@ class _XArticleReaderSheetState extends State<XArticleReaderSheet> {
       _error = null;
     });
     try {
-      final article = await widget.client.articleDetail(widget.postId);
+      final article = await widget.client.article(widget.postId);
       List<PtiloXPayload> comments = const [];
       try {
         final detail = await widget.client.postDetail(widget.postId);

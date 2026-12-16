@@ -90,6 +90,9 @@ final class PtiloXStrings {
     required this.collapseTextLabel,
     required this.openDetailTooltip,
     required this.noMediaWaterfallHint,
+    required this.likeMirrorFailedPrefix,
+    required this.unlikeMirrorFailedPrefix,
+    required this.retryMirrorAction,
   });
 
   final String title;
@@ -180,6 +183,15 @@ final class PtiloXStrings {
   final String collapseTextLabel;
   final String openDetailTooltip;
   final String noMediaWaterfallHint;
+  final String likeMirrorFailedPrefix;
+  final String unlikeMirrorFailedPrefix;
+  final String retryMirrorAction;
+
+  String likeMirrorFailed(String code) =>
+      '$likeMirrorFailedPrefix${errorForCode(code)}';
+
+  String unlikeMirrorFailed(String code) =>
+      '$unlikeMirrorFailedPrefix${errorForCode(code)}';
 
   String errorForCode(String code) => switch (code) {
     'X_AUTHENTICATION_REQUIRED' => errAuthRequired,
@@ -284,6 +296,9 @@ const _zhStrings = PtiloXStrings(
   collapseTextLabel: '收起',
   openDetailTooltip: '查看详情',
   noMediaWaterfallHint: '当前动态暂无图片或视频，已展示全部帖子卡片。',
+  likeMirrorFailedPrefix: '已本地保存点赞，但同步到 X 失败：',
+  unlikeMirrorFailedPrefix: '已本地取消点赞，但同步到 X 失败：',
+  retryMirrorAction: '重试同步',
 );
 
 const _enStrings = PtiloXStrings(
@@ -378,9 +393,13 @@ const _enStrings = PtiloXStrings(
   collapseTextLabel: 'Show less',
   openDetailTooltip: 'Open detail',
   noMediaWaterfallHint: 'Showing all posts in waterfall layout.',
+  likeMirrorFailedPrefix: 'Saved locally, but syncing like to X failed: ',
+  unlikeMirrorFailedPrefix: 'Removed locally, but syncing unlike to X failed: ',
+  retryMirrorAction: 'Retry sync',
 );
 
+PtiloXStrings xStringsForLanguage(String languageCode) =>
+    languageCode == 'zh' ? _zhStrings : _enStrings;
+
 PtiloXStrings xStrings(BuildContext context) =>
-    Localizations.localeOf(context).languageCode == 'zh'
-    ? _zhStrings
-    : _enStrings;
+    xStringsForLanguage(Localizations.localeOf(context).languageCode);

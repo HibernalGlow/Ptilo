@@ -11,11 +11,17 @@ final class XTimelinePresenter extends ChangeNotifier {
     required this.client,
     required this.loader,
     this.id,
+    this.onPersistLocalLike,
+    this.onLikeMirrorError,
   });
 
   final PtiloXClient client;
   final String? id;
   final Future<PtiloXPayload> Function(String? cursor) loader;
+  final Future<void> Function(PtiloXPayload post, bool nextLiked)?
+      onPersistLocalLike;
+  final void Function(String postId, bool nextLiked, String errorCode)?
+      onLikeMirrorError;
 
   List<PtiloXPayload> _items = const [];
   String? _nextCursor;
@@ -112,26 +118,34 @@ final class XTimelinePresenter extends ChangeNotifier {
 
   Future<void> toggleLike(String postId, bool currentlyLiked) async {
     final nextLiked = !currentlyLiked;
+    PtiloXPayload? targetPost;
+    for (final item in _items) {
+      if (_postId(item) == postId) {
+        targetPost = Map<String, Object?>.from(item);
+        break;
+      }
+    }
     patchPost(postId, (p) {
       final count = (p['favoriteCount'] as num?)?.toInt() ?? 0;
       p['favorited'] = nextLiked;
       p['favoriteCount'] = (count + (nextLiked ? 1 : -1)).clamp(0, 1 << 30);
       return p;
     });
+    if (targetPost != null && onPersistLocalLike != null) {
+      try {
+        await onPersistLocalLike!(targetPost, nextLiked);
+      } catch (_) {}
+    }
     try {
       await client.action(
         nextLiked ? PtiloXAction.like : PtiloXAction.unlike,
         postId,
       );
     } catch (e) {
-      patchPost(postId, (p) {
-        final count = (p['favoriteCount'] as num?)?.toInt() ?? 0;
-        p['favorited'] = currentlyLiked;
-        p['favoriteCount'] = (count + (currentlyLiked ? 1 : -1)).clamp(0, 1 << 30);
-        return p;
-      });
-      _errorCode = _codeOf(e);
+      final code = _codeOf(e);
+      _errorCode = code;
       notifyListeners();
+      onLikeMirrorError?.call(postId, nextLiked, code);
     }
   }
 

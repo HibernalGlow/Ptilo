@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ptilo_flutter/core/ptilo_x_client.dart';
+import 'package:ptilo_flutter/features/x/presenter/x_accounts_presenter.dart';
 import 'package:ptilo_flutter/features/x/presenter/x_compose_presenter.dart';
 import 'package:ptilo_flutter/features/x/presenter/x_dm_presenter.dart';
 import 'package:ptilo_flutter/features/x/presenter/x_home_timeline_tabs_presenter.dart';
 import 'package:ptilo_flutter/features/x/presenter/x_list_presenter.dart';
 import 'package:ptilo_flutter/features/x/presenter/x_notification_presenter.dart';
+import 'package:ptilo_flutter/features/x/presenter/x_recommend_history_store.dart';
+import 'package:ptilo_flutter/features/x/presenter/x_search_discover_presenter.dart';
 import 'package:ptilo_flutter/features/x/ptilo_x_page.dart';
 import 'package:ptilo_flutter/features/x/ui/x_compose_sheet.dart';
 import 'package:ptilo_flutter/features/x/ui/x_notifications_view.dart';
+import 'package:ptilo_flutter/features/x/ui/x_post_card.dart';
 import 'package:ptilo_flutter/i18n/strings.g.dart';
 
 import '../x_fixture.dart';
@@ -65,12 +69,10 @@ void main() {
       addTearDown(presenter.dispose);
 
       expect(presenter.canSubmit, isFalse);
-      // 3 CJK chars = weighted length 6
       presenter.setText('你好呀');
       expect(presenter.weightedLength, 6);
       expect(presenter.canSubmit, isTrue);
 
-      // Enable poll: empty choices invalidate submit until >= 2 non-empty choices
       presenter.togglePoll(true);
       expect(presenter.pollEnabled, isTrue);
       expect(presenter.canSubmit, isFalse);
@@ -165,6 +167,69 @@ void main() {
       await dmPresenter.sendMessage('收到');
       expect(fixture.calls.any((c) => c.$1 == 'dm.send'), isTrue);
     });
+
+    test('XSearchDiscoverPresenter history and XAccountsPresenter slots work', () {
+      final fixture = XFixture(authenticated: true, available: true, transport: 'xqt');
+      final xClient = PtiloXClient(fixture.client, store: InMemoryXSecureStore());
+      final discover = XSearchDiscoverPresenter(client: xClient);
+      final accounts = XAccountsPresenter();
+      addTearDown(() {
+        discover.dispose();
+        accounts.dispose();
+      });
+
+      discover.recordHistory('flutter');
+      discover.recordHistory('rust');
+      discover.recordHistory('Flutter');
+      expect(discover.history, ['Flutter', 'rust']);
+      discover.removeHistory('rust');
+      expect(discover.history, ['Flutter']);
+      discover.clearHistory();
+      expect(discover.history, isEmpty);
+
+      accounts.recordActiveAccount({'id': '1', 'handle': 'alpha', 'name': 'Alpha'});
+      accounts.recordActiveAccount({'id': '2', 'handle': 'beta', 'name': 'Beta'});
+      expect(accounts.slots.map((s) => s.handle).toList(), ['beta', 'alpha']);
+      accounts.removeSlot('1');
+      expect(accounts.slots.map((s) => s.handle).toList(), ['beta']);
+    });
+
+    test('XRecommendHistoryStore records, merges, deletes, and clears batches', () {
+      final store = XRecommendHistoryStore();
+      addTearDown(store.dispose);
+
+      store.recordBatch(
+        accountId: 'acc-1',
+        tabId: 'for_you',
+        tabTitle: '推荐',
+        items: [
+          {'id': 'p1', 'text': 'first'},
+        ],
+        nextCursor: 'c1',
+        nowMs: 1000,
+      );
+      expect(store.batchesFor('acc-1', tabId: 'for_you'), hasLength(1));
+      expect(store.latestBatch('acc-1', tabId: 'for_you')?.nextCursor, 'c1');
+
+      store.recordBatch(
+        accountId: 'acc-1',
+        tabId: 'for_you',
+        tabTitle: '推荐',
+        items: [
+          {'id': 'p1', 'text': 'first'},
+          {'id': 'p2', 'text': 'second'},
+        ],
+        nextCursor: 'c2',
+        mergeIntoLatest: true,
+        nowMs: 2000,
+      );
+      expect(store.batchesFor('acc-1', tabId: 'for_you'), hasLength(1));
+      expect(store.latestBatch('acc-1', tabId: 'for_you')?.items, hasLength(2));
+
+      final batchId = store.latestBatch('acc-1', tabId: 'for_you')!.id;
+      store.deleteBatch(batchId);
+      expect(store.batchesFor('acc-1'), isEmpty);
+    });
   });
 
   group('Flare-aligned X Widgets', () {
@@ -188,9 +253,76 @@ void main() {
       expect(fixture.calls.any((c) => c.$1 == 'createPost'), isTrue);
     });
 
+    testWidgets('XPostCard renders repost, poll, quote, birdwatch, and article', (tester) async {
+      int? votedChoice;
+      var openedArticle = false;
+      final post = <String, Object?>{
+        'id': 'p-rich-1',
+        'authorId': 'u-1',
+        'authorName': 'Alice',
+        'authorHandle': 'alice',
+        'authorVerified': true,
+        'retweetedBy': 'Bob',
+        'text': 'Rich Flare post',
+        'isArticle': true,
+        'articleTitle': 'Deep Dive into Venire',
+        'articlePreview': 'Architecture overview',
+        'poll': {
+          'id': 'poll-1',
+          'votingEnded': false,
+          'totalVotes': 10,
+          'choices': [
+            {'label': 'Rust', 'count': 7},
+            {'label': 'Kotlin', 'count': 3},
+          ],
+        },
+        'quotedPost': {
+          'id': 'p-q-1',
+          'authorName': 'Carol',
+          'authorHandle': 'carol',
+          'text': 'Original quoted thought',
+        },
+        'birdwatchNote': {
+          'title': '社区背景注释',
+          'subtitle': '已核实相关来源',
+        },
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: XPostCard(
+                post: post,
+                liked: false,
+                retweeted: false,
+                bookmarked: false,
+                onVotePoll: (c) => votedChoice = c,
+                onOpenArticle: () => openedArticle = true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Bob 转推了'), findsOneWidget);
+      expect(find.text('Deep Dive into Venire'), findsOneWidget);
+      expect(find.text('Original quoted thought'), findsOneWidget);
+      expect(find.text('社区背景注释'), findsOneWidget);
+
+      await tester.tap(find.text('Rust'));
+      await tester.pump();
+      expect(votedChoice, 1);
+
+      await tester.tap(find.text('Deep Dive into Venire'));
+      await tester.pump();
+      expect(openedArticle, isTrue);
+    });
+
     testWidgets('PtiloXPage renders Flare sections & compose button when authenticated', (tester) async {
       final fixture = XFixture(authenticated: true, available: true, transport: 'xqt');
       fixture.handlers['notifications'] = (_) => {'items': <XData>[], 'nextCursor': null};
+      fixture.handlers['badgeCount'] = (_) => {'notificationsUnread': 0, 'dmUnread': 0};
       final xClient = PtiloXClient(fixture.client, store: InMemoryXSecureStore());
 
       await tester.pumpWidget(
@@ -202,11 +334,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // 默认打开时不自动拉取 homeTimeline
+      expect(fixture.calls.where((c) => c.$1 == 'homeTimeline'), isEmpty);
+      expect(find.byKey(const ValueKey('x_recommend_history_btn')), findsOneWidget);
       expect(find.byKey(const ValueKey('x_compose_btn')), findsOneWidget);
       expect(find.byKey(const ValueKey('x_discover_btn')), findsOneWidget);
-      expect(find.byKey(const ValueKey('x_manage_tabs_btn')), findsOneWidget);
 
-      // Tap notifications segment
       await tester.tap(find.text('通知'));
       await tester.pumpAndSettle();
       expect(find.byType(XNotificationsView), findsOneWidget);

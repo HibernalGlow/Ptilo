@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -34,6 +35,7 @@ Future<void> _pumpXPage(
   XFixture fixture,
   InMemoryXSecureStore store, {
   Size size = const Size(720, 1800),
+  bool autoRefreshOnOpen = true,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -48,6 +50,7 @@ Future<void> _pumpXPage(
         home: PtiloXPage(
           client: fixture.client,
           xClient: PtiloXClient(fixture.client, store: store),
+          autoRefreshOnOpen: autoRefreshOnOpen,
         ),
       ),
     ),
@@ -156,6 +159,48 @@ void main() {
       fixture.calls.lastWhere((call) => call.$1 == 'userTimeline').$2['cursor'],
       'profile-next',
     );
+  });
+
+  testWidgets('opening a timeline author shows the shared user profile page', (
+    tester,
+  ) async {
+    final fixture = XFixture(
+      authenticated: true,
+      available: true,
+      transport: 'twikit',
+    );
+    fixture.handlers['homeTimeline'] = (_) => {
+      'items': [
+        {
+          'id': 'author-post',
+          'authorId': 'artist-7',
+          'authorHandle': 'artist_seven',
+          'authorName': 'Artist Seven',
+          'text': 'Post from Artist Seven',
+        },
+      ],
+      'nextCursor': null,
+    };
+    fixture.handlers['userById'] = (_) => {
+      'id': 'artist-7',
+      'handle': 'artist_seven',
+      'name': 'Artist Seven',
+      'description': 'Profile opened from a post',
+    };
+    fixture.handlers['userTimeline'] = (_) => {
+      'items': <XData>[],
+      'nextCursor': null,
+    };
+
+    await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+    await tester.tap(find.text('@artist_seven'));
+    await _settle(tester);
+
+    expect(find.byKey(const ValueKey('x_user_hero_banner')), findsOneWidget);
+    expect(find.byKey(const ValueKey('x_user_profile_tabs')), findsOneWidget);
+    expect(find.byKey(const ValueKey('x_user_follow_btn')), findsOneWidget);
+    expect(find.text('Profile opened from a post'), findsOneWidget);
+    expect(fixture.calls.where((call) => call.$1 == 'userById'), hasLength(1));
   });
 
   testWidgets('profile request failure stays an error and can be retried', (
@@ -737,10 +782,21 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('x_like_btn_p1')));
       await _settle(tester);
 
+      // Optimistic local save persists immediately even when remote mirror fails.
+      expect(fixture.localBookmarks.containsKey('x:p1'), isTrue);
+      expect(find.text('Unlike'), findsOneWidget);
       expect(find.byKey(const ValueKey('x_error_message')), findsOneWidget);
-      expect(find.textContaining('could not be confirmed'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('x_like_mirror_error_snackbar')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('could not be confirmed'),
+        findsAtLeastNWidgets(1),
+      );
       expect(fixture.calls.where((c) => c.$1 == 'like'), hasLength(1));
-      await tester.tap(find.byKey(const ValueKey('x_like_btn_p1')));
+      // Manual retry action on the SnackBar triggers a second like mirror attempt.
+      await tester.tap(find.text('Retry sync'));
       await _settle(tester);
       expect(fixture.calls.where((c) => c.$1 == 'like'), hasLength(2));
     },
@@ -989,6 +1045,77 @@ void main() {
       expect(find.byKey(const ValueKey('x_work_detail_pane')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('x_detail_image_photo-post-1_0')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'like saves locally optimistically without blocking and notifies on background mirror failure',
+    (tester) async {
+      final mirrorCompleter = Completer<XData>();
+      final fixture = XFixture(
+        authenticated: true,
+        available: true,
+        transport: 'twikit',
+      );
+      fixture.localBookmarks['x:pre-saved'] = {
+        'canonicalKey': 'x:pre-saved',
+        'sourceId': 'x',
+        'nativeId': 'pre-saved',
+      };
+      fixture.handlers['homeTimeline'] = (_) => {
+        'items': [
+          {
+            'id': 'pre-saved',
+            'authorId': 'u-1',
+            'authorHandle': 'alice',
+            'text': 'Hydrated local like post',
+            'favorited': false,
+            'favoriteCount': 5,
+          },
+          {
+            'id': 'opt-1',
+            'authorId': 'u-2',
+            'authorHandle': 'bob',
+            'text': 'Optimistic like target post',
+            'favorited': false,
+            'favoriteCount': 10,
+          },
+        ],
+        'nextCursor': null,
+      };
+      fixture.handlers['like'] = (_) => mirrorCompleter.future;
+
+      await _pumpXPage(tester, fixture, InMemoryXSecureStore());
+
+      // Pre-saved local bookmark is hydrated immediately as liked.
+      expect(find.text('Unlike'), findsOneWidget);
+      expect(find.text('Like'), findsOneWidget);
+
+      // Tap like on opt-1 while remote mirror is still pending.
+      await tester.tap(find.byKey(const ValueKey('x_like_btn_opt-1')));
+      await tester.pump();
+
+      // UI updates immediately, page is NOT blocked with LinearProgressIndicator,
+      // and local SQLite bookmark is saved immediately.
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('Unlike'), findsNWidgets(2));
+      expect(fixture.localBookmarks.containsKey('x:opt-1'), isTrue);
+      expect(fixture.calls.where((c) => c.$1 == 'like'), hasLength(1));
+
+      // Now fail the background remote mirror.
+      mirrorCompleter.completeError(
+        const PtiloBridgeError(code: 'X_RATE_LIMITED', message: 'rate limited'),
+      );
+      await _settle(tester);
+
+      // Local save remains intact, while error banner + SnackBar notify the user.
+      expect(fixture.localBookmarks.containsKey('x:opt-1'), isTrue);
+      expect(find.text('Unlike'), findsNWidgets(2));
+      expect(find.byKey(const ValueKey('x_error_message')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('x_like_mirror_error_snackbar')),
         findsOneWidget,
       );
     },
