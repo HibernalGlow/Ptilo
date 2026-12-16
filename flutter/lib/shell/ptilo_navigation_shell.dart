@@ -668,7 +668,7 @@ class PtiloNavigationShell extends StatelessWidget {
           toggleTooltip: effectiveExpanded ? t.ptilo.collapse : t.ptilo.expand,
           showToggleLabelWhenExpanded: true,
           onToggle: (embedded && isTablet) ? null : onToggleSidebarExpand,
-          // Rossi：底部「定制导航」行打开自定义弹窗。
+          // Rossi：底部「定制」行打开自定义弹窗。
           onCustomize: onCustomizeNavigation,
           customizeLabel: t.ptilo.nav_action_customize,
           onSelected: (index) {

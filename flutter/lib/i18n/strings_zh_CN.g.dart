@@ -3567,8 +3567,8 @@ class Translations$ptilo$zh_CN {
 	/// zh-CN: '快捷中枢'
 	String get nav_action_quick_hub => '快捷中枢';
 
-	/// zh-CN: '定制导航'
-	String get nav_action_customize => '定制导航';
+	/// zh-CN: '定制'
+	String get nav_action_customize => '定制';
 
 	/// zh-CN: '切换侧栏形态'
 	String get nav_action_switch_style => '切换侧栏形态';
@@ -5996,7 +5996,7 @@ extension on Translations {
 			'ptilo.nav_customize_save' => '保存',
 			'ptilo.nav_customize_save_failed' => '无法保存导航设置，请重试。',
 			'ptilo.nav_action_quick_hub' => '快捷中枢',
-			'ptilo.nav_action_customize' => '定制导航',
+			'ptilo.nav_action_customize' => '定制',
 			'ptilo.nav_action_switch_style' => '切换侧栏形态',
 			'ptilo.confirm' => '确定',
 			'ptilo.select_all' => '全选',

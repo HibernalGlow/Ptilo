@@ -147,7 +147,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(longPressed, isFalse);
 
-      // Rossi 底部「定制导航」行打开定制弹窗
+      // Rossi 底部「定制」行打开定制弹窗
       await tester.tap(find.text(t.ptilo.nav_action_customize));
       await tester.pumpAndSettle();
       expect(longPressed, isTrue);
